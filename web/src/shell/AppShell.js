@@ -303,12 +303,6 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
     const unmountSurface = mountTeamSurface(ctx, client, {
       clusterButton: props => h(ClusterButton, props),
       computerButton: props => h(ComputerControlsButton, props),
-      back: () => {
-        // Standalone mode stays in Godbot; switching to agent mode would return to DSH if embedded.
-        const main = ctx.sessions.list.getSnapshot().byId
-        const first = Object.values(main).find(Boolean)?.id
-        if (first) ctx.sessions.setMainSession(first)
-      },
     }, target)
     // A deep link followed after mount waits for the team surface's actions.
     let retry

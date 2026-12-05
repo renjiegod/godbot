@@ -133,26 +133,17 @@ html, body, #root {
 }
 
 .gb-workspace-actions[data-computer-controls]:not([data-rail]) {
-  flex-wrap: wrap;
-}
-
-.gb-workspace-actions[data-computer-controls]:not([data-rail]) .gb-computer-controls-trigger {
-  background: var(--bt-hover);
-  color: var(--bt-ink);
-}
-
-.gb-workspace-actions[data-computer-controls] .gb-computer-controls-trigger:hover {
-  background: var(--bt-active);
+  flex-wrap: nowrap;
 }
 
 .gb-computer-controls-back {
   background: var(--bt-card);
-  border: 1px solid var(--bt-line-2);
-  border-radius: 7px;
+  border: 0.5px solid var(--bt-line-2);
+  border-radius: var(--bt-btn-r, 10px);
   color: var(--bt-ink);
   cursor: pointer;
   font: inherit;
-  padding: 5px 8px;
+  padding: 5px 10px;
 }
 
 .gb-computer-controls-back:hover {
