@@ -116,6 +116,7 @@ try {
   if (mode === '--browser') {
     const { startBrowser } = await import('./smoke-cluster-browser.mjs')
     browser = await startBrowser()
+    await browser.verifyWorkbenchTerminal(a, b)
     await browser.createRemoteCard(a, title, remoteB.id, await workbenchInvitation(c, link.url))
   } else {
     await remoteB.call('board-action', { op: 'create', title, requestId: randomUUID() })

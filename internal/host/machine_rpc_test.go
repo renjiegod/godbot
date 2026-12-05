@@ -20,9 +20,14 @@ func TestMachineRPCRequiresAuthenticatedBrowserOwner(t *testing.T) {
 	defer r.computers.Close()
 	body := json.RawMessage(`{"args":{"request":{"action":"list","viewId":"access-test-view-id","caller":"owner"}}}`)
 	for _, caller := range []team.Caller{0, team.PhoneOwner, team.RemotePeer} {
-		reply, handled := r.RPC(team.WithRPCCaller(ctx, caller), "machine", body)
+		callerCtx := team.WithRPCCaller(ctx, caller)
+		reply, handled := r.RPC(callerCtx, "machine", body)
 		if !handled || reply.Error == nil || reply.Error.Code != "bot/forbidden" {
 			t.Fatalf("caller %d was not refused: %+v", caller, reply)
+		}
+		reply, handled = r.RPC(callerCtx, "machineHost", json.RawMessage(`{"request":{"action":"workbench-enable","caller":"owner"}}`))
+		if !handled || reply.Error == nil || reply.Error.Code != "bot/forbidden" {
+			t.Fatalf("caller %d could enable workbench remote control: %+v", caller, reply)
 		}
 	}
 	owner := team.WithRPCCaller(ctx, team.BrowserOwner)

@@ -97,23 +97,24 @@ type Phone struct {
 	opts PhoneOptions
 	log  *slog.Logger
 
-	mu          sync.Mutex
-	loaded      bool
-	data        map[string]any
-	registry    *Registry
-	link        *HostLink
-	linkServer  string
-	blocked     string
-	pairing     *pairingView
-	lastPush    map[string]lastPush
-	team        Team
-	feed        Feed
-	ctx         context.Context
-	tap         *feedTap
-	stopping    []*HostLink
-	account     relayaccount.Session
-	accountLink *HostLink
-	accountTap  *feedTap
+	mu               sync.Mutex
+	loaded           bool
+	data             map[string]any
+	registry         *Registry
+	link             *HostLink
+	linkServer       string
+	blocked          string
+	pairing          *pairingView
+	lastPush         map[string]lastPush
+	team             Team
+	feed             Feed
+	ctx              context.Context
+	tap              *feedTap
+	stopping         []*HostLink
+	account          relayaccount.Session
+	accountLink      *HostLink
+	accountTap       *feedTap
+	workbenchMachine WorkbenchMachine
 }
 
 // NewPhone builds the phone link; Serve starts it.
@@ -332,8 +333,8 @@ func (p *Phone) reconcile(ctx context.Context) {
 		Handle:       p.handle,
 		FeedAllowed:  func(id string) bool { scope, ok := p.registryOf().peerScope(id); return ok && scope == "" },
 		Push:         p.data["push"] != false,
-		OnReadyCount: func(int) { p.readyCount(created) },
-		RetryMin:     p.opts.RetryMin, RetryMax: p.opts.RetryMax,
+		OnReadyCount: func(int) { p.readyCount(created) }, OnTunnelClosed: p.workbenchMachineDisconnected,
+		RetryMin: p.opts.RetryMin, RetryMax: p.opts.RetryMax,
 		HTTPClient: p.opts.HTTPClient, Logger: p.log,
 	})
 	if err != nil {
@@ -447,15 +448,21 @@ func (p *Phone) untapLocked() {
 
 // handle runs one call from a phone.
 func (p *Phone) handle(ctx context.Context, method string, params json.RawMessage, request Request) (any, error) {
-	scope, paired := "", request.AccountKind != ""
+	var scope string
+	var paired bool
 	switch request.AccountKind {
 	case "":
 		scope, paired = p.registryOf().peerScope(request.DeviceID)
 	case relayaccount.WorkbenchClient:
-		scope = team.WorkbenchScope
+		scope, paired = team.WorkbenchScope, true
+	case relayaccount.TeamClient:
+		paired = true
 	}
 	if !paired {
 		return nil, &CallError{"DEVICE_REVOKED", "This device is no longer paired"}
+	}
+	if method == WorkbenchMachineMethod && (scope == team.WorkbenchScope || scope == "") {
+		return p.callWorkbenchMachine(ctx, params, request)
 	}
 	if scope != "" {
 		if scope != team.WorkbenchScope || method != "bot" {
@@ -468,7 +475,7 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		p.mu.Lock()
 		host := p.team
 		p.mu.Unlock()
-		return team.ServeWorkbench(ctx, host.Call, req), nil
+		return p.advertiseWorkbenchMachine(req.Endpoint, team.ServeWorkbench(ctx, host.Call, req)), nil
 	}
 	switch method {
 	case "bot":
@@ -508,7 +515,7 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 		payload = []byte("null")
 	}
 	before, _ := host.FeedHello(ctx)
-	result := host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload})
+	result := p.advertiseWorkbenchMachine(endpoint, host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload}))
 	p.recordBotReply(endpoint, result)
 	if wanted == nil || !result.OK {
 		return result, nil

@@ -44,12 +44,12 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 		default:
 			connected = true
 		}
-	} else if req.Action == "call" {
+	} else if req.Action == "call" || req.Action == "machine" {
 		// A background refresh from another tab cannot take over the link
 		// used by the selected workbench or interrupt its remote requests.
 		return nil, connection{}, errors.New("open this workbench to switch the account connection")
 	}
-	if connected && req.Action == "call" {
+	if connected && (req.Action == "call" || req.Action == "machine") {
 		return active.public(), p.conn, nil
 	}
 	remotes, err := session.Targets(ctx, relayaccount.TeamHost)

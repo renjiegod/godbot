@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/renjiegod/godbot/internal/computercontrol"
 	"github.com/renjiegod/godbot/internal/link"
@@ -33,6 +34,20 @@ func (r *Runtime) machineRPC(ctx context.Context, method string, args json.RawMe
 		return team.Failure("bot/invalid", "Choose a computer action.")
 	}
 	if method == "machineHost" {
+		if action, ok := strings.CutPrefix(req.Action, "workbench-"); ok {
+			machine := r.cfg.WorkbenchMachine
+			if machine == nil {
+				if action == "status" {
+					return team.Success(object{"supported": false, "enabled": false})
+				}
+				return team.Failure("bot/unavailable", "This Godbot installation does not support Remote Workbench control.")
+			}
+			result, err := machine.Manage(ctx, action, req.ID)
+			if err != nil {
+				return team.Failure("bot/refused", err.Error())
+			}
+			return team.Success(result)
+		}
 		return r.localMachineHost(ctx, req.Action, req.Relay)
 	}
 	value, err := r.computers.Handle(ctx, *req)

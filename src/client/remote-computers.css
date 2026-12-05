@@ -17,6 +17,10 @@
   color: var(--bt-ink);
   font: var(--bt-font);
 }
+.gb-machines[data-workbench] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
+}
 .gb-machines h3 {
   font-size: clamp(21px, 2.1vw, 32px);
   font-weight: 650;
@@ -279,6 +283,7 @@
     grid-template-columns: 1fr;
     grid-template-rows: auto 1fr;
   }
+  .gb-machines[data-workbench] { grid-template-rows: 1fr; }
   .gb-machine-wide-nav {
     display: none;
   }

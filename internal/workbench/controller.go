@@ -28,6 +28,8 @@ type Request struct {
 	ID     string `json:"id"`
 	Offer  string `json:"offer"`
 	team.Request
+	Method string `json:"method"`
+	ViewID string `json:"viewId"`
 }
 
 type target struct {
@@ -253,7 +255,7 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 		switch req.Action {
 		case "list":
 			return c.addAccountTargets(ctx, []map[string]any{}), empty, nil
-		case "open", "call":
+		case "open", "call", "machine":
 			return c.manageAccount(ctx, req)
 		}
 	}
@@ -271,7 +273,7 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 	// Only enrolled identities and explicit one-time invitations own a dial lock.
 	if req.Action != "pair" {
 		if _, err := root.Stat(req.ID + ".json"); err != nil {
-			if errors.Is(err, os.ErrNotExist) && (req.Action == "open" || req.Action == "call") {
+			if errors.Is(err, os.ErrNotExist) && (req.Action == "open" || req.Action == "call" || req.Action == "machine") {
 				return c.manageAccount(ctx, req)
 			}
 			return nil, empty, errors.New("no saved workbench is available")
@@ -329,6 +331,13 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	}
 	switch req.Action {
 	case "list", "pair", "inspect", "forget", "open":
+	case "machine":
+		if !link.WorkbenchMachineViewID.MatchString(req.ViewID) {
+			return team.Failure("bot/invalid", "Invalid remote session viewer.")
+		}
+		if !machineMethod(req.Method) {
+			return team.Failure("bot/forbidden", "This remote session operation is unavailable.")
+		}
 	case "call":
 		if team.WorkbenchCapability(req.Endpoint) == "" || req.Endpoint == "hello" {
 			return team.Failure("bot/forbidden", "This operation is outside the workbench grant.")
@@ -339,6 +348,20 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
 	defer cancel()
 	result, conn, err := c.manage(ctx, req)
+	if err == nil && req.Action == "machine" {
+		if !slices.Contains(conn.hello.Capabilities, link.WorkbenchMachineCapability) {
+			return team.Failure("bot/unavailable", "Remote terminal and desktop are unavailable on this workbench.")
+		}
+		var reply json.RawMessage
+		reply, err = conn.client.Call(ctx, link.WorkbenchMachineMethod, struct {
+			Method  string          `json:"method"`
+			Payload json.RawMessage `json:"payload"`
+			ViewID  string          `json:"viewId"`
+		}{Method: req.Method, Payload: req.Payload, ViewID: req.ViewID})
+		if err == nil {
+			return team.Success(reply)
+		}
+	}
 	if err == nil && req.Action != "call" {
 		return team.Success(result)
 	}
@@ -361,6 +384,16 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 		return team.Failure(fault.Code, fault.Message)
 	}
 	return team.Failure("bot/refused", err.Error())
+}
+
+func machineMethod(method string) bool {
+	switch method {
+	case "computer.hello", "session.open", "session.status", "session.renew", "session.close",
+		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close",
+		"desktop.displays", "desktop.signal", "desktop.poll", "desktop.requestControl", "desktop.releaseControl":
+		return true
+	}
+	return false
 }
 
 func (c *Controller) Close() {

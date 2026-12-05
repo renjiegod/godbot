@@ -64,13 +64,13 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 - **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **Configure each Bot’s environment.** Set its working folder, model, permissions, skills, and MCP in Bot Details. Supported CLIs can use separate sandbox accounts. [Local agents and sandboxes (中文)](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
 
-## Android and Remote Access
+## Android and Remote Workbench
 
 Select the **Account** icon at the bottom of the Web sidebar to open **Relay account**. Create a password account, or select **Sign in with GitHub** when your relay offers it. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Open **Relay account → Manage devices** to rename a device on your account. Android also supports QR pairing and responding to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
 
-In **Remote Access**, your other hosts appear as soon as they connect. You can still share a workbench by invitation. To run tasks on other hosts, enroll workers in **Remote Access → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
+In **Remote Workbench**, your other hosts appear as soon as they connect. You can still share a workbench by invitation. To run tasks on other hosts, enroll workers in **Remote Workbench → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
 
-To offer terminal or desktop sessions, enable Computer Host on the target. Your signed-in devices can select it under **Remote Access → Terminal & desktop**. The target owner approves session requests and grants the required OS permissions. [Godbot Computer Host](computer-host/README.md)
+Open a paired remote workbench and select **Terminal & desktop** to request a terminal session. On the target, the owner opens **Remote Workbench → Terminal & desktop on this device**, selects **Accept session requests from paired workbenches**, and approves requests there. The Go host reuses the existing pairing and handles the terminal in its main service. For graphical desktop sessions, use **Remote Workbench → Standalone devices** to connect to a graphical Computer Host. [Godbot Computer Host](computer-host/README.md)
 
 ## Updates
 

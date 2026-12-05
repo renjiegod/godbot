@@ -2,12 +2,15 @@ package app
 
 import (
 	"bufio"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
@@ -128,5 +131,125 @@ func (h *g2Host) assertNoLocalWorkbenchWrites(t *testing.T) {
 		if strings.Contains(string(answer), "remote-only") || strings.Contains(string(answer), "Remote board fixture") {
 			t.Fatal("remote write appeared on the local host")
 		}
+	}
+}
+
+func TestWorkbenchRelayTerminalUsesExistingPairing(t *testing.T) {
+	endpoint := testRelayEndpoint(t)
+	t.Setenv("SHELL", "/bin/sh")
+	t.Setenv("HOME", t.TempDir())
+	controller, target := newG2Host(t), newG2Host(t)
+	cfg := serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true, phoneRelay: endpoint}
+	controller.startWithConfig(cfg)
+	target.startWithConfig(cfg)
+	target.call("phone-set", map[string]any{"on": true}, nil)
+	var invite struct{ Pairing struct{ URI string } }
+	target.call("phone-pair", map[string]string{"scope": "workbench"}, &invite)
+	var peer struct{ ID string }
+	if result := controller.rpc("workbench", map[string]string{"action": "pair", "offer": invite.Pairing.URI}, &peer); !result.OK || peer.ID == "" {
+		t.Fatalf("workbench pairing failed: %+v", result.Error)
+	}
+	admin := func(action, id string, out any) {
+		t.Helper()
+		resp := target.post("/api/godbot/machineHost", map[string]any{"request": map[string]string{"action": "workbench-" + action, "id": id}})
+		if !resp.OK {
+			t.Fatalf("local %s: %+v", action, resp.Error)
+		}
+		if out != nil {
+			if err := json.Unmarshal(resp.Value, out); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	machine := func(method string, params map[string]any, out any, wantErr string) reply {
+		t.Helper()
+		resp := controller.rpc("workbench", map[string]any{"action": "machine", "id": peer.ID, "method": method, "payload": params, "viewId": "terminal-smoke-view"}, out)
+		if wantErr == "" && !resp.OK || wantErr != "" && (resp.Error == nil || resp.Error.Code != wantErr) {
+			t.Fatalf("%s wanted %q, got %+v", method, wantErr, resp.Error)
+		}
+		return resp
+	}
+	var capabilities struct{ Enabled, Terminal, Desktop bool }
+	machine("computer.hello", nil, &capabilities, "")
+	if capabilities.Enabled || capabilities.Terminal || capabilities.Desktop {
+		t.Fatalf("remote control was enabled without owner opt-in: %+v", capabilities)
+	}
+	open := map[string]any{"mode": "terminal", "requestId": "approved-pty-fixture"}
+	machine("session.open", open, nil, "REMOTE_ACCESS_DISABLED")
+	admin("enable", "", nil)
+	machine("computer.hello", nil, &capabilities, "")
+	if !capabilities.Enabled || !capabilities.Terminal || capabilities.Desktop {
+		t.Fatalf("wrong remote capability response: %+v", capabilities)
+	}
+	machine("session.open", map[string]any{"mode": "desktop", "requestId": "desktop-fixture"}, nil, "DESKTOP_UNAVAILABLE")
+	var pending, duplicate struct{ SessionID, State, DeviceID string }
+	machine("session.open", open, &pending, "")
+	machine("session.open", open, &duplicate, "")
+	if pending.State != "pending" || pending.SessionID == "" || duplicate != pending {
+		t.Fatalf("terminal must await approval exactly once: %+v and %+v", pending, duplicate)
+	}
+	session := map[string]any{"sessionId": pending.SessionID, "cols": 80, "rows": 25}
+	machine("terminal.open", session, nil, "SESSION_CLOSED")
+	machine("approve", session, nil, "bot/forbidden")
+	var requests []struct{ SessionID, State, DeviceID string }
+	admin("sessions", "", &requests)
+	if len(requests) != 1 || requests[0].SessionID != pending.SessionID || requests[0].DeviceID == "" {
+		t.Fatalf("the local owner did not see the pending request: %+v", requests)
+	}
+	admin("approve", pending.SessionID, nil)
+	if otherView := controller.rpc("workbench", map[string]any{
+		"action": "machine", "id": peer.ID, "method": "terminal.open", "payload": session, "viewId": "different-browser-view",
+	}, nil); otherView.Error == nil || otherView.Error.Code != "SESSION_NOT_FOUND" {
+		t.Fatalf("another browser tab could use the terminal session: %+v", otherView)
+	}
+	machine("terminal.open", session, nil, "")
+	encoded := base64.StdEncoding.EncodeToString([]byte("printf '%s%s\\n' WORKBENCH-PTY- PROOF\r"))
+	machine("terminal.write", map[string]any{"sessionId": pending.SessionID, "seq": 1, "data": encoded}, nil, "")
+	cursor := 0
+	var output strings.Builder
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+		var data struct {
+			Cursor int
+			Data   string
+		}
+		machine("terminal.read", map[string]any{"sessionId": pending.SessionID, "cursor": cursor, "waitMs": 200}, &data, "")
+		cursor = data.Cursor
+		decoded, err := base64.StdEncoding.DecodeString(data.Data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output.Write(decoded)
+		if strings.Contains(output.String(), "WORKBENCH-PTY-PROOF") {
+			break
+		}
+	}
+	if !strings.Contains(output.String(), "WORKBENCH-PTY-PROOF") {
+		t.Fatalf("terminal did not return remote command output: %q", output.String())
+	}
+	for _, host := range []*g2Host{controller, target} {
+		for _, file := range []string{"computer-controller.json", filepath.Join("computer-host", "identity.json")} {
+			if _, err := os.Stat(filepath.Join(host.home, file)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("workbench control created a separate Computer Host pairing or identity at %s: %v", file, err)
+			}
+		}
+	}
+	target.call("phone-remove", map[string]string{"id": requests[0].DeviceID}, nil)
+	admin("sessions", "", &requests)
+	if len(requests) != 0 {
+		t.Fatalf("revocation left live terminal sessions: %+v", requests)
+	}
+	if result := controller.rpc("workbench", map[string]any{"action": "machine", "id": peer.ID, "method": "session.renew", "payload": session, "viewId": "terminal-smoke-view"}, nil); result.OK {
+		t.Fatal("the revoked workbench renewed its session")
+	}
+	target.stop()
+	target.startWithConfig(cfg)
+	var local struct{ Supported, Enabled, Terminal, Desktop bool }
+	admin("status", "", &local)
+	if !local.Supported || !local.Enabled || !local.Terminal || local.Desktop {
+		t.Fatalf("the target did not restore its enabled terminal setting: %+v", local)
+	}
+	admin("disable", "", &local)
+	if !local.Supported || local.Enabled || local.Terminal {
+		t.Fatalf("the owner could not disable terminal access: %+v", local)
 	}
 }

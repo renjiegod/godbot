@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 )
 
@@ -16,6 +17,22 @@ var workbenchCapabilities = map[string]string{
 }
 
 func WorkbenchCapability(endpoint string) string { return workbenchCapabilities[endpoint] }
+
+// WithHelloCapability advertises a capability available only on this transport.
+func WithHelloCapability(reply Reply, capability string) Reply {
+	if !reply.OK || reply.Value == nil {
+		return reply
+	}
+	fields := maps.Clone(obj(*reply.Value))
+	if fields == nil {
+		return reply
+	}
+	capabilities := slices.Clone(stringsOf(fields["capabilities"]))
+	if !slices.Contains(capabilities, capability) {
+		fields["capabilities"] = append(capabilities, capability)
+	}
+	return Success(fields)
+}
 
 // ServeWorkbench bounds what even a modified controller can request. The device's
 // saved enrollment on this computer is the authority for reaching this path.

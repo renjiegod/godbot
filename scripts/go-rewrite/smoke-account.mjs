@@ -66,6 +66,7 @@ async function startHost(name) {
     account: (action, fields) => post('rpc/account', { action, ...fields }),
     team: (endpoint, payload = {}) => post('team', { endpoint, payload }),
     workbench: request => post('rpc/workbench', request),
+    machineHost: request => post('machineHost', { request }),
     machine: request => post('machine', { request: { viewId, ...request } }) }
 }
 
@@ -218,8 +219,8 @@ async function withBrowser(browser, controller, target, credentials) {
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    await button(page, 'Remote Access').click()
-    const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
+    await button(page, 'Remote Workbench').click()
+    const remote = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
     await button(remote, 'Sign out').waitFor()
     await button(remote, 'Open workbench: ' + browserDeviceName).click()
     await remote.getByRole('heading', { name: browserDeviceName, exact: true }).waitFor()
@@ -261,9 +262,9 @@ async function checkManualMachine(other, targetName, offer) {
   if (!browser) return
   const { page, context } = await openWorkbench(browser, other, 1440)
   try {
-    await button(page, 'Remote Access').click()
-    const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
-    await button(remote, 'Terminal & desktop').click()
+    await button(page, 'Remote Workbench').click()
+    const remote = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
+    await button(remote, 'Standalone devices').click()
     const pane = page.getByRole('dialog', { name: 'Terminal & desktop', exact: true })
     const row = pane.locator('.gb-machine-wide-nav button').filter({ hasText: targetName })
     await row.waitFor()
@@ -408,6 +409,19 @@ try {
   assert.ok((await call(a, remoteD.id, 'state')).mainBotId)
   await open(a, remoteB.id)
   console.log('PASS reciprocal account workbenches, scoped writes, account isolation, and stale peer poll rejection')
+  const sessionView = randomUUID()
+  const workbenchMachine = (id, method, payload = {}) => a.workbench({ action: 'machine', id, method, payload, viewId: sessionView })
+  await assert.rejects(() => workbenchMachine(remoteD.id, 'computer.hello'))
+  assert.equal((await workbenchMachine(remoteB.id, 'computer.hello')).terminal, false)
+  await b.machineHost({ action: 'workbench-enable' })
+  assert.equal((await workbenchMachine(remoteB.id, 'computer.hello')).terminal, true)
+  const requested = await workbenchMachine(remoteB.id, 'session.open', { mode: 'terminal', requestId: randomUUID() })
+  assert.equal(requested.state, 'pending')
+  await b.machineHost({ action: 'workbench-approve', id: requested.sessionId })
+  assert.equal((await workbenchMachine(remoteB.id, 'terminal.open', { sessionId: requested.sessionId, cols: 80, rows: 24 })).ok, true)
+  await workbenchMachine(remoteB.id, 'session.close', { sessionId: requested.sessionId })
+  assert.deepEqual(await b.machineHost({ action: 'workbench-sessions' }), [])
+  console.log('PASS same-account terminal uses the selected workbench connection and target approval')
 
   const nextName = 'Renamed account workbench'
   await assert.rejects(() => c.account('rename', { deviceId: statusB.deviceId, name: 'Other account' }))

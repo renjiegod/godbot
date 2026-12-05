@@ -43,7 +43,8 @@ func (p *Phone) startAccountLocked() {
 				session.VerifyLink(device, relayaccount.Link{DeviceID: id, IdentityKey: key, Kind: kind, Role: "client", Signature: signature})
 		},
 		Handle: p.handle, OnReadyCount: func(int) { p.accountReady(running) },
-		RetryMin: p.opts.RetryMin, RetryMax: p.opts.RetryMax, HTTPClient: p.opts.HTTPClient, Logger: p.log,
+		OnTunnelClosed: p.workbenchMachineDisconnected,
+		RetryMin:       p.opts.RetryMin, RetryMax: p.opts.RetryMax, HTTPClient: p.opts.HTTPClient, Logger: p.log,
 	})
 	if err != nil {
 		p.log.Warn("could not start the relay account connection")

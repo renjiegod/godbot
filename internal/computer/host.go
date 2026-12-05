@@ -40,6 +40,7 @@ type Host struct {
 	config           config
 	sessions         map[string]*session
 	terminalClosures sync.WaitGroup
+	workbench        *workbenchSettings
 }
 
 type Options struct {
@@ -146,12 +147,9 @@ func Start(ctx context.Context, opts Options) (*Host, error) {
 	if err != nil {
 		return nil, err
 	}
-	account, err := user.Current()
+	account, err := localAccount()
 	if err != nil {
 		return nil, err
-	}
-	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
-		account.HomeDir = home
 	}
 	h := &Host{dir: dir, account: account, control: socket, lock: lock, config: cfg, sessions: make(map[string]*session)}
 	if err := h.config.save(h.dir); err != nil {
@@ -177,6 +175,17 @@ func Start(ctx context.Context, opts Options) (*Host, error) {
 
 func (h *Host) WaitOnline(ctx context.Context) error { return h.link.WaitOnline(ctx) }
 
+func localAccount() (*user.User, error) {
+	account, err := user.Current()
+	if err != nil {
+		return nil, err
+	}
+	if home, err := os.UserHomeDir(); err == nil && filepath.IsAbs(home) {
+		account.HomeDir = home
+	}
+	return account, nil
+}
+
 // Close stops accepting control requests and closes all approved sessions.
 func (h *Host) Close() {
 	h.done.Do(func() {
@@ -187,11 +196,15 @@ func (h *Host) Close() {
 		}
 		h.mu.Unlock()
 		h.cancel()
-		h.control.Close()
-		h.link.Stop()
-		<-h.accountDone
+		if h.control != nil {
+			h.control.Close()
+			h.link.Stop()
+			<-h.accountDone
+		}
 		h.terminalClosures.Wait()
-		h.lock.Close()
+		if h.lock != nil {
+			h.lock.Close()
+		}
 	})
 }
 
@@ -424,9 +437,11 @@ func (h *Host) manage(req controlRequest) (any, error) {
 			if s.live() {
 				view := s.view()
 				view["deviceId"], view["account"] = s.peer.DeviceID, h.account.Username
-				for _, d := range h.trust.List() {
-					if d.DeviceID == s.peer.DeviceID {
-						view["controller"] = d.Name
+				if h.trust != nil {
+					for _, d := range h.trust.List() {
+						if d.DeviceID == s.peer.DeviceID {
+							view["controller"] = d.Name
+						}
 					}
 				}
 				rows = append(rows, view)
@@ -497,7 +512,13 @@ func (h *Host) manage(req controlRequest) (any, error) {
 func (h *Host) record(s *session, event string) {
 	h.config.history = append(h.config.history, audit{Time: time.Now().UnixMilli(), DeviceID: s.peer.DeviceID, Mode: "terminal", Event: event})
 	h.config.history = h.config.history[max(0, len(h.config.history)-256):]
-	if err := h.config.save(h.dir); err != nil {
+	var err error
+	if h.workbench != nil {
+		err = h.saveWorkbenchSettings(h.workbench.Enabled)
+	} else {
+		err = h.config.save(h.dir)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, "could not write computer host audit")
 	}
 }

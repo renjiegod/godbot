@@ -143,14 +143,14 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 		return nil, bad("RATE_LIMITED", "Too many recent session requests")
 	}
 	for _, s := range h.sessions {
-		if s.live() && s.peer == peer {
+		if s.live() && s.peer.DeviceID == peer.DeviceID && s.peer.TunnelID == peer.TunnelID {
 			return nil, bad("BUSY", "Another session already uses this mode")
 		}
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
 	s := &session{peer: peer, id: uuid.NewString(), requestID: p.RequestID, state: "pending",
 		expires: now.Add(approval), lifetime: lifetime, cancel: cancel}
-	if peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
+	if h.workbench == nil && peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
 		s.state, s.expires = "approved", now.Add(lease)
 	}
 	h.sessions[s.id] = s
@@ -160,7 +160,16 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 
 func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, peer link.Request) (any, error) {
 	if method == "computer.hello" {
-		return h.hello(), nil
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		if h.closed || ctx.Err() != nil {
+			return nil, bad("SESSION_CLOSED", "The connection closed")
+		}
+		hello := h.hello()
+		if h.workbench != nil {
+			hello["terminal"], hello["enabled"] = h.workbench.Enabled, h.workbench.Enabled
+		}
+		return hello, nil
 	}
 	var p remoteRequest
 	if len(raw) != 0 && json.Unmarshal(raw, &p) != nil {
@@ -172,6 +181,10 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 	if ctx.Err() != nil || h.closed {
 		h.mu.Unlock()
 		return nil, bad("SESSION_CLOSED", "The connection closed")
+	}
+	if h.workbench != nil && !h.workbench.Enabled {
+		h.mu.Unlock()
+		return nil, bad("REMOTE_ACCESS_DISABLED", "The target owner has turned off terminal access")
 	}
 	if method == "session.open" {
 		defer h.mu.Unlock()

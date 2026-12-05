@@ -4,12 +4,13 @@ import { RemoteComputerSessions } from '../../../src/client/remote-computers.js'
 import { RemoteWorkbenches } from '../../../src/client/remote-workbenches.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { ClusterPanel } from './ClusterPanel.js'
+import { WorkbenchMachineHost } from '../../../src/client/workbench-machine-host.js'
 
 export function ComputerControlsButton({ client }) {
   const [page, setPage] = useState('')
   const close = () => setPage('')
   const back = () => setPage('workbenches')
-  const label = m('Remote Access')
+  const label = m('Remote Workbench')
 
   return h(Fragment, null,
     h('button', {
@@ -24,6 +25,8 @@ export function ComputerControlsButton({ client }) {
       close,
       launchDesktop: () => setPage('desktop'),
       launchCluster: () => setPage('cluster'),
+      renderSessions: props => h(RemoteComputerSessions, { ...props, client }),
+      localSessions: h(WorkbenchMachineHost, { client }),
     }),
     page === 'desktop' && h(RemoteComputerSessions, { client, close, back }),
     page === 'cluster' && h(ClusterPanel, { close, back }))

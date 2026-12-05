@@ -64,13 +64,13 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 - **为 Bot 选择 Agent 路由**。在 Bot 详情选择固定 Agent 或按规则排序的 ACP 候选。已绑定的会话继续使用当前 Agent，只有任务提示尚未发出时才尝试下一候选。[路由、迁移与恢复](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
 - **为不同的 Bot 配置环境**。在 Bot 详情设置工作文件夹、模型、权限、技能和 MCP。受支持的 CLI 可以使用独立沙箱账号。[本地 Agent 与沙箱](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
 
-## Android 与远程访问
+## Android 与远程工作台
 
 点击 Web 左侧边栏底部的 **账户** 图标，打开 **中继账号**。创建用户名密码账号，或在支持的中继上选择 **使用 GitHub 登录**。其他宿主和 Android 设备登录同一中继的同一账号后，即可选择设备，继续聊天和使用它的工作看板。在 **中继账号 → 管理设备** 中可以重命名账号下的设备。Android 也支持处理审批和使用一次性二维码连接。[Android 使用指南](https://github.com/renjiegod/godbot-app#readme)
 
-其他宿主上线后会自动出现在 **远程访问**，也可以通过邀请共享工作台。要在其他宿主上执行任务，可在 **远程访问 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
+其他宿主上线后会自动出现在 **远程工作台**，也可以通过邀请共享工作台。要在其他宿主上执行任务，可在 **远程工作台 → 工作节点** 邀请并授权节点，再从看板卡片选择 **派给节点**。[远程工作台与工作节点指南](docs/go-rewrite/computer-cluster.md)
 
-在目标设备开启 Computer Host 后，同账号设备即可在 **远程访问 → 终端与桌面** 选中它。目标设备所有者仍需批准远程会话并按系统提示授权。[Godbot Computer Host](computer-host/README.md)
+打开已配对的远程工作台，选择 **终端与桌面** 即可请求终端会话。目标设备所有者在 **远程工作台 → 本机终端与桌面** 开启 **接受已配对工作台的会话请求**，并在同一面板逐次批准。Go 宿主复用现有配对，在主服务内运行终端。图形桌面可通过支持该功能的 Computer Host 使用，从 **远程工作台 → 独立设备** 连接。[Godbot Computer Host](computer-host/README.md)
 
 ## 更新
 

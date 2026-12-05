@@ -69,7 +69,9 @@ type Config struct {
 	ComputerHostHome string
 	// ComputerService enables lifecycle operations for the configured home.
 	ComputerService LocalComputerService
-	AccountPhone    *link.Phone
+	// WorkbenchMachine serves approved local sessions inside the workbench.
+	WorkbenchMachine *computer.WorkbenchHost
+	AccountPhone     *link.Phone
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.

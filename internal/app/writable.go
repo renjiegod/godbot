@@ -92,13 +92,22 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	if cfg.configure != nil {
 		cfg.configure(&hc)
 	}
+	hostname, _ := os.Hostname()
+	machine, machineErr := computer.NewWorkbenchHost(ctx, cfg.home, hostname)
+	if machineErr != nil {
+		diagnostics.Warn("Remote Workbench control could not read its configuration", "computer-host")
+	} else {
+		hc.WorkbenchMachine = machine
+	}
 	rt, err := host.Open(ctx, hc)
 	if err != nil {
+		if machine != nil {
+			machine.Close()
+		}
 		dir.Close()
 		home.Close()
 		return nil, nil, err
 	}
-	hostname, _ := os.Hostname()
 	coordinator, clusterErr := cluster.NewCoordinator(ctx, cfg.home, hostname, rt.ClusterWorker)
 	if clusterErr != nil {
 		diagnostics.Warn("Cluster configuration could not be opened", "cluster")
@@ -128,6 +137,9 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		if updater != nil {
 			updater.Close()
 		}
+		if machine != nil {
+			machine.Close()
+		}
 		rt.Close()
 		dir.Close()
 		home.Close()
@@ -146,6 +158,9 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	if err != nil {
 		closeAll()
 		return nil, nil, errors.Join(errors.New("start the cluster worker"), err)
+	}
+	if hc.AccountPhone != nil && machine != nil {
+		hc.AccountPhone.SetWorkbenchMachine(machine)
 	}
 	cfg.shareHandler = rt.ShareHandler()
 	return service, closeAll, nil

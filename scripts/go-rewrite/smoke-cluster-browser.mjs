@@ -36,22 +36,20 @@ export async function startBrowser() {
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     await page.goto(host.origin + '/', { waitUntil: 'domcontentloaded' })
-    const label = locale === 'zh-CN' ? '远程访问' : 'Remote Access'
+    const label = locale === 'zh-CN' ? '远程工作台' : 'Remote Workbench'
     const launcher = button(page, label)
     await launcher.locator('svg').waitFor()
     assert.equal(await launcher.getAttribute('aria-label'), label)
-    assert.equal((await launcher.innerText()).trim(), '', 'Remote Access should be icon-only at ' + width + 'px')
+    assert.equal((await launcher.innerText()).trim(), '', 'Remote Workbench should be icon-only at ' + width + 'px')
     await launcher.click()
     return page
   }
 
   async function createRemoteCard(controller, title, firstPeerId, secondInvitation) {
     const page = await open(controller, 1440)
-    const remote = dialog(page, 'Remote Access')
-    await button(remote, 'Terminal & desktop').click()
-    await button(dialog(page, 'Terminal & desktop'), 'Back to Remote Access').click()
+    const remote = dialog(page, 'Remote Workbench')
     await page.getByRole('button', { name: /^Open workbench:/ }).waitFor()
-    await capture(page, 'desktop-remote-access')
+    await capture(page, 'desktop-remote-workbench')
     await page.getByRole('button', { name: /^Open workbench:/ }).click()
     const card = remote.getByRole('button', { name: new RegExp(title + '$') })
     await button(remote, 'Work board').click()
@@ -71,14 +69,51 @@ export async function startBrowser() {
     await card.waitFor()
     await button(remote, 'This device').click()
     await remote.waitFor({ state: 'hidden' })
-    await button(page, 'Remote Access').waitFor()
+    await button(page, 'Remote Workbench').waitFor()
     await page.context().close()
-    console.log('PASS desktop launcher, terminal back navigation, remote board write, second pairing, direct switch, and local return')
+    console.log('PASS desktop launcher, remote board write, second pairing, direct switch, and local return')
+  }
+
+  async function verifyWorkbenchTerminal(controller, target) {
+    const source = await open(controller, 1440)
+    const remote = dialog(source, 'Remote Workbench')
+    const owner = await open(target, 390)
+    try {
+      const ownerWorkbench = dialog(owner, 'Remote Workbench')
+      await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
+      const enable = button(ownerWorkbench, 'Accept session requests from paired workbenches')
+      await enable.click()
+      await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
+      await remote.getByRole('button', { name: /^Open workbench:/ }).click()
+      await button(remote, 'Work board').click()
+      await button(remote, 'Terminal & desktop').click()
+      const session = dialog(source, 'Terminal & desktop')
+      assert.equal(await button(session, 'Pair device').count(), 0)
+      await button(session, 'Open terminal').click()
+      await button(source.getByRole('alertdialog'), 'Continue').click()
+      await session.getByText(/^Waiting for approval on /).waitFor()
+      await button(ownerWorkbench, 'Approve session').click()
+      const input = session.locator('.xterm-helper-textarea')
+      await input.waitFor({ state: 'attached' })
+      await source.waitForFunction(() => document.activeElement?.matches('.xterm-helper-textarea'))
+      await source.keyboard.insertText("printf 'WORKBENCH_%s_OK\\n' 283")
+      await source.keyboard.press('Enter')
+      await session.getByText('WORKBENCH_283_OK', { exact: true }).waitFor()
+      await capture(source, 'remote-workbench-terminal')
+      await button(session, 'Back to Remote Workbench').click()
+      await button(source.getByRole('alertdialog'), 'Continue').click()
+      assert.equal(await button(remote, 'Work board').getAttribute('aria-pressed'), 'true')
+      await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
+      console.log('PASS selected workbench opens a real approved PTY using its existing pairing and returns to its board')
+    } finally {
+      await source.context().close()
+      await owner.context().close()
+    }
   }
 
   async function clusterControls(coordinator) {
     const page = await open(coordinator, 390)
-    await button(dialog(page, 'Remote Access'), 'Worker cluster').click()
+    await button(dialog(page, 'Remote Workbench'), 'Worker cluster').click()
     const cluster = dialog(page, 'Worker cluster')
     async function checkWidth() {
       assert.ok(await cluster.evaluate(element => {
@@ -152,10 +187,12 @@ export async function startBrowser() {
 
   async function verifyChineseAccess(host, cardId) {
     const page = await open(host, 390, 'zh-CN')
-    const remote = dialog(page, '远程访问')
+    const remote = dialog(page, '远程工作台')
+    await remote.getByRole('button', { name: /^打开工作台/ }).first().click()
     await button(remote, '终端与桌面').click()
-    await button(dialog(page, '终端与桌面'), '返回远程访问').click()
-    await capture(page, 'narrow-remote-access-zh')
+    await button(dialog(page, '终端与桌面'), '返回远程工作台').click()
+    await button(remote, '管理远程访问').click()
+    await capture(page, 'narrow-remote-workbench-zh')
     await button(remote, '工作节点').click()
     await button(dialog(page, '工作节点'), '关闭').click()
     await page.goto(host.origin + '/#/godbot/work/' + cardId)
@@ -163,8 +200,8 @@ export async function startBrowser() {
     assert.equal(await field(dialog(page, '工作节点'), '已有卡号').inputValue(), cardId)
     await capture(page, 'narrow-card-dispatch-zh')
     await page.context().close()
-    console.log('PASS Chinese Remote Access navigation, terminal return, worker cluster, and dispatch labels')
+    console.log('PASS Chinese Remote Workbench navigation, terminal return, worker cluster, and dispatch labels')
   }
 
-  return { createRemoteCard, clusterControls, verifyChineseAccess, close: () => browser.close() }
+  return { createRemoteCard, verifyWorkbenchTerminal, clusterControls, verifyChineseAccess, close: () => browser.close() }
 }

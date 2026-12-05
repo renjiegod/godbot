@@ -17,7 +17,8 @@ test('machine recovery, accessibility and transport labels exist in every regist
 
   const labels = [
     'Remote Access',
-    'Back to Remote Access',
+    'Remote Workbench',
+    'Back to Remote Workbench',
     'Remote devices',
     'This device',
     'Worker cluster',
@@ -60,6 +61,7 @@ test('machine recovery, accessibility and transport labels exist in every regist
   assert.equal(m('Get a new offer on the computer'), 'Générez un nouveau lien d’association sur l’ordinateur.')
   active = 'zh'
   assert.equal(m('Remote Access'), '远程访问')
+  assert.equal(m('Remote Workbench'), '远程工作台')
   assert.equal(m('Worker cluster'), '工作节点')
   assert.equal(m('Dispatch to worker'), '派给节点')
   assert.equal(m('Display'), '显示器')

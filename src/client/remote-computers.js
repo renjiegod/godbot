@@ -60,8 +60,8 @@ function MachineDrawer({ children, close }) {
   )
 }
 
-export function RemoteComputerSessions({ client, close, back }) {
-  const [view, setView] = useState(initial),
+export function RemoteComputerSessions({ client, close, back, workbench, callWorkbench }) {
+  const [view, setView] = useState(() => workbench ? { ...initial, target: workbench, busy: true } : initial),
     [offer, setOffer] = useState(''),
     [review, setReview] = useState(null)
   const [viewId] = useState(uuid)
@@ -79,14 +79,31 @@ export function RemoteComputerSessions({ client, close, back }) {
     setView(current.current)
   }, [])
   const local = useCallback(
-    (action, params = {}) => client.machine({ viewId, action, ...params }),
-    [client, viewId],
+    async (action, params = {}) => {
+      if (!callWorkbench) return client.machine({ viewId, action, ...params })
+      if (action === 'connect') return callWorkbench('computer.hello', {}, viewId)
+      if (action !== 'rpc') return
+      const result = await callWorkbench(params.method, params.params, viewId)
+      return params.reportConnectionRequired ? { session: result } : result
+    },
+    [client, viewId, callWorkbench],
   )
+  const leave = useCallback(() => {
+    if (!callWorkbench) {
+      void local('leave').catch(() => {})
+      return
+    }
+    const session = current.current.session
+    if (session && session.state !== 'exited') {
+      void local('rpc', { method: 'session.close', params: { sessionId: session.sessionId } }).catch(() => {})
+    }
+  }, [local, callWorkbench])
   const refresh = useCallback(async () => {
+    if (callWorkbench) return
     const version = ++listRequest.current
     const machines = await local('list')
     if (version === listRequest.current) update({ machines })
-  }, [local, update])
+  }, [local, update, callWorkbench])
   useEffect(() => {
     live.current = true
     let active = true
@@ -98,16 +115,22 @@ export function RemoteComputerSessions({ client, close, back }) {
       }
       if (active && hasRelayAccountUI()) timer = setTimeout(poll, 8000)
     }
-    void poll(true)
+    if (callWorkbench) {
+      const operation = run.current
+      void local('connect').then(
+        hello => { if (active && operation === run.current) update({ hello, busy: false }) },
+        error => { if (active && operation === run.current) update({ status: message(error), busy: false }) },
+      )
+    } else void poll(true)
     return () => {
       active = false
       live.current = false
       run.current++
       listRequest.current++
       clearTimeout(timer)
-      void local('leave').catch(() => {})
+      leave()
     }
-  }, [refresh, local, update])
+  }, [refresh, local, update, leave, callWorkbench])
   const drop = useCallback(
     async (status = m('Session ended'), recovery = null) => {
       ++run.current
@@ -126,12 +149,9 @@ export function RemoteComputerSessions({ client, close, back }) {
     const suspend = () => {
       if (document.hidden) {
         void drop(m('Session ended when this tab went into the background'))
-        void local('leave').catch(() => {})
+        leave()
         update({ hello: null, busy: false })
       }
-    }
-    const leave = () => {
-      void local('leave').catch(() => {})
     }
     document.addEventListener('visibilitychange', suspend)
     window.addEventListener('pagehide', leave)
@@ -139,7 +159,7 @@ export function RemoteComputerSessions({ client, close, back }) {
       document.removeEventListener('visibilitychange', suspend)
       window.removeEventListener('pagehide', leave)
     }
-  }, [drop, local, update])
+  }, [drop, leave, update])
   const id = view.target?.id,
     sid = view.session?.sessionId
   const rpc = useCallback(
@@ -414,6 +434,7 @@ export function RemoteComputerSessions({ client, close, back }) {
     )
   }
   function machineDetails() {
+    if (workbench) return null
     return h(
       'details',
       null,
@@ -456,7 +477,7 @@ export function RemoteComputerSessions({ client, close, back }) {
               void drop(m('Request canceled'))
               void local('leave').catch(() => {})
             })
-          : view.recovery?.unpaired && machine.account !== true
+          : !workbench && view.recovery?.unpaired && machine.account !== true
             ? button(m('Pair again'), pairPage, { disabled: busy })
             : view.recovery?.mode === 'desktop'
               ? button(m('Retry desktop'), () => start('desktop', true), { disabled: busy })
@@ -579,7 +600,7 @@ export function RemoteComputerSessions({ client, close, back }) {
     })
   }
   const askLeave = (dismiss) => {
-    if (session && !exited) confirm(m('Disconnect and close Remote Access?'), dismiss)
+    if (session && !exited) confirm(m('End this remote session?'), dismiss)
     else dismiss()
   }
   const savedList = () =>
@@ -637,15 +658,15 @@ export function RemoteComputerSessions({ client, close, back }) {
       title: m(back ? 'Terminal & desktop' : 'Remote Access'),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back && button(m('Back to Remote Access'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
+      headerAside: back && button(m('Back to Remote Workbench'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
     },
     h('style', null, style),
     workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
     h(
       'div',
-      { className: 'gb-machines' },
-      h('div', { className: 'gb-machine-wide-nav' }, savedList()),
-      h(
+      { className: 'gb-machines', 'data-workbench': workbench ? '' : undefined },
+      !workbench && h('div', { className: 'gb-machine-wide-nav' }, savedList()),
+      !workbench && h(
         'div',
         { className: 'gb-machine-compact-nav' },
         button(m('Devices'), () => setDrawer(true), {

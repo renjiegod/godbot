@@ -1,30 +1,36 @@
 # Remote workbenches and cluster workers
 
-Use **Remote Access** to open another workbench, connect to a terminal or desktop, or dispatch tasks to workers. Each host connects outward to the Godbot relay.
+Use **Remote Workbench** to open another workbench, request a terminal session, or dispatch tasks to workers. Each host connects outward to the Godbot relay.
 
 ## Connect devices on one account
 
 Select the **Account** icon at the bottom of the Web sidebar and enter your relay address in **Relay account**. Create a username and password or select **Sign in with GitHub** when the relay offers it. Complete GitHub authorization in your browser, then return to Godbot. GitHub verifies your identity and the relay signs your device membership. Workbench and remote session traffic is encrypted between devices.
 
-Use the same relay address and sign-in method on your other devices. Connected Godbot hosts appear in **Remote Access**. Choose **Open workbench** to read conversations, send messages, create board cards and post comments on a target. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Open **Relay account → Manage devices** to rename a device or remove it from your account.
+Use the same relay address and sign-in method on your other devices. Connected Godbot hosts appear in **Remote Workbench**. Choose **Open workbench** to read conversations, send messages, create board cards and post comments on a target. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Open **Relay account → Manage devices** to rename a device or remove it from your account.
 
-To offer terminal or desktop access, enable Computer Host on the target. In **Remote Access → Terminal & desktop → This device** an Apple silicon Mac can enable remote access from its workbench. For a Linux or WSL target with a headless Computer Host, run the following from the same Linux user account as Godbot, using its workspace directory and relay.
+## Request a terminal from a workbench
+
+On the target workbench, open **Remote Workbench → Terminal & desktop on this device** and select **Accept session requests from paired workbenches**. In your workbench, open the paired target, choose **Terminal & desktop**, and select **Open terminal**. The owner can approve, deny, and disconnect sessions from the same target panel. The Go host uses the existing workbench pairing and runs the terminal in its main service. Stopping or restarting the service ends its active terminal sessions.
+
+## Connect to a standalone device
+
+Open **Remote Workbench → Standalone devices** to select a standalone Computer Host. A graphical Computer Host can provide desktop viewing and input according to its capabilities and the owner's approval. To run a standalone headless Computer Host on Linux or WSL, run this from the same Linux user account as Godbot, using its workspace directory and relay.
 
 ```sh
 godbot computer serve --headless --home "${GODBOT_HOME:-$HOME/.godbot}/computer-host" --relay wss://relay.example.org/v1/link
 ```
 
-Open **Remote Access → Terminal & desktop** on a signed-in controller and select the target. Computer Host determines which terminal, desktop viewing, or input modes are available. The target owner approves requests when prompted. On a headless host, use `godbot computer sessions --home DIR` and `godbot computer approve --home DIR SESSION_ID`.
+On a standalone headless Computer Host, the target owner can use `godbot computer sessions --home DIR` and `godbot computer approve --home DIR SESSION_ID` to approve a request.
 
 ## Share by invitation
 
-For manual workbench access, configure the target relay in **Settings → Phone** and enable access. On the target, open **Remote Access → Access to this workbench** and create an invitation. On the controller, open **Remote Access → Pair another workbench**, paste the invitation and confirm the target identity. Generate a second invitation for reciprocal access. Remove an incoming peer on the target to revoke its access.
+For manual workbench access, configure the target relay in **Settings → Phone** and enable access. On the target, open **Remote Workbench → Access to this workbench** and create an invitation. On the controller, open **Remote Workbench → Pair another workbench**, paste the invitation and confirm the target identity. Generate a second invitation for reciprocal access. Remove an incoming peer on the target to revoke its access.
 
-Manual terminal and desktop invitations come from Computer Host. Open **Remote Access → Terminal & desktop** and use the add button to accept one.
+Standalone device invitations come from Computer Host. Open **Remote Workbench → Standalone devices** and use the add button to accept one.
 
 ## Run tasks on workers
 
-Keep the board's writable Godbot host running. In **Remote Access → Worker cluster → Workers**, enter your relay URL and create a worker invitation. On the worker, run the following command and paste the invitation at the prompt.
+Keep the board's writable Godbot host running. In **Remote Workbench → Worker cluster → Workers**, enter your relay URL and create a worker invitation. On the worker, run the following command and paste the invitation at the prompt.
 
 ```sh
 godbot cluster join --name build-linux

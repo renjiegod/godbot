@@ -121,11 +121,13 @@ Go 备份给 JS 恢复时，这种主目录下的路径映射到 JS profile 目�
 
 要比较冻结 SSE 清单，运行 `node scripts/go-rewrite/compare-feed.mjs --baseline dsh-godbot-0.2.71.tgz --candidate candidate.json --go-publisher-key PUBLIC_KEY --output FILE`。脚本从实际启动的两个包读取公开流，对比十种事件的代表样本，包括聊天流的开始、累计文本和结束。Web 独有的 `turn-end` 需要通过 `view=standalone` 订阅。
 
-## 6. 无图形远程电脑
+## 6. 远程终端和独立设备
 
-`godbot computer serve --headless --home DIR --relay URL` 可单独运行有用户审批的远程终端。目录须由当前用户独占。同一目录重新启动可继续使用已保存的身份和配对。首次配对由目标电脑的所有者执行 `godbot computer pair --home DIR` 生成一次性链接。用 `godbot computer sessions --home DIR` 查询审批请求，再执行 `godbot computer approve --home DIR SESSION_ID` 或 `deny`。用 `godbot computer controllers --home DIR` 查已配对设备及授权，`revoke` 可撤销设备并关闭其终端。
+在 Web 的 **远程工作台** 打开已配对的目标，再选择 **终端与桌面**。目标机所有者在 **远程工作台 → 本机终端与桌面** 选择 **接受已配对工作台的会话请求**，并在同一面板批准或拒绝请求。终端由 Go 主服务运行，沿用工作台的配对和中继连接。
 
-所有者可在 Web 工作台的 **远程访问 → 终端与桌面** 查看目标状态并复制配对链接。在 macOS 上可通过面板启用或停用受管终端服务。默认使用该 Web 宿主资料目录中的 `computer-host`，已有独立终端用户服务可用 `GODBOT_COMPUTER_HOME=DIR` 指定其目录。忙时停用请求保留到会话结束，也可以在面板取消。终端宿主由独立进程管理。
+`godbot computer serve --headless --home DIR --relay URL` 仍可为独立设备运行有用户审批的远程终端。目录须由当前用户独占。同一目录重新启动可继续使用已保存的身份和配对。首次配对由目标电脑的所有者执行 `godbot computer pair --home DIR` 生成一次性链接。用 `godbot computer sessions --home DIR` 查询审批请求，再执行 `godbot computer approve --home DIR SESSION_ID` 或 `deny`。用 `godbot computer controllers --home DIR` 查已配对设备及授权，`revoke` 可撤销设备并关闭其终端。
+
+从 Web 的 **远程工作台 → 独立设备** 连接独立 Computer Host。远程桌面需要目标运行图形版 Computer Host。可在 **独立设备 → 本机** 查看独立终端服务状态并复制配对链接。macOS 可通过此面板启停受管独立服务。默认使用 `GODBOT_HOME` 内的 `computer-host` 目录，也可用 `GODBOT_COMPUTER_HOME=DIR` 指向已有服务的目录。忙时停用请求保留到会话结束，也可以在面板取消。
 
 macOS 可以用 `godbot computer install --home DIR --relay URL` 启用单独的终端用户服务。使用同一目录执行 `godbot computer uninstall --home DIR` 时，正在请求审批、已批准或仍在运行的终端会阻止卸载。服务保留原身份、配对和授权。
 

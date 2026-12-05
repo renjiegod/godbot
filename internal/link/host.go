@@ -56,6 +56,7 @@ type Request struct {
 	TunnelID    string
 	DeviceID    string
 	AccountKind string
+	SessionView string
 }
 
 // CallError is an RPC failure with a code the phone sees.
@@ -1119,6 +1120,7 @@ func (h *HostLink) dropTunnel(t *tunnel, code string) {
 	count := h.readyCountLocked()
 	sameConn := h.conn == t.conn
 	h.mu.Unlock()
+	t.cancel()
 	if wasReady {
 		if h.opts.OnReadyCount != nil {
 			h.opts.OnReadyCount(count)
@@ -1127,7 +1129,6 @@ func (h *HostLink) dropTunnel(t *tunnel, code string) {
 			h.opts.OnTunnelClosed(t.deviceID, t.id)
 		}
 	}
-	t.cancel()
 	t.noise.Destroy()
 	if code != "" && sameConn {
 		_, _ = h.sendControl("connect.rejected", map[string]string{"connectionId": t.connectionID, "code": code, "message": code}, nil)
