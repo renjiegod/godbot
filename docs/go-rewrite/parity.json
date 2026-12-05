@@ -1102,6 +1102,13 @@
       "behavior": "The Go host starts primary display capture only after owner approval. The owner separately approves and can revoke keyboard and pointer control.",
       "dataFormat": "JPEG frames are transient. The existing workbench control audit records desktop consent and teardown events.",
       "goTask": "GB-286 verify native macOS capabilities, live desktop behavior, input consent and revocation, and the Web and Android viewers."
+    },
+    {
+      "delta": "b19e1af430b8a09018c985efb82d7f849346d03c9b63624c52a8d4b8cf2a1fb8",
+      "contract": "Remote session closure uses the existing reason codes.",
+      "behavior": "The viewer explains target disconnects and lost transport with localized status text.",
+      "dataFormat": "The status response and persisted records keep their existing formats.",
+      "goTask": "GB-286 verify viewer feedback after the target disconnects."
     }
   ]
 }
