@@ -9,6 +9,9 @@ import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { encoderBuild, encoderSources } from '../../computer-host/bundled-encoder.js'
 import { verifyHostManifest } from './host-artifact.mjs'
+import { sameUnsignedMacBinary } from './macos-binary.mjs'
+
+export { sameUnsignedMacBinary } from './macos-binary.mjs'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const pinPath = join(repository, 'docs/go-rewrite/macos-graphical-signer.sha256')
@@ -142,65 +145,6 @@ export async function verifyAppleCode(path, identifier, expectedLeaf) {
     }
     if (fingerprint !== expectedLeaf) throw new Error('Apple signing certificate does not match ' + identifier)
     return fingerprint
-  } finally {
-    await rm(scratch, { recursive: true, force: true })
-  }
-}
-
-function normalizeLinkeditPadding(data, signedLength) {
-  const headerSize = 32
-  if (data.length < headerSize || data.readUInt32LE(0) !== 0xfeedfacf) return false
-  const cpu = data.readUInt32LE(4)
-  const pageSize = cpu === platformCPU.get('darwin-arm64') ? 16_384n
-    : cpu === platformCPU.get('darwin-amd64') ? 4_096n : null
-  const commandsEnd = headerSize + data.readUInt32LE(20)
-  if (!pageSize || commandsEnd > data.length || signedLength <= data.length) return false
-
-  for (let offset = headerSize; offset + 8 <= commandsEnd;) {
-    const command = data.readUInt32LE(offset)
-    const size = data.readUInt32LE(offset + 4)
-    if (size < 8 || offset + size > commandsEnd) return false
-    if (command === 0x19 && size === 72 &&
-        data.toString('latin1', offset + 8, offset + 24) === '__LINKEDIT\0\0\0\0\0\0') {
-      const fileOffset = data.readBigUInt64LE(offset + 40)
-      const fileSize = data.readBigUInt64LE(offset + 48)
-      if (fileOffset < BigInt(commandsEnd) || fileOffset + fileSize !== BigInt(data.length)) return false
-      const roundToPage = length => ((length + pageSize - 1n) / pageSize) * pageSize
-      const unsignedSize = roundToPage(fileSize)
-      const signedSize = roundToPage(BigInt(signedLength) - fileOffset)
-      const vmSize = data.readBigUInt64LE(offset + 32)
-      if (vmSize !== unsignedSize && vmSize !== signedSize) return false
-      data.writeBigUInt64LE(unsignedSize, offset + 32)
-      return true
-    }
-    offset += size
-  }
-  return false
-}
-
-/** Compare executable bytes after removing the signatures and any signature page padding. */
-export async function sameUnsignedMacBinary(first, second) {
-  const scratch = await mkdtemp(join(tmpdir(), 'godbot-compare-code-'))
-  try {
-    const normal = []
-    for (const [index, data] of [first, second].entries()) {
-      const temporary = join(scratch, String(index))
-      await writeFile(temporary, data, { flag: 'wx', mode: 0o700 })
-      try {
-        appleTool('codesign', ['--remove-signature', '--', temporary])
-      } catch {
-        throw new Error('Could not normalize the verified macOS executable')
-      }
-      normal.push(await readRegular(temporary, binaryLimit))
-    }
-    // codesign can retain a larger __LINKEDIT virtual size when the signature crossed
-    // a page boundary. Keep comparing every other byte, including the segment's file size.
-    if (!normal[0].equals(normal[1]) &&
-        (!normalizeLinkeditPadding(normal[0], first.length) ||
-         !normalizeLinkeditPadding(normal[1], second.length) || !normal[0].equals(normal[1]))) {
-      throw new Error('Graphical and archived executables are different builds')
-    }
-    return sha256(normal[0])
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

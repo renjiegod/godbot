@@ -310,7 +310,7 @@ func (c *Controller) step() {
 	}
 	var receipt State
 	waiting, ran, err := c.gate(delay, interrupt, func() (err error) {
-		receipt, err = c.cfg.activateStaged(c.staged, true)
+		receipt, err = c.cfg.activateStaged(c.ctx, c.staged, true)
 		return err
 	})
 	c.waiting = waiting

@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"github.com/renjiegod/godbot/internal/computer"
+	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
 // The graphical application publisher supplies its approved leaf SHA-256 at
@@ -29,6 +30,9 @@ func graphicalComputerRequested(args []string, executable string) bool {
 		return len(args) == 2 && args[0] == "computer" && args[1] == "graphical"
 	}
 	if executable == "" || filepath.Base(executable) != "godbot" {
+		return false
+	}
+	if macosapp.Bundle(executable) != "" {
 		return false
 	}
 	macOSDir := filepath.Dir(executable)

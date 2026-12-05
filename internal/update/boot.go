@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 )
 
@@ -57,15 +55,11 @@ func (c Config) FailedBoot(ctx context.Context, version string) (state State, ro
 	if state.Previous == "" || CleanVersion(state.Previous) != state.Previous {
 		return state, false, fmt.Errorf("a previous version is not available for automatic rollback")
 	}
-	path := filepath.Join(c.versions(), state.Previous, "godbot")
-	if err := checkVersion(ctx, path, state.Previous); err != nil {
-		return state, false, err
-	}
-	binary, err := os.ReadFile(path)
+	files, err := c.keptRelease(ctx, state.Previous)
 	if err != nil {
 		return state, false, err
 	}
 	state.Rejected = state.Current
-	restored, err := c.activate(state, state.Previous, binary, false)
+	restored, err := c.activate(ctx, state, state.Previous, files, false)
 	return restored, err == nil, err
 }

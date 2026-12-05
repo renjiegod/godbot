@@ -93,6 +93,8 @@ type releaseOpts struct {
 	draft, prerelease, jsOnly, badSig, badHash, link, noSums bool
 	reports                                                  string
 	digest                                                   string
+	archive                                                  []byte
+	goos                                                     string
 }
 
 func (f *feed) add(version string, o releaseOpts) {
@@ -114,8 +116,15 @@ func (f *feed) add(version string, o releaseOpts) {
 		if o.reports != "" {
 			reports = o.reports
 		}
-		archive := tarball(f.t, map[string][]byte{"godbot": script(reports), "LICENSE": []byte("MIT")}, o.link)
-		name := ArchiveName(version, "testos", "testarch")
+		archive := o.archive
+		if archive == nil {
+			archive = tarball(f.t, map[string][]byte{"godbot": script(reports), "LICENSE": []byte("MIT")}, o.link)
+		}
+		goos := o.goos
+		if goos == "" {
+			goos = "testos"
+		}
+		name := ArchiveName(version, goos, "testarch")
 		sum := sha256.Sum256(archive)
 		listed := hex.EncodeToString(sum[:])
 		if o.badHash {
@@ -382,7 +391,7 @@ func TestVerifiedExecutableCannotChangeBetweenStagingAndActivation(t *testing.T)
 	if err := writeExecutable(path, append(next, '\n')); err != nil {
 		t.Fatal(err)
 	}
-	_, err := cfg.activateStaged(stagedRelease{version: "1.0.1", path: path, digest: sha256.Sum256(next)}, true)
+	_, err := cfg.activateStaged(context.Background(), stagedRelease{version: "1.0.1", path: path, digest: sha256.Sum256(next)}, true)
 	if !errors.Is(err, ErrRefused) {
 		t.Fatal("a changed staged executable was accepted")
 	}

@@ -31,6 +31,8 @@ sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot
 
 The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
+On macOS, the installer places the signed `Godbot.app` in your Applications folder (`~/Applications`). Double-click it to open the running workbench. The `godbot` command and background service both use the host inside the app. After upgrading from an earlier command-line version, run `godbot update install-app` and, if the service is running, `godbot restart` to switch it to the app.
+
 Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.
 
 Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Prefix the install command with `GODBOT_NO_SERVICE=1` for a CLI-only install. [Installation and service options](docs/go-rewrite/update.md#install)
@@ -73,6 +75,8 @@ In **Remote Workbench**, your other hosts appear as soon as they connect. You ca
 Open a paired workbench and select **Terminal & desktop** to request a terminal or desktop session. On the target, the owner opens **Remote Workbench → Terminal & desktop on this device**, selects **Accept session requests from paired workbenches**, and approves requests there. The main Go service reuses the workbench pairing. Desktop sharing uses the primary display on an unlocked Apple silicon Mac running macOS 14.2 or later, with Screen Recording enabled for Godbot. Keyboard and pointer control require Accessibility permission and a separate approval on the target. [Remote Workbench guide](docs/go-rewrite/computer-cluster.md)
 
 ## Updates
+
+On the target Mac, open **Remote Workbench → Terminal & desktop on this device** to see Screen Recording and keyboard and pointer permissions. Select **Request permission** for the permission you need. If System Settings asks you to add the app manually, select **Show Godbot in Finder**. If macOS asks to relaunch the service after granting access, run `godbot restart`, then check the permission again.
 
 Run `godbot upgrade` to upgrade manually. Godbot checks the publisher’s signature and the archive’s SHA-256 before replacing the executable. Run `godbot --version` to see the installed version or open **Settings → About Godbot** to choose an automatic update mode. [Update details](docs/go-rewrite/update.md#update)
 

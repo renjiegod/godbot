@@ -21,9 +21,10 @@ release key belongs on the release machine next to the macOS signing identity, n
 repository.
 
 On the macOS release machine, set `GODBOT_MACOS_SIGN_IDENTITY` to the pinned Godbot
-code-signing identity before packaging. The packager signs both macOS executables and
-verifies their certificate before creating the archives, so the publisher signs the final
-bytes. Without this setting the packager can still produce isolated test candidates.
+code-signing identity before packaging. The packager signs each macOS executable and its
+`Godbot.app` from the same build, and verifies the certificate before creating the archives.
+Both forms are covered by the publisher signature. Without this setting the packager can
+still produce isolated test candidates.
 
 Install [rcodesign 0.29.0](https://github.com/indygreg/apple-platform-rs/releases/tag/apple-codesign%2F0.29.0)
 on the release machine and verify its archive against the published SHA-256. The packager
@@ -43,8 +44,10 @@ publisher fingerprint, and the size and SHA-256 of the seven package assets and 
 `node scripts/go-rewrite/host-artifact.mjs verify --dir DIST --publisher-key PUBLIC_KEY_FILE` to recheck
 all archives against the signed sums and check the four executable headers. Keep the resulting manifest
 digest with the build record to attest the exact installer and manifest in later steps.
-For a release on macOS pass `--require-macos-signature` to also check the code signature,
-program identifier and pinned certificate of both Darwin archives.
+For a release on macOS pass `--require-macos-signature` to check the signatures, program
+identifier and pinned certificate in both Darwin archives. Where present, the verifier
+also checks the complete app seal and compares the two executables after removing the
+signatures in temporary copies.
 
 Pass `--host go --artifact DIST/candidate.json --go-publisher-key PUBLIC_KEY_FILE` to `scripts/e2e.mjs`
 in the candidate commit. The runner verifies the four archives and starts the packaged executable for
@@ -74,6 +77,16 @@ readiness probe. It opens the workbench in a desktop terminal or prints the addr
 instructions in a remote session. `GODBOT_NO_OPEN=1` skips the browser and
 `GODBOT_NO_SERVICE=1` installs only the CLI. Rerunning resumes an interrupted first setup or
 reports the existing install and service state. Use `godbot upgrade` to change versions.
+
+Current signed macOS archives include `Godbot.app`. The installer uses the verified
+CLI's `godbot update install-app` command to install the app from the exact same
+release into `~/Applications`. A custom `GODBOT_BIN_DIR` places the app alongside
+the CLI. The CLI path is a symbolic link to the signed app executable after installation,
+and the service continues to use the same stable command path. Updates and rollback
+switch complete signed apps. The workspace and workbench pairings stay in `GODBOT_HOME`.
+After the first upgrade with an old updater, run `godbot update install-app` and
+`godbot restart` if the service is running. This switches the running host to the app
+before you use its permission controls.
 
 To prepare a new bootstrap release, run
 `scripts/go-rewrite/package-install-bootstrap.sh PUBLIC_KEY_FILE OUT_DIR` with the Go toolchain

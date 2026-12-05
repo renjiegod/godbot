@@ -38,8 +38,48 @@ static int godbotDesktopStatus(void) {
 		(CGPreflightScreenCaptureAccess() ? GBScreenRecording : 0) |
 		(AXIsProcessTrusted() ? GBAccessibility : 0);
 }
+
+static void godbotRequestScreenRecording(void) {
+	if (!CGPreflightScreenCaptureAccess()) CGRequestScreenCaptureAccess();
+}
+
+static void godbotRequestAccessibility(void) {
+	if (AXIsProcessTrusted()) return;
+	const void *keys[] = {kAXTrustedCheckOptionPrompt};
+	const void *values[] = {kCFBooleanTrue};
+	CFDictionaryRef options = CFDictionaryCreate(kCFAllocatorDefault, keys, values, 1,
+		&kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+	AXIsProcessTrustedWithOptions(options);
+	CFRelease(options);
+}
 */
 import "C"
+
+import (
+	"errors"
+	"sync"
+)
+
+var desktopPermissionPrompt sync.Mutex
+
+func requestNativeDesktopPermission(pane string) error {
+	if !desktopPermissionPrompt.TryLock() {
+		return errors.New("a macOS permission request is already open")
+	}
+	defer desktopPermissionPrompt.Unlock()
+	if state := C.godbotDesktopStatus(); state&C.GBConsoleUnlocked == 0 {
+		return errors.New("No unlocked graphical session")
+	}
+	switch pane {
+	case "screen":
+		C.godbotRequestScreenRecording()
+	case "accessibility":
+		C.godbotRequestAccessibility()
+	default:
+		return errors.New("unknown macOS permission")
+	}
+	return nil
+}
 
 // ProbeNativeDesktopPermissions checks the current process without requesting
 // either permission or starting a capture session.

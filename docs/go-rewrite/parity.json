@@ -1109,6 +1109,13 @@
       "behavior": "The viewer explains target disconnects and lost transport with localized status text.",
       "dataFormat": "The status response and persisted records keep their existing formats.",
       "goTask": "GB-286 verify viewer feedback after the target disconnects."
+    },
+    {
+      "delta": "665970a90874365627f362e717186cb1344c98f87e926d70d7e10baaa76863a4",
+      "contract": "Extends the Go owner-only Remote Workbench host status with macOS permission readback and explicit permission and Finder actions.",
+      "behavior": "The local panel shows recording and input permission status and asks the running macOS host to open the requested permission prompt or reveal its app in Finder.",
+      "dataFormat": "Adds optional desktopPermissions to owner status. Workbench pairing and remote session transport are unchanged.",
+      "goTask": "GB-297 installs and updates a signed macOS application for the existing Go executable and its CLI."
     }
   ]
 }

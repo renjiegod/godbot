@@ -15,6 +15,7 @@ const usage = `Usage:
   godbot update apply  [--version V] [--bin PATH] [--prerelease]
   godbot update rollback [--bin PATH]
   godbot update status [--bin PATH]
+  godbot update install-app [--bin PATH]  (macOS)
 GODBOT_HOME holds versions/; GODBOT_UPDATE_API replaces the GitHub API.
 Exit codes: 0 done, 1 refused or nothing to do, 2 usage or I/O error.`
 
@@ -25,6 +26,10 @@ func Main(args []string, version string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	command := args[0]
+	if command == "install-app" && len(args) == 2 && args[1] == "--help" {
+		fmt.Fprintln(stdout, "Usage: godbot update install-app [--bin PATH]")
+		return 0
+	}
 	flags := flag.NewFlagSet("update "+command, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	bin := flags.String("bin", "", "the fixed executable path to replace")
@@ -52,6 +57,15 @@ func Main(args []string, version string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	switch command {
+	case "install-app":
+		path, err := cfg.InstallMacApp(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if path != "" {
+			fmt.Fprintln(stdout, "Godbot.app is available at", path)
+		}
+		return 0
 	case "status":
 		print(cfg.ReadState())
 		return 0

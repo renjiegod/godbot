@@ -85,14 +85,39 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
     CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags "$build_flags" -o "$stage/godbot" ./cmd/godbot
   fi
   if [ "$goos" = darwin ] && [ -n "$macos_identity" ]; then
+    app="$stage/Godbot.app"
+    mkdir -p "$app/Contents/MacOS"
+    cp "$stage/godbot" "$app/Contents/MacOS/godbot"
+    cat > "$app/Contents/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleExecutable</key><string>godbot</string>
+  <key>CFBundleIdentifier</key><string>io.github.renjiegod.godbot</string>
+  <key>CFBundleName</key><string>Godbot</string>
+  <key>CFBundleDisplayName</key><string>Godbot</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleVersion</key><string>${version%%-*}</string>
+  <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
+  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSScreenCaptureUsageDescription</key><string>Share the primary display after you approve a remote workbench request.</string>
+</dict></plist>
+EOF
+    sign_macos "$cli_p12" "$cli_password_file" --shallow "$app"
+    sh scripts/go-rewrite/verify-macos-signature.sh "$app"
     sign_macos "$cli_p12" "$cli_password_file" --binary-identifier io.github.renjiegod.godbot "$stage/godbot"
     sh scripts/go-rewrite/verify-macos-signature.sh "$stage/godbot"
   fi
   cp LICENSE THIRD_PARTY_NOTICES "$stage/"
   # No extended attributes or Mac metadata: GNU tar warns about macOS provenance headers.
   if tar --version 2>/dev/null | grep -q bsdtar; then plain="--no-xattrs --no-mac-metadata --no-acls"; else plain=""; fi
+  set -- godbot LICENSE THIRD_PARTY_NOTICES
+  if [ -d "$stage/Godbot.app" ]; then
+    set -- "$@" "Godbot.app/Contents/Info.plist" "Godbot.app/Contents/MacOS/godbot" "Godbot.app/Contents/_CodeSignature/CodeResources"
+  fi
   # shellcheck disable=SC2086
-  COPYFILE_DISABLE=1 tar $plain -C "$stage" -czf "$assets/godbot-$version-$goos-$goarch.tar.gz" godbot LICENSE THIRD_PARTY_NOTICES
+  COPYFILE_DISABLE=1 tar $plain -C "$stage" -czf "$assets/godbot-$version-$goos-$goarch.tar.gz" "$@"
 done
 (cd "$assets" && for f in godbot-"$version"-*.tar.gz; do printf '%s  %s\n' "$(shasum -a 256 "$f" | awk '{print $1}')" "$f"; done) > "$assets/SHA256SUMS"
 go run ./internal/update/signtool sign "$key" "$assets/SHA256SUMS" > "$assets/SHA256SUMS.sig"

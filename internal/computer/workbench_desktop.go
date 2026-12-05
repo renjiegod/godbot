@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"math"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"time"
 	"unicode/utf16"
 
 	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
 const (
@@ -21,6 +24,7 @@ const (
 type desktopCapability struct {
 	supported, view, control bool
 	reason                   string
+	permissions              *NativeDesktopPermissions
 }
 
 type desktopPlatform interface {
@@ -238,4 +242,35 @@ func openWorkbenchDesktopSettings(ctx context.Context, platform desktopPlatform,
 		return errors.New("unknown macOS permission")
 	}
 	return exec.CommandContext(ctx, "/usr/bin/open", settings).Run()
+}
+
+func requestWorkbenchDesktopPermission(platform desktopPlatform, pane string) error {
+	requester, ok := platform.(interface{ requestPermission(string) error })
+	if !ok || !platform.status().supported {
+		return errors.New("desktop sharing is unavailable on this host")
+	}
+	if executable, err := os.Executable(); err == nil && macosapp.Bundle(executable) == "" {
+		if installed, err := filepath.EvalSymlinks(executable); err == nil && macosapp.Bundle(installed) != "" {
+			return errors.New("Restart Godbot to request permissions from the installed Godbot.app")
+		}
+	}
+	return requester.requestPermission(pane)
+}
+
+func revealWorkbenchGodbot(ctx context.Context, platform desktopPlatform) error {
+	if platform == nil || !platform.status().supported {
+		return errors.New("desktop sharing is unavailable on this host")
+	}
+	path, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	path, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return err
+	}
+	if bundle := macosapp.Bundle(path); bundle != "" {
+		path = bundle
+	}
+	return exec.CommandContext(ctx, "/usr/bin/open", "-R", path).Run()
 }

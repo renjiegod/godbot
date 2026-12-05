@@ -32,6 +32,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
 // Repo is the repository whose GitHub Releases the updater reads.
@@ -101,6 +103,19 @@ func (c Config) Defaults(version string) (Config, error) {
 		}
 		if bin, err = filepath.EvalSymlinks(bin); err != nil {
 			return c, err
+		}
+		c.Bin = bin
+		if c.GOOS == "darwin" {
+			c.Bin = macosapp.CLI(bin)
+		}
+	}
+	if c.GOOS == "darwin" {
+		bin, err := filepath.Abs(c.Bin)
+		if err != nil {
+			return c, err
+		}
+		if dir, err := filepath.EvalSymlinks(filepath.Dir(bin)); err == nil {
+			bin = filepath.Join(dir, filepath.Base(bin))
 		}
 		c.Bin = bin
 	}
@@ -325,9 +340,10 @@ func VerifySums(keys []ed25519.PublicKey, sums, sig []byte, name string) (string
 }
 
 type stagedRelease struct {
-	version string
-	path    string
-	digest  [sha256.Size]byte
+	version   string
+	path      string
+	digest    [sha256.Size]byte
+	appDigest [sha256.Size]byte
 }
 
 // Fetch downloads, verifies and unpacks a release into versions/<v>/godbot.
@@ -337,6 +353,14 @@ func (c Config) Fetch(ctx context.Context, cand Candidate) (string, error) {
 }
 
 func (c Config) fetchBinary(ctx context.Context, cand Candidate) ([]byte, error) {
+	archive, err := c.fetchArchive(ctx, cand)
+	if err != nil {
+		return nil, err
+	}
+	return binaryFrom(archive)
+}
+
+func (c Config) fetchArchive(ctx context.Context, cand Candidate) ([]byte, error) {
 	sums, err := c.get(ctx, cand.sums.URL, maxSmallAsset)
 	if err != nil {
 		return nil, err
@@ -362,11 +386,15 @@ func (c Config) fetchBinary(ctx context.Context, cand Candidate) ([]byte, error)
 	if got := sha256.Sum256(archive); hex.EncodeToString(got[:]) != want {
 		return nil, fmt.Errorf("%w: %s does not match its signed SHA-256", ErrRefused, cand.archive.Name)
 	}
-	return binaryFrom(archive)
+	return archive, nil
 }
 
 func (c Config) stage(ctx context.Context, cand Candidate) (stagedRelease, error) {
-	binary, err := c.fetchBinary(ctx, cand)
+	archive, err := c.fetchArchive(ctx, cand)
+	if err != nil {
+		return stagedRelease{}, err
+	}
+	files, err := releaseFilesFrom(archive, c.publishedApp() != "")
 	if err != nil {
 		return stagedRelease{}, err
 	}
@@ -380,14 +408,25 @@ func (c Config) stage(ctx context.Context, cand Candidate) (stagedRelease, error
 		return stagedRelease{}, err
 	}
 	path := filepath.Join(dir, "godbot")
-	if err := writeExecutable(path, binary); err != nil {
+	if err := writeExecutable(path, files.binary); err != nil {
 		return stagedRelease{}, err
 	}
 	if err := checkVersion(ctx, path, cand.Version); err != nil {
 		os.Remove(path)
 		return stagedRelease{}, err
 	}
-	return stagedRelease{version: cand.Version, path: path, digest: sha256.Sum256(binary)}, nil
+	if files.app != nil {
+		bundle := filepath.Join(dir, macosapp.Name)
+		if err := storeApp(bundle, files.app, func(prepared string) error {
+			if err := verifyApp(ctx, prepared); err != nil {
+				return err
+			}
+			return checkVersion(ctx, filepath.Join(prepared, macosapp.Executable), cand.Version)
+		}); err != nil {
+			return stagedRelease{}, err
+		}
+	}
+	return stagedRelease{version: cand.Version, path: path, digest: sha256.Sum256(files.binary), appDigest: files.appDigest()}, nil
 }
 
 // binaryFrom takes the single regular file "godbot" from a release archive.
@@ -494,7 +533,7 @@ func (c Config) ApplyRelease(ctx context.Context, want string) (from string, nex
 	if err != nil {
 		return current, nil, err
 	}
-	state, err := c.activateStaged(staged, want == "")
+	state, err := c.activateStaged(ctx, staged, want == "")
 	if err != nil {
 		return current, nil, err
 	}
@@ -507,7 +546,7 @@ func (c Config) Activate(ctx context.Context, version string) (State, error) {
 	return c.activateVersion(ctx, version, false)
 }
 
-func (c Config) activateStaged(value stagedRelease, requireNewer bool) (State, error) {
+func (c Config) activateStaged(ctx context.Context, value stagedRelease, requireNewer bool) (State, error) {
 	lock, err := c.lockVersions()
 	if err != nil {
 		return State{}, err
@@ -517,14 +556,14 @@ func (c Config) activateStaged(value stagedRelease, requireNewer bool) (State, e
 	if requireNewer && !Newer(value.version, state.Current) {
 		return state, fmt.Errorf("%w: the fixed executable already holds this version or a later one", ErrRefused)
 	}
-	data, err := os.ReadFile(value.path)
+	files, err := readReleaseFiles(filepath.Dir(value.path), c.publishedApp() != "")
 	if err != nil {
 		return state, err
 	}
-	if sha256.Sum256(data) != value.digest {
+	if sha256.Sum256(files.binary) != value.digest || files.appDigest() != value.appDigest {
 		return state, fmt.Errorf("%w: staged executable changed after verification", ErrRefused)
 	}
-	return c.activate(state, value.version, data, true)
+	return c.activate(ctx, state, value.version, files, true)
 }
 
 func (c Config) activateVersion(ctx context.Context, version string, rollback bool) (State, error) {
@@ -540,40 +579,70 @@ func (c Config) activateVersion(ctx context.Context, version string, rollback bo
 	if version == "" || CleanVersion(version) != version {
 		return state, fmt.Errorf("%w: no valid version is kept", ErrRefused)
 	}
-	src := filepath.Join(c.versions(), version, "godbot")
-	if err := checkVersion(ctx, src, version); err != nil {
-		return state, err
-	}
-	data, err := os.ReadFile(src)
+	files, err := c.keptRelease(ctx, version)
 	if err != nil {
 		return state, err
 	}
-	return c.activate(state, version, data, !rollback)
+	return c.activate(ctx, state, version, files, !rollback)
 }
 
-func (c Config) activate(state State, version string, data []byte, pendingBoot bool) (State, error) {
+func (c Config) keptRelease(ctx context.Context, version string) (releaseFiles, error) {
+	dir := filepath.Join(c.versions(), version)
+	if err := checkVersion(ctx, filepath.Join(dir, "godbot"), version); err != nil {
+		return releaseFiles{}, err
+	}
+	return readReleaseFiles(dir, c.publishedApp() != "")
+}
+
+func (c Config) activate(ctx context.Context, state State, version string, files releaseFiles, pendingBoot bool) (State, error) {
+	if c.GOOS == "darwin" && macosapp.Bundle(c.Bin) != "" {
+		return state, fmt.Errorf("%w: update the app through its installed godbot command", ErrRefused)
+	}
+	bundle := c.publishedApp()
+	hadApp := bundle != "" && c.appActive(bundle)
 	if state.Current != "" && state.Current != version && CleanVersion(state.Current) == state.Current {
 		keep := filepath.Join(c.versions(), state.Current, "godbot")
 		if err := os.MkdirAll(filepath.Dir(keep), 0o700); err != nil {
 			return state, err
 		}
-		old, err := os.ReadFile(c.Bin)
-		if err != nil {
-			return state, err
-		}
-		if err := writeExecutable(keep, old); err != nil {
-			return state, err
+		if hadApp {
+			app, err := readApp(bundle)
+			if err != nil {
+				return state, err
+			}
+			if err := storeApp(filepath.Join(filepath.Dir(keep), macosapp.Name), app, nil); err != nil {
+				return state, err
+			}
+		} else {
+			old, err := os.ReadFile(c.Bin)
+			if err != nil {
+				return state, err
+			}
+			if err := writeExecutable(keep, old); err != nil {
+				return state, err
+			}
 		}
 	}
 	// Seal the intent before replacing the executable. After a crash, the
 	// digest identifies whether the rename committed and preserves rollback.
 	pending := state
-	pending.Pending, pending.Digest, pending.PendingHealth = version, executableDigest(data), pendingBoot
+	pending.Pending, pending.Digest, pending.PendingHealth = version, executableDigest(files.executable()), pendingBoot
 	if err := c.writeState(pending); err != nil {
 		return state, err
 	}
-	if err := writeExecutable(c.Bin, data); err != nil {
-		return state, err
+	if files.app != nil {
+		if err := c.publishApp(ctx, bundle, files, version); err != nil {
+			return state, err
+		}
+	} else {
+		if err := writeExecutable(c.Bin, files.binary); err != nil {
+			return state, err
+		}
+		if hadApp {
+			if err := retireApp(bundle); err != nil {
+				return state, err
+			}
+		}
 	}
 	next := State{Current: version, Bin: c.Bin, BootPending: pendingBoot, Rejected: state.Rejected}
 	if state.Current != version {
@@ -593,12 +662,19 @@ func (c Config) writeState(s State) error {
 	if err := os.MkdirAll(c.versions(), 0o700); err != nil {
 		return err
 	}
-	data, _ := json.MarshalIndent(s, "", "  ")
-	tmp := filepath.Join(c.versions(), fmt.Sprintf(".state-%d.json", os.Getpid()))
+	return writeUpdateJSON(filepath.Join(c.versions(), "state.json"), s)
+}
+
+func writeUpdateJSON(path string, value any) error {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return err
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", path, os.Getpid())
 	if err := os.WriteFile(tmp, append(data, '\n'), 0o600); err != nil {
 		return err
 	}
-	return os.Rename(tmp, filepath.Join(c.versions(), "state.json"))
+	return os.Rename(tmp, path)
 }
 
 // writeExecutable replaces path with one rename, so a reader sees the old or the new file.

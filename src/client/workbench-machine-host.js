@@ -40,9 +40,19 @@ export function WorkbenchMachineHost({ client }) {
       setBusy(false)
     }
   }
-  const button = (label, action, id) => h('button', { type: 'button', disabled: busy, onClick: () => void act(action, id) }, m(label))
+  const button = (label, action, id, accessibleName) => h('button', {
+    type: 'button', disabled: busy, 'aria-label': accessibleName, onClick: () => void act(action, id),
+  }, m(label))
   const enabled = state?.status.enabled
+  const permissions = state?.status.desktopPermissions
   const sessions = state?.sessions ?? []
+  function permission(label, granted, pane, settingsLabel) {
+    return h('div', null,
+      h('p', { role: 'status' }, m(label), ' · ', m(granted ? 'Granted' : 'Permission needed')),
+      !granted && h('div', { className: 'gb-wb-nav' },
+        button('Request permission', 'desktop-permission', pane, m('Request permission') + ' · ' + m(label)),
+        button(settingsLabel, 'desktop-settings', pane)))
+  }
   function row(session) {
     const id = session.sessionId
     const pending = session.state === 'pending'
@@ -63,15 +73,19 @@ export function WorkbenchMachineHost({ client }) {
   return h('details', { className: 'gb-wb-disclosure', onToggle: event => setOpen(event.currentTarget.open) },
     h('summary', null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop on this device')),
     open && h('div', { className: 'gb-wb-access' },
-      (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, actionError || error),
+      (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, m((actionError || error).replace(/^bot\/refused · /u, ''))),
       !state && !error && h('p', { role: 'status' }, m('Checking…')),
       state?.status.supported && button(enabled ? 'Stop accepting session requests' : 'Accept session requests from paired workbenches',
         enabled ? 'disable' : 'enable'),
       enabled && state.status.desktopSupported && state.status.desktopReason &&
         h('p', { role: 'status' }, m(state.status.desktopReason)),
-      enabled && state.status.desktopReason === 'Allow Screen Recording for Godbot on the target Mac' &&
+      permissions?.console === 'unlocked' && h(Fragment, null,
+        permission('Screen Recording', permissions.screenRecordingAvailable, 'screen', 'Open Screen Recording settings'),
+        permission('Keyboard and pointer control', permissions.accessibilityAvailable, 'accessibility', 'Open Accessibility settings'),
+        h('div', { className: 'gb-wb-nav' }, button('Show Godbot in Finder', 'desktop-reveal'))),
+      !permissions && enabled && state.status.desktopReason === 'Allow Screen Recording for Godbot on the target Mac' &&
         button('Open Screen Recording settings', 'desktop-settings', 'screen'),
-      enabled && state.status.desktop && !state.status.control &&
+      !permissions && enabled && state.status.desktop && !state.status.control &&
         button('Open Accessibility settings', 'desktop-settings', 'accessibility'),
       enabled && sessions.length === 0 && h('p', { role: 'status' }, m('No remote sessions')),
       enabled && sessions.length > 0 && h('ul', { className: 'gb-wb-incoming-list' }, sessions.map(row))))

@@ -33,7 +33,7 @@ function executableHeader(platform) {
   return binary
 }
 
-async function fixture(t, { wrongPlatform, missingNotice } = {}) {
+async function fixture(t, { wrongPlatform, missingNotice, appPlatform, partialApp } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'godbot-host-manifest-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'dist')
@@ -51,6 +51,18 @@ async function fixture(t, { wrongPlatform, missingNotice } = {}) {
     await writeFile(join(stage, 'godbot'), executableHeader(platform === wrongPlatform ? 'darwin-arm64' : platform), { mode: 0o700 })
     const members = ['godbot', 'LICENSE']
     if (platform !== missingNotice) members.push('THIRD_PARTY_NOTICES')
+    if (platform === appPlatform) {
+      const contents = {
+        'Godbot.app/Contents/Info.plist': 'app metadata',
+        'Godbot.app/Contents/MacOS/godbot': executableHeader(platform),
+      }
+      if (!partialApp) contents['Godbot.app/Contents/_CodeSignature/CodeResources'] = 'app seal'
+      for (const [path, data] of Object.entries(contents)) {
+        await mkdir(join(stage, path, '..'), { recursive: true })
+        await writeFile(join(stage, path), data)
+        members.push(path)
+      }
+    }
     execFileSync('tar', ['--format=ustar', '-czf', join(directory, name), '-C', stage, ...members], {
       env: { ...process.env, COPYFILE_DISABLE: '1' },
     })
@@ -133,6 +145,21 @@ test('a signed archive carrying a binary for another platform is refused', async
 test('a signed archive missing a required package member is refused', async (t) => {
   const input = await fixture(t, { missingNotice: 'darwin-amd64' })
   await assert.rejects(async () => writeManifest(input))
+})
+
+test('Darwin candidate records the full app and rejects incomplete bundles', async (t) => {
+  const appPlatform = 'darwin-arm64'
+  const input = await fixture(t, { appPlatform })
+  const { manifest } = await writeManifest(input)
+  const bundle = manifest.builds.find(build => build.platform === appPlatform).app
+  assert.deepEqual(bundle.map(file => file.name), [
+    'Contents/Info.plist', 'Contents/MacOS/godbot', 'Contents/_CodeSignature/CodeResources',
+  ])
+  assert.equal(bundle[1].sha256, digest(executableHeader(appPlatform)))
+  await verifyHostManifest(input.manifestPath, input.publisherKey)
+
+  const incomplete = await fixture(t, { appPlatform, partialApp: true })
+  await assert.rejects(writeManifest(incomplete), /Invalid Go host archive/u)
 })
 
 test('desktop companions require matching publisher, version, checksum and exact members', {

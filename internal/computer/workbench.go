@@ -82,6 +82,10 @@ func (w *WorkbenchHost) Manage(ctx context.Context, action, id string) (any, err
 		return w.status(), nil
 	case "desktop-settings":
 		return nil, openWorkbenchDesktopSettings(ctx, w.host.desktop, id)
+	case "desktop-permission":
+		return nil, requestWorkbenchDesktopPermission(w.host.desktop, id)
+	case "desktop-reveal":
+		return nil, revealWorkbenchGodbot(ctx, w.host.desktop)
 	case "sessions", "approve", "deny", "stop", "approve-control", "deny-control", "revoke-control":
 		return w.host.manage(controlRequest{Method: action, Args: []string{id}})
 	default:
@@ -95,9 +99,13 @@ func (w *WorkbenchHost) status() map[string]any {
 	defer h.mu.Unlock()
 	caps := h.desktopStatus()
 	enabled := h.workbench.Enabled
-	return map[string]any{"supported": !h.closed, "enabled": enabled, "terminal": enabled,
+	status := map[string]any{"supported": !h.closed, "enabled": enabled, "terminal": enabled,
 		"desktopSupported": caps.supported, "desktop": enabled && caps.view, "control": enabled && caps.control,
 		"desktopReason": caps.reason}
+	if caps.permissions != nil {
+		status["desktopPermissions"] = caps.permissions
+	}
+	return status
 }
 
 func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {

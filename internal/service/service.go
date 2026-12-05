@@ -19,6 +19,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
 // Label is the launchd label and, with .service, the systemd unit name.
@@ -395,6 +397,9 @@ func defaultSpec(bin, listen string, managed bool) (Spec, error) {
 		bin, err = filepath.EvalSymlinks(exe)
 		if err != nil {
 			return Spec{}, err
+		}
+		if runtime.GOOS == "darwin" {
+			bin = macosapp.CLI(bin)
 		}
 	}
 	home, err := serviceHome()

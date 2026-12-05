@@ -27,6 +27,7 @@ func (macWorkbenchDesktop) status() desktopCapability {
 	}
 	caps := desktopCapability{supported: true}
 	permission, _ := ProbeNativeDesktopPermissions()
+	caps.permissions = &permission
 	switch {
 	case permission.Console != "unlocked":
 		caps.reason = "No unlocked graphical session"
@@ -38,6 +39,10 @@ func (macWorkbenchDesktop) status() desktopCapability {
 		caps.view, caps.control = true, permission.Accessibility
 	}
 	return caps
+}
+
+func (macWorkbenchDesktop) requestPermission(pane string) error {
+	return requestNativeDesktopPermission(pane)
 }
 
 //export goGBWorkbenchFramePermitted

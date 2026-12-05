@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -158,7 +160,14 @@ func runWorker(ctx context.Context, cfg update.Config, version, address string, 
 	}
 	defer control.Close()
 	defer parent.Close()
-	cmd := exec.Command(cfg.Bin, "serve", "--writable", "--no-open", "--listen", address)
+	executable := cfg.Bin
+	if runtime.GOOS == "darwin" {
+		executable, err = filepath.EvalSymlinks(executable)
+		if err != nil {
+			return workerExit{err: err}
+		}
+	}
+	cmd := exec.Command(executable, "serve", "--writable", "--no-open", "--listen", address)
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, managedWorkerEnv+"=") && !strings.HasPrefix(entry, managedOwnerEnv+"=") &&

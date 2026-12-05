@@ -1,11 +1,12 @@
 import { execFileSync } from 'node:child_process'
 import { createHash, createPublicKey, verify } from 'node:crypto'
 import { constants } from 'node:fs'
-import { mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
+import { sameUnsignedMacBinary } from './macos-binary.mjs'
 
 const repository = fileURLToPath(new URL('../../', import.meta.url))
 const schema = 'godbot.host-candidate.v1'
@@ -18,6 +19,9 @@ const hexDigest = /^[0-9a-f]{64}$/u
 const revision = /^[0-9a-f]{40}$/u
 const releaseVersion = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*)?$/u
 const tarLimit = 128 * 1024 * 1024
+const macAppName = 'Godbot.app'
+const macAppExecutable = 'Contents/MacOS/godbot'
+const macAppFiles = ['Contents/Info.plist', macAppExecutable, 'Contents/_CodeSignature/CodeResources']
 
 async function readRegular(path, limit = tarLimit) {
   const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -42,16 +46,24 @@ function assetDigest(name, bytes) {
 
 function archiveName(version, platform) { return `godbot-${version}-${platform}.tar.gz` }
 
-function archivedBinary(bytes, name) {
+function archivedHost(bytes, name, mac) {
   const tar = (args, maxBuffer) => execFileSync('tar', args, { input: bytes, maxBuffer, timeout: 60_000, stdio: ['pipe', 'pipe', 'pipe'] })
   try {
     // Read to stdout only. Candidate archives never extract filenames onto disk.
     const listing = String(tar(['-tvzf', '-'], 32768)).trimEnd().split('\n')
     const members = String(tar(['-tzf', '-'], 32768)).trimEnd().split('\n').sort()
-    if (!isDeepStrictEqual(members, ['LICENSE', 'THIRD_PARTY_NOTICES', 'godbot']) || listing.length !== 3 || listing.some(line => !line.startsWith('-'))) {
-      throw new Error('Expected three regular files: godbot and the two license files')
+    const base = ['LICENSE', 'THIRD_PARTY_NOTICES', 'godbot']
+    const withApp = [...base, ...macAppFiles.map(path => macAppName + '/' + path)].sort()
+    const hasApp = mac && isDeepStrictEqual(members, withApp)
+    if ((!hasApp && !isDeepStrictEqual(members, base)) || listing.length !== members.length || listing.some(line => !line.startsWith('-'))) {
+      throw new Error('Expected the regular host, license and optional macOS app files')
     }
-    return tar(['-xOzf', '-', 'godbot'], tarLimit)
+    const get = (path, limit) => tar(['-xOzf', '-', path], limit)
+    const binary = get('godbot', tarLimit)
+    const app = hasApp ? Object.fromEntries(macAppFiles.map(path =>
+      [path, get(macAppName + '/' + path, path === macAppExecutable ? tarLimit : 1024 * 1024)])) : undefined
+    if (app && Object.values(app).some(data => data.length === 0)) throw new Error('Missing macOS app contents')
+    return { binary, app }
   } catch (error) {
     throw new Error('Invalid Go host archive ' + name + ': ' + error.message)
   }
@@ -71,13 +83,24 @@ function checkArchitecture(data, platform) {
   if (!valid) throw new Error('Archive executable architecture does not match ' + platform)
 }
 
-async function checkMacSignature(contents, platform) {
+async function checkMacSignature(contents, platform, app) {
   const dir = await mkdtemp(join(tmpdir(), 'godbot-check-codesign-'))
   const binary = join(dir, 'godbot')
   try {
     await writeFile(binary, contents, { flag: 'wx', mode: 0o700 })
     execFileSync('sh', [join(repository, 'scripts/go-rewrite/verify-macos-signature.sh'), binary],
       { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 })
+    if (app) {
+      const bundle = join(dir, macAppName)
+      for (const [name, data] of Object.entries(app)) {
+        const path = join(bundle, name)
+        await mkdir(dirname(path), { recursive: true })
+        await writeFile(path, data, { flag: 'wx', mode: name === macAppExecutable ? 0o700 : 0o600 })
+      }
+      execFileSync('sh', [join(repository, 'scripts/go-rewrite/verify-macos-signature.sh'), bundle],
+        { stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 })
+      await sameUnsignedMacBinary(contents, app[macAppExecutable])
+    }
   } catch {
     throw new Error('The macOS archive does not carry the pinned Godbot signing certificate: ' + platform)
   } finally {
@@ -113,10 +136,14 @@ async function readCandidate({ directory, version, commit, clientSha256, publish
     const archive = assetDigest(name, bytes)
     if (archive.sha256 !== checksums.get(name)) throw new Error('Archive SHA-256 does not match signed sums: ' + name)
     assets.push(archive)
-    const contents = archivedBinary(bytes, name)
+    const mac = target.startsWith('darwin-')
+    const { binary: contents, app } = archivedHost(bytes, name, mac)
     checkArchitecture(contents, target)
-    if (requireMacSignature && target.startsWith('darwin-')) await checkMacSignature(contents, target)
-    builds.push({ platform: target, archive: name, binary: { bytes: contents.length, sha256: sha256(contents) } })
+    if (app) checkArchitecture(app[macAppExecutable], target)
+    if (requireMacSignature && mac) await checkMacSignature(contents, target, app)
+    const build = { platform: target, archive: name, binary: { bytes: contents.length, sha256: sha256(contents) } }
+    if (app) build.app = Object.entries(app).map(([name, data]) => assetDigest(name, data))
+    builds.push(build)
     if (target === platform) binary = contents
   }
   for (const [name, data] of [[checksum, sums], [signature, sig], [installer, await readRegular(join(directory, installer), 65536)]]) {

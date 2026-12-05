@@ -31,6 +31,8 @@ sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot
 
 安装器验证发布者签名和归档的 SHA-256，将 `godbot` 放入 `~/.local/bin`，启动并检查后台服务。桌面安装完成后自动打开工作台。此后用同一浏览器访问 [127.0.0.1:3090](http://127.0.0.1:3090/)。如果当前终端还没有加载 PATH 设置，可以直接运行 `~/.local/bin/godbot`。
 
+macOS 安装会将签名的 `Godbot.app` 放入用户的「应用程序」目录（`~/Applications`）。双击它可打开运行中的工作台，原来的 `godbot` 命令和后台服务都使用包内宿主。从早期命令行版本升级后，可运行 `godbot update install-app`，有运行中的服务时再运行 `godbot restart` 切换到应用包。
+
 Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机重启后可运行 `godbot start` 重新启动它。
 
 通过 SSH 安装时，按安装器提示从浏览器所在的电脑建立本地转发，再在 Godbot 宿主运行 `~/.local/bin/godbot open --print-url`，用浏览器打开一次性登录链接。需要只安装 CLI 时，在安装命令前加 `GODBOT_NO_SERVICE=1`。[安装与服务说明](docs/go-rewrite/update.md#install)
@@ -73,6 +75,8 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 打开已配对的远程工作台，选择 **终端与桌面**，可请求打开终端或查看桌面。目标设备所有者在 **远程工作台 → 本机终端与桌面** 开启 **接受已配对工作台的会话请求**，并在同一面板逐次批准。Go 主服务复用原有配对。桌面支持在已解锁的 Apple Silicon Mac（macOS 14.2 或更新版本）上共享主屏幕，需要为 Godbot 开启录屏权限。键鼠控制还需辅助功能权限，由目标端另行批准。[远程工作台使用指南](docs/go-rewrite/computer-cluster.md)
 
 ## 更新
+
+在目标 Mac 的 **远程工作台 → 本机终端与桌面** 可查看录屏和键鼠权限，点击对应的 **请求授权**。系统设置要求手动添加时，点 **在 Finder 中显示 Godbot** 即可定位应用。macOS 提示重新启动时，运行 `godbot restart` 后再确认权限状态。
 
 运行 `godbot upgrade` 手动升级。Godbot 会验证发布者签名和归档的 SHA-256，再替换可执行文件。用 `godbot --version` 查看已安装版本，或在 **设置 → 关于 Godbot** 选择自动更新方式。[更新说明](docs/go-rewrite/update.md#update)
 
