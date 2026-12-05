@@ -33,7 +33,7 @@ export function WorkspaceActions({ wide, client, computerButton, onAutomation, o
       'aria-label': workBoard,
       onClick: onWorkBoard,
     }, h(Icon, { name: 'board', size: 17 })) : null,
-    h('button', {
+    onBack ? h('button', {
       type: 'button', className: 'gb-workspace-action', title: '返回 dsh', 'aria-label': '返回 dsh', onClick: onBack,
-    }, h(Icon, { name: 'back', size: 17 })))
+    }, h(Icon, { name: 'back', size: 17 })) : null)
 }

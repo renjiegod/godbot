@@ -1116,6 +1116,13 @@
       "behavior": "The local panel shows recording and input permission status and asks the running macOS host to open the requested permission prompt or reveal its app in Finder.",
       "dataFormat": "Adds optional desktopPermissions to owner status. Workbench pairing and remote session transport are unchanged.",
       "goTask": "GB-297 installs and updates a signed macOS application for the existing Go executable and its CLI."
+    },
+    {
+      "delta": "2bfb2f09fb792331b0b46ee3b635d7a8a330e3e5520b89ad8f08e1afe9cf8ee7",
+      "contract": "Web and standalone Go browser shell preserve all existing RPC, link, and team-channel endpoints without wire or API changes.",
+      "behavior": "Moves workspace utilities (Remote Access, Inbox, Work Board, Automations) into the bottom .bt-side-dock above the footer, omits the DSH back button in standalone mode, and applies unified --bt-btn-* tonal squircle button styling across Web and embedded Go assets.",
+      "dataFormat": "No persisted state, session, or wire format changes; only client theme tokens, styles, shell layout, and rebuilt Web assets are updated.",
+      "goTask": "GB-285 verify unified bottom-utility-dock sidebar and tonal squircle button layer across standalone Go Web assets and paired Android."
     }
   ]
 }

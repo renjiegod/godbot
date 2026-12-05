@@ -39,15 +39,13 @@ import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './pl
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
 const builtins = Object.entries(ENGINES).map(([route, { name, command }]) => ({ route, name, command }))
 const controlsStyle = `
-.bt-side .bt-side-top { flex-wrap: wrap; gap: 2px; padding: 3px 0; }
+.bt-side .bt-side-top { flex-wrap: nowrap; gap: 3px; padding: 4px 0 6px; }
 .bt-side-top > .bt-round {
-  width: 30px;
+  width: 32px;
   height: 32px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 9px;
 }
-.bt-side .bt-tile-wrap { padding: 6px 0 9px; }
+.bt-side .bt-tile-wrap { padding: 4px 0 10px; }
 .bt-side .bt-tile {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -56,14 +54,21 @@ const controlsStyle = `
   align-content: center;
   align-items: center;
   width: 100%;
-  padding: 10px;
-  border: 1px solid var(--bt-line);
-  border-radius: 10px;
+  padding: 10px 12px;
+  border: 0.5px solid var(--bt-line);
+  border-radius: 12px;
   background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
   text-align: start;
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease, transform .12s ease;
 }
+.bt-side .bt-tile:hover {
+  border-color: var(--bt-line-2);
+  background: color-mix(in srgb, var(--bt-card) 94%, var(--bt-ink));
+}
+.bt-side .bt-tile:active { transform: scale(.985); }
 .bt-side .bt-tile:has(.bt-chip) > .bt-mark { grid-row: span 2; }
-.bt-side .bt-tile-name { max-width: none; font-size: 14px; font-weight: 650; }
+.bt-side .bt-tile-name { max-width: none; font-size: 14px; font-weight: 600; }
 .bt-side .bt-tile .bt-chip {
   justify-self: start;
   max-width: 100%;
@@ -72,9 +77,13 @@ const controlsStyle = `
   background: transparent;
   color: var(--bt-ink-2);
 }
-.bt-side .bt-tile[aria-current=page] { border-color: var(--bt-accent); }
+.bt-side .bt-tile[aria-current=page] {
+  border-color: color-mix(in srgb, var(--bt-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--bt-accent) 7%, var(--bt-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bt-accent) 20%, transparent), var(--bt-card-shadow);
+}
 .bt-side .bt-row[aria-current=page] { box-shadow: inset 3px 0 var(--bt-accent); }
-.bt-side:not(.bt-rail) .bt-row { border-radius: 8px; }
+.bt-side:not(.bt-rail) .bt-row { border-radius: var(--bt-btn-r, 10px); min-height: 48px; padding: 7px 9px; }
 
 .bt-msg[data-gb-command-report]{width:min(42rem,100%)}
 .bt-msg[data-gb-command-report]>.bt-msg-line{width:100%}
@@ -224,7 +233,9 @@ button.gb-bot-model:focus-visible,
   color: var(--bt-ink-2);
   cursor: pointer;
   pointer-events: auto;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
+.gb-chat-tools > .bt-icon-btn:active, .gb-chat-tools .gb-native-button:active { transform: scale(0.93); }
 .gb-chat-tools > .bt-icon-btn svg, .gb-chat-tools .gb-native-button svg { width: 17px; height: 17px; }
 .gb-chat-tools .bt-pmenu-pop { pointer-events: auto; }
 .gb-chat-tools > .bt-icon-btn:hover, .gb-chat-tools .gb-native-button:hover,

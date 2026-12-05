@@ -3,32 +3,47 @@
   align-items: center;
   gap: 4px;
   flex: none;
-  padding-block: 4px 8px;
-  border-bottom: 1px solid var(--bt-line);
+  padding: 4px;
+  border-radius: var(--bt-btn-r-lg, 12px);
+  background: var(--bt-dock-bg, color-mix(in srgb, var(--bt-ink) 3.5%, var(--bt-sidebar)));
+  box-shadow: var(--bt-btn-border, inset 0 0 0 0.5px var(--bt-line));
 }
 .gb-workspace-actions .gb-workspace-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  flex: none;
-  width: 34px;
+  flex: 1 1 0;
+  min-width: 34px;
   height: 34px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   color: var(--bt-ink-2);
   cursor: pointer;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
 }
-.gb-workspace-actions .gb-workspace-action:hover { background: var(--bt-hover); color: var(--bt-ink); }
-.gb-workspace-action:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
-.gb-workspace-actions .gb-automation-shortcut {
-  background: var(--bt-hover);
+.gb-workspace-actions .gb-workspace-action:hover,
+.gb-workspace-actions .gb-workspace-action[aria-expanded=true] {
+  background: var(--bt-card);
   color: var(--bt-ink);
+  box-shadow: var(--bt-card-shadow, 0 1px 2px rgba(0, 0, 0, 0.05)), var(--bt-btn-border, inset 0 0 0 0.5px var(--bt-line));
 }
-.gb-workspace-actions .gb-automation-shortcut:hover { background: var(--bt-active); }
+.gb-workspace-actions .gb-workspace-action:active {
+  background: var(--bt-btn-fill-hover, var(--bt-active));
+  transform: scale(0.94);
+}
+.gb-workspace-action:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 1px; }
 .gb-workspace-actions[data-rail] {
   flex-direction: column;
-  padding-block: 0 4px;
-  border-bottom: 0;
+  padding: 4px;
+  border-radius: 14px;
+}
+.gb-workspace-actions[data-rail] .gb-workspace-action {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: var(--bt-btn-r, 10px);
 }
