@@ -15,10 +15,11 @@ const button = (label, fn, options = {}) => h('button', { type: 'button', onClic
 const message = (e) => e?.message || String(e)
 const unpaired = (reason) => /NOT_PAIRED|DEVICE_REVOKED|not paired/i.test(reason)
 function endMessage(reason) {
-  if (unpaired(reason) || reason === 'revoked') return m('Access ended by the computer')
+  if (unpaired(reason) || /^(revoked|owner_stopped|remote_access_disabled|desktop_ended)$/.test(reason))
+    return m('Access ended by the computer')
   if (reason === 'denied') return m('Request declined on the computer')
   if (reason === 'local_management') return m('Sharing paused for a private prompt')
-  if (/^(expired|disconnected|host_stopped)$|transport closed|desktop connection ended/i.test(reason))
+  if (/^(expired|disconnected|tunnel_closed|host_stopped)$|transport closed|desktop connection ended/i.test(reason))
     return m('Connection lost')
   return m(reason)
 }
