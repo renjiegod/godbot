@@ -184,6 +184,13 @@ supports_open() {
   "$binary" open --help >/dev/null 2>&1
 }
 
+install_mac_app() {
+  [ "$os" = darwin ] || return 0
+  "$binary" update install-app --help >/dev/null 2>&1 || return 0
+  GODBOT_HOME="$godbot_home" "$binary" update install-app --bin "$binary" ||
+    fail 'could not install the signed Godbot.app. Fix the error above and run this installer again.'
+}
+
 start_and_open() {
   printf '%s\n' 'Starting the Godbot user service.'
   set --
@@ -268,6 +275,7 @@ main() {
     [ -f "$binary" ] && [ -x "$binary" ] ||
       fail "something already exists at $binary. Choose another GODBOT_BIN_DIR."
     if [ ! -f "$pending" ]; then
+      install_mac_app 9>&-
       report_existing
       return
     fi
@@ -289,6 +297,7 @@ main() {
     fi
   fi
 
+  install_mac_app 9>&-
   prepare_path
   if [ "${GODBOT_NO_SERVICE:-}" = 1 ]; then
     printf '%s\n' 'Godbot CLI is ready. The user service was skipped.'

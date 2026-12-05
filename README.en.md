@@ -27,9 +27,11 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 
 The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Godbot stores team data in `~/.godbot` by default. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
+On macOS, the installer places the signed `Godbot.app` in your Applications folder (`~/Applications`). Double-click it to open the running workbench. The `godbot` command and background service use the same host inside the app. After upgrading from an earlier command-line version, run `godbot update install-app` to install the app. If the service is running, run `godbot restart` to switch it to the host inside the app.
+
 Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.
 
-Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Use `| GODBOT_NO_SERVICE=1 sh` for a CLI-only install. [Installation and service options](https://github.com/renjiegod/godbot/blob/v1.1.18/docs/go-rewrite/update.md#install)
+Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Use `| GODBOT_NO_SERVICE=1 sh` to skip starting the background service during installation. [Installation and service options](https://github.com/renjiegod/godbot/blob/v1.1.18/docs/go-rewrite/update.md#install)
 
 | Command | What it does |
 | --- | --- |
@@ -58,7 +60,9 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 - **Bot settings.** Choose each Bot’s working folder, permissions, skills, and MCP tools in Bot Details. To use multiple accounts for a supported CLI, assign Bots to separate sandbox accounts. [Per-Bot skills (中文)](docs/user-guide.zh-CN.md#为单个-bot-维护技能)
 - **Goals and automation.** Use `/goal` to set a finish condition and follow, pause, or resume work in the conversation. Schedule recurring tasks or use a workflow to assign the next Bot after you accept the previous Bot’s work. [Workflow guide (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **Android.** In the Web workbench, open **Settings → Phone**, check the relay address, and enable phone access. Scan the one-time pairing code with the Android app to reply, handle approvals, and view the same board while the host runs your tasks. [Android pairing guide](https://github.com/renjiegod/godbot-app#install-and-pair)
-- **Remote computers.** Pair under **Remote computers → Remote workbenches** to use another computer’s chats and board. To run tasks on other machines, invite and authorize workers under **Work board → Computer cluster**. Remote desktop and terminal access use a separate computer pairing. [Remote workbenches and cluster guide](https://github.com/renjiegod/godbot/blob/v1.1.15/docs/go-rewrite/computer-cluster.md) · [Desktop and terminal access from Android](https://github.com/renjiegod/godbot-app#remote-computers)
+- **Remote computers.** Pair in **Remote Workbench** to use another computer’s chats and board. To run tasks on other machines, invite and authorize workers under **Work board → Computer cluster**. Select **Terminal & desktop** in a paired workbench to request a terminal or desktop session on the target. [Remote workbenches and cluster guide](https://github.com/renjiegod/godbot/blob/v1.1.15/docs/go-rewrite/computer-cluster.md) · [Desktop and terminal access from Android](https://github.com/renjiegod/godbot-app#remote-computers)
+
+Desktop sharing uses an unlocked Apple silicon Mac running macOS 14.2 or later. On the target Mac, open **Remote Workbench → Terminal & desktop on this device** to see Screen Recording and keyboard and pointer permissions. Select **Request permission** for the permission you need. If System Settings asks you to add the app manually, select **Show Godbot in Finder**. If macOS asks you to restart, run `godbot restart` and check the permission again. The owner approves desktop viewing and keyboard and pointer control separately.
 
 ## Updates
 

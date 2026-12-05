@@ -27,9 +27,11 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 
 安装器验证发布者签名和归档的 SHA-256，将 `godbot` 放入 `~/.local/bin`，启动并检查后台服务。桌面安装完成后自动打开工作台。Godbot 默认将团队数据保存在 `~/.godbot`。此后用同一浏览器访问 [127.0.0.1:3090](http://127.0.0.1:3090/)。如果当前终端还没有加载 PATH 设置，可以直接运行 `~/.local/bin/godbot`。
 
+macOS 安装会将签名的 `Godbot.app` 放入用户的「应用程序」目录（`~/Applications`）。双击它可打开运行中的工作台，`godbot` 命令和后台服务共用包内宿主。从早期命令行版本升级后，运行 `godbot update install-app` 安装应用。如果服务正在运行，再运行 `godbot restart` 切换到包内宿主。
+
 Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机重启后可运行 `godbot start` 重新启动它。
 
-通过 SSH 安装时，按安装器提示从浏览器所在的电脑建立本地转发，再在 Godbot 宿主运行 `~/.local/bin/godbot open --print-url`，用浏览器打开一次性登录链接。只安装 CLI 时，将命令末尾改为 `| GODBOT_NO_SERVICE=1 sh`。[安装与服务说明](https://github.com/renjiegod/godbot/blob/v1.1.18/docs/go-rewrite/update.md#install)
+通过 SSH 安装时，按安装器提示从浏览器所在的电脑建立本地转发，再在 Godbot 宿主运行 `~/.local/bin/godbot open --print-url`，用浏览器打开一次性登录链接。安装时要跳过后台服务的启动，将命令末尾改为 `| GODBOT_NO_SERVICE=1 sh`。[安装与服务说明](https://github.com/renjiegod/godbot/blob/v1.1.18/docs/go-rewrite/update.md#install)
 
 | 命令 | 用途 |
 | --- | --- |
@@ -58,7 +60,9 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 - **成员配置。** 在 Bot 详情中为每个成员选择工作文件夹、权限、技能和 MCP 工具。需要使用同一 CLI 的多个账号时，可以把不同 Bot 指派给各自的沙箱账号。[Bot 专属技能](docs/user-guide.zh-CN.md#为单个-bot-维护技能)
 - **长任务与自动化。** 用 `/goal` 指定完成条件，在会话里跟进、暂停或继续任务。需要反复执行时，可以安排定时任务，或用工作流让一个 Bot 在另一个 Bot 通过验收后接手。[工作流指南](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **Android。** 在 Web 的 **设置 → 手机** 确认中继地址并开启手机访问，用 Android App 扫描一次性配对码。宿主继续执行任务，你可以在手机上回复消息、处理审批和查看同一张工作看板。[Android 配对指南](https://github.com/renjiegod/godbot-app#install-and-pair)
-- **远程电脑。** 在 **远程电脑 → 远程工作台** 配对后，可以操作另一台电脑上的会话和看板。要把任务派到其他电脑执行，在 **工作看板 → 电脑集群** 邀请工作节点并授权。远程桌面和终端使用单独的电脑配对入口。[工作台与集群指南](https://github.com/renjiegod/godbot/blob/v1.1.15/docs/go-rewrite/computer-cluster.md) · [从 Android 访问桌面和终端](https://github.com/renjiegod/godbot-app#remote-computers)
+- **远程电脑。** 在 **远程工作台** 配对后，可以操作另一台电脑上的会话和看板。要把任务派到其他电脑执行，在 **工作看板 → 电脑集群** 邀请工作节点并授权。在已配对的工作台选择 **终端与桌面**，可向目标设备请求终端或桌面会话。[工作台与集群指南](https://github.com/renjiegod/godbot/blob/v1.1.15/docs/go-rewrite/computer-cluster.md) · [从 Android 访问桌面和终端](https://github.com/renjiegod/godbot-app#remote-computers)
+
+桌面共享支持已解锁的 Apple Silicon Mac（macOS 14.2 或更新版本）。在目标 Mac 的 **远程工作台 → 本机终端与桌面** 可查看录屏和键鼠权限，点击对应的 **请求授权**。系统设置要求手动添加时，点 **在 Finder 中显示 Godbot** 定位应用。macOS 提示重新启动时，运行 `godbot restart` 后再确认权限状态。机主须分别批准查看画面与使用键鼠。
 
 ## 更新
 
