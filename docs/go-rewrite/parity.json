@@ -1088,6 +1088,20 @@
       "behavior": "Web and paired Android can expand Codex agent operations. Codex v2 results arriving after the parent turn ends update the corresponding tool card.",
       "dataFormat": "Tool receipts can store an optional agent object. Authorized detail reads can recover missing fields in an older receipt from the matching item in local Codex history.",
       "goTask": "GB-284 verify Codex v1 and v2 details, late outcomes, and retained history in Go and paired Android, including CODEX-AGENT-DETAILS on the signed Go candidate."
+    },
+    {
+      "delta": "4ea85e1b0773e6f93e7f4fc69d936b9063c46a645ddc71aad0f73a335ee52d67",
+      "contract": "A paired workbench can request a terminal using its existing encrypted link.",
+      "behavior": "The target owner explicitly enables requests and approves each workbench session. The Go host starts the PTY within its main service.",
+      "dataFormat": "Workbench remote control has local opt-in and audit records. Pairing keys and the relay protocol retain their existing formats.",
+      "goTask": "GB-283 verify an approved PTY over the paired Web and Android connection and return to the same workbench."
+    },
+    {
+      "delta": "4b439fa0f85854d44e9afa9fc2f5bf631128ee748a52c4adaf4b2d0415f87193",
+      "contract": "Approved desktop sessions can advertise workbench-frames-v1 for JPEG frames and input on the paired RPC connection.",
+      "behavior": "The Go host starts primary display capture only after owner approval. The owner separately approves and can revoke keyboard and pointer control.",
+      "dataFormat": "JPEG frames are transient. The existing workbench control audit records desktop consent and teardown events.",
+      "goTask": "GB-286 verify native macOS capabilities, live desktop behavior, input consent and revocation, and the Web and Android viewers."
     }
   ]
 }
