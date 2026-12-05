@@ -117,6 +117,7 @@ try {
     const { startBrowser } = await import('./smoke-cluster-browser.mjs')
     browser = await startBrowser()
     await browser.verifyWorkbenchTerminal(a, b)
+    if (process.env.GODBOT_E2E_WORKBENCH_DESKTOP === '1') await browser.verifyWorkbenchDesktop(a, b)
     await browser.createRemoteCard(a, title, remoteB.id, await workbenchInvitation(c, link.url))
   } else {
     await remoteB.call('board-action', { op: 'create', title, requestId: randomUUID() })

@@ -42,7 +42,7 @@ func NewWorkbenchHost(ctx context.Context, home, name string) (*WorkbenchHost, e
 		name = "Godbot"
 	}
 	ctx, cancel := context.WithCancel(ctx)
-	host := &Host{dir: home, account: account, cancel: cancel, workbench: settings,
+	host := &Host{dir: home, account: account, cancel: cancel, workbench: settings, desktop: newWorkbenchDesktop(),
 		config: config{name: name, history: settings.History}, sessions: make(map[string]*session)}
 	go host.expireSessions(ctx)
 	return &WorkbenchHost{host: host}, nil
@@ -60,7 +60,8 @@ func (w *WorkbenchHost) Call(ctx context.Context, method string, payload json.Ra
 	}
 	switch method {
 	case "computer.hello", "session.open", "session.status", "session.renew", "session.close",
-		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close":
+		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close",
+		"desktop.frame", "desktop.input", "desktop.requestControl", "desktop.releaseControl":
 		return w.host.remote(ctx, method, payload, peer)
 	default:
 		return nil, bad("METHOD_NOT_FOUND", "This Remote Workbench control operation is unavailable")
@@ -79,7 +80,9 @@ func (w *WorkbenchHost) Manage(ctx context.Context, action, id string) (any, err
 			return nil, err
 		}
 		return w.status(), nil
-	case "sessions", "approve", "deny", "stop":
+	case "desktop-settings":
+		return nil, openWorkbenchDesktopSettings(ctx, w.host.desktop, id)
+	case "sessions", "approve", "deny", "stop", "approve-control", "deny-control", "revoke-control":
 		return w.host.manage(controlRequest{Method: action, Args: []string{id}})
 	default:
 		return nil, errors.New("unknown Remote Workbench control action")
@@ -90,8 +93,11 @@ func (w *WorkbenchHost) status() map[string]any {
 	h := w.host
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	return map[string]any{"supported": !h.closed, "enabled": h.workbench.Enabled,
-		"terminal": h.workbench.Enabled, "desktop": false, "control": false}
+	caps := h.desktopStatus()
+	enabled := h.workbench.Enabled
+	return map[string]any{"supported": !h.closed, "enabled": enabled, "terminal": enabled,
+		"desktopSupported": caps.supported, "desktop": enabled && caps.view, "control": enabled && caps.control,
+		"desktopReason": caps.reason}
 }
 
 func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {

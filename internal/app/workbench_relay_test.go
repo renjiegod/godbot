@@ -178,10 +178,12 @@ func TestWorkbenchRelayTerminalUsesExistingPairing(t *testing.T) {
 	machine("session.open", open, nil, "REMOTE_ACCESS_DISABLED")
 	admin("enable", "", nil)
 	machine("computer.hello", nil, &capabilities, "")
-	if !capabilities.Enabled || !capabilities.Terminal || capabilities.Desktop {
+	if !capabilities.Enabled || !capabilities.Terminal {
 		t.Fatalf("wrong remote capability response: %+v", capabilities)
 	}
-	machine("session.open", map[string]any{"mode": "desktop", "requestId": "desktop-fixture"}, nil, "DESKTOP_UNAVAILABLE")
+	if !capabilities.Desktop {
+		machine("session.open", map[string]any{"mode": "desktop", "requestId": "desktop-fixture"}, nil, "DESKTOP_UNAVAILABLE")
+	}
 	var pending, duplicate struct{ SessionID, State, DeviceID string }
 	machine("session.open", open, &pending, "")
 	machine("session.open", open, &duplicate, "")
@@ -245,7 +247,7 @@ func TestWorkbenchRelayTerminalUsesExistingPairing(t *testing.T) {
 	target.startWithConfig(cfg)
 	var local struct{ Supported, Enabled, Terminal, Desktop bool }
 	admin("status", "", &local)
-	if !local.Supported || !local.Enabled || !local.Terminal || local.Desktop {
+	if !local.Supported || !local.Enabled || !local.Terminal {
 		t.Fatalf("the target did not restore its enabled terminal setting: %+v", local)
 	}
 	admin("disable", "", &local)

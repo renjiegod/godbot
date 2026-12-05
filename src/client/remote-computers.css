@@ -234,13 +234,13 @@
   overflow: auto;
   position: relative;
 }
-.gb-machine-video-window video {
+.gb-machine-video-window :is(video, img) {
   display: block;
   object-fit: contain;
   outline-offset: -3px;
   touch-action: none;
 }
-.gb-machine-video-window video:focus-visible {
+.gb-machine-video-window :is(video, img):focus-visible {
   outline: 3px solid #f2ad82;
 }
 .gb-machine-desktop:fullscreen {

@@ -1,6 +1,6 @@
 # Remote workbenches and cluster workers
 
-Use **Remote Workbench** to open another workbench, request a terminal session, or dispatch tasks to workers. Each host connects outward to the Godbot relay.
+Use **Remote Workbench** to open another workbench, request terminal and desktop sessions, or dispatch tasks to workers. Each host connects outward to the Godbot relay.
 
 ## Connect devices on one account
 
@@ -8,9 +8,11 @@ Select the **Account** icon at the bottom of the Web sidebar and enter your rela
 
 Use the same relay address and sign-in method on your other devices. Connected Godbot hosts appear in **Remote Workbench**. Choose **Open workbench** to read conversations, send messages, create board cards and post comments on a target. Use **Switch workbench** to choose another workbench or **This device** to return to your local workspace. Open **Relay account → Manage devices** to rename a device or remove it from your account.
 
-## Request a terminal from a workbench
+## Request a terminal or desktop from a workbench
 
-On the target workbench, open **Remote Workbench → Terminal & desktop on this device** and select **Accept session requests from paired workbenches**. In your workbench, open the paired target, choose **Terminal & desktop**, and select **Open terminal**. The owner can approve, deny, and disconnect sessions from the same target panel. The Go host uses the existing workbench pairing and runs the terminal in its main service. Stopping or restarting the service ends its active terminal sessions.
+On the target workbench, open **Remote Workbench → Terminal & desktop on this device** and select **Accept session requests from paired workbenches**. On Web or Android, open the paired target, choose **Terminal & desktop**, then select **Open terminal** or **View desktop** when available. The main Go service uses the existing encrypted workbench connection for both. The target owner approves, denies, or disconnects sessions from the same panel.
+
+On an unlocked Apple silicon Mac running macOS 14.2 or later, give the Godbot executable Screen Recording permission in System Settings to share the primary display. The target workbench shows a shortcut to the permission pane. **Share primary display** starts a view-only session. To operate it, enable Accessibility for Godbot and select **Request control** on the viewer. The target owner uses **Approve keyboard and pointer** to allow input or **Revoke control** to return to view-only. **Disconnect** or disabling session requests stops sharing. Locking the Mac, switching to a different primary display, or stopping the Go service also ends the desktop session.
 
 ## Connect to a standalone device
 

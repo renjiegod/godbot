@@ -25,25 +25,36 @@ const (
 )
 
 type session struct {
-	peer        link.Request
-	id          string
-	requestID   string
-	state       string
-	reason      string
-	expires     time.Time
-	ended       time.Time
-	terminal    *cli.NativeTerminal
-	lifetime    context.Context
-	cancel      context.CancelFunc
-	closed      <-chan struct{}
-	inputs      sync.Mutex
-	acknowledge int64
+	peer           link.Request
+	id             string
+	requestID      string
+	mode           string
+	state          string
+	reason         string
+	expires        time.Time
+	ended          time.Time
+	terminal       *cli.NativeTerminal
+	lifetime       context.Context
+	cancel         context.CancelFunc
+	closed         <-chan struct{}
+	inputs         sync.Mutex
+	acknowledge    int64
+	desktop        *desktopSession
+	control        bool
+	controlRequest string
+	controlExpires time.Time
+	controlReason  string
 }
 
 func (s *session) live() bool { return s.state == "pending" || s.state == "approved" }
 
 func (s *session) view() map[string]any {
-	out := map[string]any{"sessionId": s.id, "mode": "terminal", "state": s.state, "control": false, "expiresAt": s.expires.UnixMilli()}
+	out := map[string]any{"sessionId": s.id, "mode": s.mode, "state": s.state, "control": s.control, "expiresAt": s.expires.UnixMilli()}
+	if s.mode == "desktop" {
+		out["desktopTransport"] = workbenchDesktopTransport
+		out["controlPending"] = s.controlRequest != ""
+		out["controlReason"] = s.controlReason
+	}
 	if s.reason != "" {
 		out["reason"] = s.reason
 	}
@@ -56,12 +67,20 @@ func (h *Host) end(s *session, reason string) <-chan struct{} {
 	}
 	s.state, s.reason, s.ended = "closed", reason, time.Now()
 	s.cancel()
-	if s.terminal != nil {
+	if s.desktop != nil {
+		h.endDesktopControl(s, "control_ended")
+	}
+	if s.terminal != nil || s.desktop != nil {
 		closed := make(chan struct{})
 		s.closed = closed
-		h.terminalClosures.Go(func() {
+		h.sessionClosures.Go(func() {
 			defer close(closed)
-			s.terminal.Close()
+			if s.terminal != nil {
+				s.terminal.Close()
+			}
+			if s.desktop != nil {
+				s.desktop.close()
+			}
 		})
 	}
 	h.record(s, reason)
@@ -72,6 +91,14 @@ func (h *Host) collect(now time.Time) {
 	for id, s := range h.sessions {
 		if s.live() && !now.Before(s.expires) {
 			h.end(s, "expired")
+		}
+		if s.desktop != nil && s.state == "approved" {
+			caps := h.desktopStatus()
+			if !caps.view {
+				h.end(s, "desktop_ended")
+			} else if (s.control && !caps.control) || (s.controlRequest != "" && !now.Before(s.controlExpires)) {
+				h.endDesktopControl(s, "control_expired")
+			}
 		}
 		if !s.live() && !now.Before(s.ended.Add(retain)) {
 			delete(h.sessions, id)
@@ -105,15 +132,17 @@ func (h *Host) disconnected(device, tunnel string) {
 }
 
 type remoteRequest struct {
-	RequestID string  `json:"requestId"`
-	SessionID string  `json:"sessionId"`
-	Mode      string  `json:"mode"`
-	Cols      int     `json:"cols"`
-	Rows      int     `json:"rows"`
-	Cursor    *int    `json:"cursor"`
-	WaitMS    int     `json:"waitMs"`
-	Seq       int64   `json:"seq"`
-	Data      *string `json:"data"`
+	RequestID string        `json:"requestId"`
+	SessionID string        `json:"sessionId"`
+	Mode      string        `json:"mode"`
+	Cols      int           `json:"cols"`
+	Rows      int           `json:"rows"`
+	Cursor    *int          `json:"cursor"`
+	WaitMS    int           `json:"waitMs"`
+	Seq       int64         `json:"seq"`
+	Data      *string       `json:"data"`
+	After     uint64        `json:"after"`
+	Input     *desktopInput `json:"input"`
 }
 
 func bad(code, message string) error { return &link.CallError{Code: code, Message: message} }
@@ -129,13 +158,18 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 	}
 	switch p.Mode {
 	case "desktop":
-		return nil, bad("DESKTOP_UNAVAILABLE", "No graphical session")
+		if caps := h.desktopStatus(); !caps.view {
+			return nil, bad("DESKTOP_UNAVAILABLE", caps.reason)
+		}
 	case "terminal":
 	default:
 		return nil, bad("INVALID_PARAMS", "Unknown machine mode")
 	}
 	for _, s := range h.sessions {
 		if s.peer == peer && s.requestID == p.RequestID {
+			if s.mode != p.Mode {
+				return nil, bad("INVALID_PARAMS", "This request identifier is already in use")
+			}
 			return s.view(), nil
 		}
 	}
@@ -148,7 +182,7 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 		}
 	}
 	lifetime, cancel := context.WithCancel(context.Background())
-	s := &session{peer: peer, id: uuid.NewString(), requestID: p.RequestID, state: "pending",
+	s := &session{peer: peer, id: uuid.NewString(), requestID: p.RequestID, mode: p.Mode, state: "pending",
 		expires: now.Add(approval), lifetime: lifetime, cancel: cancel}
 	if h.workbench == nil && peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
 		s.state, s.expires = "approved", now.Add(lease)
@@ -167,7 +201,11 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 		}
 		hello := h.hello()
 		if h.workbench != nil {
-			hello["terminal"], hello["enabled"] = h.workbench.Enabled, h.workbench.Enabled
+			enabled := h.workbench.Enabled
+			caps := h.desktopStatus()
+			hello["terminal"], hello["enabled"] = enabled, enabled
+			hello["desktop"], hello["control"] = enabled && caps.view, enabled && caps.control
+			hello["desktopReason"] = caps.reason
 		}
 		return hello, nil
 	}
@@ -184,7 +222,7 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 	}
 	if h.workbench != nil && !h.workbench.Enabled {
 		h.mu.Unlock()
-		return nil, bad("REMOTE_ACCESS_DISABLED", "The target owner has turned off terminal access")
+		return nil, bad("REMOTE_ACCESS_DISABLED", "The target owner has turned off terminal and desktop access")
 	}
 	if method == "session.open" {
 		defer h.mu.Unlock()
@@ -201,6 +239,10 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 	}
 	switch method {
 	case "session.close", "terminal.close":
+		if method == "terminal.close" && s.mode != "terminal" {
+			h.mu.Unlock()
+			return nil, bad("SCOPE_DENIED", "This operation requires a terminal session")
+		}
 		closed := h.end(s, "closed")
 		h.mu.Unlock()
 		if closed != nil {
@@ -216,6 +258,9 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 			s.expires = now.Add(lease)
 		}
 		view := s.view()
+		if s.desktop != nil && s.state == "approved" {
+			view["controlAvailable"] = h.desktopStatus().control
+		}
 		h.mu.Unlock()
 		return view, nil
 	}
@@ -223,7 +268,10 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 		h.mu.Unlock()
 		return nil, bad("SESSION_CLOSED", "This session is no longer active")
 	}
-	if !strings.HasPrefix(method, "terminal.") {
+	if s.mode == "desktop" && strings.HasPrefix(method, "desktop.") {
+		return h.desktopCallLocked(ctx, s, method, p, now)
+	}
+	if s.mode != "terminal" || !strings.HasPrefix(method, "terminal.") {
 		h.mu.Unlock()
 		return nil, bad("SCOPE_DENIED", "This operation requires another session mode")
 	}

@@ -589,7 +589,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       onEnd: failed,
       control: session.control,
       requestControl: control,
-      canControl: hello.control,
+      canControl: session.controlAvailable ?? hello.control,
       targetName: machine.name,
       disconnect: () => void drop(),
       permissionHint:

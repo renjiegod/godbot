@@ -70,7 +70,7 @@ Select the **Account** icon at the bottom of the Web sidebar to open **Relay acc
 
 In **Remote Workbench**, your other hosts appear as soon as they connect. You can still share a workbench by invitation. To run tasks on other hosts, enroll workers in **Remote Workbench → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
 
-Open a paired remote workbench and select **Terminal & desktop** to request a terminal session. On the target, the owner opens **Remote Workbench → Terminal & desktop on this device**, selects **Accept session requests from paired workbenches**, and approves requests there. The Go host reuses the existing pairing and handles the terminal in its main service. For graphical desktop sessions, use **Remote Workbench → Standalone devices** to connect to a graphical Computer Host. [Godbot Computer Host](computer-host/README.md)
+Open a paired workbench and select **Terminal & desktop** to request a terminal or desktop session. On the target, the owner opens **Remote Workbench → Terminal & desktop on this device**, selects **Accept session requests from paired workbenches**, and approves requests there. The main Go service reuses the workbench pairing. Desktop sharing uses the primary display on an unlocked Apple silicon Mac running macOS 14.2 or later, with Screen Recording enabled for Godbot. Keyboard and pointer control require Accessibility permission and a separate approval on the target. [Remote Workbench guide](docs/go-rewrite/computer-cluster.md)
 
 ## Updates
 

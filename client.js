@@ -74229,6 +74229,16 @@ var labels4 = {
   "Stop accepting session requests": ["停止接受会话请求", "セッション要求の受け付けを停止する", "세션 요청 받기 중지", "Dejar de aceptar solicitudes de sesión", "Ne plus accepter les demandes de session", "Keine Sitzungsanfragen mehr annehmen"],
   "No remote sessions": ["暂无远程会话", "リモートセッションはありません", "원격 세션 없음", "No hay sesiones remotas", "Aucune session à distance", "Keine Remotesitzungen"],
   "Approve session": ["批准会话", "セッションを承認", "세션 승인", "Aprobar sesión", "Autoriser la session", "Sitzung genehmigen"],
+  "Share primary display": ["共享主屏幕", "メイン画面を共有", "기본 디스플레이 공유", "Compartir pantalla principal", "Partager l’écran principal", "Hauptbildschirm teilen"],
+  "Primary display": ["主屏幕", "メイン画面", "기본 디스플레이", "Pantalla principal", "Écran principal", "Hauptbildschirm"],
+  "Approve keyboard and pointer": ["批准键鼠控制", "キーボードとポインターを許可", "키보드 및 포인터 승인", "Autorizar teclado y puntero", "Autoriser le clavier et le pointeur", "Tastatur und Zeiger erlauben"],
+  "Deny control": ["拒绝控制", "操作を拒否", "제어 거부", "Rechazar control", "Refuser le contrôle", "Steuerung ablehnen"],
+  "Revoke control": ["撤销控制", "操作権限を取り消す", "제어 취소", "Revocar control", "Retirer le contrôle", "Steuerung widerrufen"],
+  "Open Screen Recording settings": ["打开录屏权限设置", "画面収録の設定を開く", "화면 기록 설정 열기", "Abrir ajustes de grabación de pantalla", "Ouvrir les réglages d’enregistrement d’écran", "Einstellungen für Bildschirmaufnahme öffnen"],
+  "Open Accessibility settings": ["打开辅助功能权限设置", "アクセシビリティ設定を開く", "손쉬운 사용 설정 열기", "Abrir ajustes de accesibilidad", "Ouvrir les réglages d’accessibilité", "Bedienungshilfen öffnen"],
+  "Allow Screen Recording for Godbot on the target Mac": ["请在目标 Mac 为 Godbot 开启录屏权限", "接続先の Mac で Godbot の画面収録を許可してください", "대상 Mac에서 Godbot 화면 기록을 허용하세요", "Permite a Godbot grabar la pantalla en el Mac de destino", "Autorisez Godbot à enregistrer l’écran du Mac distant", "Bildschirmaufnahme für Godbot auf dem Ziel-Mac erlauben"],
+  "No unlocked graphical session": ["目标设备没有已解锁的图形会话", "ロック解除されたグラフィカルセッションがありません", "잠금 해제된 그래픽 세션이 없습니다", "No hay una sesión gráfica desbloqueada", "Aucune session graphique déverrouillée", "Keine entsperrte grafische Sitzung"],
+  "The target Mac is using Secure Keyboard Entry": ["目标 Mac 正在使用安全键盘输入", "接続先の Mac ではセキュアキーボード入力が有効です", "대상 Mac에서 보안 키보드 입력을 사용 중입니다", "El Mac de destino usa entrada de teclado segura", "Le Mac distant utilise la saisie clavier sécurisée", "Der Ziel-Mac verwendet sichere Tastatureingabe"],
   "Deny session": ["拒绝会话", "セッションを拒否", "세션 거부", "Rechazar sesión", "Refuser la session", "Sitzung ablehnen"],
   "Pair device": [
     "配对设备",
@@ -75925,6 +75935,80 @@ function LocalMachineHost({ client, heading: heading2 }) {
 
 // src/client/machine-desktop.js
 var import_react124 = require("react");
+
+// src/link/workbench-desktop.ts
+var WORKBENCH_DESKTOP = "workbench-frames-v1";
+function connectWorkbenchDesktop(rpc, sessionId, onFrame, onError) {
+  const abort = new AbortController();
+  const options2 = { signal: abort.signal, timeoutMs: 5e3 };
+  const pending = [];
+  let timer;
+  let sending = false;
+  let after = 0;
+  const firstFrameDeadline = Date.now() + 12e3;
+  function close() {
+    abort.abort();
+    clearTimeout(timer);
+    pending.length = 0;
+  }
+  function fail2(error) {
+    if (!abort.signal.aborted) {
+      close();
+      onError(error);
+    }
+  }
+  async function poll() {
+    try {
+      const start = Date.now();
+      const frame = await rpc("desktop.frame", { sessionId, after }, options2);
+      if (abort.signal.aborted) return;
+      if (frame.jpeg) {
+        const { sequence, width, height, jpeg } = frame;
+        if (!sequence || !width || !height || !Number.isSafeInteger(sequence) || sequence <= after || width < 2 || width > 1280 || height < 2 || height > 1280 || jpeg.length > 349528) {
+          throw new Error("The host returned an invalid desktop frame");
+        }
+        after = sequence;
+        onFrame("data:image/jpeg;base64," + jpeg, { sequence, width, height, jpeg });
+      } else if (!after && Date.now() > firstFrameDeadline) {
+        throw new Error("The host did not deliver a desktop frame");
+      }
+      timer = setTimeout(poll, Math.max(0, 130 - (Date.now() - start)));
+    } catch (error) {
+      fail2(error);
+    }
+  }
+  async function drain() {
+    sending = true;
+    try {
+      while (!abort.signal.aborted && pending.length) {
+        await rpc("desktop.input", { sessionId, input: pending.shift() }, options2);
+      }
+    } catch (error) {
+      pending.length = 0;
+      const code = error?.code;
+      if (code !== "SCOPE_DENIED" && code !== "CONTROL_UNAVAILABLE") fail2(error);
+    } finally {
+      sending = false;
+    }
+  }
+  function send(input4) {
+    if (abort.signal.aborted) return;
+    if (input4.type === "move" && pending.at(-1)?.type === "move") {
+      pending[pending.length - 1] = input4;
+      return;
+    }
+    if (pending.length >= 64) {
+      fail2(new Error("Desktop input could not keep up with the connection"));
+      return;
+    }
+    pending.push(input4);
+    if (!sending) void drain();
+  }
+  void poll();
+  return { close, send };
+}
+
+// src/client/machine-desktop.js
 function MachineDesktop({
   rpc,
   session,
@@ -75937,12 +76021,15 @@ function MachineDesktop({
   disconnect,
   permissionHint
 }) {
-  const video = (0, import_react124.useRef)(null), stage = (0, import_react124.useRef)(null), toolbar = (0, import_react124.useRef)(null), channel = (0, import_react124.useRef)(null), mediaPeer = (0, import_react124.useRef)(null), decoded = (0, import_react124.useRef)(false), generation = (0, import_react124.useRef)(0), allowed2 = (0, import_react124.useRef)(false);
+  const video = (0, import_react124.useRef)(null), stage = (0, import_react124.useRef)(null), toolbar = (0, import_react124.useRef)(null), channel = (0, import_react124.useRef)(null), frames = (0, import_react124.useRef)(null), mediaPeer = (0, import_react124.useRef)(null), decoded = (0, import_react124.useRef)(false), generation = (0, import_react124.useRef)(0), allowed2 = (0, import_react124.useRef)(false);
   const [displays, setDisplays] = (0, import_react124.useState)([]), [selected, select3] = (0, import_react124.useState)(""), [media, setMedia] = (0, import_react124.useState)("Connecting to display…");
   const [path2, setPath] = (0, import_react124.useState)(null), [zoom, setZoom] = (0, import_react124.useState)(1), [full2, setFull] = (0, import_react124.useState)(false);
   const [details, setDetails] = (0, import_react124.useState)(false), [text2, setText] = (0, import_react124.useState)(""), [quality, setQuality] = (0, import_react124.useState)("balanced");
+  const [image, setImage] = (0, import_react124.useState)();
+  const framed = session.desktopTransport === WORKBENCH_DESKTOP;
   allowed2.current = control;
   (0, import_react124.useEffect)(() => {
+    if (framed) return;
     let active2 = true;
     rpc("desktop.displays", {}).then(({ displays: list }) => {
       if (!active2) return;
@@ -75958,7 +76045,20 @@ function MachineDesktop({
     return () => {
       active2 = false;
     };
-  }, [rpc, onEnd]);
+  }, [rpc, onEnd, framed]);
+  (0, import_react124.useEffect)(() => {
+    if (!framed) return;
+    const connection = connectWorkbenchDesktop(rpc, session.sessionId, (url, { width, height }) => {
+      setImage(url);
+      setPath({ Transport: "Relay", Codec: "JPEG", Resolution: width + " × " + height });
+    }, (error) => onEnd(error.message || String(error)));
+    frames.current = connection;
+    return () => {
+      decoded.current = false;
+      frames.current = null;
+      connection.close();
+    };
+  }, [framed, rpc, onEnd, session.sessionId]);
   const display = displays.find((item) => item.id === selected);
   (0, import_react124.useEffect)(() => {
     if (!display) return;
@@ -76103,6 +76203,10 @@ function MachineDesktop({
     };
   }, [display, rpc, onEnd, session.sessionId, session.iceGeneration, relayOnly, quality]);
   function input4(type, data = {}) {
+    if (framed) {
+      if (allowed2.current && decoded.current) frames.current?.send({ type, ...data });
+      return;
+    }
     const dc2 = channel.current;
     if (!allowed2.current || !decoded.current || mediaPeer.current?.connectionState !== "connected" || !display || dc2?.readyState !== "open")
       return;
@@ -76111,9 +76215,11 @@ function MachineDesktop({
   }
   function point(e) {
     const node = video.current, box = node.getBoundingClientRect();
-    if (!node.videoWidth || !box.width) return null;
-    const scale = Math.min(box.width / node.videoWidth, box.height / node.videoHeight);
-    const w2 = node.videoWidth * scale, h137 = node.videoHeight * scale;
+    const width = framed ? node.naturalWidth : node.videoWidth;
+    const height = framed ? node.naturalHeight : node.videoHeight;
+    if (!width || !box.width) return null;
+    const scale = Math.min(box.width / width, box.height / height);
+    const w2 = width * scale, h137 = height * scale;
     const x2 = (e.clientX - box.left - (box.width - w2) / 2) / w2, y2 = (e.clientY - box.top - (box.height - h137) / 2) / h137;
     return x2 >= 0 && x2 <= 1 && y2 >= 0 && y2 <= 1 ? { x: x2, y: y2 } : null;
   }
@@ -76152,7 +76258,11 @@ function MachineDesktop({
       const p = point(e);
       if (!p) return;
       e.preventDefault();
-      input4("wheel", { ...p, dx: e.deltaX, dy: e.deltaY });
+      input4("wheel", {
+        ...p,
+        dx: framed ? Math.max(-2e3, Math.min(2e3, e.deltaX)) : e.deltaX,
+        dy: framed ? Math.max(-2e3, Math.min(2e3, e.deltaY)) : e.deltaY
+      });
     };
     const blur = () => {
       input4("reset");
@@ -76164,7 +76274,7 @@ function MachineDesktop({
       node.removeEventListener("wheel", scroll);
       window.removeEventListener("blur", blur);
     };
-  }, [control, display]);
+  }, [control, display, framed]);
   (0, import_react124.useEffect)(() => {
     const f2 = () => setFull(document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", f2);
@@ -76179,7 +76289,7 @@ function MachineDesktop({
       full2 && (0, import_react124.createElement)("strong", null, targetName),
       (0, import_react124.createElement)("strong", { role: "status" }, m(media)),
       (media === "Select a screen on the Linux computer" || media === "Waiting for TURN credentials from the computer") && (0, import_react124.createElement)("button", { onClick: () => onEnd(m("Request canceled")) }, m("Cancel request")),
-      (0, import_react124.createElement)(
+      framed ? (0, import_react124.createElement)("span", null, m("Primary display")) : (0, import_react124.createElement)(
         "select",
         { "aria-label": m("Display"), value: selected, onChange: (e) => select3(e.target.value) },
         displays.map((d) => (0, import_react124.createElement)("option", { key: d.id, value: d.id }, d.name))
@@ -76204,11 +76314,18 @@ function MachineDesktop({
     (0, import_react124.createElement)(
       "div",
       { className: "gb-machine-video-window" },
-      (0, import_react124.createElement)("video", {
+      (0, import_react124.createElement)(framed ? "img" : "video", {
         ref: video,
-        muted: true,
-        autoPlay: true,
-        playsInline: true,
+        ...framed ? {
+          src: image,
+          alt: m("Remote desktop"),
+          draggable: false,
+          onLoad: () => {
+            decoded.current = true;
+            setMedia("Live desktop");
+          },
+          onError: () => onEnd("The host returned an invalid desktop frame")
+        } : { muted: true, autoPlay: true, playsInline: true },
         tabIndex: 0,
         "aria-label": m("Remote desktop"),
         style: { width: zoom * 100 + "%", height: zoom * 100 + "%" },
@@ -76272,7 +76389,7 @@ function MachineDesktop({
           ];
         })
       ),
-      (0, import_react124.createElement)(
+      !framed && (0, import_react124.createElement)(
         "label",
         null,
         m("Stream quality"),
@@ -76324,7 +76441,7 @@ function MachineDesktop({
         "aria-label": m("Send composed text"),
         placeholder: m("Send composed text"),
         value: text2,
-        maxLength: 1024,
+        maxLength: framed ? 128 : 1024,
         onChange: (e) => setText(e.target.value)
       }),
       (0, import_react124.createElement)("button", { className: "gb-machine-send-text", disabled: !text2 }, m("Send text"))
@@ -76333,7 +76450,7 @@ function MachineDesktop({
 }
 
 // src/client/remote-computers.css
-var remote_computers_default = ".gb-modal:has(.gb-machines) {\n  width: min(1200px, 96vw);\n  max-width: 96vw;\n  color: var(--bt-ink);\n  background: var(--bt-main);\n  border: 1px solid var(--bt-line-2);\n}\n.gb-modal:has(.gb-machines) .gb-modal-body {\n  padding: 0;\n  overflow: auto;\n}\n.gb-machines {\n  --gb-machine-control-line: color-mix(in srgb, var(--bt-ink) 62%, var(--bt-card));\n  display: grid;\n  grid-template-columns: minmax(165px, 22%) minmax(0, 1fr);\n  min-height: min(64vh, 600px);\n  color: var(--bt-ink);\n  font: var(--bt-font);\n}\n.gb-machines[data-workbench] {\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: 1fr;\n}\n.gb-machines h3 {\n  font-size: clamp(21px, 2.1vw, 32px);\n  font-weight: 650;\n  line-height: 1.15;\n  margin: 0;\n}\n.gb-machines h4 {\n  font-size: 17px;\n  margin: 0 0 8px;\n}\n.gb-machines p {\n  font-size: 14px;\n  line-height: 1.5;\n}\n.gb-machines button,\n.gb-machines select {\n  min-height: 38px;\n  cursor: pointer;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 6px 12px;\n  font: inherit;\n}\n.gb-machines button:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.gb-machines button:focus-visible,\n.gb-machines select:focus-visible,\n.gb-machines input:focus-visible {\n  outline: 2px solid var(--bt-ink);\n  outline-offset: 2px;\n}\n.gb-machine-list {\n  background: var(--bt-sidebar);\n  padding: 17px 12px;\n  border-inline-end: 1px solid var(--bt-line);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  overflow: auto;\n}\n.gb-machine-wide-nav {\n  display: grid;\n  min-height: 0;\n}\n.gb-machine-compact-nav {\n  display: none;\n}\n.gb-machine-drawer {\n  position: fixed;\n  inset: auto 0 0;\n  width: min(100%, 42rem);\n  max-height: 75dvh;\n  box-sizing: border-box;\n  margin: 0 auto;\n  padding: 12px 12px max(12px, env(safe-area-inset-bottom));\n  border: 1px solid var(--bt-line-2);\n  border-radius: 16px 16px 0 0;\n  color: var(--bt-ink);\n  background: var(--bt-sidebar);\n  overflow: auto;\n}\n.gb-machine-drawer::backdrop {\n  background: #10171266;\n}\n.gb-machine-drawer .gb-machine-list {\n  border: 0;\n}\n.gb-machine-list > button span {\n  min-width: 0;\n}\n.gb-machine-list-title,\n.gb-machine-title,\n.gb-machine-bar,\n.gb-machine-buttons {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-list-title {\n  padding: 0 4px 10px;\n}\n.gb-machine-list > button {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  text-align: start;\n  background: transparent;\n  border-color: transparent;\n  overflow-wrap: anywhere;\n}\n.gb-machine-list > button.selected {\n  background: var(--bt-card);\n  border-color: var(--bt-accent);\n}\n.gb-machines small {\n  display: block;\n  color: color-mix(in srgb, var(--bt-ink) 78%, var(--bt-card));\n  margin-top: 4px;\n  font-size: 12px;\n}\n.gb-machine-work {\n  padding: clamp(14px, 2.5vw, 32px);\n  min-width: 0;\n}\n.gb-machine-empty,\n.gb-machine-form,\n.gb-machine-ready {\n  margin: 20px 0;\n  padding: clamp(15px, 2vw, 25px);\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-card);\n}\n.gb-machine-empty {\n  text-align: center;\n}\n.gb-machine-empty > .gb-icon {\n  margin: 12px auto;\n}\n.gb-machines .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n  font-weight: 620;\n  border: 1px solid transparent;\n}\n.gb-machine-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));\n  gap: 12px;\n}\n.gb-machine-cards > div {\n  display: grid;\n  align-content: start;\n  gap: 8px;\n  border: 1px solid var(--bt-line);\n  border-radius: 12px;\n  padding: 16px;\n}\n.gb-machine-cards p {\n  min-height: 40px;\n  margin: 0;\n}\n.gb-machine-cards h4 {\n  margin: 0;\n}\n.gb-machines details,\n.gb-machine-desktop,\n.gb-machine-term {\n  margin-top: 16px;\n}\n.gb-machines summary {\n  cursor: pointer;\n}\n.gb-machine-form input,\n.gb-machine-desktop input {\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 8px;\n}\n.gb-machine-confirm,\n.gb-machine-status {\n  padding: 12px;\n  border-radius: 8px;\n  background: var(--bt-bubble);\n  margin-bottom: 14px;\n  overflow-wrap: anywhere;\n}\n.gb-machine-confirm p {\n  margin-top: 0;\n}\n.gb-machine-confirm button {\n  margin-right: 8px;\n}\n.gb-machine-desktop {\n  background: #181d1b;\n  color: #f3f3f0;\n  border-radius: 12px;\n  overflow: hidden;\n}\n.gb-machine-desktop .gb-machine-bar {\n  padding: 8px 12px;\n}\n.gb-machine-desktop .gb-machine-bar button,\n.gb-machine-desktop select {\n  background: #323934;\n  color: #f3f3f0;\n  border-color: #90998f;\n}\n.gb-machine-desktop :is(button, select, input):focus-visible,\n.gb-machine-term .gb-machine-jump:focus-visible {\n  outline-color: #f2ad82;\n}\n.gb-machine-bar strong {\n  margin-inline-end: auto;\n}\n.gb-machine-video-window {\n  height: min(47vh, 540px);\n  background: #070a08;\n  overflow: auto;\n  position: relative;\n}\n.gb-machine-video-window video {\n  display: block;\n  object-fit: contain;\n  outline-offset: -3px;\n  touch-action: none;\n}\n.gb-machine-video-window video:focus-visible {\n  outline: 3px solid #f2ad82;\n}\n.gb-machine-desktop:fullscreen {\n  display: flex;\n  flex-direction: column;\n  box-sizing: border-box;\n  margin: 0;\n  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)\n    env(safe-area-inset-left);\n  overflow: auto;\n}\n.gb-machine-desktop:fullscreen .gb-machine-video-window {\n  flex: 1 0 25vh;\n  min-height: 0;\n  height: auto;\n}\n.gb-machine-desktop form,\n.gb-machine-desktop > p {\n  padding: 0 12px;\n}\n.gb-machine-term {\n  position: relative;\n  background: #171c1a;\n  border-radius: 10px;\n  padding: 10px;\n}\n.gb-machine-term .gb-machine-jump {\n  position: absolute;\n  right: 22px;\n  bottom: 12px;\n}\n.gb-machine-term-box {\n  height: clamp(200px, 46vh, 540px);\n}\n.gb-machine-term-box .xterm {\n  height: 100%;\n}\n@media (max-width: 720px) {\n  .gb-machines {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto 1fr;\n  }\n  .gb-machines[data-workbench] { grid-template-rows: 1fr; }\n  .gb-machine-wide-nav {\n    display: none;\n  }\n  .gb-machine-compact-nav {\n    display: block;\n    padding: 8px 12px 0;\n  }\n  .gb-machines button,\n  .gb-machines select {\n    min-height: 44px;\n  }\n  .gb-machine-work {\n    padding: 12px;\n  }\n  .gb-machine-video-window {\n    height: 35vh;\n  }\n  .gb-machine-cards p {\n    min-height: 0;\n  }\n}\n\n.gb-machine-desktop form {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  margin-bottom: 12px;\n}\n.gb-machine-desktop form input {\n  margin: 0;\n  background: #252c27;\n  border-color: #90998f;\n  color: #f4f6ed;\n}\n.gb-machine-desktop .gb-machine-send-text {\n  color: #eee;\n  background: #323934;\n  white-space: nowrap;\n}\n.gb-machine-desktop .gb-machine-bar .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n}\n.gb-machine-desktop .gb-machine-bar > strong {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n}\n.gb-machine-desktop .gb-machine-bar > strong::before {\n  content: '';\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #84cf97;\n}\n.gb-machine-desktop > p {\n  color: #c4d0c7;\n}\n.gb-machine-desktop > p[role='status'] {\n  color: #ffd39c;\n}\n\n.gb-machine-details {\n  padding: 0 12px 12px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-details p {\n  margin: 0;\n  color: #d7e0d8;\n}\n.gb-machine-stats {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 3px 12px;\n  margin: 0;\n}\n.gb-machine-stats dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n.gb-machine-details label {\n  font-size: 13px;\n}\n\n.gb-machine-confirm {\n  max-width: min(440px, 90vw);\n  padding: 20px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 12px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 12px 40px #0003;\n  margin: auto;\n}\n.gb-machine-confirm::backdrop {\n  background: #10171266;\n}\n.gb-machine-modes {\n  display: inline-flex;\n  margin: 12px 0 0;\n  border: 1px solid var(--bt-line-2);\n  padding: 2px;\n  gap: 2px;\n  border-radius: 9px;\n}\n.gb-machine-modes button {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 0;\n  background: transparent;\n}\n.gb-machine-modes button[aria-pressed='true'] {\n  background: var(--bt-bubble);\n  font-weight: 640;\n}\n\n.gb-machine-list > .gb-local-host-nav {\n  margin-bottom: 8px;\n}\n.gb-local-host .gb-machine-ready {\n  margin: 14px 0 0;\n}\n.gb-local-host form label {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n.gb-local-host input {\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  padding: 8px;\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  background: var(--bt-main);\n  color: inherit;\n  font: inherit;\n}\n.gb-local-host input[readonly] {\n  background: var(--bt-card);\n}\n.gb-local-host-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px 14px;\n}\n.gb-local-host-permission {\n  display: contents;\n}\n.gb-local-host .gb-machine-stats {\n  margin-top: 8px;\n  gap: 6px 20px;\n}\n.gb-local-host h4 {\n  margin: 0;\n}\n";
+var remote_computers_default = ".gb-modal:has(.gb-machines) {\n  width: min(1200px, 96vw);\n  max-width: 96vw;\n  color: var(--bt-ink);\n  background: var(--bt-main);\n  border: 1px solid var(--bt-line-2);\n}\n.gb-modal:has(.gb-machines) .gb-modal-body {\n  padding: 0;\n  overflow: auto;\n}\n.gb-machines {\n  --gb-machine-control-line: color-mix(in srgb, var(--bt-ink) 62%, var(--bt-card));\n  display: grid;\n  grid-template-columns: minmax(165px, 22%) minmax(0, 1fr);\n  min-height: min(64vh, 600px);\n  color: var(--bt-ink);\n  font: var(--bt-font);\n}\n.gb-machines[data-workbench] {\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: 1fr;\n}\n.gb-machines h3 {\n  font-size: clamp(21px, 2.1vw, 32px);\n  font-weight: 650;\n  line-height: 1.15;\n  margin: 0;\n}\n.gb-machines h4 {\n  font-size: 17px;\n  margin: 0 0 8px;\n}\n.gb-machines p {\n  font-size: 14px;\n  line-height: 1.5;\n}\n.gb-machines button,\n.gb-machines select {\n  min-height: 38px;\n  cursor: pointer;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 6px 12px;\n  font: inherit;\n}\n.gb-machines button:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.gb-machines button:focus-visible,\n.gb-machines select:focus-visible,\n.gb-machines input:focus-visible {\n  outline: 2px solid var(--bt-ink);\n  outline-offset: 2px;\n}\n.gb-machine-list {\n  background: var(--bt-sidebar);\n  padding: 17px 12px;\n  border-inline-end: 1px solid var(--bt-line);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  overflow: auto;\n}\n.gb-machine-wide-nav {\n  display: grid;\n  min-height: 0;\n}\n.gb-machine-compact-nav {\n  display: none;\n}\n.gb-machine-drawer {\n  position: fixed;\n  inset: auto 0 0;\n  width: min(100%, 42rem);\n  max-height: 75dvh;\n  box-sizing: border-box;\n  margin: 0 auto;\n  padding: 12px 12px max(12px, env(safe-area-inset-bottom));\n  border: 1px solid var(--bt-line-2);\n  border-radius: 16px 16px 0 0;\n  color: var(--bt-ink);\n  background: var(--bt-sidebar);\n  overflow: auto;\n}\n.gb-machine-drawer::backdrop {\n  background: #10171266;\n}\n.gb-machine-drawer .gb-machine-list {\n  border: 0;\n}\n.gb-machine-list > button span {\n  min-width: 0;\n}\n.gb-machine-list-title,\n.gb-machine-title,\n.gb-machine-bar,\n.gb-machine-buttons {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-list-title {\n  padding: 0 4px 10px;\n}\n.gb-machine-list > button {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  text-align: start;\n  background: transparent;\n  border-color: transparent;\n  overflow-wrap: anywhere;\n}\n.gb-machine-list > button.selected {\n  background: var(--bt-card);\n  border-color: var(--bt-accent);\n}\n.gb-machines small {\n  display: block;\n  color: color-mix(in srgb, var(--bt-ink) 78%, var(--bt-card));\n  margin-top: 4px;\n  font-size: 12px;\n}\n.gb-machine-work {\n  padding: clamp(14px, 2.5vw, 32px);\n  min-width: 0;\n}\n.gb-machine-empty,\n.gb-machine-form,\n.gb-machine-ready {\n  margin: 20px 0;\n  padding: clamp(15px, 2vw, 25px);\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-card);\n}\n.gb-machine-empty {\n  text-align: center;\n}\n.gb-machine-empty > .gb-icon {\n  margin: 12px auto;\n}\n.gb-machines .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n  font-weight: 620;\n  border: 1px solid transparent;\n}\n.gb-machine-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));\n  gap: 12px;\n}\n.gb-machine-cards > div {\n  display: grid;\n  align-content: start;\n  gap: 8px;\n  border: 1px solid var(--bt-line);\n  border-radius: 12px;\n  padding: 16px;\n}\n.gb-machine-cards p {\n  min-height: 40px;\n  margin: 0;\n}\n.gb-machine-cards h4 {\n  margin: 0;\n}\n.gb-machines details,\n.gb-machine-desktop,\n.gb-machine-term {\n  margin-top: 16px;\n}\n.gb-machines summary {\n  cursor: pointer;\n}\n.gb-machine-form input,\n.gb-machine-desktop input {\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 8px;\n}\n.gb-machine-confirm,\n.gb-machine-status {\n  padding: 12px;\n  border-radius: 8px;\n  background: var(--bt-bubble);\n  margin-bottom: 14px;\n  overflow-wrap: anywhere;\n}\n.gb-machine-confirm p {\n  margin-top: 0;\n}\n.gb-machine-confirm button {\n  margin-right: 8px;\n}\n.gb-machine-desktop {\n  background: #181d1b;\n  color: #f3f3f0;\n  border-radius: 12px;\n  overflow: hidden;\n}\n.gb-machine-desktop .gb-machine-bar {\n  padding: 8px 12px;\n}\n.gb-machine-desktop .gb-machine-bar button,\n.gb-machine-desktop select {\n  background: #323934;\n  color: #f3f3f0;\n  border-color: #90998f;\n}\n.gb-machine-desktop :is(button, select, input):focus-visible,\n.gb-machine-term .gb-machine-jump:focus-visible {\n  outline-color: #f2ad82;\n}\n.gb-machine-bar strong {\n  margin-inline-end: auto;\n}\n.gb-machine-video-window {\n  height: min(47vh, 540px);\n  background: #070a08;\n  overflow: auto;\n  position: relative;\n}\n.gb-machine-video-window :is(video, img) {\n  display: block;\n  object-fit: contain;\n  outline-offset: -3px;\n  touch-action: none;\n}\n.gb-machine-video-window :is(video, img):focus-visible {\n  outline: 3px solid #f2ad82;\n}\n.gb-machine-desktop:fullscreen {\n  display: flex;\n  flex-direction: column;\n  box-sizing: border-box;\n  margin: 0;\n  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)\n    env(safe-area-inset-left);\n  overflow: auto;\n}\n.gb-machine-desktop:fullscreen .gb-machine-video-window {\n  flex: 1 0 25vh;\n  min-height: 0;\n  height: auto;\n}\n.gb-machine-desktop form,\n.gb-machine-desktop > p {\n  padding: 0 12px;\n}\n.gb-machine-term {\n  position: relative;\n  background: #171c1a;\n  border-radius: 10px;\n  padding: 10px;\n}\n.gb-machine-term .gb-machine-jump {\n  position: absolute;\n  right: 22px;\n  bottom: 12px;\n}\n.gb-machine-term-box {\n  height: clamp(200px, 46vh, 540px);\n}\n.gb-machine-term-box .xterm {\n  height: 100%;\n}\n@media (max-width: 720px) {\n  .gb-machines {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto 1fr;\n  }\n  .gb-machines[data-workbench] { grid-template-rows: 1fr; }\n  .gb-machine-wide-nav {\n    display: none;\n  }\n  .gb-machine-compact-nav {\n    display: block;\n    padding: 8px 12px 0;\n  }\n  .gb-machines button,\n  .gb-machines select {\n    min-height: 44px;\n  }\n  .gb-machine-work {\n    padding: 12px;\n  }\n  .gb-machine-video-window {\n    height: 35vh;\n  }\n  .gb-machine-cards p {\n    min-height: 0;\n  }\n}\n\n.gb-machine-desktop form {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  margin-bottom: 12px;\n}\n.gb-machine-desktop form input {\n  margin: 0;\n  background: #252c27;\n  border-color: #90998f;\n  color: #f4f6ed;\n}\n.gb-machine-desktop .gb-machine-send-text {\n  color: #eee;\n  background: #323934;\n  white-space: nowrap;\n}\n.gb-machine-desktop .gb-machine-bar .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n}\n.gb-machine-desktop .gb-machine-bar > strong {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n}\n.gb-machine-desktop .gb-machine-bar > strong::before {\n  content: '';\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #84cf97;\n}\n.gb-machine-desktop > p {\n  color: #c4d0c7;\n}\n.gb-machine-desktop > p[role='status'] {\n  color: #ffd39c;\n}\n\n.gb-machine-details {\n  padding: 0 12px 12px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-details p {\n  margin: 0;\n  color: #d7e0d8;\n}\n.gb-machine-stats {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 3px 12px;\n  margin: 0;\n}\n.gb-machine-stats dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n.gb-machine-details label {\n  font-size: 13px;\n}\n\n.gb-machine-confirm {\n  max-width: min(440px, 90vw);\n  padding: 20px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 12px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 12px 40px #0003;\n  margin: auto;\n}\n.gb-machine-confirm::backdrop {\n  background: #10171266;\n}\n.gb-machine-modes {\n  display: inline-flex;\n  margin: 12px 0 0;\n  border: 1px solid var(--bt-line-2);\n  padding: 2px;\n  gap: 2px;\n  border-radius: 9px;\n}\n.gb-machine-modes button {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 0;\n  background: transparent;\n}\n.gb-machine-modes button[aria-pressed='true'] {\n  background: var(--bt-bubble);\n  font-weight: 640;\n}\n\n.gb-machine-list > .gb-local-host-nav {\n  margin-bottom: 8px;\n}\n.gb-local-host .gb-machine-ready {\n  margin: 14px 0 0;\n}\n.gb-local-host form label {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n.gb-local-host input {\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  padding: 8px;\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  background: var(--bt-main);\n  color: inherit;\n  font: inherit;\n}\n.gb-local-host input[readonly] {\n  background: var(--bt-card);\n}\n.gb-local-host-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px 14px;\n}\n.gb-local-host-permission {\n  display: contents;\n}\n.gb-local-host .gb-machine-stats {\n  margin-top: 8px;\n  gap: 6px 20px;\n}\n.gb-local-host h4 {\n  margin: 0;\n}\n";
 
 // src/client/remote-computers.js
 var button10 = (label2, fn2, options2 = {}) => (0, import_react125.createElement)("button", { type: "button", onClick: fn2, ...options2 }, label2);
@@ -76893,7 +77010,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       onEnd: failed,
       control: session.control,
       requestControl: control,
-      canControl: hello.control,
+      canControl: session.controlAvailable ?? hello.control,
       targetName: machine.name,
       disconnect: () => void drop(),
       permissionHint: hello.os === "macOS" ? m("Allow Accessibility on {name} to control the desktop.", { name: machine.name }) : null,

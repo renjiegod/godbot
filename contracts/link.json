@@ -1,8 +1,7 @@
 {
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
-    "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@9f42043"
+    "generatedBy": "node scripts/contracts/check.mjs --write"
   },
   "source": "src/link",
   "constants": {
@@ -47,7 +46,8 @@
     ],
     "PUSH_KEY_METHOD": "push.key",
     "PUSH_KEY_BYTES": 32,
-    "MAX_PUSH_BODY": 1000
+    "MAX_PUSH_BODY": 1000,
+    "WORKBENCH_DESKTOP": "workbench-frames-v1"
   },
   "controlFramesSent": [
     "connect.accepted",
@@ -81,6 +81,7 @@
     "src/link/relay-transport.ts": "f660dad10b697d46",
     "src/link/rpc-client.ts": "deb61e2228bcd526",
     "src/link/secure-transport.ts": "e3f63ab42af622d6",
-    "src/link/transport.ts": "40b7f43e72ed614c"
+    "src/link/transport.ts": "40b7f43e72ed614c",
+    "src/link/workbench-desktop.ts": "3244dae20afb5798"
   }
 }

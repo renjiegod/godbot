@@ -111,6 +111,43 @@ export async function startBrowser() {
     }
   }
 
+  async function verifyWorkbenchDesktop(controller, target) {
+    const source = await open(controller, 1440)
+    const owner = await open(target, 390)
+    try {
+      const remote = dialog(source, 'Remote Workbench')
+      const ownerWorkbench = dialog(owner, 'Remote Workbench')
+      await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
+      await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
+      await remote.getByRole('button', { name: /^Open workbench:/ }).click()
+      await button(remote, 'Terminal & desktop').click()
+      const session = dialog(source, 'Terminal & desktop')
+      await button(session, 'View desktop').click()
+      await session.getByText(/^Waiting for approval on /).waitFor()
+      const image = session.getByRole('img', { name: 'Remote desktop' })
+      assert.equal(await image.count(), 0, 'a pending request must not show a frame')
+      await button(ownerWorkbench, 'Share primary display').click()
+      await session.getByText('Live desktop', { exact: true }).waitFor()
+      assert.ok(await image.evaluate(node => node.naturalWidth > 0 && node.naturalHeight > 0))
+      await session.getByText('View only', { exact: true }).waitFor()
+      await button(session, 'Request control').click()
+      await button(ownerWorkbench, 'Deny control').click()
+      await session.getByText('Control declined on the computer. You can keep viewing.', { exact: true }).waitFor()
+      await button(session, 'Request control').click()
+      await button(ownerWorkbench, 'Approve keyboard and pointer').click()
+      await session.getByText('You have control', { exact: true }).waitFor()
+      await button(ownerWorkbench, 'Revoke control').click()
+      await session.getByText('View only', { exact: true }).waitFor()
+      await button(ownerWorkbench, 'Disconnect').click()
+      await image.waitFor({ state: 'detached' })
+      await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
+      console.log('PASS existing workbench pairing, rendered desktop frames, separate control consent and revocation, and owner disconnect')
+    } finally {
+      await source.context().close()
+      await owner.context().close()
+    }
+  }
+
   async function clusterControls(coordinator) {
     const page = await open(coordinator, 390)
     await button(dialog(page, 'Remote Workbench'), 'Worker cluster').click()
@@ -203,5 +240,5 @@ export async function startBrowser() {
     console.log('PASS Chinese Remote Workbench navigation, terminal return, worker cluster, and dispatch labels')
   }
 
-  return { createRemoteCard, verifyWorkbenchTerminal, clusterControls, verifyChineseAccess, close: () => browser.close() }
+  return { createRemoteCard, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }
 }

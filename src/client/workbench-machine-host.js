@@ -42,6 +42,24 @@ export function WorkbenchMachineHost({ client }) {
   }
   const button = (label, action, id) => h('button', { type: 'button', disabled: busy, onClick: () => void act(action, id) }, m(label))
   const enabled = state?.status.enabled
+  const sessions = state?.sessions ?? []
+  function row(session) {
+    const id = session.sessionId
+    const pending = session.state === 'pending'
+    return h('li', { key: id }, h('div', { className: 'gb-wb-peer-row' },
+      h('span', null, h('strong', null, session.controller || session.deviceId),
+        h('small', { className: 'gb-wb-muted' }, ' · ', m(session.mode === 'desktop' ? 'Desktop' : 'Terminal'))),
+      h('div', { className: 'gb-wb-nav' },
+        pending ? h(Fragment, null,
+          button(session.mode === 'desktop' ? 'Share primary display' : 'Approve session', 'approve', id),
+          button('Deny session', 'deny', id))
+          : h(Fragment, null,
+            session.controlRequestId && h(Fragment, null,
+              button('Approve keyboard and pointer', 'approve-control', session.controlRequestId),
+              button('Deny control', 'deny-control', session.controlRequestId)),
+            session.control && button('Revoke control', 'revoke-control', id),
+            button('Disconnect', 'stop', id)))))
+  }
   return h('details', { className: 'gb-wb-disclosure', onToggle: event => setOpen(event.currentTarget.open) },
     h('summary', null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop on this device')),
     open && h('div', { className: 'gb-wb-access' },
@@ -49,12 +67,12 @@ export function WorkbenchMachineHost({ client }) {
       !state && !error && h('p', { role: 'status' }, m('Checking…')),
       state?.status.supported && button(enabled ? 'Stop accepting session requests' : 'Accept session requests from paired workbenches',
         enabled ? 'disable' : 'enable'),
-      enabled && state.sessions.length === 0 && h('p', { role: 'status' }, m('No remote sessions')),
-      enabled && state.sessions.length > 0 && h('ul', { className: 'gb-wb-incoming-list' }, state.sessions.map(session =>
-        h('li', { key: session.sessionId }, h('div', { className: 'gb-wb-peer-row' },
-          h('span', null, h('strong', null, session.controller || session.deviceId),
-            h('small', { className: 'gb-wb-muted' }, ' · ', m(session.mode === 'desktop' ? 'Desktop' : 'Terminal'))),
-          h('div', { className: 'gb-wb-nav' }, session.state === 'pending'
-            ? h(Fragment, null, button('Approve session', 'approve', session.sessionId), button('Deny session', 'deny', session.sessionId))
-            : button('Disconnect', 'stop', session.sessionId))))))))
+      enabled && state.status.desktopSupported && state.status.desktopReason &&
+        h('p', { role: 'status' }, m(state.status.desktopReason)),
+      enabled && state.status.desktopReason === 'Allow Screen Recording for Godbot on the target Mac' &&
+        button('Open Screen Recording settings', 'desktop-settings', 'screen'),
+      enabled && state.status.desktop && !state.status.control &&
+        button('Open Accessibility settings', 'desktop-settings', 'accessibility'),
+      enabled && sessions.length === 0 && h('p', { role: 'status' }, m('No remote sessions')),
+      enabled && sessions.length > 0 && h('ul', { className: 'gb-wb-incoming-list' }, sessions.map(row))))
 }

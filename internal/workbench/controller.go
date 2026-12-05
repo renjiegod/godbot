@@ -390,7 +390,8 @@ func machineMethod(method string) bool {
 	switch method {
 	case "computer.hello", "session.open", "session.status", "session.renew", "session.close",
 		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close",
-		"desktop.displays", "desktop.signal", "desktop.poll", "desktop.requestControl", "desktop.releaseControl":
+		"desktop.displays", "desktop.signal", "desktop.poll", "desktop.requestControl", "desktop.releaseControl",
+		"desktop.frame", "desktop.input":
 		return true
 	}
 	return false

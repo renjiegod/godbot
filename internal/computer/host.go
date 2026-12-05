@@ -33,14 +33,15 @@ type Host struct {
 	done        sync.Once
 	accountDone chan struct{}
 
-	mu               sync.Mutex
-	closed           bool
-	stopping         string // a local service disable has sealed admission
-	stopUntil        time.Time
-	config           config
-	sessions         map[string]*session
-	terminalClosures sync.WaitGroup
-	workbench        *workbenchSettings
+	mu              sync.Mutex
+	closed          bool
+	stopping        string // a local service disable has sealed admission
+	stopUntil       time.Time
+	config          config
+	sessions        map[string]*session
+	sessionClosures sync.WaitGroup
+	workbench       *workbenchSettings
+	desktop         desktopPlatform
 }
 
 type Options struct {
@@ -201,7 +202,7 @@ func (h *Host) Close() {
 			h.link.Stop()
 			<-h.accountDone
 		}
-		h.terminalClosures.Wait()
+		h.sessionClosures.Wait()
 		if h.lock != nil {
 			h.lock.Close()
 		}
@@ -437,6 +438,9 @@ func (h *Host) manage(req controlRequest) (any, error) {
 			if s.live() {
 				view := s.view()
 				view["deviceId"], view["account"] = s.peer.DeviceID, h.account.Username
+				if s.controlRequest != "" {
+					view["controlRequestId"] = s.controlRequest
+				}
 				if h.trust != nil {
 					for _, d := range h.trust.List() {
 						if d.DeviceID == s.peer.DeviceID {
@@ -480,6 +484,8 @@ func (h *Host) manage(req controlRequest) (any, error) {
 			}
 		}
 		return map[string]any{"deviceId": id, "grants": next}, nil
+	case "approve-control", "deny-control", "revoke-control":
+		return h.manageDesktopControl(req.Method, id)
 	case "approve", "deny", "stop":
 		s := h.sessions[id]
 		if s == nil {
@@ -495,6 +501,16 @@ func (h *Host) manage(req controlRequest) (any, error) {
 			return nil, errors.New("session is no longer awaiting approval")
 		}
 		if req.Method == "approve" {
+			if s.mode == "desktop" {
+				for _, other := range h.sessions {
+					if other.state == "approved" && other.mode == "desktop" {
+						return nil, errors.New("disconnect the active desktop session first")
+					}
+				}
+				if err := h.approveDesktop(s); err != nil {
+					return nil, err
+				}
+			}
 			s.state, s.expires = "approved", time.Now().Add(lease)
 			h.record(s, "approve")
 		} else {
@@ -510,7 +526,7 @@ func (h *Host) manage(req controlRequest) (any, error) {
 }
 
 func (h *Host) record(s *session, event string) {
-	h.config.history = append(h.config.history, audit{Time: time.Now().UnixMilli(), DeviceID: s.peer.DeviceID, Mode: "terminal", Event: event})
+	h.config.history = append(h.config.history, audit{Time: time.Now().UnixMilli(), DeviceID: s.peer.DeviceID, Mode: s.mode, Event: event})
 	h.config.history = h.config.history[max(0, len(h.config.history)-256):]
 	var err error
 	if h.workbench != nil {
