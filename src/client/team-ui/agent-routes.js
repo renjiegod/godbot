@@ -11,6 +11,8 @@ import { AGENT_LOGOS } from './agent-logos.js'
 const PREFIX = 'local-'
 const CUSTOM_PREFIX = `${PREFIX}acp-`
 
+// An agent choice in the workbench. Direct API models keep their provider/model refs.
+export const BUILTIN_AGENT = { route: 'godbot-builtin', name: 'Godbot' }
 
 // CLI name -> [glyph, ink name].
 export const AGENT_BADGES = {

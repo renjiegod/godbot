@@ -1172,6 +1172,20 @@
       "behavior": "macOS displays the Godbot raccoon logo when it resolves the signed Go application bundle icon.",
       "dataFormat": "Signed macOS host archives carry Godbot.icns inside the sealed app. The updated Go reader accepts both bundle layouts.",
       "goTask": "GB-332 verifies native icon rendering, the app signature, and upgrade and rollback across both layouts."
+    },
+    {
+      "delta": "1e335a6d82212b0c508e5dd1a07180875934b54edbc72c9bfdedf9ba68797607",
+      "contract": "The Go workbench and paired Android use the existing model provider and individual Bot settings endpoints.",
+      "behavior": "Godbot appears alongside other agents. Its settings contain provider configuration, which is also available when creating a Bot. The Go workbench drops the separate Models and Bot models settings entries.",
+      "dataFormat": "The built-in agent is a client choice. Host storage and execution continue to use the provider/model reference.",
+      "goTask": "GB-330 verifies unified agent setup in E13, persisted provider settings over the phone link, and provider changes visible in Web and Android."
+    },
+    {
+      "delta": "dd32062fd1e2dc1ccd5806697422bb7e4d88b5b593fd8cf8510ee1c0276a6d19",
+      "contract": "The built-in agent uses the existing provider and Bot settings APIs alongside the authenticated File Transfer assistant.",
+      "behavior": "The rebuilt clients open provider settings from Local agents and the Bot form, and preserve the account device view in File Transfer.",
+      "dataFormat": "Provider and model references, saved keys, and transfer envelopes retain their published formats.",
+      "goTask": "The GB-330 release verifies the combined Web build and paired Android provider flow on the stable Go host."
     }
   ]
 }

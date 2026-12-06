@@ -665,7 +665,7 @@ export function ModelKeyCard({ model, actions, onSaved }) {
       h('button', { type: 'button', className: 'bt-q-submit', disabled: !ready, onClick: save }, busy ? t('Saving…') : t('Save'))))
 }
 
-// Where the providers are set up: the Models page of Settings.
+// Open the provider configuration for direct models.
 export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
 
 // Ways to get a first model. The DeepSeek sign-in exists only where the shell carries

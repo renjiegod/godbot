@@ -4,6 +4,8 @@ import { noteClientError } from './diagnostics.js'
 import { workAt } from './member-work-model.js'
 import { batchedGroupRows } from './group-rows.js'
 import { foldSection } from './section-view.js'
+import { standaloneHost } from '#godbot-client-platform'
+import { BUILTIN_AGENT } from './agent-routes.js'
 
 // The actions every window that draws the Bot views shares: dialogs and panels (the `ui`
 // source), requests to the host, and the notes the transcript keeps. The shell around the
@@ -31,7 +33,13 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
   // `id` can identify a detail page or the Bot that opened the capability library.
   const openSettings = (page = 'general', id = null) => {
     leaveWorkBoardUrl()
-    if (page === 'schedules') {
+    if (standaloneHost && page === 'models') {
+      page = 'local-agents'
+      id = BUILTIN_AGENT.route
+    } else if (standaloneHost && page === 'bot-models') {
+      page = 'bots'
+      id = null
+    } else if (page === 'schedules') {
       page = 'automation'
       if (typeof id === 'string') id = id.startsWith('bot:') || id.startsWith('room:')
         ? { scope: id.slice(id.indexOf(':') + 1) } : { kind: 'message', id }
@@ -118,7 +126,6 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     // Opening the conversation would move focus to its composer and blur the name field.
     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
     openSettings,
-    // Godbot's own Models page: the providers DSH serves, their keys and models.
     openModels: () => openSettings('models'),
     closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
@@ -212,7 +219,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     // One local agent's models: the first look starts its CLI, later ones read what it said.
     agentModels: route => after(call('local-agent-models', { route })).catch(() => {}),
     efforts: ref => call('efforts', { ref }),
-    // Model providers and their API keys; DSH keeps them, and a key only travels to the host.
+    // The host keeps provider configuration and API keys.
     providers: () => call('providers'),
     setProviderKey: (provider, value) => after(call('provider-key', { provider, value })),
     addProvider: body => after(call('provider-add', body)),

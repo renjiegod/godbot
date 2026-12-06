@@ -3,3 +3,4 @@ import manifest from '../../package.json' with { type: 'json' }
 
 export { webIconUrl } from '../host/web-icon.js'
 export const hostVersion = manifest.version
+export const standaloneHost = false
