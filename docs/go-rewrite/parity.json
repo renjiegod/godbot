@@ -1137,6 +1137,13 @@
       "behavior": "The provider settings test opens the existing settings dialog or legacy menu and checks the same navigation and provider controls.",
       "dataFormat": "This change affects test selectors only.",
       "goTask": "GB-312 verify E0 on both Linux DSH versions and run the complete Go release suite."
+    },
+    {
+      "delta": "b927fe0869cfff8171c17741929bdb49572048d4c825cfa599ec3ed933e2e3a7",
+      "contract": "The standalone Web file transfer assistant uses owner-authenticated Go endpoints to verify account devices, exchange content, and read receipts. Transfer availability depends on relay support.",
+      "behavior": "Hosts and Android devices on the same relay account verify each other's codes, then send files, images, text, or links to verified recipients. Recipients can collect transfers after the sender goes offline, and interrupted file transfers can resume.",
+      "dataFormat": "The Go host stores per-account transfer identity and progress locally. The relay stores encrypted chunks, recipient envelopes, and receipt and expiry metadata. Each completed upload retains the account's retention period at completion.",
+      "goTask": "GB-311 verifies mutual trust, offline transfer, byte-for-byte original files, interrupted upload and download, account retention, and per-device receipts across the Go workbench, relay, and Android."
     }
   ]
 }
