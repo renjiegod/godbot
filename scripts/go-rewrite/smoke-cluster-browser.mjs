@@ -17,6 +17,14 @@ async function capture(page, name) {
   await page.screenshot({ path: join(screenshots, name + '.png') })
 }
 
+async function assertDialogFits(dialog, message) {
+  assert.ok(await dialog.evaluate(element => {
+    const box = element.getBoundingClientRect()
+    const body = element.querySelector('.gb-modal-body')
+    return box.left >= 0 && box.right <= innerWidth && body.scrollWidth <= body.clientWidth
+  }), message)
+}
+
 async function expectActiveWorkbench(page, picker) {
   const remote = workspace(page)
   await remote.waitFor()
@@ -48,11 +56,11 @@ export async function startBrowser() {
     const page = await context.newPage()
     page.setDefaultTimeout(15000)
     await page.goto(host.origin + '/', { waitUntil: 'domcontentloaded' })
-    const label = locale === 'zh-CN' ? '远程工作台' : 'Remote Workbench'
+    const label = locale === 'zh-CN' ? '远程访问' : 'Remote Access'
     const launcher = button(page, label)
     await launcher.locator('svg').waitFor()
     assert.equal(await launcher.getAttribute('aria-label'), label)
-    assert.equal((await launcher.innerText()).trim(), '', 'Remote Workbench should be icon-only at ' + width + 'px')
+    assert.equal((await launcher.innerText()).trim(), '', 'Remote Access should be icon-only at ' + width + 'px')
     await launcher.click()
     return page
   }
@@ -61,14 +69,17 @@ export async function startBrowser() {
     const localBot = await controller.team('create-bot', { name: 'Local workbench fixture' })
     const page = await open(controller, 1440)
     try {
-      const picker = dialog(page, 'Remote Workbench')
+      const picker = dialog(page, 'Remote Access')
       const localRow = page.locator(`[data-bot-id="${localBot.id}"]:visible`).first()
       const localSelection = page.locator(`[data-bot-id="${localBot.id}"][aria-current="page"]:visible`).first()
       await button(picker, 'Close').click()
       await localRow.click()
       await localSelection.waitFor()
-      await button(page, 'Remote Workbench').click()
-      const firstPeer = picker.getByRole('button', { name: /^Open workbench:/ })
+      await button(page, 'Remote Access').click()
+      const workbenches = picker.locator('.gb-wb-saved')
+      const firstPeer = workbenches.getByRole('button', { name: /^Open workbench:/ })
+      await firstPeer.waitFor()
+      await capture(page, 'desktop-remote-access')
       await firstPeer.click()
       const remote = await expectActiveWorkbench(page, picker)
       await localSelection.waitFor({ state: 'hidden' })
@@ -82,8 +93,8 @@ export async function startBrowser() {
       await capture(page, 'desktop-remote-board')
 
       await button(remote, 'Manage access').click()
-      await picker.locator('summary').filter({ hasText: 'Pair another workbench' }).click()
-      const invitation = field(picker, 'Workbench invitation')
+      await workbenches.getByText('Pair another workbench', { exact: true }).click()
+      const invitation = field(workbenches, 'Workbench invitation')
       await invitation.waitFor()
       await invitation.fill(secondInvitation).catch(() => { throw Error('Could not fill the remote workbench invitation') })
       await button(picker, 'Check invitation').click()
@@ -104,7 +115,7 @@ export async function startBrowser() {
       await button(remote, 'This device').click()
       await remote.waitFor({ state: 'hidden' })
       await localSelection.waitFor()
-      await button(page, 'Remote Workbench').waitFor()
+      await button(page, 'Remote Access').waitFor()
       console.log('PASS desktop workbench switch, isolated remote board, second pairing, and local conversation restoration')
     } finally {
       await page.context().close()
@@ -113,14 +124,28 @@ export async function startBrowser() {
 
   async function verifyWorkbenchTerminal(controller, target) {
     const source = await open(controller, 1440)
-    const picker = dialog(source, 'Remote Workbench')
+    const picker = dialog(source, 'Remote Access')
     const owner = await open(target, 390)
     try {
-      const ownerWorkbench = dialog(owner, 'Remote Workbench')
-      await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
-      const enable = button(ownerWorkbench, 'Accept session requests from paired workbenches')
+      const ownerWorkbench = dialog(owner, 'Remote Access')
+      const workbenches = ownerWorkbench.locator('.gb-wb-saved')
+      const tools = ownerWorkbench.locator('.gb-wb-actions')
+      await workbenches.getByRole('button', { name: /^Open workbench:/ }).waitFor()
+      await tools.getByText('Access to this workbench', { exact: true }).waitFor()
+      await button(tools, 'Standalone devices').waitFor()
+      await button(tools, 'Worker cluster').waitFor()
+      await assertDialogFits(ownerWorkbench, 'Remote Access must fit a 390px viewport')
+      await capture(owner, 'narrow-remote-access')
+      const pairing = workbenches.getByText('Pair another workbench', { exact: true })
+      await pairing.click()
+      await field(workbenches, 'Workbench invitation').waitFor()
+      await assertDialogFits(ownerWorkbench, 'Expanded workbench pairing must fit a 390px viewport')
+      await pairing.click()
+      await tools.getByText('Terminal & desktop on this device', { exact: true }).click()
+      const enable = button(tools, 'Accept session requests from paired workbenches')
       await enable.click()
       await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
+      await assertDialogFits(ownerWorkbench, 'Expanded session controls must fit a 390px viewport')
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
       const remote = await expectActiveWorkbench(source, picker)
       await button(remote, 'Work board').click()
@@ -154,8 +179,8 @@ export async function startBrowser() {
     const source = await open(controller, 1440)
     const owner = await open(target, 390)
     try {
-      const picker = dialog(source, 'Remote Workbench')
-      const ownerWorkbench = dialog(owner, 'Remote Workbench')
+    const picker = dialog(source, 'Remote Access')
+      const ownerWorkbench = dialog(owner, 'Remote Access')
       await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
       await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
@@ -190,15 +215,12 @@ export async function startBrowser() {
 
   async function clusterControls(coordinator) {
     const page = await open(coordinator, 390)
-    await button(dialog(page, 'Remote Workbench'), 'Worker cluster').click()
+    const picker = dialog(page, 'Remote Access')
+    await button(picker, 'Worker cluster').click()
     const cluster = dialog(page, 'Worker cluster')
-    async function checkWidth() {
-      assert.ok(await cluster.evaluate(element => {
-        const box = element.getBoundingClientRect()
-        const body = element.querySelector('.gb-modal-body')
-        return box.left >= 0 && box.right <= innerWidth && body.scrollWidth <= body.clientWidth
-      }), 'cluster controls must stay within the 390px viewport')
-    }
+    await button(cluster, 'Back to Remote Access').click()
+    await button(picker, 'Worker cluster').click()
+    const checkWidth = () => assertDialogFits(cluster, 'Worker cluster must fit a 390px viewport')
     async function invite(relay) {
       await button(cluster, 'Workers').click()
       const add = button(cluster, 'Add worker')
@@ -265,7 +287,8 @@ export async function startBrowser() {
   async function verifyChineseAccess(host, cardId) {
     const page = await open(host, 390, 'zh-CN')
     try {
-      const picker = dialog(page, '远程工作台')
+      const picker = dialog(page, '远程访问')
+      await assertDialogFits(picker, 'Chinese Remote Access must fit a 390px viewport')
       await picker.getByRole('button', { name: /^打开工作台/ }).first().click()
       const remote = await expectActiveWorkbench(page, picker)
       await capture(page, 'narrow-remote-workbench-zh')
@@ -283,7 +306,7 @@ export async function startBrowser() {
       await button(dialog(page, '工作项 ' + cardId), '派给节点').click()
       assert.equal(await field(dialog(page, '工作节点'), '已有卡号').inputValue(), cardId)
       await capture(page, 'narrow-card-dispatch-zh')
-      console.log('PASS Chinese Remote Workbench navigation, terminal return, worker cluster, and dispatch labels')
+      console.log('PASS Chinese Remote Access navigation, terminal return, worker cluster, and dispatch labels')
     } finally {
       await page.context().close()
     }

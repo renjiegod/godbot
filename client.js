@@ -74940,10 +74940,12 @@ var labels4 = {
   "Dispatch to worker": ["派给节点", "ワーカーに割り当て", "워커에 배정", "Asignar a un nodo", "Assigner à un nœud", "An Worker zuweisen"],
   "Terminal & desktop": ["终端与桌面", "ターミナルとデスクトップ", "터미널 및 데스크톱", "Terminal y escritorio", "Terminal et bureau", "Terminal und Desktop"],
   "Back to Remote Workbench": ["返回远程工作台", "リモートワークベンチに戻る", "원격 작업 공간으로 돌아가기", "Volver al espacio de trabajo remoto", "Retour à l’espace de travail distant", "Zurück zum Remote-Arbeitsbereich"],
+  "Back to Remote Access": ["返回远程访问", "リモートアクセスに戻る", "원격 접속으로 돌아가기", "Volver al acceso remoto", "Retour à l’accès à distance", "Zurück zum Fernzugriff"],
   "Terminal & desktop on this device": ["本机终端与桌面", "この端末のターミナルとデスクトップ", "이 기기의 터미널 및 데스크톱", "Terminal y escritorio de este dispositivo", "Terminal et bureau de cet appareil", "Terminal und Desktop auf diesem Gerät"],
   "Accept session requests from paired workbenches": ["接受已配对工作台的会话请求", "ペアリング済みワークベンチからのセッション要求を受け付ける", "페어링된 작업 공간의 세션 요청 받기", "Aceptar solicitudes de sesión de espacios de trabajo emparejados", "Accepter les demandes de session des espaces de travail associés", "Sitzungsanfragen von gekoppelten Arbeitsbereichen annehmen"],
   "Stop accepting session requests": ["停止接受会话请求", "セッション要求の受け付けを停止する", "세션 요청 받기 중지", "Dejar de aceptar solicitudes de sesión", "Ne plus accepter les demandes de session", "Keine Sitzungsanfragen mehr annehmen"],
   "No remote sessions": ["暂无远程会话", "リモートセッションはありません", "원격 세션 없음", "No hay sesiones remotas", "Aucune session à distance", "Keine Remotesitzungen"],
+  "Waiting for approval": ["等待批准", "承認待ち", "승인 대기 중", "Pendiente de aprobación", "En attente d’approbation", "Wartet auf Genehmigung"],
   "Approve session": ["批准会话", "セッションを承認", "세션 승인", "Aprobar sesión", "Autoriser la session", "Sitzung genehmigen"],
   "Share primary display": ["共享主屏幕", "メイン画面を共有", "기본 디스플레이 공유", "Compartir pantalla principal", "Partager l’écran principal", "Hauptbildschirm teilen"],
   "Primary display": ["主屏幕", "メイン画面", "기본 디스플레이", "Pantalla principal", "Écran principal", "Hauptbildschirm"],
@@ -75637,9 +75639,34 @@ var remote_workbenches_default = `.gb-workbenches {
 .gb-workbenches .gb-wb-subtle { border-color: transparent; color: var(--bt-ink-2); }
 .gb-workbenches .gb-wb-destructive { color: var(--bt-danger); }
 .gb-wb-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.gb-wb-home { display: grid; grid-template-columns: minmax(0, 1fr) minmax(15rem, 0.48fr); gap: 20px; }
-.gb-wb-saved, .gb-wb-actions { display: grid; align-content: start; min-width: 0; gap: 12px; }
-.gb-wb-local, .gb-wb-active {
+.gb-wb-home {
+  display: grid;
+  grid-template: 'saved device' auto 'account device' 1fr / minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.gb-wb-home:not(:has(> .gb-account)) { grid-template-rows: auto 0; row-gap: 0; }
+.gb-wb-saved { grid-area: saved; }
+.gb-wb-actions { grid-area: device; }
+.gb-wb-home > .gb-account { grid-area: account; min-width: 0; }
+.gb-wb-surface {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--bt-line);
+  border-radius: 12px;
+  background: var(--bt-main);
+}
+.gb-wb-local {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.gb-wb-active {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -75663,26 +75690,42 @@ var remote_workbenches_default = `.gb-workbenches {
   background: var(--bt-hover);
   color: var(--bt-ink-2);
 }
-.gb-wb-active .gb-wb-device-icon, .gb-wb-local .gb-wb-device-icon {
+.gb-wb-active .gb-wb-device-icon {
   background: var(--bt-accent-soft);
   color: var(--bt-accent);
 }
 .gb-wb-muted, .gb-workbenches code { color: var(--bt-ink-2); font-size: 12px; }
 .gb-workbenches code { overflow-wrap: anywhere; }
 .gb-workbenches .gb-wb-empty {
-  padding: 18px 12px;
-  border: 1px dashed var(--bt-line-2);
-  border-radius: 10px;
+  padding: 14px 12px;
+  border-radius: 8px;
+  background: var(--bt-card);
   color: var(--bt-ink-2);
 }
 .gb-wb-peer-list, .gb-wb-incoming-list, .gb-wb-cards { margin: 0; padding: 0; list-style: none; }
-.gb-wb-peer-list:empty { display: none; }
+.gb-wb-peer-list { display: grid; gap: 8px; }
 .gb-wb-peer-list > li {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--bt-line);
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--bt-line);
+  border-radius: 10px;
+  background: var(--bt-card);
 }
-.gb-wb-peer-list > li:first-child { padding-top: 0; }
+.gb-wb-peer-list > li[aria-current] { border-color: var(--bt-accent); }
 .gb-wb-peer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.gb-wb-peer-row > .gb-wb-identity { flex: 1 1 12rem; }
+.gb-wb-peer-row .gb-wb-identity > div { min-width: 0; }
+.gb-wb-availability::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+}
+.gb-wb-availability[data-online='true']::before { color: var(--bt-success, #22804c); }
 .gb-wb-confirm, .gb-wb-review, .gb-workbenches .gb-wb-notice {
   display: grid;
   gap: 8px;
@@ -75692,7 +75735,12 @@ var remote_workbenches_default = `.gb-workbenches {
   background: var(--bt-hover);
 }
 .gb-wb-confirm { margin-top: 8px; }
-.gb-wb-disclosure { border: 1px solid var(--bt-line); border-radius: 10px; }
+.gb-wb-disclosure {
+  min-width: 0;
+  border: 1px solid var(--bt-line);
+  border-radius: 10px;
+  background: var(--bt-card);
+}
 .gb-wb-disclosure > summary {
   display: flex;
   align-items: center;
@@ -75704,6 +75752,7 @@ var remote_workbenches_default = `.gb-workbenches {
   list-style: none;
 }
 .gb-wb-disclosure > summary::-webkit-details-marker { display: none; }
+.gb-wb-disclosure > summary svg, .gb-wb-tools svg { flex: none; }
 .gb-wb-disclosure > summary::after {
   content: '';
   width: 6px;
@@ -75716,8 +75765,16 @@ var remote_workbenches_default = `.gb-workbenches {
 }
 .gb-wb-disclosure[open] > summary::after { transform: rotate(225deg); }
 .gb-wb-disclosure > :is(form, .gb-wb-access) { display: grid; gap: 10px; padding: 0 11px 11px; }
+.gb-wb-pair { border-color: color-mix(in srgb, var(--bt-accent) 35%, var(--bt-line)); }
+.gb-wb-pair > summary { color: var(--bt-accent); }
 .gb-wb-incoming-list > li { padding: 8px 0; border-top: 1px solid var(--bt-line); }
-.gb-wb-tools { display: flex; flex-wrap: wrap; gap: 8px; }
+.gb-wb-tools {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--bt-line);
+}
+.gb-wb-tools button { justify-content: flex-start; text-align: start; }
 
 .gb-wb-target { display: grid; gap: 12px; }
 .gb-wb-connection { display: flex; align-items: center; gap: 6px; color: var(--bt-ink-2); font-size: 12px; }
@@ -75840,7 +75897,9 @@ var remote_workbenches_default = `.gb-workbenches {
 .gb-wb-chat .gb-wb-form textarea { max-height: 28vh; }
 
 @media (max-width: 695px) {
-  .gb-wb-home { grid-template-columns: 1fr; gap: 14px; }
+  .gb-wb-home { grid-template: 'saved' 'device' 'account' / minmax(0, 1fr); gap: 12px; }
+  .gb-wb-home:not(:has(> .gb-account)) { grid-template: 'saved' 'device' / minmax(0, 1fr); row-gap: 12px; }
+  .gb-wb-surface { padding: 12px; }
   .gb-workbenches button, .gb-workbenches select { min-height: 42px; }
   .gb-wb-switch > label { flex-basis: 100%; }
   .gb-wb-switch > .gb-wb-nav { margin-inline-start: 0; }
@@ -76166,7 +76225,59 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
     )
   );
 }
+function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI, forget, confirmForget }) {
+  return (0, import_react122.createElement)(
+    import_react122.Fragment,
+    null,
+    (0, import_react122.createElement)(Status, { result: peers }),
+    peers.error && button8(t("Refresh"), refreshPeers),
+    peers.value?.length === 0 && (0, import_react122.createElement)(
+      "p",
+      { className: "gb-wb-empty" },
+      t(accountUI ? "No remote workbenches yet." : "No paired workbenches yet.")
+    ),
+    peers.value?.length > 0 && (0, import_react122.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value.map((peer) => {
+      const name = peer.name || peer.id;
+      const current2 = peer.id === activePeer?.id;
+      return (0, import_react122.createElement)(
+        "li",
+        { key: peer.id, "aria-current": current2 || void 0 },
+        (0, import_react122.createElement)(
+          "div",
+          { className: "gb-wb-peer-row" },
+          (0, import_react122.createElement)(
+            "div",
+            { className: "gb-wb-identity" },
+            (0, import_react122.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react122.createElement)(Icon, { name: "monitor", size: 20 })),
+            (0, import_react122.createElement)("div", null, (0, import_react122.createElement)("strong", null, name), peer.account ? (0, import_react122.createElement)(
+              "span",
+              { className: "gb-wb-muted gb-wb-availability", "data-online": !!peer.online },
+              t(peer.online ? "On your account · online" : "On your account · offline")
+            ) : (0, import_react122.createElement)("code", null, peer.fingerprint))
+          ),
+          (0, import_react122.createElement)(
+            "div",
+            { className: "gb-wb-nav" },
+            button8(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
+              className: "gb-wb-peer-open gb-wb-primary",
+              disabled: disabled || !current2 && peer.account && !peer.online,
+              "aria-label": current2 ? void 0 : t("Open workbench: {name}", { name })
+            }),
+            !peer.account && button8(t("Forget"), () => forget(peer), {
+              className: "gb-wb-subtle",
+              disabled,
+              "aria-label": t("Forget {name}", { name })
+            })
+          )
+        ),
+        confirmForget(peer)
+      );
+    }))
+  );
+}
 function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions, activePeer, goLocal }) {
+  const savedHeading = (0, import_react122.useId)();
+  const localHeading = (0, import_react122.useId)();
   const [refresh, setRefresh] = (0, import_react122.useState)(0);
   const [offer, setOffer] = (0, import_react122.useState)("");
   const [review, setReview] = (0, import_react122.useState)(null);
@@ -76227,6 +76338,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     });
   };
   const incoming = inbound.value?.phones?.filter((peer) => peer.scope === "workbench") || [];
+  const accountUI = hasRelayAccountUI();
   return (0, import_react122.createElement)(
     import_react122.Fragment,
     null,
@@ -76236,64 +76348,23 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
       { className: "gb-wb-home" },
       (0, import_react122.createElement)(
         "section",
-        { className: "gb-wb-saved" },
-        (0, import_react122.createElement)(
-          "div",
-          { className: "gb-wb-local" },
-          (0, import_react122.createElement)(
-            "div",
-            { className: "gb-wb-identity" },
-            (0, import_react122.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react122.createElement)(Icon, { name: "monitor", size: 20 })),
-            (0, import_react122.createElement)("strong", null, m("This device"))
-          ),
-          button8(t("Return to workbench"), goLocal || close, { disabled })
-        ),
-        hasRelayAccountUI() && (0, import_react122.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers }),
-        (0, import_react122.createElement)("h3", null, hasRelayAccountUI() ? m("Workbenches") : t("Paired workbenches")),
-        (0, import_react122.createElement)(Status, { result: peers }),
-        peers.error && button8(t("Refresh"), refreshPeers),
-        peers.value?.length === 0 && (0, import_react122.createElement)("p", { className: "gb-wb-empty" }, t(hasRelayAccountUI() ? "No remote workbenches yet." : "No paired workbenches yet.")),
-        (0, import_react122.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value?.map((peer) => {
-          const name = peer.name || peer.id;
-          const current2 = peer.id === activePeer?.id;
-          return (0, import_react122.createElement)(
-            "li",
-            { key: peer.id, "aria-current": current2 || void 0 },
-            (0, import_react122.createElement)(
-              "div",
-              { className: "gb-wb-peer-row" },
-              (0, import_react122.createElement)(
-                "div",
-                { className: "gb-wb-identity" },
-                (0, import_react122.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react122.createElement)(Icon, { name: "monitor", size: 20 })),
-                (0, import_react122.createElement)("div", null, (0, import_react122.createElement)("strong", null, name), peer.account ? (0, import_react122.createElement)("span", { className: "gb-wb-muted" }, t(peer.online ? "On your account · online" : "On your account · offline")) : (0, import_react122.createElement)("code", null, peer.fingerprint))
-              ),
-              (0, import_react122.createElement)(
-                "div",
-                { className: "gb-wb-nav" },
-                button8(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
-                  className: "gb-wb-peer-open gb-wb-primary",
-                  disabled: disabled || !current2 && peer.account && !peer.online,
-                  "aria-label": current2 ? void 0 : t("Open workbench: {name}", { name })
-                }),
-                !peer.account && button8(t("Forget"), () => setConfirm({ peer, incoming: false }), {
-                  className: "gb-wb-subtle",
-                  disabled,
-                  "aria-label": t("Forget {name}", { name })
-                })
-              )
-            ),
-            !confirm2?.incoming && confirmation(peer)
-          );
-        }))
-      ),
-      (0, import_react122.createElement)(
-        "aside",
-        { className: "gb-wb-actions" },
-        localSessions,
+        { className: "gb-wb-saved gb-wb-surface", "aria-labelledby": savedHeading },
+        (0, import_react122.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
+        (0, import_react122.createElement)(WorkbenchPeers, {
+          peers,
+          opening,
+          open,
+          refreshPeers,
+          activePeer,
+          close,
+          disabled,
+          accountUI,
+          forget: (peer) => setConfirm({ peer, incoming: false }),
+          confirmForget: (peer) => !confirm2?.incoming && confirmation(peer)
+        }),
         (0, import_react122.createElement)(
           "details",
-          { className: "gb-wb-disclosure" },
+          { className: "gb-wb-disclosure gb-wb-pair" },
           (0, import_react122.createElement)("summary", null, (0, import_react122.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
           (0, import_react122.createElement)(
             "form",
@@ -76322,7 +76393,18 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
               t(review ? "Confirm pairing" : "Check invitation")
             )
           )
+        )
+      ),
+      (0, import_react122.createElement)(
+        "aside",
+        { className: "gb-wb-actions gb-wb-surface", "aria-labelledby": localHeading },
+        (0, import_react122.createElement)(
+          "div",
+          { className: "gb-wb-local" },
+          (0, import_react122.createElement)("h3", { id: localHeading }, m("This device")),
+          activePeer && button8(t("Return to workbench"), goLocal || close, { disabled })
         ),
+        localSessions,
         (0, import_react122.createElement)(
           "details",
           { className: "gb-wb-disclosure" },
@@ -76375,7 +76457,8 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           launchDesktop && button8((0, import_react122.createElement)(import_react122.Fragment, null, (0, import_react122.createElement)(Icon, { name: "terminal", size: 16 }), m("Standalone devices")), launchDesktop, { disabled }),
           launchCluster && button8((0, import_react122.createElement)(import_react122.Fragment, null, (0, import_react122.createElement)(Icon, { name: "board", size: 16 }), m("Worker cluster")), launchCluster, { disabled })
         )
-      )
+      ),
+      accountUI && (0, import_react122.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })
     )
   );
 }
@@ -76444,7 +76527,7 @@ function WorkbenchPicker({ selection, close, onSelected, ...props }) {
   }, []);
   return (0, import_react122.createElement)(
     GodbotModal,
-    { title: m("Remote Workbench"), close, closeLabel: t("Close"), wide: true },
+    { title: m("Remote Access"), close, closeLabel: t("Close"), wide: true },
     (0, import_react122.createElement)("style", null, remote_workbenches_default),
     (0, import_react122.createElement)(
       "div",
@@ -77985,10 +78068,12 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   return (0, import_react126.createElement)(
     GodbotModal,
     {
-      title: m(back2 ? "Terminal & desktop" : "Remote Access"),
+      title: m(workbench ? "Terminal & desktop" : back2 ? "Standalone devices" : "Remote Access"),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back2 && button10(m("Back to Remote Workbench"), () => askLeave(back2), { className: "gb-computer-controls-back" })
+      headerAside: back2 && button10(m(workbench ? "Back to Remote Workbench" : "Back to Remote Access"), () => askLeave(back2), {
+        className: "gb-computer-controls-back"
+      })
     },
     (0, import_react126.createElement)("style", null, remote_computers_default),
     workbenches && (0, import_react126.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
