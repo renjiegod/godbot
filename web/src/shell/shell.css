@@ -1001,6 +1001,18 @@ html, body, #root {
   cursor: pointer;
 }
 
+.gb-cmp-option-group, .gb-cmp-menu-note {
+  padding: 5px 9px;
+  color: var(--bt-ink-3, var(--dsw-alias-label-tertiary));
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gb-cmp-menu [role="group"] + [role="group"] {
+  margin-top: 3px;
+  border-top: 1px solid var(--dsw-elevation-stroke-color, rgba(127,127,127,.16));
+}
+
 .gb-cmp-option[data-active] {
   background: var(--bt-hover, rgba(119, 119, 119, 0.12));
 }
@@ -1011,7 +1023,10 @@ html, body, #root {
 }
 
 .gb-cmp-option-label {
-  flex: none;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-weight: 500;
 }
 
@@ -1028,6 +1043,12 @@ html, body, #root {
 }
 
 @media (max-width: 768px) {
+  .gb-cmp-menu {
+    left: auto;
+    width: max(calc(100% - 16px), min(17rem, calc(100vw - 16px)));
+    box-sizing: border-box;
+  }
+
   .gb-sv-scroll {
     padding: 8px 12px 24px;
   }

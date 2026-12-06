@@ -14,11 +14,13 @@ import {
   enterSends,
   isRunning,
   MAX_STAGE_BYTES,
+  mentionGroups,
   mentionMenu,
   mentionPattern,
   mentionRuns,
   menuKey,
   queueProjection,
+  remoteMentionRuns,
   scaledSize,
   sendPayload,
   settleSubmissions,
@@ -132,6 +134,47 @@ test('the "@" menu offers the other Bots, and a group adds Everyone', () => {
   assert.deepEqual(mentionMenu(roster, 'bot-lead', 'zz'), [])
   const room = mentionMenu(roster, 'room-1', '')
   assert.deepEqual(room.map(row => row.key), ['bot:bot-lead', 'bot:bot-helper', 'everyone'])
+})
+
+test('remote mentions distinguish equal names and keep the selected address in the sent text', () => {
+  const roster = team()
+  const remoteBot = { id: 'bot-helper', name: 'Helper', sectionId: 'ops', sectionName: 'Operations' }
+  const directory = { machineName: 'Desktop', machines: [
+    { id: 'host-000001', name: 'Studio', bots: [{ ...remoteBot, target: 'godbot://bot/host-000001/bot-helper' }] },
+    { id: 'host-000002', name: 'Studio', bots: [{ ...remoteBot, target: 'godbot://bot/host-000002/bot-helper' }] },
+    { id: 'host-3', name: 'Lab', bots: [], error: 'offline' },
+    { id: 'host-4', name: 'Empty', bots: [] },
+  ] }
+  const matches = mentionGroups(roster, 'bot-lead', 'helper', directory)
+  assert.equal(matches.length, 3)
+  assert.equal(new Set(matches.map(group => group.machine)).size, 3)
+  assert.deepEqual(matches.slice(1).map(group => group.section), ['Operations', 'Operations'])
+  const selected = matches[2].rows[0]
+  assert.equal(selected.token, '@[Helper · Studio · 000002](godbot://bot/host-000002/bot-helper)')
+  const draft = createDraftStore()
+  draft.set('bot-lead', { text: selected.insert + 'check release' })
+  const plan = submission(draft.get('bot-lead'), { sessionId: 'bot-lead', running: false })
+  const payload = sendPayload({ sessionId: 'bot-lead', text: plan.text, requestId: 'test' })
+  assert.equal(payload.text, selected.token + ' check release')
+  assert.equal(mentionMenu(roster, 'bot-lead', 'Operations', directory).length, 2)
+  assert.equal(mentionMenu(roster, 'bot-lead', 'Studio', directory).length, 2)
+  assert.equal(mentionMenu(roster, 'room-1', 'Studio', directory).length, 0)
+  const statuses = mentionGroups(roster, 'bot-lead', '', directory).filter(group => group.status)
+  assert.deepEqual(statuses.map(group => group.machine), ['Lab', 'Empty'])
+  assert.notEqual(statuses[0].status, statuses[1].status)
+})
+
+test('qualified mentions round trip escaped labels and leave other links and malformed tokens alone', () => {
+  const name = 'Build [CI] ' + String.fromCharCode(92) + ' nightly'
+  const target = 'godbot://bot/machine/bot%2Fid'
+  const directory = { machines: [{ id: 'machine', name: 'Studio', bots: [{ id: 'bot/id', name, target }] }] }
+  const selected = mentionMenu(team(), 'bot-lead', 'nightly', directory)[0]
+  assert.deepEqual(remoteMentionRuns('ask ' + selected.token + ' now'), [
+    { text: 'ask ' }, { label: name + ' · Studio', text: selected.token }, { text: ' now' },
+  ])
+  for (const text of ['@local', '@[other](https://example.com)', '@[unfinished](godbot://bot/id)']) {
+    assert.deepEqual(remoteMentionRuns(text), [{ text }])
+  }
 })
 
 test('the "/" menu lists Godbot\'s own actions for the conversation', () => {

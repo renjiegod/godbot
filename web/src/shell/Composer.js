@@ -1,5 +1,6 @@
-import { createElement as h, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { call } from '../../../src/client/team-ui/api.js'
+import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
 import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
 import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
 import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
@@ -23,11 +24,12 @@ import {
   goalSurface,
   MAX_DRAFT_IMAGES,
   MAX_STAGE_BYTES,
-  mentionMenu,
+  mentionGroups,
   mentionPattern,
   mentionRuns,
   menuKey,
   newRequestId,
+  remoteMentionRuns,
   scaledSize,
   sendPayload,
   STAGED_TYPES,
@@ -51,11 +53,12 @@ function StopIcon() {
 
 // The box's text as the user sees it: line breaks from <br> and from the blocks a
 // browser makes on Enter.
-function nodeText(node) {
+function nodeText(node, serialize = false) {
   let out = ''
   const walk = (current) => {
     for (const child of current.childNodes) {
-      if (child.nodeType === 3) out += child.nodeValue
+      if (serialize && child.nodeType === 1 && child.hasAttribute(REMOTE_REF)) out += child.getAttribute(REMOTE_REF)
+      else if (child.nodeType === 3) out += child.nodeValue
       else if (child.nodeName === 'BR') out += '\n'
       else if (child.nodeType === 1) {
         const block = child.nodeName === 'DIV' || child.nodeName === 'P'
@@ -70,7 +73,7 @@ function nodeText(node) {
 
 function readBox(box) {
   if (!box) return ''
-  const text = nodeText(box)
+  const text = nodeText(box, true)
   // A lone trailing <br> is the browser's placeholder for an empty last line.
   return box.lastChild?.nodeName === 'BR' && text.endsWith('\n') ? text.slice(0, -1) : text
 }
@@ -81,7 +84,9 @@ function writeBox(box, text) {
   const lines = String(text ?? '').split('\n')
   lines.forEach((line, index) => {
     if (index > 0) box.appendChild(document.createElement('br'))
-    if (line !== '') box.appendChild(document.createTextNode(line))
+    for (const run of remoteMentionRuns(line)) {
+      box.appendChild(run.label ? botChip(run.label, run.text) : document.createTextNode(run.text))
+    }
   })
   if (text && text.endsWith('\n')) box.appendChild(document.createElement('br'))
 }
@@ -147,9 +152,10 @@ function replaceBeforeCaret(box, length, text) {
 // --- mentions ------------------------------------------------------------------------------
 
 // A Bot picked from the menu stands as a chip; a name typed out in full is marked as
-// a reference, as the DSH composer shows them. Both read as "@Name" in the message.
+// a reference. Local chips serialize as "@Name" and remote chips carry the tool target.
 const CHIP = 'data-composer-chip'
 const TEXT_REF = 'data-composer-text-ref'
+const REMOTE_REF = 'data-remote-bot-mention'
 function isChip(node) {
   return node?.nodeType === 1 && node.hasAttribute(CHIP)
 }
@@ -162,23 +168,26 @@ function boxSegments(box) {
     if (last && last.chip === undefined) last.text += text
     else segments.push({ text })
   }
-  for (const child of box.childNodes) {
-    if (isChip(child)) segments.push({ chip: child, text: nodeText(child) })
-    else if (child.nodeType === 3) pushText(child.nodeValue)
-    else if (child.nodeName === 'BR') pushText('\n')
-    else if (child.nodeType === 1) {
-      const block = child.nodeName === 'DIV' || child.nodeName === 'P'
-      const before = segments.at(-1)
-      if (block && before && before.text !== '' && !before.text.endsWith('\n')) pushText('\n')
-      pushText(nodeText(child))
+  function collect(parent) {
+    for (const child of parent.childNodes) {
+      if (isChip(child)) segments.push({ chip: child, text: child.textContent })
+      else if (child.nodeType === 3) pushText(child.nodeValue)
+      else if (child.nodeName === 'BR') pushText('\n')
+      else if (child.nodeType === 1) {
+        const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+        const before = segments.at(-1)
+        if (block && before && before.text !== '' && !before.text.endsWith('\n')) pushText('\n')
+        collect(child)
+      }
     }
   }
+  collect(box)
   return segments
 }
 
 function caretOffset(box) {
   const before = textBeforeCaret(box)
-  return before === null ? null : before.length
+  return before === null ? null : remoteMentionRuns(before).reduce((n, run) => n + (run.label ? 1 + run.label.length : run.text.length), 0)
 }
 
 function placeCaretAt(box, offset) {
@@ -187,7 +196,7 @@ function placeCaretAt(box, offset) {
   let left = offset
   const range = document.createRange()
   for (const child of box.childNodes) {
-    const text = child.nodeName === 'BR' ? '\n' : nodeText(child)
+    const text = child.nodeName === 'BR' ? '\n' : child.textContent
     if (left <= text.length && !(child.nodeName === 'BR' && left === 1)) {
       if (child.nodeType === 3) range.setStart(child, left)
       else if (isChip(child) || child.nodeName === 'BR') {
@@ -214,7 +223,10 @@ function markMentions(box, pattern) {
     if (segment.chip) { desired.push(segment); continue }
     segment.text.split('\n').forEach((line, index) => {
       if (index > 0) desired.push({ br: true })
-      for (const run of mentionRuns(line, pattern)) desired.push(run)
+      for (const part of remoteMentionRuns(line)) {
+        if (part.label) desired.push({ chip: botChip(part.label, part.text) })
+        else desired.push(...mentionRuns(part.text, pattern))
+      }
     })
   }
   const nodes = [...box.childNodes].filter(node => node.nodeType !== 3 || node.nodeValue !== '')
@@ -243,8 +255,22 @@ function markMentions(box, pattern) {
   if (offset !== null) placeCaretAt(box, offset)
 }
 
+function botChip(name, token) {
+  const chip = document.createElement('span')
+  chip.setAttribute(CHIP, 'godbot')
+  if (token) chip.setAttribute(REMOTE_REF, token)
+  chip.setAttribute('contenteditable', 'false')
+  chip.className = 'gb-cmp-chip-wrap'
+  const label = document.createElement('span')
+  label.className = 'gb-cmp-chip'
+  label.title = name
+  label.textContent = '@' + name
+  chip.appendChild(label)
+  return chip
+}
+
 // Replaces the "@query" before the caret with a chip for the Bot picked.
-function insertChip(box, length, name) {
+function insertChip(box, length, name, token) {
   const selection = window.getSelection?.()
   if (!selection || selection.rangeCount === 0) return false
   const { node, offset } = caretInText(selection.getRangeAt(0))
@@ -253,18 +279,9 @@ function insertChip(box, length, name) {
   target.setStart(node, offset - length)
   target.setEnd(node, offset)
   target.deleteContents()
-  const chip = document.createElement('span')
-  chip.setAttribute(CHIP, 'godbot')
-  chip.setAttribute('contenteditable', 'false')
-  chip.className = 'gb-cmp-chip-wrap'
-  const label = document.createElement('span')
-  label.className = 'gb-cmp-chip'
-  label.title = name
-  label.textContent = '@' + name
-  chip.appendChild(label)
   const space = document.createTextNode(' ')
   target.insertNode(space)
-  target.insertNode(chip)
+  target.insertNode(botChip(name, token))
   const after = document.createRange()
   after.setStart(space, 1)
   after.collapse(true)
@@ -272,6 +289,22 @@ function insertChip(box, length, name) {
   selection.addRange(after)
   box.dispatchEvent(new Event('input', { bubbles: true }))
   return true
+}
+
+// Copy the stable address along with the user's selection, including multiline drafts.
+function copyRemoteMention(event, box) {
+  const selection = window.getSelection?.()
+  if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  if (!box.contains(range.commonAncestorContainer)) return
+  const fragment = range.cloneContents()
+  if (!fragment.querySelector(`[${REMOTE_REF}]`)) return
+  event.preventDefault()
+  event.clipboardData.setData('text/plain', nodeText(fragment, true))
+  if (event.type === 'cut' && !document.execCommand?.('delete')) {
+    range.deleteContents()
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
 }
 
 function replaceAll(box, text) {
@@ -346,9 +379,9 @@ function ApprovalDock({ approvals, roster, actions }) {
     })))
 }
 
-function MenuRow({ row, active, onPick, onHover, roster }) {
+function MenuRow({ id, row, active, onPick, onHover }) {
   return h('div', {
-    role: 'option',
+    id, role: 'option',
     className: 'gb-cmp-option',
     'aria-selected': active,
     'data-active': active || undefined,
@@ -356,7 +389,7 @@ function MenuRow({ row, active, onPick, onHover, roster }) {
     onMouseEnter: onHover,
     onClick: onPick,
   },
-  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: roster.byId?.[row.bot.id] ?? row.bot, size: 18 })) : null,
+  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: row.bot, size: 18 })) : null,
   h('span', { className: 'gb-cmp-option-label' }, row.label),
   row.description ? h('span', { className: 'gb-cmp-option-desc' }, row.description) : null)
 }
@@ -369,6 +402,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const fileRef = useRef(null)
   const composingRef = useRef(false)
   const [menu, setMenu] = useState(null)
+  const [directory, setDirectory] = useState(null)
+  const menuId = useId()
+  const menuRef = useRef(null)
   const [busy, setBusyState] = useState(false)
   // A send still on its way holds the next one: Enter pressed before its answer is
   // back submits once it is (a busy host answers a send after the model already
@@ -425,16 +461,40 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const before = textBeforeCaret(box)
     const hit = before === null ? null : triggerAt(before, text)
     if (!hit) { setMenu(null); return }
-    const rows = hit.trigger === '@'
-      ? mentionMenu(rosterStore.getSnapshot(), sessionId, hit.query)
-      : slashMenu({ roster: rosterStore, actions, sessionId, query: hit.query })
-    if (rows.length === 0) { setMenu(null); return }
-    setMenu(prev => ({ ...hit, rows, index: prev && prev.trigger === hit.trigger && prev.query === hit.query ? Math.min(prev.index, rows.length - 1) : 0 }))
-  }, [rosterStore, actions, sessionId])
+    setMenu(prev => ({ ...hit, index: prev?.trigger === hit.trigger && prev.query === hit.query ? prev.index : 0 }))
+  }, [])
+
+  const discover = menu?.trigger === '@' && target.kind === 'bot'
+  useEffect(() => {
+    if (!discover) { setDirectory(null); return undefined }
+    const controller = new AbortController()
+    setDirectory({ loading: true })
+    void call('bot-directory', { sessionId }, controller.signal, { quiet: true }).then(result => {
+      if (!controller.signal.aborted) setDirectory(result ?? {})
+    }).catch(error => {
+      if (!controller.signal.aborted) setDirectory({ error: hostText(error.message) })
+    })
+    return () => controller.abort()
+  }, [discover, sessionId])
+
+  const groups = useMemo(() => menu?.trigger === '@' ? mentionGroups(roster, sessionId, menu.query, directory) : [],
+    [menu?.trigger, menu?.query, roster, sessionId, directory])
+  const rows = useMemo(() => menu?.trigger === '/' ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
+    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, rosterStore, actions, sessionId, groups])
+  const activeIndex = Math.min(menu?.index ?? 0, rows.length - 1)
+  useLayoutEffect(() => {
+    const list = menuRef.current
+    const option = list?.querySelector('[aria-selected="true"]')
+    if (!option) return
+    const bounds = list.getBoundingClientRect()
+    const active = option.getBoundingClientRect()
+    if (active.bottom > bounds.bottom) list.scrollTop += active.bottom - bounds.bottom
+    else if (active.top < bounds.top) list.scrollTop -= bounds.top - active.top
+  }, [activeIndex, groups])
 
   const markNames = useCallback(() => {
     if (composingRef.current) return
-    const names = mentionMenu(rosterStore.getSnapshot(), sessionId, '').filter(row => row.bot).map(row => row.bot.name)
+    const names = (mentionRows(rosterStore.getSnapshot(), sessionId) ?? []).filter(row => row.bot).map(row => row.bot.name)
     markMentions(boxRef.current, mentionPattern(names))
   }, [rosterStore, sessionId])
 
@@ -448,7 +508,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const box = boxRef.current
     if (!box || !menu) return
     if (menu.trigger === '@') {
-      if (!row.bot || !insertChip(box, menu.length, row.bot.name)) replaceBeforeCaret(box, menu.length, row.insert)
+      if (!row.bot || !insertChip(box, menu.length, row.chipLabel || row.bot.name, row.token)) replaceBeforeCaret(box, menu.length, row.insert)
     } else if (row.command) {
       replaceAll(box, '')
       drafts.set(draftId, { text: '' })
@@ -605,17 +665,17 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
 
   const onKeyDown = (event) => {
     if (menu) {
-      const intent = menuKey(event, menu.rows.length)
+      const intent = menuKey(event, rows.length)
       if (intent === 'dismiss') { event.preventDefault(); closeMenu(); return }
       if (intent === 'next' || intent === 'previous') {
         event.preventDefault()
         const step = intent === 'next' ? 1 : -1
-        setMenu(prev => prev && ({ ...prev, index: (prev.index + step + prev.rows.length) % prev.rows.length }))
+        setMenu(prev => prev && ({ ...prev, index: (activeIndex + step + rows.length) % rows.length }))
         return
       }
       if (intent === 'pick') {
         event.preventDefault()
-        pick(menu.rows[menu.index])
+        pick(rows[activeIndex])
         return
       }
     }
@@ -678,6 +738,15 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     : inChat.some(entry => entry.sent) ? t('Message accepted. Starting…')
       : inChat.length > 0 ? t('Sending…') : null
 
+  const menuNote = discover && (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
+  const showMenu = Boolean(menu && (groups.length || rows.length || menuNote))
+  let optionIndex = 0
+  function renderOption(row) {
+    const index = optionIndex++
+    return h(MenuRow, { key: row.key, id: `${menuId}-${index}`, row, active: index === activeIndex,
+      onHover: () => setMenu(prev => prev && ({ ...prev, index })), onPick: () => pick(row) })
+  }
+
   return h('div', { className: 'gb-cmp-stack' },
     h(ApprovalDock, { approvals, roster, actions }),
     h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
@@ -698,19 +767,17 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onDragOver: (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault() },
       onDrop,
     },
-    menu ? h('div', {
-      className: 'gb-cmp-menu',
+    showMenu ? h('div', {
+      ref: menuRef, id: menuId, className: 'gb-cmp-menu',
       role: 'listbox',
       'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
       'data-trigger': menu.trigger,
-    }, menu.rows.map((row, index) => h(MenuRow, {
-      key: row.key,
-      row,
-      roster,
-      active: index === menu.index,
-      onHover: () => setMenu(prev => prev && ({ ...prev, index })),
-      onPick: () => pick(row),
-    }))) : null,
+    }, menu.trigger === '@' ? groups.map(group => h('div', {
+      key: group.key, role: 'group', 'aria-label': [group.machine, group.section].filter(Boolean).join(' · '),
+    }, h('div', { className: 'gb-cmp-option-group', 'aria-hidden': true },
+      h('strong', null, group.machine), group.section ? ' · ' + group.section : null),
+    group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption))) : rows.map(renderOption),
+    menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote) : null) : null,
     draft.images.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
       h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
         draft.images.map(image => h('div', { key: image.key, className: 'gb-cmp-tile', title: image.name },
@@ -735,7 +802,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       'aria-multiline': true,
       'aria-label': placeholder,
       'aria-autocomplete': 'list',
-      'aria-expanded': Boolean(menu),
+      'aria-expanded': showMenu,
+      'aria-controls': showMenu ? menuId : undefined,
+      'aria-activedescendant': showMenu && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined,
       spellCheck: true,
       'data-placeholder': command === 'goal' ? t('Describe the goal. The Bot keeps working until it is done') : steerReady ? t('Press Enter to steer queued messages') : placeholder,
       'data-empty': draft.text === '' ? '' : undefined,
@@ -745,6 +814,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onClick: refreshMenu,
       onBlur: () => setTimeout(() => setMenu(null), 120),
       onPaste,
+      onCopy: event => copyRemoteMention(event, boxRef.current),
+      onCut: event => copyRemoteMention(event, boxRef.current),
       onCompositionStart: (event) => { composingRef.current = true; event.currentTarget.setAttribute('data-composer-composing', '') },
       onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
     }),

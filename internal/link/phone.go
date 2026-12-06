@@ -115,6 +115,7 @@ type Phone struct {
 	accountLink      *HostLink
 	accountTap       *feedTap
 	workbenchMachine WorkbenchMachine
+	workbenchBots    WorkbenchBots
 }
 
 // NewPhone builds the phone link; Serve starts it.
@@ -461,6 +462,9 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	if !paired {
 		return nil, &CallError{"DEVICE_REVOKED", "This device is no longer paired"}
 	}
+	if method == WorkbenchBotsMethod && scope == team.WorkbenchScope {
+		return p.callWorkbenchBots(ctx, params, request)
+	}
 	if method == WorkbenchMachineMethod && (scope == team.WorkbenchScope || scope == "") {
 		return p.callWorkbenchMachine(ctx, params, request)
 	}
@@ -475,7 +479,8 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		p.mu.Lock()
 		host := p.team
 		p.mu.Unlock()
-		return p.advertiseWorkbenchMachine(req.Endpoint, team.ServeWorkbench(ctx, host.Call, req)), nil
+		reply := p.advertiseWorkbenchMachine(req.Endpoint, team.ServeWorkbench(ctx, host.Call, req))
+		return p.advertiseWorkbenchBots(req.Endpoint, reply), nil
 	}
 	switch method {
 	case "bot":

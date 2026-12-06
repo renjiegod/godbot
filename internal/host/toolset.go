@@ -160,7 +160,7 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 	case "show_view":
 		return t.r.showViewTool(ctx, call)
 	case "list_bots":
-		return t.r.listBots(call)
+		return t.r.listBotsWithMachines(ctx, call)
 	case "group_todo":
 		return t.r.groupTodoTool(ctx, call)
 	case "message_bot":

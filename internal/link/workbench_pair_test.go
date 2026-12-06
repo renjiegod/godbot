@@ -47,6 +47,9 @@ func (*workbenchTeam) FeedHello(context.Context) (team.FeedCursor, error) {
 func TestReciprocalScopedWorkbenches(t *testing.T) {
 	a := link.WorkbenchTargetForTest(t, "Alpha", &workbenchTeam{name: "Alpha"})
 	b := link.WorkbenchTargetForTest(t, "Bravo", &workbenchTeam{name: "Bravo"})
+	b.SetWorkbenchBots(func(_ context.Context, peer link.Request, _ string, _ json.RawMessage) (any, error) {
+		return peer.BotSenderID(), nil
+	})
 	dirA := t.TempDir()
 	ca, cb := workbench.New(dirA), workbench.New(t.TempDir())
 	defer cb.Close()
@@ -89,6 +92,17 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 	}
 	ab := pair(ca, b)
 	ba := pair(cb, a)
+	machines, err := ca.BotMachines(owner)
+	if err != nil || len(machines) != 1 || machines[0].ID != ab.HostDeviceID || machines[0].Name != "Bravo" {
+		t.Fatalf("wrong paired bot machine directory: %v %v", machines, err)
+	}
+	receipt, err := ca.CallBots(owner, workbench.BotMachine{ID: ab.HostDeviceID}, "deliver", json.RawMessage(`{"from":"untrusted-string"}`))
+	if err != nil || !strings.HasPrefix(string(receipt), `"pair:d-`) {
+		t.Fatalf("manual workbench did not authenticate the bot sender: %s %v", receipt, err)
+	}
+	if _, err := cb.CallBots(owner, workbench.BotMachine{ID: ba.HostDeviceID}, "directory", nil); err == nil {
+		t.Fatal("old target advertised cross-machine bot support")
+	}
 	for _, route := range []struct {
 		c        *workbench.Controller
 		id, name string
@@ -142,10 +156,16 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 	if _, err := raw.Call(t.Context(), "push.key", map[string]string{"key": "invalid"}); err == nil {
 		t.Fatal("workbench obtained phone push access")
 	}
+	if _, err := raw.Call(t.Context(), link.WorkbenchBotsMethod, map[string]string{"action": "arbitrary-host-method"}); err == nil {
+		t.Fatal("workbench ran an unknown remote bot action")
+	}
 	if _, fault := b.Endpoint(t.Context(), "phone-remove", map[string]any{"id": saved.Controller.DeviceID}); fault != nil {
 		t.Fatal(fault)
 	}
 	ca = workbench.New(dirA)
 	call(ca, map[string]any{"action": "open", "id": ab.HostDeviceID}, false)
+	if _, err := ca.CallBots(owner, workbench.BotMachine{ID: ab.HostDeviceID}, "deliver", nil); err == nil {
+		t.Fatal("revoked workbench accepted another bot message")
+	}
 	call(cb, map[string]any{"action": "call", "id": ba.HostDeviceID, "endpoint": "state"}, true)
 }
