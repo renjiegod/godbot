@@ -1158,6 +1158,13 @@
       "behavior": "Web groups saved and account workbenches, gives narrow screens a dedicated pairing flow, and shows local terminal and desktop approval and permission states alongside separate device and worker entries.",
       "dataFormat": "Pairing, local consent and persisted workbench records retain their existing formats.",
       "goTask": "GB-326 verifies manual and account pairing, switching and revocation, approved PTY access, desktop permission feedback, and worker dispatch in isolated Go workbenches."
+    },
+    {
+      "delta": "520a45deeed8ca114b29d333043250318d0cb71d63f24eeed042a9a6453b7b30",
+      "contract": "The File Transfer assistant uses the authenticated relay directory to discover other devices on the same account and register local keys at sign-in.",
+      "behavior": "Web opens a conversation with a selected account device. People can send text and files directly and see delivery receipts, and can also choose all devices.",
+      "dataFormat": "Transfer envelopes, signatures, receipts, and retention keep their existing formats. Previously saved device keys remain pinned.",
+      "goTask": "GB-328 verifies first-contact delivery, offline files, restart and resume, changed device keys, account isolation, and revocation."
     }
   ]
 }
