@@ -2,6 +2,8 @@
 // cryptographic identities stay in the owner's local profile.
 package transfers
 
+//lint:file-ignore ST1005 transfer messages are displayed as full sentences and used as localization keys
+
 import (
 	"context"
 	"crypto/sha256"
