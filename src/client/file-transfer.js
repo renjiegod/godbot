@@ -1,0 +1,500 @@
+import { Fragment, createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { Icon } from './chat-ui.js'
+import { GodbotModal } from './modal.js'
+import { writeText } from './team-ui/copy-id.js'
+import { dateLocale, hostText, t } from './team-ui/i18n.js'
+import style from './file-transfer.css'
+
+const endpoint = '/api/godbot/transfers'
+const chunkBytes = 1 << 20
+const pollMs = 4500
+
+function itemPath(id) {
+  return '/items/' + encodeURIComponent(id)
+}
+
+function uploadPath(id) {
+  return '/uploads/' + encodeURIComponent(id)
+}
+
+async function request(path, { method = 'GET', data, body, signal } = {}) {
+  const response = await fetch(endpoint + path, {
+    method, credentials: 'same-origin', cache: 'no-store', signal,
+    headers: data === undefined
+      ? body === undefined ? undefined : { 'content-type': 'application/octet-stream' }
+      : { 'content-type': 'application/json' },
+    body: data === undefined ? body : JSON.stringify(data),
+  })
+  const reply = await response.json().catch(() => null)
+  if (!response.ok) {
+    let message
+    if (response.status === 401) message = t('Sign in to your Godbot account to use file transfer.')
+    else if (response.status === 404 && path === '/state') message = t('This relay does not support file transfer yet.')
+    else message = typeof reply?.error === 'string' ? hostText(reply.error) : t('Could not reach file transfer.')
+    const failure = new Error(message)
+    failure.status = response.status
+    throw failure
+  }
+  return reply
+}
+
+function deviceName(state, id) {
+  if (id === state.deviceId) return t('This device')
+  const device = state.devices.find(row => row.deviceId === id)
+  const name = device?.name
+  if (!name) return t('Device {id}', { id: id?.slice(-6) ?? '' })
+  return state.devices.some(row => row.deviceId !== id && row.name === name)
+    ? name + ' · ' + id.slice(-6)
+    : name
+}
+
+function byteLabel(bytes) {
+  let value = bytes
+  const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return new Intl.NumberFormat(dateLocale(), { maximumFractionDigits: unit ? 1 : 0 }).format(value) + ' ' + units[unit]
+}
+
+function timeLabel(milliseconds) {
+  const date = new Date(milliseconds)
+  if (!Number.isFinite(date.getTime())) return ''
+  return new Intl.DateTimeFormat(dateLocale(), { dateStyle: 'medium', timeStyle: 'short' }).format(date)
+}
+
+function action(label, onClick, props = {}) {
+  return h('button', { type: 'button', onClick, ...props }, label)
+}
+
+function note(text, alert = false) {
+  return h('p', { className: 'gb-modal-note', role: alert ? 'alert' : 'status' }, text)
+}
+
+function Copy({ value }) {
+  const [status, setStatus] = useState('')
+  const timer = useRef()
+  useEffect(() => () => clearTimeout(timer.current), [])
+  async function copy() {
+    let next = 'Copied'
+    try { await writeText(value) }
+    catch { next = 'Copy failed. Select the text to copy it.' }
+    setStatus(next)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => setStatus(''), 1800)
+  }
+  return h(Fragment, null,
+    action(t(status === 'Copied' ? 'Copied' : 'Copy'), copy),
+    h('span', { className: 'gb-transfer-visually-hidden', role: 'status' }, status ? t(status) : ''))
+}
+
+function DeviceTrust({ device, state, disabled, trust }) {
+  const [code, setCode] = useState('')
+  return h('form', {
+    className: 'gb-transfer-inline-form',
+    onSubmit: async event => {
+      event.preventDefault()
+      if (await trust(device.deviceId, code.trim())) setCode('')
+    },
+  },
+  h('label', null, deviceName(state, device.deviceId), h('input', {
+    type: 'text', value: code, disabled, required: true,
+    autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
+    placeholder: t('Device verification code'),
+    onChange: event => setCode(event.target.value),
+  })),
+  h('button', { type: 'submit', disabled: disabled || !code.trim() }, t('Verify device')))
+}
+
+function Settings({ state, busy, trust, save }) {
+  const [retention, setRetention] = useState(null)
+  const days = retention === null ? state.retentionDays : Number(retention)
+  const valid = Number.isSafeInteger(days) && days > 0
+  const peers = state.devices.filter(device => device.deviceId !== state.deviceId)
+  return h('details', { className: 'gb-transfer-settings' },
+    h('summary', null, t('Transfer settings')),
+    h('div', { className: 'gb-transfer-settings-body' },
+      h('div', { className: 'gb-transfer-identity' },
+        h('span', null, t('This device’s verification code')),
+        h('div', { className: 'gb-transfer-actions' }, h('code', null, state.code), h(Copy, { value: state.code }))),
+      h('p', { className: 'gb-transfer-muted' }, t('Open File Transfer Assistant on both devices and enter each device’s code on the other.')),
+      peers.filter(device => device.trusted).map(device =>
+        h('p', { key: device.deviceId, className: 'gb-transfer-trusted' },
+          h(Icon, { name: 'task', size: 14 }),
+          t('{name} is verified', { name: deviceName(state, device.deviceId) }))),
+      peers.filter(device => !device.trusted).map(device =>
+        h(DeviceTrust, { key: device.deviceId, device, state, trust, disabled: busy })),
+      h('form', {
+        className: 'gb-transfer-inline-form gb-transfer-retention',
+        onSubmit: async event => {
+          event.preventDefault()
+          if (valid && await save(days)) setRetention(null)
+        },
+      },
+      h('label', null, t('Retention (days)'), h('input', {
+        type: 'number', min: 1, step: 1,
+        value: retention ?? state.retentionDays,
+        onChange: event => setRetention(event.target.value),
+      })),
+      h('button', { type: 'submit', disabled: busy || !valid || days === state.retentionDays }, t('Save'))),
+      h('p', { className: 'gb-transfer-muted' }, t('The retention period starts when an upload completes. Changes apply to uploads completed after you save.'))))
+}
+
+function Receipts({ item, state }) {
+  if (!item.targets.length) return null
+  const received = item.targets.filter(id => item.receivedBy?.[id]).length
+  return h('details', { className: 'gb-transfer-receipts' },
+    h('summary', null, t('Received by {count}/{total}', { count: received, total: item.targets.length })),
+    h('ul', null, item.targets.map(id =>
+      h('li', { key: id },
+        h('span', null, deviceName(state, id)),
+        h('small', null, item.receivedBy?.[id] ? t('Received') : t('Awaiting receipt'))))))
+}
+
+function TransferItem({ item, state, onReceive, busy }) {
+  const expired = item.expiresAt > 0 && item.expiresAt <= Date.now()
+  const expires = item.expiresAt > 0 ? timeLabel(item.expiresAt) : ''
+  const committed = item.committedAt > 0 ? timeLabel(item.committedAt) : ''
+  const ready = item.localStatus === 'received'
+  const receiving = item.localStatus === 'receiving'
+  return h('li', { className: 'gb-transfer-item', 'data-own': item.senderId === state.deviceId || undefined },
+    h('div', { className: 'gb-transfer-row gb-transfer-meta' },
+      h('strong', null, deviceName(state, item.senderId)),
+      item.senderId === state.deviceId && h('span', { className: 'gb-transfer-uploaded' }, t('Uploaded')),
+      committed && h('time', { dateTime: new Date(item.committedAt).toISOString() }, committed)),
+    item.kind === 'text' && typeof item.text === 'string' && h('p', { className: 'gb-transfer-text', dir: 'auto' }, item.text),
+    item.kind === 'text' && receiving && h('p', { className: 'gb-transfer-muted', role: 'status' }, t('Receiving…')),
+    item.kind === 'file' && h('div', { className: 'gb-transfer-file' },
+      h(Icon, { name: 'folder', size: 19 }),
+      h('div', null, h('strong', null, item.name || t('File')), h('small', null, byteLabel(item.size)))),
+    item.error && note(hostText(item.error), true),
+    h('div', { className: 'gb-transfer-row gb-transfer-item-footer' },
+      h('small', null, expired ? t('Expired') : expires ? t('Available until {time}', { time: expires }) : ''),
+      h('div', { className: 'gb-transfer-actions' },
+        item.kind === 'text' && typeof item.text === 'string' && h(Copy, { value: item.text }),
+        item.kind === 'text' && item.localStatus === 'error' && !expired
+          && action(t('Retry'), () => onReceive(item.id), { disabled: busy }),
+        item.kind === 'file' && ready && h('a', {
+          className: 'gb-transfer-save', href: endpoint + itemPath(item.id) + '/download', download: item.name || '',
+        }, t('Save file')),
+        item.kind === 'file' && !ready && !expired && action(
+          t(receiving ? 'Receiving…' : item.localStatus === 'error' ? 'Retry' : 'Receive file'),
+          () => onReceive(item.id), { disabled: busy || receiving }))),
+    h(Receipts, { item, state }))
+}
+
+function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, cancel, progress }) {
+  const staging = upload.status === 'staging'
+  const uploading = upload.status === 'uploading'
+  const total = Math.ceil(upload.size / chunkBytes)
+  const staged = progress?.id === upload.id ? progress.nextChunk : upload.nextChunk
+  return h('li', { className: 'gb-transfer-item gb-transfer-pending' },
+    h('div', { className: 'gb-transfer-row' },
+      h('strong', null, upload.kind === 'text' ? t('Text') : upload.name || t('File')),
+      h('small', null, byteLabel(upload.size))),
+    h('p', { className: 'gb-transfer-muted' },
+      (upload.targets ?? []).map(id => deviceName(state, id)).join(' · ')),
+    h('div', { className: 'gb-transfer-row' },
+      h('small', null, t(uploading ? 'Uploading…' : staging ? 'Waiting to upload' : 'Upload paused')),
+      staging && progress?.id === upload.id && total > 0 && h('progress', {
+        max: total, value: staged, 'aria-label': t('Preparing upload'),
+      }),
+      h('div', { className: 'gb-transfer-actions' },
+        staging && staged >= total && action(t('Send'), () => resume(upload), { disabled: busy }),
+        staging && staged < total && canResume && action(t('Resume'), () => resume(upload), { disabled: busy }),
+        staging && staged < total && !canResume && upload.kind === 'file'
+          && action(t('Choose original file'), () => reselect(upload), { disabled: busy }),
+        !staging && !uploading && action(t('Retry'), () => retry(upload.id), { disabled: busy }),
+        !uploading && action(t('Cancel'), () => cancel(upload.id), { disabled: busy }))),
+    staging && staged < total && !canResume && upload.kind === 'text'
+      && h('p', { className: 'gb-transfer-muted' }, t('Enter the original text below to resume.')),
+    upload.error && note(hostText(upload.error), true))
+}
+
+function Composer({ peers, targets, targetChoice, setTargetChoice, text, setText, files, addFiles, removeFile, busy, send, state }) {
+  const pick = useRef(null)
+  const [dragging, setDragging] = useState(false)
+  return h('form', {
+    className: 'gb-transfer-composer',
+    'data-dragging': dragging || undefined,
+    onSubmit: event => { event.preventDefault(); send() },
+    onDragOver: event => {
+      if (!Array.from(event.dataTransfer.types).includes('Files')) return
+      event.preventDefault()
+      if (!busy) setDragging(true)
+    },
+    onDragLeave: event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) },
+    onDrop: event => {
+      event.preventDefault()
+      setDragging(false)
+      if (!busy) addFiles(event.dataTransfer.files)
+    },
+  },
+  h('div', { className: 'gb-transfer-targets' },
+    h('label', null, t('Send to'), h('select', {
+      value: targetChoice,
+      disabled: busy || peers.length === 0,
+      onChange: event => setTargetChoice(event.target.value),
+    },
+    targetChoice && !targets.length && h('option', {
+      value: targetChoice, disabled: true,
+    }, t('Selected device is unavailable')),
+    h('option', { value: '' }, t('All verified devices ({count})', { count: peers.length })),
+    peers.map(peer => h('option', { key: peer.deviceId, value: peer.deviceId }, deviceName(state, peer.deviceId))))),
+    targets.length > 1 && h('small', null, targets.map(id => deviceName(state, id)).join(' · '))),
+  h('textarea', {
+    value: text, rows: 3, disabled: busy, placeholder: t('Type or paste text, a link, or a screenshot'),
+    'aria-label': t('Transfer message'),
+    onChange: event => setText(event.target.value),
+    onPaste: event => {
+      const files = Array.from(event.clipboardData.files)
+      if (files.length && !busy) {
+        if (!event.clipboardData.getData('text/plain')) event.preventDefault()
+        addFiles(files)
+      }
+    },
+  }),
+  files.length > 0 && h('ul', { className: 'gb-transfer-attachments' }, files.map(entry =>
+    h('li', { key: entry.key },
+      h('span', null, entry.file.name || t('File')),
+      h('small', null, byteLabel(entry.file.size)),
+      action(t('Remove'), () => removeFile(entry.key), {
+        disabled: busy, 'aria-label': t('Remove {name}', { name: entry.file.name || t('File') }),
+      })))),
+  h('div', { className: 'gb-transfer-row' },
+    h('div', { className: 'gb-transfer-actions' },
+      h('input', {
+        ref: pick, type: 'file', multiple: true, hidden: true,
+        onChange: event => { addFiles(event.currentTarget.files); event.currentTarget.value = '' },
+      }),
+      action(t('Choose files'), () => pick.current?.click(), { disabled: busy }),
+      h('small', { className: 'gb-transfer-drop-hint' }, t('or drop them here'))),
+    h('button', {
+      type: 'submit', className: 'gb-modal-primary',
+      disabled: busy || targets.length === 0 || (!text.trim() && files.length === 0),
+    }, t('Send'))))
+}
+
+function TransferWorkspace({ state, feed, refresh }) {
+  const [targetChoice, setTargetChoice] = useState('')
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [progress, setProgress] = useState(null)
+  const [older, setOlder] = useState(null)
+  const operation = useRef(null)
+  const localFiles = useRef(new Map())
+  const reselect = useRef(null)
+  const reselectUpload = useRef(null)
+  const fileKey = useRef(0)
+  const peers = state.devices.filter(device => device.deviceId !== state.deviceId && device.trusted)
+  const selected = peers.find(device => device.deviceId === targetChoice)
+  const targets = selected ? [selected.deviceId] : targetChoice ? [] : peers.map(device => device.deviceId)
+  const currentItems = feed?.items ?? []
+  const known = new Set(currentItems.map(item => item.id))
+  const items = [...currentItems, ...(older?.items ?? []).filter(item =>
+    !known.has(item.id) && item.expiresAt > Date.now())]
+  const nextCursor = older ? older.nextCursor : feed?.nextCursor
+
+  useEffect(() => () => operation.current?.abort(), [])
+
+  async function perform(task, { reload = true } = {}) {
+    if (operation.current) return false
+    const controller = new AbortController()
+    operation.current = controller
+    setBusy(true)
+    setError('')
+    let success = false
+    try {
+      await task(controller.signal)
+      success = true
+    } catch (failure) {
+      if (!controller.signal.aborted) setError(failure.message)
+    } finally {
+      if (!controller.signal.aborted) {
+        if (reload) await refresh()
+        setBusy(false)
+        setProgress(null)
+      }
+      operation.current = null
+    }
+    return success
+  }
+
+  function appendFiles(list) {
+    const entries = Array.from(list, file => ({ file, key: ++fileKey.current }))
+    if (entries.length) setFiles(current => [...current, ...entries])
+  }
+
+  async function stage(upload, source, signal) {
+    const count = Math.ceil(upload.size / chunkBytes)
+    if (source && source.size !== upload.size) throw new Error(t('Choose the original file or text to resume.'))
+    if (upload.nextChunk < count && !source) throw new Error(t('Choose the original file or text to resume.'))
+    // Replay existing chunks when reselecting a file so the host can check the bytes.
+    for (let index = 0; source && index < count; index++) {
+      const offset = index * chunkBytes
+      await request(uploadPath(upload.id) + '/chunks/' + index, {
+        method: 'PUT', body: source.slice(offset, offset + chunkBytes), signal,
+      })
+      setProgress({ id: upload.id, nextChunk: index + 1 })
+    }
+    await request(uploadPath(upload.id) + '/commit', { method: 'POST', signal })
+    localFiles.current.delete(upload.id)
+  }
+
+  async function createAndStage(kind, source, name, mime, consume, signal) {
+    const upload = await request('/uploads', { method: 'POST', data: { kind, name, mime, size: source.size, targets }, signal })
+    localFiles.current.set(upload.id, source)
+    consume()
+    await stage(upload, source, signal)
+  }
+
+  function send() {
+    if (!targets.length || (!text.trim() && !files.length)) return
+    void perform(async signal => {
+      if (text.trim()) {
+        const source = new Blob([new TextEncoder().encode(text)])
+        await createAndStage('text', source, '', 'text/plain', () => setText(''), signal)
+      }
+      for (const entry of files) {
+        const file = entry.file
+        await createAndStage('file', file, file.name || t('File'), file.type, () => {
+          setFiles(current => current.filter(value => value.key !== entry.key))
+        }, signal)
+      }
+    })
+  }
+
+  function resume(upload) {
+    const complete = upload.nextChunk >= Math.ceil(upload.size / chunkBytes)
+    const source = complete ? null : localFiles.current.get(upload.id)
+      ?? (upload.kind === 'text' && text.trim() ? new Blob([new TextEncoder().encode(text)]) : null)
+    const usingDraft = source && !localFiles.current.has(upload.id)
+    void perform(async signal => {
+      await stage(upload, source, signal)
+      if (usingDraft) setText('')
+    })
+  }
+
+  function chooseOriginal(upload) {
+    reselectUpload.current = upload
+    reselect.current?.click()
+  }
+
+  async function changeSettings(path, method, data) {
+    return perform(signal => request(path, { method, data, signal }))
+  }
+
+  return h('div', { className: 'gb-transfer-panel' },
+    h(Settings, {
+      state, busy,
+      trust: (deviceId, code) => changeSettings('/trust', 'POST', { deviceId, code }),
+      save: retentionDays => changeSettings('/settings', 'PATCH', { retentionDays }),
+    }),
+    !peers.length && note(t('Open File Transfer Assistant on your other devices, then verify their codes in Transfer settings.')),
+    error && note(error, true),
+    h('div', { className: 'gb-transfer-history', role: 'region', 'aria-label': t('Transfer history'), tabIndex: 0 },
+      !feed && note(t('Loading…')),
+      feed && !items.length && !feed.uploads?.length && note(t('No transfers yet.')),
+      h('ul', { className: 'gb-transfer-list' },
+        feed?.uploads?.map(upload => h(UploadRow, {
+          key: upload.id, upload, state, busy, progress, resume, reselect: chooseOriginal,
+          canResume: localFiles.current.has(upload.id) || upload.kind === 'text' && !!text.trim(),
+          retry: id => void perform(signal => request(uploadPath(id) + '/retry', { method: 'POST', signal })),
+          cancel: id => void perform(async signal => {
+            await request(uploadPath(id), { method: 'DELETE', signal })
+            localFiles.current.delete(id)
+          }),
+        })),
+        items.map(item => h(TransferItem, {
+          key: item.id, item, state, busy,
+          onReceive: id => void perform(signal => request(itemPath(id) + '/receive', { method: 'POST', signal })),
+        }))),
+      nextCursor && action(t('Load older transfers'), () => void perform(async signal => {
+        const page = await request('/items?before=' + encodeURIComponent(nextCursor), { signal })
+        setOlder(current => ({ items: [...(current?.items ?? []), ...page.items], nextCursor: page.nextCursor }))
+      }, { reload: false }), { disabled: busy, className: 'gb-transfer-more' })),
+    h('input', {
+      ref: reselect, type: 'file', hidden: true,
+      onChange: event => {
+        const file = event.currentTarget.files?.[0]
+        const upload = reselectUpload.current
+        event.currentTarget.value = ''
+        reselectUpload.current = null
+        if (file && upload) void perform(signal => stage(upload, file, signal))
+      },
+    }),
+    h(Composer, {
+      state, peers, targets, targetChoice, setTargetChoice, text, setText, files, busy, send,
+      addFiles: appendFiles, removeFile: key => setFiles(current => current.filter(entry => entry.key !== key)),
+    }))
+}
+
+function TransferDialog({ close }) {
+  const [state, setState] = useState(null)
+  const [feed, setFeed] = useState(null)
+  const [error, setError] = useState('')
+  const lifetime = useRef(null)
+  const sequence = useRef(0)
+  const refresh = useCallback(async () => {
+    const signal = lifetime.current?.signal
+    if (!signal || signal.aborted) return
+    const version = ++sequence.current
+    let next
+    try {
+      next = await request('/state', { signal })
+      if (signal.aborted || version !== sequence.current) return
+      if (!next?.deviceId) {
+        setState(null)
+        setFeed(null)
+        throw new Error(t('Sign in to your Godbot account to use file transfer.'))
+      }
+      const key = next.accountId + '/' + next.deviceId
+      setState(next)
+      const latest = await request('/items', { signal })
+      if (signal.aborted || version !== sequence.current) return
+      setFeed({ key, value: latest })
+      setError('')
+    } catch (failure) {
+      if (signal.aborted || version !== sequence.current) return
+      if (failure.status === 401 || failure.status === 403 || !next && failure.status === 404) {
+        setState(null)
+        setFeed(null)
+      }
+      setError(failure.message)
+    }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    lifetime.current = controller
+    let timer
+    async function poll() {
+      await refresh()
+      if (!controller.signal.aborted) timer = setTimeout(poll, pollMs)
+    }
+    void poll()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [refresh])
+
+  const key = state ? state.accountId + '/' + state.deviceId : ''
+  return h(GodbotModal, { title: t('File Transfer Assistant'), close, closeLabel: t('Close') },
+    h('style', null, style),
+    error && note(error, true),
+    !state && !error && note(t('Loading…')),
+    state && h(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh }))
+}
+
+export function FileTransferButton() {
+  const [open, setOpen] = useState(false)
+  const title = t('File Transfer Assistant')
+  return h(Fragment, null,
+    h('button', {
+      type: 'button', className: 'gb-workspace-action', title, 'aria-label': title,
+      'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(true),
+    }, h(Icon, { name: 'transfer', size: 17 })),
+    open && h(TransferDialog, { close: () => setOpen(false) }))
+}

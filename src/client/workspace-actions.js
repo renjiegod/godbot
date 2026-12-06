@@ -1,5 +1,7 @@
 import { createElement as h } from 'react'
 import { Icon } from './chat-ui.js'
+import { FileTransferButton } from './file-transfer.js'
+import { hasRelayAccountUI } from './relay-account.js'
 import { RemoteComputersButton } from './remote-computers.js'
 import { WorkspaceInbox } from './workspace-inbox.js'
 import { t } from './team-ui/i18n.js'
@@ -26,6 +28,7 @@ export function WorkspaceActions({ wide, client, computerButton, onAutomation, o
     }, h(Icon, { name: 'clock', size: 17 })),
     !computerButton && h(RemoteComputersButton, { client }),
     h(WorkspaceInbox, { client, onWork }),
+    hasRelayAccountUI() && h(FileTransferButton),
     onWorkBoard ? h('button', {
       type: 'button',
       className: 'gb-workspace-action',

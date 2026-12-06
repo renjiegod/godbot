@@ -82,6 +82,12 @@ func (s *Server) ownerLoginURL(token string) string {
 
 func (s *Server) Events() *Hub { return s.hub }
 
+// MountTransfers exposes transfer data only through the authenticated local
+// workbench, outside of the team RPC and remote-workbench surfaces.
+func (s *Server) MountTransfers(handler http.Handler) {
+	s.mux.HandleFunc("/api/godbot/transfers/", s.withSession(handler.ServeHTTP))
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
