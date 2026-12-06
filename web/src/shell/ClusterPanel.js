@@ -290,7 +290,7 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
   const tabs = { workers: label('Workers', '节点'), dispatch: label('Dispatch', '派发'), jobs: label('Jobs', '任务') }
   return h(GodbotModal, { title: m('Worker cluster'), close, closeLabel: label('Close', '关闭') },
     h('div', { className: 'cluster-control' },
-      back && button(m('Back to Remote Workbench'), back, { className: 'wb-btn cluster-back', disabled: busy }),
+      back && button(m('Back to Remote Access'), back, { className: 'wb-btn cluster-back', disabled: busy }),
       h('nav', { className: 'cluster-tabs', 'aria-label': label('Cluster controls', '集群操作') },
         ...Object.entries(tabs).map(([id, name]) => button(name, () => navigate(id), { key: id, 'aria-pressed': view === id, disabled: busy }))),
       (error || loadError) && h('p', { className: 'cluster-error gb-modal-note', role: 'alert' }, error || loadError),

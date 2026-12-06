@@ -5,9 +5,8 @@ export async function openTerminalAndDesktop(page) {
   await opener.waitFor()
   await opener.click()
   if (await goLauncher.count()) {
-    const title = /^(?:Terminal & desktop|终端与桌面|Terminal et bureau)$/u
-    await page.getByRole('dialog', { name: remote })
-      .getByRole('button', { name: /^(?:Standalone devices|独立设备|Appareils autonomes|Terminal & desktop|终端与桌面|Terminal et bureau)$/u }).click()
+    const title = /^(?:Standalone devices|独立设备|Appareils autonomes|Terminal & desktop|终端与桌面|Terminal et bureau)$/u
+    await page.getByRole('dialog', { name: remote }).getByRole('button', { name: title }).click()
     return page.getByRole('dialog', { name: title })
   }
   return page.getByRole('dialog', { name: remote })

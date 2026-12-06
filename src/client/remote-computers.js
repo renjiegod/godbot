@@ -656,10 +656,12 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
   return h(
     GodbotModal,
     {
-      title: m(back ? 'Terminal & desktop' : 'Remote Access'),
+      title: m(workbench ? 'Terminal & desktop' : back ? 'Standalone devices' : 'Remote Access'),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back && button(m('Back to Remote Workbench'), () => askLeave(back), { className: 'gb-computer-controls-back' }),
+      headerAside: back && button(m(workbench ? 'Back to Remote Workbench' : 'Back to Remote Access'), () => askLeave(back), {
+        className: 'gb-computer-controls-back',
+      }),
     },
     h('style', null, style),
     workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),

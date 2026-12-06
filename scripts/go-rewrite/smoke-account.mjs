@@ -223,8 +223,8 @@ async function withBrowser(browser, controller, target, credentials) {
     }
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
-    await button(page, 'Remote Workbench').click()
-    const picker = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
+    await button(page, 'Remote Access').click()
+    const picker = page.getByRole('dialog', { name: 'Remote Access', exact: true })
     await button(picker, 'Sign out').waitFor()
     await button(picker, 'Open workbench: ' + browserDeviceName).click()
     const remote = page.locator('[data-godbot-remote-workbench]')
@@ -287,10 +287,10 @@ async function checkManualMachine(other, targetName, offer) {
   if (!browser) return
   const { page, context } = await openWorkbench(browser, other, 1440)
   try {
-    await button(page, 'Remote Workbench').click()
-    const remote = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
+    await button(page, 'Remote Access').click()
+    const remote = page.getByRole('dialog', { name: 'Remote Access', exact: true })
     await button(remote, 'Standalone devices').click()
-    const pane = page.getByRole('dialog', { name: 'Terminal & desktop', exact: true })
+    const pane = page.getByRole('dialog', { name: 'Standalone devices', exact: true })
     const row = pane.locator('.gb-machine-wide-nav button').filter({ hasText: targetName })
     await row.waitFor()
     assert.ok(await row.isEnabled(), 'a legacy OS account name must not disable a paired terminal')
@@ -298,6 +298,8 @@ async function checkManualMachine(other, targetName, offer) {
     await button(pane, 'Open terminal').waitFor()
     await pane.getByText('Device details', { exact: true }).click()
     await button(pane, 'Forget device').waitFor()
+    await button(pane, 'Back to Remote Access').click()
+    await remote.waitFor()
   } finally {
     await context.close()
   }
