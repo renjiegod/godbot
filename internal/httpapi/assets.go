@@ -7,12 +7,31 @@ import (
 	"io/fs"
 	"net/http"
 	"strings"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/publishedimage"
 )
 
 //go:embed web
 var web embed.FS
 
 var webAssets, _ = fs.Sub(web, "web")
+
+// HandlePublishedImages registers the owner's published image snapshots on the
+// workbench listener. An existing chat link keeps its original /tmp URL.
+func (s *Server) HandlePublishedImages(homeDir string) {
+	s.mux.HandleFunc("GET /tmp/{path...}", s.withSession(func(w http.ResponseWriter, r *http.Request) {
+		file, mime, err := publishedimage.Open(homeDir, r.URL.Path)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer file.Close()
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Content-Type", mime)
+		http.ServeContent(w, r, r.URL.Path, time.Time{}, file)
+	}))
+}
 
 // AssetsHash identifies the embedded web tree, including entry and all assets.
 func AssetsHash() string {

@@ -155,6 +155,7 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 	if err != nil {
 		return err
 	}
+	handler.HandlePublishedImages(cfg.home)
 	if cfg.transferHandler != nil {
 		handler.MountTransfers(cfg.transferHandler)
 	}
