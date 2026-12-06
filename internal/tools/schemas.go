@@ -59,12 +59,29 @@ var (
 	byName      map[string]Schema
 )
 
-// Catalog returns the generated catalog.
+// Catalog returns the tool catalog for the Go host.
 func Catalog() *Schemas {
 	schemasOnce.Do(func() {
 		var s Schemas
 		if err := json.Unmarshal(schemasJSON, &s); err != nil {
 			panic(fmt.Sprintf("tools: schemas.json: %s", err))
+		}
+		for i := range s.Team {
+			tool := &s.Team[i]
+			if tool.Name == "work_link" {
+				// Review follow-ups are an extension of the frozen DSH catalog.
+				tool.Description = "Attach a work item you own in this chat scope. Pick up a planned item or one awaiting your update. To revise your pending review at the workspace owner's explicit request in the original direct conversation, set revise to true and pass evidence_revision from work_context."
+				tool.Parameters = json.RawMessage(`{
+					"type": "object",
+					"properties": {
+						"id": {"type": "string", "description": "The existing work item ID"},
+						"revise": {"type": "boolean", "description": "Set to true when the workspace owner explicitly requests a revision in the original direct conversation."},
+						"evidence_revision": {"type": "integer", "minimum": 1, "description": "Required when revise is true. Pass the current evidenceRevision from work_context."}
+					},
+					"required": ["id"]
+				}`)
+				break
+			}
 		}
 		schemas = &s
 		byName = map[string]Schema{}

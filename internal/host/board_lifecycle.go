@@ -126,10 +126,11 @@ type activeInput struct {
 }
 
 type activeRun struct {
-	turn     int64
-	bindings map[int64]*binding
-	text     string
-	input    *activeInput
+	turn          int64
+	bindings      map[int64]*binding
+	text          string
+	input         *activeInput
+	nonOwnerInput bool
 }
 
 type lifecycle struct {
@@ -1051,6 +1052,10 @@ func (l *lifecycle) observe(env *boardEnv, sessionID string, event session.Event
 		}
 		m := llm.Message{ID: data.ID, Content: data.Content, Source: data.Source}
 		source := decodeSourceOf(m)
+		if run != nil && !contextKinds[source.Kind] &&
+			(source.Kind != turns.KindUser || !source.OwnerInput || source.Handoff || source.Resumed || source.WorkItemID != "") {
+			run.nonOwnerInput = true
+		}
 		if run != nil && run.input == nil && slices.Contains([]string{"user", "schedule", "user-question-reply", turns.KindBot}, source.Kind) && data.ID != "" {
 			var origin object
 			if room := env.roomOf(sessionID); room != "" {
@@ -1648,9 +1653,23 @@ func (l *lifecycle) openForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	return out
 }
 
-func (l *lifecycle) linkForAgent(t *btx, env *boardEnv, sessionID, botID, id string) object {
+// canReviseInChat checks who started the turn and where the review was submitted.
+func canReviseInChat(env *boardEnv, run *activeRun, sessionID, botID string, meta object) bool {
+	work := workOfMeta(meta)
+	if str(work["state"]) != "review" || str(work["source"]) != "chat" || env.roomOf(sessionID) != "" ||
+		run.input == nil || run.nonOwnerInput {
+		return false
+	}
+	origin, proof := obj(meta["origin"]), obj(work["proof"])
+	bot := env.bots[botID]
+	return str(origin["botId"]) == botID && str(proof["botId"]) == botID &&
+		liveChatHead(bot, str(origin["sessionId"])) == sessionID &&
+		liveChatHead(bot, str(proof["sessionId"])) == sessionID
+}
+
+func (l *lifecycle) linkForAgent(t *btx, env *boardEnv, sessionID, botID string, args object) object {
 	run := l.agentTurn(sessionID)
-	bound := l.scoped(t, id, botID, env.roomOf(sessionID), false)
+	bound := l.scoped(t, str(args["id"]), botID, env.roomOf(sessionID), false)
 	if bound == nil {
 		throw(refusal{"bot/not-found", "This work item is unavailable in this conversation."})
 	}
@@ -1663,21 +1682,38 @@ func (l *lifecycle) linkForAgent(t *btx, env *boardEnv, sessionID, botID, id str
 	if current != nil && current.attempt == bound.attempt && !current.auxiliary {
 		return receipt
 	}
+	state := str(work["state"])
+	revise := yes(args["revise"])
+	if revise {
+		if !canReviseInChat(env, run, sessionID, botID, meta) || l.bound(row.number) {
+			throwRefused("A submitted item can only be revised here in its original private conversation after the owner asks for changes. Use Request changes on the board otherwise.")
+		}
+		if num(work["evidenceRevision"]) <= 0 || !sameNumber(args["evidence_revision"], work["evidenceRevision"]) {
+			throw(refusal{"bot/stale", "Read the current evidenceRevision with work_context before revising this work item."})
+		}
+	}
 	waits := obj(work["waits"])
-	awaiting := str(work["state"]) == "waiting" && work["terminal"] == nil && len(waits) > 0
+	awaiting := state == "waiting" && work["terminal"] == nil && len(waits) > 0
 	for key := range waits {
 		awaiting = awaiting && (key == "report" || key == "progress")
 	}
-	if yes(work["root"]) || str(work["source"]) == "goal" || l.liveExecution(t, env, row.number) || (str(work["state"]) != "planned" && !awaiting) {
+	if yes(work["root"]) || str(work["source"]) == "goal" || l.liveExecution(t, env, row.number) || (state != "planned" && !awaiting && !revise) {
 		throwRefused("Only a planned work item or one awaiting your update can be picked up in this turn.")
 	}
 	if len(l.b.pendingPrerequisites(t, env, row, meta)) > 0 {
 		throwRefused("The work item is still waiting for prerequisites.")
 	}
 	work["agentManaged"] = true
-	if str(work["state"]) == "planned" {
+	switch {
+	case revise:
+		const reason = "The owner requested changes in the original conversation."
+		l.resetAttempt(meta, reason)
+		bound.attempt = num(work["attempt"])
+		receipt["workAttempt"] = bound.attempt
+		l.move(t, env, row.number, meta, "queue", object{"kind": "rework", "actor": botID, "text": reason})
+	case state == "planned":
 		l.move(t, env, row.number, meta, "queue", object{"actor": botID})
-	} else {
+	default:
 		l.write(t, env, row.number, meta, "", nil)
 	}
 	l.start(t, env, bound, sessionID, run.turn)
@@ -1758,7 +1794,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 			result = l.openForAgent(t, env, sessionID, botID, item, args, callID)
 			return
 		case "link":
-			result = l.linkForAgent(t, env, sessionID, botID, id)
+			result = l.linkForAgent(t, env, sessionID, botID, args)
 			return
 		}
 		if item == nil {
@@ -1786,7 +1822,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 					return
 				}
 			}
-			throwRefused("Choose a work item from the current turn with work_context.")
+			throwRefused("Choose a work item attached to the current turn. Use work_link to attach an existing item before writing updates.")
 		}
 		row := t.card(item.number)
 		meta := l.state(row)
@@ -1820,6 +1856,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		if op == "context" {
 			out := reference(item)
 			out["state"], out["requirementsRevision"], out["title"], out["criteria"] = work["state"], work["requirements"], meta["title"], meta["criteria"]
+			out["evidenceRevision"] = work["evidenceRevision"]
 			out["checkpoint"], out["parent"] = work["progress"], meta["parent"]
 			pending := []any{}
 			waits := obj(work["waits"])

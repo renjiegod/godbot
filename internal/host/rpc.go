@@ -152,7 +152,8 @@ func (r *Runtime) rpcPrompt(ctx context.Context, args json.RawMessage) team.Repl
 		}
 	}
 	err = r.engine.Prompt(ctx, turns.PromptRequest{RequestID: body.Request.RequestID, SessionID: sessionID,
-		Mode: turns.Mode(body.Request.Mode), Content: content, ClientTimeZone: body.Request.ClientTimeZone})
+		Mode: turns.Mode(body.Request.Mode), Content: content, ClientTimeZone: body.Request.ClientTimeZone,
+		OwnerInput: team.RPCCaller(ctx).IsOwner()})
 	if err != nil {
 		return engineFailure(err)
 	}
