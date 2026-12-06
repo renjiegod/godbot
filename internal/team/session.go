@@ -136,7 +136,7 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	}
 	var items []object
 	if options.room {
-		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id)
+		items = v.roomItems(events, v.workspace().entity("rooms", owner), part.id, options.requestIDs)
 	} else {
 		items = v.chatItems(events, part.id, owner, seed, options)
 		if index < len(parts)-1 {
@@ -272,7 +272,10 @@ func roomChat(v *readView, body object) Reply {
 	}
 	result := object{"items": []any{}, "cursor": nil}
 	if index >= 0 && index < len(parts) {
-		result = v.partPage(parts, index, 0, cursor, id, pageOptions{room: true, steps: yes(body["steps"])})
+		result = v.partPage(parts, index, 0, cursor, id, pageOptions{room: true, steps: yes(body["steps"]), requestIDs: yes(body["includeRequestIds"])})
+	}
+	if yes(body["includeQueue"]) && len(parts) > 0 && cursor == nil {
+		result["sessionId"] = parts[len(parts)-1].id
 	}
 	result["roomId"], result["running"], result["speaking"] = id, false, nil
 	return Success(result)

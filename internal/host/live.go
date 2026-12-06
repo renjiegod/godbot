@@ -291,6 +291,13 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		// The queue a client shows changed (a message queued, steered or taken):
 		// it reads the session's state again.
 		r.liveChanged()
+		owner := teamView{r}.Owner(sessionID)
+		switch owner.Kind {
+		case turns.GroupRoom:
+			r.roomChanged(owner.RoomID)
+		case turns.PrivateChat:
+			r.chatChanged(sessionID, 0)
+		}
 	}
 	r.sessionFeed(sessionID, e)
 	switch e.Type {

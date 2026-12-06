@@ -207,6 +207,16 @@ func (e *Engine) placeOf(id string) string {
 // UpdateQueue edits, removes or steers a waiting message (updateQueue,
 // SEM-TURN-014): steer only takes a next-turn message while a turn runs.
 func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block) error {
+	return e.updateQueue(ctx, sessionID, itemID, action, content, false)
+}
+
+// SteerChatInput promotes a row visible in the owner's chat queue. Check the
+// row, the conversation and the routing policy under the same lock as the move.
+func (e *Engine) SteerChatInput(ctx context.Context, sessionID, itemID string) error {
+	return e.updateQueue(ctx, sessionID, itemID, QueueSteer, nil, true)
+}
+
+func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block, chatOnly bool) error {
 	if action == QueueEdit {
 		for _, block := range content {
 			if block.Type != llm.BlockText {
@@ -220,6 +230,12 @@ func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, acti
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	notFound := remoteError(CodeQueueItemNotFound, "queued item is no longer pending", map[string]string{"itemId": itemID})
+	if chatOnly {
+		owner := e.owner(sessionID)
+		if owner.Kind != PrivateChat && owner.Kind != GroupRoom {
+			return remoteError("bot/stale", "This conversation is no longer active.", nil)
+		}
+	}
 	a, err := e.agentLocked(ctx, sessionID)
 	if err != nil {
 		var remote *Error
@@ -237,7 +253,10 @@ func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, acti
 		message = a.nextStep
 	}
 	item := message[at]
-	if action == QueueSteer && (target != NextTurn || !a.running) {
+	if chatOnly && !IsChatQueueInput(item) {
+		return notFound
+	}
+	if action == QueueSteer && (target != NextTurn || !a.running || (chatOnly && e.queuesSteering(a.id))) {
 		return remoteError(CodeSteerUnavailable, "current turn no longer accepts steering", map[string]string{"itemId": itemID})
 	}
 	switch action {
@@ -256,6 +275,11 @@ func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, acti
 		return remoteError(CodeBadRequest, "unknown queue action", nil)
 	}
 	return err
+}
+
+// IsChatQueueInput identifies the rows shown in the user's queue dock.
+func IsChatQueueInput(message Message) bool {
+	return slices.Contains(inputKinds, sourceOf(message).Kind)
 }
 
 // EnterSteer is the client's Enter on an empty input (client/enter-steer.js):
