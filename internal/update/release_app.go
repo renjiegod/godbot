@@ -19,11 +19,13 @@ import (
 )
 
 const (
-	appInfo = "Contents/Info.plist"
-	appSeal = "Contents/_CodeSignature/CodeResources"
+	appInfo    = "Contents/Info.plist"
+	appSeal    = "Contents/_CodeSignature/CodeResources"
+	appIcon    = "Contents/Resources/Godbot.icns"
+	maxAppIcon = 2 << 20
 )
 
-var appFiles = []string{appInfo, macosapp.Executable, appSeal}
+var appFiles = []string{appInfo, macosapp.Executable, appSeal, appIcon}
 
 type releaseFiles struct {
 	binary []byte
@@ -43,7 +45,11 @@ func (f releaseFiles) appDigest() [sha256.Size]byte {
 	}
 	members := make([]byte, 0, len(appFiles)*sha256.Size)
 	for _, name := range appFiles {
-		digest := sha256.Sum256(f.app[name])
+		content, found := f.app[name]
+		if !found {
+			continue // Keep the recorded fingerprint of bundles from older releases.
+		}
+		digest := sha256.Sum256(content)
 		members = append(members, digest[:]...)
 	}
 	return sha256.Sum256(members)
@@ -86,6 +92,8 @@ func releaseFilesFrom(archive []byte, allowApp bool) (releaseFiles, error) {
 			limit := int64(maxSmallAsset)
 			switch name {
 			case appInfo, appSeal:
+			case appIcon:
+				limit = maxAppIcon
 			case macosapp.Executable:
 				limit = maxBinary
 			default:
@@ -97,8 +105,15 @@ func releaseFilesFrom(archive []byte, allowApp bool) (releaseFiles, error) {
 			return releaseFiles{}, err
 		}
 	}
-	if len(files.binary) == 0 || files.app != nil && len(files.app) != len(appFiles) {
+	if len(files.binary) == 0 {
 		return releaseFiles{}, fmt.Errorf("%w: incomplete Godbot release archive", ErrRefused)
+	}
+	if files.app != nil {
+		for _, name := range appFiles {
+			if _, found := files.app[name]; !found && name != appIcon {
+				return releaseFiles{}, fmt.Errorf("%w: incomplete Godbot release archive: missing %s", ErrRefused, name)
+			}
+		}
 	}
 	return files, nil
 }
@@ -112,15 +127,19 @@ func readReleaseMember(entries *tar.Reader, header *tar.Header, limit int64) ([]
 
 func writeApp(dir string, files map[string][]byte) error {
 	for _, name := range appFiles {
+		content, found := files[name]
+		if name == appIcon && !found {
+			continue
+		}
 		path := filepath.Join(dir, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return err
 		}
 		if name == macosapp.Executable {
-			if err := writeExecutable(path, files[name]); err != nil {
+			if err := writeExecutable(path, content); err != nil {
 				return err
 			}
-		} else if err := os.WriteFile(path, files[name], 0o644); err != nil {
+		} else if err := os.WriteFile(path, content, 0o644); err != nil {
 			return err
 		}
 	}
@@ -138,6 +157,9 @@ func readApp(dir string) (map[string][]byte, error) {
 	files := make(map[string][]byte, len(appFiles))
 	for _, name := range appFiles {
 		content, err := os.ReadFile(filepath.Join(dir, name))
+		if name == appIcon && errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}

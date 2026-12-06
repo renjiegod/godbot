@@ -13,7 +13,9 @@ import (
 	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
-func appRelease(t *testing.T, version string) []byte {
+const testAppIcon = "icon resource covered by the bundle signature"
+
+func appRelease(t *testing.T, version string, withIcon bool) []byte {
 	t.Helper()
 	dir := t.TempDir()
 	app := filepath.Join(dir, macosapp.Name)
@@ -35,7 +37,18 @@ func appRelease(t *testing.T, version string) []byte {
 <key>CFBundleIdentifier</key><string>io.github.renjiegod.godbot</string>
 <key>CFBundleExecutable</key><string>godbot</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-</dict></plist>`
+`
+	if withIcon {
+		info += "<key>CFBundleIconFile</key><string>Godbot.icns</string>\n"
+		icon := filepath.Join(app, appIcon)
+		if err := os.MkdirAll(filepath.Dir(icon), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(icon, []byte(testAppIcon), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	info += "</dict></plist>"
 	if err := os.WriteFile(filepath.Join(app, appInfo), []byte(info), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +70,7 @@ func TestMacAppMigrationUpdateAndRollback(t *testing.T) {
 	ctx := t.Context()
 	f := newFeed(t)
 	for _, version := range []string{"1.0.1", "1.0.2"} {
-		f.add(version, releaseOpts{goos: "darwin", archive: appRelease(t, version)})
+		f.add(version, releaseOpts{goos: "darwin", archive: appRelease(t, version, version == "1.0.2")})
 		tag := "v" + version
 		data, err := json.Marshal(f.releases[len(f.releases)-1])
 		if err != nil {
@@ -98,6 +111,14 @@ func TestMacAppMigrationUpdateAndRollback(t *testing.T) {
 		if err := verifyApp(ctx, app); err != nil {
 			t.Fatal(err)
 		}
+		icon, err := os.ReadFile(filepath.Join(app, appIcon))
+		if want == "1.0.2" {
+			if err != nil || string(icon) != testAppIcon {
+				t.Fatalf("installed icon = %q, %v", icon, err)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected icon in old bundle: %v", err)
+		}
 	}
 	assertApp("1.0.1")
 	// A rollback to the flat version publishes its executable first. Simulate
@@ -131,4 +152,9 @@ func TestMacAppMigrationUpdateAndRollback(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertApp("1.0.1")
+	// The previous bundle keeps its sealed icon when rolled back to it.
+	if _, err := cfg.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	assertApp("1.0.2")
 }
