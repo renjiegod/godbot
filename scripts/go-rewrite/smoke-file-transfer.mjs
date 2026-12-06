@@ -21,6 +21,7 @@ let proxy
 
 async function relayProxy(relayURL) {
   let interrupted
+  let registrations = 0
   const attempts = []
   const server = createServer((incoming, outgoing) => {
     const chunk = incoming.url.match(/^\/v1\/transfers\/([\w-]+)\/chunks\/(\d+)$/)
@@ -37,6 +38,9 @@ async function relayProxy(relayURL) {
     const target = new URL(incoming.url, relayURL)
     target.protocol = 'http:'
     const request = upstream(target, { method: incoming.method, headers: { ...incoming.headers, host: target.host } }, response => {
+      if (incoming.method === 'PUT' && target.pathname === '/v1/transfers/device' && response.statusCode === 204) {
+        registrations++
+      }
       outgoing.writeHead(response.statusCode, response.headers)
       response.pipe(outgoing)
     })
@@ -46,6 +50,7 @@ async function relayProxy(relayURL) {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   return {
     url: `ws://127.0.0.1:${server.address().port}/v1/link`,
+    registrations: () => registrations,
     failNext: (method, id, index) => { interrupted = { method, id, index } },
     chunks: (method, id) => attempts.filter(row => row[0] === method && row[1] === id).map(row => row[2]),
     close: () => new Promise(resolve => server.close(resolve)),
@@ -123,21 +128,25 @@ try {
   proxy = await relayProxy(relay.url)
   let a = await startHost('sender')
   let b = await startHost('receiver')
+  const c = await startHost('other-account')
   assert.equal((await fetch(a.origin + '/api/godbot/transfers/state')).status, 401)
   const identity = { server: proxy.url, username: 'smoke-' + randomUUID(), password: randomUUID() }
-  await a.account('register', { ...identity, name: 'Sender' })
-  await b.account('login', { ...identity, name: 'Receiver' })
+  const senderAccount = await a.account('register', { ...identity, name: 'Sender' })
+  await until(() => proxy.registrations() >= 1, 'sender registers on sign-in before any transfer request')
+  const recipient = await b.account('login', { ...identity, name: 'Receiver' })
+  await until(() => proxy.registrations() >= 2, 'receiver registers on sign-in before any transfer request')
+  const other = await c.account('register', { ...identity, username: 'other-' + randomUUID(), name: 'Other account' })
+  await until(() => proxy.registrations() >= 3, 'other account registers on sign-in')
   const sender = await a.transfer('state')
-  const recipient = await b.transfer('state')
+  assert.equal(sender.deviceId, senderAccount.deviceId)
   assert.equal(sender.retentionDays, 7)
-  assert.equal(recipient.retentionDays, 7)
-  assert.equal(sender.accountId, recipient.accountId)
-  await a.transfer('uploads', post({ kind: 'text', size: 1, targets: [recipient.deviceId] }), 403)
-  await a.transfer('trust', post({ deviceId: recipient.deviceId, code: '0' }), 400)
-  await a.transfer('trust', post({ deviceId: recipient.deviceId, code: recipient.code }))
-  await b.transfer('trust', post({ deviceId: sender.deviceId, code: sender.code }))
+  assert.equal(Object.hasOwn(sender, 'code'), false)
+  assert.deepEqual(new Set(sender.devices.map(device => device.deviceId)), new Set([sender.deviceId, recipient.deviceId]))
+  const foreign = await c.transfer('state')
+  assert.notEqual(foreign.accountId, sender.accountId)
+  assert.deepEqual(foreign.devices.map(device => device.deviceId), [other.deviceId])
+  await a.transfer('uploads', post({ kind: 'text', size: 1, targets: [other.deviceId] }), 403)
   await a.transfer('settings', { method: 'PATCH', data: { retentionDays: 9 } })
-  assert.equal((await b.transfer('state')).retentionDays, 9)
   await b.stop()
 
   const parts = 105
@@ -167,6 +176,8 @@ try {
   assert.deepEqual(proxy.chunks('PUT', row.id).slice(0, 6), [0, 1, 2, 3, 3, 4])
   assert.equal(uploaded.expiresAt - uploaded.committedAt, 9 * 86_400_000)
   assert.deepEqual(uploaded.receivedBy ?? {}, {})
+  assert.deepEqual((await list(c)).items, [])
+  await c.transfer(`items/${row.id}/receive`, post(), 404)
   await a.transfer('settings', { method: 'PATCH', data: { retentionDays: 11 } })
   const text = '跨设备内容 https://example.com/一'
   const sentText = await sendSmall(a, recipient.deviceId, 'text', '', Buffer.from(text))
@@ -183,6 +194,7 @@ try {
   assert.equal(received.expiresAt, uploaded.expiresAt)
   assert.equal(received.senderId, sender.deviceId)
   assert.equal((await awaitItem(b, sentText.id, item => item.localStatus === 'received', 'text receive')).text, text)
+  assert.equal((await b.transfer('state')).retentionDays, 11)
   assert.equal((await b.request(`transfers/items/${row.id}/download`)).status, 404)
   proxy.failNext('GET', row.id, 5)
   await b.transfer(`items/${row.id}/receive`, post(), 202)
@@ -203,9 +215,15 @@ try {
   assert.equal((await (await b.request(`transfers/items/${empty.id}/download`)).arrayBuffer()).byteLength, 0)
   a = await startHost('sender')
   await awaitItem(a, row.id, item => item.receivedBy?.[recipient.deviceId] > 0, 'sender receipt')
+  const reply = '收到文件了'
+  const sentReply = await sendSmall(b, sender.deviceId, 'text', '', Buffer.from(reply))
+  assert.equal((await awaitItem(a, sentReply.id, item => item.localStatus === 'received', 'reply receive')).text, reply)
   await a.account('revoke', { deviceId: recipient.deviceId })
   assert.ok([401, 403].includes((await b.request('transfers/state')).status))
-  console.log('PASS offline delivery after both host and relay restarts, 105+ MiB exact file, text, empty file, retention, resume, receipt, revocation')
+  assert.ok([401, 403].includes((await b.request('transfers/items')).status))
+  assert.equal((await a.transfer('state')).devices.some(device => device.deviceId === recipient.deviceId), false)
+  await a.transfer('uploads', post({ kind: 'text', size: 1, targets: [recipient.deviceId] }), 403)
+  console.log('PASS automatic device registration, two-way text without codes, offline 105+ MiB and empty files, restarts, retention, resume, receipt, account isolation and revocation')
 } finally {
   await Promise.all([...hosts].map(close => close()))
   await proxy?.close()

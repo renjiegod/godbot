@@ -24,7 +24,6 @@ type handler func(*profile, http.ResponseWriter, *http.Request) error
 func (s *Service) routes() {
 	s.mux = http.NewServeMux()
 	s.handle("GET", "state", s.state)
-	s.handle("POST", "trust", s.trust)
 	s.handle("PATCH", "settings", s.settings)
 	s.handle("GET", "items", s.list)
 	s.handle("POST", "uploads", s.newUpload)
@@ -43,7 +42,7 @@ func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (s *Service) handle(method, path string, f handler) {
 	s.mux.HandleFunc(method+" "+webPath+path, func(w http.ResponseWriter, r *http.Request) {
-		p, err := s.profile(true)
+		p, err := s.profile()
 		if err == nil {
 			ctx, cancel := context.WithCancel(r.Context())
 			stop := context.AfterFunc(p.ctx, cancel)
@@ -58,24 +57,9 @@ func (s *Service) handle(method, path string, f handler) {
 }
 
 func (s *Service) state(p *profile, w http.ResponseWriter, r *http.Request) error {
-	state, err := p.register(r.Context())
+	state, err := p.directory(r.Context())
 	if err == nil {
 		writeJSON(w, http.StatusOK, p.view(state))
-	}
-	return err
-}
-
-func (s *Service) trust(p *profile, w http.ResponseWriter, r *http.Request) error {
-	var req struct {
-		DeviceID string `json:"deviceId"`
-		Code     string `json:"code"`
-	}
-	if err := readRequest(w, r, &req); err != nil {
-		return err
-	}
-	view, err := p.trust(r.Context(), req.DeviceID, req.Code)
-	if err == nil {
-		writeJSON(w, http.StatusOK, view)
 	}
 	return err
 }
@@ -188,7 +172,7 @@ func errorStatus(err error) int {
 		return int(remote)
 	}
 	switch {
-	case errors.Is(err, errNotSignedIn), errors.Is(err, errUnverified):
+	case errors.Is(err, errNotSignedIn), errors.Is(err, errDeviceUnavailable):
 		return http.StatusForbidden
 	case errors.Is(err, errMissing):
 		return http.StatusNotFound

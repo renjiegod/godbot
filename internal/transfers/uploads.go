@@ -66,7 +66,7 @@ func (p *profile) loadUpload(id string) (uploadJob, error) {
 
 func (p *profile) newUpload(ctx context.Context, req uploadRequest) (uploadView, error) {
 	if req.Size < 0 || (req.Kind != "file" && req.Kind != "text") || (req.Kind == "text" && req.Size == 0) || len(req.Targets) == 0 {
-		return uploadView{}, errors.New("Choose content and one or more verified destination devices.")
+		return uploadView{}, errors.New("Choose content and one or more destination devices.")
 	}
 	req.Name = filename(req.Name)
 	if req.Kind == "text" {
@@ -76,7 +76,7 @@ func (p *profile) newUpload(ctx context.Context, req uploadRequest) (uploadView,
 	}
 	slices.Sort(req.Targets)
 	req.Targets = slices.Compact(req.Targets)
-	state, err := p.relayState(ctx)
+	state, err := p.directory(ctx)
 	if err != nil {
 		return uploadView{}, err
 	}
@@ -84,9 +84,9 @@ func (p *profile) newUpload(ctx context.Context, req uploadRequest) (uploadView,
 	defer p.mu.Unlock()
 	for _, id := range req.Targets {
 		if !validID(id) || id == p.session.DeviceID || !slices.ContainsFunc(state.Devices, func(d device) bool {
-			return d.ID == id && d.publicKeys.fingerprint() != "" && p.identity.Pins[id] == d.publicKeys
+			return d.ID == id && d.publicKeys.valid() && p.identity.Pins[id] == d.publicKeys
 		}) {
-			return uploadView{}, errUnverified
+			return uploadView{}, errDeviceUnavailable
 		}
 	}
 	job := uploadJob{uploadView: uploadView{uploadRequest: req, ID: uuid.NewString(), Status: "staging"}}
@@ -268,8 +268,8 @@ func (p *profile) prepare(job *uploadJob, f *os.File) error {
 		if target == id {
 			public = p.public
 		}
-		if public.fingerprint() == "" {
-			return errUnverified
+		if !public.valid() {
+			return errDeviceUnavailable
 		}
 		wrapped, err := wrapKey(key, public, job.ID, target)
 		if err != nil {

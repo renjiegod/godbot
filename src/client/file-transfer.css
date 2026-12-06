@@ -6,29 +6,28 @@
   min-width: 0;
   gap: 10px;
 }
+.gb-transfer-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
 .gb-transfer-settings {
   padding: 8px 12px;
   border: 1px solid var(--bt-line);
   border-radius: 10px;
   background: var(--bt-card);
 }
+.gb-transfer-settings[open] { grid-column: 1 / -1; }
 .gb-transfer-settings summary, .gb-transfer-receipts summary { cursor: pointer; }
 .gb-transfer-settings-body { margin-top: 10px; }
-.gb-transfer-identity {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.gb-transfer-identity code { user-select: all; }
 .gb-transfer-inline-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: 8px;
 }
-.gb-transfer-inline-form label, .gb-transfer-targets label {
+.gb-transfer-inline-form label {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -39,14 +38,14 @@
   justify-content: start;
   grid-template-columns: minmax(8ch, 11rem) auto;
 }
-.gb-transfer-trusted, .gb-transfer-actions, .gb-transfer-row {
+.gb-transfer-actions, .gb-transfer-row {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
 }
 .gb-transfer-row { justify-content: space-between; }
-.gb-transfer-muted, .gb-transfer-row small, .gb-transfer-targets small {
+.gb-transfer-muted, .gb-transfer-row small {
   color: var(--bt-ink-2);
   font-size: 12px;
 }
@@ -54,9 +53,11 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  min-height: 5rem;
-  max-height: min(38vh, 27rem);
+  block-size: clamp(8rem, 42dvh, 26rem);
+  min-width: 0;
+  padding: 8px 4px;
   overflow: auto;
+  overflow-anchor: none;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
@@ -70,9 +71,12 @@
   padding: 0;
   margin: 0;
 }
-.gb-transfer-list { gap: 8px; }
+.gb-transfer-list { gap: 9px; }
 .gb-transfer-item {
   display: grid;
+  justify-self: start;
+  inline-size: fit-content;
+  max-inline-size: min(91%, 33rem);
   min-width: 0;
   gap: 7px;
   padding: 10px 12px;
@@ -82,6 +86,7 @@
   overflow-wrap: anywhere;
 }
 .gb-transfer-item[data-own] {
+  justify-self: end;
   border-color: color-mix(in srgb, var(--bt-accent) 18%, var(--bt-line));
   background: color-mix(in srgb, var(--bt-accent) 4%, var(--bt-card));
 }
@@ -143,17 +148,23 @@
   background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));
 }
 .gb-transfer-targets {
-  display: grid;
+  display: flex;
+  align-items: center;
   min-width: 0;
-  gap: 4px;
+  gap: 8px;
+  font-weight: 550;
 }
 .gb-transfer-panel .gb-transfer-composer textarea {
   display: block;
   width: 100%;
-  min-height: 4.5rem;
+  min-height: 3.5rem;
   resize: vertical;
 }
-.gb-transfer-panel .gb-transfer-targets select { max-width: 100%; }
+.gb-transfer-panel .gb-transfer-targets select {
+  flex: 1;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
 .gb-transfer-attachments {
   gap: 4px;
   max-height: 8rem;
@@ -181,6 +192,8 @@
 }
 @media (max-width: 32rem) {
   .gb-transfer-drop-hint { display: none; }
-  .gb-transfer-history { max-height: 32dvh; }
-  .gb-transfer-item { padding: 8px 10px; }
+  .gb-transfer-history { block-size: clamp(7rem, 35dvh, 20rem); }
+  .gb-transfer-item { max-inline-size: 97%; padding: 8px 10px; }
+  .gb-transfer-targets { flex-wrap: wrap; }
+  .gb-transfer-panel .gb-transfer-targets select { flex-basis: 100%; }
 }

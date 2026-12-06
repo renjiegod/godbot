@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './chat-ui.js'
 import { GodbotModal } from './modal.js'
 import { writeText } from './team-ui/copy-id.js'
@@ -90,42 +90,13 @@ function Copy({ value }) {
     h('span', { className: 'gb-transfer-visually-hidden', role: 'status' }, status ? t(status) : ''))
 }
 
-function DeviceTrust({ device, state, disabled, trust }) {
-  const [code, setCode] = useState('')
-  return h('form', {
-    className: 'gb-transfer-inline-form',
-    onSubmit: async event => {
-      event.preventDefault()
-      if (await trust(device.deviceId, code.trim())) setCode('')
-    },
-  },
-  h('label', null, deviceName(state, device.deviceId), h('input', {
-    type: 'text', value: code, disabled, required: true,
-    autoComplete: 'off', autoCapitalize: 'off', spellCheck: false,
-    placeholder: t('Device verification code'),
-    onChange: event => setCode(event.target.value),
-  })),
-  h('button', { type: 'submit', disabled: disabled || !code.trim() }, t('Verify device')))
-}
-
-function Settings({ state, busy, trust, save }) {
+function Settings({ state, busy, save }) {
   const [retention, setRetention] = useState(null)
   const days = retention === null ? state.retentionDays : Number(retention)
   const valid = Number.isSafeInteger(days) && days > 0
-  const peers = state.devices.filter(device => device.deviceId !== state.deviceId)
   return h('details', { className: 'gb-transfer-settings' },
     h('summary', null, t('Transfer settings')),
     h('div', { className: 'gb-transfer-settings-body' },
-      h('div', { className: 'gb-transfer-identity' },
-        h('span', null, t('This device’s verification code')),
-        h('div', { className: 'gb-transfer-actions' }, h('code', null, state.code), h(Copy, { value: state.code }))),
-      h('p', { className: 'gb-transfer-muted' }, t('Open File Transfer Assistant on both devices and enter each device’s code on the other.')),
-      peers.filter(device => device.trusted).map(device =>
-        h('p', { key: device.deviceId, className: 'gb-transfer-trusted' },
-          h(Icon, { name: 'task', size: 14 }),
-          t('{name} is verified', { name: deviceName(state, device.deviceId) }))),
-      peers.filter(device => !device.trusted).map(device =>
-        h(DeviceTrust, { key: device.deviceId, device, state, trust, disabled: busy })),
       h('form', {
         className: 'gb-transfer-inline-form gb-transfer-retention',
         onSubmit: async event => {
@@ -142,6 +113,22 @@ function Settings({ state, busy, trust, save }) {
       h('p', { className: 'gb-transfer-muted' }, t('The retention period starts when an upload completes. Changes apply to uploads completed after you save.'))))
 }
 
+function DevicePicker({ state, devices, choice, setChoice, busy }) {
+  return h('label', { className: 'gb-transfer-targets' }, t('Send to'), h('select', {
+    value: choice,
+    disabled: busy,
+    onChange: event => setChoice(event.target.value),
+  },
+  h('option', { value: '' }, t('All devices')),
+  choice && !devices.some(device => device.deviceId === choice)
+    && h('option', { value: choice, disabled: true }, t('Selected device is unavailable')),
+  devices.map(device => {
+    const name = deviceName(state, device.deviceId)
+    return h('option', { key: device.deviceId, value: device.deviceId, disabled: !device.trusted },
+      device.trusted ? name : t('{name} · Unavailable', { name }))
+  })))
+}
+
 function Receipts({ item, state }) {
   if (!item.targets.length) return null
   const received = item.targets.filter(id => item.receivedBy?.[id]).length
@@ -153,16 +140,18 @@ function Receipts({ item, state }) {
         h('small', null, item.receivedBy?.[id] ? t('Received') : t('Awaiting receipt'))))))
 }
 
-function TransferItem({ item, state, onReceive, busy }) {
+function TransferItem({ item, state, allDevices, onReceive, busy }) {
   const expired = item.expiresAt > 0 && item.expiresAt <= Date.now()
   const expires = item.expiresAt > 0 ? timeLabel(item.expiresAt) : ''
   const committed = item.committedAt > 0 ? timeLabel(item.committedAt) : ''
   const ready = item.localStatus === 'received'
   const receiving = item.localStatus === 'receiving'
-  return h('li', { className: 'gb-transfer-item', 'data-own': item.senderId === state.deviceId || undefined },
+  const own = item.senderId === state.deviceId
+  const delivered = item.targets.length > 0 && item.targets.every(id => item.receivedBy?.[id])
+  return h('li', { className: 'gb-transfer-item', 'data-own': own || undefined },
     h('div', { className: 'gb-transfer-row gb-transfer-meta' },
       h('strong', null, deviceName(state, item.senderId)),
-      item.senderId === state.deviceId && h('span', { className: 'gb-transfer-uploaded' }, t('Uploaded')),
+      own && h('span', { className: 'gb-transfer-uploaded' }, t(delivered ? 'Received' : 'Sent')),
       committed && h('time', { dateTime: new Date(item.committedAt).toISOString() }, committed)),
     item.kind === 'text' && typeof item.text === 'string' && h('p', { className: 'gb-transfer-text', dir: 'auto' }, item.text),
     item.kind === 'text' && receiving && h('p', { className: 'gb-transfer-muted', role: 'status' }, t('Receiving…')),
@@ -182,7 +171,7 @@ function TransferItem({ item, state, onReceive, busy }) {
         item.kind === 'file' && !ready && !expired && action(
           t(receiving ? 'Receiving…' : item.localStatus === 'error' ? 'Retry' : 'Receive file'),
           () => onReceive(item.id), { disabled: busy || receiving }))),
-    h(Receipts, { item, state }))
+    (allDevices || item.targets.length > 1) && h(Receipts, { item, state }))
 }
 
 function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, cancel, progress }) {
@@ -190,7 +179,7 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
   const uploading = upload.status === 'uploading'
   const total = Math.ceil(upload.size / chunkBytes)
   const staged = progress?.id === upload.id ? progress.nextChunk : upload.nextChunk
-  return h('li', { className: 'gb-transfer-item gb-transfer-pending' },
+  return h('li', { className: 'gb-transfer-item gb-transfer-pending', 'data-own': true },
     h('div', { className: 'gb-transfer-row' },
       h('strong', null, upload.kind === 'text' ? t('Text') : upload.name || t('File')),
       h('small', null, byteLabel(upload.size))),
@@ -213,7 +202,7 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
     upload.error && note(hostText(upload.error), true))
 }
 
-function Composer({ peers, targets, targetChoice, setTargetChoice, text, setText, files, addFiles, removeFile, busy, send, state }) {
+function Composer({ canSend, text, setText, files, addFiles, removeFile, busy, send }) {
   const pick = useRef(null)
   const [dragging, setDragging] = useState(false)
   return h('form', {
@@ -223,34 +212,27 @@ function Composer({ peers, targets, targetChoice, setTargetChoice, text, setText
     onDragOver: event => {
       if (!Array.from(event.dataTransfer.types).includes('Files')) return
       event.preventDefault()
-      if (!busy) setDragging(true)
+      if (!busy && canSend) setDragging(true)
     },
     onDragLeave: event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false) },
     onDrop: event => {
       event.preventDefault()
       setDragging(false)
-      if (!busy) addFiles(event.dataTransfer.files)
+      if (!busy && canSend) addFiles(event.dataTransfer.files)
     },
   },
-  h('div', { className: 'gb-transfer-targets' },
-    h('label', null, t('Send to'), h('select', {
-      value: targetChoice,
-      disabled: busy || peers.length === 0,
-      onChange: event => setTargetChoice(event.target.value),
-    },
-    targetChoice && !targets.length && h('option', {
-      value: targetChoice, disabled: true,
-    }, t('Selected device is unavailable')),
-    h('option', { value: '' }, t('All verified devices ({count})', { count: peers.length })),
-    peers.map(peer => h('option', { key: peer.deviceId, value: peer.deviceId }, deviceName(state, peer.deviceId))))),
-    targets.length > 1 && h('small', null, targets.map(id => deviceName(state, id)).join(' · '))),
   h('textarea', {
-    value: text, rows: 3, disabled: busy, placeholder: t('Type or paste text, a link, or a screenshot'),
-    'aria-label': t('Transfer message'),
+    value: text, rows: 2, readOnly: busy || !canSend, placeholder: t('Type or paste text, a link, or a screenshot'),
+    'aria-label': t('Transfer message'), enterKeyHint: 'send',
     onChange: event => setText(event.target.value),
+    onKeyDown: event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return
+      event.preventDefault()
+      if (!busy && canSend) event.currentTarget.form.requestSubmit()
+    },
     onPaste: event => {
       const files = Array.from(event.clipboardData.files)
-      if (files.length && !busy) {
+      if (files.length && !busy && canSend) {
         if (!event.clipboardData.getData('text/plain')) event.preventDefault()
         addFiles(files)
       }
@@ -269,16 +251,16 @@ function Composer({ peers, targets, targetChoice, setTargetChoice, text, setText
         ref: pick, type: 'file', multiple: true, hidden: true,
         onChange: event => { addFiles(event.currentTarget.files); event.currentTarget.value = '' },
       }),
-      action(t('Choose files'), () => pick.current?.click(), { disabled: busy }),
-      h('small', { className: 'gb-transfer-drop-hint' }, t('or drop them here'))),
+      action(t('Attach files'), () => pick.current?.click(), { disabled: busy || !canSend }),
+      canSend && h('small', { className: 'gb-transfer-drop-hint' }, t('or drop them here'))),
     h('button', {
       type: 'submit', className: 'gb-modal-primary',
-      disabled: busy || targets.length === 0 || (!text.trim() && files.length === 0),
+      disabled: busy || !canSend || (!text.trim() && files.length === 0),
     }, t('Send'))))
 }
 
 function TransferWorkspace({ state, feed, refresh }) {
-  const [targetChoice, setTargetChoice] = useState('')
+  const [chosenDevice, setChosenDevice] = useState(null)
   const [text, setText] = useState('')
   const [files, setFiles] = useState([])
   const [busy, setBusy] = useState(false)
@@ -290,16 +272,40 @@ function TransferWorkspace({ state, feed, refresh }) {
   const reselect = useRef(null)
   const reselectUpload = useRef(null)
   const fileKey = useRef(0)
-  const peers = state.devices.filter(device => device.deviceId !== state.deviceId && device.trusted)
+  const history = useRef(null)
+  const scrolledTarget = useRef(null)
+  const followNewest = useRef(true)
+  const prependHeight = useRef(null)
+  const devices = state.devices.filter(device => device.deviceId !== state.deviceId)
+  const peers = devices.filter(device => device.trusted)
+  const firstPeer = peers[0]?.deviceId
+  const targetChoice = chosenDevice ?? firstPeer ?? ''
   const selected = peers.find(device => device.deviceId === targetChoice)
   const targets = selected ? [selected.deviceId] : targetChoice ? [] : peers.map(device => device.deviceId)
   const currentItems = feed?.items ?? []
   const known = new Set(currentItems.map(item => item.id))
   const items = [...currentItems, ...(older?.items ?? []).filter(item =>
-    !known.has(item.id) && item.expiresAt > Date.now())]
+    !known.has(item.id) && item.expiresAt > Date.now())].filter(item =>
+    !targetChoice || (item.senderId === state.deviceId ? item.targets.includes(targetChoice) : item.senderId === targetChoice))
+  const uploads = (feed?.uploads ?? []).filter(upload => !targetChoice || upload.targets?.includes(targetChoice))
   const nextCursor = older ? older.nextCursor : feed?.nextCursor
 
   useEffect(() => () => operation.current?.abort(), [])
+  useEffect(() => {
+    if (firstPeer) setChosenDevice(current => current ?? firstPeer)
+  }, [firstPeer])
+
+  useLayoutEffect(() => {
+    const panel = history.current
+    if (scrolledTarget.current !== targetChoice || followNewest.current) {
+      panel.scrollTop = panel.scrollHeight
+      scrolledTarget.current = targetChoice
+      followNewest.current = true
+    } else if (prependHeight.current !== null) {
+      panel.scrollTop += panel.scrollHeight - prependHeight.current
+    }
+    prependHeight.current = null
+  }, [targetChoice, feed, older])
 
   async function perform(task, { reload = true } = {}) {
     if (operation.current) return false
@@ -354,6 +360,7 @@ function TransferWorkspace({ state, feed, refresh }) {
 
   function send() {
     if (!targets.length || (!text.trim() && !files.length)) return
+    followNewest.current = true
     void perform(async signal => {
       if (text.trim()) {
         const source = new Blob([new TextEncoder().encode(text)])
@@ -384,23 +391,37 @@ function TransferWorkspace({ state, feed, refresh }) {
     reselect.current?.click()
   }
 
-  async function changeSettings(path, method, data) {
-    return perform(signal => request(path, { method, data, signal }))
-  }
-
   return h('div', { className: 'gb-transfer-panel' },
-    h(Settings, {
-      state, busy,
-      trust: (deviceId, code) => changeSettings('/trust', 'POST', { deviceId, code }),
-      save: retentionDays => changeSettings('/settings', 'PATCH', { retentionDays }),
-    }),
-    !peers.length && note(t('Open File Transfer Assistant on your other devices, then verify their codes in Transfer settings.')),
+    h('div', { className: 'gb-transfer-toolbar' },
+      h(DevicePicker, { state, devices, choice: targetChoice, setChoice: setChosenDevice, busy }),
+      h(Settings, {
+        state, busy,
+        save: retentionDays => perform(signal => request('/settings', { method: 'PATCH', data: { retentionDays }, signal })),
+      })),
+    !devices.length && note(t('Sign in to the same account on another device to send messages and files.')),
+    (targetChoice && !selected || devices.length > 0 && peers.length === 0)
+      && note(t(targetChoice ? 'Selected device is unavailable' : 'No account devices are available.')),
     error && note(error, true),
-    h('div', { className: 'gb-transfer-history', role: 'region', 'aria-label': t('Transfer history'), tabIndex: 0 },
+    h('div', {
+      ref: history, className: 'gb-transfer-history', role: 'region', 'aria-label': t('Transfer history'), tabIndex: 0,
+      onScroll: event => {
+        const panel = event.currentTarget
+        followNewest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 40
+      },
+    },
+      nextCursor && action(t('Load older transfers'), () => void perform(async signal => {
+        const page = await request('/items?before=' + encodeURIComponent(nextCursor), { signal })
+        prependHeight.current = history.current?.scrollHeight ?? null
+        setOlder(current => ({ items: [...(current?.items ?? []), ...page.items], nextCursor: page.nextCursor }))
+      }, { reload: false }), { disabled: busy, className: 'gb-transfer-more' }),
       !feed && note(t('Loading…')),
-      feed && !items.length && !feed.uploads?.length && note(t('No transfers yet.')),
+      feed && !items.length && !uploads.length && note(t('No messages yet.')),
       h('ul', { className: 'gb-transfer-list' },
-        feed?.uploads?.map(upload => h(UploadRow, {
+        items.reverse().map(item => h(TransferItem, {
+          key: item.id, item, state, allDevices: !targetChoice, busy,
+          onReceive: id => void perform(signal => request(itemPath(id) + '/receive', { method: 'POST', signal })),
+        })),
+        uploads.map(upload => h(UploadRow, {
           key: upload.id, upload, state, busy, progress, resume, reselect: chooseOriginal,
           canResume: localFiles.current.has(upload.id) || upload.kind === 'text' && !!text.trim(),
           retry: id => void perform(signal => request(uploadPath(id) + '/retry', { method: 'POST', signal })),
@@ -408,15 +429,7 @@ function TransferWorkspace({ state, feed, refresh }) {
             await request(uploadPath(id), { method: 'DELETE', signal })
             localFiles.current.delete(id)
           }),
-        })),
-        items.map(item => h(TransferItem, {
-          key: item.id, item, state, busy,
-          onReceive: id => void perform(signal => request(itemPath(id) + '/receive', { method: 'POST', signal })),
-        }))),
-      nextCursor && action(t('Load older transfers'), () => void perform(async signal => {
-        const page = await request('/items?before=' + encodeURIComponent(nextCursor), { signal })
-        setOlder(current => ({ items: [...(current?.items ?? []), ...page.items], nextCursor: page.nextCursor }))
-      }, { reload: false }), { disabled: busy, className: 'gb-transfer-more' })),
+        })))),
     h('input', {
       ref: reselect, type: 'file', hidden: true,
       onChange: event => {
@@ -428,7 +441,7 @@ function TransferWorkspace({ state, feed, refresh }) {
       },
     }),
     h(Composer, {
-      state, peers, targets, targetChoice, setTargetChoice, text, setText, files, busy, send,
+      canSend: targets.length > 0, text, setText, files, busy, send,
       addFiles: appendFiles, removeFile: key => setFiles(current => current.filter(entry => entry.key !== key)),
     }))
 }
