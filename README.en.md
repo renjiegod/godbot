@@ -70,6 +70,8 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 Select the **Account** icon at the bottom of the Web sidebar to open **Relay account**. Create a password account, or select **Sign in with GitHub** when your relay offers it. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Open **Relay account → Manage devices** to rename a device on your account. Android also supports QR pairing and responding to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
 
+On a relay that supports file transfer, open **File Transfer** from the Web or Android sidebar. The first time you use a pair of devices, enter each device's verification code on the other. Send original files, images, text, and links to all verified devices or choose specific recipients. The sender can go offline once the relay confirms the upload. Retention defaults to seven days and is configurable in File Transfer. Each upload uses the account setting in effect when it completes.
+
 In **Remote Workbench**, your other hosts appear as soon as they connect. You can also share a workbench by invitation. On a computer, choose **Open workbench** for a device to switch the main screen to its team, conversations, and work board. The screen shows the active device’s name. Select **This device** to return to your local workspace or **Manage access** to open the device list and pairing settings.
 
 To run tasks on other hosts, enroll workers in **Remote Workbench → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)

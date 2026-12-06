@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -10,6 +11,7 @@ import (
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/transfers"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
@@ -118,6 +120,9 @@ func accountDeviceName(name string) string {
 
 func (r *Runtime) applyRelayAccount(session relayaccount.Session) string {
 	r.cfg.AccountPhone.SetAccount(session)
+	if r.fileTransfers != nil {
+		r.fileTransfers.AccountChanged()
+	}
 	r.workbenches.AccountChanged()
 	r.computers.AccountChanged()
 	if err := computer.PublishRelayAccount(r.cfg.ComputerHostHome, session); err != nil {
@@ -125,6 +130,17 @@ func (r *Runtime) applyRelayAccount(session relayaccount.Session) string {
 		return "Could not update the account connection for the local Computer Host."
 	}
 	return ""
+}
+
+// FileTransfers starts the owner's local transfer service for the HTTP server.
+func (r *Runtime) FileTransfers() http.Handler {
+	if r.relayAccount == nil {
+		return nil
+	}
+	if r.fileTransfers == nil {
+		r.fileTransfers = transfers.New(r.ctx, r.home.Dir, r.relayAccount.Session)
+	}
+	return r.fileTransfers
 }
 
 func (r *Runtime) accountRelay() string {

@@ -38,8 +38,9 @@ type serveConfig struct {
 	// read-only.
 	writable bool
 	// The share listener is bound before the writable runtime starts.
-	shareListener net.Listener
-	shareHandler  http.Handler
+	shareListener   net.Listener
+	shareHandler    http.Handler
+	transferHandler http.Handler
 	// configure adjusts a writable host before it starts (tests inject tools and
 	// clocks through it).
 	configure           func(*host.Config)
@@ -153,6 +154,9 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 	handler, loginURL, err := httpapi.NewWithOwnerSession(address, backend, events, cfg.managedOwnerSession)
 	if err != nil {
 		return err
+	}
+	if cfg.transferHandler != nil {
+		handler.MountTransfers(cfg.transferHandler)
 	}
 
 	main := listenerServer{listener, httpServer(ctx, handler)}
