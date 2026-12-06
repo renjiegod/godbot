@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { m } from './machine-copy.js'
@@ -222,7 +222,38 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
       tab === 'team' ? conversation : standalone ? h('div', { className: 'gb-wb-page' }, board) : board))
 }
 
+function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI, forget, confirmForget }) {
+  return h(Fragment, null,
+    h(Status, { result: peers }),
+    peers.error && button(t('Refresh'), refreshPeers),
+    peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' },
+      t(accountUI ? 'No remote workbenches yet.' : 'No paired workbenches yet.')),
+    peers.value?.length > 0 && h('ul', { className: 'gb-wb-peer-list' }, peers.value.map(peer => {
+      const name = peer.name || peer.id
+      const current = peer.id === activePeer?.id
+      return h('li', { key: peer.id, 'aria-current': current || undefined },
+        h('div', { className: 'gb-wb-peer-row' },
+          h('div', { className: 'gb-wb-identity' },
+            h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
+            h('div', null, h('strong', null, name), peer.account
+              ? h('span', { className: 'gb-wb-muted gb-wb-availability', 'data-online': !!peer.online },
+                t(peer.online ? 'On your account · online' : 'On your account · offline'))
+              : h('code', null, peer.fingerprint))),
+          h('div', { className: 'gb-wb-nav' },
+            button(t(opening?.id === peer.id ? 'Connecting…' : current ? 'Return to workbench' : 'Open workbench'), current ? close : () => open(peer.id), {
+              className: 'gb-wb-peer-open gb-wb-primary', disabled: disabled || !current && peer.account && !peer.online,
+              'aria-label': current ? undefined : t('Open workbench: {name}', { name }),
+            }),
+            !peer.account && button(t('Forget'), () => forget(peer), { className: 'gb-wb-subtle', disabled,
+              'aria-label': t('Forget {name}', { name }),
+            }))),
+        confirmForget(peer))
+    })))
+}
+
 function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions, activePeer, goLocal }) {
+  const savedHeading = useId()
+  const localHeading = useId()
   const [refresh, setRefresh] = useState(0)
   const [offer, setOffer] = useState('')
   const [review, setReview] = useState(null)
@@ -269,42 +300,19 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     })
   }
   const incoming = inbound.value?.phones?.filter(peer => peer.scope === 'workbench') || []
+  const accountUI = hasRelayAccountUI()
 
   return h(Fragment, null,
     (error || connectionError) && h('p', { role: 'alert', className: 'gb-wb-notice' }, error || connectionError),
     h('div', { className: 'gb-wb-home' },
-      h('section', { className: 'gb-wb-saved' },
-        h('div', { className: 'gb-wb-local' }, h('div', { className: 'gb-wb-identity' },
-          h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
-          h('strong', null, m('This device'))),
-        button(t('Return to workbench'), goLocal || close, { disabled })),
-        hasRelayAccountUI() && h(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers }),
-        h('h3', null, hasRelayAccountUI() ? m('Workbenches') : t('Paired workbenches')),
-        h(Status, { result: peers }),
-        peers.error && button(t('Refresh'), refreshPeers),
-        peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' }, t(hasRelayAccountUI() ? 'No remote workbenches yet.' : 'No paired workbenches yet.')),
-        h('ul', { className: 'gb-wb-peer-list' }, peers.value?.map(peer => {
-          const name = peer.name || peer.id
-          const current = peer.id === activePeer?.id
-          return h('li', { key: peer.id, 'aria-current': current || undefined },
-            h('div', { className: 'gb-wb-peer-row' }, h('div', { className: 'gb-wb-identity' },
-              h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
-              h('div', null, h('strong', null, name), peer.account
-                ? h('span', { className: 'gb-wb-muted' }, t(peer.online ? 'On your account · online' : 'On your account · offline'))
-                : h('code', null, peer.fingerprint))),
-            h('div', { className: 'gb-wb-nav' },
-              button(t(opening?.id === peer.id ? 'Connecting…' : current ? 'Return to workbench' : 'Open workbench'), current ? close : () => open(peer.id), {
-                className: 'gb-wb-peer-open gb-wb-primary', disabled: disabled || !current && peer.account && !peer.online,
-                'aria-label': current ? undefined : t('Open workbench: {name}', { name }),
-              }),
-              !peer.account && button(t('Forget'), () => setConfirm({ peer, incoming: false }), { className: 'gb-wb-subtle', disabled,
-                'aria-label': t('Forget {name}', { name }),
-              }))),
-            !confirm?.incoming && confirmation(peer))
-        }))),
-      h('aside', { className: 'gb-wb-actions' },
-        localSessions,
-        h('details', { className: 'gb-wb-disclosure' },
+      h('section', { className: 'gb-wb-saved gb-wb-surface', 'aria-labelledby': savedHeading },
+        h('h3', { id: savedHeading }, accountUI ? m('Workbenches') : t('Paired workbenches')),
+        h(WorkbenchPeers, {
+          peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI,
+          forget: peer => setConfirm({ peer, incoming: false }),
+          confirmForget: peer => !confirm?.incoming && confirmation(peer),
+        }),
+        h('details', { className: 'gb-wb-disclosure gb-wb-pair' },
           h('summary', null, h(Icon, { name: 'add', size: 16 }), t('Pair another workbench')),
           h('form', { onSubmit: submitOffer },
             h('label', null, t('Workbench invitation'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false,
@@ -313,7 +321,12 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
               h('p', null, t('Compare this fingerprint in the remote workbench.')),
               h('strong', null, review.name || review.id), h('code', null, review.fingerprint)),
             h('button', { type: 'submit', className: 'gb-wb-primary', disabled: disabled || !offer.trim() },
-              t(review ? 'Confirm pairing' : 'Check invitation')))),
+              t(review ? 'Confirm pairing' : 'Check invitation'))))),
+      h('aside', { className: 'gb-wb-actions gb-wb-surface', 'aria-labelledby': localHeading },
+        h('div', { className: 'gb-wb-local' },
+          h('h3', { id: localHeading }, m('This device')),
+          activePeer && button(t('Return to workbench'), goLocal || close, { disabled })),
+        localSessions,
         h('details', { className: 'gb-wb-disclosure' },
           h('summary', null, h(Icon, { name: 'sliders', size: 16 }), t('Access to this workbench')),
           h('div', { className: 'gb-wb-access' }, h(Status, { result: inbound }),
@@ -338,7 +351,8 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
               confirm?.incoming && confirmation(peer)))))),
         (launchDesktop || launchCluster) && h('div', { className: 'gb-wb-tools' },
           launchDesktop && button(h(Fragment, null, h(Icon, { name: 'terminal', size: 16 }), m('Standalone devices')), launchDesktop, { disabled }),
-          launchCluster && button(h(Fragment, null, h(Icon, { name: 'board', size: 16 }), m('Worker cluster')), launchCluster, { disabled })))))
+          launchCluster && button(h(Fragment, null, h(Icon, { name: 'board', size: 16 }), m('Worker cluster')), launchCluster, { disabled }))),
+      accountUI && h(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })))
 }
 
 export function useWorkbenchSelection(listEnabled = true) {
@@ -405,7 +419,7 @@ export function WorkbenchPicker({ selection, close, onSelected, ...props }) {
     mounted.current = true
     return () => { mounted.current = false }
   }, [])
-  return h(GodbotModal, { title: m('Remote Workbench'), close, closeLabel: t('Close'), wide: true },
+  return h(GodbotModal, { title: m('Remote Access'), close, closeLabel: t('Close'), wide: true },
     h('style', null, style), h('div', { className: 'gb-workbenches' },
       h(Pairing, {
         ...props, peers, opening, connectionError: error, refreshPeers, close,

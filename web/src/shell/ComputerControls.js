@@ -7,7 +7,7 @@ import { ClusterPanel } from './ClusterPanel.js'
 import { WorkbenchMachineHost } from '../../../src/client/workbench-machine-host.js'
 
 export function ComputerControlsButton({ onOpen }) {
-  const label = m('Remote Workbench')
+  const label = m('Remote Access')
 
   return h('button', {
     type: 'button',
