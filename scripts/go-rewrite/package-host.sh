@@ -86,8 +86,10 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
   fi
   if [ "$goos" = darwin ] && [ -n "$macos_identity" ]; then
     app="$stage/Godbot.app"
-    mkdir -p "$app/Contents/MacOS"
+    mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     cp "$stage/godbot" "$app/Contents/MacOS/godbot"
+    # The native icon uses the same raccoon artwork as src/client/assets/godbot-icon-936d999aa57c.svg.
+    cp assets/Godbot.icns "$app/Contents/Resources/Godbot.icns"
     cat > "$app/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -96,6 +98,7 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
   <key>CFBundleIdentifier</key><string>io.github.renjiegod.godbot</string>
   <key>CFBundleName</key><string>Godbot</string>
   <key>CFBundleDisplayName</key><string>Godbot</string>
+  <key>CFBundleIconFile</key><string>Godbot.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>${version%%-*}</string>
   <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
@@ -114,7 +117,8 @@ EOF
   if tar --version 2>/dev/null | grep -q bsdtar; then plain="--no-xattrs --no-mac-metadata --no-acls"; else plain=""; fi
   set -- godbot LICENSE THIRD_PARTY_NOTICES
   if [ -d "$stage/Godbot.app" ]; then
-    set -- "$@" "Godbot.app/Contents/Info.plist" "Godbot.app/Contents/MacOS/godbot" "Godbot.app/Contents/_CodeSignature/CodeResources"
+    set -- "$@" "Godbot.app/Contents/Info.plist" "Godbot.app/Contents/MacOS/godbot" \
+      "Godbot.app/Contents/_CodeSignature/CodeResources" "Godbot.app/Contents/Resources/Godbot.icns"
   fi
   # shellcheck disable=SC2086
   COPYFILE_DISABLE=1 tar $plain -C "$stage" -czf "$assets/godbot-$version-$goos-$goarch.tar.gz" "$@"

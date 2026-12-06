@@ -1165,6 +1165,13 @@
       "behavior": "Web opens a conversation with a selected account device. People can send text and files directly and see delivery receipts, and can also choose all devices.",
       "dataFormat": "Transfer envelopes, signatures, receipts, and retention keep their existing formats. Previously saved device keys remain pinned.",
       "goTask": "GB-328 verifies first-contact delivery, offline files, restart and resume, changed device keys, account isolation, and revocation."
+    },
+    {
+      "delta": "28ef3980c98f67a731180b528c5cce4722901eaaa4bb668b0d514c0a58788707",
+      "contract": "The icon is a native macOS app resource. The JS client and its APIs keep their existing branding and behavior.",
+      "behavior": "macOS displays the Godbot raccoon logo when it resolves the signed Go application bundle icon.",
+      "dataFormat": "Signed macOS host archives carry Godbot.icns inside the sealed app. The updated Go reader accepts both bundle layouts.",
+      "goTask": "GB-332 verifies native icon rendering, the app signature, and upgrade and rollback across both layouts."
     }
   ]
 }
