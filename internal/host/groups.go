@@ -852,6 +852,7 @@ func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.To
 	}
 	if machine, bot, remote := remoteAddress(args.To); remote {
 		if r.remoteBots == nil {
+			//lint:ignore ST1005 This sentence is shown in the Bot tool result.
 			return botMessageError(errors.New("Cross-machine bot messaging is unavailable on this host."))
 		}
 		return r.remoteBots.send(ctx, call, args, machine, bot)

@@ -1,5 +1,7 @@
 package host
 
+//lint:file-ignore ST1005 cross-machine Bot errors are shown as full sentences in tool results
+
 import (
 	"context"
 	"encoding/json"
