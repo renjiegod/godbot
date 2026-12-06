@@ -1151,6 +1151,13 @@
       "behavior": "The Web and paired Android distinguish Bots with the same name by machine and group. A remote Bot receives a message once and the reply returns to the source conversation.",
       "dataFormat": "The Go host persists delivery receipts and a retryable outbox. Bot IDs are scoped to the target workbench and reply references identify the source conversation.",
       "goTask": "GB-315 verifies cross-workbench mentions and tool delivery, source-conversation replies, permissions, retries, and older host compatibility."
+    },
+    {
+      "delta": "38d07ca7e38fbe871d5070947548b47e6f63a10b22d949da463bc98da330aca6",
+      "contract": "Remote Access uses the existing workbench pairing, local owner approval, and device and worker navigation APIs.",
+      "behavior": "Web groups saved and account workbenches, gives narrow screens a dedicated pairing flow, and shows local terminal and desktop approval and permission states alongside separate device and worker entries.",
+      "dataFormat": "Pairing, local consent and persisted workbench records retain their existing formats.",
+      "goTask": "GB-326 verifies manual and account pairing, switching and revocation, approved PTY access, desktop permission feedback, and worker dispatch in isolated Go workbenches."
     }
   ]
 }
