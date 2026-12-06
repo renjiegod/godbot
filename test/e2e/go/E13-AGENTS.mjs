@@ -112,12 +112,11 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   // and the Bot its form saves runs on it.
   await host.page.locator('.bt-settings-nav:visible').getByRole('button',{name:/^(Bot|Bots|机器人)$/u}).click()
   await host.page.getByRole('button',{name:/^(新 Bot|New Bot|新建 Bot)$/u}).click()
-  await host.page.getByRole('button',{name:/^(本地 Agent|Local agent)$/u}).and(host.page.locator('button[aria-pressed]')).click()
-  const agyPick = host.page.locator('button.bt-cli-pick').filter({hasText:'Antigravity'})
+  const form = host.page.locator('.bt-create-inline')
+  const agyPick = form.locator('button.bt-cli-pick').filter({hasText:'Antigravity'})
   await agyPick.first().waitFor()
   assert.equal(await agyPick.count(),1,'new Bot picker lists Antigravity once')
   await agyPick.click()
-  const form = host.page.locator('.bt-create-inline')
   const newName = 'Preferred sandbox Bot'
   await form.locator('.bt-field input.bt-input').fill(newName)
   await form.locator('button.bt-create-go').click()
