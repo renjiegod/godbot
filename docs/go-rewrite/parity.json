@@ -1130,6 +1130,13 @@
       "behavior": "Selecting a paired or account device switches the standalone Web main view to that workbench. The local workspace and device picker are dismissed while the selected target supplies its own conversations and board.",
       "dataFormat": "The active target is browser view state. Pairing and team records retain their formats.",
       "goTask": "GB-309 verify switching, local selection restoration, target chat and board writes, Chinese navigation, and returning from an approved PTY in isolated Go workbenches."
+    },
+    {
+      "delta": "ccb01b147c1a9a8c9b221e33b30b34430ebf6f6252f5c48be14d6d850f84e4d8",
+      "contract": "The browser acceptance helper selects the Settings launcher when the Plugins launcher is visible.",
+      "behavior": "The provider settings test opens the existing settings dialog or legacy menu and checks the same navigation and provider controls.",
+      "dataFormat": "This change affects test selectors only.",
+      "goTask": "GB-312 verify E0 on both Linux DSH versions and run the complete Go release suite."
     }
   ]
 }
