@@ -54,6 +54,8 @@ Point the Bot at a project folder and ask “Which command runs this project’s
 
 ## From assignment to review
 
+To link a temporary screenshot in a local Web conversation, run `godbot publish-image /tmp/task/screenshot.png` on the workbench host. Use the path it prints as the Markdown link target. Godbot saves a copy in the selected `GODBOT_HOME` and serves it to signed-in owners, even after the temporary file is removed. Publishing to the same path also repairs earlier links to that screenshot.
+
 1. Open **Work board → New work item**. Name the card “Check the test instructions” and tell the Bot where to find the project README.
 2. Choose **Assign to Bot** and set the acceptance criteria to “Compare the README with the project configuration. Cite the test command and where it’s defined.” The Bot works in its configured folder. Its progress updates and evidence appear on the card.
 3. When the card is ready for review, read **Evidence** or open the Bot’s execution conversation from the top of the card. Select **Accept evidence** or **Request changes**. The same card keeps each submission and review. [Work board guide (中文)](docs/user-guide.zh-CN.md#在工作看板跟进任务)

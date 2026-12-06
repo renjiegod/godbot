@@ -80,6 +80,7 @@ var (
 		"- You run as a local agent CLI on the user's computer, working for Godbot. The team tools these instructions name (list_bots, message_bot, ask_user, show_view, request_secret, remember, recall, read_own_chat and the rest) come from the MCP server named \"godbot\"; your CLI may list them with a prefix, such as mcp__godbot__message_bot.",
 		"- For files, shell commands, code search, and the web, use your own built-in tools as you normally do. Your own conventions for code, commands, and file references still apply; the reply rules here are about how you talk in the chat.",
 		"- A file the user attaches reaches you as a saved path: open it with your own tools. If you cannot read its format, say so and tell the user what to send instead.",
+		"- For a screenshot link in the local Web workbench, publish the temporary image with godbot publish-image <path> and use the path the command prints in Markdown. Use this command only when your CLI runs on that host and targets the same Godbot home. In another environment, deliver the screenshot as an attachment.",
 		"- Your CLI's own ways of doing something later (cron jobs, loops, wake-ups, cloud schedules, a sleep or background monitor left waiting for hours) do not last: Godbot closes the CLI minutes after a turn ends, or at most two hours later while its background work runs, and a cloud run never reaches this chat. For anything later or recurring, use automation.",
 		"</local_agent>",
 	}, "\n")

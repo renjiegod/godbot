@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -19,6 +20,7 @@ import (
 	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/office"
+	"github.com/renjiegod/godbot/internal/publishedimage"
 	"github.com/renjiegod/godbot/internal/runs"
 	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/service"
@@ -30,6 +32,7 @@ import (
 // hostCommands are the help lines for the standalone host.
 const hostCommands = `godbot start|stop|restart|status
 godbot open [--wait] [--print-url | --no-open]
+godbot publish-image <temporary-image>
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check|preview
@@ -62,6 +65,27 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return service.Control(args, stdout, stderr)
 	case "open":
 		return openMain(args[1:], version, stdout, stderr)
+	case "publish-image":
+		if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+			fmt.Fprintln(stdout, "Usage: godbot publish-image <temporary-image>\nSave a temporary PNG, JPEG, GIF or WebP in this Godbot home and print its workbench URL path.")
+			return 0
+		}
+		if len(args) != 2 {
+			fmt.Fprintln(stderr, "Usage: godbot publish-image <temporary-image>")
+			return 2
+		}
+		home, err := hostHome()
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		path, err := publishedimage.Publish(home, args[1])
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintln(stdout, (&url.URL{Path: path}).EscapedPath())
+		return 0
 	case "upgrade":
 		return upgradeMain(args[1:], version, stdout, stderr)
 	}

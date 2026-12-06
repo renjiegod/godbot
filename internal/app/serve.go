@@ -154,6 +154,7 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 	if err != nil {
 		return err
 	}
+	handler.HandlePublishedImages(cfg.home)
 
 	main := listenerServer{listener, httpServer(ctx, handler)}
 	servers := []listenerServer{main}
