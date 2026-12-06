@@ -90,9 +90,18 @@ func (r *Runtime) updateGate(delay time.Duration, action func() error, managed, 
 }
 
 func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint string, body object) (team.Reply, bool) {
-	restart := endpoint == "update-restart" || endpoint == "update-restart-cancel"
-	if restart && caller != team.BrowserOwner {
-		return team.Failure("bot/forbidden", "Restarting requires the profile browser."), true
+	restart := endpoint == "update-restart" || endpoint == "update-restart-cancel" || endpoint == "host-restart"
+	paired := caller == team.PhoneOwner && team.PhoneDevice(ctx) != ""
+	if restart && caller != team.BrowserOwner && !paired {
+		return team.Failure("bot/forbidden", "Restarting requires the profile owner."), true
+	}
+	if caller == team.PhoneOwner && !paired {
+		return team.Failure("bot/forbidden", "Updating requires a paired phone."), true
+	}
+	if restart && (paired || endpoint == "host-restart") {
+		if r.teamService == nil || str(body["boot"]) != r.teamService.BootID() {
+			return team.Failure("bot/stale", "The host has changed. Refresh its status before restarting."), true
+		}
 	}
 	if r.updater == nil {
 		return team.Reply{}, false
@@ -103,11 +112,11 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 	switch endpoint {
 	case "update-check":
 		value := r.updater.Check(body["fresh"] == true)
-		if caller == team.BrowserOwner {
-			canRestart, restart := r.updater.RestartStatus()
-			value["canRestartDsh"], value["restart"] = canRestart, r.browserRestartView(restart, canRestart)
-			value["canInterruptRestart"] = canRestart
-		}
+		canActivate, restart := r.updater.RestartStatus()
+		canRestartHost := r.updater.CanRestartHost()
+		value["restart"] = r.restartView(restart, canActivate || paired && canRestartHost)
+		value["canRestartDsh"], value["canInterruptRestart"] = canActivate, canActivate
+		value["canRestartHost"] = canRestartHost
 		return team.Success(value), true
 	case "update-settings":
 		mode := str(body["mode"])
@@ -116,16 +125,29 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 		}
 		value, err := r.updater.SetMode(ctx, mode)
 		return reply(value, err), true
+	case "host-restart":
+		if body["confirm"] != true {
+			return team.Failure("bot/invalid", "Confirm the host restart."), true
+		}
+		restart, err := r.updater.RequestHostRestart()
+		if err != nil {
+			return team.Failure("bot/refused", err.Error()), true
+		}
+		return team.Success(r.restartView(restart, true)), true
 	case "update-restart", "update-restart-cancel":
 		var restart update.RestartStatus
 		var err error
 		if endpoint == "update-restart" {
+			version := str(body["version"])
+			if paired && version == "" {
+				return team.Failure("bot/invalid", "Confirm the update version."), true
+			}
 			mode, present := body["mode"]
 			switch {
 			case !present || mode == "when-idle":
-				restart, err = r.updater.RequestRestart(false, false)
+				restart, err = r.updater.RequestRestart(false, false, version)
 			case mode == "now":
-				restart, err = r.updater.RequestRestart(true, body["interrupt"] == true)
+				restart, err = r.updater.RequestRestart(true, body["interrupt"] == true, version)
 			default:
 				return team.Failure("bot/invalid", "Choose when Godbot should restart."), true
 			}
@@ -135,7 +157,7 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 		if err != nil {
 			return team.Failure("bot/refused", err.Error()), true
 		}
-		return team.Success(r.browserRestartView(restart, true)), true
+		return team.Success(r.restartView(restart, true)), true
 	case "update-install":
 		value, ok := r.updater.Install()
 		if !ok {
@@ -146,15 +168,18 @@ func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint strin
 	return team.Reply{}, false
 }
 
-// A restart uses the same boot identifier the browser's feed uses.
-func (r *Runtime) browserRestartView(view update.RestartStatus, includeWork bool) update.RestartStatus {
+// Both owner transports use the feed boot ID to verify a new host lifetime.
+func (r *Runtime) restartView(view update.RestartStatus, includeWork bool) update.RestartStatus {
 	if r.teamService != nil {
 		view.Boot = r.teamService.BootID()
 	}
-	if includeWork && len(view.Work) == 0 {
+	// A refusal records the work observed at the time of the request. Refresh
+	// that snapshot so a phone can retry once the last activity finishes.
+	if includeWork && (len(view.Work) == 0 || view.Phase == "") {
 		work, _, _ := r.UpdateGate(0, nil)
-		if len(work) != 0 {
-			view.Work = work
+		view.Work = append([]update.Waiting{}, work...)
+		if n := r.sched.ExecutingCount(); n > 0 {
+			view.Work = append(view.Work, update.Waiting{Kind: "automation", Count: n})
 		}
 	}
 	return view

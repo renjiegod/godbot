@@ -24,12 +24,15 @@ import (
 )
 
 const (
-	managedWorkerEnv  = "GODBOT_MANAGED_UPDATE_WORKER"
-	managedOwnerEnv   = "GODBOT_MANAGED_BROWSER_SESSION_V1"
-	managedOwnerBytes = 32
-	managedRestart    = 75
-	managedHomeBusy   = 76
-	workerStartLimit  = 45 * time.Second
+	// Old supervisors only relaunch if the fixed executable changed version.
+	// Workers must negotiate before requesting a same-version restart.
+	managedHostRestartEnv = "GODBOT_MANAGED_HOST_RESTART_V1"
+	managedWorkerEnv      = "GODBOT_MANAGED_UPDATE_WORKER"
+	managedOwnerEnv       = "GODBOT_MANAGED_BROWSER_SESSION_V1"
+	managedOwnerBytes     = 32
+	managedRestart        = 75
+	managedHomeBusy       = 76
+	workerStartLimit      = 45 * time.Second
 )
 
 type workerReceipt struct {
@@ -110,7 +113,7 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 		if ctx.Err() != nil {
 			return 0
 		}
-		if result.healthy && result.restart && cfg.ReadState().Current != current.Current {
+		if result.healthy && result.restart {
 			continue
 		}
 		if !result.healthy && !result.blocked && current.BootPending {
@@ -171,11 +174,11 @@ func runWorker(ctx context.Context, cfg update.Config, version, address string, 
 	cmd.Stdout, cmd.Stderr = stdout, stderr
 	for _, entry := range os.Environ() {
 		if !strings.HasPrefix(entry, managedWorkerEnv+"=") && !strings.HasPrefix(entry, managedOwnerEnv+"=") &&
-			!strings.HasPrefix(entry, "GODBOT_HOME=") {
+			!strings.HasPrefix(entry, managedHostRestartEnv+"=") && !strings.HasPrefix(entry, "GODBOT_HOME=") {
 			cmd.Env = append(cmd.Env, entry)
 		}
 	}
-	cmd.Env = append(cmd.Env, managedWorkerEnv+"=1", "GODBOT_HOME="+cfg.Home)
+	cmd.Env = append(cmd.Env, managedWorkerEnv+"=1", managedHostRestartEnv+"=1", "GODBOT_HOME="+cfg.Home)
 	if len(ownerSession) != 0 {
 		// Prefix the lifetime pipe with the small session seed. The pipe is
 		// private, and an older worker already drains any bytes until EOF.

@@ -1,5 +1,12 @@
 package schedule
 
+// ExecutingCount reports the automations an owner would interrupt by restarting.
+func (s *Scheduler) ExecutingCount() int {
+	s.Tasks.mu.Lock()
+	defer s.Tasks.mu.Unlock()
+	return len(s.Tasks.executing)
+}
+
 // WithUpdateDrain fences the scheduler's delivery and management FIFO while a
 // managed activation commits. It closes admission on success; Close still owns
 // cancellation, listener shutdown and durable task state. A confirmed
@@ -14,10 +21,7 @@ func (s *Scheduler) WithUpdateDrain(interrupt bool, activate func() bool) (bool,
 	if s.stopping() {
 		return false, 0
 	}
-	s.Tasks.mu.Lock()
-	active := len(s.Tasks.executing)
-	s.Tasks.mu.Unlock()
-	if active > 0 && !interrupt {
+	if active := s.ExecutingCount(); active > 0 && !interrupt {
 		return false, active
 	}
 	if activate() {

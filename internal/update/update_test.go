@@ -231,7 +231,7 @@ func TestManualCheckReportsProgressAfterUpgrade(t *testing.T) {
 	if err := cfg.writeState(State{Current: cfg.Current, Previous: "1.0.0"}); err != nil {
 		t.Fatal(err)
 	}
-	controller := NewController(t.Context(), cfg, true, false, "off", 0, nil, nil)
+	controller := NewController(t.Context(), cfg, true, RestartCapabilities{}, "off", 0, nil, nil)
 	defer controller.Close()
 	if view := controller.Check(false); view["phase"] != "updated" || view["checking"] != false || view["checkedAt"] != int64(0) {
 		t.Fatalf("expected an upgraded host waiting for a manual check: %v", view)
@@ -397,5 +397,93 @@ func TestVerifiedExecutableCannotChangeBetweenStagingAndActivation(t *testing.T)
 	}
 	if got, err := os.ReadFile(cfg.Bin); err != nil || !bytes.Equal(got, old) {
 		t.Fatalf("the fixed executable changed after refusal: %v", err)
+	}
+}
+
+func TestHostRestartDoesNotActivateStagedRelease(t *testing.T) {
+	calls := 0
+	controller := &Controller{
+		ctx: t.Context(), managed: RestartCapabilities{Host: true, Update: true},
+		enabled: true, phase: "ready", candidate: &Candidate{Version: "2.0.0"}, mode: "auto",
+		gate: func(delay time.Duration, interrupt bool, action func() error) ([]Waiting, bool, error) {
+			calls++
+			if delay != 0 || interrupt {
+				t.Fatalf("unexpected gate request: %v, interrupt=%t", delay, interrupt)
+			}
+			if calls == 1 {
+				return []Waiting{{Kind: "turns", Count: 1}}, false, nil
+			}
+			return nil, true, action()
+		},
+	}
+	receipt, err := controller.RequestHostRestart()
+	if err != nil || receipt.ID == "" || receipt.Phase != "restarting" {
+		t.Fatalf("restart request: %+v %v", receipt, err)
+	}
+	if repeat, err := controller.RequestHostRestart(); err != nil || repeat.ID != receipt.ID {
+		t.Fatalf("duplicate request: %+v %v", repeat, err)
+	}
+	if _, err := controller.RequestRestart(true, true, ""); err == nil {
+		t.Fatal("a staged update was allowed to replace a current-version restart")
+	}
+	controller.step()
+	if calls != 0 {
+		t.Fatal("the restart did not allow time for the response")
+	}
+	controller.restart.after = time.Time{}
+	controller.step()
+	if _, state := controller.RestartStatus(); state.ID != "" || state.Error == "" || len(controller.waiting) != 0 {
+		t.Fatalf("current-version restart should report the refusal without adding an update wait: %+v", state)
+	}
+	if _, err := controller.RequestHostRestart(); err != nil {
+		t.Fatal(err)
+	}
+	controller.restart.after = time.Time{}
+	controller.step()
+	if calls != 2 || controller.installed != "" || controller.phase != "ready" || controller.restartError != "" {
+		t.Fatalf("same-version restart changed the staged release or failed: %d %q %q %q", calls, controller.installed, controller.phase, controller.restartError)
+	}
+
+	controller.restart = nil
+	if _, err := controller.RequestRestart(true, false, "1.9.9"); err == nil {
+		t.Fatal("accepted restart confirmation for an obsolete update")
+	}
+	if _, err := controller.RequestRestart(true, false, "2.0.0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controller.RequestHostRestart(); err == nil {
+		t.Fatal("current-version restart replaced an update request")
+	}
+}
+
+func TestHostRestartRequiresSupervisorSupport(t *testing.T) {
+	controller := &Controller{managed: RestartCapabilities{Update: true}}
+	if controller.CanRestartHost() {
+		t.Fatal("advertised current-version restart on an older supervisor")
+	}
+	if _, err := controller.RequestHostRestart(); err == nil {
+		t.Fatal("accepted current-version restart on an older supervisor")
+	}
+}
+
+func TestHostRestartWithUpdateChecksDisabled(t *testing.T) {
+	restarted := make(chan struct{}, 1)
+	gate := func(_ time.Duration, interrupt bool, action func() error) ([]Waiting, bool, error) {
+		if interrupt {
+			t.Error("plain restart asked to interrupt work")
+		}
+		err := action()
+		restarted <- struct{}{}
+		return nil, true, err
+	}
+	controller := NewController(t.Context(), Config{Home: t.TempDir()}, false, RestartCapabilities{Host: true}, "off", 0, gate, nil)
+	defer controller.Close()
+	if _, err := controller.RequestHostRestart(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("an idle managed host did not restart with checking disabled")
 	}
 }

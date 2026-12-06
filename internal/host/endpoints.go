@@ -56,7 +56,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	switch endpoint {
 	case "bot-directory":
 		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
-	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel":
+	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel", "host-restart":
 		return r.update(ctx, caller, endpoint, body)
 	case "computer-system-status":
 		return r.desktopPermissionEndpoint(ctx, caller, endpoint, body), true

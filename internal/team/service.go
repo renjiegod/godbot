@@ -595,6 +595,9 @@ func (s *Service) hello(v *readView, body object, caller Caller) object {
 	advertised := capabilities
 	if s.writable() {
 		advertised = slices.Clone(capabilities)
+		if caller == PhoneOwner && PhoneDevice(v.ctx) != "" {
+			advertised = append(advertised, "host-maintenance-v1")
+		}
 		if _, supported := s.config.Writer.(chatQueueReader); supported && caller.IsOwner() {
 			advertised = append(advertised, "chat-queue")
 		}

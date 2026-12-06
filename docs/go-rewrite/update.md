@@ -179,6 +179,15 @@ cleared only after this check. After two failed unconfirmed starts, the supervis
 previous executable and records the failed version so it cannot be selected automatically again.
 For an unmanaged writable host, the served build remains unchanged until an explicit restart.
 
+An Android phone connected to the team negotiates `host-maintenance-v1` in `hello`.
+On `update-check`, `restart.boot` identifies the running worker and `restart.work` lists
+active work. To activate the verified update the phone sends `update-restart` with that
+boot, the confirmed candidate version, mode `now`, and its interruption decision.
+To relaunch the current version it sends `host-restart` with the boot and `confirm: true`.
+This action requires an idle host and a supervisor that advertises same-version restarts.
+After updating a service from an older supervisor, running `godbot restart` on the computer
+enables that capability. On reconnect the phone reads the new boot and running version.
+
 `node scripts/e2e.mjs --host go --case UPDATE --strict` exercises the unmanaged and managed paths
 using a temporary Ed25519 publisher and a loopback feed. It verifies persisted modes, signature
 rejection, the idle interval, exact activated bytes, explicit restart and manual rollback,

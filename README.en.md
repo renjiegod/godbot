@@ -86,6 +86,8 @@ Switch to a paired workbench and select **Terminal & desktop** to request a term
 
 On the target Mac, open **Remote Workbench → Terminal & desktop on this device** to see Screen Recording and keyboard and pointer permissions. Select **Request permission** for the permission you need. If System Settings asks you to add the app manually, select **Show Godbot in Finder**. If macOS asks to relaunch the service after granting access, run `godbot restart`, then check the permission again.
 
+On an Android phone connected to your team, open **Settings → Computer updates & diagnostics**. Choose **Check for updates**, then restart to apply the verified release. You can also restart Godbot on an idle computer without installing an update. After reconnecting, the phone shows the version running on the computer.
+
 Run `godbot upgrade` to upgrade manually. Godbot checks the publisher’s signature and the archive’s SHA-256 before replacing the executable. Run `godbot --version` to see the installed version or open **Settings → About Godbot** to choose an automatic update mode. [Update details](docs/go-rewrite/update.md#update)
 
 ## Build from source

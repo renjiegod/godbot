@@ -9,6 +9,7 @@ import (
 	"github.com/renjiegod/godbot/internal/schedule"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/turns"
+	"github.com/renjiegod/godbot/internal/update"
 )
 
 func TestUpdateGateWaitsAfterNativeTerminalHandsBack(t *testing.T) {
@@ -70,15 +71,76 @@ func TestManagedUpdateStopsAdmissionAfterCurrentRequests(t *testing.T) {
 	}
 }
 
-func TestScheduledUpdateRestartRequiresBrowser(t *testing.T) {
+func TestRestartRequiresVerifiedOwner(t *testing.T) {
 	r := &Runtime{}
 	for _, caller := range []team.Caller{0, team.PhoneOwner, team.RemotePeer} {
-		for _, endpoint := range []string{"update-restart", "update-restart-cancel"} {
-			value, handled := r.Write(t.Context(), caller, endpoint, object{"mode": "now", "interrupt": true})
+		for _, endpoint := range []string{"update-restart", "update-restart-cancel", "host-restart"} {
+			value, handled := r.Write(t.Context(), caller, endpoint, object{"mode": "now", "interrupt": true, "deviceId": "forged-phone"})
 			if !handled || value.Error == nil || value.Error.Code != "bot/forbidden" {
 				t.Fatalf("caller %d could use %s: %+v", caller, endpoint, value)
 			}
 		}
+	}
+}
+
+func TestPairedPhoneMaintenanceTargetsObservedBoot(t *testing.T) {
+	ctx := team.WithPhoneDevice(t.Context(), "phone")
+	r := &Runtime{}
+	service := team.NewService(team.NewRepository(nil, nil), team.Config{Writer: r})
+	r.SetTeam(service)
+	c := update.NewController(ctx, update.Config{Home: t.TempDir(), Current: "1.2.3"}, false, update.RestartCapabilities{}, "off", 0, nil, nil)
+	t.Cleanup(c.Close)
+	r.SetUpdater(c)
+
+	got, handled := r.Write(ctx, team.PhoneOwner, "update-check", nil)
+	if !handled || !got.OK {
+		t.Fatalf("paired status: %+v", got)
+	}
+	view := (*got.Value).(map[string]any)
+	if view["current"] != "1.2.3" || view["canRestartHost"] != false || view["restart"].(update.RestartStatus).Boot != service.BootID() {
+		t.Fatalf("unmanaged status: %+v", view)
+	}
+	for _, ep := range []string{"host-restart", "update-restart", "update-restart-cancel"} {
+		for _, boot := range []string{"", "previous-boot"} {
+			got, _ := r.Write(ctx, team.PhoneOwner, ep, object{"mode": "now", "boot": boot, "confirm": true, "interrupt": true})
+			if got.Error == nil || got.Error.Code != "bot/stale" {
+				t.Fatalf("stale %s accepted: %+v", ep, got)
+			}
+		}
+	}
+	got, _ = r.Write(ctx, team.PhoneOwner, "update-restart", object{"boot": service.BootID(), "mode": "now"})
+	if got.Error == nil || got.Error.Code != "bot/invalid" {
+		t.Fatalf("missing update version: %+v", got)
+	}
+	got, _ = r.Write(ctx, team.PhoneOwner, "host-restart", object{"boot": service.BootID()})
+	if got.Error == nil || got.Error.Code != "bot/invalid" {
+		t.Fatalf("missing confirmation: %+v", got)
+	}
+	for _, ep := range []string{"host-restart", "update-restart"} {
+		got, _ = r.Write(ctx, team.PhoneOwner, ep, object{"boot": service.BootID(), "confirm": true, "mode": "now", "version": "1.2.4"})
+		if got.Error == nil || got.Error.Code != "bot/refused" {
+			t.Fatalf("unmanaged %s: %+v", ep, got)
+		}
+	}
+}
+
+func TestPhoneSeesCurrentWorkAfterBusyRestart(t *testing.T) {
+	r := &Runtime{cfg: Config{Now: time.Now}, engine: turns.New(turns.Config{}), sched: schedule.New(schedule.Config{})}
+	t.Cleanup(r.sched.Close)
+	r.terminals = newBotTerminals(r)
+	claim, err := r.terminals.reserve("part")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reported := update.RestartStatus{Work: []update.Waiting{{Kind: "terminals", Count: 1}}}
+	busy := r.restartView(reported, true)
+	if len(busy.Work) != 1 || busy.Work[0].Kind != "terminals" {
+		t.Fatalf("active terminal not reported: %+v", busy)
+	}
+	r.terminals.releaseClaim("part", claim)
+	idle := r.restartView(reported, true)
+	if len(idle.Work) != 0 {
+		t.Fatalf("stale busy status disables the phone restart: %+v", idle)
 	}
 }
 

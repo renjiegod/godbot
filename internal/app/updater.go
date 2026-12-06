@@ -62,7 +62,11 @@ func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, v
 			return waiting, ran, err
 		}
 	}
-	return update.NewController(ctx, cfg, enabled, restart != nil && browserCanReconnect, mode, delay, gate, func(ctx context.Context, mode string) error {
+	managed := update.RestartCapabilities{
+		Update: restart != nil && browserCanReconnect,
+		Host:   restart != nil && os.Getenv(managedHostRestartEnv) == "1",
+	}
+	return update.NewController(ctx, cfg, enabled, managed, mode, delay, gate, func(ctx context.Context, mode string) error {
 		settings["mode"] = mode
 		data, err := json.Marshal(settings)
 		if err != nil {

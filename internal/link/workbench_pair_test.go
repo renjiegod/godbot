@@ -147,7 +147,7 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	for _, ep := range []string{"phone-pair", "secret-unlock", "rpc", "computer-set-enabled", "update-install"} {
+	for _, ep := range []string{"phone-pair", "secret-unlock", "rpc", "computer-set-enabled", "update-check", "update-install", "update-restart", "host-restart"} {
 		got, err := raw.Call(t.Context(), "bot", map[string]any{"endpoint": ep, "state": map[string]any{}})
 		if err != nil || !strings.Contains(string(got), "bot/forbidden") {
 			t.Fatalf("target accepted %s: %v", ep, err)
