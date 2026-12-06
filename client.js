@@ -68132,7 +68132,8 @@ function createDraftHolds(sessions) {
 // src/client/team-ui/index.js
 var inject = ["sessions", "uiWorkspace", "uiConversation", "slots", "theme", "layout"];
 function apply(ctx, godbot) {
-  ctx.effect(() => installLocale(ctx.get("locale")), "godbot: interface copy");
+  if (godbot.manageLocale !== false)
+    ctx.effect(() => installLocale(ctx.get("locale")), "godbot: interface copy");
   migrateStorage();
   const PREFS_KEY = STORAGE.prefs;
   let savedPrefs = {};
@@ -75068,11 +75069,121 @@ var remote_workbenches_default = `.gb-workbenches {
 .gb-wb-form { margin-block: 10px; }
 .gb-wb-form textarea { min-height: 64px; resize: vertical; }
 
+.gb-wb-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  background: var(--bt-main);
+}
+.gb-wb-workspace .gb-wb-active,
+.gb-wb-workspace .gb-wb-switch {
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bt-sidebar);
+}
+.gb-wb-workspace .gb-wb-active { justify-content: flex-start; }
+.gb-wb-workspace .gb-wb-switch { align-items: center; }
+.gb-wb-workspace .gb-wb-switch > label { flex: none; }
+.gb-wb-workspace .gb-wb-switch select { max-width: 15rem; }
+.gb-wb-workspace .gb-wb-active h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.2rem;
+}
+.gb-wb-workspace > p {
+  grid-column: 1 / -1;
+  margin: 8px 20px 0;
+}
+.gb-wb-workspace .gb-wb-target-body {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: -2 / -1;
+  grid-template: 'tabs page' auto 'roster page' minmax(0, 1fr) / clamp(13rem, 24vw, 17rem) minmax(0, 1fr);
+  min-height: 0;
+  padding: 0;
+  background: linear-gradient(to right, var(--bt-sidebar) clamp(13rem, 24vw, 17rem), var(--bt-main) 0);
+}
+.gb-wb-workspace .gb-wb-tabs {
+  grid-area: tabs;
+  display: flex;
+  padding: 12px;
+}
+.gb-wb-roster {
+  grid-area: roster;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0 12px 12px;
+  overflow: auto;
+}
+.gb-wb-roster button {
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.gb-wb-roster svg { flex: none; }
+.gb-wb-page {
+  grid-area: page;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 36px);
+  overflow: auto;
+  border-inline-start: 1px solid var(--bt-line);
+}
+.gb-wb-page > * { max-width: 56rem; margin-inline: auto; }
+.gb-wb-page h2 { margin-block: 0 16px; font-size: 1.15rem; }
+.gb-wb-page .gb-wb-form button { margin-top: 6px; }
+.gb-wb-chat, .gb-wb-chat-content { display: flex; flex-direction: column; }
+.gb-wb-chat-content {
+  width: 100%;
+  flex: 1;
+  min-height: 12rem;
+}
+.gb-wb-chat-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--bt-ink-2);
+}
+.gb-wb-chat .gb-wb-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  max-height: none;
+}
+.gb-wb-chat li {
+  align-self: flex-start;
+  max-width: 84%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bt-bubble);
+}
+.gb-wb-chat li[data-user] {
+  align-self: flex-end;
+  background: var(--bt-accent-soft);
+}
+.gb-wb-chat .gb-wb-form { margin-block: 8px 0; }
+.gb-wb-chat .gb-wb-form textarea { max-height: 28vh; }
+
 @media (max-width: 695px) {
   .gb-wb-home { grid-template-columns: 1fr; gap: 14px; }
   .gb-workbenches button, .gb-workbenches select { min-height: 42px; }
   .gb-wb-switch > label { flex-basis: 100%; }
   .gb-wb-switch > .gb-wb-nav { margin-inline-start: 0; }
+  .gb-wb-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
+  .gb-wb-workspace .gb-wb-active, .gb-wb-workspace .gb-wb-switch { padding: 8px 12px; }
+  .gb-wb-workspace .gb-wb-target-body {
+    grid-template: 'tabs' auto 'roster' auto 'page' minmax(0, 1fr) / minmax(0, 1fr);
+    background: var(--bt-main);
+  }
+  .gb-wb-roster { flex-direction: row; }
+  .gb-wb-roster button { flex: none; max-width: 80%; }
+  .gb-wb-page { border-inline-start: 0; border-top: 1px solid var(--bt-line); }
 }
 `;
 
@@ -75097,6 +75208,7 @@ async function request2(body, signal, keepalive = false) {
 function useRemoteRead(read, revision, interval = 0) {
   const [result, setResult] = (0, import_react121.useState)({ value: null, error: "" });
   (0, import_react121.useEffect)(() => {
+    if (!read) return;
     const controller = new AbortController();
     let timer;
     async function load() {
@@ -75171,14 +75283,14 @@ function Chat({ remote, entity, room: room2, part, writable, revision }) {
   const canSend = room2 || part === entity.sessionId || entity.conversations?.some((c) => c.head === part && c.background);
   return (0, import_react121.createElement)(
     "section",
-    null,
+    { className: "gb-wb-chat-content" },
     (0, import_react121.createElement)(Status, { result }),
     result.value && (items.length ? (0, import_react121.createElement)("ol", { className: "gb-wb-messages" }, items.map((item, index) => (0, import_react121.createElement)(
       "li",
-      { key: item.timelineId || index },
+      { key: item.timelineId || index, "data-user": item.kind === "user" || void 0 },
       (0, import_react121.createElement)("strong", null, item.kind === "user" ? t("You") : item.name || entity.name),
       (0, import_react121.createElement)("p", null, item.text)
-    ))) : (0, import_react121.createElement)("p", null, t("No messages yet."))),
+    ))) : (0, import_react121.createElement)("p", { className: "gb-wb-chat-empty" }, t("No messages yet."))),
     (0, import_react121.createElement)(
       "div",
       { className: "gb-wb-nav" },
@@ -75191,7 +75303,7 @@ function Chat({ remote, entity, room: room2, part, writable, revision }) {
     } })
   );
 }
-function Conversations({ remote, state, writable, revision }) {
+function Conversations({ remote, state, writable, revision, standalone }) {
   const [selected, setSelected] = (0, import_react121.useState)("");
   const [session, setSession] = (0, import_react121.useState)("");
   const roster = [
@@ -75203,18 +75315,40 @@ function Conversations({ remote, state, writable, revision }) {
   const { entity, room: room2 } = current2;
   const conversations = entity.conversations || [];
   const part = conversations.some((c) => c.head === session) ? session : entity.sessionId;
+  const choose = (key) => {
+    setSelected(key);
+    setSession("");
+  };
+  const parts = !room2 && conversations.length > (standalone ? 1 : 0) && (0, import_react121.createElement)("label", null, t("Conversation"), (0, import_react121.createElement)("select", {
+    value: part,
+    onChange: (e) => setSession(e.target.value)
+  }, conversations.map((c) => choice(c.head, state.partTitles?.[c.head] || (c.current ? t("Current conversation") : c.head)))));
+  const chat = (0, import_react121.createElement)(Chat, { key: current2.key + "/" + part, remote, entity, room: room2, part, writable, revision });
+  if (standalone) return (0, import_react121.createElement)(
+    import_react121.Fragment,
+    null,
+    (0, import_react121.createElement)("nav", { className: "gb-wb-roster", "aria-label": t("Bot or group chat") }, roster.map((item) => button8(
+      (0, import_react121.createElement)(import_react121.Fragment, null, (0, import_react121.createElement)(Icon, { name: "chat", size: 16 }), item.entity.name),
+      () => choose(item.key),
+      { key: item.key, "aria-pressed": item.key === current2.key }
+    ))),
+    (0, import_react121.createElement)(
+      "section",
+      { className: "gb-wb-page gb-wb-chat" },
+      (0, import_react121.createElement)("h2", null, entity.name),
+      parts,
+      chat
+    )
+  );
   return (0, import_react121.createElement)(
     "section",
     null,
-    (0, import_react121.createElement)("label", null, t("Bot or group chat"), (0, import_react121.createElement)("select", { value: current2.key, onChange: (e) => {
-      setSelected(e.target.value);
-      setSession("");
-    } }, roster.map((item) => choice(item.key, item.entity.name)))),
-    !room2 && conversations.length > 0 && (0, import_react121.createElement)("label", null, t("Conversation"), (0, import_react121.createElement)("select", {
-      value: part,
-      onChange: (e) => setSession(e.target.value)
-    }, conversations.map((c) => choice(c.head, state.partTitles?.[c.head] || (c.current ? t("Current conversation") : c.head))))),
-    (0, import_react121.createElement)(Chat, { key: current2.key + "/" + part, remote, entity, room: room2, part, writable, revision })
+    (0, import_react121.createElement)("label", null, t("Bot or group chat"), (0, import_react121.createElement)("select", {
+      value: current2.key,
+      onChange: (e) => choose(e.target.value)
+    }, roster.map((item) => choice(item.key, item.entity.name)))),
+    parts,
+    chat
   );
 }
 function Discussion({ remote, id, writable, revision }) {
@@ -75284,7 +75418,7 @@ function Board({ remote, writable, revision }) {
     item && (0, import_react121.createElement)(Discussion, { key: item, remote, id: item, writable, revision })
   );
 }
-function Target({ peer, peers, tab, setTab, manage, local, opening, open, error, launchSessions }) {
+function Target({ peer, peers, tab, setTab, manage, local, opening, open, error, launchSessions, standalone }) {
   const [refresh, setRefresh] = (0, import_react121.useState)(0);
   const heading2 = (0, import_react121.useRef)(null);
   const remote = (0, import_react121.useCallback)((endpoint, payload, signal) => request2({ action: "call", id: peer.id, endpoint, payload }, signal), [peer.id]);
@@ -75295,9 +75429,16 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
   (0, import_react121.useEffect)(() => {
     heading2.current?.focus();
   }, []);
+  const conversation = result.value && (0, import_react121.createElement)(Conversations, { remote, state: result.value, writable, revision: refresh, standalone });
+  const board = result.value && (0, import_react121.createElement)(Board, { remote, writable, revision: refresh });
   return (0, import_react121.createElement)(
-    "section",
-    { className: "gb-wb-target" },
+    standalone ? "main" : "section",
+    {
+      className: standalone ? "gb-workbenches gb-wb-workspace" : "gb-wb-target",
+      "data-godbot-remote-workbench": standalone ? "" : void 0,
+      "aria-label": standalone ? name : void 0
+    },
+    standalone && (0, import_react121.createElement)("style", null, remote_workbenches_default),
     (0, import_react121.createElement)(
       "header",
       { className: "gb-wb-active" },
@@ -75309,8 +75450,8 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
           "div",
           null,
           (0, import_react121.createElement)("span", { className: "gb-wb-muted" }, t("Remote workbench")),
-          (0, import_react121.createElement)("h3", { ref: heading2, tabIndex: -1 }, name),
-          (0, import_react121.createElement)("code", null, peer.fingerprint)
+          (0, import_react121.createElement)(standalone ? "h1" : "h3", { ref: heading2, tabIndex: -1 }, name),
+          !standalone && (0, import_react121.createElement)("code", null, peer.fingerprint)
         )
       ),
       (0, import_react121.createElement)(
@@ -75352,11 +75493,11 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
         button8(t("Work board"), () => setTab("board"), { "aria-pressed": tab === "board" }),
         button8(t("Refresh"), () => setRefresh((n) => n + 1), { className: "gb-wb-refresh" })
       ),
-      result.value && (tab === "team" ? (0, import_react121.createElement)(Conversations, { remote, state: result.value, writable, revision: refresh }) : (0, import_react121.createElement)(Board, { remote, writable, revision: refresh }))
+      tab === "team" ? conversation : standalone ? (0, import_react121.createElement)("div", { className: "gb-wb-page" }, board) : board
     )
   );
 }
-function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions }) {
+function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions, activePeer, goLocal }) {
   const [refresh, setRefresh] = (0, import_react121.useState)(0);
   const [offer, setOffer] = (0, import_react121.useState)("");
   const [review, setReview] = (0, import_react121.useState)(null);
@@ -75436,7 +75577,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
             (0, import_react121.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react121.createElement)(Icon, { name: "monitor", size: 20 })),
             (0, import_react121.createElement)("strong", null, m("This device"))
           ),
-          button8(t("Return to workbench"), close, { disabled })
+          button8(t("Return to workbench"), goLocal || close, { disabled })
         ),
         hasRelayAccountUI() && (0, import_react121.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers }),
         (0, import_react121.createElement)("h3", null, hasRelayAccountUI() ? m("Workbenches") : t("Paired workbenches")),
@@ -75445,9 +75586,10 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
         peers.value?.length === 0 && (0, import_react121.createElement)("p", { className: "gb-wb-empty" }, t(hasRelayAccountUI() ? "No remote workbenches yet." : "No paired workbenches yet.")),
         (0, import_react121.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value?.map((peer) => {
           const name = peer.name || peer.id;
+          const current2 = peer.id === activePeer?.id;
           return (0, import_react121.createElement)(
             "li",
-            { key: peer.id },
+            { key: peer.id, "aria-current": current2 || void 0 },
             (0, import_react121.createElement)(
               "div",
               { className: "gb-wb-peer-row" },
@@ -75460,10 +75602,10 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
               (0, import_react121.createElement)(
                 "div",
                 { className: "gb-wb-nav" },
-                button8(t(opening?.id === peer.id ? "Connecting…" : "Open workbench"), () => open(peer.id), {
+                button8(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
                   className: "gb-wb-peer-open gb-wb-primary",
-                  disabled: disabled || peer.account && !peer.online,
-                  "aria-label": t("Open workbench: {name}", { name })
+                  disabled: disabled || !current2 && peer.account && !peer.online,
+                  "aria-label": current2 ? void 0 : t("Open workbench: {name}", { name })
                 }),
                 !peer.account && button8(t("Forget"), () => setConfirm({ peer, incoming: false }), {
                   className: "gb-wb-subtle",
@@ -75568,24 +75710,25 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     )
   );
 }
-function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions, localSessions }) {
+function useWorkbenchSelection(listEnabled = true) {
   const [peer, setPeer] = (0, import_react121.useState)(null);
-  const [sessions, showSessions] = (0, import_react121.useState)(false);
-  const [tab, setTab] = (0, import_react121.useState)("team");
   const [refresh, setRefresh] = (0, import_react121.useState)(0);
   const [opening, setOpening] = (0, import_react121.useState)(null);
   const [error, setError] = (0, import_react121.useState)("");
   const pending = (0, import_react121.useRef)(null);
   const list = (0, import_react121.useCallback)((signal) => request2({ action: "list" }, signal), []);
   const callMachine = (0, import_react121.useCallback)((method, payload, viewId) => request2({ action: "machine", id: peer?.id, method, payload, viewId }, void 0, method === "session.close"), [peer?.id]);
-  const peers = useRemoteRead(list, refresh, hasRelayAccountUI() ? 8e3 : 0);
+  const peers = useRemoteRead(listEnabled || peer ? list : null, refresh, hasRelayAccountUI() ? 8e3 : 0);
   (0, import_react121.useEffect)(() => () => pending.current?.abort(), []);
   const refreshPeers = () => setRefresh((n) => n + 1);
-  const manage = () => {
+  const cancelOpening = () => {
     pending.current?.abort();
     pending.current = null;
     setOpening(null);
     setError("");
+  };
+  const clear = () => {
+    cancelOpening();
     setPeer(null);
     refreshPeers();
   };
@@ -75598,7 +75741,10 @@ function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions
     setOpening(selected);
     try {
       const target = await request2({ action: "open", id }, controller.signal);
-      if (!controller.signal.aborted) setPeer(target);
+      if (!controller.signal.aborted) {
+        setPeer(target);
+        return target;
+      }
     } catch (error2) {
       if (!controller.signal.aborted) setError(problem(error2));
     } finally {
@@ -75616,25 +75762,74 @@ function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions
   const choices = [...peers.value || []];
   if (peer && !choices.some((item) => item.id === peer.id)) choices.push(peer);
   const selectedPeer = peer && choices.find((item) => item.id === peer.id);
-  if (sessions && selectedPeer && renderSessions)
-    return renderSessions({ workbench: selectedPeer, callWorkbench: callMachine, close, back: () => showSessions(false) });
+  return { selectedPeer, choices, peers, opening, error, open, paired, cancelOpening, clear, refreshPeers, callMachine };
+}
+function WorkbenchPicker({ selection, close, onSelected, ...props }) {
+  const { peers, opening, open, error, refreshPeers, paired, selectedPeer } = selection;
+  const mounted = (0, import_react121.useRef)(false);
+  (0, import_react121.useEffect)(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   return (0, import_react121.createElement)(
     GodbotModal,
     { title: m("Remote Workbench"), close, closeLabel: t("Close"), wide: true },
     (0, import_react121.createElement)("style", null, remote_workbenches_default),
-    (0, import_react121.createElement)("div", { className: "gb-workbenches" }, peer ? (0, import_react121.createElement)(Target, {
-      key: peer.id,
-      peer: selectedPeer,
-      peers: choices,
-      tab,
-      setTab,
-      manage,
-      local: close,
-      opening,
-      open,
-      error,
-      launchSessions: renderSessions && (() => showSessions(true))
-    }) : (0, import_react121.createElement)(Pairing, { peers, opening, open, connectionError: error, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions }))
+    (0, import_react121.createElement)(
+      "div",
+      { className: "gb-workbenches" },
+      (0, import_react121.createElement)(Pairing, {
+        ...props,
+        peers,
+        opening,
+        connectionError: error,
+        refreshPeers,
+        close,
+        activePeer: selectedPeer,
+        open: async (id) => {
+          if (await open(id)) onSelected?.();
+        },
+        paired: (target) => {
+          if (!mounted.current) return;
+          paired(target);
+          onSelected?.();
+        }
+      })
+    )
+  );
+}
+function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions, localSessions }) {
+  const selection = useWorkbenchSelection();
+  const [sessions, showSessions] = (0, import_react121.useState)(false);
+  const [tab, setTab] = (0, import_react121.useState)("team");
+  const { selectedPeer, choices, opening, error, open, clear, callMachine } = selection;
+  if (sessions && selectedPeer && renderSessions)
+    return renderSessions({ workbench: selectedPeer, callWorkbench: callMachine, close, back: () => showSessions(false) });
+  if (!selectedPeer)
+    return (0, import_react121.createElement)(WorkbenchPicker, { selection, close, launchDesktop, launchCluster, localSessions });
+  return (0, import_react121.createElement)(
+    GodbotModal,
+    { title: m("Remote Workbench"), close, closeLabel: t("Close"), wide: true },
+    (0, import_react121.createElement)("style", null, remote_workbenches_default),
+    (0, import_react121.createElement)(
+      "div",
+      { className: "gb-workbenches" },
+      (0, import_react121.createElement)(Target, {
+        key: selectedPeer.id,
+        peer: selectedPeer,
+        peers: choices,
+        tab,
+        setTab,
+        manage: clear,
+        local: close,
+        opening,
+        open,
+        error,
+        launchSessions: renderSessions && (() => showSessions(true))
+      })
+    )
   );
 }
 
@@ -81328,6 +81523,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const wasCollapsed = priorSidebar?.hasAttribute("data-sidebar-collapsed");
   const teamControls = {
     active: () => active2,
+    manageLocale: navigation.manageLocale,
     sessionSelection,
     clusterButton: navigation.clusterButton,
     back: navigation.back,

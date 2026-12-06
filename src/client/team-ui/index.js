@@ -88,7 +88,8 @@ import { createDraftHolds } from './draft-hold.js'
 export const inject = ['sessions', 'uiWorkspace', 'uiConversation', 'slots', 'theme', 'layout']
 
 export function apply(ctx, godbot) {
-  ctx.effect(() => installLocale(ctx.get('locale')), 'godbot: interface copy')
+  if (godbot.manageLocale !== false)
+    ctx.effect(() => installLocale(ctx.get('locale')), 'godbot: interface copy')
   migrateStorage()
   // The window's cached prefs stand in until the first pull answers: a saved
   // `enterToSend: false` then already holds, instead of Enter sending meanwhile.
