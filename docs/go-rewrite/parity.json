@@ -1144,6 +1144,13 @@
       "behavior": "Hosts and Android devices on the same relay account verify each other's codes, then send files, images, text, or links to verified recipients. Recipients can collect transfers after the sender goes offline, and interrupted file transfers can resume.",
       "dataFormat": "The Go host stores per-account transfer identity and progress locally. The relay stores encrypted chunks, recipient envelopes, and receipt and expiry metadata. Each completed upload retains the account's retention period at completion.",
       "goTask": "GB-311 verifies mutual trust, offline transfer, byte-for-byte original files, interrupted upload and download, account retention, and per-device receipts across the Go workbench, relay, and Android."
+    },
+    {
+      "delta": "e0438b2be802292c0208dfcd01e50ab28ec3f456cc410f683841f04d414f6beb",
+      "contract": "The Go host exposes the directory of authorized workbenches for Bot mentions and tool calls. Delivery and replies use the paired encrypted connection.",
+      "behavior": "The Web and paired Android distinguish Bots with the same name by machine and group. A remote Bot receives a message once and the reply returns to the source conversation.",
+      "dataFormat": "The Go host persists delivery receipts and a retryable outbox. Bot IDs are scoped to the target workbench and reply references identify the source conversation.",
+      "goTask": "GB-315 verifies cross-workbench mentions and tool delivery, source-conversation replies, permissions, retries, and older host compatibility."
     }
   ]
 }

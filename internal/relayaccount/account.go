@@ -34,8 +34,11 @@ const (
 	TeamHost        = "team-host"
 	TeamClient      = "team-client"
 	WorkbenchClient = "workbench-client"
-	ComputerHost    = "computer-host"
-	ComputerClient  = "computer-client"
+	// BotWorkbenchClient is a separate local credential with the same signed
+	// workbench-client role. The relay permits one active target per identity.
+	BotWorkbenchClient = "bot-workbench-client"
+	ComputerHost       = "computer-host"
+	ComputerClient     = "computer-client"
 
 	fileName          = "relay-account.json"
 	companionFileName = "computer-relay-account.json"
@@ -386,19 +389,24 @@ type binding struct {
 }
 
 func prepareLinks() ([]binding, map[string]Credentials, error) {
-	links := make([]binding, 0, 4)
-	identities := make(map[string]Credentials, 4)
-	for _, kind := range []string{TeamHost, WorkbenchClient, ComputerHost, ComputerClient} {
+	keys := []string{TeamHost, WorkbenchClient, ComputerHost, ComputerClient, BotWorkbenchClient}
+	links := make([]binding, 0, len(keys))
+	identities := make(map[string]Credentials, len(keys))
+	for _, key := range keys {
 		credentials, err := newCredentials()
 		if err != nil {
 			return nil, nil, err
+		}
+		kind := key
+		if key == BotWorkbenchClient {
+			kind = WorkbenchClient
 		}
 		role := "client"
 		if kind == TeamHost || kind == ComputerHost {
 			role = "host"
 		}
 		link := Link{DeviceID: credentials.DeviceID, IdentityKey: credentials.PublicKey, Role: role, Kind: kind}
-		identities[kind] = credentials
+		identities[key] = credentials
 		links = append(links, binding{Link: link, AccessToken: credentials.AccessToken})
 	}
 	return links, identities, nil

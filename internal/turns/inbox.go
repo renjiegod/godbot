@@ -46,6 +46,7 @@ type InboxRow struct {
 	FullText     string         `json:"fullText,omitempty"`
 	Progress     *InboxProgress `json:"progress,omitempty"`
 	LegacyInput  bool           `json:"legacyInput,omitempty"`
+	Remote       *remoteInbox   `json:"remote,omitempty"`
 }
 
 // InboxAttempt is one delivery attempt of a row.
@@ -358,6 +359,7 @@ type EnqueueOptions struct {
 	Request  *RequestIdentity
 	Receipt  string
 	OpenWork *Work
+	remote   *remoteInbox
 }
 
 // ErrInboxReadOnly: the host cannot save the Bot inbox.
@@ -386,6 +388,7 @@ func (e *Engine) enqueue(args Delivery, opt EnqueueOptions) (*InboxRow, error) {
 		row = &copied
 	} else {
 		row = e.makeRow(args)
+		row.Remote = opt.remote
 	}
 	row.FullText = opt.FullText
 	row.Reason, row.RetryAt, row.Failures = "", 0, 0
@@ -447,7 +450,7 @@ func sameOrigin(a, b *Origin) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil || (a == nil) == (b == nil)
 	}
-	return a.Kind == b.Kind && a.RootKind == b.RootKind && a.Actor == b.Actor && a.Unattended == b.Unattended && a.ReadOnly == b.ReadOnly
+	return a.Kind == b.Kind && a.RootKind == b.RootKind && a.Actor == b.Actor && a.Unattended == b.Unattended && a.ReadOnly == b.ReadOnly && a.RemoteBot == b.RemoteBot
 }
 
 // unreadMatch is what an update must share with an unread request to join it.
@@ -522,7 +525,7 @@ func (e *Engine) offer(row *InboxRow) {
 	args := row.Args
 	bot, ok := e.botOf(args.To)
 	_, fromOK := e.botOf(args.From)
-	if !ok || !fromOK {
+	if !ok || row.Remote != nil && row.Remote.Peer != "" && bot.Private || row.Remote == nil && !fromOK {
 		e.stopRow(row)
 		e.later2save()
 		e.inboxNow()
@@ -532,9 +535,15 @@ func (e *Engine) offer(row *InboxRow) {
 	if c := e.conversationOf(bot.ID, row.Conversation); c != nil {
 		sessionID = c.SessionID
 	}
-	if !e.owner(sessionID).botSession() {
+	owner := e.owner(sessionID)
+	if !owner.botSession() || row.Remote != nil && (owner.Kind != PrivateChat || owner.BotID != bot.ID) {
 		var err error
-		sessionID, err = e.conversationForPart(background, bot.ID, sessionID)
+		if row.Remote != nil {
+			// Remote input is only authorized for its original conversation.
+			sessionID, err = e.openConversation(background, bot.ID, sessionID)
+		} else {
+			sessionID, err = e.conversationForPart(background, bot.ID, sessionID)
+		}
 		if err == nil && sessionID == "" {
 			err = remoteError("SESSION_UNAVAILABLE", "Conversation unavailable", nil)
 		}
@@ -1078,6 +1087,13 @@ func (e *Engine) queueReply(id, sessionID string, target Source, text string, lo
 	if row == nil || row.AcceptedAt == 0 || terminalState(row.State) {
 		return false
 	}
+	if row.Remote != nil && row.Args.Role == "request" {
+		row.Remote.Reply = text
+		e.replied(row)
+		e.closeWork(id, e.botName(row.Args.To), text)
+		e.later2save()
+		return true
+	}
 	replyID := "reply/" + id
 	if e.inbox.rows[replyID] != nil {
 		return true
@@ -1427,7 +1443,12 @@ func (e *Engine) InboxRows() []InboxRow {
 	defer e.mu.Unlock()
 	var out []InboxRow
 	for _, row := range e.inbox.list() {
-		out = append(out, *row)
+		copied := *row
+		if row.Remote != nil {
+			remote := *row.Remote
+			copied.Remote = &remote
+		}
+		out = append(out, copied)
 	}
 	return out
 }

@@ -171,6 +171,7 @@ type Runtime struct {
 	browsers         *browserViews
 	computers        *computercontrol.Controller
 	workbenches      *workbench.Controller
+	remoteBots       *remoteBotMail
 	relayAccount     *relayaccount.Manager
 	relayAccountMu   sync.Mutex
 	fileTransfers    *transfers.Service
@@ -371,6 +372,10 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.loop.Attach(r.engine)
 	r.sched = r.newScheduler()
 	r.board = newBoard(r)
+	r.remoteBots = newRemoteBotMail(r, r.workbenches)
+	if cfg.AccountPhone != nil {
+		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
+	}
 	return r, nil
 }
 
@@ -408,6 +413,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	r.connectors.start()
 	r.telegramIM.start()
 	r.goals.start()
+	r.remoteBots.start()
 	if managed := r.cfg.ComputerService; managed != nil {
 		go managed.Run(r.ctx, func(err error) {
 			r.warn("godbot: pending Computer Host stop failed: %s", err)
@@ -437,6 +443,12 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	if r.remoteBots != nil {
+		if r.cfg.AccountPhone != nil {
+			r.cfg.AccountPhone.SetWorkbenchBots(nil)
+		}
+		r.remoteBots.close()
+	}
 	r.telegramIM.close()
 	r.sides.close()
 	r.goals.close()

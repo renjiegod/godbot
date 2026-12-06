@@ -24,12 +24,12 @@ const (
 var fragmentMagic = []byte("DSBF")
 
 var (
-	errFragmentTooLarge = errors.New("linkproto: secure message exceeds the reassembly limit")
-	errFragmentHeader   = errors.New("linkproto: invalid secure fragment header")
-	errFragmentMeta     = errors.New("linkproto: invalid secure fragment metadata")
-	errFragmentLength   = errors.New("linkproto: invalid secure fragment length")
-	errFragmentSequence = errors.New("linkproto: invalid secure fragment sequence")
-	errMessageLength    = errors.New("linkproto: invalid secure message length")
+	ErrSecureMessageTooLarge = errors.New("linkproto: secure message exceeds the reassembly limit")
+	errFragmentHeader        = errors.New("linkproto: invalid secure fragment header")
+	errFragmentMeta          = errors.New("linkproto: invalid secure fragment metadata")
+	errFragmentLength        = errors.New("linkproto: invalid secure fragment length")
+	errFragmentSequence      = errors.New("linkproto: invalid secure fragment sequence")
+	errMessageLength         = errors.New("linkproto: invalid secure message length")
 )
 
 type assembly struct {
@@ -50,7 +50,7 @@ type SecureMessageCodec struct {
 // or its DSBF fragments.
 func (c *SecureMessageCodec) Encode(message []byte) ([][]byte, error) {
 	if len(message) > MaxSecureMessageBytes {
-		return nil, errFragmentTooLarge
+		return nil, ErrSecureMessageTooLarge
 	}
 	if len(message) <= SecureFragmentChunkBytes {
 		return [][]byte{message}, nil

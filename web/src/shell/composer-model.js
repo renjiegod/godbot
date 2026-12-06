@@ -99,15 +99,79 @@ export function triggerAt(beforeCaret, draft) {
   return null
 }
 
-// "@" rows: the other Bots in a Bot's chat, a group's members and Everyone.
-export function mentionMenu(roster, sessionId, query) {
-  return (mentionRows(roster, sessionId, query) ?? []).map(row => ({
-    key: row.bot ? `bot:${row.bot.id}` : 'everyone',
-    label: row.bot ? row.bot.name : t('Everyone'),
-    description: row.bot?.role || (row.room ? t('{count} members', { count: row.room.members.length }) : ''),
-    bot: row.bot,
-    insert: row.text,
-  }))
+// Remote mentions keep a stable tool target when a draft is restored, copied or sent.
+const REMOTE_TARGET = /^godbot:\/\/bot\/[^\s/()]+\/[^\s/()]+$/u
+const REMOTE_TOKEN = /@\[((?:\\[\\[\]]|[^\\[\]\r\n])+)\]\((godbot:\/\/bot\/[^\s/()]+\/[^\s/()]+)\)/gu
+
+export function remoteMentionRuns(text) {
+  const runs = []
+  let offset = 0
+  for (const match of text.matchAll(REMOTE_TOKEN)) {
+    if (match.index > offset) runs.push({ text: text.slice(offset, match.index) })
+    runs.push({ text: match[0], label: match[1].replace(/\\([\\[\]])/gu, '$1') })
+    offset = match.index + match[0].length
+  }
+  if (offset < text.length) runs.push({ text: text.slice(offset) })
+  return runs
+}
+
+function addBotOption(groups, machine, sectionId, sectionName, row) {
+  const key = JSON.stringify([machine.id, sectionId])
+  if (!groups.has(key)) groups.set(key, { key, machine: machine.name, section: sectionName, rows: [] })
+  groups.get(key).rows.push(row)
+}
+
+// Each option belongs to one machine and one roster section. A room keeps its
+// existing membership and Everyone semantics, even when a directory is present.
+export function mentionGroups(roster, sessionId, query = '', directory) {
+  const local = mentionRows(roster, sessionId)
+  if (!local) return []
+  const groups = new Map()
+  const needle = query.trim().toLowerCase()
+  const matches = (...labels) => labels.some(label => String(label || '').toLowerCase().includes(needle))
+  const localMachine = { id: '', name: directory?.machineName ? `${directory.machineName} · ${t('This device')}` : t('This device') }
+  const sections = new Map((roster.sections ?? []).map(section => [section.id, section.name]))
+  for (const row of local) {
+    const section = sections.get(row.bot?.sectionId) || (row.room ? row.room.name : t('Ungrouped'))
+    if (!matches(localMachine.name, section, row.bot?.name, row.bot?.role) &&
+        !(row.room && mentionRows(roster, sessionId, needle)?.some(candidate => candidate.room))) continue
+    addBotOption(groups, localMachine, row.room ? `room:${row.room.id}` : row.bot?.sectionId ?? '', section, {
+      key: row.bot ? `bot:${row.bot.id}` : 'everyone',
+      label: row.bot ? row.bot.name : t('Everyone'),
+      description: row.bot?.role || (row.room ? t('{count} members', { count: row.room.members.length }) : ''),
+      bot: row.bot, insert: row.text,
+    })
+  }
+  if (roster.roomsById?.[sessionId]) return [...groups.values()]
+  const machines = Array.isArray(directory?.machines) ? directory.machines : []
+  const counts = new Map()
+  for (const machine of machines) counts.set(machine.name, (counts.get(machine.name) ?? 0) + 1)
+  for (const entry of machines) {
+    const machine = { id: entry.id, name: counts.get(entry.name) > 1 ? `${entry.name} · ${entry.id.slice(-6)}` : entry.name }
+    if (!entry.bots?.length || entry.error) {
+      if (matches(machine.name)) {
+        const key = JSON.stringify([entry.id])
+        const unavailable = /\boffline\b/i.test(entry.error ?? '') ? t('Offline') : t('Bots unavailable')
+        groups.set(key, { key, machine: machine.name, rows: [], status: entry.error ? unavailable : t('No Bots on this machine'), error: entry.error })
+      }
+      if (entry.error) continue
+    }
+    for (const bot of entry.bots ?? []) {
+      const section = bot.sectionName || t('Ungrouped')
+      if (!matches(machine.name, section, bot.name, bot.role) || !REMOTE_TARGET.test(bot.target)) continue
+      const label = `${bot.name} · ${machine.name}`
+      const escaped = label.replace(/[\\[\]]/gu, '\\$&')
+      const token = `@[${escaped}](${bot.target})`
+      addBotOption(groups, machine, bot.sectionId ?? '', section, {
+        key: bot.target, label: bot.name, bot: { id: bot.id, name: bot.name }, description: bot.role || '', chipLabel: label, token, insert: token + ' ',
+      })
+    }
+  }
+  return [...groups.values()]
+}
+
+export function mentionMenu(roster, sessionId, query, directory) {
+  return mentionGroups(roster, sessionId, query, directory).flatMap(group => group.rows)
 }
 
 // "/" rows: Godbot's own actions in a Bot's chat or a group chat, as the DSH shell's

@@ -21,6 +21,7 @@ type Origin struct {
 	ReadOnly    bool   `json:"readOnly,omitempty"`
 	RootKind    string `json:"rootKind,omitempty"`
 	DelegatedBy string `json:"delegatedBy,omitempty"`
+	RemoteBot   bool   `json:"remoteBot,omitempty"`
 }
 
 var originKinds = []string{"person", "schedule", "workflow", "ci", "webhook", "github", "handoff", "service", "unknown"}
@@ -58,17 +59,22 @@ func delegatedOrigin(parent *Origin, botID string) *Origin {
 }
 
 func mergeOrigins(current, incoming *Origin) *Origin {
-	switch {
-	case current == nil:
-		return incoming
-	case incoming == nil || current.ReadOnly && !incoming.ReadOnly:
-		return current
-	case incoming.ReadOnly && !current.ReadOnly:
-		return incoming
-	case incoming.Unattended && !current.Unattended:
+	if current == nil {
 		return incoming
 	}
-	return current
+	if incoming == nil {
+		return current
+	}
+	merged := current
+	if incoming.ReadOnly && !current.ReadOnly || incoming.ReadOnly == current.ReadOnly && incoming.Unattended && !current.Unattended {
+		merged = incoming
+	}
+	if !merged.RemoteBot && (current.RemoteBot || incoming.RemoteBot) {
+		copied := *merged
+		copied.RemoteBot = true
+		return &copied
+	}
+	return merged
 }
 
 func (o *Origin) root() string {

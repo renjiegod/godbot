@@ -217,17 +217,21 @@ func (t teamView) OpenConversation(ctx context.Context, botID, part string) (str
 
 // NewBackgroundConversation opens a fresh conversation beside the Bot's current one.
 func (t teamView) NewBackgroundConversation(ctx context.Context, botID, title string) (string, error) {
+	return t.createBackgroundPart(ctx, botID, "session-"+t.r.cfg.NewID())
+}
+
+// EnsureRemoteConversation lets a retried delivery reuse its part after a
+// crash between creating the conversation and admitting its first inbox row.
+func (t teamView) EnsureRemoteConversation(ctx context.Context, botID, id, title string) (string, error) {
+	if head := t.ConversationHead(botID, id); head != "" {
+		return t.OpenConversation(ctx, botID, head)
+	}
+	return t.createBackgroundPart(ctx, botID, id)
+}
+
+func (t teamView) createBackgroundPart(ctx context.Context, botID, id string) (string, error) {
 	r := t.r
-	var known bool
-	r.read(func(st *teamState) { known = st.bot(botID) != nil })
-	if !known {
-		return "", errors.New("the receiving Bot no longer exists")
-	}
-	id := "session-" + r.cfg.NewID()
-	dir := r.workDir(placeOfBot(botID))
-	if err := r.db.Create(ctx, session.Header{ID: id, Cwd: dir, CreatedAt: r.now()}); err != nil {
-		return "", err
-	}
+	header := session.Header{ID: id, Cwd: r.workDir(placeOfBot(botID)), CreatedAt: r.now()}
 	err := r.registerPart(ctx, id, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
@@ -237,6 +241,8 @@ func (t teamView) NewBackgroundConversation(ctx context.Context, botID, title st
 		bot["openParts"] = append(listOf(bot["openParts"]), object{"sessionId": id, "segments": []any{}, "startedAt": now, "threadStartedAt": now})
 		st.touchEntity("bots", botID)
 		return nil
+	}, func(tx *store.WriteTx) error {
+		return r.db.CreateInTeamWrite(ctx, tx, header)
 	})
 	if err != nil {
 		return "", err

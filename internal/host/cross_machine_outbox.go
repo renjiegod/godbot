@@ -1,0 +1,355 @@
+package host
+
+//lint:file-ignore ST1005 cross-machine Bot errors are shown as full sentences in tool results
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/turns"
+	"github.com/renjiegod/godbot/internal/workbench"
+	"github.com/renjiegod/godbot/pkg/linkproto"
+)
+
+const (
+	remotePending  = "crossMachineBotPending"
+	remoteReceipts = "crossMachineBotReceipts"
+)
+
+type remoteJob struct {
+	ID           string                 `json:"id"`
+	Digest       string                 `json:"digest"`
+	Machine      string                 `json:"machine"`
+	Grant        string                 `json:"grant"`
+	Name         string                 `json:"name"`
+	Target       string                 `json:"target"`
+	Source       string                 `json:"source"`
+	Part         string                 `json:"part"`
+	Request      turns.RemoteBotRequest `json:"request"`
+	Accepted     bool                   `json:"accepted"`
+	Conversation string                 `json:"conversation,omitempty"`
+	Failures     int                    `json:"failures,omitempty"`
+	After        int64                  `json:"after,omitempty"`
+}
+
+type remoteReceipt struct {
+	Digest string `json:"digest"`
+	Text   string `json:"text"`
+}
+
+type remoteBotMail struct {
+	r      *Runtime
+	links  botLinks
+	ctx    context.Context
+	cancel context.CancelFunc
+	wake   chan struct{}
+	wg     sync.WaitGroup
+	mu     sync.Mutex
+	active map[string]bool
+}
+
+func newRemoteBotMail(r *Runtime, links botLinks) *remoteBotMail {
+	ctx, cancel := context.WithCancel(r.ctx)
+	return &remoteBotMail{r: r, links: links, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), active: map[string]bool{}}
+}
+
+func (p *remoteBotMail) signal() {
+	select {
+	case p.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (p *remoteBotMail) start() { p.wg.Go(p.run) }
+
+func (p *remoteBotMail) close() {
+	p.cancel()
+	p.wg.Wait()
+}
+
+func (p *remoteBotMail) run() {
+	for p.ctx.Err() == nil {
+		rows, err := p.r.home.ReadRecords(p.ctx, remotePending)
+		delay := time.Minute
+		if err == nil && len(rows) == 0 {
+			select {
+			case <-p.ctx.Done():
+				return
+			case <-p.wake:
+				continue
+			}
+		}
+		for _, row := range rows {
+			var job remoteJob
+			if json.Unmarshal(row.Data, &job) != nil {
+				continue
+			}
+			if until := time.Until(time.UnixMilli(job.After)); until > 0 {
+				delay = min(delay, until)
+				continue
+			}
+			if p.ctx.Err() != nil {
+				return
+			}
+			_, _ = p.attempt(p.ctx, job.ID)
+			delay = min(delay, 4*time.Second)
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-p.ctx.Done():
+		case <-p.wake:
+		case <-timer.C:
+		}
+		timer.Stop()
+	}
+}
+
+func (p *remoteBotMail) existing(ctx context.Context, id, digest string) (string, bool, error) {
+	for _, collection := range []string{remotePending, remoteReceipts} {
+		raw, ok, err := p.r.home.ReadRecord(ctx, collection, id)
+		if err != nil {
+			return "", false, err
+		}
+		if !ok {
+			continue
+		}
+		var receipt remoteReceipt
+		if err := json.Unmarshal(raw, &receipt); err != nil {
+			return "", false, err
+		}
+		if receipt.Digest != digest {
+			return "", true, errors.New("This request_id already identifies a different cross-machine message.")
+		}
+		if collection == remotePending {
+			var job remoteJob
+			if err := json.Unmarshal(raw, &job); err != nil {
+				return "", true, err
+			}
+			return job.description(), true, nil
+		}
+		return receipt.Text, true, nil
+	}
+	return "", false, nil
+}
+
+func (j remoteJob) description() string {
+	target := safeBotLabel(j.Target) + " on " + safeBotLabel(j.Name)
+	if !j.Accepted {
+		return "Queued on this computer for " + target + ". Remote acceptance is unconfirmed. Godbot retries under the same message ID " + j.ID + "."
+	}
+	end := " Its reply will return to this conversation."
+	if j.Request.ReplyToUser {
+		end = " Its reply will appear in the recipient's conversation."
+	}
+	return "Accepted by " + target + " in conversation " + j.Conversation + " (message " + j.ID + ")." + end
+}
+
+func (p *remoteBotMail) send(ctx context.Context, call agent.ToolCall, args turns.MessageBotArgs, machine, bot string) (agent.ToolResult, error) {
+	owner := (teamView{p.r}).Owner(call.SessionID)
+	if owner.Kind != turns.PrivateChat {
+		return botMessageError(errors.New("Cross-machine messages can be sent from a bot's own conversation. Group conversations can address their members."))
+	}
+	origin := p.r.engine.CurrentOrigin(call.SessionID)
+	if origin.ReadOnly || origin.RemoteBot {
+		return botMessageError(errors.New("This turn is not authorized to contact another workbench."))
+	}
+	sender, known := (teamView{p.r}).Bot(owner.BotID)
+	if !known || machine == "" || bot == "" || strings.TrimSpace(args.Message) == "" {
+		return botMessageError(errors.New("Use the full bot address from list_bots and include a message."))
+	}
+	if args.WorkItemID != "" || args.Acceptance != "" || (args.WorkIntent != "" && args.WorkIntent != "information") {
+		return botMessageError(errors.New("Work board delegation is local to each machine. Send a cross-machine message with work_intent omitted or set to information."))
+	}
+	if (args.ReplyTo != "" && args.ReplyTo != "me" && args.ReplyTo != "user") || (args.When != "" && args.When != "now" && args.When != "queue") || args.NewConversation && args.Conversation != "" {
+		return botMessageError(errors.New("Invalid cross-machine message options."))
+	}
+	thread := call.SessionID
+	for _, c := range (teamView{p.r}).Conversations(sender.ID) {
+		if slices.Contains(c.Parts, call.SessionID) {
+			thread = c.ID
+			break
+		}
+	}
+	key := strings.TrimSpace(args.RequestID)
+	if len([]rune(key)) > turns.RequestNameMax {
+		return botMessageError(errors.New("The message request_id is too long."))
+	}
+	if key != "" {
+		key = "named\x00" + key
+	} else if call.CallID != "" {
+		key = "tool\x00" + call.SessionID + "\x00" + strconv.FormatInt(call.Turn, 10) + "\x00" + call.CallID
+	} else {
+		key = uuid.NewString()
+	}
+	id := uuid.NewSHA1(uuid.NameSpaceOID, []byte(strings.Join([]string{"godbot/remote-bot/v1", sender.ID, thread, key}, "\x00"))).String()
+	args.RequestID, args.To = "", botAddress(machine, bot)
+	sum := sha256.Sum256(mustJSON(args))
+	digest := hex.EncodeToString(sum[:])
+	if info, exists, err := p.existing(ctx, id, digest); err != nil {
+		return botMessageError(err)
+	} else if exists {
+		return agent.TextResult(info), nil
+	}
+	lookup, cancel := context.WithTimeout(ctx, 8*time.Second)
+	remote, target, err := p.resolveTarget(lookup, machine, bot)
+	cancel()
+	if err != nil {
+		return botMessageError(fmt.Errorf("Could not address this bot: %w", err))
+	}
+	job := remoteJob{ID: id, Digest: digest, Machine: machine, Grant: remote.Grant, Name: remote.Name, Target: target.Name, Source: sender.ID, Part: call.SessionID,
+		Request: turns.RemoteBotRequest{ID: id, BotID: bot, FromBotID: sender.ID, FromName: sender.Name, FromMachine: machineName(), Message: args.Message,
+			Title: args.Title, Thread: thread, Conversation: args.Conversation, NewConversation: args.NewConversation, ReplyToUser: args.ReplyTo == "user"}}
+	err = p.r.home.WriteDurable(ctx, func(tx *store.WriteTx) error {
+		for _, coll := range []string{remoteReceipts, remotePending} {
+			raw, exists, err := tx.Record(coll, id)
+			if err != nil {
+				return err
+			}
+			if exists {
+				var saved remoteReceipt
+				if json.Unmarshal(raw, &saved) != nil || saved.Digest != digest {
+					return errors.New("Conflicting cross-machine request_id.")
+				}
+				return nil
+			}
+		}
+		return tx.PutRecord(remotePending, id, mustJSON(job))
+	})
+	if err != nil {
+		return botMessageError(err)
+	}
+	defer p.signal()
+	info, err := p.attempt(ctx, id)
+	if err != nil {
+		return botMessageError(err)
+	}
+	return agent.TextResult(info), nil
+}
+
+func (p *remoteBotMail) attempt(ctx context.Context, id string) (string, error) {
+	p.mu.Lock()
+	if p.active[id] {
+		p.mu.Unlock()
+		return "Message " + id + " is already being processed.", nil
+	}
+	p.active[id] = true
+	p.mu.Unlock()
+	defer func() { p.mu.Lock(); delete(p.active, id); p.mu.Unlock() }()
+	raw, ok, err := p.r.home.ReadRecord(ctx, remotePending, id)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		if raw, found, err := p.r.home.ReadRecord(ctx, remoteReceipts, id); err == nil && found {
+			var saved remoteReceipt
+			if err := json.Unmarshal(raw, &saved); err == nil {
+				return saved.Text, nil
+			}
+		}
+		return "", errors.New("This outgoing message is no longer available.")
+	}
+	var job remoteJob
+	if err := json.Unmarshal(raw, &job); err != nil {
+		return "", err
+	}
+	work := "cross-machine-out/" + id
+	if (teamView{p.r}).ConversationHead(job.Source, job.Part) == "" {
+		p.r.engine.DropRemoteBotWork(work)
+		return p.finish(&job, work, "The originating bot conversation was removed.", "")
+	}
+	if !job.Request.ReplyToUser && !job.Accepted {
+		if err := p.r.engine.OpenRemoteBotWork(work, job.Source, job.Part, botAddress(job.Machine, job.Request.BotID)); err != nil {
+			return "", err
+		}
+	}
+	action, body := "deliver", mustJSON(job.Request)
+	if job.Accepted {
+		action, body = "status", mustJSON(map[string]string{"id": id})
+	}
+	timed, cancel := context.WithTimeout(ctx, 9*time.Second)
+	stop := context.AfterFunc(p.ctx, cancel)
+	result, sendErr := p.links.CallBots(timed, workbench.BotMachine{ID: job.Machine, Grant: job.Grant}, action, body)
+	stop()
+	cancel()
+	var receipt turns.RemoteBotReceipt
+	if sendErr == nil {
+		if json.Unmarshal(result, &receipt) != nil || receipt.ID != id || receipt.State == "" || receipt.Conversation == "" {
+			sendErr = errors.New("The remote workbench returned an invalid bot message receipt.")
+		}
+	}
+	if sendErr != nil {
+		if permanentRemoteError(sendErr) {
+			line := "Cross-machine delivery ended: " + safeBotLabel(sendErr.Error())
+			return p.finish(&job, work, line, line)
+		}
+		job.Failures++
+		job.After = time.Now().Add(min(time.Minute, time.Second<<min(job.Failures, 6))).UnixMilli()
+		if err := p.savePending(&job); err != nil {
+			return "", err
+		}
+		return job.description(), nil
+	}
+	job.Accepted, job.Failures, job.Conversation = true, 0, receipt.Conversation
+	if receipt.State == turns.RowStopped {
+		return p.finish(&job, work, "The remote bot stopped before returning a reply.", "The remote bot stopped before returning a reply.")
+	}
+	if job.Request.ReplyToUser {
+		return p.finish(&job, work, job.description(), "")
+	}
+	if receipt.State == turns.RowReplied {
+		text := receipt.Reply
+		if text == "" {
+			text = "The remote bot finished without a text reply."
+		}
+		return p.finish(&job, work, "The reply from "+safeBotLabel(job.Target)+" was delivered to the originating conversation.", text)
+	}
+	job.After = time.Now().Add(4 * time.Second).UnixMilli()
+	return job.description(), p.savePending(&job)
+}
+
+func permanentRemoteError(err error) bool {
+	var fault *link.CallError
+	if !errors.As(err, &fault) {
+		return errors.Is(err, workbench.ErrBotGrantUnavailable) || errors.Is(err, linkproto.ErrSecureMessageTooLarge)
+	}
+	switch fault.Code {
+	case "BOT_MESSAGE_REFUSED", "BOT_MESSAGE_NOT_FOUND", "BOT_UNAVAILABLE", "MESSAGE_TOO_LARGE", "INVALID_PARAMS", "METHOD_NOT_FOUND", "FORBIDDEN", "DEVICE_REVOKED", "NOT_PAIRED", "AUTH_INVALID":
+		return true
+	}
+	return false
+}
+
+func (p *remoteBotMail) savePending(job *remoteJob) error {
+	return p.r.home.WriteDurable(p.ctx, func(tx *store.WriteTx) error {
+		return tx.PutRecord(remotePending, job.ID, mustJSON(job))
+	})
+}
+
+func (p *remoteBotMail) finish(job *remoteJob, work, summary, result string) (string, error) {
+	if !job.Request.ReplyToUser && result != "" {
+		source := safeBotLabel(job.Target) + " · " + safeBotLabel(job.Name)
+		if err := p.r.engine.RemoteBotReply(p.ctx, work, job.Source, job.Part, botAddress(job.Machine, job.Request.BotID), source, result); err != nil {
+			return "", err
+		}
+	}
+	err := p.r.home.WriteDurable(p.ctx, func(tx *store.WriteTx) error {
+		if err := tx.PutRecord(remoteReceipts, job.ID, mustJSON(remoteReceipt{Digest: job.Digest, Text: summary})); err != nil {
+			return err
+		}
+		return tx.DeleteRecord(remotePending, job.ID)
+	})
+	return summary, err
+}

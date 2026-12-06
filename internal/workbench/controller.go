@@ -80,6 +80,7 @@ type Controller struct {
 	peers       map[string]*peer
 	Account     func() relayaccount.Session
 	accountPeer peer
+	botPeer     peer
 	closed      bool
 }
 
@@ -150,8 +151,8 @@ func newTarget(offer linkproto.PairingOffer) (target, error) {
 	return target{ID: offer.HostDeviceID, Key: offer.HostKey, Server: offer.Server, Name: offer.Name, Identity: linkproto.DeviceIdentity{DeviceID: id, PrivateKey: keys.PrivateKey, PublicKey: keys.PublicKey}, Token: token}, err
 }
 
-func (c *Controller) list(root *os.Root) ([]map[string]any, error) {
-	out := []map[string]any{}
+func (c *Controller) savedTargets(root *os.Root) ([]target, error) {
+	out := []target{}
 	entries, err := os.ReadDir(c.dir)
 	if err != nil {
 		return nil, err
@@ -169,11 +170,23 @@ func (c *Controller) list(root *os.Root) ([]map[string]any, error) {
 			return nil, err
 		}
 		if t.Paired {
-			out = append(out, t.public())
+			out = append(out, t)
 		}
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i]["name"].(string) < out[j]["name"].(string) })
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
+}
+
+func (c *Controller) list(root *os.Root) ([]map[string]any, error) {
+	targets, err := c.savedTargets(root)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]any, 0, len(targets))
+	for _, t := range targets {
+		rows = append(rows, t.public())
+	}
+	return rows, nil
 }
 
 func (p *peer) close() {
