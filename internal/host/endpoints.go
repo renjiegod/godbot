@@ -71,6 +71,18 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return r.board.endpoint(ctx, endpoint, body)
 	case "send":
 		return reply(true, r.send(team.WithRPCCaller(ctx, caller), body)), true
+	case "chat-queue-steer":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Steering a queued message requires the profile owner."), true
+		}
+		part, item := str(body["sessionId"]), str(body["itemId"])
+		if part == "" || item == "" {
+			return team.Failure("bot/invalid", "A session ID and queued item ID are required."), true
+		}
+		if err := r.engine.SteerChatInput(ctx, part, item); err != nil {
+			return engineFailure(err), true
+		}
+		return team.Success(object{"accepted": true}), true
 	case "stage-image":
 		return r.stageImage(body), true
 	case "side-new", "side-ask", "side-cancel", "side-close":

@@ -472,3 +472,36 @@ func testStopKeepsInbox(t *testing.T) {
 		t.Fatalf("cancel of a session not attached: %v", err)
 	}
 }
+
+func TestChatQueueSteerScope(t *testing.T) {
+	h := newHarness(t)
+	part := h.bot("one", "One")
+	h.e.cfg.QueueInsteadOfSteer = func(string) bool { return true }
+	h.start()
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	defer close(release)
+	h.exec.script(part, tool(entered, release))
+	h.prompt(part, "busy")
+	h.wait(entered)
+	for _, message := range []Message{
+		userMessage("private", "Internal relay", Source{Kind: KindBot}),
+		userMessage("mine", "Follow-up", Source{Kind: KindUser}),
+	} {
+		if err := h.e.Queue(t.Context(), part, NextTurn, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct{ part, id, code string }{
+		{part, "private", CodeQueueItemNotFound},
+		{part, "mine", CodeSteerUnavailable},
+		{"unknown", "mine", "bot/stale"},
+	} {
+		if err := h.e.SteerChatInput(t.Context(), tc.part, tc.id); remoteCode(err) != tc.code {
+			t.Fatalf("%+v: %v", tc, err)
+		}
+	}
+	_, pending, err := h.e.Pending(t.Context(), part)
+	if err != nil || len(pending) != 2 {
+		t.Fatalf("rejected steering changed the queue: %+v, %v", pending, err)
+	}
+}
