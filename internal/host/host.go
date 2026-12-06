@@ -41,6 +41,7 @@ import (
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
+	"github.com/renjiegod/godbot/internal/transfers"
 	"github.com/renjiegod/godbot/internal/turns"
 	"github.com/renjiegod/godbot/internal/update"
 	"github.com/renjiegod/godbot/internal/workbench"
@@ -172,6 +173,7 @@ type Runtime struct {
 	workbenches      *workbench.Controller
 	relayAccount     *relayaccount.Manager
 	relayAccountMu   sync.Mutex
+	fileTransfers    *transfers.Service
 	desktopApprovals desktopApprovals
 	windowPolicy     nativeWindowPolicy // guarded by mu
 	windowControlMu  sync.Mutex         // serializes owner takeover and settlement
@@ -455,6 +457,9 @@ func (r *Runtime) Close() {
 		r.set.Jobs().Close()
 	}
 	r.cancel()
+	if r.fileTransfers != nil {
+		r.fileTransfers.Close()
+	}
 	r.feed.stop()
 }
 
