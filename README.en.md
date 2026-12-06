@@ -48,7 +48,7 @@ Over SSH, follow the printed tunnel command on the computer with your browser. R
 
 ### Send your first message
 
-Choose a model at the top of the **GodBot** chat. If you need to set up a provider, open settings from the model picker. You can also create a Bot from the sidebar and choose its agent and working folder. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs Godbot. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+Choose a model at the top of the **GodBot** chat. Set up the built-in agent’s API providers in **Settings → Local agents → Godbot**. When creating a Bot from the sidebar, pick an agent and a working folder. If you pick Godbot, you can also configure its providers directly in the form. For Claude Code, Codex, or Antigravity, install and sign in to the CLI under the same OS user that runs Godbot. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 
 Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
 

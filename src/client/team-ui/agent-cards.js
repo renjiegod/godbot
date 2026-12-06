@@ -4,7 +4,7 @@
 // conversation of the Bot, so it asks first.
 import { createElement as h, useState } from 'react'
 import { displayCli } from '../provider-agents-model.js'
-import { agentAvatar, isLocalRoute, routeOf } from './agent-routes.js'
+import { agentAvatar, BUILTIN_AGENT, isLocalRoute, routeOf } from './agent-routes.js'
 import { AgentBadge } from './agent-badge.js'
 import { call } from './api.js'
 import { avatarAfter, runModeNotes, startModel } from './bot-draft.js'
@@ -13,6 +13,7 @@ import { ModelMenu } from './model-menu.js'
 import { Segmented } from './motion.js'
 import { t } from './i18n.js'
 import { LocalSignInPanel, signInRoute } from './local-sign-in.js'
+import { standaloneHost, webIconUrl } from '#godbot-client-platform'
 
 // The CLIs found on this machine and the custom agents, read when the list is about to show.
 export function useLocalAgents(wanted, actions) {
@@ -30,7 +31,7 @@ export const shortVersion = (version) => {
 }
 
 export function AgentLogo({ route, name = '', size = 28, className = 'bt-cli-logo' }) {
-  const logo = agentAvatar(route)?.image
+  const logo = route === BUILTIN_AGENT.route ? webIconUrl : agentAvatar(route)?.image
   if (logo) return h('img', { className, src: logo, width: size, height: size, alt: '' })
   return h('span', { className: `${className} bt-cli-mono`, style: { width: size, height: size }, 'aria-hidden': true },
     (name.trim() || '?').slice(0, 2).toUpperCase())
@@ -39,6 +40,7 @@ export function AgentLogo({ route, name = '', size = 28, className = 'bt-cli-log
 const SIGNED_IN = { true: 'Signed in', false: 'Not signed in', null: 'Sign-in unknown' }
 
 function cliMeta(agent) {
+  if (agent.route === BUILTIN_AGENT.route) return h('span', { className: 'bt-cli-meta' }, t('Built-in agent'))
   if (agent.reason || agent.accountLabel) return h('span', { className: 'bt-cli-meta' }, agent.reason || agent.accountLabel)
   if (agent.signedIn === true || agent.signedIn === false || agent.signIn) {
     return h('span', { className: 'bt-cli-meta', 'data-state': String(agent.signedIn) },
@@ -71,7 +73,10 @@ function CliCard({ agent, selected, onPick, actions, onSignIn, signing }) {
 }
 
 // The cards, or what to do when this machine has none.
-export function CliList({ agents, known, scanning, refresh, selected, onPick, actions }) {
+export function CliList({ agents, known, scanning, refresh, selected, onPick, actions, includeBuiltin = false }) {
+  if (includeBuiltin) return h('div', null,
+    h(CliCards, { agents: [BUILTIN_AGENT, ...agents], refresh, selected, onPick, actions }),
+    !known ? h(ReadingModels, { label: t('Looking for agent CLIs…') }) : null)
   if (!known) return h('div', { className: 'bt-cli-none' }, h('div', { className: 'bt-empty' }, t('Looking for agent CLIs…')))
   if (agents.length === 0) {
     return h('div', { className: 'bt-cli-none' },
@@ -101,15 +106,15 @@ export const RunModeSwitch = ({ mode, setMode }) => h(Segmented, { label: t('Run
   h('button', { type: 'button', 'aria-pressed': mode === 'model', onClick: () => setMode('model') }, t('Godbot model')),
   h('button', { type: 'button', 'aria-pressed': mode === 'local', onClick: () => setMode('local') }, t('Local agent')))
 
-export const ReadingModels = () => h('span', { className: 'bt-loading' },
-  h('i', { className: 'bt-loading-spin', 'aria-hidden': true }), t('Reading models…'))
+export const ReadingModels = ({ label = t('Reading models…') }) => h('span', { className: 'bt-loading' },
+  h('i', { className: 'bt-loading-spin', 'aria-hidden': true }), label)
 
 // A Bot's settings: what it runs on now, and the one way to change it.
 export function RunModeCard({ bot, roster, actions, run, Card }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('model')
   const [target, setTarget] = useState('')
-  const { agents, known, scanning, refresh } = useLocalAgents(open && mode === 'local', actions)
+  const { agents, known, scanning, refresh } = useLocalAgents(open && (standaloneHost || mode === 'local'), actions)
   const others = agents.filter(agent => displayCli(agent.route) !== displayCli(bot.engine))
   const engineName = (roster.models ?? []).find(model => model.provider === bot.engine)?.providerName ?? bot.engine
   const start = () => {
@@ -128,14 +133,21 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
   return h(Card, { title: t('Runs on') },
     h('div', { className: 'bt-set-row bt-bs-row' },
       h('span', { className: 'bt-set-copy' },
-        h('span', { className: 'bt-bs-label' }, bot.engine === undefined ? t('Godbot model') : engineName, bot.engine === undefined ? null : h(AgentBadge, { engine: bot.engine })),
+        h('span', { className: 'bt-bs-label' }, bot.engine === undefined ? (standaloneHost ? BUILTIN_AGENT.name : t('Godbot model')) : engineName, bot.engine === undefined ? null : h(AgentBadge, { engine: bot.engine })),
         h('span', { className: 'bt-set-hint' }, bot.engine === undefined ? t('Answers with a model served by Godbot, with Godbot\'s tools.') : t('Answers through this CLI on your computer, with its own tools and sign-in.'))),
       roster.readOnly ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': open, onClick: () => (open ? setOpen(false) : start()) }, open ? t('Cancel') : t('Change'))),
     open && !roster.readOnly ? h('div', { className: 'bt-runmode' },
-      h(RunModeSwitch, { mode, setMode: switchMode }),
-      mode === 'local'
+      standaloneHost
+        ? h(CliList, { agents: others, known, scanning, refresh, includeBuiltin: bot.engine !== undefined,
+            selected: mode === 'model' ? BUILTIN_AGENT.route : routeOf(target), actions,
+            onPick: entry => {
+              if (entry.route === BUILTIN_AGENT.route) switchMode('model')
+              else { setMode('local'); setTarget(`${entry.route}/default`) }
+            } })
+        : h(RunModeSwitch, { mode, setMode: switchMode }),
+      mode === 'local' && !standaloneHost
         ? h(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: entry => setTarget(`${entry.route}/default`), actions })
-        : h(ModelMenu, { bot: { id: bot.id, name: bot.name, model: target || undefined }, roster, actions, wide: true, withEfforts: false, onPick: setTarget }),
+        : mode === 'model' ? h(ModelMenu, { bot: { id: bot.id, name: bot.name, model: target || undefined }, roster, actions, wide: true, withEfforts: false, onPick: setTarget }) : null,
       changing ? h('div', { className: 'bt-runmode-confirm', role: 'group', 'aria-label': t('Change what {name} runs on?', { name: bot.name }) },
         h('div', { className: 'bt-runmode-title' }, t('Change what {name} runs on?', { name: bot.name })),
         h('ul', { className: 'bt-runmode-notes' }, runModeNotes({ bot, roster, target, agent }).map(note => h('li', { key: note }, note))),

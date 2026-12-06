@@ -1158,6 +1158,13 @@
       "behavior": "Web groups saved and account workbenches, gives narrow screens a dedicated pairing flow, and shows local terminal and desktop approval and permission states alongside separate device and worker entries.",
       "dataFormat": "Pairing, local consent and persisted workbench records retain their existing formats.",
       "goTask": "GB-326 verifies manual and account pairing, switching and revocation, approved PTY access, desktop permission feedback, and worker dispatch in isolated Go workbenches."
+    },
+    {
+      "delta": "1e335a6d82212b0c508e5dd1a07180875934b54edbc72c9bfdedf9ba68797607",
+      "contract": "The Go workbench and paired Android use the existing model provider and individual Bot settings endpoints.",
+      "behavior": "Godbot appears alongside other agents. Its settings contain provider configuration, which is also available when creating a Bot. The Go workbench drops the separate Models and Bot models settings entries.",
+      "dataFormat": "The built-in agent is a client choice. Host storage and execution continue to use the provider/model reference.",
+      "goTask": "GB-330 verifies unified agent setup in E13, persisted provider settings over the phone link, and provider changes visible in Web and Android."
     }
   ]
 }

@@ -27,7 +27,8 @@ import { ProvidersPage } from './providers-page.js'
 import { BotModelsPage } from './bot-models-page.js'
 import { FolderMenu } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
-import { isLocalRoute } from './agent-routes.js'
+import { BUILTIN_AGENT, isLocalRoute } from './agent-routes.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 
 const capitalize = word => word[0].toUpperCase() + word.slice(1)
@@ -326,7 +327,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A group deleted while its form is open leaves its page on the list.
   const room = page === 'groups' && id ? roster.roomsById[id] : undefined
   const capabilityBot = page === 'capabilities' && id ? roster.byId[id] : undefined
-  const pages = SETTINGS_PAGES.filter(([key]) => key !== 'models' || actions.providers !== undefined)
+  const pages = SETTINGS_PAGES.filter(([key]) => {
+    if (key === 'models') return !standaloneHost && actions.providers !== undefined
+    if (key === 'bot-models') return !standaloneHost
+    return true
+  })
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined
@@ -392,12 +397,14 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           h(PageBoundary, null,
           shown === 'computer' ? h(ComputerPage, { roster, actions, run, Section: SetSection, Row: SetRow, Switch }) : null,
           shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh }) : null,
-          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, Section: SetSection, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
+          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
           advanced ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: 'models' })) : null,
           section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: section.id })) : null,
           shown === 'local-agents' ? actions.godbot.providerAgents({
             readOnly: roster.readOnly, initialSection: localAgentUsage ? 'usage' : 'providers',
             initialRoute: localAgentUsage ? undefined : id ?? undefined,
+            builtin: standaloneHost && actions.providers ? BUILTIN_AGENT : undefined,
+            builtinSettings: () => h(ProvidersPage, { actions, run, roster }),
             openSandboxSettings: route => actions.openSettings('sandboxes', route),
           }) : null,
           shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run }) : null,

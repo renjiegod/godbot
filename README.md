@@ -48,7 +48,7 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 ### 发第一条消息
 
-在 **GodBot** 的聊天顶部选择模型。还没有可用模型时，从模型选择器打开设置，添加模型供应商。也可以从侧栏创建 Bot，并选择 Agent 和工作文件夹。使用 Claude Code、Codex 或 Antigravity 时，在运行 Godbot 的同一系统账号下安装并登录对应的 CLI。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+在 **GodBot** 的聊天顶部选择模型。在 **设置 → 本地 Agent → Godbot** 配置内置 Agent 的模型服务商。从侧栏创建 Bot 时可选择 Agent 和工作文件夹，选择 Godbot 后也可以直接在表单中配置服务商。使用 Claude Code、Codex 或 Antigravity 时，在运行 Godbot 的同一系统账号下安装并登录对应的 CLI。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
 
 把 Bot 的工作文件夹指向一个项目，试着问「这个项目用什么命令跑测试？请指出定义该命令的文件。」
 
