@@ -53,10 +53,12 @@ const (
 // Request identifies the tunnel a call came through.
 type Request struct {
 	// TunnelID is valid only for this authenticated tunnel instance.
-	TunnelID    string
-	DeviceID    string
-	AccountKind string
-	SessionView string
+	TunnelID        string
+	DeviceID        string
+	AccountKind     string
+	AccountDeviceID string
+	accountRealm    string
+	SessionView     string
 }
 
 // CallError is an RPC failure with a code the phone sees.
@@ -127,15 +129,16 @@ type outbound struct {
 }
 
 type tunnel struct {
-	id           string
-	connectionID string
-	deviceID     string
-	identityKey  string
-	accountKind  string
-	noise        *linkproto.NoiseSession
-	conn         *relayConn
-	ctx          context.Context
-	cancel       context.CancelFunc
+	id              string
+	connectionID    string
+	deviceID        string
+	identityKey     string
+	accountKind     string
+	accountDeviceID string
+	noise           *linkproto.NoiseSession
+	conn            *relayConn
+	ctx             context.Context
+	cancel          context.CancelFunc
 
 	// Guarded by HostLink.mu.
 	stage stage
@@ -733,7 +736,7 @@ func (h *HostLink) incoming(p linkproto.Payload) {
 		reject("HOST_BUSY")
 		return
 	}
-	accountKind := ""
+	accountKind, accountDeviceID := "", ""
 	if h.opts.AccountToken != "" {
 		var account struct {
 			DeviceID  string `json:"deviceId"`
@@ -746,6 +749,7 @@ func (h *HostLink) incoming(p linkproto.Payload) {
 			return
 		}
 		accountKind = account.Kind
+		accountDeviceID = account.DeviceID
 	} else if !h.opts.Admits(clientID, clientKey) {
 		reject("NOT_PAIRED")
 		return
@@ -765,7 +769,7 @@ func (h *HostLink) incoming(p linkproto.Payload) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t := &tunnel{
-		id: uuid.NewString(), connectionID: connectionID, deviceID: clientID, identityKey: clientKey, accountKind: accountKind,
+		id: uuid.NewString(), connectionID: connectionID, deviceID: clientID, identityKey: clientKey, accountKind: accountKind, accountDeviceID: accountDeviceID,
 		noise: session, conn: conn, ctx: ctx, cancel: cancel, stage: stageAccepted, lastCounter: -1,
 		calls: map[string]bool{}, signal: make(chan struct{}, 1),
 	}
@@ -937,7 +941,7 @@ func (h *HostLink) call(t *tunnel, method string, params json.RawMessage) (resul
 			result, err = nil, &CallError{"HOST_ERROR", "The computer could not answer the call."}
 		}
 	}()
-	return h.opts.Handle(t.ctx, method, params, Request{TunnelID: t.id, DeviceID: t.deviceID, AccountKind: t.accountKind})
+	return h.opts.Handle(t.ctx, method, params, Request{TunnelID: t.id, DeviceID: t.deviceID, AccountKind: t.accountKind, AccountDeviceID: t.accountDeviceID})
 }
 
 func (h *HostLink) reply(t *tunnel, typ string, payload any) {
@@ -945,6 +949,10 @@ func (h *HostLink) reply(t *tunnel, typ string, payload any) {
 	if err != nil {
 		message, _, _ = linkproto.EncodeMessage("rpc.error", map[string]any{
 			"requestId": payload.(map[string]any)["requestId"], "code": "HOST_ERROR", "message": "The answer could not be encoded.",
+		})
+	} else if len(message) > linkproto.MaxSecureMessageBytes {
+		message, _, _ = linkproto.EncodeMessage("rpc.error", map[string]any{
+			"requestId": payload.(map[string]any)["requestId"], "code": "MESSAGE_TOO_LARGE", "message": "The answer exceeds the workbench message size limit.",
 		})
 	}
 	t.mu.Lock()

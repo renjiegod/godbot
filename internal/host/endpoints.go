@@ -54,6 +54,8 @@ func reply(value any, err error) team.Reply {
 // reports false for an endpoint the read path answers.
 func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
 	switch endpoint {
+	case "bot-directory":
+		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
 	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel":
 		return r.update(ctx, caller, endpoint, body)
 	case "computer-system-status":

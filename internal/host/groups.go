@@ -850,6 +850,12 @@ func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.To
 	if err := json.Unmarshal(call.Arguments, &args); err != nil {
 		return agent.ToolResult{}, &agent.ToolError{Name: "Error", Message: "message_bot takes to and message"}
 	}
+	if machine, bot, remote := remoteAddress(args.To); remote {
+		if r.remoteBots == nil {
+			return botMessageError(errors.New("Cross-machine bot messaging is unavailable on this host."))
+		}
+		return r.remoteBots.send(ctx, call, args, machine, bot)
+	}
 	text, err := r.engine.MessageBot(ctx, call.SessionID, args)
 	var refusal turns.ErrRefused
 	if errors.As(err, &refusal) {

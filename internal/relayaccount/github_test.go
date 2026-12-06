@@ -37,7 +37,7 @@ func TestGitHubPersistsTheOriginatingDevice(t *testing.T) {
 			var body struct {
 				Links []binding `json:"links"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Links) != 4 {
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Links) != 5 {
 				t.Errorf("missing predeclared link identities: %v", err)
 				w.WriteHeader(http.StatusBadRequest)
 				return
@@ -105,6 +105,11 @@ func TestGitHubPersistsTheOriginatingDevice(t *testing.T) {
 		t.Fatal("GitHub sign-in did not survive reloading the private session")
 	}
 	local := make(map[string]bool, len(got.Links))
+	foreground := got.Links[WorkbenchClient]
+	auxiliary := got.Links[BotWorkbenchClient]
+	if auxiliary.PrivateKey == "" || auxiliary.DeviceID == foreground.DeviceID {
+		t.Fatal("bot messages would displace the foreground account workbench")
+	}
 	for _, link := range got.Links {
 		local[link.DeviceID] = link.PrivateKey != ""
 	}

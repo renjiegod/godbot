@@ -5,6 +5,7 @@ package tools
 // compares them when Node, the dsh install and node_modules are present).
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
 	"fmt"
@@ -68,7 +69,12 @@ func Catalog() *Schemas {
 		}
 		for i := range s.Team {
 			tool := &s.Team[i]
-			if tool.Name == "work_link" {
+			switch tool.Name {
+			case "list_bots":
+				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
+			case "message_bot":
+				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
+			case "work_link":
 				// Review follow-ups are an extension of the frozen DSH catalog.
 				tool.Description = "Attach a work item you own in this chat scope. Pick up a planned item or one awaiting your update. To revise your pending review at the workspace owner's explicit request in the original direct conversation, set revise to true and pass evidence_revision from work_context."
 				tool.Parameters = json.RawMessage(`{
@@ -80,7 +86,6 @@ func Catalog() *Schemas {
 					},
 					"required": ["id"]
 				}`)
-				break
 			}
 		}
 		schemas = &s

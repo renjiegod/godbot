@@ -74,6 +74,9 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 
 func (c *Controller) AccountChanged() {
 	c.accountPeer.mu.Lock()
-	defer c.accountPeer.mu.Unlock()
 	c.accountPeer.close()
+	c.accountPeer.mu.Unlock()
+	c.botPeer.mu.Lock()
+	c.botPeer.close()
+	c.botPeer.mu.Unlock()
 }
