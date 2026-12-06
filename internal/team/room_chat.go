@@ -142,7 +142,7 @@ func roomReply(reply object, id, partID string) object {
 	return item
 }
 
-func (v *readView) roomItems(events []object, room object, partID string) []object {
+func (v *readView) roomItems(events []object, room object, partID string, requestIDs bool) []object {
 	items := []object{}
 	ws := v.workspace()
 	var book []object
@@ -151,6 +151,11 @@ func (v *readView) roomItems(events []object, room object, partID string) []obje
 		switch str(event["type"]) {
 		case "user/message":
 			if row := roomInput(event, partID); row != nil {
+				if requestIDs && row["kind"] == "user" {
+					if id := str(obj(obj(event["data"])["source"])["rpcId"]); sendRequestID.MatchString(id) {
+						row["requestId"] = id
+					}
+				}
 				items = append(items, row)
 			}
 		case "tool/result":

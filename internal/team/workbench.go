@@ -87,7 +87,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	case "hello":
 		hello := selectKeys(obj(*result.Value), "api", "plugin", "readOnly", "capabilities", "boot")
 		hello["capabilities"] = slices.DeleteFunc(stringsOf(hello["capabilities"]), func(name string) bool {
-			return name == "agent-routing"
+			return name == "agent-routing" || name == "chat-queue"
 		})
 		hello["scope"] = WorkbenchScope
 		return Success(hello)

@@ -198,3 +198,59 @@ func TestG2Steer(t *testing.T) {
 		t.Fatalf("an idle steer answered %+v", r)
 	}
 }
+
+// The phone's team channel shows and steers the same item as the Web session
+// controller. Its request ID follows the row into the delivered transcript.
+func TestTeamChatQueueSteer(t *testing.T) {
+	h := newG2Host(t)
+	h.model.Respond(func(ctx context.Context, call fakemessages.Call) any {
+		if strings.Contains(call.LastUserInput(), "Hold this turn") && !strings.Contains(call.LastUserInput(), "Deliver this") {
+			<-ctx.Done()
+			return nil
+		}
+		return "Received it."
+	})
+	h.start()
+	part := h.part(lead.id)
+	var hello struct{ Capabilities []string }
+	h.call("hello", nil, &hello)
+	if !slices.Contains(hello.Capabilities, "chat-queue") {
+		t.Fatal("the writable host did not advertise the chat queue")
+	}
+	args := map[string]any{"botId": lead.id, "includeQueue": true, "includeRequestIds": true}
+	var page struct {
+		Queue struct {
+			SessionID         string
+			Running, CanSteer bool
+			Items             []struct {
+				queuedItem
+				Source struct{ Kind, RPCID string }
+			}
+		}
+		Items []struct{ RequestID string }
+	}
+	h.call("send", map[string]any{"sessionId": part, "text": "Hold this turn"}, nil)
+	h.model.Wait(t, "turn is processing", func(c []fakemessages.Call) bool { return len(c) == 1 })
+	const id = "phone_followup_1"
+	h.call("send", map[string]any{"sessionId": part, "text": "Deliver this", "requestId": id}, nil)
+	h.call("chat", args, &page)
+	_, web := h.queue(part)
+	if !page.Queue.Running || !page.Queue.CanSteer || page.Queue.SessionID != part || len(web) != 1 || len(page.Queue.Items) != 1 {
+		t.Fatalf("unexpected Web/mobile queue: %+v / %+v", web, page.Queue)
+	}
+	row := page.Queue.Items[0]
+	if row.ID != web[0].ID || row.Source.Kind != "user" || row.Source.RPCID != id || len(row.Content) != 1 || row.Content[0].Text != "Deliver this" {
+		t.Fatalf("wrong queued input: %+v", row)
+	}
+	action := map[string]any{"sessionId": part, "itemId": row.ID}
+	h.call("chat-queue-steer", action, nil)
+	h.answer(lead.id, "Received it.")
+	h.idle(part)
+	h.call("chat", args, &page)
+	if len(page.Queue.Items) != 0 || page.Queue.CanSteer || !slices.ContainsFunc(page.Items, func(row struct{ RequestID string }) bool { return row.RequestID == id }) {
+		t.Fatalf("delivered input did not reconcile: %+v", page)
+	}
+	if r := h.try("chat-queue-steer", action); r.OK || r.Error.Code != "session/queue-item-not-found" {
+		t.Fatalf("replayed a claimed input: %+v", r)
+	}
+}

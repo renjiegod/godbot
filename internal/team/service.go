@@ -62,6 +62,11 @@ type Writer interface {
 	KeyPresent(ref string) bool
 }
 
+// A chatQueueReader supplies the live queue after the chat's repository read.
+type chatQueueReader interface {
+	ChatQueue(ctx context.Context, sessionID string) (map[string]any, error)
+}
+
 // NativeHistory is optional on a Writer: the turns a conversation's local agent
 // CLI recorded itself (Claude Code's transcript, Codex's thread/read), which the
 // work process of a turn missing from the execution history is read from, as the
@@ -114,8 +119,8 @@ type BoardLive interface {
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
-	"background-stop": true,
-	"add-agent":       true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
+	"background-stop": true, "chat-queue-steer": true,
+	"add-agent": true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
 	"im-add": true, "im-chat": true, "im-remove": true, "im-retry": true, "im-unpair": true,
 	"im-login-start": true, "im-login-wait": true, "im-update": true,
 	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
@@ -242,6 +247,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return Failure("bot/refused", "Agent routing settings require the profile owner.")
 		}
 		delete(body, "agentRouting")
+		delete(body, "includeQueue")
 		switch request.Endpoint {
 		case "set-agent-route":
 			return Failure("bot/refused", "Agent routing settings require the profile owner.")
@@ -304,9 +310,22 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	} else if writeAnswers[request.Endpoint] {
 		return Failure("bot/read-only", readOnlyReason)
 	}
-	return s.configuredRead(ctx, func(v *readView) Reply {
+	result := s.configuredRead(ctx, func(v *readView) Reply {
 		return s.endpoint(v, caller, request.Endpoint, body, phoneDelegation)
 	})
+	queue, supported := s.config.Writer.(chatQueueReader)
+	if supported && result.OK && result.Value != nil && yes(body["includeQueue"]) && chatCursor(body) == nil &&
+		(request.Endpoint == "chat" || request.Endpoint == "room-chat") {
+		page := obj(*result.Value)
+		snapshot, err := queue.ChatQueue(ctx, str(page["sessionId"]))
+		if err != nil {
+			return Failure("bot/unavailable", "Could not read the conversation queue.")
+		}
+		if snapshot != nil {
+			page["queue"] = snapshot
+		}
+	}
+	return result
 }
 
 func (s *Service) configuredRead(ctx context.Context, read func(*readView) Reply) Reply {
@@ -398,7 +417,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "state":
 		return Success(s.state(v, body))
 	case "hello":
-		return Success(s.hello(v, body))
+		return Success(s.hello(v, body, caller))
 	case "notices":
 		return Success(s.noticesSince(body))
 	case "chat":
@@ -562,7 +581,7 @@ var capabilities = []string{
 	"member-work", "rpc",
 }
 
-func (s *Service) hello(v *readView, body object) object {
+func (s *Service) hello(v *readView, body object, caller Caller) object {
 	var api any = apiVersion
 	if offered, ok := body["api"].([]any); ok {
 		api = nil
@@ -576,6 +595,9 @@ func (s *Service) hello(v *readView, body object) object {
 	advertised := capabilities
 	if s.writable() {
 		advertised = slices.Clone(capabilities)
+		if _, supported := s.config.Writer.(chatQueueReader); supported && caller.IsOwner() {
+			advertised = append(advertised, "chat-queue")
+		}
 		for index, capability := range advertised {
 			if capability == "bot-failover" {
 				advertised[index] = "agent-routing"

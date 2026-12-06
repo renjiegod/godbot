@@ -229,6 +229,53 @@ func (r *Runtime) rpcState(ctx context.Context, args json.RawMessage) team.Reply
 	return team.Success(state)
 }
 
+// ChatQueue projects only the owner's queued inputs, leaving private team
+// deliveries in the engine. Historical parts and member sessions have no dock.
+func (r *Runtime) ChatQueue(ctx context.Context, sessionID string) (map[string]any, error) {
+	owner := teamView{r}.Owner(sessionID)
+	if owner.Kind != turns.PrivateChat && owner.Kind != turns.GroupRoom {
+		return nil, nil
+	}
+	state, err := r.engine.SessionState(ctx, sessionID)
+	var fault *turns.Error
+	if err != nil && !(errors.As(err, &fault) && fault.Code == turns.CodeNotFound) {
+		return nil, err
+	}
+	items := []object{}
+	for _, item := range state.NextTurn {
+		if turns.IsChatQueueInput(item) {
+			source := decodeSourceOf(item)
+			meta := object{"kind": source.Kind}
+			if source.RPCID != "" {
+				meta["rpcId"] = source.RPCID
+			}
+			items = append(items, object{"id": item.ID, "source": meta, "content": queuePreview(item.Content)})
+		}
+	}
+	return object{"sessionId": sessionID, "items": items, "running": state.Running,
+		"canSteer": state.Running && !r.automaticAgentRoute(sessionID)}, nil
+}
+
+// Mobile only renders a two-line preview. Large pastes and durable attachment
+// metadata stay on the host, where steering acts on the complete item by ID.
+func queuePreview(content []llm.Block) []object {
+	preview := []object{}
+	for _, block := range content {
+		switch block.Type {
+		case llm.BlockText:
+			preview = append(preview, object{"type": "text", "text": clip(block.Text, 384)})
+		case llm.BlockImage, llm.BlockFile:
+			var ref session.FileRef
+			_ = json.Unmarshal(block.Attachment, &ref)
+			preview = append(preview, object{"type": block.Type, "attachment": object{"name": clip(ref.Name, 120)}})
+		}
+		if len(preview) == 6 {
+			break
+		}
+	}
+	return preview
+}
+
 func nonNil(messages []llm.Message) []llm.Message {
 	if messages == nil {
 		return []llm.Message{}
