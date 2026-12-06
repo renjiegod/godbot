@@ -22,6 +22,9 @@ const tarLimit = 128 * 1024 * 1024
 const macAppName = 'Godbot.app'
 const macAppExecutable = 'Contents/MacOS/godbot'
 const macAppFiles = ['Contents/Info.plist', macAppExecutable, 'Contents/_CodeSignature/CodeResources']
+const macAppIcon = 'Contents/Resources/Godbot.icns'
+const macAppMetadataLimit = 1024 * 1024
+const macAppIconLimit = 2 * 1024 * 1024
 
 async function readRegular(path, limit = tarLimit) {
   const fd = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
@@ -54,14 +57,19 @@ function archivedHost(bytes, name, mac) {
     const members = String(tar(['-tzf', '-'], 32768)).trimEnd().split('\n').sort()
     const base = ['LICENSE', 'THIRD_PARTY_NOTICES', 'godbot']
     const withApp = [...base, ...macAppFiles.map(path => macAppName + '/' + path)].sort()
-    const hasApp = mac && isDeepStrictEqual(members, withApp)
+    const withIcon = [...withApp, macAppName + '/' + macAppIcon].sort()
+    const hasIcon = mac && isDeepStrictEqual(members, withIcon)
+    const hasApp = hasIcon || (mac && isDeepStrictEqual(members, withApp))
     if ((!hasApp && !isDeepStrictEqual(members, base)) || listing.length !== members.length || listing.some(line => !line.startsWith('-'))) {
       throw new Error('Expected the regular host, license and optional macOS app files')
     }
     const get = (path, limit) => tar(['-xOzf', '-', path], limit)
     const binary = get('godbot', tarLimit)
-    const app = hasApp ? Object.fromEntries(macAppFiles.map(path =>
-      [path, get(macAppName + '/' + path, path === macAppExecutable ? tarLimit : 1024 * 1024)])) : undefined
+    const appFiles = hasIcon ? [...macAppFiles, macAppIcon] : macAppFiles
+    const app = hasApp ? Object.fromEntries(appFiles.map(path => {
+      const limit = path === macAppExecutable ? tarLimit : path === macAppIcon ? macAppIconLimit : macAppMetadataLimit
+      return [path, get(macAppName + '/' + path, limit)]
+    })) : undefined
     if (app && Object.values(app).some(data => data.length === 0)) throw new Error('Missing macOS app contents')
     return { binary, app }
   } catch (error) {
