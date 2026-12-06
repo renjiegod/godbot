@@ -251,6 +251,7 @@ func requestWorkbenchDesktopPermission(platform desktopPlatform, pane string) er
 	}
 	if executable, err := os.Executable(); err == nil && macosapp.Bundle(executable) == "" {
 		if installed, err := filepath.EvalSymlinks(executable); err == nil && macosapp.Bundle(installed) != "" {
+			//lint:ignore ST1005 this complete sentence is a localized UI message
 			return errors.New("Restart Godbot to request permissions from the installed Godbot.app")
 		}
 	}

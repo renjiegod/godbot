@@ -20,7 +20,7 @@ export async function openSettingsPage(host, name) {
     return
   }
   await page.locator('.bt-head .bt-pill').click({ trial: true })
-  const launchers = page.locator('button.bt-account, button.bt-settings-trigger')
+  const launchers = page.locator('button.bt-account[aria-haspopup], button.bt-settings-trigger')
   const { index, menu } = await until(async () => launchers.evaluateAll(buttons => {
     for (const [index, button] of buttons.entries()) {
       const box = button.getBoundingClientRect()

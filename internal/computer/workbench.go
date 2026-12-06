@@ -113,6 +113,7 @@ func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {
 	h.mu.Lock()
 	if h.closed {
 		h.mu.Unlock()
+		//lint:ignore ST1005 Remote Workbench is the feature name shown to the user
 		return errors.New("Remote Workbench control is stopping")
 	}
 	if h.workbench.Enabled == enabled {
