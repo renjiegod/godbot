@@ -163,6 +163,10 @@ async function openWorkbench(browser, host, width) {
 }
 
 async function withBrowser(browser, controller, target, credentials) {
+  const roomName = 'Remote browser fixture group'
+  const { mainBotId } = await target.team('state')
+  const member = await target.team('create-bot', { name: 'Remote browser fixture bot' })
+  const room = await target.team('create-room', { name: roomName, members: [mainBotId, member.id], admin: '' })
   const launcher = page => button(page.locator('.bt-leftcol-foot'), 'Account')
   const checkLauncher = async page => {
     const entry = launcher(page)
@@ -220,20 +224,41 @@ async function withBrowser(browser, controller, target, credentials) {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     await button(page, 'Remote Workbench').click()
-    const remote = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
-    await button(remote, 'Sign out').waitFor()
-    await button(remote, 'Open workbench: ' + browserDeviceName).click()
+    const picker = page.getByRole('dialog', { name: 'Remote Workbench', exact: true })
+    await button(picker, 'Sign out').waitFor()
+    await button(picker, 'Open workbench: ' + browserDeviceName).click()
+    const remote = page.locator('[data-godbot-remote-workbench]')
     await remote.getByRole('heading', { name: browserDeviceName, exact: true }).waitFor()
+    await picker.waitFor({ state: 'hidden' })
+    assert.ok(await remote.evaluate(element => {
+      const box = element.getBoundingClientRect()
+      return !element.closest('dialog, [role="dialog"]') && box.left >= 0 && box.right <= innerWidth &&
+        element.scrollWidth <= element.clientWidth
+    }), 'the active workbench should fit the viewport outside a dialog')
+
+    await button(remote, roomName).click()
+    const message = 'Browser remote message ' + randomUUID()
+    await remote.getByLabel('Send message', { exact: true }).fill(message)
+    await button(remote, 'Send message').click()
+    await until(async () => (await target.team('room-chat', { roomId: room.id })).items.some(item => item.text === message),
+      'the browser message in the target group')
+    await remote.getByText(message, { exact: true }).waitFor()
+
     const activeName = 'Updated from the other device'
     await target.account('rename', { deviceId: relayView.deviceId, name: activeName })
     await remote.getByRole('heading', { name: activeName, exact: true }).waitFor({ timeout: 18000 })
+    await remote.getByText(message, { exact: true }).waitFor()
     await button(remote, 'Work board').click()
     const card = title()
     await remote.getByLabel('Create work item', { exact: true }).fill(card)
     await button(remote, 'Create work item').click()
     await until(async () => cards(await target.team('board-view')).some(item => item.title === card),
       'the browser write on the target workbench')
-    console.log('PASS account icon at desktop and 390px, rename and live cross-device refresh, and remote write')
+    assert.ok(!cards(await controller.team('board-view')).some(item => item.title === card))
+    await button(remote, 'This device').click()
+    await remote.waitFor({ state: 'hidden' })
+    await checkLauncher(page)
+    console.log('PASS account workbench switch at 390px, target group and board writes, live rename, and local return')
   } finally {
     await context.close()
   }

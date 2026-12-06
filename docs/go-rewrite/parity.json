@@ -1123,6 +1123,13 @@
       "behavior": "Moves workspace utilities (Remote Access, Inbox, Work Board, Automations) into the bottom .bt-side-dock above the footer, omits the DSH back button in standalone mode, and applies unified --bt-btn-* tonal squircle button styling across Web and embedded Go assets.",
       "dataFormat": "No persisted state, session, or wire format changes; only client theme tokens, styles, shell layout, and rebuilt Web assets are updated.",
       "goTask": "GB-285 verify unified bottom-utility-dock sidebar and tonal squircle button layer across standalone Go Web assets and paired Android."
+    },
+    {
+      "delta": "ed5901703005914161a188af296becc9bfc53330760e7fd2f8a54e026043deb2",
+      "contract": "The browser uses the existing scoped workbench reads and writes and the same approval flow for terminal and desktop sessions.",
+      "behavior": "Selecting a paired or account device switches the standalone Web main view to that workbench. The local workspace and device picker are dismissed while the selected target supplies its own conversations and board.",
+      "dataFormat": "The active target is browser view state. Pairing and team records retain their formats.",
+      "goTask": "GB-309 verify switching, local selection restoration, target chat and board writes, Chinese navigation, and returning from an approved PTY in isolated Go workbenches."
     }
   ]
 }

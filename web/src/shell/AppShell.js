@@ -1,10 +1,11 @@
-import { createElement as h, Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { executionStyle } from '../../../src/client/execution-history.js'
 import { createClient } from '../../../src/client/model.js'
 import { mountTeamSurface } from '../../../src/client/team-surface.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
 import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
-import { installStyles } from '../../../src/client/team-ui/styles.js'
+import { installStyles, SHELL_CSS } from '../../../src/client/team-ui/styles.js'
+import { SwitchedWorkbench, useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
 import controlsCss from '../../../src/client/workspace-controls.css'
 import modalCss from '../../../src/client/modal.css'
 import inboxCss from '../../../src/client/workspace-inbox.css'
@@ -17,7 +18,7 @@ import {
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
 import { ClusterButton } from './ClusterPanel.js'
-import { ComputerControlsButton } from './ComputerControls.js'
+import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { WorkspaceReview } from './WorkspaceReview.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { isWorkBoardHash, managementHash, providerSettingsHash, sandboxSettingsHash } from '../../../src/team/workspace-routes.js'
@@ -253,26 +254,44 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
   })
 }
 
-export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
-  const [mounted, setMounted] = useState(false)
-  const localeReadyRef = useRef(false)
+export function AppShell(props) {
+  const { ctx } = props
+  const [computerPage, setComputerPage] = useState('')
+  const selection = useWorkbenchSelection(computerPage === 'workbenches')
+  const client = useMemo(() => createClient(ctx.connection), [ctx])
+  const openPicker = useCallback(() => setComputerPage('workbenches'), [])
+  const goLocal = () => {
+    selection.clear()
+    setComputerPage('')
+  }
+  const remote = selection.selectedPeer
 
-  // The workspace controls and dialogs (the workbench inbox among them), which the
-  // DSH plugin entry installs (src/client/index.js).
+  useLayoutEffect(() => installLocale(ctx.get('locale')), [ctx])
+
   useEffect(() => {
     const style = installStyles(controlsCss + executionStyle + modalCss + inboxCss + runtimeCss, 'workspace-controls')
     return () => style.remove()
   }, [])
 
-  const client = useMemo(() => createClient(ctx.connection), [ctx])
+  // Unmount the local workspace while switched, including its document-level
+  // menus, keyboard shortcuts, and routes.
+  return h(Fragment, null,
+    remote
+      ? h(Fragment, null, h('style', null, SHELL_CSS),
+        h(SwitchedWorkbench, {
+          key: remote.id, selection, manage: openPicker, local: goLocal,
+          launchSessions: () => setComputerPage('remote-session'),
+        }))
+      : h(LocalWorkspace, { ...props, client, openPicker }),
+    h(ComputerControls, { client, page: computerPage, setPage: setComputerPage, selection, goLocal }))
+}
+
+function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker }) {
+  const [mounted, setMounted] = useState(false)
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
 
   // Register standalone settings and the base header before mounting the team surface.
   useEffect(() => {
-    if (!localeReadyRef.current) {
-      localeReadyRef.current = true
-      installLocale(ctx.get('locale'))
-    }
     const offHeaderBase = ctx.slots.register({
       name: 'conversation.session.header',
       priority: 0,
@@ -301,8 +320,9 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
     const initialSettings = settingsPages.get(hash)
     const target = initialBoard ? { workBoard: initialBoard } : initialSettings ? { settings: initialSettings } : hash || undefined
     const unmountSurface = mountTeamSurface(ctx, client, {
+      manageLocale: false,
       clusterButton: props => h(ClusterButton, props),
-      computerButton: props => h(ComputerControlsButton, props),
+      computerButton: () => h(ComputerControlsButton, { onOpen: openPicker }),
     }, target)
     // A deep link followed after mount waits for the team surface's actions.
     let retry
@@ -330,7 +350,7 @@ export function AppShell({ ctx, feed, snapshot, hostIdentity, baseHooks }) {
       offColorScheme()
       offHeaderBase()
     }
-  }, [ctx, client, baseHooks, snapshot, hostIdentity])
+  }, [ctx, client, baseHooks, snapshot, hostIdentity, openPicker])
 
   const activeTarget = useSyncExternalStore(
     ctx.sessions.activeTarget.subscribe,

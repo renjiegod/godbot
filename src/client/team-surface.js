@@ -341,6 +341,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const wasCollapsed = priorSidebar?.hasAttribute('data-sidebar-collapsed')
   const teamControls = {
     active: () => active,
+    manageLocale: navigation.manageLocale,
     sessionSelection,
     clusterButton: navigation.clusterButton,
     back: navigation.back,

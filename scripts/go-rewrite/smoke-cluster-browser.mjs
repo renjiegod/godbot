@@ -8,12 +8,24 @@ const button = (view, name) => view.getByRole('button', { name, exact: true })
 const field = (view, name) => view.getByLabel(name, { exact: true })
 const select = (view, name) => view.getByRole('combobox', { name, exact: true })
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
+const workspace = page => page.locator('[data-godbot-remote-workbench]')
 const screenshots = process.env.GODBOT_E2E_SCREENSHOTS
 
 async function capture(page, name) {
   if (!screenshots) return
   await mkdir(screenshots, { recursive: true })
   await page.screenshot({ path: join(screenshots, name + '.png') })
+}
+
+async function expectActiveWorkbench(page, picker) {
+  const remote = workspace(page)
+  await remote.waitFor()
+  await picker.waitFor({ state: 'hidden' })
+  assert.ok(await remote.evaluate(element =>
+    !element.closest('dialog, [role="dialog"]') &&
+    (element.matches('main') || element.querySelector('main') !== null)),
+  'the remote workbench should be the main workspace outside any dialog')
+  return remote
 }
 
 export async function startBrowser() {
@@ -46,37 +58,62 @@ export async function startBrowser() {
   }
 
   async function createRemoteCard(controller, title, firstPeerId, secondInvitation) {
+    const localBot = await controller.team('create-bot', { name: 'Local workbench fixture' })
     const page = await open(controller, 1440)
-    const remote = dialog(page, 'Remote Workbench')
-    await page.getByRole('button', { name: /^Open workbench:/ }).waitFor()
-    await capture(page, 'desktop-remote-workbench')
-    await page.getByRole('button', { name: /^Open workbench:/ }).click()
-    const card = remote.getByRole('button', { name: new RegExp(title + '$') })
-    await button(remote, 'Work board').click()
-    await field(remote, 'Create work item').fill(title)
-    await button(remote, 'Create work item').click()
-    await card.waitFor()
-    await capture(page, 'desktop-remote-board')
-    await button(remote, 'Manage access').click()
-    await remote.locator('summary').filter({ hasText: 'Pair another workbench' }).click()
-    const invitation = field(remote, 'Workbench invitation')
-    await invitation.waitFor()
-    await invitation.fill(secondInvitation).catch(() => { throw Error('Could not fill the remote workbench invitation') })
-    await button(remote, 'Check invitation').click()
-    await button(remote, 'Confirm pairing').click()
-    await remote.getByText('No work items yet.', { exact: true }).waitFor()
-    await select(remote, 'Switch workbench').selectOption(firstPeerId)
-    await card.waitFor()
-    await button(remote, 'This device').click()
-    await remote.waitFor({ state: 'hidden' })
-    await button(page, 'Remote Workbench').waitFor()
-    await page.context().close()
-    console.log('PASS desktop launcher, remote board write, second pairing, direct switch, and local return')
+    try {
+      const picker = dialog(page, 'Remote Workbench')
+      const localRow = page.locator(`[data-bot-id="${localBot.id}"]:visible`).first()
+      const localSelection = page.locator(`[data-bot-id="${localBot.id}"][aria-current="page"]:visible`).first()
+      await button(picker, 'Close').click()
+      await localRow.click()
+      await localSelection.waitFor()
+      await button(page, 'Remote Workbench').click()
+      const firstPeer = picker.getByRole('button', { name: /^Open workbench:/ })
+      await firstPeer.click()
+      const remote = await expectActiveWorkbench(page, picker)
+      await localSelection.waitFor({ state: 'hidden' })
+      await capture(page, 'desktop-remote-workbench')
+
+      const card = remote.getByRole('button', { name: new RegExp(title + '$') })
+      await button(remote, 'Work board').click()
+      await field(remote, 'Create work item').fill(title)
+      await button(remote, 'Create work item').click()
+      await card.waitFor()
+      await capture(page, 'desktop-remote-board')
+
+      await button(remote, 'Manage access').click()
+      await picker.locator('summary').filter({ hasText: 'Pair another workbench' }).click()
+      const invitation = field(picker, 'Workbench invitation')
+      await invitation.waitFor()
+      await invitation.fill(secondInvitation).catch(() => { throw Error('Could not fill the remote workbench invitation') })
+      await button(picker, 'Check invitation').click()
+      await button(picker, 'Confirm pairing').click()
+      await expectActiveWorkbench(page, picker)
+      const switcher = select(remote, 'Switch workbench')
+      await switcher.waitFor()
+      assert.notEqual(await switcher.inputValue(), firstPeerId)
+      await button(remote, 'Work board').click()
+      await remote.getByText('No work items yet.', { exact: true }).waitFor()
+
+      await switcher.selectOption(firstPeerId)
+      await expectActiveWorkbench(page, picker)
+      await remote.getByRole('button', { name: 'Conversations', exact: true, pressed: true }).waitFor()
+      assert.equal(await switcher.inputValue(), firstPeerId)
+      await button(remote, 'Work board').click()
+      await card.waitFor()
+      await button(remote, 'This device').click()
+      await remote.waitFor({ state: 'hidden' })
+      await localSelection.waitFor()
+      await button(page, 'Remote Workbench').waitFor()
+      console.log('PASS desktop workbench switch, isolated remote board, second pairing, and local conversation restoration')
+    } finally {
+      await page.context().close()
+    }
   }
 
   async function verifyWorkbenchTerminal(controller, target) {
     const source = await open(controller, 1440)
-    const remote = dialog(source, 'Remote Workbench')
+    const picker = dialog(source, 'Remote Workbench')
     const owner = await open(target, 390)
     try {
       const ownerWorkbench = dialog(owner, 'Remote Workbench')
@@ -84,7 +121,8 @@ export async function startBrowser() {
       const enable = button(ownerWorkbench, 'Accept session requests from paired workbenches')
       await enable.click()
       await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
-      await remote.getByRole('button', { name: /^Open workbench:/ }).click()
+      await picker.getByRole('button', { name: /^Open workbench:/ }).click()
+      const remote = await expectActiveWorkbench(source, picker)
       await button(remote, 'Work board').click()
       await button(remote, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
@@ -102,6 +140,7 @@ export async function startBrowser() {
       await capture(source, 'remote-workbench-terminal')
       await button(session, 'Back to Remote Workbench').click()
       await button(source.getByRole('alertdialog'), 'Continue').click()
+      await session.waitFor({ state: 'hidden' })
       assert.equal(await button(remote, 'Work board').getAttribute('aria-pressed'), 'true')
       await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
       console.log('PASS selected workbench opens a real approved PTY using its existing pairing and returns to its board')
@@ -115,11 +154,12 @@ export async function startBrowser() {
     const source = await open(controller, 1440)
     const owner = await open(target, 390)
     try {
-      const remote = dialog(source, 'Remote Workbench')
+      const picker = dialog(source, 'Remote Workbench')
       const ownerWorkbench = dialog(owner, 'Remote Workbench')
       await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
       await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
-      await remote.getByRole('button', { name: /^Open workbench:/ }).click()
+      await picker.getByRole('button', { name: /^Open workbench:/ }).click()
+      const remote = await expectActiveWorkbench(source, picker)
       await button(remote, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       await button(session, 'View desktop').click()
@@ -224,20 +264,29 @@ export async function startBrowser() {
 
   async function verifyChineseAccess(host, cardId) {
     const page = await open(host, 390, 'zh-CN')
-    const remote = dialog(page, '远程工作台')
-    await remote.getByRole('button', { name: /^打开工作台/ }).first().click()
-    await button(remote, '终端与桌面').click()
-    await button(dialog(page, '终端与桌面'), '返回远程工作台').click()
-    await button(remote, '管理远程访问').click()
-    await capture(page, 'narrow-remote-workbench-zh')
-    await button(remote, '工作节点').click()
-    await button(dialog(page, '工作节点'), '关闭').click()
-    await page.goto(host.origin + '/#/godbot/work/' + cardId)
-    await button(dialog(page, '工作项 ' + cardId), '派给节点').click()
-    assert.equal(await field(dialog(page, '工作节点'), '已有卡号').inputValue(), cardId)
-    await capture(page, 'narrow-card-dispatch-zh')
-    await page.context().close()
-    console.log('PASS Chinese Remote Workbench navigation, terminal return, worker cluster, and dispatch labels')
+    try {
+      const picker = dialog(page, '远程工作台')
+      await picker.getByRole('button', { name: /^打开工作台/ }).first().click()
+      const remote = await expectActiveWorkbench(page, picker)
+      await capture(page, 'narrow-remote-workbench-zh')
+      await button(remote, '终端与桌面').click()
+      const session = dialog(page, '终端与桌面')
+      await button(session, '返回远程工作台').click()
+      await session.waitFor({ state: 'hidden' })
+      await button(remote, '管理远程访问').click()
+      await button(picker, '工作节点').click()
+      await button(dialog(page, '工作节点'), '关闭').click()
+      await picker.waitFor({ state: 'hidden' })
+      await button(remote, '本机').click()
+      await remote.waitFor({ state: 'hidden' })
+      await page.goto(host.origin + '/#/godbot/work/' + cardId)
+      await button(dialog(page, '工作项 ' + cardId), '派给节点').click()
+      assert.equal(await field(dialog(page, '工作节点'), '已有卡号').inputValue(), cardId)
+      await capture(page, 'narrow-card-dispatch-zh')
+      console.log('PASS Chinese Remote Workbench navigation, terminal return, worker cluster, and dispatch labels')
+    } finally {
+      await page.context().close()
+    }
   }
 
   return { createRemoteCard, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }

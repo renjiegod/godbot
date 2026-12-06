@@ -141,9 +141,119 @@
 .gb-wb-form { margin-block: 10px; }
 .gb-wb-form textarea { min-height: 64px; resize: vertical; }
 
+.gb-wb-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto minmax(0, 1fr);
+  width: 100%;
+  height: 100dvh;
+  background: var(--bt-main);
+}
+.gb-wb-workspace .gb-wb-active,
+.gb-wb-workspace .gb-wb-switch {
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 0;
+  background: var(--bt-sidebar);
+}
+.gb-wb-workspace .gb-wb-active { justify-content: flex-start; }
+.gb-wb-workspace .gb-wb-switch { align-items: center; }
+.gb-wb-workspace .gb-wb-switch > label { flex: none; }
+.gb-wb-workspace .gb-wb-switch select { max-width: 15rem; }
+.gb-wb-workspace .gb-wb-active h1 {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-size: 1.2rem;
+}
+.gb-wb-workspace > p {
+  grid-column: 1 / -1;
+  margin: 8px 20px 0;
+}
+.gb-wb-workspace .gb-wb-target-body {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-row: -2 / -1;
+  grid-template: 'tabs page' auto 'roster page' minmax(0, 1fr) / clamp(13rem, 24vw, 17rem) minmax(0, 1fr);
+  min-height: 0;
+  padding: 0;
+  background: linear-gradient(to right, var(--bt-sidebar) clamp(13rem, 24vw, 17rem), var(--bt-main) 0);
+}
+.gb-wb-workspace .gb-wb-tabs {
+  grid-area: tabs;
+  display: flex;
+  padding: 12px;
+}
+.gb-wb-roster {
+  grid-area: roster;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 0 12px 12px;
+  overflow: auto;
+}
+.gb-wb-roster button {
+  justify-content: flex-start;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.gb-wb-roster svg { flex: none; }
+.gb-wb-page {
+  grid-area: page;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 36px);
+  overflow: auto;
+  border-inline-start: 1px solid var(--bt-line);
+}
+.gb-wb-page > * { max-width: 56rem; margin-inline: auto; }
+.gb-wb-page h2 { margin-block: 0 16px; font-size: 1.15rem; }
+.gb-wb-page .gb-wb-form button { margin-top: 6px; }
+.gb-wb-chat, .gb-wb-chat-content { display: flex; flex-direction: column; }
+.gb-wb-chat-content {
+  width: 100%;
+  flex: 1;
+  min-height: 12rem;
+}
+.gb-wb-chat-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--bt-ink-2);
+}
+.gb-wb-chat .gb-wb-messages {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  max-height: none;
+}
+.gb-wb-chat li {
+  align-self: flex-start;
+  max-width: 84%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--bt-bubble);
+}
+.gb-wb-chat li[data-user] {
+  align-self: flex-end;
+  background: var(--bt-accent-soft);
+}
+.gb-wb-chat .gb-wb-form { margin-block: 8px 0; }
+.gb-wb-chat .gb-wb-form textarea { max-height: 28vh; }
+
 @media (max-width: 695px) {
   .gb-wb-home { grid-template-columns: 1fr; gap: 14px; }
   .gb-workbenches button, .gb-workbenches select { min-height: 42px; }
   .gb-wb-switch > label { flex-basis: 100%; }
   .gb-wb-switch > .gb-wb-nav { margin-inline-start: 0; }
+  .gb-wb-workspace { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto auto minmax(0, 1fr); }
+  .gb-wb-workspace .gb-wb-active, .gb-wb-workspace .gb-wb-switch { padding: 8px 12px; }
+  .gb-wb-workspace .gb-wb-target-body {
+    grid-template: 'tabs' auto 'roster' auto 'page' minmax(0, 1fr) / minmax(0, 1fr);
+    background: var(--bt-main);
+  }
+  .gb-wb-roster { flex-direction: row; }
+  .gb-wb-roster button { flex: none; max-width: 80%; }
+  .gb-wb-page { border-inline-start: 0; border-top: 1px solid var(--bt-line); }
 }
