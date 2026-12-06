@@ -208,7 +208,7 @@ type boardEnv struct {
 }
 
 var botEnvKeys = []string{"id", "name", "private", "sessionId", "role", "model", "appliedModel", "workDir", "sectionId",
-	"openParts", "parts", "archivedConversations", "conversations", "threads", "accountProfileId"}
+	"openParts", "parts", "segments", "archivedConversations", "conversations", "threads", "accountProfileId"}
 var roomEnvKeys = []string{"id", "name", "private", "members", "admin", "sessionId", "parts", "sessions", "tasks", "goal",
 	"mode", "sectionId", "workBoardTasksRevision"}
 

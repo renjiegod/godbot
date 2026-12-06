@@ -434,6 +434,26 @@ func TestTeamToolsReachTheHost(t *testing.T) {
 	}
 }
 
+func TestWorkLinkAcceptsRevisionArguments(t *testing.T) {
+	team := &teamRecorder{}
+	s := New(Config{Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "ada"}}, Team: team})
+	if _, err := run(t, s, "bot", "work_link", map[string]any{"id": "GB-1"}); err != nil {
+		t.Fatalf("link: %v", err)
+	}
+	if _, err := run(t, s, "bot", "work_link", map[string]any{"id": "GB-1", "revise": true, "evidence_revision": 2}); err != nil {
+		t.Fatalf("revision: %v", err)
+	}
+	if _, err := run(t, s, "bot", "work_link", map[string]any{"id": "GB-1", "revise": "yes"}); codeOf(err) != CodeInvalidArgs {
+		t.Fatalf("invalid revision flag: %v", err)
+	}
+	if _, err := run(t, s, "bot", "work_link", map[string]any{"id": "GB-1", "revise": true, "evidence_revision": 1.2}); codeOf(err) != CodeInvalidArgs {
+		t.Fatalf("invalid evidence revision: %v", err)
+	}
+	if len(team.calls) != 2 || string(team.calls[1].Arguments) != `{"evidence_revision":2,"id":"GB-1","revise":true}` {
+		t.Fatalf("expected the old and new calls to reach the host: %+v", team.calls)
+	}
+}
+
 func TestApproveAgentAction(t *testing.T) {
 	h := newHarness(t, withApprovals(nil))
 	chat := h.session("chat", SessionInfo{Kind: Bot, BotID: "cli", Local: true})

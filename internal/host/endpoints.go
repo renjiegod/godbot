@@ -613,12 +613,14 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		requestID = r.cfg.NewID()
 	}
 	var principal json.RawMessage
-	if caller := team.RPCCaller(ctx); nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
+	caller := team.RPCCaller(ctx)
+	if nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
 		principal = mustJSON(object{"userId": nativeWindowOwnerID})
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue, Content: content, Principal: principal}); err != nil {
+	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue,
+		Content: content, Principal: principal, OwnerInput: caller.IsOwner()}); err != nil {
 		return err
 	}
 	r.mu.Lock()

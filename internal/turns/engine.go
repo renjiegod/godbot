@@ -150,7 +150,7 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 		}
 		return nil
 	}
-	source := Source{Kind: KindUser, RPCID: req.RequestID, Principal: req.Principal, ClientTimeZone: req.ClientTimeZone}
+	source := Source{Kind: KindUser, RPCID: req.RequestID, Principal: req.Principal, ClientTimeZone: req.ClientTimeZone, OwnerInput: req.OwnerInput}
 	message := Message{ID: e.cfg.NewID(), Role: llm.RoleUser, Content: slices.Clone(req.Content), Source: mustJSON(source)}
 	if req.Mode == ModeSteer {
 		err = e.steerLocked(a, message)

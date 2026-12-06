@@ -25,7 +25,7 @@ import (
 // it did on the JavaScript host.
 const HarnessIdentity = "You are an AI agent powered by DeepSeek Harness."
 
-// The Bot section's blocks, verbatim from core/prompt.js.
+// The Bot section's blocks, based on core/prompt.js.
 var (
 	promptTeam = strings.Join([]string{
 		"<team>",
@@ -52,7 +52,8 @@ var (
 	promptWorkBoard = strings.Join([]string{
 		"<work_board>",
 		"Decide whether the request needs a work item. Use work_open for an outcome that benefits from tracking, such as a multi-step deliverable or work that will need review. Answer ordinary questions and short requests directly.",
-		"When a work item applies, use the supplied item or read it with work_context. Use work_link to continue an existing item from an unbound turn. A request that only asks for status needs a read, with no work item changes.",
+		"When a work item applies, use the supplied item or inspect it with the read-only work_context. Use work_link to continue an existing item from an unbound turn. A request that only asks for status needs a read.",
+		"When the workspace owner explicitly asks you in the original direct conversation to revise a result you submitted for review, read the item's evidenceRevision with work_context. Call work_link with the card ID, revise set to true, and that value as evidence_revision. Apply the changes to that work item and submit the revised result for review.",
 		"When criteriaInInput is true, the request itself already states the acceptance criteria. For resumed work, read the checkpoint before repeating work.",
 		"Use work_progress on the relevant card for milestones, findings and blockers. For one-to-one Bot delegation that needs a tracked deliverable, call message_bot with work_intent set to delegate.",
 		"Submit verified results with work_submit, using the current requirements revision. Then reply at the original destination.",

@@ -112,6 +112,7 @@ type PromptRequest struct {
 	Mode           Mode
 	Content        []llm.Block
 	ClientTimeZone string
+	OwnerInput     bool            // authenticated workspace owner, set by the host
 	Principal      json.RawMessage // optional {userId, …}
 }
 

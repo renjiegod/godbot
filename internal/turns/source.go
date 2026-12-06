@@ -77,6 +77,7 @@ type Source struct {
 
 	// user
 	RPCID          string          `json:"rpcId,omitempty"`
+	OwnerInput     bool            `json:"ownerInput,omitempty"`
 	Principal      json.RawMessage `json:"principal,omitempty"`
 	ClientTimeZone string          `json:"clientTimeZone,omitempty"`
 	// handoff packages (parts.js)
