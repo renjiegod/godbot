@@ -61,6 +61,11 @@ func (p *profile) list(ctx context.Context, before string) (inbox, error) {
 	if err := relayJSON(ctx, p.session, http.MethodGet, "items", query.Encode(), nil, &reply); err != nil {
 		return result, err
 	}
+	if slices.ContainsFunc(reply.Items, func(item relayItem) bool { return p.unknownSender(item.SenderID) }) {
+		if _, err := p.directory(ctx); err != nil {
+			return result, err
+		}
+	}
 	for _, item := range reply.Items {
 		result.Items = append(result.Items, p.itemCard(item))
 	}
@@ -78,6 +83,13 @@ func (p *profile) list(ctx context.Context, before string) (inbox, error) {
 	return result, nil
 }
 
+func (p *profile) unknownSender(id string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	_, known := p.identity.Pins[id]
+	return id != p.session.DeviceID && validID(id) && !known
+}
+
 func (p *profile) openItem(item relayItem) (metadata, []byte, error) {
 	id := p.session.DeviceID
 	if !validID(item.ID) || !validID(item.SenderID) || item.Size < 0 || item.CommittedAt <= 0 ||
@@ -91,8 +103,8 @@ func (p *profile) openItem(item relayItem) (metadata, []byte, error) {
 	if item.SenderID == id {
 		public = p.public
 	}
-	if public.fingerprint() == "" {
-		return metadata{}, nil, errUnverified
+	if !public.valid() {
+		return metadata{}, nil, errDeviceUnavailable
 	}
 	signing, _ := wire.DecodeString(public.Signing)
 	sig, err := wire.DecodeString(item.Signature)
@@ -157,6 +169,11 @@ func (p *profile) item(ctx context.Context, id string) (relayItem, metadata, []b
 	}
 	if item.ID != id {
 		return item, metadata{}, nil, errCorrupt
+	}
+	if p.unknownSender(item.SenderID) {
+		if _, err := p.directory(ctx); err != nil {
+			return item, metadata{}, nil, err
+		}
 	}
 	meta, key, err := p.openItem(item)
 	return item, meta, key, err

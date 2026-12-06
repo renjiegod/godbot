@@ -13492,11 +13492,9 @@ var ZH = {
   "Uploading…": "正在上传…",
   "Uploaded": "已上传",
   "Sign in to your Godbot account to use File Transfer.": "登录 Godbot 账号后即可使用文件传输。",
-  "Verify the transfer code on the other device first.": "请先核对另一台设备的传输验证码。",
   "Transfer integrity verification failed.": "传输完整性校验失败。",
-  "The other device must open File Transfer to register its code.": "请在另一台设备打开文件传输助手，注册验证码。",
-  "The transfer code does not match this device.": "传输验证码与该设备不匹配。",
-  "The device key changed. Remove that device from your account and sign it in again.": "设备密钥已变更。请从账号中移除该设备后重新登录。",
+  "This device is unavailable for file transfer.": "此设备暂不可传输。",
+  "Choose content and one or more destination devices.": "请输入内容或添加文件，并选择接收设备。",
   "Select the original file to continue this upload.": "请选择原文件以继续上传。",
   "Could not read or write local transfer data. Check available storage and try again.": "无法读写本地传输数据，请检查可用存储空间后重试。",
   "Retention must be a positive number of days.": "保留天数须为正整数。",
@@ -13506,12 +13504,7 @@ var ZH = {
   "Could not reach file transfer.": "无法连接文件传输服务。",
   "Device {id}": "设备 {id}",
   "Copy failed. Select the text to copy it.": "复制失败，请选中文字后手动复制。",
-  "Device verification code": "设备验证码",
-  "Verify device": "验证设备",
   "Transfer settings": "传输设置",
-  "This device’s verification code": "本机验证码",
-  "Open File Transfer Assistant on both devices and enter each device’s code on the other.": "在两台设备打开文件传输助手，并分别输入对方屏幕上显示的验证码。",
-  "{name} is verified": "{name} 已验证",
   "Retention (days)": "保留天数",
   "The retention period starts when an upload completes. Changes apply to uploads completed after you save.": "保留时间从上传完成算起，修改后对随后完成的上传生效。",
   "Received by {count}/{total}": "已接收 {count}/{total}",
@@ -13526,16 +13519,15 @@ var ZH = {
   "Preparing upload": "正在准备上传",
   "Choose original file": "选择原文件",
   "Enter the original text below to resume.": "在下方输入原文字以继续。",
-  "All verified devices ({count})": "所有已验证设备（{count} 台）",
+  "All devices": "所有设备",
+  "{name} · Unavailable": "{name} · 不可用",
   "Selected device is unavailable": "所选设备不可用",
   "Type or paste text, a link, or a screenshot": "输入文字、粘贴链接或截图",
   "Transfer message": "传输内容",
-  "Choose files": "选择文件",
   "or drop them here": "也可拖入此处",
   "Choose the original file or text to resume.": "请选择原文件或输入原文字以继续。",
-  "Open File Transfer Assistant on your other devices, then verify their codes in Transfer settings.": "在其他设备打开文件传输助手，然后在传输设置中核对验证码。",
+  "Sign in to the same account on another device to send messages and files.": "请在另一台设备登录同一账号，即可收发消息和文件。",
   "Transfer history": "传输记录",
-  "No transfers yet.": "暂无传输记录。",
   "Load older transfers": "加载更早的记录",
   "Could not reach the Godbot account service.": "无法连接 Godbot 账号服务。",
   "Create an account": "创建账号",
@@ -73936,7 +73928,7 @@ var import_react130 = require("react");
 var import_react120 = require("react");
 
 // src/client/file-transfer.css
-var file_transfer_default = ".gb-modal:has(.gb-transfer-panel) {\n  --gb-modal-width: 43rem;\n}\n.gb-transfer-panel, .gb-transfer-settings-body, .gb-transfer-composer {\n  display: grid;\n  min-width: 0;\n  gap: 10px;\n}\n.gb-transfer-settings {\n  padding: 8px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  background: var(--bt-card);\n}\n.gb-transfer-settings summary, .gb-transfer-receipts summary { cursor: pointer; }\n.gb-transfer-settings-body { margin-top: 10px; }\n.gb-transfer-identity {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.gb-transfer-identity code { user-select: all; }\n.gb-transfer-inline-form {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: end;\n  gap: 8px;\n}\n.gb-transfer-inline-form label, .gb-transfer-targets label {\n  display: grid;\n  gap: 4px;\n  min-width: 0;\n  font-weight: 550;\n}\n.gb-transfer-panel .gb-transfer-inline-form input { width: 100%; }\n.gb-transfer-retention {\n  justify-content: start;\n  grid-template-columns: minmax(8ch, 11rem) auto;\n}\n.gb-transfer-trusted, .gb-transfer-actions, .gb-transfer-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n}\n.gb-transfer-row { justify-content: space-between; }\n.gb-transfer-muted, .gb-transfer-row small, .gb-transfer-targets small {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-history {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  min-height: 5rem;\n  max-height: min(38vh, 27rem);\n  overflow: auto;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n}\n.gb-transfer-history:focus-visible {\n  outline: 2px solid var(--bt-accent);\n  outline-offset: 2px;\n}\n.gb-transfer-list, .gb-transfer-attachments, .gb-transfer-receipts ul {\n  display: grid;\n  list-style: none;\n  padding: 0;\n  margin: 0;\n}\n.gb-transfer-list { gap: 8px; }\n.gb-transfer-item {\n  display: grid;\n  min-width: 0;\n  gap: 7px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 11px;\n  background: var(--bt-card);\n  overflow-wrap: anywhere;\n}\n.gb-transfer-item[data-own] {\n  border-color: color-mix(in srgb, var(--bt-accent) 18%, var(--bt-line));\n  background: color-mix(in srgb, var(--bt-accent) 4%, var(--bt-card));\n}\n.gb-transfer-pending { border-style: dashed; }\n.gb-transfer-meta { font-size: 12px; }\n.gb-transfer-meta time { color: var(--bt-ink-2); margin-inline-start: auto; }\n.gb-transfer-uploaded { color: var(--bt-accent); }\n.gb-transfer-text {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  user-select: text;\n}\n.gb-transfer-file {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: center;\n  gap: 10px;\n}\n.gb-transfer-file small { display: block; }\n.gb-transfer-item-footer {\n  min-width: 0;\n  gap: 5px 12px;\n}\n.gb-transfer-save {\n  display: inline-flex;\n  align-items: center;\n  padding: 5px 8px;\n  border-radius: 7px;\n  color: var(--bt-accent);\n  font-weight: 550;\n  text-decoration: none;\n}\n.gb-transfer-save:hover { background: var(--bt-hover); }\n.gb-transfer-save:focus-visible { outline: 2px solid var(--bt-accent); }\n.gb-transfer-receipts {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-receipts ul {\n  gap: 5px;\n  margin-top: 6px;\n}\n.gb-transfer-receipts li {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n}\n.gb-transfer-receipts small { white-space: nowrap; }\n.gb-transfer-more { align-self: center; }\n.gb-transfer-composer {\n  padding: 10px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 11px;\n  background: var(--bt-card);\n}\n.gb-transfer-composer[data-dragging] {\n  border-color: var(--bt-accent);\n  background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));\n}\n.gb-transfer-targets {\n  display: grid;\n  min-width: 0;\n  gap: 4px;\n}\n.gb-transfer-panel .gb-transfer-composer textarea {\n  display: block;\n  width: 100%;\n  min-height: 4.5rem;\n  resize: vertical;\n}\n.gb-transfer-panel .gb-transfer-targets select { max-width: 100%; }\n.gb-transfer-attachments {\n  gap: 4px;\n  max-height: 8rem;\n  overflow: auto;\n}\n.gb-transfer-attachments li {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n}\n.gb-transfer-attachments li > span { overflow-wrap: anywhere; }\n.gb-transfer-drop-hint { display: inline; }\n.gb-transfer-pending progress {\n  width: 7rem;\n  accent-color: var(--bt-accent);\n}\n.gb-transfer-visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip-path: inset(50%);\n  white-space: nowrap;\n}\n@media (max-width: 32rem) {\n  .gb-transfer-drop-hint { display: none; }\n  .gb-transfer-history { max-height: 32dvh; }\n  .gb-transfer-item { padding: 8px 10px; }\n}\n";
+var file_transfer_default = ".gb-modal:has(.gb-transfer-panel) {\n  --gb-modal-width: 43rem;\n}\n.gb-transfer-panel, .gb-transfer-settings-body, .gb-transfer-composer {\n  display: grid;\n  min-width: 0;\n  gap: 10px;\n}\n.gb-transfer-toolbar {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px 12px;\n}\n.gb-transfer-settings {\n  padding: 8px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  background: var(--bt-card);\n}\n.gb-transfer-settings[open] { grid-column: 1 / -1; }\n.gb-transfer-settings summary, .gb-transfer-receipts summary { cursor: pointer; }\n.gb-transfer-settings-body { margin-top: 10px; }\n.gb-transfer-inline-form {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: end;\n  gap: 8px;\n}\n.gb-transfer-inline-form label {\n  display: grid;\n  gap: 4px;\n  min-width: 0;\n  font-weight: 550;\n}\n.gb-transfer-panel .gb-transfer-inline-form input { width: 100%; }\n.gb-transfer-retention {\n  justify-content: start;\n  grid-template-columns: minmax(8ch, 11rem) auto;\n}\n.gb-transfer-actions, .gb-transfer-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n}\n.gb-transfer-row { justify-content: space-between; }\n.gb-transfer-muted, .gb-transfer-row small {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-history {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  block-size: clamp(8rem, 42dvh, 26rem);\n  min-width: 0;\n  padding: 8px 4px;\n  overflow: auto;\n  overflow-anchor: none;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n}\n.gb-transfer-history:focus-visible {\n  outline: 2px solid var(--bt-accent);\n  outline-offset: 2px;\n}\n.gb-transfer-list, .gb-transfer-attachments, .gb-transfer-receipts ul {\n  display: grid;\n  list-style: none;\n  padding: 0;\n  margin: 0;\n}\n.gb-transfer-list { gap: 9px; }\n.gb-transfer-item {\n  display: grid;\n  justify-self: start;\n  inline-size: fit-content;\n  max-inline-size: min(91%, 33rem);\n  min-width: 0;\n  gap: 7px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 11px;\n  background: var(--bt-card);\n  overflow-wrap: anywhere;\n}\n.gb-transfer-item[data-own] {\n  justify-self: end;\n  border-color: color-mix(in srgb, var(--bt-accent) 18%, var(--bt-line));\n  background: color-mix(in srgb, var(--bt-accent) 4%, var(--bt-card));\n}\n.gb-transfer-pending { border-style: dashed; }\n.gb-transfer-meta { font-size: 12px; }\n.gb-transfer-meta time { color: var(--bt-ink-2); margin-inline-start: auto; }\n.gb-transfer-uploaded { color: var(--bt-accent); }\n.gb-transfer-text {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  user-select: text;\n}\n.gb-transfer-file {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: center;\n  gap: 10px;\n}\n.gb-transfer-file small { display: block; }\n.gb-transfer-item-footer {\n  min-width: 0;\n  gap: 5px 12px;\n}\n.gb-transfer-save {\n  display: inline-flex;\n  align-items: center;\n  padding: 5px 8px;\n  border-radius: 7px;\n  color: var(--bt-accent);\n  font-weight: 550;\n  text-decoration: none;\n}\n.gb-transfer-save:hover { background: var(--bt-hover); }\n.gb-transfer-save:focus-visible { outline: 2px solid var(--bt-accent); }\n.gb-transfer-receipts {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-receipts ul {\n  gap: 5px;\n  margin-top: 6px;\n}\n.gb-transfer-receipts li {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n}\n.gb-transfer-receipts small { white-space: nowrap; }\n.gb-transfer-more { align-self: center; }\n.gb-transfer-composer {\n  padding: 10px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 11px;\n  background: var(--bt-card);\n}\n.gb-transfer-composer[data-dragging] {\n  border-color: var(--bt-accent);\n  background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));\n}\n.gb-transfer-targets {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  gap: 8px;\n  font-weight: 550;\n}\n.gb-transfer-panel .gb-transfer-composer textarea {\n  display: block;\n  width: 100%;\n  min-height: 3.5rem;\n  resize: vertical;\n}\n.gb-transfer-panel .gb-transfer-targets select {\n  flex: 1;\n  min-width: 0;\n  text-overflow: ellipsis;\n}\n.gb-transfer-attachments {\n  gap: 4px;\n  max-height: 8rem;\n  overflow: auto;\n}\n.gb-transfer-attachments li {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n}\n.gb-transfer-attachments li > span { overflow-wrap: anywhere; }\n.gb-transfer-drop-hint { display: inline; }\n.gb-transfer-pending progress {\n  width: 7rem;\n  accent-color: var(--bt-accent);\n}\n.gb-transfer-visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip-path: inset(50%);\n  white-space: nowrap;\n}\n@media (max-width: 32rem) {\n  .gb-transfer-drop-hint { display: none; }\n  .gb-transfer-history { block-size: clamp(7rem, 35dvh, 20rem); }\n  .gb-transfer-item { max-inline-size: 97%; padding: 8px 10px; }\n  .gb-transfer-targets { flex-wrap: wrap; }\n  .gb-transfer-panel .gb-transfer-targets select { flex-basis: 100%; }\n}\n";
 
 // src/client/file-transfer.js
 var endpoint = "/api/godbot/transfers";
@@ -74019,36 +74011,10 @@ function Copy({ value }) {
     (0, import_react120.createElement)("span", { className: "gb-transfer-visually-hidden", role: "status" }, status ? t(status) : "")
   );
 }
-function DeviceTrust({ device, state, disabled, trust }) {
-  const [code, setCode] = (0, import_react120.useState)("");
-  return (0, import_react120.createElement)(
-    "form",
-    {
-      className: "gb-transfer-inline-form",
-      onSubmit: async (event) => {
-        event.preventDefault();
-        if (await trust(device.deviceId, code.trim())) setCode("");
-      }
-    },
-    (0, import_react120.createElement)("label", null, deviceName(state, device.deviceId), (0, import_react120.createElement)("input", {
-      type: "text",
-      value: code,
-      disabled,
-      required: true,
-      autoComplete: "off",
-      autoCapitalize: "off",
-      spellCheck: false,
-      placeholder: t("Device verification code"),
-      onChange: (event) => setCode(event.target.value)
-    })),
-    (0, import_react120.createElement)("button", { type: "submit", disabled: disabled || !code.trim() }, t("Verify device"))
-  );
-}
-function Settings({ state, busy, trust, save }) {
+function Settings({ state, busy, save }) {
   const [retention, setRetention] = (0, import_react120.useState)(null);
   const days2 = retention === null ? state.retentionDays : Number(retention);
   const valid = Number.isSafeInteger(days2) && days2 > 0;
-  const peers = state.devices.filter((device) => device.deviceId !== state.deviceId);
   return (0, import_react120.createElement)(
     "details",
     { className: "gb-transfer-settings" },
@@ -74056,20 +74022,6 @@ function Settings({ state, busy, trust, save }) {
     (0, import_react120.createElement)(
       "div",
       { className: "gb-transfer-settings-body" },
-      (0, import_react120.createElement)(
-        "div",
-        { className: "gb-transfer-identity" },
-        (0, import_react120.createElement)("span", null, t("This device’s verification code")),
-        (0, import_react120.createElement)("div", { className: "gb-transfer-actions" }, (0, import_react120.createElement)("code", null, state.code), (0, import_react120.createElement)(Copy, { value: state.code }))
-      ),
-      (0, import_react120.createElement)("p", { className: "gb-transfer-muted" }, t("Open File Transfer Assistant on both devices and enter each device’s code on the other.")),
-      peers.filter((device) => device.trusted).map((device) => (0, import_react120.createElement)(
-        "p",
-        { key: device.deviceId, className: "gb-transfer-trusted" },
-        (0, import_react120.createElement)(Icon, { name: "task", size: 14 }),
-        t("{name} is verified", { name: deviceName(state, device.deviceId) })
-      )),
-      peers.filter((device) => !device.trusted).map((device) => (0, import_react120.createElement)(DeviceTrust, { key: device.deviceId, device, state, trust, disabled: busy })),
       (0, import_react120.createElement)(
         "form",
         {
@@ -74092,6 +74044,26 @@ function Settings({ state, busy, trust, save }) {
     )
   );
 }
+function DevicePicker({ state, devices, choice: choice2, setChoice, busy }) {
+  return (0, import_react120.createElement)("label", { className: "gb-transfer-targets" }, t("Send to"), (0, import_react120.createElement)(
+    "select",
+    {
+      value: choice2,
+      disabled: busy,
+      onChange: (event) => setChoice(event.target.value)
+    },
+    (0, import_react120.createElement)("option", { value: "" }, t("All devices")),
+    choice2 && !devices.some((device) => device.deviceId === choice2) && (0, import_react120.createElement)("option", { value: choice2, disabled: true }, t("Selected device is unavailable")),
+    devices.map((device) => {
+      const name = deviceName(state, device.deviceId);
+      return (0, import_react120.createElement)(
+        "option",
+        { key: device.deviceId, value: device.deviceId, disabled: !device.trusted },
+        device.trusted ? name : t("{name} · Unavailable", { name })
+      );
+    })
+  ));
+}
 function Receipts({ item, state }) {
   if (!item.targets.length) return null;
   const received = item.targets.filter((id) => item.receivedBy?.[id]).length;
@@ -74107,20 +74079,22 @@ function Receipts({ item, state }) {
     )))
   );
 }
-function TransferItem({ item, state, onReceive, busy }) {
+function TransferItem({ item, state, allDevices, onReceive, busy }) {
   const expired2 = item.expiresAt > 0 && item.expiresAt <= Date.now();
   const expires = item.expiresAt > 0 ? timeLabel(item.expiresAt) : "";
   const committed = item.committedAt > 0 ? timeLabel(item.committedAt) : "";
   const ready = item.localStatus === "received";
   const receiving = item.localStatus === "receiving";
+  const own = item.senderId === state.deviceId;
+  const delivered = item.targets.length > 0 && item.targets.every((id) => item.receivedBy?.[id]);
   return (0, import_react120.createElement)(
     "li",
-    { className: "gb-transfer-item", "data-own": item.senderId === state.deviceId || void 0 },
+    { className: "gb-transfer-item", "data-own": own || void 0 },
     (0, import_react120.createElement)(
       "div",
       { className: "gb-transfer-row gb-transfer-meta" },
       (0, import_react120.createElement)("strong", null, deviceName(state, item.senderId)),
-      item.senderId === state.deviceId && (0, import_react120.createElement)("span", { className: "gb-transfer-uploaded" }, t("Uploaded")),
+      own && (0, import_react120.createElement)("span", { className: "gb-transfer-uploaded" }, t(delivered ? "Received" : "Sent")),
       committed && (0, import_react120.createElement)("time", { dateTime: new Date(item.committedAt).toISOString() }, committed)
     ),
     item.kind === "text" && typeof item.text === "string" && (0, import_react120.createElement)("p", { className: "gb-transfer-text", dir: "auto" }, item.text),
@@ -74153,7 +74127,7 @@ function TransferItem({ item, state, onReceive, busy }) {
         )
       )
     ),
-    (0, import_react120.createElement)(Receipts, { item, state })
+    (allDevices || item.targets.length > 1) && (0, import_react120.createElement)(Receipts, { item, state })
   );
 }
 function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, cancel, progress }) {
@@ -74163,7 +74137,7 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
   const staged = progress?.id === upload.id ? progress.nextChunk : upload.nextChunk;
   return (0, import_react120.createElement)(
     "li",
-    { className: "gb-transfer-item gb-transfer-pending" },
+    { className: "gb-transfer-item gb-transfer-pending", "data-own": true },
     (0, import_react120.createElement)(
       "div",
       { className: "gb-transfer-row" },
@@ -74198,7 +74172,7 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
     upload.error && note(hostText(upload.error), true)
   );
 }
-function Composer({ peers, targets, targetChoice, setTargetChoice, text: text2, setText, files, addFiles, removeFile, busy, send, state }) {
+function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, busy, send }) {
   const pick2 = (0, import_react120.useRef)(null);
   const [dragging, setDragging] = (0, import_react120.useState)(false);
   return (0, import_react120.createElement)(
@@ -74213,7 +74187,7 @@ function Composer({ peers, targets, targetChoice, setTargetChoice, text: text2, 
       onDragOver: (event) => {
         if (!Array.from(event.dataTransfer.types).includes("Files")) return;
         event.preventDefault();
-        if (!busy) setDragging(true);
+        if (!busy && canSend) setDragging(true);
       },
       onDragLeave: (event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false);
@@ -74221,38 +74195,25 @@ function Composer({ peers, targets, targetChoice, setTargetChoice, text: text2, 
       onDrop: (event) => {
         event.preventDefault();
         setDragging(false);
-        if (!busy) addFiles(event.dataTransfer.files);
+        if (!busy && canSend) addFiles(event.dataTransfer.files);
       }
     },
-    (0, import_react120.createElement)(
-      "div",
-      { className: "gb-transfer-targets" },
-      (0, import_react120.createElement)("label", null, t("Send to"), (0, import_react120.createElement)(
-        "select",
-        {
-          value: targetChoice,
-          disabled: busy || peers.length === 0,
-          onChange: (event) => setTargetChoice(event.target.value)
-        },
-        targetChoice && !targets.length && (0, import_react120.createElement)("option", {
-          value: targetChoice,
-          disabled: true
-        }, t("Selected device is unavailable")),
-        (0, import_react120.createElement)("option", { value: "" }, t("All verified devices ({count})", { count: peers.length })),
-        peers.map((peer) => (0, import_react120.createElement)("option", { key: peer.deviceId, value: peer.deviceId }, deviceName(state, peer.deviceId)))
-      )),
-      targets.length > 1 && (0, import_react120.createElement)("small", null, targets.map((id) => deviceName(state, id)).join(" · "))
-    ),
     (0, import_react120.createElement)("textarea", {
       value: text2,
-      rows: 3,
-      disabled: busy,
+      rows: 2,
+      readOnly: busy || !canSend,
       placeholder: t("Type or paste text, a link, or a screenshot"),
       "aria-label": t("Transfer message"),
+      enterKeyHint: "send",
       onChange: (event) => setText(event.target.value),
+      onKeyDown: (event) => {
+        if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!busy && canSend) event.currentTarget.form.requestSubmit();
+      },
       onPaste: (event) => {
         const files2 = Array.from(event.clipboardData.files);
-        if (files2.length && !busy) {
+        if (files2.length && !busy && canSend) {
           if (!event.clipboardData.getData("text/plain")) event.preventDefault();
           addFiles(files2);
         }
@@ -74284,19 +74245,19 @@ function Composer({ peers, targets, targetChoice, setTargetChoice, text: text2, 
             event.currentTarget.value = "";
           }
         }),
-        action(t("Choose files"), () => pick2.current?.click(), { disabled: busy }),
-        (0, import_react120.createElement)("small", { className: "gb-transfer-drop-hint" }, t("or drop them here"))
+        action(t("Attach files"), () => pick2.current?.click(), { disabled: busy || !canSend }),
+        canSend && (0, import_react120.createElement)("small", { className: "gb-transfer-drop-hint" }, t("or drop them here"))
       ),
       (0, import_react120.createElement)("button", {
         type: "submit",
         className: "gb-modal-primary",
-        disabled: busy || targets.length === 0 || !text2.trim() && files.length === 0
+        disabled: busy || !canSend || !text2.trim() && files.length === 0
       }, t("Send"))
     )
   );
 }
 function TransferWorkspace({ state, feed, refresh }) {
-  const [targetChoice, setTargetChoice] = (0, import_react120.useState)("");
+  const [chosenDevice, setChosenDevice] = (0, import_react120.useState)(null);
   const [text2, setText] = (0, import_react120.useState)("");
   const [files, setFiles] = (0, import_react120.useState)([]);
   const [busy, setBusy] = (0, import_react120.useState)(false);
@@ -74308,14 +74269,36 @@ function TransferWorkspace({ state, feed, refresh }) {
   const reselect = (0, import_react120.useRef)(null);
   const reselectUpload = (0, import_react120.useRef)(null);
   const fileKey = (0, import_react120.useRef)(0);
-  const peers = state.devices.filter((device) => device.deviceId !== state.deviceId && device.trusted);
+  const history2 = (0, import_react120.useRef)(null);
+  const scrolledTarget = (0, import_react120.useRef)(null);
+  const followNewest = (0, import_react120.useRef)(true);
+  const prependHeight = (0, import_react120.useRef)(null);
+  const devices = state.devices.filter((device) => device.deviceId !== state.deviceId);
+  const peers = devices.filter((device) => device.trusted);
+  const firstPeer = peers[0]?.deviceId;
+  const targetChoice = chosenDevice ?? firstPeer ?? "";
   const selected = peers.find((device) => device.deviceId === targetChoice);
   const targets = selected ? [selected.deviceId] : targetChoice ? [] : peers.map((device) => device.deviceId);
   const currentItems = feed?.items ?? [];
   const known = new Set(currentItems.map((item) => item.id));
-  const items = [...currentItems, ...(older?.items ?? []).filter((item) => !known.has(item.id) && item.expiresAt > Date.now())];
+  const items = [...currentItems, ...(older?.items ?? []).filter((item) => !known.has(item.id) && item.expiresAt > Date.now())].filter((item) => !targetChoice || (item.senderId === state.deviceId ? item.targets.includes(targetChoice) : item.senderId === targetChoice));
+  const uploads = (feed?.uploads ?? []).filter((upload) => !targetChoice || upload.targets?.includes(targetChoice));
   const nextCursor = older ? older.nextCursor : feed?.nextCursor;
   (0, import_react120.useEffect)(() => () => operation.current?.abort(), []);
+  (0, import_react120.useEffect)(() => {
+    if (firstPeer) setChosenDevice((current2) => current2 ?? firstPeer);
+  }, [firstPeer]);
+  (0, import_react120.useLayoutEffect)(() => {
+    const panel = history2.current;
+    if (scrolledTarget.current !== targetChoice || followNewest.current) {
+      panel.scrollTop = panel.scrollHeight;
+      scrolledTarget.current = targetChoice;
+      followNewest.current = true;
+    } else if (prependHeight.current !== null) {
+      panel.scrollTop += panel.scrollHeight - prependHeight.current;
+    }
+    prependHeight.current = null;
+  }, [targetChoice, feed, older]);
   async function perform(task, { reload = true } = {}) {
     if (operation.current) return false;
     const controller = new AbortController();
@@ -74366,6 +74349,7 @@ function TransferWorkspace({ state, feed, refresh }) {
   }
   function send() {
     if (!targets.length || !text2.trim() && !files.length) return;
+    followNewest.current = true;
     void perform(async (signal) => {
       if (text2.trim()) {
         const source = new Blob([new TextEncoder().encode(text2)]);
@@ -74392,29 +74376,54 @@ function TransferWorkspace({ state, feed, refresh }) {
     reselectUpload.current = upload;
     reselect.current?.click();
   }
-  async function changeSettings(path2, method, data) {
-    return perform((signal) => request2(path2, { method, data, signal }));
-  }
   return (0, import_react120.createElement)(
     "div",
     { className: "gb-transfer-panel" },
-    (0, import_react120.createElement)(Settings, {
-      state,
-      busy,
-      trust: (deviceId, code) => changeSettings("/trust", "POST", { deviceId, code }),
-      save: (retentionDays) => changeSettings("/settings", "PATCH", { retentionDays })
-    }),
-    !peers.length && note(t("Open File Transfer Assistant on your other devices, then verify their codes in Transfer settings.")),
+    (0, import_react120.createElement)(
+      "div",
+      { className: "gb-transfer-toolbar" },
+      (0, import_react120.createElement)(DevicePicker, { state, devices, choice: targetChoice, setChoice: setChosenDevice, busy }),
+      (0, import_react120.createElement)(Settings, {
+        state,
+        busy,
+        save: (retentionDays) => perform((signal) => request2("/settings", { method: "PATCH", data: { retentionDays }, signal }))
+      })
+    ),
+    !devices.length && note(t("Sign in to the same account on another device to send messages and files.")),
+    (targetChoice && !selected || devices.length > 0 && peers.length === 0) && note(t(targetChoice ? "Selected device is unavailable" : "No account devices are available.")),
     error && note(error, true),
     (0, import_react120.createElement)(
       "div",
-      { className: "gb-transfer-history", role: "region", "aria-label": t("Transfer history"), tabIndex: 0 },
+      {
+        ref: history2,
+        className: "gb-transfer-history",
+        role: "region",
+        "aria-label": t("Transfer history"),
+        tabIndex: 0,
+        onScroll: (event) => {
+          const panel = event.currentTarget;
+          followNewest.current = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 40;
+        }
+      },
+      nextCursor && action(t("Load older transfers"), () => void perform(async (signal) => {
+        const page = await request2("/items?before=" + encodeURIComponent(nextCursor), { signal });
+        prependHeight.current = history2.current?.scrollHeight ?? null;
+        setOlder((current2) => ({ items: [...current2?.items ?? [], ...page.items], nextCursor: page.nextCursor }));
+      }, { reload: false }), { disabled: busy, className: "gb-transfer-more" }),
       !feed && note(t("Loading…")),
-      feed && !items.length && !feed.uploads?.length && note(t("No transfers yet.")),
+      feed && !items.length && !uploads.length && note(t("No messages yet.")),
       (0, import_react120.createElement)(
         "ul",
         { className: "gb-transfer-list" },
-        feed?.uploads?.map((upload) => (0, import_react120.createElement)(UploadRow, {
+        items.reverse().map((item) => (0, import_react120.createElement)(TransferItem, {
+          key: item.id,
+          item,
+          state,
+          allDevices: !targetChoice,
+          busy,
+          onReceive: (id) => void perform((signal) => request2(itemPath(id) + "/receive", { method: "POST", signal }))
+        })),
+        uploads.map((upload) => (0, import_react120.createElement)(UploadRow, {
           key: upload.id,
           upload,
           state,
@@ -74428,19 +74437,8 @@ function TransferWorkspace({ state, feed, refresh }) {
             await request2(uploadPath(id), { method: "DELETE", signal });
             localFiles.current.delete(id);
           })
-        })),
-        items.map((item) => (0, import_react120.createElement)(TransferItem, {
-          key: item.id,
-          item,
-          state,
-          busy,
-          onReceive: (id) => void perform((signal) => request2(itemPath(id) + "/receive", { method: "POST", signal }))
         }))
-      ),
-      nextCursor && action(t("Load older transfers"), () => void perform(async (signal) => {
-        const page = await request2("/items?before=" + encodeURIComponent(nextCursor), { signal });
-        setOlder((current2) => ({ items: [...current2?.items ?? [], ...page.items], nextCursor: page.nextCursor }));
-      }, { reload: false }), { disabled: busy, className: "gb-transfer-more" })
+      )
     ),
     (0, import_react120.createElement)("input", {
       ref: reselect,
@@ -74455,11 +74453,7 @@ function TransferWorkspace({ state, feed, refresh }) {
       }
     }),
     (0, import_react120.createElement)(Composer, {
-      state,
-      peers,
-      targets,
-      targetChoice,
-      setTargetChoice,
+      canSend: targets.length > 0,
       text: text2,
       setText,
       files,

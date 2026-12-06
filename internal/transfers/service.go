@@ -7,15 +7,16 @@ package transfers
 import (
 	"context"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -23,15 +24,16 @@ import (
 )
 
 var (
-	errNotSignedIn = errors.New("Sign in to your Godbot account to use File Transfer.")
-	errUnverified  = errors.New("Verify the transfer code on the other device first.")
-	errCorrupt     = errors.New("Transfer integrity verification failed.")
+	errNotSignedIn       = errors.New("Sign in to your Godbot account to use File Transfer.")
+	errDeviceUnavailable = errors.New("This device is unavailable for file transfer.")
+	errCorrupt           = errors.New("Transfer integrity verification failed.")
 )
 
 type Service struct {
 	ctx     context.Context
 	cancel  context.CancelFunc
 	done    chan struct{}
+	wake    chan struct{}
 	dir     string
 	account func() relayaccount.Session
 	mux     *http.ServeMux
@@ -40,21 +42,22 @@ type Service struct {
 }
 
 type profile struct {
-	ctx      context.Context
-	cancel   context.CancelFunc
-	session  relayaccount.Session
-	dir      string
-	public   publicKeys
-	mu       sync.Mutex
-	identity identity
-	outgoing map[string]bool
-	incoming map[string]bool
-	workers  sync.WaitGroup
+	ctx        context.Context
+	cancel     context.CancelFunc
+	session    relayaccount.Session
+	dir        string
+	public     publicKeys
+	registered atomic.Bool
+	mu         sync.Mutex
+	identity   identity
+	outgoing   map[string]bool
+	incoming   map[string]bool
+	workers    sync.WaitGroup
 }
 
 func New(ctx context.Context, home string, account func() relayaccount.Session) *Service {
 	ctx, cancel := context.WithCancel(ctx)
-	s := &Service{ctx: ctx, cancel: cancel, done: make(chan struct{}), dir: filepath.Join(home, "transfers"), account: account}
+	s := &Service{ctx: ctx, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1), dir: filepath.Join(home, "transfers"), account: account}
 	s.routes()
 	go s.run()
 	return s
@@ -86,9 +89,13 @@ func (s *Service) AccountChanged() {
 	if s.current != nil && !sameSession(s.current.session, s.account()) {
 		s.stopProfile()
 	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
 }
 
-func (s *Service) profile(enable bool) (*profile, error) {
+func (s *Service) profile() (*profile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	session := s.account()
@@ -107,7 +114,7 @@ func (s *Service) profile(enable bool) (*profile, error) {
 	path := filepath.Join(dir, "identity.json")
 	var id identity
 	if err := readJSON(path, &id); err != nil {
-		if !errors.Is(err, os.ErrNotExist) || !enable {
+		if !errors.Is(err, os.ErrNotExist) {
 			return nil, err
 		}
 		var keyErr error
@@ -141,13 +148,19 @@ func (s *Service) run() {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
 	for {
-		if p, err := s.profile(false); err == nil {
+		if p, err := s.profile(); err == nil {
+			if !p.registered.Load() {
+				ctx, cancel := context.WithTimeout(p.ctx, 10*time.Second)
+				_ = p.register(ctx)
+				cancel()
+			}
 			p.recover()
 		}
 		select {
 		case <-s.ctx.Done():
 			return
 		case <-ticker.C:
+		case <-s.wake:
 		}
 	}
 }
@@ -163,23 +176,39 @@ func (p *profile) relayState(ctx context.Context) (relayState, error) {
 	return state, nil
 }
 
-func (p *profile) register(ctx context.Context) (relayState, error) {
+func (p *profile) register(ctx context.Context) error {
+	if err := relayJSON(ctx, p.session, http.MethodPut, "device", "", p.public, nil); err != nil {
+		return err
+	}
+	p.registered.Store(true)
+	return nil
+}
+
+func (p *profile) directory(ctx context.Context) (relayState, error) {
+	isLocal := func(dev device) bool { return dev.ID == p.session.DeviceID }
 	state, err := p.relayState(ctx)
 	if err != nil {
 		return state, err
 	}
-	for _, dev := range state.Devices {
-		if dev.ID == p.session.DeviceID {
-			if dev.publicKeys != p.public {
-				return relayState{}, errors.New("The relay has different keys for this device.")
-			}
-			return state, nil
+	local := slices.IndexFunc(state.Devices, isLocal)
+	if local == -1 {
+		if err := p.register(ctx); err != nil {
+			return relayState{}, err
 		}
+		state, err = p.relayState(ctx)
+		if err != nil {
+			return relayState{}, err
+		}
+		local = slices.IndexFunc(state.Devices, isLocal)
 	}
-	if err := relayJSON(ctx, p.session, http.MethodPut, "device", "", p.public, nil); err != nil {
-		return state, err
+	if local == -1 {
+		return relayState{}, errDeviceUnavailable
 	}
-	return p.relayState(ctx)
+	if state.Devices[local].publicKeys != p.public {
+		return relayState{}, errors.New("The relay has different keys for this device.")
+	}
+	p.registered.Store(true)
+	return state, p.rememberDevices(state.Devices)
 }
 
 type deviceView struct {
@@ -192,17 +221,16 @@ type stateView struct {
 	AccountID     string       `json:"accountId"`
 	DeviceID      string       `json:"deviceId"`
 	RetentionDays int64        `json:"retentionDays"`
-	Code          string       `json:"code"`
 	Devices       []deviceView `json:"devices"`
 }
 
 func (p *profile) view(state relayState) stateView {
 	view := stateView{AccountID: state.AccountID, DeviceID: state.DeviceID, RetentionDays: state.RetentionDays,
-		Code: p.public.fingerprint(), Devices: make([]deviceView, 0, len(state.Devices))}
+		Devices: make([]deviceView, 0, len(state.Devices))}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	for _, dev := range state.Devices {
-		if !validID(dev.ID) || dev.publicKeys.fingerprint() == "" {
+		if !validID(dev.ID) || !dev.publicKeys.valid() {
 			continue
 		}
 		view.Devices = append(view.Devices, deviceView{dev.ID, dev.Name, dev.ID == view.DeviceID || p.identity.Pins[dev.ID] == dev.publicKeys})
@@ -210,40 +238,32 @@ func (p *profile) view(state relayState) stateView {
 	return view
 }
 
-func (p *profile) trust(ctx context.Context, deviceID, code string) (stateView, error) {
-	state, err := p.relayState(ctx)
-	if err != nil {
-		return stateView{}, err
-	}
-	for _, dev := range state.Devices {
-		if dev.ID == deviceID && validID(dev.ID) && dev.ID != p.session.DeviceID {
-			if err := p.pin(dev, code); err != nil {
-				return stateView{}, err
-			}
-			return p.view(state), nil
-		}
-	}
-	return stateView{}, errors.New("The other device must open File Transfer to register its code.")
-}
-
-func (p *profile) pin(dev device, code string) error {
-	fingerprint := dev.publicKeys.fingerprint()
-	code = strings.Join(strings.Fields(strings.ToLower(code)), "")
-	if fingerprint == "" || subtle.ConstantTimeCompare([]byte(fingerprint), []byte(code)) != 1 {
-		return errors.New("The transfer code does not match this device.")
-	}
+// The authenticated account directory supplies the first key for each device.
+// Keep earlier pins so that a changed key cannot silently replace one and old
+// messages still verify when their sender leaves the account.
+func (p *profile) rememberDevices(devices []device) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	old, exists := p.identity.Pins[dev.ID]
-	if exists && old != dev.publicKeys {
-		return errors.New("The device key changed. Remove that device from your account and sign it in again.")
-	}
-	p.identity.Pins[dev.ID] = dev.publicKeys
-	if err := saveJSON(filepath.Join(p.dir, "identity.json"), p.identity); err != nil {
-		if !exists {
-			delete(p.identity.Pins, dev.ID)
-		}
+	if err := p.ctx.Err(); err != nil {
 		return err
+	}
+	next := p.identity
+	changed := false
+	for _, dev := range devices {
+		if _, seen := next.Pins[dev.ID]; seen || dev.ID == p.session.DeviceID || !validID(dev.ID) || !dev.publicKeys.valid() {
+			continue
+		}
+		if !changed {
+			next.Pins = maps.Clone(next.Pins)
+			changed = true
+		}
+		next.Pins[dev.ID] = dev.publicKeys
+	}
+	if changed {
+		if err := saveJSON(filepath.Join(p.dir, "identity.json"), next); err != nil {
+			return err
+		}
+		p.identity = next
 	}
 	return nil
 }

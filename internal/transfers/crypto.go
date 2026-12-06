@@ -61,14 +61,10 @@ func (i identity) public() (publicKeys, error) {
 	return publicKeys{wire.EncodeToString(key.PublicKey().Bytes()), wire.EncodeToString(signing)}, nil
 }
 
-func (p publicKeys) fingerprint() string {
+func (p publicKeys) valid() bool {
 	enc, err1 := wire.DecodeString(p.Encryption)
 	sig, err2 := wire.DecodeString(p.Signing)
-	if err1 != nil || err2 != nil || len(enc) != 32 || len(sig) != ed25519.PublicKeySize {
-		return ""
-	}
-	digest := sha256.Sum256(append(enc, sig...))
-	return hex.EncodeToString(digest[:8])
+	return err1 == nil && err2 == nil && len(enc) == 32 && len(sig) == ed25519.PublicKeySize
 }
 
 func aead(key []byte) (cipher.AEAD, error) {
