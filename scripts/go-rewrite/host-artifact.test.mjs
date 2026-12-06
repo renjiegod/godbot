@@ -15,6 +15,8 @@ const platforms = ['darwin-amd64', 'darwin-arm64', 'linux-amd64', 'linux-arm64']
 const archiveName = platform => `godbot-${version}-${platform}.tar.gz`
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const rawKey = key => key.export({ type: 'spki', format: 'der' }).subarray(-32).toString('base64')
+const iconPath = 'Contents/Resources/Godbot.icns'
+const iconData = 'app icon'
 
 function executableHeader(platform) {
   const binary = Buffer.alloc(64)
@@ -33,7 +35,7 @@ function executableHeader(platform) {
   return binary
 }
 
-async function fixture(t, { wrongPlatform, missingNotice, appPlatform, partialApp } = {}) {
+async function fixture(t, { wrongPlatform, missingNotice, appPlatform, partialApp, withIcon } = {}) {
   const root = await mkdtemp(join(tmpdir(), 'godbot-host-manifest-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const directory = join(root, 'dist')
@@ -57,6 +59,7 @@ async function fixture(t, { wrongPlatform, missingNotice, appPlatform, partialAp
         'Godbot.app/Contents/MacOS/godbot': executableHeader(platform),
       }
       if (!partialApp) contents['Godbot.app/Contents/_CodeSignature/CodeResources'] = 'app seal'
+      if (withIcon) contents['Godbot.app/' + iconPath] = iconData
       for (const [path, data] of Object.entries(contents)) {
         await mkdir(join(stage, path, '..'), { recursive: true })
         await writeFile(join(stage, path), data)
@@ -158,7 +161,14 @@ test('Darwin candidate records the full app and rejects incomplete bundles', asy
   assert.equal(bundle[1].sha256, digest(executableHeader(appPlatform)))
   await verifyHostManifest(input.manifestPath, input.publisherKey)
 
-  const incomplete = await fixture(t, { appPlatform, partialApp: true })
+  const withIcon = await fixture(t, { appPlatform, withIcon: true })
+  const { manifest: withIconManifest } = await writeManifest(withIcon)
+  assert.deepEqual(withIconManifest.builds.find(build => build.platform === appPlatform).app, [
+    ...bundle, { name: iconPath, bytes: Buffer.byteLength(iconData), sha256: digest(iconData) },
+  ])
+  await verifyHostManifest(withIcon.manifestPath, withIcon.publisherKey)
+
+  const incomplete = await fixture(t, { appPlatform, partialApp: true, withIcon: true })
   await assert.rejects(writeManifest(incomplete), /Invalid Go host archive/u)
 })
 
