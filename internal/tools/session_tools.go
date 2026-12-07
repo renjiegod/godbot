@@ -70,6 +70,9 @@ func (s *Set) present(ctx context.Context, call agent.ToolCall) (agent.ToolResul
 		if !filepath.IsAbs(path) {
 			path = filepath.Join(s.cwdOf(call.SessionID, info), path)
 		}
+		if err := s.checkVaultKeyPath(path); err != nil {
+			return agent.ToolResult{}, err
+		}
 		stat, err := os.Stat(path)
 		if err != nil {
 			return agent.ToolResult{}, fsError(err, path)

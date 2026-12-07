@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -49,7 +50,64 @@ func (s *Set) resolve(ctx context.Context, call agent.ToolCall, path string) (st
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(s.cwdOf(call.SessionID, info), path)
 	}
-	return filepath.Clean(path), info, nil
+	path = filepath.Clean(path)
+	return path, info, s.checkVaultKeyPath(path)
+}
+
+func (s *Set) checkVaultKeyPath(path string) error {
+	if s.vaultKeyPath(path) {
+		return toolError("SandboxDeniedError", CodeSandboxDenied, "Local vault key files are private to the Godbot host.")
+	}
+	return nil
+}
+
+func insideVaultKeyDirectory(directory, path string) bool {
+	if runtime.GOOS == "darwin" {
+		// macOS commonly uses case-insensitive volumes, and EvalSymlinks does
+		// not restore the on-disk spelling of a path.
+		directory, path = strings.ToLower(directory), strings.ToLower(path)
+	}
+	return path == directory || strings.HasPrefix(path, directory+string(filepath.Separator))
+}
+
+func (s *Set) vaultKeyPath(path string) bool {
+	directory := s.cfg.VaultKeyDirectory
+	if directory == "" {
+		return false
+	}
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(path) {
+		path = absolute
+	}
+	return insideVaultKeyDirectory(directory, absolute) || insideVaultKeyDirectory(directory, vaultKeyTarget(path))
+}
+
+// vaultKeyTarget follows a link even when the leaf does not exist yet. In
+// particular, write follows a dangling link when creating its destination.
+func vaultKeyTarget(path string) string {
+	for range 255 {
+		var suffix []string
+		for parent := path; ; parent = filepath.Dir(parent) {
+			if resolved, err := filepath.EvalSymlinks(parent); err == nil {
+				return filepath.Join(append([]string{resolved}, suffix...)...)
+			}
+			if dest, err := os.Readlink(parent); err == nil {
+				if !filepath.IsAbs(dest) {
+					dest = filepath.Join(filepath.Dir(parent), dest)
+				}
+				path = filepath.Join(append([]string{dest}, suffix...)...)
+				break
+			}
+			if filepath.Dir(parent) == parent {
+				return path
+			}
+			suffix = append([]string{filepath.Base(parent)}, suffix...)
+		}
+	}
+	return path
 }
 
 type readArgs struct {
@@ -311,12 +369,19 @@ func globPattern(pattern string) (*regexp.Regexp, error) {
 var skippedDirs = map[string]bool{".git": true, ".hg": true, ".svn": true, ".jj": true, ".sl": true}
 
 // walk lists the files under root, relative to it, newest first then by name.
-func walk(ctx context.Context, root string, keep func(rel string) bool) ([]string, error) {
+func (s *Set) walk(ctx context.Context, root string, keep func(rel string) bool) ([]string, error) {
 	type found struct {
 		rel string
 		mod int64
 	}
 	var out []found
+	directory := s.cfg.VaultKeyDirectory
+	resolvedRoot := root
+	if directory != "" {
+		if absolute, err := filepath.Abs(root); err == nil {
+			resolvedRoot = canonicalParent(absolute)
+		}
+	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -324,13 +389,20 @@ func walk(ctx context.Context, root string, keep func(rel string) bool) ([]strin
 		if ctx.Err() != nil {
 			return context.Cause(ctx)
 		}
+		rel, _ := filepath.Rel(root, path)
+		if directory != "" && (insideVaultKeyDirectory(directory, filepath.Join(resolvedRoot, rel)) ||
+			d.Type()&fs.ModeSymlink != 0 && s.vaultKeyPath(path)) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
 		if d.IsDir() {
 			if path != root && skippedDirs[d.Name()] {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		if keep(rel) {
 			var mod int64
@@ -370,7 +442,8 @@ func (s *Set) searchRoot(ctx context.Context, call agent.ToolCall, path string) 
 	if root == "" {
 		return "", toolError("FsError", "ENOENT", "no directory to search")
 	}
-	return filepath.Clean(root), nil
+	root = filepath.Clean(root)
+	return root, s.checkVaultKeyPath(root)
 }
 
 func (s *Set) glob(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
@@ -394,7 +467,7 @@ func (s *Set) glob(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 	if !strings.Contains(args.Pattern, "/") {
 		match = func(rel string) bool { return re.MatchString(pathBase(rel)) }
 	}
-	paths, err := walk(ctx, root, match)
+	paths, err := s.walk(ctx, root, match)
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
@@ -446,14 +519,18 @@ func (s *Set) grep(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 		root = filepath.Dir(root)
 		keep = func(rel string) bool { return rel == single }
 	}
-	files, err := walk(ctx, root, keep)
+	files, err := s.walk(ctx, root, keep)
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
 	var sections []string
 	seen, kept := 0, 0
 	for _, rel := range files {
-		data, err := os.ReadFile(filepath.Join(root, rel))
+		path := filepath.Join(root, rel)
+		if s.vaultKeyPath(path) {
+			continue
+		}
+		data, err := os.ReadFile(path)
 		if err != nil || bytes.IndexByte(data, 0) >= 0 {
 			continue
 		}

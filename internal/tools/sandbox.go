@@ -35,7 +35,8 @@ type SandboxPolicy struct {
 	Mode          SandboxMode
 	WorkspaceRoot string
 	// ExtraRoots are further directories workspace-write may write under.
-	ExtraRoots []string
+	ExtraRoots        []string
+	vaultKeyDirectory string
 }
 
 // canonical resolves symlinks (/tmp is /private/tmp on macOS); a path that does
@@ -125,6 +126,9 @@ func SeatbeltArgs(p SandboxPolicy) []string {
 			parts[i] = "(subpath " + sbplString(root) + ")"
 		}
 		forms = append(forms, "(allow file-write* "+strings.Join(parts, " ")+")")
+	}
+	if p.vaultKeyDirectory != "" {
+		forms = append(forms, "(deny file-read* file-write* (subpath "+sbplString(p.vaultKeyDirectory)+"))")
 	}
 	return []string{"-p", strings.Join(forms, " ")}
 }

@@ -10,16 +10,48 @@ godbot migrate import   --migration MIGRATION --home HOME (--runtime-vault | --v
 godbot migrate verify   --migration MIGRATION --home HOME (--runtime-vault | --vault-file FILE | --keychain SERVICE) [--seed N]
 godbot migrate check    --migration MIGRATION --home HOME [--seed N]   # import + verify, secret values discarded
 godbot migrate preview  --out NEW_DIRECTORY --dsh-home DSH_HOME --share-home SHARE_HOME [--profile web]
+godbot migrate vault-key [--home HOME]                       # existing Go vault on macOS
 ```
 
 Use `--runtime-vault` when the imported home will run Godbot. It stores secrets
-in the encrypted `<home>/vault.json` and uses the same keyring and passphrase
-settings as `godbot serve`. `GODBOT_VAULT_FILE` can set the same alternate path
+in the encrypted `<home>/vault.json` and uses the same key storage as
+`godbot serve`. `GODBOT_VAULT_FILE` can set the same alternate path
 for both commands. Choose `check` for an isolated dry run with secret values
 discarded.
 
 Reports are JSON with no secret values or message text. Exit codes: 0 done, 1 blocking
 findings, 2 usage or I/O error.
+
+## Move an existing macOS vault to local storage
+
+New macOS profiles store encrypted credentials at `<home>/vault.json` and their
+master keys in `<home>/vault.json.keys`. Godbot creates the private directory
+with mode `0700` and writes key files with mode `0600`. The vault is protected by
+the owner’s operating-system account. Processes running as that account can
+read its local files. Keep both paths private. The `godbot workspace backup`
+command packages team data separately from profile credentials.
+
+For a Go profile whose vault was created with the macOS login Keychain, use
+the new CLI and stop the host for that profile first. In a terminal under the
+same macOS account, run `godbot migrate vault-key`, then start the host again.
+For an installed service, run:
+
+```sh
+godbot stop && godbot migrate vault-key && godbot start
+```
+
+The command opens Keychain for this one-time import and checks that the key
+decrypts the existing vault before storing a private local copy. If Keychain
+asks for access, allow it for this import. If the read times out, unlock the
+original login Keychain and retry. An older Godbot binary can still read the
+vault with the original Keychain key.
+
+The command defaults to `GODBOT_HOME` or `~/.godbot`. Pass `--home` to select a
+different profile. If the host uses `GODBOT_VAULT_FILE`, set the same absolute
+path when running the command. `{"imported":true}` confirms that a key was
+imported. An already migrated profile, a home without a vault, or a passphrase
+vault returns `{"imported":false}`. Passphrase vaults use their existing
+passphrase settings.
 
 ## Snapshot
 

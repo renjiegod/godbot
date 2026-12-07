@@ -92,6 +92,8 @@ On Android, open the team drawer and choose **Update & restart** on the connecte
 
 Run `godbot upgrade` to upgrade manually. Godbot checks the publisher’s signature and the archive’s SHA-256 before replacing the executable. Run `godbot --version` to see the installed version or open **Settings → About Godbot** to choose an automatic update mode. [Update details](docs/go-rewrite/update.md#update)
 
+On macOS, Godbot stores new credentials in a local encrypted vault. If your installed host uses Keychain to unlock its vault, use the new CLI to run `godbot stop` and `godbot migrate vault-key`. After the migration succeeds, run `godbot start`. The command verifies the key under the original macOS account. The host then uses its local copy. [macOS vault migration](docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage)
+
 ## Build from source
 
 Use the Go version listed in `go.mod` to build the host and run it with a temporary workspace.

@@ -74,10 +74,12 @@ const usage = `Usage:
   godbot migrate verify --migration DIR --home DIR VAULT [--seed N]
   godbot migrate check --migration DIR --home DIR [--seed N]
   godbot migrate preview --out DIR --dsh-home DIR --share-home DIR [--profile web]
+  godbot migrate vault-key [--home DIR]
 
 VAULT is --runtime-vault (the encrypted vault used by godbot serve),
 --vault-file FILE (an isolated test file), or --keychain SERVICE (a legacy
 macOS login-keychain layout). check imports and verifies with values discarded.
+vault-key imports the master key of an existing macOS vault into local storage.
 Reports are JSON on stdout; they carry no secret values or message text.
 Exit codes: 0 done, 1 blocking findings, 2 usage or I/O error.`
 
@@ -88,6 +90,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	command, args := args[0], args[1:]
+	if command == "vault-key" {
+		return vaultKeyMain(args, stdout, stderr)
+	}
 	flags := flag.NewFlagSet("migrate "+command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	home, _ := os.UserHomeDir()

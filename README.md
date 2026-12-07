@@ -92,6 +92,8 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 运行 `godbot upgrade` 手动升级。Godbot 会验证发布者签名和归档的 SHA-256，再替换可执行文件。用 `godbot --version` 查看已安装版本，或在 **设置 → 关于 Godbot** 选择自动更新方式。[更新说明](docs/go-rewrite/update.md#update)
 
+macOS 上，Godbot 使用本机加密凭据库保存新凭据。若已安装宿主的凭据库由 macOS 钥匙串解锁，使用新版 CLI 执行 `godbot stop`、`godbot migrate vault-key`，迁移成功后运行 `godbot start`。迁移时从原系统账号读取并验证密钥，随后宿主使用本地副本。[macOS 凭据迁移说明](docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage)
+
 ## 从源码安装
 
 使用 `go.mod` 指定的 Go 版本编译宿主，并在临时工作区运行。

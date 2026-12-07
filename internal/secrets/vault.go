@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"sync"
 
@@ -29,11 +30,16 @@ func RuntimeVault(home string) *Vault {
 	if path == "" {
 		path = filepath.Join(home, "vault.json")
 	}
-	keyring := System()
-	if os.Getenv("GODBOT_TEST") == "1" {
+	var keyring Keyring
+	switch {
+	case os.Getenv("GODBOT_TEST") == "1":
 		// A fixture host restarts with its own encrypted files and never opens
 		// the interactive user's keychain.
 		keyring = unavailable{}
+	case runtime.GOOS == "darwin":
+		keyring = vaultKeyFiles{directory: path + ".keys"}
+	default:
+		keyring = System()
 	}
 	return &Vault{Path: path, Keyring: keyring, Passphrase: func() (string, bool) {
 		passphrase, ok, err := PassphraseFromEnv(os.Getenv)
@@ -62,9 +68,8 @@ var (
 )
 
 // Vault keeps named secret values in one owner-only file, encrypted with
-// AES-256-GCM. The 32-byte master key lives in the keyring (one item per key id),
-// so a copied data folder or backup holds only ciphertext. Where no keyring
-// exists, a passphrase (Passphrase) derives the key with scrypt instead.
+// AES-256-GCM. The key store holds one 32-byte master key per key ID. For a
+// passphrase vault, the key is derived with scrypt instead.
 //
 // Vault satisfies the migrate import's Put/Has vault interface.
 type Vault struct {
@@ -77,6 +82,16 @@ type Vault struct {
 	Passphrase func() (string, bool)
 
 	mu sync.Mutex
+}
+
+// LocalKeyDirectory is the private directory holding the runtime's local keys.
+func (v *Vault) LocalKeyDirectory() string {
+	if v != nil {
+		if keys, ok := v.Keyring.(vaultKeyFiles); ok {
+			return keys.directory
+		}
+	}
+	return ""
 }
 
 type vaultFile struct {
@@ -120,8 +135,8 @@ type state struct {
 	key   []byte
 }
 
-func (v *Vault) load() (*state, error) {
-	data, err := os.ReadFile(v.Path)
+func readVaultFile(path string) (*vaultFile, error) {
+	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -132,19 +147,30 @@ func (v *Vault) load() (*state, error) {
 	if json.Unmarshal(data, &file) != nil || file.Version != VaultVersion || !file.Encrypted || file.Cipher != "aes-256-gcm" {
 		return nil, ErrDamaged
 	}
+	return &file, nil
+}
+
+func (v *Vault) load() (*state, error) {
+	file, err := readVaultFile(v.Path)
+	if err != nil || file == nil {
+		return nil, err
+	}
 	var key []byte
 	switch file.Key {
 	case KeySourceKeyring:
 		encoded, err := v.Keyring.Get(v.service(), keyAccount(file.KeyID))
+		if _, local := v.Keyring.(vaultKeyFiles); local && errors.Is(err, ErrNotFound) {
+			return nil, fmt.Errorf("%w: the local vault key is missing. For an older macOS vault, run godbot migrate vault-key", ErrLocked)
+		}
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnavailable) {
 			return nil, ErrLocked
 		}
 		if err != nil {
 			return nil, err
 		}
-		key, err = base64.StdEncoding.DecodeString(encoded)
-		if err != nil || len(key) != 32 {
-			return nil, ErrDamaged
+		key, err = decodeMasterKey(encoded)
+		if err != nil {
+			return nil, err
 		}
 	case KeySourcePassphrase:
 		passphrase, ok := v.passphrase()
@@ -161,6 +187,19 @@ func (v *Vault) load() (*state, error) {
 	default:
 		return nil, ErrDamaged
 	}
+	return openVault(*file, key)
+}
+
+func decodeMasterKey(encoded string) ([]byte, error) {
+	key, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil || len(key) != 32 {
+		clear(key)
+		return nil, ErrDamaged
+	}
+	return key, nil
+}
+
+func openVault(file vaultFile, key []byte) (*state, error) {
 	plaintext, err := openGCM(key, file.IV, file.Tag, file.Ciphertext, vaultAAD)
 	if err != nil {
 		clear(key)
@@ -203,6 +242,7 @@ func (v *Vault) create() (*state, error) {
 	if err == nil {
 		return &state{items: map[string]string{}, file: vaultFile{Key: KeySourceKeyring, KeyID: keyID}, key: key}, nil
 	}
+	clear(key)
 	passphrase, ok := v.passphrase()
 	if !errors.Is(err, ErrUnavailable) || !ok {
 		if errors.Is(err, ErrUnavailable) {
@@ -429,10 +469,10 @@ func (v *Vault) Rotate() error {
 		return err
 	}
 	fresh.items = s.items
+	defer clear(fresh.key)
 	if err := v.save(fresh); err != nil {
-		if fresh.file.Key == KeySourceKeyring {
-			_ = v.Keyring.Delete(v.service(), keyAccount(fresh.file.KeyID))
-		}
+		// Save can fail during the directory sync after the rename. In that
+		// case the new ciphertext already needs this key.
 		return err
 	}
 	if old.Key == KeySourceKeyring && old.KeyID != fresh.file.KeyID {

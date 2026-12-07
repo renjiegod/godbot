@@ -9,12 +9,14 @@ package secrets
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Keyring stores small string items by service and account.
@@ -78,10 +80,18 @@ func exitCode(err error) int {
 
 // Get reads an item's value from security's standard output.
 func (k MacKeychain) Get(service, account string) (string, error) {
+	return k.get(context.Background(), service, account)
+}
+
+func (k MacKeychain) get(ctx context.Context, service, account string) (string, error) {
 	var out bytes.Buffer
-	cmd := exec.Command(k.command(), "find-generic-password", "-s", service, "-a", account, "-w")
+	cmd := exec.CommandContext(ctx, k.command(), "find-generic-password", "-s", service, "-a", account, "-w")
+	cmd.WaitDelay = time.Second
 	cmd.Stdout = &out
 	if err := cmd.Run(); err != nil {
+		if ctx.Err() != nil {
+			return "", ctx.Err()
+		}
 		if exitCode(err) == keychainNotFound {
 			return "", ErrNotFound
 		}
