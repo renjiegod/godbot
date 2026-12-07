@@ -199,6 +199,7 @@ html[data-bt-collapsing] [class*="_frame"]:has(>[class*="_sidebarCol"]){transiti
 .bt-relay-account:hover,.bt-relay-account[aria-expanded=true]{background:var(--bt-btn-fill-hover);box-shadow:var(--bt-btn-border-hover);color:var(--bt-ink)}
 .bt-relay-account:active{background:var(--bt-btn-fill-active);transform:scale(.94)}
 .bt-relay-account:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.bt-relay-account-avatar{display:block;border-radius:50%;object-fit:cover}
 .bt-rail{align-items:center;gap:6px;padding:0}
 .bt-rail .bt-row{justify-content:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:14px}
 .bt-rail-top{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:6px}

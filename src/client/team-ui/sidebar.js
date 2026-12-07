@@ -3,7 +3,7 @@ import { desktopBridge } from './desktop-bridge.js'
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { GodbotModal } from '../modal.js'
-import { hasRelayAccountUI, RelayAccountPanel } from '../relay-account.js'
+import { hasRelayAccountUI, RelayAccountPanel, useGitHubAccountAvatar } from '../relay-account.js'
 import { WorkspaceMark } from './workspace-mark.js'
 import { inkFill } from './inks.js'
 import { isMainOf } from './sources.js'
@@ -526,6 +526,8 @@ export function TeamSidebar(props) {
   const roster = useRoster(value => value)
   const [accountOpen, setAccountOpen] = useState(false)
   const showAccount = hasRelayAccountUI() && !roster.readOnly
+  const avatarURL = useGitHubAccountAvatar(showAccount)
+  const [brokenAvatar, setBrokenAvatar] = useState('')
   const showingAccount = showAccount && accountOpen
   const markedUnread = useUi(value => value.unread)
   const leftDrawer = useUi(value => value.leftDrawer === true)
@@ -849,7 +851,12 @@ export function TeamSidebar(props) {
   const accountButton = showAccount && h('button', {
     type: 'button', className: 'bt-relay-account', title: accountLabel, 'aria-label': accountLabel,
     'aria-haspopup': 'dialog', 'aria-expanded': showingAccount, onClick: () => setAccountOpen(true),
-  }, h(AccountIcon))
+  }, avatarURL && avatarURL !== brokenAvatar
+    ? h('img', {
+        className: 'bt-relay-account-avatar', src: avatarURL, alt: '', width: 26, height: 26,
+        referrerPolicy: 'no-referrer', draggable: false, onError: () => setBrokenAvatar(avatarURL),
+      })
+    : h(AccountIcon))
   const foot = h('div', { className: wideContent ? 'bt-leftcol-foot' : 'bt-leftcol-foot bt-leftcol-foot-rail' },
     wideContent ? accountButton
       : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),

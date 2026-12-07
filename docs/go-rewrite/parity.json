@@ -1186,6 +1186,13 @@
       "behavior": "The rebuilt clients open provider settings from Local agents and the Bot form, and preserve the account device view in File Transfer.",
       "dataFormat": "Provider and model references, saved keys, and transfer envelopes retain their published formats.",
       "goTask": "The GB-330 release verifies the combined Web build and paired Android provider flow on the stable Go host."
+    },
+    {
+      "delta": "bf9dd92efebd9238d447efd27648fbdb53b6e4c2c038fe14f1c692b0e9cea2bc",
+      "contract": "The standalone Web owner opens the existing account panel from the Account button.",
+      "behavior": "The expanded sidebar and collapsed rail show the linked GitHub avatar, with an account icon available when the image is unavailable.",
+      "dataFormat": "The owner-only account RPC supplies the GitHub username from the saved relay session.",
+      "goTask": "Verify the avatar, account dialog, and icon fallback in the standalone Go workbench."
     }
   ]
 }
