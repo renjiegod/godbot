@@ -105,6 +105,9 @@ func (s *Server) serveFeed(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	ctrl := http.NewResponseController(w)
 	send := func(frame []byte) error {
+		if !s.authenticated(r) {
+			return http.ErrNoCookie
+		}
 		_ = ctrl.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if _, err := w.Write(frame); err != nil {
 			return err

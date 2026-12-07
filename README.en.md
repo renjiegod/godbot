@@ -31,6 +31,8 @@ sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot
 
 The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
 
+After linking your Godbot account in **Remote Access**, you can open the workbench URL directly in a new browser and sign in with your account password or GitHub. Run `godbot open` on the host for first-time setup or to recover access.
+
 On macOS, the installer places the signed `Godbot.app` in your Applications folder (`~/Applications`). Double-click it to open the running workbench. The `godbot` command and background service both use the host inside the app. After upgrading from an earlier command-line version, run `godbot update install-app` and, if the service is running, `godbot restart` to switch it to the app.
 
 Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.

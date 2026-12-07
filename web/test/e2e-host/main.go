@@ -350,6 +350,9 @@ func main() {
 	mux.HandleFunc("GET /api/godbot/session", withSession(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
+	mux.HandleFunc("GET /api/godbot/login/account", func(w http.ResponseWriter, _ *http.Request) {
+		replyOK(w, map[string]any{"provider": "", "canLink": false})
+	})
 
 	mux.HandleFunc("POST /api/godbot/snapshot", withSession(func(w http.ResponseWriter, _ *http.Request) {
 		replyOK(w, map[string]any{

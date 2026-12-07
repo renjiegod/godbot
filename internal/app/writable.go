@@ -109,6 +109,7 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		return nil, nil, err
 	}
 	cfg.transferHandler = rt.FileTransfers()
+	cfg.relayAccount = rt.RelayAccount()
 	coordinator, clusterErr := cluster.NewCoordinator(ctx, cfg.home, hostname, rt.ClusterWorker)
 	if clusterErr != nil {
 		diagnostics.Warn("Cluster configuration could not be opened", "cluster")

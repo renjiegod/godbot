@@ -114,6 +114,7 @@ async function main() {
     assert.equal(unauthedStatus, 401, 'unauthenticated session probe must return 401')
 
     // Invalid token shows inline alert without navigating away
+    await page.getByText('使用本机登录链接', { exact: true }).click()
     await page.getByLabel('一次性登录链接或令牌').fill('invalid-token-value')
     await page.getByRole('button', { name: '进入工作台' }).click()
     await page.locator('.gb-login-error[role="alert"]').waitFor({ state: 'visible', timeout: 5000 })
