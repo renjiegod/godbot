@@ -1193,6 +1193,13 @@
       "behavior": "The expanded sidebar and collapsed rail show the linked GitHub avatar, with an account icon available when the image is unavailable.",
       "dataFormat": "The owner-only account RPC supplies the GitHub username from the saved relay session.",
       "goTask": "Verify the avatar, account dialog, and icon fallback in the standalone Go workbench."
+    },
+    {
+      "delta": "4935c8ae803c80f2d81398f5d5d8a07875179de29c298df8f8f1e4d13ee732f3",
+      "contract": "The Go host uses the existing read_bot_skill and save_bot_skill tools for personal skills.",
+      "behavior": "Built-in and native CLI Bots get instructions to locate their personal skill directory even when it is empty, and to read and save complete skill files.",
+      "dataFormat": "Personal skills retain the existing SKILL.md format with name and description in YAML frontmatter.",
+      "goTask": "GB-360 verifies discovery and the edit workflow in BOT-SKILLS on the signed Go candidate."
     }
   ]
 }
