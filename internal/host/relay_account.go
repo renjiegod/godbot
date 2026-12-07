@@ -38,6 +38,14 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 	if err := json.Unmarshal(args, &req); err != nil {
 		return team.Failure("bot/invalid", "Choose a relay account action.")
 	}
+	if req.Action == "profile" {
+		current := r.relayAccount.Session()
+		var username string
+		if current.Provider == "github" {
+			username = current.Username
+		}
+		return team.Success(map[string]string{"githubUsername": username})
+	}
 	if req.Action == "providers" {
 		server := req.Server
 		if server == "" {

@@ -24,6 +24,38 @@ async function request(action, fields, signal) {
   return reply.value
 }
 
+const accountChanges = new EventTarget()
+
+export function useGitHubAccountAvatar(enabled) {
+  const [avatar, setAvatar] = useState('')
+  useEffect(() => {
+    if (!enabled) return
+    let current
+    const refresh = async () => {
+      current?.abort()
+      current = new AbortController()
+      const { signal } = current
+      try {
+        const { githubUsername } = await request('profile', null, signal)
+        if (signal.aborted) return
+        const valid = typeof githubUsername === 'string' && /^[a-z0-9][a-z0-9_-]{0,38}$/i.test(githubUsername)
+        setAvatar(valid ? `https://github.com/${githubUsername}.png?size=64` : '')
+      } catch {
+        if (!signal.aborted) setAvatar('')
+      }
+    }
+    void refresh()
+    accountChanges.addEventListener('change', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      current.abort()
+      accountChanges.removeEventListener('change', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [enabled])
+  return enabled ? avatar : ''
+}
+
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
 
 function githubAuthorizationURL(value) {
@@ -166,6 +198,7 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
       if (controller.signal.aborted) return false
       setAccount(result)
       setLoadError('')
+      accountChanges.dispatchEvent(new Event('change'))
       onChanged?.()
       return true
     } catch (failure) {
@@ -187,6 +220,7 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
     if (result) {
       setAccount(result)
       setLoadError('')
+      accountChanges.dispatchEvent(new Event('change'))
       onChanged?.()
     }
   }

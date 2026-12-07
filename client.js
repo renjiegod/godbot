@@ -18928,6 +18928,7 @@ html[data-bt-collapsing] [class*="_frame"]:has(>[class*="_sidebarCol"]){transiti
 .bt-relay-account:hover,.bt-relay-account[aria-expanded=true]{background:var(--bt-btn-fill-hover);box-shadow:var(--bt-btn-border-hover);color:var(--bt-ink)}
 .bt-relay-account:active{background:var(--bt-btn-fill-active);transform:scale(.94)}
 .bt-relay-account:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.bt-relay-account-avatar{display:block;border-radius:50%;object-fit:cover}
 .bt-rail{align-items:center;gap:6px;padding:0}
 .bt-rail .bt-row{justify-content:center;width:56px;height:56px;min-height:56px;padding:0;border-radius:14px}
 .bt-rail-top{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:6px}
@@ -20939,6 +20940,36 @@ async function request(action3, fields, signal) {
   if (!response.ok || !reply?.ok) throw new Error(reply?.error?.message ? hostText(reply.error.message) : t("Could not reach the Godbot account service."));
   return reply.value;
 }
+var accountChanges = new EventTarget();
+function useGitHubAccountAvatar(enabled) {
+  const [avatar, setAvatar] = (0, import_react6.useState)("");
+  (0, import_react6.useEffect)(() => {
+    if (!enabled) return;
+    let current2;
+    const refresh = async () => {
+      current2?.abort();
+      current2 = new AbortController();
+      const { signal } = current2;
+      try {
+        const { githubUsername } = await request("profile", null, signal);
+        if (signal.aborted) return;
+        const valid = typeof githubUsername === "string" && /^[a-z0-9][a-z0-9_-]{0,38}$/i.test(githubUsername);
+        setAvatar(valid ? `https://github.com/${githubUsername}.png?size=64` : "");
+      } catch {
+        if (!signal.aborted) setAvatar("");
+      }
+    };
+    void refresh();
+    accountChanges.addEventListener("change", refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      current2.abort();
+      accountChanges.removeEventListener("change", refresh);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [enabled]);
+  return enabled ? avatar : "";
+}
 var button = (label2, onClick, props) => (0, import_react6.createElement)("button", { type: "button", onClick, ...props }, label2);
 function githubAuthorizationURL(value) {
   try {
@@ -21119,6 +21150,7 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
       if (controller.signal.aborted) return false;
       setAccount(result);
       setLoadError("");
+      accountChanges.dispatchEvent(new Event("change"));
       onChanged?.();
       return true;
     } catch (failure) {
@@ -21139,6 +21171,7 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
     if (result) {
       setAccount(result);
       setLoadError("");
+      accountChanges.dispatchEvent(new Event("change"));
       onChanged?.();
     }
   }
@@ -44798,6 +44831,8 @@ function TeamSidebar(props) {
   const roster = useRoster((value) => value);
   const [accountOpen, setAccountOpen] = (0, import_react47.useState)(false);
   const showAccount = hasRelayAccountUI() && !roster.readOnly;
+  const avatarURL = useGitHubAccountAvatar(showAccount);
+  const [brokenAvatar, setBrokenAvatar] = (0, import_react47.useState)("");
   const showingAccount = showAccount && accountOpen;
   const markedUnread = useUi((value) => value.unread);
   const leftDrawer = useUi((value) => value.leftDrawer === true);
@@ -45109,7 +45144,16 @@ function TeamSidebar(props) {
     "aria-haspopup": "dialog",
     "aria-expanded": showingAccount,
     onClick: () => setAccountOpen(true)
-  }, (0, import_react47.createElement)(AccountIcon));
+  }, avatarURL && avatarURL !== brokenAvatar ? (0, import_react47.createElement)("img", {
+    className: "bt-relay-account-avatar",
+    src: avatarURL,
+    alt: "",
+    width: 26,
+    height: 26,
+    referrerPolicy: "no-referrer",
+    draggable: false,
+    onError: () => setBrokenAvatar(avatarURL)
+  }) : (0, import_react47.createElement)(AccountIcon));
   const foot = (0, import_react47.createElement)(
     "div",
     { className: wideContent ? "bt-leftcol-foot" : "bt-leftcol-foot bt-leftcol-foot-rail" },
