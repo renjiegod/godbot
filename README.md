@@ -31,6 +31,8 @@ sh -c 'installer=$(curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot
 
 安装器验证发布者签名和归档的 SHA-256，将 `godbot` 放入 `~/.local/bin`，启动并检查后台服务。桌面安装完成后自动打开工作台。此后用同一浏览器访问 [127.0.0.1:3090](http://127.0.0.1:3090/)。如果当前终端还没有加载 PATH 设置，可以直接运行 `~/.local/bin/godbot`。
 
+在**远程访问**中关联 Godbot 账号后，新浏览器可以直接打开工作台地址，用该账号的密码或 GitHub 登录。首次设置或恢复访问时，在宿主电脑运行 `godbot open`。
+
 macOS 安装会将签名的 `Godbot.app` 放入用户的「应用程序」目录（`~/Applications`）。双击它可打开运行中的工作台，原来的 `godbot` 命令和后台服务都使用包内宿主。从早期命令行版本升级后，可运行 `godbot update install-app`，有运行中的服务时再运行 `godbot restart` 切换到应用包。
 
 Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机重启后可运行 `godbot start` 重新启动它。

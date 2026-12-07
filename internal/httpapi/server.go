@@ -35,12 +35,13 @@ type Backend interface {
 }
 
 type Server struct {
-	address  string
-	origin   string
-	sessions *sessions
-	backend  Backend
-	hub      *Hub
-	mux      *http.ServeMux
+	address      string
+	origin       string
+	sessions     *sessions
+	accountLogin *accountLogin
+	backend      Backend
+	hub          *Hub
+	mux          *http.ServeMux
 }
 
 // New creates a transport and returns its one-time browser login URL. Address
@@ -59,9 +60,11 @@ func NewWithOwnerSession(address string, backend Backend, events *Hub, ownerSess
 	}
 	s := &Server{
 		address: address, origin: "http://" + address, sessions: session, backend: backend,
-		hub: events, mux: http.NewServeMux(),
+		accountLogin: &accountLogin{sessions: session}, hub: events, mux: http.NewServeMux(),
 	}
 	s.mux.HandleFunc("GET /api/godbot/session", s.withSession(s.sessionStatus))
+	s.mux.HandleFunc("GET "+accountLoginPath, s.accountLogin.provider)
+	s.mux.HandleFunc("POST "+accountLoginPath, s.accountLogin.signIn)
 	s.mux.HandleFunc("POST "+teamPath, s.withSession(s.call))
 	s.mux.HandleFunc("GET "+feedPath, s.withSession(s.serveFeed))
 	s.mux.HandleFunc("POST "+rpcPath+"{method...}", s.withSession(s.callRPC))
@@ -99,10 +102,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mux.ServeHTTP(w, r)
 }
 
+func (s *Server) authenticated(r *http.Request) bool {
+	return s.sessions.authenticated(r) || s.accountLogin.authenticated(r)
+}
+
 func (s *Server) withSession(handle http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if !s.sessions.authenticated(r) {
+		if !s.authenticated(r) {
 			writeReply(w, http.StatusUnauthorized, team.Failure("bot/forbidden", "Sign in to Godbot."))
 			return
 		}

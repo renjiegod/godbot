@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -35,13 +36,14 @@ func newSessions(address string, ownerSession []byte) (*sessions, string, error)
 	}
 	token := randomToken()
 	s := &sessions{login: sha256.Sum256([]byte(token)), cookie: "godbot_session_" + port}
+	s.browserKey = randomToken()
 	if len(ownerSession) != 0 {
 		if len(ownerSession) != 32 {
 			return nil, "", errors.New("invalid managed browser session")
 		}
 		s.browserKey = base64.RawURLEncoding.EncodeToString(ownerSession)
-		s.session = sha256.Sum256([]byte(s.browserKey))
 	}
+	s.session = sha256.Sum256([]byte(s.browserKey))
 	return s, token, nil
 }
 
@@ -65,10 +67,6 @@ func (s *sessions) redeem(token string) (string, bool) {
 		return "", false
 	}
 
-	if s.browserKey == "" {
-		s.browserKey = randomToken()
-		s.session = sha256.Sum256([]byte(s.browserKey))
-	}
 	s.login = [sha256.Size]byte{}
 	return s.browserKey, true
 }
@@ -79,9 +77,30 @@ func (s *sessions) authenticated(r *http.Request) bool {
 		return false
 	}
 	digest := sha256.Sum256([]byte(cookie.Value))
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.browserKey != "" && subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
+	return subtle.ConstantTimeCompare(digest[:], s.session[:]) == 1
+}
+
+// An account cookie is tied to the local enrollment. Relinking the host
+// invalidates it while a managed worker restart can retain it.
+func (s *sessions) accountCookie(deviceID string) string {
+	signer := hmac.New(sha256.New, []byte(s.browserKey))
+	_, _ = signer.Write([]byte("godbot-browser-account-v1\x00" + deviceID))
+	return base64.RawURLEncoding.EncodeToString(signer.Sum(nil))
+}
+
+func (s *sessions) authenticatedAccount(r *http.Request, deviceID string) bool {
+	cookie, err := r.Cookie(s.cookie)
+	if err != nil || deviceID == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.accountCookie(deviceID))) == 1
+}
+
+func (s *sessions) setCookie(w http.ResponseWriter, r *http.Request, token string) {
+	http.SetCookie(w, &http.Cookie{
+		Name: s.cookie, Value: token, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
+	})
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
@@ -101,10 +120,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "This login link is invalid or already used.", http.StatusUnauthorized)
 		return
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name: s.sessions.cookie, Value: token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, Secure: r.TLS != nil,
-	})
+	s.sessions.setCookie(w, r, token)
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 

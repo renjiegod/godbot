@@ -1,6 +1,7 @@
 const TEAM_ROUTE = '/api/godbot/team'
 const FEED_ROUTE = '/api/godbot/team/feed?view=standalone'
 const SESSION_ROUTE = '/api/godbot/session'
+const ACCOUNT_LOGIN_ROUTE = '/api/godbot/login/account'
 const RPC_PREFIX = '/api/godbot/rpc/'
 const PLUGIN_METHODS = new Set(['snapshot', 'machine', 'machineHost', 'slashCommands', 'claudeStats', 'claudeReportSession',
   'terminalStatus', 'terminalOpen', 'terminalRead', 'terminalWrite', 'terminalResize', 'terminalClose', 'dispatch'])
@@ -47,6 +48,23 @@ export async function redeemLoginToken(rawInput, signal) {
     throw new Error('登录令牌无效或已被使用。')
   }
   return true
+}
+
+export async function accountLogin(action, fields, signal) {
+  const response = await fetch(ACCOUNT_LOGIN_ROUTE, {
+    credentials: 'same-origin',
+    cache: 'no-store',
+    signal,
+    ...(action ? {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action, ...fields }),
+    } : {}),
+  })
+  if (response.status === 429 && action === 'github-complete') return { pending: true }
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result?.ok) throw new Error(result?.error?.message || '暂时无法使用账号登录。')
+  return result.value
 }
 
 export class TeamHttpError extends Error {

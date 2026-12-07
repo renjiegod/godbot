@@ -20,6 +20,7 @@ import (
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/relayaccount"
 )
 
 const defaultListen = "127.0.0.1:0"
@@ -41,6 +42,7 @@ type serveConfig struct {
 	shareListener   net.Listener
 	shareHandler    http.Handler
 	transferHandler http.Handler
+	relayAccount    *relayaccount.Manager
 	// configure adjusts a writable host before it starts (tests inject tools and
 	// clocks through it).
 	configure           func(*host.Config)
@@ -156,6 +158,7 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 		return err
 	}
 	handler.HandlePublishedImages(cfg.home)
+	handler.MountAccountLogin(cfg.relayAccount)
 	if cfg.transferHandler != nil {
 		handler.MountTransfers(cfg.transferHandler)
 	}

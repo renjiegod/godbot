@@ -61,6 +61,22 @@ func validAuthorizationURL(raw string) bool {
 	return true
 }
 
+func startGitHub(ctx context.Context, server, name string, links []binding) (GitHubStart, error) {
+	var started GitHubStart
+	err := request(ctx, server, "", http.MethodPost, "github/start", map[string]any{"name": name, "links": links}, &started)
+	if errors.Is(err, httpError(http.StatusNotFound)) {
+		return GitHubStart{}, errors.New("this relay has not enabled GitHub login")
+	}
+	if err != nil {
+		return GitHubStart{}, err
+	}
+	if len(started.FlowToken) < 32 || len(started.FlowToken) > 256 || !validAuthorizationURL(started.AuthorizationURL) ||
+		started.ExpiresInMS <= 0 || started.ExpiresInMS > 15*60*1000 || started.PollAfterMS < 500 || started.PollAfterMS > 30000 {
+		return GitHubStart{}, errors.New("the relay returned an invalid GitHub sign-in request")
+	}
+	return started, nil
+}
+
 // BeginGitHub sends this device's transport public keys before the browser
 // consent. The originating host owns the private keys and the relay poll token.
 func (m *Manager) BeginGitHub(ctx context.Context, server, name string) (GitHubStart, error) {
@@ -77,17 +93,9 @@ func (m *Manager) BeginGitHub(ctx context.Context, server, name string) (GitHubS
 	if err != nil {
 		return GitHubStart{}, err
 	}
-	var started GitHubStart
-	err = request(ctx, server, "", http.MethodPost, "github/start", map[string]any{"name": name, "links": links}, &started)
+	started, err := startGitHub(ctx, server, name, links)
 	if err != nil {
-		if errors.Is(err, httpError(http.StatusNotFound)) {
-			return GitHubStart{}, errors.New("this relay has not enabled GitHub login")
-		}
 		return GitHubStart{}, err
-	}
-	if len(started.FlowToken) < 32 || len(started.FlowToken) > 256 || !validAuthorizationURL(started.AuthorizationURL) ||
-		started.ExpiresInMS <= 0 || started.ExpiresInMS > 15*60*1000 || started.PollAfterMS < 500 || started.PollAfterMS > 30000 {
-		return GitHubStart{}, errors.New("the relay returned an invalid GitHub sign-in request")
 	}
 	flow := &gitHubFlow{
 		localID: uuid.NewString(), relayToken: started.FlowToken, server: server, links: identities,
@@ -97,6 +105,17 @@ func (m *Manager) BeginGitHub(ctx context.Context, server, name string) (GitHubS
 	m.github = flow
 	started.FlowToken = flow.localID
 	return started, nil
+}
+
+type gitHubResult struct {
+	Status  string  `json:"status"`
+	Session Session `json:"session"`
+}
+
+func pollGitHub(ctx context.Context, server, token string) (gitHubResult, error) {
+	var result gitHubResult
+	err := request(ctx, server, "", http.MethodPost, "github/complete", map[string]string{"flowToken": token}, &result)
+	return result, err
 }
 
 func (m *Manager) CompleteGitHub(ctx context.Context, localID string) (Session, error) {
@@ -115,11 +134,7 @@ func (m *Manager) CompleteGitHub(ctx context.Context, localID string) (Session, 
 		return Session{}, nil
 	}
 	flow.nextPoll = now.Add(flow.pollAfter)
-	var result struct {
-		Status  string  `json:"status"`
-		Session Session `json:"session"`
-	}
-	err := request(ctx, flow.server, "", http.MethodPost, "github/complete", map[string]string{"flowToken": flow.relayToken}, &result)
+	result, err := pollGitHub(ctx, flow.server, flow.relayToken)
 	if err != nil {
 		switch {
 		case errors.Is(err, httpError(http.StatusForbidden)):
@@ -158,9 +173,13 @@ func (m *Manager) CancelGitHub(ctx context.Context, localID string) error {
 		return nil
 	}
 	m.github = nil
+	return cancelGitHub(ctx, flow.server, flow.relayToken)
+}
+
+func cancelGitHub(ctx context.Context, server, token string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	err := request(ctx, flow.server, flow.relayToken, http.MethodDelete, "github/flow", nil, nil)
+	err := request(ctx, server, token, http.MethodDelete, "github/flow", nil, nil)
 	if errors.Is(err, httpError(http.StatusNotFound)) {
 		return nil
 	}

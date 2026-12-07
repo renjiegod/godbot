@@ -132,6 +132,11 @@ func (r *Runtime) applyRelayAccount(session relayaccount.Session) string {
 	return ""
 }
 
+// RelayAccount is the local account enrollment used by the browser login.
+func (r *Runtime) RelayAccount() *relayaccount.Manager {
+	return r.relayAccount
+}
+
 // FileTransfers starts the owner's local transfer service for the HTTP server.
 func (r *Runtime) FileTransfers() http.Handler {
 	if r.relayAccount == nil {
