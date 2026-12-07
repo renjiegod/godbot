@@ -25,25 +25,30 @@ import (
 // newToolSet builds the Set; the agent loop and the engine are bound lazily, as
 // both are built after it.
 func (r *Runtime) newToolSet() *tools.Set {
+	var vaultKeyDirectory string
+	if r.cfg.Vault != nil {
+		vaultKeyDirectory = r.cfg.Vault.LocalKeyDirectory()
+	}
 	return tools.New(tools.Config{
-		Sessions:   toolSessions{r},
-		Log:        r.db,
-		Presets:    tools.NewPresets(r.db, tools.PresetOptions{Default: r.defaultPreset()}),
-		Approvals:  r.toolApprovals,
-		Governance: r.toolGovernance(),
-		Jobs:       tools.NewJobs(tools.JobsConfig{Notifier: engineHooks{r}, Now: r.cfg.Now, Warn: r.warn}),
-		Sandbox:    r.cfg.Sandbox,
-		Secrets:    hostSecrets{r},
-		Team:       teamTools{r},
-		Desktop:    r.desktopToolset(),
-		Connectors: r.connectors,
-		Subagent:   subagentTool{r},
-		Inbox:      engineHooks{r},
-		Images:     r.files,
-		Skills:     tools.ServiceFunc(r.loadSkill),
-		TestPolicy: tools.TestPolicyPath(r.home.Dir),
-		SpillDir:   filepath.Join(r.home.Dir, "tool-output"),
-		Now:        r.cfg.Now,
+		Sessions:          toolSessions{r},
+		Log:               r.db,
+		Presets:           tools.NewPresets(r.db, tools.PresetOptions{Default: r.defaultPreset()}),
+		Approvals:         r.toolApprovals,
+		Governance:        r.toolGovernance(),
+		Jobs:              tools.NewJobs(tools.JobsConfig{Notifier: engineHooks{r}, Now: r.cfg.Now, Warn: r.warn}),
+		Sandbox:           r.cfg.Sandbox,
+		VaultKeyDirectory: vaultKeyDirectory,
+		Secrets:           hostSecrets{r},
+		Team:              teamTools{r},
+		Desktop:           r.desktopToolset(),
+		Connectors:        r.connectors,
+		Subagent:          subagentTool{r},
+		Inbox:             engineHooks{r},
+		Images:            r.files,
+		Skills:            tools.ServiceFunc(r.loadSkill),
+		TestPolicy:        tools.TestPolicyPath(r.home.Dir),
+		SpillDir:          filepath.Join(r.home.Dir, "tool-output"),
+		Now:               r.cfg.Now,
 	})
 }
 

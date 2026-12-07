@@ -52,8 +52,11 @@ the built-in agent loop (`internal/agent`) over the home's session store:
   routes). The DeepSeek route's base URL is its `baseURL`, else
   `DEEPSEEK_BASE_URL`, else the official root, as dsh-llm-deepseek reads it. A route's key reference (`apiKeyEnv`, `apiKeyRef`) resolves from the
   environment first, then from `credential_refs` into the vault
-  (`internal/secrets`, `GODBOT_VAULT_FILE`, default `<home>/vault.json`, its
-  master key in the system keyring or `GODBOT_SECRETS_PASSPHRASE[_FILE]`).
+  (`internal/secrets`, `GODBOT_VAULT_FILE`, default `<home>/vault.json`).
+  On macOS, the master key is stored in the private directory beside the vault.
+  [Import an existing macOS Keychain key once](import.md#move-an-existing-macos-vault-to-local-storage).
+  Other hosts use the system keyring when available. Existing passphrase vaults
+  use `GODBOT_SECRETS_PASSPHRASE[_FILE]`.
 - Interrupted work resumes three seconds after a start (`inflight` in
   `settings`), the way the JS host resumed it.
 - The SSE feed publishes `revision` after each save, `live` when work starts,

@@ -36,6 +36,7 @@ godbot publish-image <temporary-image>
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check|preview
+godbot migrate vault-key [--home DIR]
 godbot update check|apply|rollback|status
 godbot service install|uninstall|restart|print [--managed] [--listen 127.0.0.1:3090]
 godbot service supervise [--listen 127.0.0.1:3090]

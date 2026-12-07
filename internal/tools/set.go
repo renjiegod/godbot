@@ -116,8 +116,10 @@ type Config struct {
 	Jobs *Jobs
 	// Sandbox confines shell commands (DetectRunner); zero runs them unconfined.
 	Sandbox SandboxRunner
-	Secrets Secrets
-	Team    Team
+	// VaultKeyDirectory is private host storage for the local vault's master keys.
+	VaultKeyDirectory string
+	Secrets           Secrets
+	Team              Team
 	// Desktop are the expected tools for a configured dedicated virtual display.
 	Desktop    []agent.Tool
 	Connectors Connectors
@@ -188,6 +190,11 @@ func New(cfg Config) *Set {
 	}
 	if cfg.Now == nil {
 		cfg.Now = time.Now
+	}
+	if cfg.VaultKeyDirectory != "" {
+		if absolute, err := filepath.Abs(cfg.VaultKeyDirectory); err == nil {
+			cfg.VaultKeyDirectory = canonicalParent(absolute)
+		}
 	}
 	return &Set{cfg: cfg, presets: cfg.Presets, jobs: cfg.Jobs, steer: steering{waiters: map[string]chan struct{}{}}, cwd: map[string]string{}}
 }
@@ -490,7 +497,7 @@ func (s *Set) policyOf(ctx context.Context, id string, info SessionInfo) (Sandbo
 	if err != nil {
 		return SandboxPolicy{}, err
 	}
-	return SandboxPolicy{Mode: mode, WorkspaceRoot: info.Cwd}, nil
+	return SandboxPolicy{Mode: mode, WorkspaceRoot: info.Cwd, vaultKeyDirectory: s.cfg.VaultKeyDirectory}, nil
 }
 
 // --- steering -------------------------------------------------------------------
