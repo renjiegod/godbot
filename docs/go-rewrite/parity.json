@@ -1200,6 +1200,13 @@
       "behavior": "Built-in and native CLI Bots get instructions to locate their personal skill directory even when it is empty, and to read and save complete skill files.",
       "dataFormat": "Personal skills retain the existing SKILL.md format with name and description in YAML frontmatter.",
       "goTask": "GB-360 verifies discovery and the edit workflow in BOT-SKILLS on the signed Go candidate."
+    },
+    {
+      "delta": "6fef3f4eae670a1dd345fa0a871723628dfbf9963c89cf677f38b40dc8828b63",
+      "contract": "The sidebar context menu reads the current roster and handoff waits through the existing stores.",
+      "behavior": "If a Bot is removed while its context menu is open, the menu disappears and the workbench remains interactive. A Bot that is waiting on a handoff can still give up the wait from the menu.",
+      "dataFormat": "The roster and work stores retain their existing formats.",
+      "goTask": "GB-394 exercises the same mounted menu when the roster removes its Bot in the standalone Web shell."
     }
   ]
 }
