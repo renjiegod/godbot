@@ -95,7 +95,11 @@ func (b *board) start() {
 	b.life.recover()
 	b.recoverClusterBots()
 	b.tasks.restore(resuming)
-	_ = b.transact(func(t *btx) { b.full.restore(t, restartWork) })
+	env := b.env()
+	_ = b.transact(func(t *btx) {
+		b.full.restore(t, restartWork)
+		b.recoverBotReviews(t, env, restartWork)
+	})
 	b.talk.recover()
 	b.mu.Unlock()
 	b.schedule()
@@ -505,6 +509,7 @@ func (b *board) sync() bool {
 		if !more && b.releaseWaiting(t, env) {
 			changed = true
 		}
+		b.queueBotReview(t, env)
 		if changed {
 			b.changed(t)
 		}

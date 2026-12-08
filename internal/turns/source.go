@@ -241,6 +241,8 @@ func headerFor(d Delivery, fromName, roomName, asker string) string {
 		return "[Group chat \"" + roomName + "\" · replies to your post" + goesOn + "]"
 	case role == "kickoff":
 		return "[Bot team setup]"
+	case role == "continue" && d.Initiator != nil && d.Initiator.IsReview():
+		return "[Work board review]"
 	case role == "continue":
 		return "[Retry after a failed turn]"
 	case role == "update":

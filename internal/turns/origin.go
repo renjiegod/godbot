@@ -24,7 +24,10 @@ type Origin struct {
 	RemoteBot   bool   `json:"remoteBot,omitempty"`
 }
 
-var originKinds = []string{"person", "schedule", "workflow", "ci", "webhook", "github", "handoff", "service", "unknown"}
+// ReviewOriginKind identifies a review assigned by the work board.
+const ReviewOriginKind = "review"
+
+var originKinds = []string{"person", "schedule", "workflow", "ci", "webhook", "github", "handoff", "service", ReviewOriginKind, "unknown"}
 
 // OriginKinds returns the origins recognized by workspace execution policies.
 func OriginKinds() []string { return slices.Clone(originKinds) }
@@ -39,6 +42,29 @@ func runOrigin(kind, triggerID, actor string) *Origin {
 // PersonOrigin is the origin of work the user started (run-origin.js
 // runOrigin("person")): a group round's calls carry it unless it knows better.
 func PersonOrigin() *Origin { return runOrigin("person", "", "") }
+
+// ReviewOrigin marks a host delivery as a read-only verification turn.
+func ReviewOrigin(assignmentID string) *Origin {
+	return &Origin{Kind: ReviewOriginKind, Actor: "host", TriggerID: assignmentID, ReadOnly: true, Unattended: true}
+}
+
+// IsReview identifies a direct host review assignment for tool policy checks.
+func (o Origin) IsReview() bool {
+	id, ok := strings.CutPrefix(o.TriggerID, "board-review/")
+	return o.Kind == ReviewOriginKind && o.Actor == "host" && ok && id != "" && o.ReadOnly && o.Unattended &&
+		o.RootKind == "" && o.DelegatedBy == "" && !o.RemoteBot
+}
+
+func (s Source) carriesReview(origin *Origin) bool {
+	if !origin.IsReview() || s.Work != origin.TriggerID || s.SenderSessionID != "" || s.SenderPart != "" {
+		return false
+	}
+	if s.Resumed && s.ResumeOf != "" {
+		return (s.Role == "resume" && s.RoomID == "") ||
+			(s.Role == "room" && s.RoomID != "" && s.ExchangeID == origin.TriggerID)
+	}
+	return s.Role == "continue" && s.ExchangeID == origin.TriggerID
+}
 
 // delegatedOrigin is the origin of work a Bot hands on under parent.
 func delegatedOrigin(parent *Origin, botID string) *Origin {
@@ -182,7 +208,11 @@ func (g *governance) messageSource(source Source, content []llm.Block) *Origin {
 		return runOrigin("person", "", "")
 	case KindBot:
 		if source.GodbotInitiator != nil && slices.Contains(originKinds, source.GodbotInitiator.Kind) {
-			return source.GodbotInitiator
+			origin := source.GodbotInitiator
+			if origin.Kind == ReviewOriginKind && !source.carriesReview(origin) {
+				return ReviewOrigin("")
+			}
+			return origin
 		}
 		if source.SenderSessionID != "" {
 			return delegatedOrigin(nil, source.SenderSessionID)

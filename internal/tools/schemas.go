@@ -74,6 +74,8 @@ func Catalog() *Schemas {
 				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
 			case "message_bot":
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
+			case "work_context":
+				tool.Description = "Read the work item for this turn or a work item available to you in this chat. For an assigned review, returns the current acceptance criteria, submitted evidence and evidence revision."
 			case "work_link":
 				// Review follow-ups are an extension of the frozen DSH catalog.
 				tool.Description = "Attach a work item you own in this chat scope. Pick up a planned item or one awaiting your update. To revise your pending review at the workspace owner's explicit request in the original direct conversation, set revise to true and pass evidence_revision from work_context."
@@ -86,8 +88,35 @@ func Catalog() *Schemas {
 					},
 					"required": ["id"]
 				}`)
+			case "work_submit":
+				tool.Description = "Submit the verified result for review. The host routes routine reviews to Bots. Continue the conversation with your normal reply."
+				tool.Parameters = json.RawMessage(`{
+					"type": "object",
+					"properties": {
+						"id": {"type": "string", "description": "The work item ID. Omit it when this turn has one work item."},
+						"summary": {"type": "string", "description": "Result and what you verified"},
+						"requirements_revision": {"type": "number", "description": "Current requirements revision from work_context"},
+						"evidence_refs": {"type": "array", "description": "References to verification evidence", "items": {"type": "string"}},
+						"owner_review_reason": {"type": "string", "description": "Describe the decision or explicit approval required from the workspace owner. Omit for routine reviews."}
+					},
+					"required": ["summary"]
+				}`)
 			}
 		}
+		s.Team = append(s.Team, Schema{
+			Name:        "work_review",
+			Description: "Record the decision for a review the host assigned to this turn. Check the current evidence against the acceptance criteria before deciding. Verification should be read-only.",
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"id": {"type": "string", "description": "The assigned work item ID"},
+					"evidence_revision": {"type": "integer", "minimum": 1, "description": "Current evidenceRevision from work_context"},
+					"action": {"type": "string", "enum": ["approve", "request_changes", "escalate"], "description": "Approve if the evidence meets the criteria, request changes if it falls short, or escalate when the owner must decide or approve."},
+					"reason": {"type": "string", "description": "What you verified, what must be revised, or the decision the owner needs to make"}
+				},
+				"required": ["id", "evidence_revision", "action", "reason"]
+			}`),
+		})
 		schemas = &s
 		byName = map[string]Schema{}
 		for _, group := range [][]Schema{s.Dsh, s.Team, s.Browser, s.LocalAgent, s.MCPResources} {

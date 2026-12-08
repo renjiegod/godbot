@@ -256,26 +256,27 @@ func compareTo(t *testing.T, scenario string, got []modelRequest) {
 	if g, w := comparable(got), comparable(want); g != w {
 		t.Fatalf("%s: the Go host's model requests differ from the golden trace:\n--- Go\n%s\n--- golden\n%s", scenario, g, w)
 	}
-	// Tool names: golden records only names, so the Go set must be the JS one
-	// (plan decision 5), request by request.
+	// Bot tool names match the recorded JS tools plus the native review tool.
 	for i := range got {
-		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
-		if slices.Equal(goNames, jsNames) {
+		goNames := toolNames(got[i].Tools)
+		wantNames := append(toolNames(want[i].Tools), "work_review")
+		slices.Sort(wantNames)
+		if slices.Equal(goNames, wantNames) {
 			continue
 		}
 		var missing, extra []string
-		for _, name := range jsNames {
+		for _, name := range wantNames {
 			if !slices.Contains(goNames, name) {
 				missing = append(missing, name)
 			}
 		}
 		for _, name := range goNames {
-			if !slices.Contains(jsNames, name) {
+			if !slices.Contains(wantNames, name) {
 				extra = append(extra, name)
 			}
 		}
-		t.Fatalf("%s request %d: the Go host offers %d tools, the JS host %d; missing %v, extra %v",
-			scenario, i+1, len(goNames), len(jsNames), missing, extra)
+		t.Fatalf("%s request %d: the Go host offers %d tools, want %d; missing %v, extra %v",
+			scenario, i+1, len(goNames), len(wantNames), missing, extra)
 	}
 }
 
