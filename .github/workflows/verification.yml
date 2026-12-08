@@ -88,6 +88,7 @@ jobs:
           printf '#!/bin/bash\nexec %q --no-sandbox "$@"\n' "$chromium" > "$fixture_browser"
           chmod +x "$fixture_browser"
           echo "GODBOT_BROWSER_EXECUTABLE=$fixture_browser" >> "$GITHUB_ENV"
+      - run: node --test web/test/context-menu-browser.mjs
       - run: go test -race ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Verify the native executable's build version

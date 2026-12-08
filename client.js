@@ -56172,13 +56172,13 @@ function ContextMenu({ menu, roster, actions, useWork, leaving = false }) {
     if (!box) return;
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, viewBottom() - box.height - 8)) });
   }, [menu.x, menu.y, tick]);
+  const bot = roster.byId[menu.id];
+  const waitsRaw = useWork((work) => JSON.stringify(bot ? work.waiting?.[bot.id] ?? null : null));
+  const waits = (0, import_react78.useMemo)(() => JSON.parse(waitsRaw), [waitsRaw]);
   if (menu.kind === "agent" || menu.kind === "agent-session") return (0, import_react78.createElement)(AgentMenu, { menu, roster, actions, leaving });
   if (menu.kind === "section" || menu.kind === "section-add") return (0, import_react78.createElement)(SectionMenu, { menu, roster, actions, leaving });
-  const bot = roster.byId[menu.id];
   const room2 = roster.roomsById[menu.id];
   const entry = bot ?? room2;
-  const waitsRaw = useWork && bot ? useWork((work) => JSON.stringify(work.waiting?.[bot.id] ?? null)) : "null";
-  const waits = (0, import_react78.useMemo)(() => JSON.parse(waitsRaw), [waitsRaw]);
   if (entry === void 0) return null;
   const isMainBot = isMainOf(roster, menu.id);
   const isTile = roster.mainBotId === menu.id;
