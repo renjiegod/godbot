@@ -55,7 +55,7 @@ func init() {
 	for _, name := range strings.Fields(`list_bots message_bot stop_bot create_bot update_bot list_bot_models create_group update_group delete_group
 		group_todo post_to_group ask_user show_view request_secret list_secrets group_relay read_own_chat read_group_chat remember forget recall
 		read_browser list_capabilities save_capability delete_capability attach_capability detach_capability group_goal group_task work_context
-		work_open work_link work_progress work_submit list_connectors request_connector automation`) {
+		work_open work_link work_progress work_submit work_review list_connectors request_connector automation`) {
 		teamTools[name] = true
 	}
 }
