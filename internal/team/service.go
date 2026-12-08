@@ -119,7 +119,7 @@ type BoardLive interface {
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
-	"background-stop": true, "chat-queue-steer": true,
+	"background-stop": true, "chat-queue-steer": true, "chat-queue-update": true,
 	"add-agent": true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
 	"im-add": true, "im-chat": true, "im-remove": true, "im-retry": true, "im-unpair": true,
 	"im-login-start": true, "im-login-wait": true, "im-update": true,
@@ -599,7 +599,7 @@ func (s *Service) hello(v *readView, body object, caller Caller) object {
 			advertised = append(advertised, "host-maintenance-v1")
 		}
 		if _, supported := s.config.Writer.(chatQueueReader); supported && caller.IsOwner() {
-			advertised = append(advertised, "chat-queue")
+			advertised = append(advertised, "chat-queue", "chat-queue-update")
 		}
 		for index, capability := range advertised {
 			if capability == "bot-failover" {

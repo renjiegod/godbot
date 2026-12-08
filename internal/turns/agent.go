@@ -151,10 +151,7 @@ func (a *agent) noteRPC(m Message) {
 // A public removal (discard) marks the event canceled and reports each removed
 // message discarded; a claim does not.
 func (e *Engine) spliceLocked(a *agent, target Target, start, deleteCount int, inserted []Message, discard bool) ([]Message, error) {
-	list := a.nextTurn
-	if target == NextStep {
-		list = a.nextStep
-	}
+	list := a.queue(target)
 	start = max(0, min(start, len(list)))
 	deleteCount = max(0, min(deleteCount, len(list)-start))
 	if deleteCount == 0 && len(inserted) == 0 {
@@ -235,6 +232,13 @@ func (a *agent) locate(id string) (Target, int) {
 		return NextStep, i
 	}
 	return "", -1
+}
+
+func (a *agent) queue(target Target) []Message {
+	if target == NextStep {
+		return a.nextStep
+	}
+	return a.nextTurn
 }
 
 // removeLocked takes one pending message out; it reports whether it was there.

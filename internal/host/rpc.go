@@ -186,16 +186,58 @@ func (r *Runtime) rpcUpdateQueue(ctx context.Context, args json.RawMessage) team
 	if err != nil {
 		return engineFailure(err)
 	}
-	action := turns.QueueAction(body.Request.Action.Kind)
+	return r.updateQueuedInput(ctx, sessionID, body.Request.ItemID, turns.QueueAction(body.Request.Action.Kind), content, false)
+}
+
+func (r *Runtime) chatQueueUpdate(ctx context.Context, caller team.Caller, body object) team.Reply {
+	if !caller.IsOwner() {
+		return team.Failure("bot/refused", "Updating a queued message requires the profile owner.")
+	}
+	sessionID, itemID := str(body["sessionId"]), str(body["itemId"])
+	action := obj(body["action"])
+	if sessionID == "" || itemID == "" {
+		return team.Failure("bot/invalid", "A session ID and queued item ID are required.")
+	}
+	kind := turns.QueueAction(str(action["kind"]))
+	switch kind {
+	case "read":
+		text, err := r.engine.ChatQueueEditText(ctx, sessionID, itemID)
+		if err != nil {
+			return engineFailure(err)
+		}
+		return team.Success(object{"text": text})
+	case turns.QueueEdit:
+		blocks, _ := action["content"].([]any)
+		content := make([]llm.Block, 0, len(blocks))
+		for _, value := range blocks {
+			block := obj(value)
+			text, ok := block["text"].(string)
+			if block["type"] != "text" || !ok {
+				return team.Failure(turns.CodeBadRequest, "A queued input is edited with text only.")
+			}
+			content = append(content, llm.Text(text))
+		}
+		return r.updateQueuedInput(ctx, sessionID, itemID, kind, content, true)
+	case turns.QueueRemove:
+		return r.updateQueuedInput(ctx, sessionID, itemID, kind, nil, true)
+	default:
+		return team.Failure(turns.CodeBadRequest, "Unknown chat queue action.")
+	}
+}
+
+func (r *Runtime) updateQueuedInput(ctx context.Context, sessionID, itemID string, action turns.QueueAction, content []llm.Block, chatOnly bool) team.Reply {
 	removed := ""
 	if action == turns.QueueRemove {
-		removed = r.queuedWeixinRequest(ctx, sessionID, body.Request.ItemID)
+		removed = r.queuedWeixinRequest(ctx, sessionID, itemID)
 	}
-	err = r.engine.UpdateQueue(ctx, sessionID, body.Request.ItemID, action, content)
-	if err != nil {
+	update := r.engine.UpdateQueue
+	if chatOnly {
+		update = r.engine.UpdateChatInput
+	}
+	if err := update(ctx, sessionID, itemID, action, content); err != nil {
 		return engineFailure(err)
 	}
-	if removed != "" && r.queuedWeixinRequest(ctx, sessionID, body.Request.ItemID) == "" {
+	if removed != "" && r.queuedWeixinRequest(ctx, sessionID, itemID) == "" {
 		r.telegramIM.removeWeixinQueueReply(ctx, sessionID, removed)
 	}
 	return team.Success(map[string]any{"accepted": true})
@@ -249,15 +291,16 @@ func (r *Runtime) ChatQueue(ctx context.Context, sessionID string) (map[string]a
 			if source.RPCID != "" {
 				meta["rpcId"] = source.RPCID
 			}
-			items = append(items, object{"id": item.ID, "source": meta, "content": queuePreview(item.Content)})
+			items = append(items, object{"id": item.ID, "source": meta, "content": queuePreview(item.Content),
+				"editable": turns.IsChatQueueEditable(item)})
 		}
 	}
 	return object{"sessionId": sessionID, "items": items, "running": state.Running,
 		"canSteer": state.Running && !r.automaticAgentRoute(sessionID)}, nil
 }
 
-// Mobile only renders a two-line preview. Large pastes and durable attachment
-// metadata stay on the host, where steering acts on the complete item by ID.
+// The mobile list uses compact previews and reads the full text when editing.
+// Queue mutations address the host's complete item by ID.
 func queuePreview(content []llm.Block) []object {
 	preview := []object{}
 	for _, block := range content {

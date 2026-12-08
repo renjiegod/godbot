@@ -214,8 +214,8 @@ func TestTeamChatQueueSteer(t *testing.T) {
 	part := h.part(lead.id)
 	var hello struct{ Capabilities []string }
 	h.call("hello", nil, &hello)
-	if !slices.Contains(hello.Capabilities, "chat-queue") {
-		t.Fatal("the writable host did not advertise the chat queue")
+	if !slices.Contains(hello.Capabilities, "chat-queue") || !slices.Contains(hello.Capabilities, "chat-queue-update") {
+		t.Fatalf("the writable host did not advertise the chat queue and its actions: %v", hello.Capabilities)
 	}
 	args := map[string]any{"botId": lead.id, "includeQueue": true, "includeRequestIds": true}
 	var page struct {
@@ -224,7 +224,8 @@ func TestTeamChatQueueSteer(t *testing.T) {
 			Running, CanSteer bool
 			Items             []struct {
 				queuedItem
-				Source struct{ Kind, RPCID string }
+				Source   struct{ Kind, RPCID string }
+				Editable bool
 			}
 		}
 		Items []struct{ RequestID string }
@@ -239,8 +240,38 @@ func TestTeamChatQueueSteer(t *testing.T) {
 		t.Fatalf("unexpected Web/mobile queue: %+v / %+v", web, page.Queue)
 	}
 	row := page.Queue.Items[0]
-	if row.ID != web[0].ID || row.Source.Kind != "user" || row.Source.RPCID != id || len(row.Content) != 1 || row.Content[0].Text != "Deliver this" {
+	if row.ID != web[0].ID || row.Source.Kind != "user" || row.Source.RPCID != id || !row.Editable || len(row.Content) != 1 || row.Content[0].Text != "Deliver this" {
 		t.Fatalf("wrong queued input: %+v", row)
+	}
+	const update = "chat-queue-update"
+	blocks := func(text string) []map[string]any { return []map[string]any{{"type": "text", "text": text}} }
+	queueAction := func(itemID, kind string, content []map[string]any) map[string]any {
+		return map[string]any{"sessionId": part, "itemId": itemID, "action": map[string]any{"kind": kind, "content": content}}
+	}
+	longText := strings.Repeat("Long multiline 漢字 input.\n", 40) + "Full text ends here."
+	if r := h.rpc("session/updateQueue", map[string]any{"request": queueAction(row.ID, "edit", blocks(longText))}, nil); !r.OK {
+		t.Fatalf("Web edit: %+v", r.Error)
+	}
+	var editBuffer struct{ Text string }
+	h.call(update, queueAction(row.ID, "read", nil), &editBuffer)
+	if editBuffer.Text != longText {
+		t.Fatalf("editing received a clipped or changed message: %q", editBuffer.Text)
+	}
+	const updated = "Deliver this after editing."
+	h.call(update, queueAction(row.ID, "edit", blocks(updated)), nil)
+	h.call("send", map[string]any{"sessionId": part, "text": "Remove this input"}, nil)
+	_, web = h.queue(part)
+	if len(web) != 2 || web[0].ID != row.ID || web[0].Content[0].Text != updated {
+		t.Fatalf("Web queue did not receive the mobile edit: %+v", web)
+	}
+	remove := queueAction(web[1].ID, "remove", nil)
+	h.call(update, remove, nil)
+	_, web = h.queue(part)
+	if len(web) != 1 || web[0].ID != row.ID {
+		t.Fatalf("Web queue did not receive the mobile removal: %+v", web)
+	}
+	if r := h.try(update, remove); r.OK || r.Error.Code != "session/queue-item-not-found" {
+		t.Fatalf("replayed a removed input: %+v", r)
 	}
 	action := map[string]any{"sessionId": part, "itemId": row.ID}
 	h.call("chat-queue-steer", action, nil)

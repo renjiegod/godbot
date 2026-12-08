@@ -213,7 +213,35 @@ func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, acti
 // SteerChatInput promotes a row visible in the owner's chat queue. Check the
 // row, the conversation and the routing policy under the same lock as the move.
 func (e *Engine) SteerChatInput(ctx context.Context, sessionID, itemID string) error {
-	return e.updateQueue(ctx, sessionID, itemID, QueueSteer, nil, true)
+	return e.UpdateChatInput(ctx, sessionID, itemID, QueueSteer, nil)
+}
+
+// UpdateChatInput changes a row visible in the owner's chat queue.
+func (e *Engine) UpdateChatInput(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block) error {
+	return e.updateQueue(ctx, sessionID, itemID, action, content, true)
+}
+
+// ChatQueueEditText reads the full text of one editable row. The compact queue
+// projection can clip its previews, so it cannot supply the edit buffer.
+func (e *Engine) ChatQueueEditText(ctx context.Context, sessionID, itemID string) (string, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a, target, at, err := e.findQueuedLocked(ctx, sessionID, itemID, true)
+	if err != nil {
+		return "", err
+	}
+	if target != NextTurn {
+		return "", queueItemNotFound(itemID)
+	}
+	item := a.nextTurn[at]
+	if !IsChatQueueEditable(item) {
+		return "", queueItemNotEditable()
+	}
+	var text strings.Builder
+	for _, block := range item.Content {
+		text.WriteString(block.Text)
+	}
+	return text.String(), nil
 }
 
 func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block, chatOnly bool) error {
@@ -229,42 +257,26 @@ func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, acti
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	notFound := remoteError(CodeQueueItemNotFound, "queued item is no longer pending", map[string]string{"itemId": itemID})
-	if chatOnly {
-		owner := e.owner(sessionID)
-		if owner.Kind != PrivateChat && owner.Kind != GroupRoom {
-			return remoteError("bot/stale", "This conversation is no longer active.", nil)
-		}
-	}
-	a, err := e.agentLocked(ctx, sessionID)
+	a, target, at, err := e.findQueuedLocked(ctx, sessionID, itemID, chatOnly)
 	if err != nil {
-		var remote *Error
-		if errors.As(err, &remote) && remote.Code == CodeNotFound {
-			return notFound
-		}
 		return err
 	}
-	target, at := a.locate(itemID)
-	if at < 0 {
-		return notFound
-	}
-	message := a.nextTurn
-	if target == NextStep {
-		message = a.nextStep
-	}
-	item := message[at]
-	if chatOnly && !IsChatQueueInput(item) {
-		return notFound
+	item := a.queue(target)[at]
+	if chatOnly && action != QueueSteer && target != NextTurn {
+		return queueItemNotFound(itemID)
 	}
 	if action == QueueSteer && (target != NextTurn || !a.running || (chatOnly && e.queuesSteering(a.id))) {
 		return remoteError(CodeSteerUnavailable, "current turn no longer accepts steering", map[string]string{"itemId": itemID})
 	}
 	switch action {
 	case QueueEdit:
+		if chatOnly && !IsChatQueueEditable(item) {
+			return queueItemNotEditable()
+		}
 		item.Content = slices.Clone(content)
 		_, err = e.replaceLocked(a, itemID, item)
 	case QueueRemove:
-		e.removeLocked(a, itemID)
+		_, err = e.spliceLocked(a, target, at, 1, nil, true)
 	case QueueSteer:
 		if e.queuesSteering(a.id) {
 			return nil
@@ -277,9 +289,45 @@ func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, acti
 	return err
 }
 
+func (e *Engine) findQueuedLocked(ctx context.Context, sessionID, itemID string, chatOnly bool) (*agent, Target, int, error) {
+	if chatOnly {
+		owner := e.owner(sessionID)
+		if owner.Kind != PrivateChat && owner.Kind != GroupRoom {
+			return nil, "", -1, remoteError("bot/stale", "This conversation is no longer active.", nil)
+		}
+	}
+	a, err := e.agentLocked(ctx, sessionID)
+	if err != nil {
+		var remote *Error
+		if errors.As(err, &remote) && remote.Code == CodeNotFound {
+			err = queueItemNotFound(itemID)
+		}
+		return nil, "", -1, err
+	}
+	target, at := a.locate(itemID)
+	if at < 0 || (chatOnly && !IsChatQueueInput(a.queue(target)[at])) {
+		return nil, "", -1, queueItemNotFound(itemID)
+	}
+	return a, target, at, nil
+}
+
+func queueItemNotFound(itemID string) error {
+	return remoteError(CodeQueueItemNotFound, "queued item is no longer pending", map[string]string{"itemId": itemID})
+}
+
+func queueItemNotEditable() error {
+	return remoteError("session/attachment-invalid", "only queued text messages can be edited", map[string]string{"reason": "QUEUE_EDIT_NON_TEXT"})
+}
+
 // IsChatQueueInput identifies the rows shown in the user's queue dock.
 func IsChatQueueInput(message Message) bool {
 	return slices.Contains(inputKinds, sourceOf(message).Kind)
+}
+
+// IsChatQueueEditable matches the Web dock's text-only edit control.
+func IsChatQueueEditable(message Message) bool {
+	return sourceOf(message).Kind != KindQuestionReply && len(message.Content) != 0 &&
+		!slices.ContainsFunc(message.Content, func(block llm.Block) bool { return block.Type != llm.BlockText })
 }
 
 // EnterSteer is the client's Enter on an empty input (client/enter-steer.js):
