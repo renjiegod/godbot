@@ -505,3 +505,51 @@ func TestChatQueueSteerScope(t *testing.T) {
 		t.Fatalf("rejected steering changed the queue: %+v, %v", pending, err)
 	}
 }
+
+func TestChatQueueUpdateScope(t *testing.T) {
+	h := newHarness(t)
+	part := h.bot("one", "One")
+	ctx := t.Context()
+	h.start()
+	image := userMessage("image", "Caption", Source{Kind: KindUser})
+	image.Content = append(image.Content, llm.Block{Type: llm.BlockImage})
+	for _, message := range []Message{
+		userMessage("private", "Internal relay", Source{Kind: KindBot}),
+		userMessage("card", "Question response", Source{Kind: KindQuestionReply}),
+		image,
+	} {
+		if err := h.e.Queue(ctx, part, NextTurn, message); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.e.Queue(ctx, part, NextStep, userMessage("steered", "Already steered", Source{Kind: KindUser})); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ id, code string }{
+		{"private", CodeQueueItemNotFound},
+		{"card", "session/attachment-invalid"},
+		{"image", "session/attachment-invalid"},
+		{"steered", CodeQueueItemNotFound},
+	} {
+		if _, err := h.e.ChatQueueEditText(ctx, part, tc.id); remoteCode(err) != tc.code {
+			t.Fatalf("read %s: %v", tc.id, err)
+		}
+		if err := h.e.UpdateChatInput(ctx, part, tc.id, QueueEdit, []llm.Block{llm.Text("Edited")}); remoteCode(err) != tc.code {
+			t.Fatalf("edit %s: %v", tc.id, err)
+		}
+	}
+	for _, id := range []string{"private", "steered"} {
+		if err := h.e.UpdateChatInput(ctx, part, id, QueueRemove, nil); remoteCode(err) != CodeQueueItemNotFound {
+			t.Fatalf("remove %s: %v", id, err)
+		}
+	}
+	for _, id := range []string{"card", "image"} {
+		if err := h.e.UpdateChatInput(ctx, part, id, QueueRemove, nil); err != nil {
+			t.Fatalf("remove %s: %v", id, err)
+		}
+	}
+	_, pending, err := h.e.Pending(ctx, part)
+	if err != nil || len(pending) != 1 || pending[0].ID != "private" {
+		t.Fatalf("pending queue: %+v, %v", pending, err)
+	}
+}

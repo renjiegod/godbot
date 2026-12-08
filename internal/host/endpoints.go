@@ -85,6 +85,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return engineFailure(err), true
 		}
 		return team.Success(object{"accepted": true}), true
+	case "chat-queue-update":
+		return r.chatQueueUpdate(ctx, caller, body), true
 	case "stage-image":
 		return r.stageImage(body), true
 	case "side-new", "side-ask", "side-cancel", "side-close":
