@@ -575,5 +575,135 @@ func testInboxAcceptedResume(t *testing.T) {
 	}
 }
 
+func TestInboxRestartsAfterOwnerSteer(t *testing.T) {
+	const exchangeID = "r1"
+	const requestText = "perform the delegated task"
+	const ownerText = "owner follow-up"
+	const answer = "delegated task finished"
+
+	for _, scenario := range []string{"interrupted", "legacy blocked", "owner stopped", "already completed"} {
+		t.Run(scenario, func(t *testing.T) {
+			h, store, team, a, b := inboxPair(t)
+			entered := make(chan struct{}, 1)
+			finish := make(chan struct{})
+			holdTurn := streamThen(func(ctx context.Context, step *Step) {
+				entered <- struct{}{}
+				select {
+				case <-finish:
+				case <-ctx.Done():
+				}
+			}, answer)
+			h.exec.script(b, holdTurn)
+			h.enqueue(request(h, exchangeID, "A", "B", requestText), EnqueueOptions{OpenWork: &Work{From: "A", To: "B"}})
+			h.pump()
+			h.wait(entered)
+			if row := h.rowOf(exchangeID); row.State != RowAccepted {
+				t.Fatalf("initial request state = %q, want accepted", row.State)
+			}
+
+			h.stopHost(false)
+			h.restartWith(team)
+			h.exec.script(b, holdTurn, holdTurn)
+			h.start()
+			h.pump()
+			h.timers.fire(h.e.cfg.ResumeDelay)
+			h.pump()
+			h.wait(entered)
+			row := h.rowOf(exchangeID)
+			if row.State != RowAccepted || row.Attempt == nil || row.Attempt.Turn == nil || *row.Attempt.Turn != 2 || row.Resume == nil {
+				t.Fatalf("first restart did not resume the original request in turn 2: state=%q attempt=%+v", row.State, row.Attempt)
+			}
+			// Preserve the receipt the old host left pointing at turn 2.
+			legacyRow := mustJSON(row)
+
+			h.steer(b, ownerText)
+			h.wait(entered)
+			if got := userTexts(h.turn(b, 3)); !slices.Contains(got, ownerText) {
+				t.Fatalf("turn 3 did not take the owner follow-up: %q", got)
+			}
+
+			if scenario == "owner stopped" {
+				stopped, err := h.e.StopChat(t.Context(), "B", b)
+				if err != nil || !stopped {
+					t.Fatalf("stop-chat: %v %v", stopped, err)
+				}
+				h.settle()
+			}
+			if scenario == "already completed" {
+				close(finish)
+				h.settle()
+				h.pump()
+				h.settle()
+			}
+			h.stopHost(false)
+
+			if scenario == "legacy blocked" {
+				// v1.1.52 removed the turn 3 notes on startup and left the
+				// originally accepted attempt blocked without a retry timer.
+				doc := h.loadJournal()
+				delete(doc.Turns, b)
+				delete(doc.Queued, b)
+				delete(doc.Inputs, b)
+				h.saveJournal(doc)
+				var blocked InboxRow
+				if err := json.Unmarshal(legacyRow, &blocked); err != nil {
+					t.Fatal(err)
+				}
+				blocked.State, blocked.Reason, blocked.Check = RowBlocked, "REPLY_UNKNOWN", 0
+				store.put(FieldInbox, exchangeID, blocked)
+			}
+
+			h.restartWith(team)
+			h.exec.script(b, streamSay(answer))
+			h.start()
+			h.pump()
+			h.timers.fire(h.e.cfg.ResumeDelay)
+			h.pump()
+			h.settle()
+			h.pump()
+			h.settle()
+
+			wantTurns, wantReplies, wantState := 4, 1, RowReplied
+			switch scenario {
+			case "owner stopped":
+				wantTurns, wantReplies, wantState = 3, 0, RowStopped
+			case "already completed":
+				wantTurns = 3
+			}
+			events := h.events(b)
+			if got := turnCount(events); got != wantTurns {
+				current := h.rowOf(exchangeID)
+				t.Fatalf("recipient started %d turns, want %d (inbox %s/%s)", got, wantTurns, current.State, current.Reason)
+			}
+			if wantTurns == 4 {
+				resumed := relays(h.turn(b, 4), "")
+				if len(resumed) != 1 || !resumed[0].source.Resumed || resumed[0].source.ExchangeID != exchangeID ||
+					resumed[0].source.RestartOfTurn == nil || *resumed[0].source.RestartOfTurn != 3 {
+					t.Fatalf("turn 4 did not resume the original exchange from turn 3: %+v", resumed)
+				}
+			}
+			var originalInputs, ownerInputs int
+			for _, text := range userTexts(events) {
+				if strings.HasSuffix(text, requestText) {
+					originalInputs++
+				}
+				if text == ownerText {
+					ownerInputs++
+				}
+			}
+			if originalInputs != 1 || ownerInputs != 1 {
+				t.Fatalf("original request ran %d times, owner input ran %d times", originalInputs, ownerInputs)
+			}
+			if got := h.rowOf(exchangeID).State; got != wantState {
+				t.Fatalf("original request state = %q, want %q", got, wantState)
+			}
+			replies := relays(h.events(a), "reply")
+			if len(replies) != wantReplies || (wantReplies == 1 && (replies[0].source.ReplyTo != exchangeID || !strings.Contains(replies[0].text, answer))) {
+				t.Fatalf("original requester received %+v, want %d replies", replies, wantReplies)
+			}
+		})
+	}
+}
+
 // unused keeps json imported for helpers that marshal rows.
 var _ = json.Marshal

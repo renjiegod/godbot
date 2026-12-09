@@ -42,6 +42,13 @@ type TurnRecord struct {
 	GoalID          string          `json:"goalId,omitempty"`
 }
 
+func (r TurnRecord) matches(turn loggedTurn) bool {
+	if r.Turn == nil {
+		return r.Since == turn.since
+	}
+	return *r.Turn == turn.turn
+}
+
 // Approval is an approval a turn waited for.
 type Approval struct {
 	Tool   string `json:"tool,omitempty"`
@@ -849,7 +856,7 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 	if err != nil {
 		return false, errors.New("the conversation history is unavailable")
 	}
-	if r.stopped || !r.pending[id] || e.readOnly() {
+	if r.stopped || !r.pending[id] || e.readOnly() || e.ib().InboxRecovering(id) {
 		return false, nil
 	}
 	if hasRecord {
@@ -860,7 +867,7 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 		}
 		var started *loggedTurn
 		for i := len(history) - 1; i >= 0; i-- {
-			if (record.Turn == nil && history[i].since == record.Since) || (record.Turn != nil && history[i].turn == *record.Turn) {
+			if record.matches(history[i]) {
 				started = &history[i]
 				break
 			}
@@ -1338,34 +1345,45 @@ func steerCutTurn(t *loggedTurn) bool {
 		t.reason.Reason.Kind == CauseHook && (t.reason.Reason.Reason == ReasonSteer || t.reason.Reason.Reason == legacySteer)
 }
 
+func (t loggedTurn) finishedSteps() []string {
+	if t.stepSeen {
+		return t.texts[:t.stepFrom]
+	}
+	return t.texts
+}
+
+// followSteerCuts follows a reply route carried to the turn after each steer.
+// The caller supplies the recorded turn where the request was first taken up.
+func followSteerCuts(turns []loggedTurn) loggedTurn {
+	found := turns[0]
+	for _, next := range turns[1:] {
+		if !steerCutTurn(&found) {
+			break
+		}
+		kept := found.finishedSteps()
+		if !next.stepSeen {
+			next.stepFrom = len(next.texts)
+		}
+		next.took = slices.Concat(found.took, next.took)
+		next.texts = slices.Concat(kept, next.texts)
+		next.stepFrom += len(kept)
+		next.stepSeen = true
+		found = next
+	}
+	return found
+}
+
 // turnOf is the last turn that took up an exchange; a turn a steer cut goes on in
 // the turn after it, whose ending counts (resume.js turnOf).
 func turnOf(events []session.Event, exchangeID string) *loggedTurn {
 	turns := turnsOf(events)
-	finished := func(t loggedTurn) []string {
-		if t.stepSeen {
-			return t.texts[:t.stepFrom]
-		}
-		return t.texts
-	}
 	for at := len(turns) - 1; at >= 0; at-- {
 		if !slices.ContainsFunc(turns[at].took, func(s Source) bool { return s.ExchangeID == exchangeID }) {
 			continue
 		}
-		found := turns[at]
-		for next := at + 1; steerCutTurn(&found) && next < len(turns); next++ {
-			follow := turns[next]
-			kept := slices.Clone(finished(found))
-			stepFrom := len(follow.texts)
-			if follow.stepSeen {
-				stepFrom = follow.stepFrom
-			}
-			found = loggedTurn{turn: follow.turn, since: follow.since, took: slices.Concat(found.took, follow.took),
-				texts: slices.Concat(kept, follow.texts), stepFrom: len(kept) + stepFrom, stepSeen: true,
-				reason: follow.reason, hasInput: follow.hasInput, hasRetiredReviewInput: follow.hasRetiredReviewInput}
-		}
+		found := followSteerCuts(turns[at:])
 		if steerCutTurn(&found) {
-			found.texts, found.reason = finished(found), nil
+			found.texts, found.reason = found.finishedSteps(), nil
 		}
 		return &found
 	}
