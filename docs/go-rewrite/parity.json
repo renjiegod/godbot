@@ -1312,6 +1312,13 @@
       "behavior": "Both changes ship together with rebuilt shared and Go Web assets.",
       "dataFormat": "The integrated host preserves the existing workspace path and paired session request formats.",
       "goTask": "Verify both changes against the same signed Go release candidate."
+    },
+    {
+      "delta": "7fc741bb0ce84aca4c21a5f037269fd00fb587cbc6f3e106dcd63c7fb90b0c19",
+      "contract": "The paired-session fixture supplies file-change data only to the paired-session scenario.",
+      "behavior": "Other delegated-tool cases continue to exercise their single Shell tool transition.",
+      "dataFormat": "Production payloads are unchanged.",
+      "goTask": "Run the paired-session and delegated-tool cases in the strict Go suite."
     }
   ]
 }
