@@ -1278,10 +1278,10 @@ html, body, #root {
 
 @media (max-width: 350px) {
   .gb-chat-bar.gb-remote-toolbar {
-    justify-content: flex-end;
-    flex-wrap: wrap;
+    display: grid;
+    justify-items: end;
     height: auto;
   }
 
-  .gb-remote-title { height: 32px; }
+  .gb-remote-toolbar > .gb-remote-title { height: 32px; }
 }
