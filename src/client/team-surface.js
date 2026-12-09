@@ -38,7 +38,7 @@ import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './pl
 
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
 const builtins = Object.entries(ENGINES).map(([route, { name, command }]) => ({ route, name, command }))
-const controlsStyle = `
+export const TEAM_CONTROLS_CSS = `
 .bt-side .bt-side-top { flex-wrap: nowrap; gap: 3px; padding: 4px 0 6px; }
 .bt-side-top > .bt-round {
   width: 32px;
@@ -471,7 +471,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       try {
         applyBot(child, teamControls)
         child.effect(() => {
-          const style = installStyles(controlsStyle + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
+          const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
           return () => style.remove()
         }, 'Godbot team styles')
         ready()

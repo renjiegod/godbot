@@ -11,6 +11,17 @@ const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
 const workspace = page => page.locator('[data-godbot-remote-workbench]')
 const screenshots = process.env.GODBOT_E2E_SCREENSHOTS
 
+export async function createRemoteWorkItem(remote, title) {
+  const board = remote.locator('.wb-shell[data-embedded]')
+  await button(board, 'New work item').click()
+  const editor = board.locator('.wb-detail .wb-editor')
+  await field(editor, 'Title').fill(title)
+  await editor.locator('button[type="submit"]').click()
+  const card = board.locator('.wb-card[data-work-id]').filter({ hasText: title })
+  await card.waitFor()
+  return card
+}
+
 async function capture(page, name) {
   if (!screenshots) return
   await mkdir(screenshots, { recursive: true })
@@ -30,9 +41,14 @@ async function expectActiveWorkbench(page, picker) {
   await remote.waitFor()
   await picker.waitFor({ state: 'hidden' })
   assert.ok(await remote.evaluate(element =>
-    !element.closest('dialog, [role="dialog"]') &&
-    (element.matches('main') || element.querySelector('main') !== null)),
-  'the remote workbench should be the main workspace outside any dialog')
+    element.matches('.gb_frame') && !element.closest('dialog, [role="dialog"]') &&
+    element.querySelector(':scope > main.gb_centerCol > header.gb_header') !== null),
+  'the remote workbench must use the shared standalone frame outside any dialog')
+  assert.ok(await remote.evaluate(element => {
+    const sidebar = document.querySelector('.bt-leftcol')
+    const center = element.querySelector('.gb_centerCol')
+    return sidebar && center.getBoundingClientRect().left >= sidebar.getBoundingClientRect().right - 1
+  }), 'the shared center column must not sit underneath the sidebar')
   return remote
 }
 
@@ -75,6 +91,8 @@ export async function startBrowser() {
       await button(picker, 'Close').click()
       await localRow.click()
       await localSelection.waitFor()
+      await page.locator('[data-chat-flow]').waitFor()
+      await capture(page, 'desktop-local-workbench')
       await button(page, 'Remote Access').click()
       const workbenches = picker.locator('.gb-wb-saved')
       const firstPeer = workbenches.getByRole('button', { name: /^Open workbench:/ })
@@ -83,13 +101,12 @@ export async function startBrowser() {
       await firstPeer.click()
       const remote = await expectActiveWorkbench(page, picker)
       await localSelection.waitFor({ state: 'hidden' })
+      await remote.locator('[data-chat-flow]').waitFor()
+      await remote.locator('[data-composer-card]').waitFor()
       await capture(page, 'desktop-remote-workbench')
 
-      const card = remote.getByRole('button', { name: new RegExp(title + '$') })
-      await button(remote, 'Work board').click()
-      await field(remote, 'Create work item').fill(title)
-      await button(remote, 'Create work item').click()
-      await card.waitFor()
+      await button(page, 'Work board').click()
+      const card = await createRemoteWorkItem(remote, title)
       await capture(page, 'desktop-remote-board')
 
       await button(remote, 'Manage access').click()
@@ -103,20 +120,23 @@ export async function startBrowser() {
       const switcher = select(remote, 'Switch workbench')
       await switcher.waitFor()
       assert.notEqual(await switcher.inputValue(), firstPeerId)
-      await button(remote, 'Work board').click()
-      await remote.getByText('No work items yet.', { exact: true }).waitFor()
+      await button(page, 'Work board').click()
+      await remote.locator('.wb-shell .wb-empty-state').waitFor()
 
       await switcher.selectOption(firstPeerId)
       await expectActiveWorkbench(page, picker)
-      await remote.getByRole('button', { name: 'Conversations', exact: true, pressed: true }).waitFor()
+      await remote.locator('[data-chat-flow]').waitFor()
       assert.equal(await switcher.inputValue(), firstPeerId)
-      await button(remote, 'Work board').click()
+      await button(page, 'Work board').click()
       await card.waitFor()
       await button(remote, 'This device').click()
       await remote.waitFor({ state: 'hidden' })
       await localSelection.waitFor()
       await button(page, 'Remote Access').waitFor()
-      console.log('PASS desktop workbench switch, isolated remote board, second pairing, and local conversation restoration')
+      await button(page, 'Work board').click()
+      await page.locator('.wb-shell:not([data-embedded]) .wb-head').waitFor()
+      await capture(page, 'desktop-local-board')
+      console.log('PASS desktop shared chat and board, second pairing, isolated work items, and local conversation restoration')
     } finally {
       await page.context().close()
     }
@@ -148,7 +168,7 @@ export async function startBrowser() {
       await assertDialogFits(ownerWorkbench, 'Expanded session controls must fit a 390px viewport')
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
       const remote = await expectActiveWorkbench(source, picker)
-      await button(remote, 'Work board').click()
+      await button(source, 'Work board').click()
       await button(remote, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       assert.equal(await button(session, 'Pair device').count(), 0)
@@ -166,7 +186,7 @@ export async function startBrowser() {
       await button(session, 'Back to Remote Workbench').click()
       await button(source.getByRole('alertdialog'), 'Continue').click()
       await session.waitFor({ state: 'hidden' })
-      assert.equal(await button(remote, 'Work board').getAttribute('aria-pressed'), 'true')
+      assert.equal(await button(source, 'Work board').getAttribute('aria-pressed'), 'true')
       await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
       console.log('PASS selected workbench opens a real approved PTY using its existing pairing and returns to its board')
     } finally {

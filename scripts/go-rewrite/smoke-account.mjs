@@ -12,6 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { openBrowser, until } from '../../test/e2e/host.mjs'
 import { startRelay } from '../../test/e2e/phone-relay.mjs'
+import { createRemoteWorkItem } from './smoke-cluster-browser.mjs'
 
 const [godbotPath, relayPath, ...modes] = process.argv.slice(2)
 if (!godbotPath || !relayPath || modes.some(mode => !['--browser', '--companion', '--github'].includes(mode))) {
@@ -228,7 +229,8 @@ async function withBrowser(browser, controller, target, credentials) {
     await button(picker, 'Sign out').waitFor()
     await button(picker, 'Open workbench: ' + browserDeviceName).click()
     const remote = page.locator('[data-godbot-remote-workbench]')
-    await remote.getByRole('heading', { name: browserDeviceName, exact: true }).waitFor()
+    const machine = remote.locator('.gb-remote-machine[data-state="connected"]')
+    await machine.getByText(browserDeviceName, { exact: true }).waitFor()
     await picker.waitFor({ state: 'hidden' })
     assert.ok(await remote.evaluate(element => {
       const box = element.getBoundingClientRect()
@@ -236,29 +238,62 @@ async function withBrowser(browser, controller, target, credentials) {
         element.scrollWidth <= element.clientWidth
     }), 'the active workbench should fit the viewport outside a dialog')
 
-    await button(remote, roomName).click()
+    const drawer = page.locator('.bt-leftcol[data-left="drawer"]')
+    const sidebar = button(page, 'Expand sidebar')
+    await sidebar.click()
+    await button(drawer, 'Collapse sidebar').click()
+    await drawer.waitFor({ state: 'hidden' })
+    await sidebar.click()
+    const roomSelector = `[data-room-id="${room.id}"]`
+    const remoteResponse = endpoint => response => response.url().endsWith('/api/godbot/rpc/workbench') &&
+      response.request().postDataJSON()?.endpoint === endpoint
+    await Promise.all([page.waitForResponse(remoteResponse('room-chat')), drawer.locator(roomSelector).click()])
+    await drawer.waitFor({ state: 'hidden' })
+    await page.locator(`.bt-leftcol[data-left="rail"] ${roomSelector}[aria-current="page"]`).waitFor()
+    await remote.locator('[data-chat-flow]').waitFor()
     const message = 'Browser remote message ' + randomUUID()
-    await remote.getByLabel('Send message', { exact: true }).fill(message)
-    await button(remote, 'Send message').click()
+    const composer = remote.locator('[data-composer-card]')
+    const editor = composer.getByRole('textbox')
+    await editor.fill(message)
+    assert.ok(await composer.evaluate(card => {
+      const button = card.querySelector('button[type="submit"]')
+      return card.getBoundingClientRect().right - button.getBoundingClientRect().right < 32
+    }), 'the send button should align with the right edge of the composer')
+    const [sent] = await Promise.all([
+      page.waitForResponse(remoteResponse('send'), { timeout: 15000 }),
+      editor.press('Enter'),
+    ])
+    const reply = await sent.json()
+    assert.equal(reply.ok, true, reply.error?.message)
     await until(async () => (await target.team('room-chat', { roomId: room.id })).items.some(item => item.text === message),
       'the browser message in the target group')
     await remote.getByText(message, { exact: true }).waitFor()
 
     const activeName = 'Updated from the other device'
     await target.account('rename', { deviceId: relayView.deviceId, name: activeName })
-    await remote.getByRole('heading', { name: activeName, exact: true }).waitFor({ timeout: 18000 })
+    await machine.getByText(activeName, { exact: true }).waitFor({ timeout: 18000 })
     await remote.getByText(message, { exact: true }).waitFor()
-    await button(remote, 'Work board').click()
-    const card = title()
-    await remote.getByLabel('Create work item', { exact: true }).fill(card)
-    await button(remote, 'Create work item').click()
-    await until(async () => cards(await target.team('board-view')).some(item => item.title === card),
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'narrow-remote-chat-390.png') })
+    await button(page, 'Work board').click()
+    const cardTitle = title()
+    const card = await createRemoteWorkItem(remote, cardTitle)
+    const id = await card.getAttribute('data-work-id')
+    await until(async () => cards(await target.team('board-view')).some(item => item.id === id && item.title === cardTitle),
       'the browser write on the target workbench')
-    assert.ok(!cards(await controller.team('board-view')).some(item => item.title === card))
+    assert.ok(!cards(await controller.team('board-view')).some(item => item.title === cardTitle))
+    await card.click()
+    const detail = remote.getByRole('dialog', { name: 'Work item ' + id, exact: true })
+    const comment = 'Browser remote comment ' + randomUUID()
+    await detail.getByLabel('Comment', { exact: true }).fill(comment)
+    await button(detail, 'Post comment').click()
+    await detail.locator('.wb-thread').getByText(comment, { exact: true }).waitFor()
+    const discussion = await target.team('board-discussion', { id })
+    assert.equal(discussion.entries.filter(entry => entry.body === comment).length, 1)
+    if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'narrow-remote-card-390.png'), animations: 'disabled' })
     await button(remote, 'This device').click()
     await remote.waitFor({ state: 'hidden' })
     await checkLauncher(page)
-    console.log('PASS account workbench switch at 390px, target group and board writes, live rename, and local return')
+    console.log('PASS account workbench switch at 390px, shared chat and card UI, target messages and comments, live rename, and local return')
   } finally {
     await context.close()
   }

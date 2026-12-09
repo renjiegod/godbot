@@ -47,6 +47,39 @@ const nameIfCut = (event) => {
   else row.removeAttribute('title')
 }
 
+function SidebarConversationRow({ kind, id, name, label = name, avatar, badge, preview, active, wide, pinned, indicator, onSelect, onDragStart, onContextMenu }) {
+  return h('button', {
+    type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
+    [`data-${kind}-id`]: id, title: wide ? undefined : name,
+    draggable: wide && onDragStart ? true : undefined,
+    onDragStart: wide && onDragStart ? event => onDragStart(event, id) : undefined,
+    onMouseEnter: wide ? nameIfCut : undefined, onClick: onSelect, onContextMenu,
+  },
+  avatar,
+  pinned && !wide ? h(PinMark) : null,
+  wide ? h('span', { className: 'bt-row-body' },
+    h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, name), badge, pinned ? h(PinMark) : null),
+    preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
+  indicator)
+}
+
+function BotSidebarEntry({ bot, main, tile, state, label, wide, preview, title, ...props }) {
+  if (tile && wide) {
+    return h('div', { className: 'bt-tile-wrap' }, h('button', {
+      type: 'button', className: 'bt-tile', 'aria-label': label, 'aria-current': props.active ? 'page' : undefined,
+      'data-bot-id': bot.id, title: title || bot.name, onClick: props.onSelect, onContextMenu: props.onContextMenu,
+    },
+    h(BotAvatar, { bot, size: 36, state, main: true }),
+    h('span', { className: 'bt-tile-name' }, bot.name),
+    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
+  }
+  return h(SidebarConversationRow, {
+    ...props, kind: 'bot', id: bot.id, name: bot.name, label, wide, preview,
+    avatar: h(BotAvatar, { bot, size: wide ? 36 : 44, state, main }),
+    badge: bot.engine ? h(AgentBadge, { engine: bot.engine }) : null,
+  })
+}
+
 // Whether an approval waits for the user: for a Bot, in any of its Sessions; for a group,
 // from any of its members there.
 const useApproval = (useWork, match) => (useWork ? useWork(work => (work.approvals ?? []).some(match)) : false)
@@ -104,33 +137,13 @@ function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessio
   }
   const pinned = bot.pinned === true && !tile
   const label = [bot.name, main ? t('Main Bot') : '', pinned ? t('Pinned') : '', running || away || background > 0 ? t('Working') : '', waitsFor, approval ? t('Waiting for your approval') : alert ? t('Waiting for your answer') : '', unread ? t('Unread activity') : ''].filter(Boolean).join(', ')
-  if (tile && wide) {
-    return h('div', { className: 'bt-tile-wrap' }, h('button', {
-      type: 'button', className: 'bt-tile', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-      'data-bot-id': id, title: preview || bot.name, onClick: () => actions.openSession(id), onContextMenu,
-    },
-    h(BotAvatar, { bot, size: 36, state, main: true }),
-    h('span', { className: 'bt-tile-name' }, bot.name),
-    bot.role ? h('span', { className: 'bt-chip' }, bot.role) : null))
-  }
-  return h('button', {
-    type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-    'data-bot-id': id, title: wide ? undefined : bot.name,
-    draggable: wide && !tile && onDragStart ? true : undefined,
-    onDragStart: wide && !tile && onDragStart ? event => onDragStart(event, id) : undefined,
-    onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id), onContextMenu,
-  },
-  h(BotAvatar, { bot, size: wide ? 36 : 44, state, main }),
-  pinned && !wide ? h(PinMark) : null,
-  wide ? h('span', { className: 'bt-row-body' },
-    h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, bot.name), bot.engine ? h(AgentBadge, { engine: bot.engine }) : null, pinned ? h(PinMark) : null),
-    runningLine ? h('span', { className: 'bt-row-preview' }, runningLine)
-      : awayLine ? h('span', { className: 'bt-row-preview' }, awayLine)
-        : backgroundLine ? h('span', { className: 'bt-row-preview' }, backgroundLine)
-          : waitsFor ? h('span', { className: 'bt-row-preview' }, waitsFor)
-            : preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
-  wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
-    : !wide && !active && (alert || unread) ? h('span', { className: `bt-dot${alert ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null)
+  return h(BotSidebarEntry, {
+    bot, main, tile, state, label, wide, active, pinned, title: preview,
+    preview: runningLine || awayLine || backgroundLine || waitsFor || preview,
+    onSelect: () => actions.openSession(id), onDragStart: tile ? undefined : onDragStart, onContextMenu,
+    indicator: wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
+      : !wide && !active && (alert || unread) ? h('span', { className: `bt-dot${alert ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null,
+  })
 }
 
 function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart }) {
@@ -149,22 +162,15 @@ function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSess
   if (room.hidden && !active) return null
   const pinned = room.pinned === true
   const label = [room.name, pinned ? t('Pinned') : '', members.length > 0 ? t('Working') : '', approval ? t('Waiting for your approval') : ''].filter(Boolean).join(', ')
-  return h('button', {
-    type: 'button', className: 'bt-row', 'aria-label': label, 'aria-current': active ? 'page' : undefined,
-    'data-room-id': id, title: wide ? undefined : room.name,
-    draggable: wide && onDragStart ? true : undefined,
-    onDragStart: wide && onDragStart ? event => onDragStart(event, id) : undefined,
-    onMouseEnter: wide ? nameIfCut : undefined, onClick: () => actions.openSession(id),
+  return h(SidebarConversationRow, {
+    kind: 'room', id, name: room.name, label, active, wide, pinned,
+    avatar: h(RoomAvatar, { room, roster, size: wide ? 36 : 44 }), preview: workingLine || preview,
+    onSelect: () => actions.openSession(id), onDragStart,
     onContextMenu: (event) => { event.preventDefault(); actions.openMenu({ kind: 'room', id, x: event.clientX, y: event.clientY }) },
-  },
-  h(RoomAvatar, { room, roster, size: wide ? 36 : 44 }),
-  pinned && !wide ? h(PinMark) : null,
-  wide ? h('span', { className: 'bt-row-body' },
-    h('span', { className: 'bt-row-name' }, h('span', { className: 'bt-row-title' }, room.name), pinned ? h(PinMark) : null),
-    workingLine ? h('span', { className: 'bt-row-preview' }, workingLine) : preview ? h('span', { className: 'bt-row-preview' }, preview) : null) : null,
-  wide && approval && !active ? h('span', { className: 'bt-unread bt-unread-wait', 'aria-hidden': true })
-    : wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
-      : !wide && !active && (approval || unread) ? h('span', { className: `bt-dot${approval ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null)
+    indicator: wide && approval && !active ? h('span', { className: 'bt-unread bt-unread-wait', 'aria-hidden': true })
+      : wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
+        : !wide && !active && (approval || unread) ? h('span', { className: `bt-dot${approval ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null,
+  })
 }
 
 const agentSessionTitle = session => (session.title === '' ? t('New session') : session.title)
@@ -470,11 +476,20 @@ function useListGlide(listRef, layout, key) {
 // collapsed sidebar: the open column or the avatar rail push the conversation
 // over, the drawer floats above it. Its right edge drags the open width, and
 // down to the rail.
-function LeftColumn({ mode, width, onGrip, leaving, animateOnMount, children }) {
+export function LeftColumn({ mode, width, onGrip, leaving, animateOnMount, children }) {
   const [entering] = useState(animateOnMount)
   return createPortal(h('div', { className: 'bt-leftcol', 'data-left': mode, 'data-entering': entering || undefined, 'data-leaving': leaving || undefined, 'aria-hidden': leaving || undefined, style: { width: `${width}px` } },
     children,
-    h('div', { className: 'bt-leftcol-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Resize sidebar'), title: t('Resize sidebar'), onPointerDown: onGrip })), document.body)
+    onGrip ? h('div', { className: 'bt-leftcol-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Resize sidebar'), title: t('Resize sidebar'), onPointerDown: onGrip }) : null), document.body)
+}
+
+function SidebarBrand() {
+  return h('span', { className: 'bt-brand' }, h(BrandMark), h(BrandName))
+}
+
+function SidebarCollapse({ onToggle, expanded }) {
+  const label = t(expanded === false ? 'Expand sidebar' : 'Collapse sidebar')
+  return h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': label, 'aria-expanded': expanded, title: label, onClick: onToggle }, h(SidebarIcon))
 }
 
 // The top-left switch hides the whole column and brings it back. Under a
@@ -836,14 +851,14 @@ export function TeamSidebar(props) {
   }, [])
   const top = wideContent
     ? h('div', { className: 'bt-side-top' },
-        h('span', { className: 'bt-brand' }, h(BrandMark), h(BrandName)),
+        h(SidebarBrand),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New section'), title: t('New section'), onClick: createNewSection }, h(FolderIcon)),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Search'), title: t('Search'), onClick: () => actions.openPalette() }, h(SearchIcon)),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-        h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)))
+        h(SidebarCollapse, { onToggle }))
     : h('div', { className: 'bt-rail-top' },
         h(UpdateNotice, { useUpdate: props.useUpdate, actions, dismissedUpdate, dismissUpdate }),
-        h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)),
+        h(SidebarCollapse, { onToggle }),
         main ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : bootFailed ? h(BootFailed, { actions }) : h('div', { className: 'bt-hint' }, t('Setting up your Main Bot…')),
         h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
   const settingsOpen = useUi ? useUi(value => value.settings !== null && value.settings !== undefined) : false
@@ -903,6 +918,37 @@ export function TeamSidebar(props) {
     shown === 'hidden' ? null : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving, animateOnMount: mounted.current }, content),
     showingAccount && h(GodbotModal, { title: accountLabel, close: () => setAccountOpen(false), closeLabel: t('Close') },
       h(RelayAccountPanel, { initialServer: roster.phone?.server })))
+}
+
+export function RemoteTeamSidebar({ state, selected, onSelect, dock, status, onToggle, wide = true }) {
+  const bots = state?.bots ?? []
+  const rooms = state?.rooms ?? []
+  const main = bots.find(bot => bot.id === state?.mainBotId)
+  const roster = { byId: Object.fromEntries(bots.map(bot => [bot.id, bot])) }
+  const botEntry = (bot, isMain = false) => {
+    const key = `bot/${bot.id}`
+    return h(BotSidebarEntry, {
+      key, bot, main: isMain, tile: isMain, wide, active: selected === key,
+      label: isMain ? `${bot.name}, ${t('Main Bot')}` : bot.name,
+      onSelect: () => onSelect(key),
+    })
+  }
+  return h('div', { className: wide ? 'bt-side gb-wb-sidebar' : 'bt-side bt-rail gb-wb-sidebar' },
+    wide ? h('div', { className: 'bt-side-top' }, h(SidebarBrand), onToggle ? h(SidebarCollapse, { onToggle, expanded: true }) : null)
+      : onToggle ? h('div', { className: 'bt-rail-top' }, h(SidebarCollapse, { onToggle, expanded: false })) : null,
+    h('div', { className: 'bt-list', role: 'region', 'aria-label': t('Bot list') },
+      status,
+      main ? botEntry(main, true) : null,
+      bots.filter(bot => bot !== main).map(bot => botEntry(bot)),
+      rooms.map(room => {
+        const key = `room/${room.id}`
+        return h(SidebarConversationRow, {
+          key, kind: 'room', id: room.id, name: room.name, wide, active: selected === key,
+          avatar: h(RoomAvatar, { room: { ...room, members: room.members ?? [] }, roster, size: wide ? 36 : 44 }),
+          onSelect: () => onSelect(key),
+        })
+      })),
+    dock ? h('div', { className: 'bt-side-dock' }, dock) : null)
 }
 
 // The wide sidebar shows the notes next to the update status. The rail shows

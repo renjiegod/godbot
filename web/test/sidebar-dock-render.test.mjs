@@ -3,7 +3,8 @@ import { test } from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { SHELL_CSS } from '../../src/client/team-ui/styles.js'
-import { WorkspaceActions } from '../../src/client/workspace-actions.js'
+import { RemoteTeamSidebar } from '../../src/client/team-ui/sidebar.js'
+import { WorkBoardShortcut, WorkspaceActionDock, WorkspaceActions } from '../../src/client/workspace-actions.js'
 
 test('SHELL_CSS exports unified button classes and bottom dock styling', () => {
   for (const selector of [
@@ -54,4 +55,22 @@ test('WorkspaceActions includes 返回 dsh in DSH embedded mode when onBack is p
   assert.match(html, /aria-label="返回 dsh"/)
   const matches = html.match(/class="gb-workspace-action\b/g) ?? []
   assert.equal(matches.length, 5)
+})
+
+test('RemoteTeamSidebar renders the scoped roster with the shared tiles, rows, and dock', () => {
+  const html = renderToStaticMarkup(React.createElement(RemoteTeamSidebar, {
+    state: {
+      mainBotId: 'main',
+      bots: [{ id: 'main', name: 'Main' }, { id: 'worker', name: 'Worker' }],
+      rooms: [{ id: 'room', name: 'Group' }],
+    },
+    selected: 'room/room',
+    onSelect: () => {},
+    dock: React.createElement(WorkspaceActionDock, null,
+      React.createElement(WorkBoardShortcut, { active: false, onClick: () => {} })),
+  }))
+  assert.match(html, /class="bt-tile"[^>]+data-bot-id="main"/)
+  assert.match(html, /class="bt-row"[^>]+data-bot-id="worker"/)
+  assert.match(html, /class="bt-row"[^>]+aria-current="page"[^>]+data-room-id="room"/)
+  assert.match(html, /class="bt-side-dock"><nav class="gb-workspace-actions"/)
 })

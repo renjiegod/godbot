@@ -759,11 +759,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       loadImage: () => Promise.reject(new Error('unavailable')),
       actions,
     }),
-    h('div', {
-      className: 'gb_card gb-sv-composer-card gb-cmp-card',
-      'data-composer-card': '',
-      'data-writable': '',
-      'data-running': running || undefined,
+    h(ComposerCard, {
+      running,
       onDragOver: (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault() },
       onDrop,
     },
@@ -840,10 +837,68 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: stopping,
           'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
         }, h(StopIcon)) : null,
-        !running || !empty ? h('button', {
-          type: 'button', className: 'gb-cmp-send', 'aria-label': sendLabel(), title: sendLabel(),
-          disabled: empty || busy, onMouseDown: keepFocus, onClick: () => { void submit() },
-        }, h(ArrowUpIcon)) : null))))
+        !running || !empty ? h(SendButton, { disabled: empty || busy, onSend: submit }) : null))))
+}
+
+function ComposerCard({ running, children, ...props }) {
+  return h('div', {
+    className: 'gb_card gb-sv-composer-card gb-cmp-card',
+    'data-composer-card': '',
+    'data-writable': '',
+    'data-running': running || undefined,
+    ...props,
+  }, children)
+}
+
+function SendButton({ disabled, onSend, type = 'button' }) {
+  const label = sendLabel()
+  return h('button', {
+    type, className: 'gb-cmp-send', 'aria-label': label, title: label, disabled,
+    onMouseDown: keepFocus, onClick: onSend,
+  }, h(ArrowUpIcon))
+}
+
+// The workbench grant sends text. Reuse the editor and send affordance with
+// the remote request callback, without binding the local queue or attachments.
+export function TextComposer({ name, prefs, disabled, send, onSent }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const writing = useRef(false)
+  const attempt = useRef(null)
+  const label = name ? t('Message {name}', { name }) : t('Send message')
+  const submit = async event => {
+    event.preventDefault()
+    const value = text.trim()
+    if (disabled || writing.current || !value) return
+    if (attempt.current?.text !== value) attempt.current = { text: value, id: newRequestId() }
+    writing.current = true
+    setBusy(true)
+    setError('')
+    try {
+      await send(value, attempt.current.id)
+      attempt.current = null
+      setText('')
+      onSent()
+    } catch (err) {
+      setError(hostText(err?.message || String(err)))
+    } finally {
+      writing.current = false
+      setBusy(false)
+    }
+  }
+  return h('div', { className: 'gb-cmp-stack' }, h(ComposerCard, { 'data-text-composer': '' },
+    h('form', { className: 'gb-cmp-textform', onSubmit: submit },
+      h('textarea', {
+        className: 'gb-cmp-box', rows: 1, 'aria-label': label, placeholder: label,
+        value: text, disabled: disabled || busy, onChange: event => setText(event.target.value),
+        onKeyDown: event => { if (enterSends(event.nativeEvent, prefs)) void submit(event) },
+      }),
+      h('div', { className: 'gb-cmp-row' },
+        h('div', { className: 'gb-cmp-left' },
+          error ? h('span', { className: 'gb-cmp-note', role: 'alert' }, error)
+            : busy ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Sending…')) : null),
+        h('div', { className: 'gb-cmp-right' }, h(SendButton, { type: 'submit', disabled: disabled || busy || !text.trim() }))))))
 }
 
 // The read-only seat: a read-only host, an earlier part (its banner leads back to the

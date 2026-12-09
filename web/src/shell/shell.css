@@ -1146,3 +1146,142 @@ html, body, #root {
   width: 10px;
   height: 10px;
 }
+
+/* Workbench connection controls sit in the shared workspace header. */
+.gb-remote-header {
+  display: flex;
+  justify-content: flex-end;
+  width: 100%;
+  min-width: 0;
+}
+
+.gb-chat-bar.gb-remote-toolbar { gap: 4px; }
+
+.gb-remote-title { padding-inline: 5px; }
+.gb-remote-title > :first-child:not(h1) { flex: none; }
+
+.gb-remote-title h1 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+  outline: none;
+}
+
+.gb-remote-controls,
+.gb-remote-machine {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  gap: 5px;
+}
+
+.gb-remote-controls { flex: none; }
+
+.gb-remote-controls .bt-icon-btn:disabled { opacity: .45; cursor: default; }
+
+.gb-remote-machine,
+.gb-remote-parts {
+  border: 1px solid var(--bt-line);
+  border-radius: var(--bt-btn-r-sm);
+  background: var(--bt-card);
+  color: var(--bt-ink-2);
+  font: inherit;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
+.gb-remote-machine select {
+  min-width: 0;
+  max-width: 15ch;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+.gb-remote-machine-name {
+  max-width: 15ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.gb-remote-parts { min-width: 0; max-width: 22ch; }
+
+.gb-remote-status {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--bt-ink-3);
+}
+.gb-remote-machine[data-state="connected"] .gb-remote-status { background: var(--bt-success, #22804c); }
+.gb-remote-machine[data-state="error"] .gb-remote-status { background: var(--bt-danger); }
+
+.gb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.gb-remote-notice {
+  margin: 4px 12px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.gb-remote-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 24;
+  border: 0;
+  background: rgb(0 0 0 / .18);
+}
+
+.gb-cmp-textform {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.gb-cmp-textform textarea {
+  align-self: center;
+  width: 100%;
+  min-height: 24px;
+  field-sizing: content;
+  resize: none;
+  padding-bottom: 2px;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+}
+
+.gb-cmp-textform textarea::placeholder { color: var(--bt-ink-3); }
+.gb-cmp-textform .gb-cmp-note,
+.gb-cmp-textform .gb-cmp-send-status { max-width: 16ch; }
+
+@media (max-width: 520px) {
+  [data-godbot-remote-workbench] .gb_header { padding-inline: 10px; }
+  .gb-remote-machine :is(select, .gb-remote-machine-name) { max-width: 10ch; }
+}
+
+@media (max-width: 350px) {
+  .gb-chat-bar.gb-remote-toolbar {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    height: auto;
+  }
+
+  .gb-remote-title { height: 32px; }
+}

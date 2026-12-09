@@ -11,6 +11,7 @@ import { MarkdownText } from '../primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
   matchesSessionMessage,
+  mergePolledHistory,
   paginateRequestFor,
   resolveSessionTarget,
   splitRenderSegments,
@@ -48,7 +49,7 @@ function statusLabel(item) {
 function TurnOutcome({ item, client, botId, sessionId }) {
   const [open, setOpen] = useState(false)
   const outcome = item.status === 'interrupted' || item.status === 'stopped'
-  const attempt = outcome && item.status === 'interrupted' && botId &&
+  const attempt = outcome && item.status === 'interrupted' && client && botId &&
     (item.restart || ['LOCAL_AGENT_INTERRUPTED', 'LOCAL_AGENT_EXIT'].includes(item.code))
   const label = item.status === 'stopped' ? t('Turn stopped') : t('Turn interrupted')
   const detail = outcome && (item.cause === 'steered' || item.cause === 'output-limit' || item.cause === 'update-restart')
@@ -64,7 +65,8 @@ function TurnOutcome({ item, client, botId, sessionId }) {
       open ? h(ExecutionProcess, { client, botId, sessionId, turn: item.turn, running: false }) : null) : null)
 }
 
-function loadChatPage(req) {
+function loadChatPage(target, cursor, options) {
+  const req = paginateRequestFor({ target, cursor, ...options })
   return callTeam(req.endpoint, req.endpoint === 'chat' ? { ...req.payload, turnDurations: true } : req.payload)
 }
 
@@ -75,7 +77,7 @@ function InlineTools({ client, items, botId, sessionId, openWork, running, writa
   const owner = items[0]?.botId ?? botId
   const part = items[0]?.sessionId ?? sessionId
   const { events: receipts, running: turnRunning } = useExecutionTools(
-    client, owner, part, turn, Boolean(owner && part && Number.isSafeInteger(turn)), true,
+    client, owner, part, turn, Boolean(client && owner && part && Number.isSafeInteger(turn)), true,
   )
   const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
   const target = { client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined }
@@ -116,8 +118,11 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
     }))
 }
 
-export function SessionView({ roster, activeTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {} }) {
-  const target = useMemo(() => resolveSessionTarget(roster, activeTarget), [roster, activeTarget])
+export function SessionView({
+  roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
+  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer,
+}) {
+  const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
   const [partStart, setPartStart] = useState(null)
   const [cursor, setCursor] = useState(null)
@@ -156,6 +161,9 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
   const scrollerRef = useRef(null)
   const topSentinelRef = useRef(null)
   const generationRef = useRef(0)
+  const tailReadRef = useRef(0)
+  const historyReadRef = useRef(false)
+  const refreshRef = useRef(refresh)
   const targetRef = useRef(target)
   targetRef.current = target
   const liveRef = useRef(null)
@@ -198,21 +206,24 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       return
     }
     const gen = generationRef.current
+    const tailRead = ++tailReadRef.current
     if (!silent) {
       setLoadingInitial(true)
       setError('')
     }
     try {
-      const req = paginateRequestFor({ target: cur, cursor: null, includeDelegated: writable, showReasoning, backgroundEvents: true })
-      const res = await loadChatPage(req)
-      if (gen !== generationRef.current) return
+      const res = await readPage(cur, null, { includeDelegated: writable, showReasoning, backgroundEvents: true })
+      if (gen !== generationRef.current || tailRead !== tailReadRef.current) return
       const incoming = Array.isArray(res?.items) ? res.items : []
       setItems((prev) => {
+        if (silent && pollInterval && historyReadRef.current) return mergePolledHistory(prev, incoming)
         if (silent && prev.length > 0 && incoming.length > 0) {
           const prevLast = prev.at(-1)
           const incLast = incoming.at(-1)
           if (
             prev.length >= incoming.length &&
+            prevLast?.id === incLast?.id &&
+            prevLast?.time === incLast?.time &&
             prevLast?.timelineId === incLast?.timelineId &&
             prevLast?.seq === incLast?.seq &&
             prevLast?.text === incLast?.text &&
@@ -233,7 +244,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       const nextCursor = cur.isArchivedPart && res?.cursor && res.cursor.beforeSeq === undefined
         ? null
         : (res?.cursor ?? null)
-      setCursor(nextCursor)
+      if (!silent || !pollInterval || !historyReadRef.current) setCursor(nextCursor)
       setPartStart(res?.partStart ? { ...res.partStart, sessionId: cur.sessionId } : null)
       setError('')
       // A finished reply's streamed words give way to the chat once it holds them.
@@ -245,16 +256,17 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
         actions.godbot?.updateSessionMeta?.(cur.sessionId, { updatedAt: stamped })
       }
       if (!silent) {
+        historyReadRef.current = false
         pinnedRef.current = true
         setUnpinned(false)
       }
     } catch (err) {
-      if (gen !== generationRef.current) return
-      if (!silent) setError(hostText(err?.message ?? 'Could not load conversation history'))
+      if (gen !== generationRef.current || tailRead !== tailReadRef.current) return
+      if (!silent || pollInterval) setError(hostText(err?.message ?? 'Could not load conversation history'))
     } finally {
       if (gen === generationRef.current && !silent) setLoadingInitial(false)
     }
-  }, [actions, writable, showReasoning])
+  }, [actions, writable, showReasoning, readPage, pollInterval])
 
   const delegatedTurn = work.delegated?.[target?.sessionId]?.turn
   useEffect(() => {
@@ -270,6 +282,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
 
   useEffect(() => {
     generationRef.current += 1
+    historyReadRef.current = false
     setItems([])
     setCursor(null)
     setStream(null)
@@ -277,6 +290,21 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     if (target) void loadInitial(false)
     return () => { generationRef.current += 1 }
   }, [targetKey])
+
+  useEffect(() => {
+    if (!pollInterval || !targetKey) return undefined
+    let stopped = false
+    let timer
+    const poll = async () => {
+      await loadInitial(true)
+      if (!stopped) timer = setTimeout(poll, pollInterval)
+    }
+    const refreshRequested = refresh !== refreshRef.current
+    refreshRef.current = refresh
+    if (refreshRequested) void poll()
+    else timer = setTimeout(poll, pollInterval)
+    return () => { stopped = true; clearTimeout(timer) }
+  }, [pollInterval, targetKey, loadInitial, refresh])
 
   const loadEarlier = useCallback(async () => {
     const cur = targetRef.current
@@ -289,10 +317,10 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     setLoadingMore(true)
     setError('')
     try {
-      const req = paginateRequestFor({ target: cur, cursor, includeDelegated: writable, showReasoning, backgroundEvents: true })
-      const res = await loadChatPage(req)
+      const res = await readPage(cur, cursor, { includeDelegated: writable, showReasoning, backgroundEvents: true })
       if (gen !== generationRef.current) return
       const older = Array.isArray(res?.items) ? res.items : []
+      historyReadRef.current = true
       setItems(prev => [...older, ...prev])
       const nextCursor = cur.isArchivedPart && res?.cursor && res.cursor.beforeSeq === undefined
         ? null
@@ -304,7 +332,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
     } finally {
       if (gen === generationRef.current) setLoadingMore(false)
     }
-  }, [cursor, loadingMore, writable, showReasoning])
+  }, [cursor, loadingMore, writable, showReasoning, readPage])
 
   useLayoutEffect(() => {
     const pending = restoreScrollRef.current
@@ -451,7 +479,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
 
   // After a send: the roster poll wakes for the running state and the chat reads its tail.
   const onSent = () => {
-    if (typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange'))
+    if (feed && typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange'))
     void live?.refresh()
     void loadInitial(true)
     pinnedRef.current = true
@@ -560,6 +588,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },
+      renderComposer ? renderComposer({ mode, target, onSent, loading: loadingInitial, error }) : h(Fragment, null,
       writeTarget && actions?.showMemberWork ? h(MemberDock, {
         sessionId: target.roomId ?? target.botId,
         useRoster: hooks.useRoster,
@@ -583,7 +612,7 @@ export function SessionView({ roster, activeTarget, client, actions, useUi, feed
           live,
           onSent,
         })
-        : h(ReadOnlyComposer, { mode, roster })))
+        : h(ReadOnlyComposer, { mode, roster }))))
 }
 
 // Whether the chat now holds a streamed reply: a Bot row with the same opening words.

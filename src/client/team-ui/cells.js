@@ -407,7 +407,7 @@ function delegatedInOwnChat(roster, sessionId, triggers, contexts) {
 }
 
 function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
-  if (whole && bots.length === 1) {
+  if (whole && onOpen && bots.length === 1) {
     return h('div', { className: 'bt-event' },
       h('button', { type: 'button', className: 'bt-event-whole', title: bots[0].name, onClick: () => onOpen?.(bots[0]) },
         h('span', null, prefix), h(BotMark, { bot: bots[0], size: 16 }), h('span', { className: 'bt-event-name' }, bots[0].name)))
@@ -416,7 +416,8 @@ function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
   parts.push(h('span', { key: 'p' }, prefix))
   bots.forEach((bot, index) => {
     if (index > 0) parts.push(h('span', { key: `j${index}` }, joiner))
-    parts.push(h('button', { key: bot.id ?? index, type: 'button', onClick: () => onOpen?.(bot) },
+    const props = { key: bot.id ?? index, className: onOpen ? undefined : 'bt-event-name' }
+    parts.push(h(onOpen ? 'button' : 'span', onOpen ? { ...props, type: 'button', onClick: () => onOpen(bot) } : props,
       h(BotMark, { bot, size: 16 }), bot.name))
   })
   return h('div', { className: 'bt-event' }, parts)
@@ -786,7 +787,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       const other = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
       if (row.role === 'message-failed') return h('div', { key, className: 'bt-event' }, t("Couldn't message {name}", { name: other.name }))
       const prefix = { stopped: t('Stopped by'), reply: t('Reply from'), messaged: t('Messaged') }[row.role] ?? t('Message from')
-      return h(EventLine, { key, prefix, bots: [other], onOpen: () => { if (selfId && other.id) actions.openExchange(selfId, other.id) }, whole: true })
+      return h(EventLine, { key, prefix, bots: [other], onOpen: selfId && other.id && actions.openExchange ? () => actions.openExchange(selfId, other.id) : undefined, whole: true })
     }
     default: return null
   }
@@ -1231,10 +1232,11 @@ function RelayEvent({ reply, bot, sessionId, actions }) {
     // group's details.
     const open = reply.kind === 'working' && actions.showMemberWork
       ? () => actions.showMemberWork(sessionId, bot.id, workAt(reply.work))
-      : () => actions.showDetails(sessionId)
+      : actions.showDetails ? () => actions.showDetails(sessionId) : undefined
+    const label = t(reply.kind === 'working' ? '{name} started on it' : '{name} paused for your approval', { name: bot.name })
     return h('div', { className: 'bt-event' },
-      h('button', { type: 'button', className: 'bt-event-whole', onClick: open, title: reply.kind === 'working' ? t('View process') : undefined },
-        h(BotMark, { bot, size: 16 }), h('span', { className: 'bt-event-name' }, t(reply.kind === 'working' ? '{name} started on it' : '{name} paused for your approval', { name: bot.name }))))
+      open ? h('button', { type: 'button', className: 'bt-event-whole', onClick: open, title: reply.kind === 'working' ? t('View process') : undefined },
+        h(BotMark, { bot, size: 16 }), h('span', { className: 'bt-event-name' }, label)) : label)
   }
   if (reply.kind === 'folder') {
     return h('div', { className: 'bt-event' }, reply.text)
