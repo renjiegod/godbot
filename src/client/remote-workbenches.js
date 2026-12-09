@@ -18,7 +18,7 @@ async function request(body, signal, keepalive = false) {
     headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
   })
   const reply = await res.json()
-  if (!res.ok || !reply.ok) throw new Error(reply.error?.message || 'HTTP ' + res.status)
+  if (!res.ok || !reply.ok) throw Object.assign(new Error(reply.error?.message || 'HTTP ' + res.status), { code: reply.error?.code })
   return reply.value
 }
 
@@ -172,7 +172,7 @@ export function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = useState(0)
   const call = useCallback((endpoint, payload, signal) =>
     request({ action: 'call', id: peerId, endpoint, payload }, signal), [peerId])
-  const read = useCallback(signal => call('state', liveStatus ? { liveStatus: true, display: true } : {}, signal), [call, liveStatus])
+  const read = useCallback(signal => call('state', liveStatus ? { liveStatus: true, display: true, controls: true } : {}, signal), [call, liveStatus])
   const result = useRemoteRead(read, revision, liveStatus ? 2000 : 10000)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {

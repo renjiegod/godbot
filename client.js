@@ -26825,12 +26825,14 @@ function modelOf(bot, roster) {
   const [provider, ...rest] = ref.split("/");
   return { ref, name: served === void 0 ? rest.join("/") : nameOf(served), provider: served?.providerName ?? provider, served: served !== void 0 };
 }
-var traitCache = /* @__PURE__ */ new Map();
+var traitCaches = /* @__PURE__ */ new WeakMap();
 function useModelTraits(served, ref, actions) {
   const [fetched, setFetched] = (0, import_react26.useState)(void 0);
   (0, import_react26.useEffect)(() => {
     setFetched(void 0);
     if (ref === void 0 || served?.reasoning !== void 0 || actions?.efforts === void 0) return void 0;
+    const traitCache = traitCaches.get(actions) ?? /* @__PURE__ */ new Map();
+    traitCaches.set(actions, traitCache);
     let live = true;
     if (traitCache.has(ref)) setFetched(traitCache.get(ref));
     else void Promise.resolve(actions.efforts(ref)).then((value) => {
@@ -41984,7 +41986,7 @@ function Bubble({ nativeReport, text: text2, index, roster, selfId, actions, ses
         control
       ),
       (0, import_react41.createElement)(ReplyGuide, { box: bubble, active: !live && !folded }),
-      live ? null : (0, import_react41.createElement)(MessageTools, { text: folded ? text2 : shown, name: roster.byId[selfId]?.name ?? t("Bot"), sessionId, react: key ? (emoji) => actions.toggleReaction(msgKey, index, emoji) : void 0, actions, open: toolsOpen })
+      live ? null : (0, import_react41.createElement)(MessageTools, { text: folded ? text2 : shown, name: roster.byId[selfId]?.name ?? t("Bot"), sessionId, react: key && actions?.toggleReaction ? (emoji) => actions.toggleReaction(msgKey, index, emoji) : void 0, actions, open: toolsOpen })
     ),
     picked.length ? (0, import_react41.createElement)("div", { className: "bt-reacts" }, picked.map((emoji) => (0, import_react41.createElement)("button", {
       key: emoji,
@@ -42061,7 +42063,7 @@ function MessageTools({ text: text2, name, sessionId, react, actions, open: tapp
     "div",
     { ref: tools, className: "bt-tools", "data-open": panel !== null || tapped || void 0 },
     react ? (0, import_react41.createElement)("button", { type: "button", className: "bt-tool", "aria-label": t("Add reaction"), title: t("Add reaction"), "aria-expanded": panel?.kind === "react", onClick: (event) => open("react", event) }, (0, import_react41.createElement)(SmileIcon)) : null,
-    sessionId ? (0, import_react41.createElement)("button", { type: "button", className: "bt-tool", "aria-label": t("Reply"), title: t("Reply"), onClick: () => actions.quote(sessionId, text2) }, (0, import_react41.createElement)(ReplyIcon)) : null,
+    sessionId && actions?.quote ? (0, import_react41.createElement)("button", { type: "button", className: "bt-tool", "aria-label": t("Reply"), title: t("Reply"), onClick: () => actions.quote(sessionId, text2) }, (0, import_react41.createElement)(ReplyIcon)) : null,
     (0, import_react41.createElement)("button", { type: "button", className: "bt-tool", "aria-label": t("More message actions"), title: t("More"), "aria-haspopup": "menu", "aria-expanded": panel?.kind === "more", onClick: (event) => open("more", event) }, copied ? (0, import_react41.createElement)(CheckIcon) : (0, import_react41.createElement)(DotsIcon)),
     panel?.kind === "react" ? (0, import_react_dom4.createPortal)((0, import_react41.createElement)(
       "div",
@@ -42659,6 +42661,7 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
         roster,
         actions,
         msgKey: `${sessionId}:post:${row2.seq ?? row2.time}`,
+        useUi,
         time: row2.time,
         duration: row2.duration,
         claims: row2.claims,
@@ -52935,7 +52938,7 @@ function MemoryNotice({ shown }) {
     (0, import_react66.createElement)("span", { className: "bt-pill-mem-in", ref: inner }, (0, import_react66.createElement)("span", { className: "bt-pill-mem-ico" }, (0, import_react66.createElement)(MemoryIcon)), label2)
   );
 }
-function BotHeaderModel({ bot, roster, actions, sessionId }) {
+function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
   const ref = bot.appliedModel ?? bot.model;
   const model = modelOf({ model: ref }, roster);
   const local = isLocalRoute(ref);
@@ -52954,7 +52957,7 @@ function BotHeaderModel({ bot, roster, actions, sessionId }) {
       className: "gb-bot-model",
       "data-gb-bot-model": "",
       title: label2,
-      ...roster.readOnly ? {} : { type: "button", "aria-label": label2, onClick: () => actions.showDetails(sessionId) }
+      ...roster.readOnly ? {} : { type: "button", "aria-label": label2, onClick: onOpen ?? (() => actions.showDetails(sessionId)) }
     },
     (0, import_react66.createElement)(
       "span",
@@ -53007,12 +53010,12 @@ function ConversationBar({ heading: heading2, title: title2, conversationId, chi
     children && (0, import_react66.createElement)("div", { className: "gb-chat-tools" }, children)
   );
 }
-function ConversationTools({ bot, room: room2, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, device }) {
+function ConversationTools({ bot, room: room2, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, newSessionDisabledReason = disabledReason, device }) {
   const current2 = bot && currentPart(bot) === sessionId;
   return (0, import_react66.createElement)(
     import_react66.Fragment,
     null,
-    current2 && (0, import_react66.createElement)(NewSessionButton, { bot, roster, actions, sessionId, disabledReason }),
+    current2 && (0, import_react66.createElement)(NewSessionButton, { bot, roster, actions, sessionId, disabledReason: newSessionDisabledReason }),
     bot && (current2 || viewedPart) && (0, import_react66.createElement)(SessionMenu, { bot, roster, actions, useSessions, useWork, viewedPart }),
     room2 && (0, import_react66.createElement)(GroupSearchButton, { room: room2, actions, disabledReason }),
     actions.godbot?.computerButton?.(bot, sessionId, roster, actions, useComputer),
@@ -53768,6 +53771,12 @@ var steerQueued = async (session) => {
 // src/client/team-ui/composer.js
 var speechApi = () => window.SpeechRecognition ?? window.webkitSpeechRecognition;
 var keepComposerFocus2 = (event) => event.preventDefault();
+function quoteLine(text2) {
+  const excerpt = text2.replace(/\s+/g, " ").trim();
+  return `> ${excerpt.length > 200 ? `${excerpt.slice(0, 200)}…` : excerpt}
+
+`;
+}
 function useDictation(onText) {
   const [listening, setListening] = (0, import_react68.useState)(false);
   const [note2, setNote] = (0, import_react68.useState)("");
@@ -53840,11 +53849,7 @@ function ComposerVoice({ sessionId, inputActions, actions, useUi, useRoster }) {
   (0, import_react68.useEffect)(() => {
     if (!quote || !inputActions) return;
     actions.clearQuote(quote.token);
-    const excerpt = quote.text.replace(/\s+/g, " ").trim();
-    const line = `> ${excerpt.length > 200 ? `${excerpt.slice(0, 200)}…` : excerpt}
-
-`;
-    inputActions.insertText(line, inputActions.captureInsertion());
+    inputActions.insertText(quoteLine(quote.text), inputActions.captureInsertion());
     const box = document.querySelector('[class*="_centerCol"] [role=textbox][contenteditable=true]');
     if (box instanceof HTMLElement) {
       box.focus();
@@ -55900,6 +55905,7 @@ var deliveryLabels = {
 var SHEET_EXIT_MS = 220;
 function ExchangeDialog({ pair, paneLeft, roster, actions }) {
   const [entries2, setEntries] = (0, import_react76.useState)(null);
+  const [error, setError] = (0, import_react76.useState)("");
   const [leaving, setLeaving] = (0, import_react76.useState)(false);
   const log = (0, import_react76.useRef)(null);
   const atEnd = (0, import_react76.useRef)(true);
@@ -55913,24 +55919,32 @@ function ExchangeDialog({ pair, paneLeft, roster, actions }) {
   };
   useEscape(close);
   (0, import_react76.useEffect)(() => {
-    let stop = false;
+    const controller = new AbortController();
+    const { signal } = controller;
     let timer;
     let seen = null;
     atEnd.current = true;
     setEntries(null);
+    setError("");
     const load = async () => {
-      const result = await actions.exchange(pair[0], pair[1]);
-      if (stop) return;
-      const key = JSON.stringify(result ?? []);
-      if (key !== seen) {
-        seen = key;
-        setEntries(result ?? []);
+      try {
+        const result = await actions.exchange(pair[0], pair[1], signal);
+        if (signal.aborted) return;
+        const key = JSON.stringify(result ?? []);
+        if (key !== seen) {
+          seen = key;
+          setEntries(result ?? []);
+        }
+        setError("");
+      } catch (cause) {
+        if (!signal.aborted) setError(cause?.message ?? String(cause));
       }
+      if (signal.aborted) return;
       timer = setTimeout(load, document.hidden ? 8e3 : 2e3);
     };
     void load();
     return () => {
-      stop = true;
+      controller.abort();
       clearTimeout(timer);
     };
   }, [pair[0], pair[1]]);
@@ -55959,7 +55973,8 @@ function ExchangeDialog({ pair, paneLeft, roster, actions }) {
           const node = event.currentTarget;
           atEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 2;
         } },
-        entries2 === null ? (0, import_react76.createElement)("div", { className: "bt-hint" }, t("Loading…")) : entries2.length === 0 ? (0, import_react76.createElement)("div", { className: "bt-hint" }, t("No messages yet")) : entries2.map((entry) => {
+        error ? (0, import_react76.createElement)("div", { className: "bt-error", role: "alert" }, error) : null,
+        entries2 === null ? error ? null : (0, import_react76.createElement)("div", { className: "bt-hint" }, t("Loading…")) : entries2.length === 0 ? (0, import_react76.createElement)("div", { className: "bt-hint" }, t("No messages yet")) : entries2.map((entry) => {
           const bot = roster.byId[entry.from] ?? { id: entry.from, name: t("You"), color: "gray" };
           const showDay = entry.time - lastDay > 30 * 60 * 1e3;
           lastDay = entry.time;
@@ -77053,7 +77068,7 @@ async function request3(body, signal, keepalive = false) {
     body: JSON.stringify(body)
   });
   const reply = await res.json();
-  if (!res.ok || !reply.ok) throw new Error(reply.error?.message || "HTTP " + res.status);
+  if (!res.ok || !reply.ok) throw Object.assign(new Error(reply.error?.message || "HTTP " + res.status), { code: reply.error?.code });
   return reply.value;
 }
 function useRemoteRead(read, revision, interval = 0) {
@@ -77256,7 +77271,7 @@ function Board({ remote, writable, revision }) {
 function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = (0, import_react127.useState)(0);
   const call3 = (0, import_react127.useCallback)((endpoint2, payload, signal) => request3({ action: "call", id: peerId, endpoint: endpoint2, payload }, signal), [peerId]);
-  const read = (0, import_react127.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true, display: true } : {}, signal), [call3, liveStatus]);
+  const read = (0, import_react127.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true, display: true, controls: true } : {}, signal), [call3, liveStatus]);
   const result = useRemoteRead(read, revision, liveStatus ? 2e3 : 1e4);
   const refresh = (0, import_react127.useCallback)(() => setRevision((value) => value + 1), []);
   (0, import_react127.useEffect)(() => {

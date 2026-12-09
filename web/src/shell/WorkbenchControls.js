@@ -1,13 +1,15 @@
-import { createElement as h, Fragment } from 'react'
+import { createElement as h, Fragment, useMemo, useState } from 'react'
+import { AutomationSetupPage } from '../../../src/client/automation-setup.js'
 import { Icon } from '../../../src/client/chat-ui.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { GodbotModal } from '../../../src/client/modal.js'
 import { WorkbenchChoices } from '../../../src/client/remote-workbenches.js'
 import { AgentBadge } from '../../../src/client/team-ui/agent-badge.js'
 import { conversationOfPart, conversationTitle } from '../../../src/client/team-ui/bot-sessions.js'
-import { ConversationBar, ConversationTools } from '../../../src/client/team-ui/header.js'
-import { t } from '../../../src/client/team-ui/i18n.js'
+import { BotHeaderModel, ConversationBar, ConversationTools } from '../../../src/client/team-ui/header.js'
+import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { BotAvatar, RoomAvatar } from '../../../src/client/team-ui/mark.js'
+import { ModelMenu } from '../../../src/client/team-ui/model-menu.js'
 import { effortName } from '../../../src/client/team-ui/model-options.js'
 import { AccountLauncher, SidebarFooter } from '../../../src/client/team-ui/sidebar.js'
 
@@ -20,7 +22,7 @@ function Tool({ label, icon, action, disabledReason, className = 'bt-icon-btn' }
   }, typeof icon === 'string' ? h(Icon, { name: icon, size: 17 }) : icon)
 }
 
-export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board }) {
+export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board, canOperate }) {
   const computer = h(Tool, { label: m('Terminal & desktop'), icon: 'monitor', action: launchSessions, disabledReason: opening ? t('Connecting…') : undefined })
   if (board) return h('div', { className: 'gb-remote-board-tools' }, computer)
   const disabledReason = targetOnly()
@@ -30,13 +32,14 @@ export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSess
     h('button', { type: 'button', className: 'bt-pill', 'aria-label': t('View conversation details'), onClick: details },
       bot ? h(BotAvatar, { bot, size: 24, badge: false }) : room ? h(RoomAvatar, { room, roster, size: 24 }) : null,
       h('span', { className: 'bt-pill-name' }, name, bot?.engine && h(AgentBadge, { engine: bot.engine }))),
-    bot?.modelName && h('span', { className: 'gb-bot-model' },
-      h('span', { className: 'gb-bot-model-copy' }, h('span', { className: 'gb-bot-model-name' }, bot.modelName),
-        bot.effortName && h('span', { className: 'gb-bot-model-effort' }, effortName({ id: bot.effortName }) || bot.effortName))))
+    bot && (canOperate ? h(BotHeaderModel, { bot, roster, actions, sessionId, onOpen: details })
+      : bot.modelName && h('span', { className: 'gb-bot-model' },
+        h('span', { className: 'gb-bot-model-copy' }, h('span', { className: 'gb-bot-model-name' }, bot.modelName),
+          bot.effortName && h('span', { className: 'gb-bot-model-effort' }, effortName({ id: bot.effortName }) || bot.effortName)))))
   return h('div', { className: 'bt-head' },
     h(ConversationBar, { heading, title: currentTitle, conversationId: (bot && conversationOfPart(bot, sessionId)?.id) || sessionId },
       h(ConversationTools, { bot, room, sessionId, roster, actions, useSessions, engine: bot?.engine,
-        viewedPart: sessionId, disabledReason, device: computer })))
+        viewedPart: sessionId, disabledReason, newSessionDisabledReason: canOperate ? null : disabledReason, device: computer })))
 }
 
 export function WorkbenchFooter({ selection, result, wide, refresh, local, manage, settings, onSettings }) {
@@ -55,15 +58,73 @@ export function WorkbenchFooter({ selection, result, wide, refresh, local, manag
     railNew: result.error && h(Tool, { label: t('Refresh'), icon: 'refresh', action: refresh, className: 'bt-round' }) })
 }
 
-export function WorkbenchDialog({ panel, close, bot, room, roster, selection, refresh, manage, colorSchemeControl }) {
+export function WorkbenchDialog({ panel, close, bot, room, roster, selection, refresh, manage, colorSchemeControl, canOperate, actions }) {
   const details = panel === 'details'
   const peer = selection.selectedPeer
   return h(GodbotModal, { title: details ? (bot?.name || room?.name || t('Conversation')) : t('Settings'), close, closeLabel: t('Close') },
     details && h('p', { className: 'bt-set-hint' }, bot ? [bot.role, bot.modelName, bot.effortName].filter(Boolean).join(' · ')
       : room?.members.map(id => roster.byId[id]?.name).filter(Boolean).join(', ')),
+    details && bot && canOperate && h(WorkbenchModelMenu, { bot, roster, actions }),
     h('div', { className: 'bt-set-row' }, h('span', null, t('Remote workbench')), h('strong', null, peer.name || peer.id)),
     !details && colorSchemeControl,
     h('div', { className: 'gb-remote-dialog-actions' },
       h('button', { type: 'button', className: 'bt-soft', onClick: () => { close(); manage() } }, t('Manage access')),
       h('button', { type: 'button', className: 'bt-soft', onClick: refresh }, t('Refresh'))))
+}
+
+function WorkbenchModelMenu({ bot, roster, actions }) {
+  const { agentModels, efforts, refreshModels, updateBot } = actions
+  const [error, setError] = useState('')
+  const modelActions = useMemo(() => ({ agentModels, efforts, refreshModels, updateBot }),
+    [agentModels, efforts, refreshModels, updateBot])
+  async function run(request) {
+    setError('')
+    try {
+      return await request
+    } catch (cause) {
+      setError(hostText(cause?.message || String(cause)))
+    }
+  }
+  return h(Fragment, null,
+    h(ModelMenu, { bot, roster, actions: modelActions, wide: true, inline: true, run }),
+    error && h('p', { className: 'bt-error', role: 'alert' }, error))
+}
+
+const scheduleEndpoints = Object.freeze({
+  'automation.setup.view': 'automation-view',
+  'automation.setup.create': 'automation-create',
+  'automation.setup.change': 'automation-change',
+  'automation.setup.history': 'automation-history',
+})
+
+function WorkbenchSchedules({ call, conversation, actions, close, ...props }) {
+  const { id, sessionId } = conversation
+  const client = useMemo(() => ({
+    dispatch({ action, ...fields }) {
+      if (!Object.hasOwn(scheduleEndpoints, action)) throw new Error('Unsupported workbench request')
+      return call(scheduleEndpoints[action], { ...fields, conversation: { id, sessionId } })
+    },
+  }), [call, id, sessionId])
+  return h(AutomationSetupPage, {
+    ...props, client, conversation, close,
+    actions: { ...actions, closeSettings: close, openSession: partId => actions.openPart(id, partId) },
+  })
+}
+
+export function workbenchConversationSchedules(call) {
+  return props => h(WorkbenchSchedules, { ...props, call })
+}
+
+export function workbenchComposerRpc(call) {
+  return async (method, { request }) => {
+    const endpoint = method === 'session/state' ? 'workbench-session-state'
+      : method === 'session/updateQueue' ? 'chat-queue-update' : null
+    if (!endpoint) throw new Error('Unsupported workbench request')
+    try {
+      return { ok: true, value: await call(endpoint, request) }
+    } catch (error) {
+      if (!error?.code) throw error
+      return { ok: false, error: { code: error.code, message: error.message } }
+    }
+  }
 }

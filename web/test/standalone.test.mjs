@@ -264,7 +264,8 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
       if (body.endpoint === 'chat-tool') {
         return new Response(JSON.stringify({
           ok: true,
-          value: { toolId: 't-1', name: 'Read', output: 'full text' },
+          value: { toolId: 't-1', name: 'Read', output: 'full text',
+            changes: '[{"type":"diff","path":"notes.txt","diff":"+verified"}]' },
         }), { status: 200, headers: { 'content-type': 'application/json' } })
       }
     }
@@ -292,6 +293,7 @@ test('callRpc normalizes standalone snapshot mode and bridges execution.history'
     assert.equal(tool.ok, true)
     assert.equal(tool.value.events[0].id, 't-1')
     assert.equal(tool.value.events[0].output, 'full text')
+    assert.deepEqual(tool.value.events[0].changes, [{ type: 'diff', path: 'notes.txt', diff: '+verified' }])
 
     const batch = await callRpc('godbot/dispatch', {
       args: {},

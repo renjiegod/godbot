@@ -204,7 +204,7 @@ func (p *remoteBotMail) directory(ctx context.Context) botDirectory {
 }
 
 func (r *Runtime) botDirectoryForChat(ctx context.Context, caller team.Caller, ref string) team.Reply {
-	if caller != team.BrowserOwner && !(caller == team.PhoneOwner && team.PhoneDevice(ctx) != "") {
+	if caller != team.BrowserOwner && !(caller == team.PhoneOwner && (team.PhoneDevice(ctx) != "" || team.WorkbenchSession(ctx))) {
 		return team.Failure("bot/forbidden", "Only a workbench owner can discover remote bots.")
 	}
 	target, err := r.target(ref)

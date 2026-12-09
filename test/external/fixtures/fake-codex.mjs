@@ -270,6 +270,10 @@ function runTurn(thread, turnId, text, effort, images = []) {
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'Codex fixture ' })
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'command output' })
       emit('item/completed', { item: { ...item, status: 'completed', exitCode: 0, durationMs: 250 } })
+      if (text.includes('GODBOT-DELEGATED-TOOL-DETAILS')) {
+        emit('item/completed', { item: { id: 'trace-edit', type: 'fileChange', status: 'completed',
+          changes: [{ path: 'paired-checklist.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-pending\n+verified' }] } })
+      }
       const report = 'TRACE_COMPLETE ' + trace[1] + '\n\n## Fixture verification report\n\nTool results and final checks are included.'
       emit('item/completed', { item: { id: 'trace-result', type: 'agentMessage', text: report } })
       thread.turn = undefined

@@ -18,6 +18,18 @@ type workbenchTimelineContextKey struct{}
 
 const workbenchTimelineCapability = "workbench-timeline-v1"
 
+// WorkbenchRequestCapability includes permissions negotiated by a request's
+// selected features, as well as the endpoint's minimum capability.
+func WorkbenchRequestCapability(req Request) string {
+	if req.Endpoint == "send" {
+		var fields object
+		if json.Unmarshal(req.Payload, &fields) == nil && len(array(fields["images"])) != 0 {
+			return workbenchSessionCapability
+		}
+	}
+	return WorkbenchCapability(req.Endpoint)
+}
+
 var workbenchCapabilities = map[string]string{
 	"workbench-avatar": "state",
 	"hello":            "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
@@ -26,7 +38,12 @@ var workbenchCapabilities = map[string]string{
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
 
-func WorkbenchCapability(endpoint string) string { return workbenchCapabilities[endpoint] }
+func WorkbenchCapability(endpoint string) string {
+	if _, ok := workbenchSessionFields[endpoint]; ok {
+		return workbenchSessionCapability
+	}
+	return workbenchCapabilities[endpoint]
+}
 
 // WithHelloCapability advertises a capability available only on this transport.
 func WithHelloCapability(reply Reply, capability string) Reply {
@@ -56,8 +73,12 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	}
 	liveStatus := req.Endpoint == "state" && yes(fields["liveStatus"])
 	display := liveStatus && yes(fields["display"])
+	controls := display && yes(fields["controls"])
 	if req.Endpoint == "workbench-avatar" {
 		return workbenchAvatar(ctx, call, fields)
+	}
+	if allowed, ok := workbenchSessionFields[req.Endpoint]; ok {
+		return serveWorkbenchSession(ctx, call, req.Endpoint, selectKeys(fields, allowed...))
 	}
 	switch req.Endpoint {
 	case "hello":
@@ -67,18 +88,21 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		if liveStatus {
 			ctx = context.WithValue(ctx, workbenchStateContextKey{}, true)
 		}
+		if controls {
+			ctx = context.WithValue(ctx, workbenchControlsContextKey{}, true)
+		}
 	case "chat", "room-chat":
 		if yes(fields["timeline"]) {
 			ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
-			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor", "threadHead")
+			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor", "threadHead", "full")
 		} else {
 			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor")
 		}
 	case "workbench-execution":
 		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
-		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before")
+		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before", "full")
 	case "send":
-		fields = selectKeys(fields, "sessionId", "text", "requestId")
+		fields = selectKeys(fields, "sessionId", "text", "requestId", "images")
 		if !sendRequestID.MatchString(str(fields["requestId"])) {
 			return Failure("bot/invalid", "Sending requires a request ID.")
 		}
@@ -116,12 +140,19 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			return name == "agent-routing" || name == "chat-queue" || name == "chat-queue-update"
 		})
 		hello["scope"] = WorkbenchScope
-		return WithHelloCapability(Success(hello), workbenchTimelineCapability)
+		reply := WithHelloCapability(Success(hello), workbenchTimelineCapability)
+		if !workbenchReadOnly(hello) {
+			reply = WithHelloCapability(reply, workbenchSessionCapability)
+		}
+		return reply
 	case "state":
 		state := obj(*result.Value)
 		view := workbenchState(state, liveStatus)
 		if display {
 			addWorkbenchDisplay(view, state)
+		}
+		if controls && !workbenchReadOnly(state) {
+			addWorkbenchControls(view, state)
 		}
 		return Success(view)
 	}

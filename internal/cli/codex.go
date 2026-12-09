@@ -297,6 +297,9 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			}
 			tool := &ToolEvent{ID: id, Name: kind, Title: codexActivity(item), Status: status, Input: input, Output: output, ExitCode: exitCode,
 				Cwd: decode[string](item["cwd"])}
+			if kind == "fileChange" {
+				tool.Content = codexFileChanges(item["changes"])
+			}
 			if raw, ok := item["durationMs"]; ok {
 				var n int64
 				if json.Unmarshal(raw, &n) == nil {
@@ -380,6 +383,23 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 	for _, e := range events {
 		thread.push(e)
 	}
+}
+
+func codexFileChanges(raw json.RawMessage) json.RawMessage {
+	type change struct {
+		Type string `json:"type"`
+		Path string `json:"path"`
+		Diff string `json:"diff"`
+	}
+	changes := decode[[]change](raw)
+	if len(changes) == 0 {
+		return nil
+	}
+	for index := range changes {
+		changes[index].Type = "diff"
+	}
+	content, _ := json.Marshal(changes)
+	return content
 }
 
 // codexToolKind is the activity kind and target of a Codex item (local-agents.js

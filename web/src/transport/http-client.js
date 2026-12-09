@@ -112,7 +112,18 @@ async function handleExecutionHistory(request, signal) {
       toolId,
       ...(scope ? { scope } : {}),
     }, signal)
-    return { events: [{ id: toolId, type: 'tool', ...detail }] }
+    const event = { id: toolId, type: 'tool', ...detail }
+    // The shared mobile endpoint renders detail fields as text. Recover the
+    // structured diffs for the Web card when the response has a complete list.
+    if (typeof event.changes === 'string') {
+      try {
+        const changes = JSON.parse(event.changes)
+        if (Array.isArray(changes)) event.changes = changes
+      } catch {
+        // A truncated response still has a readable text preview.
+      }
+    }
+    return { events: [event] }
   }
   if (Array.isArray(turns)) {
     const byTurn = {}

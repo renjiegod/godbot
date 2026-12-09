@@ -185,6 +185,7 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	if timeline {
 		page["workbenchStepMissing"] = !stepFound
 		page["workbenchPart"] = index
+		page["workbenchSessionId"] = part.id
 		page["workbenchBefore"] = before
 		if len(events) > 0 {
 			tail := events[len(events)-1]

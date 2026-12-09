@@ -135,6 +135,77 @@ func TestWorkbenchTimelineMatchesVisibleDirectDelegation(t *testing.T) {
 	}
 }
 
+func TestWorkbenchFullExecutionUsesSameVisibleToolWithRedactedDetail(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES ('bots','bot',0,'{"id":"bot","sessionId":"part"}')`,
+		`INSERT INTO team_fields(name,value) VALUES ('exchangeTurns','{"part":[2]}')`)
+	workbenchTestEvent(t, home, 0, "user/message", object{"source": object{"kind": "user"}, "content": []object{{"type": "text", "text": "Go ahead"}}})
+	workbenchTestEvent(t, home, 1, "turn/start", object{"turn": 1})
+	workbenchTestEvent(t, home, 2, "tool/call", object{"turn": 1, "callId": "shell", "name": "Shell"})
+	workbenchTestEvent(t, home, 3, "tool/call", object{"turn": 1, "callId": "secret", "name": "mcp__godbot__request_secret"})
+	workbenchTestEvent(t, home, 4, "turn/end", object{"turn": 1})
+	workbenchTestEvent(t, home, 5, "user/message", object{"source": object{"kind": "bot", "role": "request", "exchangeId": "board-comment/7"}})
+	workbenchTestEvent(t, home, 6, "turn/start", object{"turn": 2})
+	workbenchTestEvent(t, home, 7, "tool/call", object{"turn": 2, "callId": "hidden", "name": "Shell"})
+	if _, err := home.History.ExecContext(t.Context(), `INSERT INTO execution_turns(part,turn,started_at) VALUES ('part',1,'2026-01-01T00:00:00Z');
+		INSERT INTO execution_events(seq,part,turn,identity,data) VALUES
+			(1,'part',1,'tool:shell','{"type":"tool","id":"shell","name":"Shell","status":"completed","cwd":"/project","text":"Run a check","input":{"command":"check secret-needle","password":"plain-sensitive-value"},"output":[{"type":"text","text":"Complete secret-needle"},{"type":"base64","data":"raw-image-data"}],"changes":[{"path":"example.txt","diff":"+example"}],"exitCode":0}'),
+			(2,'part',1,'tool:secret','{"type":"tool","id":"secret","name":"mcp__godbot__request_secret","input":{"value":"credential question"},"output":"credential answer"}')`); err != nil {
+		t.Fatal(err)
+	}
+	s := NewService(NewRepository(home, root), Config{Writer: &workbenchTimelineWriter{}})
+	body := object{"botId": "bot", "sessionId": "part", "turn": 1, "full": true}
+	preview := workbenchRead(t, s, "workbench-execution", body)
+	rows := objects(preview["events"])
+	if len(rows) != 1 || rows[0]["text"] != "Run a check" || rows[0]["input"] != nil || rows[0]["output"] != nil || rows[0]["summaryOnly"] != nil {
+		t.Fatalf("full preview: %v", preview)
+	}
+	body["toolId"] = "shell"
+	row := first(objects(workbenchRead(t, s, "workbench-execution", body)["events"]))
+	if row["cwd"] != "/project" || obj(row["input"])["command"] != "check [hidden]" || obj(row["input"])["password"] != "[hidden]" ||
+		str(first(objects(row["changes"]))["diff"]) != "+example" || row["summaryOnly"] != nil {
+		t.Fatalf("full detail: %v", row)
+	}
+	encoded, _ := json.Marshal(row)
+	if bytes.Contains(encoded, []byte("secret-needle")) || bytes.Contains(encoded, []byte("raw-image-data")) || !bytes.Contains(encoded, []byte("Complete [hidden]")) {
+		t.Fatalf("detail redaction: %s", encoded)
+	}
+	readonly := NewService(NewRepository(home, root), Config{})
+	limited := first(objects(workbenchRead(t, readonly, "workbench-execution", body)["events"]))
+	if limited["summaryOnly"] != true || limited["cwd"] != nil || limited["input"] != nil {
+		t.Fatalf("read-only request exposed full receipt: %v", limited)
+	}
+	for _, input := range []string{
+		`{"botId":"bot","sessionId":"part","turn":1,"toolId":"secret","full":true}`,
+		`{"botId":"bot","sessionId":"part","turn":2,"toolId":"hidden","full":true}`,
+		`{"botId":"other","sessionId":"part","turn":1,"toolId":"shell","full":true}`,
+	} {
+		fault(t, ServeWorkbench(t.Context(), s.Call, Request{Endpoint: "workbench-execution", Payload: json.RawMessage(input)}), "bot/refused")
+	}
+}
+
+func TestWorkbenchFullChatKeepsCardAndSendReceipt(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES ('bots','bot',0,'{"id":"bot","sessionId":"part"}')`)
+	digest := strings.Repeat("a", 64)
+	workbenchTestEvent(t, home, 0, "user/message", object{"source": object{"kind": "user", "rpcId": "gb428-request"},
+		"content": []object{{"type": "image", "attachment": object{"attachmentId": digest, "mediaType": "image/png",
+			"name": "/host/path/example.png", "data": "unrelated-image-data"}}}})
+	workbenchTestEvent(t, home, 1, "turn/start", object{"turn": 1})
+	workbenchTestEvent(t, home, 2, "tool/call", object{"turn": 1, "callId": "view", "name": "mcp__godbot__show_view"})
+	workbenchTestEvent(t, home, 3, "tool/result", object{"turn": 1, "message": object{"toolCallId": "view", "content": []object{{"type": "text",
+		"text": `{"kind":"godbot-component-v1","title":"View secret-needle","view":{"type":"table"}}`}}}})
+	s := NewService(NewRepository(home, root), Config{Writer: &workbenchTimelineWriter{}})
+	page := workbenchRead(t, s, "chat", object{"botId": "bot", "timeline": true, "full": true})
+	rows := objects(page["items"])
+	if len(rows) != 2 || rows[0]["requestId"] != "gb428-request" || rows[1]["kind"] != "view" || rows[1]["title"] != "View [hidden]" {
+		t.Fatalf("full timeline: %v", page)
+	}
+	if number(rows[0]["images"]) != 1 || rows[0]["imageRefs"] != nil {
+		t.Fatalf("image count without attachment contents: %v", rows[0])
+	}
+}
+
 func TestWorkbenchTimelineBeforeRowSurvivesSettlement(t *testing.T) {
 	home, root := storeFixture(t)
 	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES ('bots','bot',0,'{"id":"bot","sessionId":"part"}')`)

@@ -378,7 +378,7 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	if err == nil && req.Action != "call" {
 		return team.Success(result)
 	}
-	if err == nil && !slices.Contains(conn.hello.Capabilities, team.WorkbenchCapability(req.Endpoint)) {
+	if err == nil && !slices.Contains(conn.hello.Capabilities, team.WorkbenchRequestCapability(req.Request)) {
 		return team.Failure("bot/unavailable", "This operation is unavailable on the target.")
 	}
 	if err == nil {
