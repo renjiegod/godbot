@@ -1228,6 +1228,13 @@
       "behavior": "After reloading a settings URL, the helper waits for the settings navigation before selecting the requested page.",
       "dataFormat": "E16 reads saved workflow records through the existing task board API.",
       "goTask": "E16 verifies that the workflow editor remains reachable after a settings reload and that its saved workflow is available."
+    },
+    {
+      "delta": "bbf5ca3b8f304c06f8336a130080e880a11b2c61651ee77ac32c660e50ddf10d",
+      "contract": "The browser acceptance helper uses the settings URL to identify when navigation back to the workspace closes settings.",
+      "behavior": "Opening the workspace from a settings URL waits for the closing settings overlay to disappear.",
+      "dataFormat": "The helper reads the canonical settings URL and E16 reads the workflow and team template through existing APIs.",
+      "goTask": "E16 checks workflow history and then exports and imports a team template from the workspace inbox."
     }
   ]
 }
