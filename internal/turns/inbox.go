@@ -773,7 +773,7 @@ func (e *Engine) launchCheck(row *InboxRow) {
 			e.inboxSchedule(row.Check)
 		}
 	}
-	waitingForReply := row.State == RowAccepted && row.Check != 0
+	waitingForReply := row.State == RowAccepted && row.Check != 0 && row.Attempt != nil && !row.Attempt.Steered
 	if in.startupChecks[row.ID] && !e.readingNative(row) && !waitingForReply {
 		delete(in.startupChecks, row.ID)
 		e.inboxNow()
@@ -965,7 +965,9 @@ func (e *Engine) reconcile(row *InboxRow) error {
 			return e.save(true)
 		}
 	}
-	if completed && (row.AcceptedAt != 0 || !native) {
+	// An injected native request needs the receipt for its own input marker,
+	// even when the host recorded that the enclosing turn completed.
+	if completed && (!native || row.AcceptedAt != 0 && !attempt.Steered) {
 		e.accept(row, nil)
 		return e.settleRecovered(row, *turn)
 	}
@@ -981,6 +983,10 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		if !done {
 			return nil
 		}
+		if !read.found && completed && row.AcceptedAt != 0 {
+			e.accept(row, nil)
+			return e.settleRecovered(row, *turn)
+		}
 		if read.found {
 			live, has := e.liveTurn(sessionID)
 			if a := e.agents[sessionID]; a != nil && a.running && !activeRow(row, sessionID, live, has) {
@@ -992,7 +998,7 @@ func (e *Engine) reconcile(row *InboxRow) error {
 			if activeRow(row, sessionID, live, has) {
 				return nil
 			}
-			if completed {
+			if carried && completed {
 				return e.settleRecovered(row, *turn)
 			}
 			switch read.seen.Status {

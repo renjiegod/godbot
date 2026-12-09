@@ -149,6 +149,80 @@ func TestNativeSteerRefusedOrUnknown(t *testing.T) {
 	}
 }
 
+func TestNativeSteerUnknownUsesReceiptAfterHostTurnEnds(t *testing.T) {
+	const nativeReply = "answer after the native marker"
+	const hostReply = "answer to the original prompt"
+	for _, tc := range []struct {
+		name, reply    string
+		pending        bool
+		receiptMissing bool
+	}{
+		{name: "completed", reply: nativeReply},
+		{name: "inProgress", pending: true, reply: nativeReply},
+		{name: "receipt unavailable after acceptance", pending: true, receiptMissing: true, reply: hostReply},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, native, b := nativePair(t, func(string) (bool, error) { return true, errors.New("lost steer acknowledgement") })
+			var pending atomic.Bool
+			pending.Store(tc.pending)
+			native.read = func(json.RawMessage, string) (NativeDelivery, bool) {
+				if pending.Load() {
+					return NativeDelivery{TurnID: "native-1", Status: "inProgress"}, true
+				}
+				if tc.receiptMissing {
+					return NativeDelivery{}, false
+				}
+				return NativeDelivery{TurnID: "native-1", Status: "completed", Text: nativeReply}, true
+			}
+			entered, release := make(chan struct{}, 1), make(chan struct{})
+			h.exec.script(b, streamThen(func(ctx context.Context, _ *Step) {
+				entered <- struct{}{}
+				select {
+				case <-release:
+				case <-ctx.Done():
+				}
+			}, hostReply))
+			h.prompt(b, "busy")
+			h.wait(entered)
+			h.enqueue(steerRequest(h, "r1"), EnqueueOptions{})
+			h.pump()
+			h.waitFor("lost steer acknowledgement", func() bool {
+				return h.rowOf("r1").Reason == "ENGINE_RECEIPT_UNKNOWN"
+			})
+			close(release)
+			h.settle()
+			if end := lastEnd(t, h.events(b)); end.Kind != EndCompleted {
+				t.Fatalf("host turn ended with %+v", end)
+			}
+
+			h.later(inboxCheck)
+			a := h.e.chatOf("A")
+			if tc.pending {
+				h.waitFor("in-progress native receipt", func() bool {
+					h.pump()
+					return h.rowOf("r1").State == RowAccepted || h.rowOf("r1").State == RowReplied
+				})
+				row := h.rowOf("r1")
+				if row.State != RowAccepted || row.Check <= h.clock.millis() || len(relays(h.events(a), "reply")) != 0 {
+					t.Fatalf("expected pending native receipt, got state=%s check=%d", row.State, row.Check)
+				}
+				pending.Store(false)
+				h.later(inboxCheck)
+			}
+			h.waitFor("completed native receipt", func() bool {
+				h.pump()
+				return h.rowOf("r1").State == RowReplied
+			})
+			h.pump()
+			h.settle()
+			replies := relays(h.events(a), "reply")
+			if len(replies) != 1 || replies[0].source.ReplyTo != "r1" || replies[0].text != "[Reply from Bea]\n"+tc.reply {
+				t.Fatalf("requester received %+v, want one reply with %q", replies, tc.reply)
+			}
+		})
+	}
+}
+
 // A route check that fails before the offer blocks the row without staging it, so
 // its sender reads it as blocked, and the check runs again on the retry.
 func TestNativeReadinessBlocksBeforeStaging(t *testing.T) {
