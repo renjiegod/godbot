@@ -501,12 +501,12 @@ export function TransferDialog({ close }) {
     state && h(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh }))
 }
 
-export function FileTransferButton({ onOpen } = {}) {
+export function FileTransferButton({ onOpen, disabledReason } = {}) {
   const [open, setOpen] = useState(false)
   const title = t('File Transfer Assistant')
   return h(Fragment, null,
     h('button', {
-      type: 'button', className: 'gb-workspace-action', title, 'aria-label': title,
+      type: 'button', className: 'gb-workspace-action', title: disabledReason ?? title, 'aria-label': title, disabled: Boolean(disabledReason), 'aria-description': disabledReason,
       'aria-haspopup': 'dialog', 'aria-expanded': onOpen ? undefined : open, onClick: onOpen ?? (() => setOpen(true)),
     }, h(Icon, { name: 'transfer', size: 17 })),
     open && h(TransferDialog, { close: () => setOpen(false) }))

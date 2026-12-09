@@ -19,7 +19,7 @@ const MENU_EXIT_MS = 120
 // The list is drawn on <body> at the button, as the other anchored menus are: the top
 // bar's glass is a layer of its own under the transcript. Unlike them it stays open while
 // the transcript scrolls, which it does by itself while a session streams.
-export function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
+export function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart }) {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState(null)
   const [shownPlace, leaving] = useLinger(open ? place : null, MENU_EXIT_MS)
@@ -60,9 +60,10 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
   if (entries.length < 2) return null
   const elsewhere = entries.filter(entry => !entry.current && (entry.running || entry.waiting)).length
   const label = background > 0 ? `${t('Switch session')} · ${t('{count} running in the background', { count: background })}` : t('Switch session')
+  const selected = entry => viewedPart ? entry.parts.includes(viewedPart) : entry.current
   const pick = (entry) => {
     close()
-    if (entry.current) return
+    if (selected(entry)) return
     void Promise.resolve(actions.openPart(bot.id, entry.head)).catch(error => actions.reportError(error, 'open-session'))
   }
   return h(Fragment, null,
@@ -81,14 +82,14 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
       // Each row's ID can be copied for troubleshooting: the conversation's, which stays
       // the same when Godbot moves it on to a fresh part. The copy button sits beside the
       // item, so picking and copying stay apart.
-      return h('div', { key: entry.id, className: 'bt-smenu-row', role: 'none', 'data-current': entry.current || undefined },
+      return h('div', { key: entry.id, className: 'bt-smenu-row', role: 'none', 'data-current': selected(entry) || undefined },
         h('button', {
-          type: 'button', role: 'menuitemradio', 'aria-checked': entry.current,
-          className: 'bt-smenu-item', 'data-tone': meta.tone, 'data-current': entry.current || undefined,
+          type: 'button', role: 'menuitemradio', 'aria-checked': selected(entry),
+          className: 'bt-smenu-item', 'data-tone': meta.tone, 'data-current': selected(entry) || undefined,
           title: [name, sessionTime(entry.at)].filter(Boolean).join('\n'),
           onClick: () => pick(entry),
         },
-        h('span', { className: 'bt-smenu-mark', 'aria-hidden': true }, entry.current ? h(CheckIcon) : null),
+        h('span', { className: 'bt-smenu-mark', 'aria-hidden': true }, selected(entry) ? h(CheckIcon) : null),
         h('span', { className: 'bt-smenu-title' }, name),
         h('span', { className: 'bt-smenu-meta' }, meta.text)),
         h(CopyIdButton, { id: entry.id }))

@@ -645,6 +645,20 @@ func (r *Runtime) Live() map[string]any {
 	return state
 }
 
+// WorkbenchDelegated reads only the selected session. The team projection checks
+// ownership and direct delegation before returning a milestone to its viewer.
+func (r *Runtime) WorkbenchDelegated(sessionID string) map[string]any {
+	d, ok := r.engine.Delegated(sessionID)
+	if !ok {
+		return nil
+	}
+	return delegatedView(d)
+}
+
+// WorkbenchTextRedactor captures the host's current saved-secret replacements
+// before the team reader opens its snapshot.
+func (r *Runtime) WorkbenchTextRedactor() func(string) string { return r.storedSecretRedactor() }
+
 // delegatedView is one entry of work.delegated (core/turns.js delegatedWorkView).
 func delegatedView(d turns.DelegatedTurn) map[string]any {
 	view := map[string]any{"turn": d.Turn, "since": d.Since, "count": d.Count, "lastActivityAt": d.LastActivityAt}

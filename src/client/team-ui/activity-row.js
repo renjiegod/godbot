@@ -47,6 +47,14 @@ export function ActivityRow({ bot, room, roster, markState, label, labelKey, at,
       children))
 }
 
+export function DelegatedProgress({ delegated, botId, sessionId, actions, readOnly }) {
+  const { activity, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock)
+  return h('div', { className: 'bt-delegated-progress' },
+    h('div', { role: 'status' }, h('strong', null, activity), milestone ? h('span', null, milestone) : null,
+      h('small', null, detail)),
+    !readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId, sessionId, turn: delegated.turn }))
+}
+
 // Prefer the flow with the shell's running status when it identifies the active chat.
 // A dedicated tail slot keeps the portal after new transcript rows as React adds them.
 // Shells without a tail slot still host the row in the flow itself.
@@ -220,13 +228,9 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   if (host && waitingForTerminal) return createPortal(h('div', { className: 'bt-terminal-wait' },
     h('span', { role: 'status' }, '消息正在等待。将原生终端交还聊天后继续执行。'),
     h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: openTerminal }, '打开终端并交还')), host)
-  if (host && delegated) {
-    const { activity, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock)
-    return createPortal(h('div', { className: 'bt-delegated-progress' },
-      h('div', { role: 'status' }, h('strong', null, activity), milestone ? h('span', null, milestone) : null,
-        h('small', null, detail)),
-      !roster.readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })), host)
-  }
+  if (host && delegated) return createPortal(h(DelegatedProgress, {
+    delegated, botId: bot?.id, sessionId, actions, readOnly: roster.readOnly,
+  }), host)
   if (!host || phase === null || !shown) return null
   const inBackground = shown.key === 'background'
   // With no turn running the row names the work; beside a turn it counts it.

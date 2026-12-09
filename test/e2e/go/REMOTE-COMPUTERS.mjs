@@ -1,0 +1,261 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { until } from '../host.mjs'
+import remoteComputers from '../cases/REMOTE-COMPUTERS.mjs'
+import { openBotChat, openFullTeam } from '../native-ui.mjs'
+import { createRemoteWorkItem } from '../remote-work-item.mjs'
+import { startRelay } from '../phone-relay.mjs'
+import { greeted, idle, send } from './g2.mjs'
+
+const before = 'Codex fixture progress before the command.'
+const during = 'Codex fixture progress while the command runs.'
+const earlierMessage = 'Earlier release checklist'
+const toolDetails = /^(View tool details|查看工具详情)$/u
+
+export default async function remoteComputerChecks(context) {
+  await remoteComputers(context)
+  await pairedWorkbench(context)
+}
+
+export async function pairedWorkbench({ makeHost, candidate, scratch, reportDir, note }) {
+  const [owner, controller] = await Promise.all([makeHost(), makeHost()])
+  const fixture = new URL('../../external/fixtures/fake-codex.mjs', import.meta.url)
+  await writeFile(join(owner.bin, 'codex'), `#!/usr/bin/env node
+process.env.GODBOT_E2E_GATE_DIR = ${JSON.stringify(owner.workspace)}
+if (process.argv.includes('--version')) console.log('codex-cli 0.172.0 fixture')
+else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
+else await import(${JSON.stringify(fixture.href)})
+`, { mode: 0o700 })
+  const relay = await startRelay(scratch, note)
+  const release = () => writeFile(join(owner.workspace, 'codex-execution-trace-release'), '')
+  try {
+    for (const host of [owner, controller]) {
+      await host.install(candidate)
+      await host.start()
+      await openFullTeam(host)
+    }
+    await owner.bot('phone-set', { on: true, server: relay.url })
+    const offer = await owner.bot('phone-pair', { scope: 'workbench' })
+    await controller.rpc('workbench', { action: 'pair', offer: offer.pairing.uri })
+
+    const sender = await owner.bot('create-bot', { name: 'Release requester', model: 'deepseek-official/deepseek-flash' })
+    const worker = await owner.bot('create-bot', { name: 'Release Bot', model: 'local-codex-cli/gpt-5.1-codex' })
+    await Promise.all([greeted(owner, sender), greeted(owner, worker)])
+    const firstSession = worker.sessionId ?? worker.id
+    await send(owner, firstSession, earlierMessage)
+    await until(async () => {
+      const { items } = await owner.bot('chat', { botId: worker.id })
+      const index = items.findIndex(row => row.kind === 'user' && row.text === earlierMessage)
+      return index >= 0 && items.slice(index + 1).some(row => row.kind === 'bot')
+    }, 'the first conversation has a reply')
+    await idle(owner, firstSession)
+    assert.ok(await owner.bot('bot-new-part', { botId: worker.id }))
+    const sessionId = await until(async () => {
+      const bot = (await owner.bot('state')).bots.find(row => row.id === worker.id)
+      return bot?.sessionId && bot.sessionId !== firstSession && bot.sessionId
+    }, 'the second conversation is active')
+
+    const request = 'Check the release on the target workbench.'
+    const title = 'Release verification'
+    const message = title + '\nGODBOT-CODEX-EXECUTION-TRACE ' + randomUUID() + ' GODBOT-DELEGATED-TOOL-DETAILS'
+    owner.model.reply = body => JSON.stringify(body.messages.at(-1)?.content).includes(request)
+      ? [{ type: 'tool_use', name: 'message_bot', input: { to: worker.name, conversation: sessionId, when: 'queue', message, title } }]
+      : 'Release request sent.'
+    await send(owner, sender.sessionId ?? sender.id, request)
+    await until(async () => (await owner.bot('state')).work.delegated?.[sessionId]?.tool === 'Shell', 'a delegated Shell call on the target')
+    await openBotChat(owner, worker)
+
+    const source = owner.page
+    const page = controller.page
+    const remote = page.locator('[data-godbot-remote-workbench]')
+    const flow = root => root.locator('[data-chat-flow]')
+    const visibleProgress = async root => {
+      const transcript = flow(root)
+      for (const text of [before, during]) await transcript.getByText(text, { exact: true }).first().waitFor()
+      await until(() => transcript.evaluate((element, [before, during]) => {
+        const messages = [...element.querySelectorAll('.gb-markdown')]
+        const first = messages.find(node => node.textContent.trim() === before)
+        const second = messages.find(node => node.textContent.trim() === during)
+        return first && second && [...element.querySelectorAll('[data-gb-tool-group], [data-gb-execution-tool]')].some(tool =>
+          (first.compareDocumentPosition(tool) & Node.DOCUMENT_POSITION_FOLLOWING) &&
+          (tool.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING))
+      }, [before, during]), 'the running tool is between the two progress messages')
+    }
+    await visibleProgress(source)
+    const ownerDetails = source.locator('.bt-delegated-progress').getByRole('button', { name: toolDetails })
+    await ownerDetails.waitFor()
+    await source.screenshot({ path: join(reportDir, 'paired-workbench-owner-live.png') })
+    await ownerDetails.click()
+    const ownerDialog = source.getByRole('dialog', { name: /^(Tool details|工具详情)$/u })
+    await ownerDialog.locator('details[open] pre').filter({ hasText: 'Live fixture output' }).waitFor()
+    await source.keyboard.press('Escape')
+    await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
+    await page.getByRole('button', { name: /^(Open workbench:|打开工作台)/u }).click()
+    await page.locator('.bt-leftcol').getByRole('button', { name: /Release Bot/u }).click()
+    await remote.locator(`[data-session-id="${sessionId}"]`).waitFor()
+    try {
+      await visibleProgress(remote)
+      for (const root of [source, remote]) assert.equal(await root.locator('.gb-chat-title-text').innerText(), title)
+    } finally {
+      await page.screenshot({ path: join(reportDir, 'paired-workbench-remote-live.png') })
+    }
+    await page.reload()
+    await visibleProgress(remote)
+    const details = remote.locator('.bt-delegated-progress').getByRole('button', { name: toolDetails })
+    await details.click()
+    const dialog = page.getByRole('dialog', { name: /^(Tool details|工具详情)$/u })
+    const tool = dialog.locator('[data-gb-execution-tool]').filter({ has: page.getByText('Shell', { exact: true }) })
+    await tool.locator('summary').waitFor()
+    assert.equal(await tool.getAttribute('data-status'), 'running')
+    assert.doesNotMatch(await dialog.innerText(), /fixture-trace\.txt|Live fixture output|GODBOT-CODEX-EXECUTION-TRACE/u)
+    await page.screenshot({ path: join(reportDir, 'paired-workbench-remote-tool.png') })
+    await release()
+    await dialog.getByText(/^(This turn has ended|这一轮已结束)$/u).waitFor()
+    await until(async () => await tool.getAttribute('data-status') === 'completed', 'the remote tool status reaches completed')
+    await page.keyboard.press('Escape')
+    await idle(owner, sessionId)
+    const saved = remote.locator('.gb-turn-duration [data-gb-delegated-turn]')
+    await saved.waitFor()
+    assert.equal(await saved.count(), 1, 'the finished task has one saved tool receipt')
+    note('paired-workbench-delegated-turn', { liveMessages: 2, liveTools: 1, restoredAfterReload: true, savedReceipts: 1 })
+
+    await send(owner, sessionId, 'GODBOT-PAIRED-STREAM')
+    const reply = root => flow(root).locator('.gb-markdown').filter({ hasText: 'Paired release report' })
+    for (const root of [source, remote]) await reply(root).first().waitFor()
+    await writeFile(join(owner.workspace, 'paired-stream-continue'), '')
+    for (const root of [source, remote]) {
+      const link = reply(root).getByRole('link', { name: 'Read the report', exact: true })
+      await link.waitFor()
+      assert.equal(await link.getAttribute('href'), 'https://example.test/release-report')
+      assert.equal(await reply(root).count(), 1, 'one Markdown reply before completion')
+    }
+    assert.ok((await owner.bot('state')).partsRunning?.[sessionId], 'the Markdown is visible while the turn is running')
+    await page.reload()
+    await reply(remote).getByRole('link', { name: 'Read the report', exact: true }).waitFor()
+    await writeFile(join(owner.workspace, 'paired-stream-finish'), '')
+    await idle(owner, sessionId)
+    await until(async () => (await owner.bot('chat', { botId: worker.id })).items.some(row =>
+      row.kind === 'bot' && !row.live && row.text?.includes('Paired release report')), 'the durable final reply')
+    await page.reload()
+    await reply(remote).getByRole('link', { name: 'Read the report', exact: true }).waitFor()
+    assert.equal(await reply(remote).count(), 1, 'one durable Markdown reply on refresh')
+    note('paired-workbench-stream', { partial: true, markdownWhileRunning: true, durableReplies: 1 })
+    const geometry = await Promise.all([source, page].map(headerGeometry))
+    note('paired-workbench-header-geometry', { target: geometry[0], paired: geometry[1] })
+    assert.deepEqual(geometry[0].viewport, geometry[1].viewport)
+    assert.ok(geometry.every(page => page.width >= 0.85), 'both desktop headers span the center column')
+    for (const [metric, tolerance] of Object.entries({ width: 0.03, nameLeft: 0.03, titleCenter: 0.05, toolsRight: 0.03, sessionRight: 0.05, middleY: 3, composerCenter: 0.02, composerWidth: 8, composerHeight: 4 })) {
+      assert.ok(Math.abs(geometry[0][metric] - geometry[1][metric]) <= tolerance,
+        `the paired header's ${metric} matches the target (${geometry[1][metric]} vs ${geometry[0][metric]})`)
+    }
+    for (const [view, screenshot] of [[source, 'owner'], [page, 'remote']]) {
+      await view.setViewportSize({ width: 390, height: 844 })
+      try {
+        const bar = view.locator('.gb-chat-bar')
+        for (const [selector, text] of [['.bt-pill-name', worker.name], ['.gb-chat-title-text', title]]) {
+          const label = bar.locator(selector).filter({ hasText: text })
+          await label.waitFor()
+          assert.ok(await label.evaluate(element => {
+            const bounds = element.getBoundingClientRect()
+            return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth &&
+              element.scrollWidth <= Math.ceil(bounds.width) + 1
+          }), `the full ${text} label fits at 390px`)
+        }
+        await view.waitForFunction(() => [...document.querySelectorAll('.gb_frame, .gb_centerCol, .bt-leftcol')].every(node =>
+          node.getAnimations().every(animation => animation.playState !== 'running')))
+        assert.ok(await bar.locator('.bt-pill-name').evaluate((name, firstWord) => {
+          const node = [...name.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.startsWith(firstWord))
+          if (!node) return false
+          const range = document.createRange()
+          range.setStart(node, 0)
+          range.setEnd(node, firstWord.length)
+          return range.getClientRects().length === 1
+        }, worker.name.split(' ')[0]), 'the narrow header keeps a Bot name word together')
+        await view.screenshot({ path: join(reportDir, `paired-workbench-${screenshot}-390.png`), animations: 'disabled' })
+      } finally {
+        await view.setViewportSize({ width: 1440, height: 900 })
+      }
+    }
+    await verifySharedMenus({ owner, controller, remote, firstSession, worker })
+    note('paired-workbench-navigation', { sessionMenu: true, targetBoard: true, localReturn: true })
+  } finally {
+    await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish']
+      .map(flag => writeFile(join(owner.workspace, flag), '')))
+    await relay.close()
+  }
+}
+
+// Sidebar width is a browser preference. Compare horizontal placement inside
+// each page's own center column so the check also works with a collapsed rail.
+async function headerGeometry(page) {
+  const bar = page.locator('.gb-chat-bar:visible')
+  await bar.locator('.bt-smenu-btn').waitFor()
+  return bar.evaluate(element => {
+    const column = element.closest('.gb_centerCol').getBoundingClientRect()
+    const rect = selector => element.querySelector(selector).getBoundingClientRect()
+    const rel = x => (x - column.left) / column.width
+    const header = element.getBoundingClientRect()
+    const title = rect('.gb-chat-title-text')
+    const composer = element.closest('.gb_centerCol').querySelector('[data-composer-card]').getBoundingClientRect()
+    return {
+      viewport: [innerWidth, innerHeight],
+      width: header.width / column.width,
+      nameLeft: rel(rect('.bt-pill').left),
+      titleCenter: rel((title.left + title.right) / 2),
+      toolsRight: rel(rect('.gb-chat-tools').right),
+      sessionRight: rel(rect('.bt-smenu-btn').right),
+      middleY: (header.top + header.bottom) / 2 - column.top,
+      composerCenter: rel((composer.left + composer.right) / 2),
+      composerWidth: composer.width,
+      composerHeight: composer.height,
+    }
+  })
+}
+
+async function verifySharedMenus({ owner, controller, remote, firstSession, worker }) {
+  const { page } = controller
+  const actionLabels = view => view.locator('.gb-workspace-actions button').evaluateAll(buttons =>
+    buttons.map(button => button.getAttribute('aria-label') ?? button.title))
+  const ownerLabels = await actionLabels(owner.page)
+  assert.ok(ownerLabels.length >= 4)
+  assert.deepEqual(await actionLabels(page), ownerLabels, 'the workspace action names and order match the target')
+  const settings = /^(Settings|设置)$/u
+  const footerSettings = view => view.locator('.bt-leftcol-foot').getByRole('button', { name: settings })
+  await footerSettings(owner.page).waitFor()
+  await footerSettings(page).click()
+  const remoteSettings = page.getByRole('dialog', { name: settings })
+  await remoteSettings.getByRole('button', { name: /^(Manage access|管理远程访问)$/u }).waitFor()
+  await page.keyboard.press('Escape')
+  await remoteSettings.waitFor({ state: 'hidden' })
+
+  const titles = []
+  for (const view of [owner.page, page]) {
+    await view.getByRole('button', { name: /^(Switch session|切换会话)/u }).click()
+    const menu = view.getByRole('menu', { name: /^(Sessions|会话)$/u })
+    await menu.waitFor()
+    assert.equal(await menu.getByRole('menuitemradio').count(), 2)
+    titles.push(await menu.locator('.bt-smenu-title').allTextContents())
+    if (view === owner.page) await view.keyboard.press('Escape')
+    else await menu.getByRole('menuitemradio', { checked: false }).click()
+  }
+  assert.deepEqual(titles[1], titles[0], 'owner and paired menus list the same two conversations')
+  await remote.locator(`[data-session-id="${firstSession}"]`).getByText(earlierMessage, { exact: true }).waitFor()
+  assert.equal(await remote.getByRole('link', { name: 'Read the report' }).count(), 0, 'switching parts isolates their transcripts')
+
+  const title = 'Target release checklist ' + randomUUID()
+  const boardButton = view => view.locator('.gb-workspace-actions').getByRole('button', { name: /^(Work board|工作看板)$/u })
+  await boardButton(page).click()
+  const card = await createRemoteWorkItem(remote, title)
+  const id = await card.getAttribute('data-work-id')
+  const target = await owner.bot('board-item', { id })
+  assert.equal((target.item ?? target).title, title, 'the paired workbench created the card on the target')
+  await page.getByRole('button', { name: /^(This device|本机)$/u }).click()
+  await remote.waitFor({ state: 'hidden' })
+  await page.locator('[data-chat-flow]').waitFor()
+  assert.equal(await page.locator(`[data-bot-id="${worker.id}"]`).count(), 0, 'the target Bot is absent from the controller roster')
+  await boardButton(page).click()
+  await page.locator('.wb-shell .wb-head').waitFor()
+  assert.equal(await page.locator('.wb-card').filter({ hasText: title }).count(), 0, 'the controller board is independent')
+}

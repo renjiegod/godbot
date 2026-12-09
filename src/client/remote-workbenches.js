@@ -172,7 +172,7 @@ export function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = useState(0)
   const call = useCallback((endpoint, payload, signal) =>
     request({ action: 'call', id: peerId, endpoint, payload }, signal), [peerId])
-  const read = useCallback(signal => call('state', liveStatus ? { liveStatus: true } : {}, signal), [call, liveStatus])
+  const read = useCallback(signal => call('state', liveStatus ? { liveStatus: true, display: true } : {}, signal), [call, liveStatus])
   const result = useRemoteRead(read, revision, liveStatus ? 2000 : 10000)
   const refresh = useCallback(() => setRevision(value => value + 1), [])
   useEffect(() => {

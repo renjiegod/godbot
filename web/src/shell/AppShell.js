@@ -1,13 +1,12 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { executionStyle } from '../../../src/client/execution-history.js'
 import { createClient } from '../../../src/client/model.js'
-import { mountTeamSurface, TEAM_CONTROLS_CSS } from '../../../src/client/team-surface.js'
-import { SIDEBAR_CSS } from '../../../src/client/team-ui/sidebar.js'
-import { USER_MESSAGE_CSS } from '../../../src/client/team-ui/user-message.js'
+import { mountTeamSurface, installTeamControlStyles } from '../../../src/client/team-surface.js'
+import { installWorkbenchSurfaceStyles } from '../../../src/client/team-ui/index.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
 import { hostText, installLocale, t } from '../../../src/client/team-ui/i18n.js'
 import { m } from '../../../src/client/machine-copy.js'
-import { CONVERSATION_CSS, installStyles, SHELL_CSS } from '../../../src/client/team-ui/styles.js'
+import { installStyles } from '../../../src/client/team-ui/styles.js'
 import { useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
 import controlsCss from '../../../src/client/workspace-controls.css'
 import modalCss from '../../../src/client/modal.css'
@@ -286,13 +285,20 @@ export function AppShell(props) {
     return () => style.remove()
   }, [])
 
+  useLayoutEffect(() => {
+    if (!route.isRemote) return
+    const releaseSurface = installWorkbenchSurfaceStyles()
+    const releaseControls = installTeamControlStyles()
+    return () => { releaseControls(); releaseSurface() }
+  }, [route.isRemote])
+
   // Unmount the local workspace while switched, including its document-level
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
     route.isRemote
-      ? h(Fragment, null, h('style', null, SHELL_CSS + SIDEBAR_CSS + USER_MESSAGE_CSS + CONVERSATION_CSS + TEAM_CONTROLS_CSS),
-        remote ? h(RemoteWorkspace, {
+      ? (remote ? h(RemoteWorkspace, {
           key: remote.id, selection, manage: openPicker, local: goLocal,
+          colorSchemeControl: h(ColorSchemeSetting, { ctx }),
           launchSessions: () => setComputerPage('remote-session'),
           route: route.hash, onNavigate: navigateRemote,
         }) : h(RemoteWorkbenchStatus, { route, selection, openPicker, goLocal }))

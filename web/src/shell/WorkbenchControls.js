@@ -1,0 +1,69 @@
+import { createElement as h, Fragment } from 'react'
+import { Icon } from '../../../src/client/chat-ui.js'
+import { m } from '../../../src/client/machine-copy.js'
+import { GodbotModal } from '../../../src/client/modal.js'
+import { WorkbenchChoices } from '../../../src/client/remote-workbenches.js'
+import { AgentBadge } from '../../../src/client/team-ui/agent-badge.js'
+import { conversationOfPart, conversationTitle } from '../../../src/client/team-ui/bot-sessions.js'
+import { ConversationBar, ConversationTools } from '../../../src/client/team-ui/header.js'
+import { t } from '../../../src/client/team-ui/i18n.js'
+import { BotAvatar, RoomAvatar } from '../../../src/client/team-ui/mark.js'
+import { effortName } from '../../../src/client/team-ui/model-options.js'
+import { AccountLauncher, SidebarFooter } from '../../../src/client/team-ui/sidebar.js'
+
+export const targetOnly = () => t('Available directly on the target computer.')
+
+function Tool({ label, icon, action, disabledReason, className = 'bt-icon-btn' }) {
+  return h('button', {
+    type: 'button', className, 'aria-label': label, title: disabledReason ? label + ' · ' + disabledReason : label,
+    disabled: Boolean(disabledReason), 'aria-description': disabledReason, onClick: action,
+  }, typeof icon === 'string' ? h(Icon, { name: icon, size: 17 }) : icon)
+}
+
+export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board }) {
+  const computer = h(Tool, { label: m('Terminal & desktop'), icon: 'monitor', action: launchSessions, disabledReason: opening ? t('Connecting…') : undefined })
+  if (board) return h('div', { className: 'gb-remote-board-tools' }, computer)
+  const disabledReason = targetOnly()
+  const name = room?.name || bot?.name || title
+  const currentTitle = conversationTitle(sessionId, { bot, room, roster, title: roster.partTitles?.[sessionId] })
+  const heading = h(Fragment, null,
+    h('button', { type: 'button', className: 'bt-pill', 'aria-label': t('View conversation details'), onClick: details },
+      bot ? h(BotAvatar, { bot, size: 24, badge: false }) : room ? h(RoomAvatar, { room, roster, size: 24 }) : null,
+      h('span', { className: 'bt-pill-name' }, name, bot?.engine && h(AgentBadge, { engine: bot.engine }))),
+    bot?.modelName && h('span', { className: 'gb-bot-model' },
+      h('span', { className: 'gb-bot-model-copy' }, h('span', { className: 'gb-bot-model-name' }, bot.modelName),
+        bot.effortName && h('span', { className: 'gb-bot-model-effort' }, effortName({ id: bot.effortName }) || bot.effortName))))
+  return h('div', { className: 'bt-head' },
+    h(ConversationBar, { heading, title: currentTitle, conversationId: (bot && conversationOfPart(bot, sessionId)?.id) || sessionId },
+      h(ConversationTools, { bot, room, sessionId, roster, actions, useSessions, engine: bot?.engine,
+        viewedPart: sessionId, disabledReason, device: computer })))
+}
+
+export function WorkbenchFooter({ selection, result, wide, refresh, local, manage, settings, onSettings }) {
+  const { selectedPeer: peer, choices, opening, open } = selection
+  const status = result.error ? 'error' : result.value ? 'connected' : 'pending'
+  const connection = t(status === 'connected' ? 'Connected' : status === 'error' ? 'Connection unavailable' : 'Connecting…')
+  const name = peer.name || peer.id
+  const machine = h('div', { className: 'gb-remote-machine', 'data-state': status, title: name + ' · ' + connection },
+    choices.length > 1 && wide
+      ? h('select', { value: peer.id, disabled: !!opening, 'aria-label': t('Switch workbench'), onChange: e => void open(e.target.value) }, h(WorkbenchChoices, { peers: choices }))
+      : h('button', { type: 'button', onClick: manage, 'aria-label': t('Switch workbench'), title: name, className: 'gb-remote-machine-name' }, wide ? name : h(Icon, { name: 'monitor', size: 16 })),
+    h('span', { className: 'gb-remote-status', role: 'status' }, h('span', { className: 'gb-sr-only' }, connection)))
+  return h(SidebarFooter, { wide, leading: machine,
+    plugins: h(Tool, { label: m('This device'), icon: 'back', action: local, className: 'bt-round' }),
+    settings: h(AccountLauncher, { seat: false, settingsOpen: settings, openSettings: onSettings, actions: { closeSettings: onSettings } }),
+    railNew: result.error && h(Tool, { label: t('Refresh'), icon: 'refresh', action: refresh, className: 'bt-round' }) })
+}
+
+export function WorkbenchDialog({ panel, close, bot, room, roster, selection, refresh, manage, colorSchemeControl }) {
+  const details = panel === 'details'
+  const peer = selection.selectedPeer
+  return h(GodbotModal, { title: details ? (bot?.name || room?.name || t('Conversation')) : t('Settings'), close, closeLabel: t('Close') },
+    details && h('p', { className: 'bt-set-hint' }, bot ? [bot.role, bot.modelName, bot.effortName].filter(Boolean).join(' · ')
+      : room?.members.map(id => roster.byId[id]?.name).filter(Boolean).join(', ')),
+    h('div', { className: 'bt-set-row' }, h('span', null, t('Remote workbench')), h('strong', null, peer.name || peer.id)),
+    !details && colorSchemeControl,
+    h('div', { className: 'gb-remote-dialog-actions' },
+      h('button', { type: 'button', className: 'bt-soft', onClick: () => { close(); manage() } }, t('Manage access')),
+      h('button', { type: 'button', className: 'bt-soft', onClick: refresh }, t('Refresh'))))
+}

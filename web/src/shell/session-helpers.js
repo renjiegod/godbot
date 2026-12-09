@@ -1,11 +1,36 @@
 import { currentPart } from '../../../src/client/team-ui/text.js'
 
+export function sessionPageCursor(target, page) {
+  const cursor = page?.cursor ?? null
+  const boundThread = page?.timeline === true && page.threadHead === target.sessionId
+  if (target.isArchivedPart && cursor && cursor.beforeSeq === undefined && !boundThread) return null
+  return cursor
+}
+
 // A polled tail may have moved past messages already visible above it.
 export function mergePolledHistory(previous, latest) {
+  // A live step belongs only to the most recent tail. Its saved message may
+  // arrive with a later timestamp, or the step may be discarded on stop.
+  const firstRow = latest[0]
+  // The earlier pieces of an unusually large reply may have been loaded
+  // through a second page while the same step was still streaming.
+  const saved = previous.flatMap(item => {
+    if (!item.live) return [item]
+    if (firstRow?.workbenchTextKey && item.workbenchTextKey === firstRow.workbenchTextKey &&
+        item.workbenchTextOffset <= firstRow.workbenchTextOffset) {
+      return [firstRow.live ? item : { ...item, live: false }]
+    }
+    return []
+  })
+  const firstId = firstRow?.timelineId
+  if (firstId) {
+    const match = saved.findIndex(item => item.timelineId === firstId)
+    if (match >= 0) return [...saved.slice(0, match), ...latest]
+  }
   const first = latest.find(item => Number.isFinite(item.time))
-  if (!first) return latest.length ? latest : previous
-  const boundary = previous.findIndex(item => item.time >= first.time)
-  return [...(boundary < 0 ? previous : previous.slice(0, boundary)), ...latest]
+  if (!first) return latest.length ? latest : saved
+  const boundary = saved.findIndex(item => item.time >= first.time)
+  return [...(boundary < 0 ? saved : saved.slice(0, boundary)), ...latest]
 }
 
 export function matchesSessionMessage(target, payload) {

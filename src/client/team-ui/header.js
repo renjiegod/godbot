@@ -85,12 +85,12 @@ function BotHeaderModel({ bot, roster, actions, sessionId }) {
 }
 
 // This Bot's own local agent usage. Every agent's stays in Settings → Local agents.
-function BotUsageButton({ bot, actions }) {
+function BotUsageButton({ bot, actions, disabledReason }) {
   const [open, setOpen] = useState(false)
   const label = t('{name}\'s local agent usage', { name: bot.name })
   return h(Fragment, null,
     h('button', {
-      type: 'button', className: 'bt-icon-btn gb-usage-button', title: label,
+      type: 'button', className: 'bt-icon-btn gb-usage-button', title: disabledReason ?? label, disabled: !!disabledReason, 'aria-description': disabledReason,
       'aria-label': label, 'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(true),
     }, h(GaugeIcon)),
     open ? createPortal(h(GodbotModal, {
@@ -99,6 +99,39 @@ function BotUsageButton({ bot, actions }) {
       setOpen(false)
       actions.openSettings('local-agents', 'usage')
     } })), document.body) : null)
+}
+
+// The identity, title and tools keep the same positions in a local or paired chat.
+export function ConversationBar({ heading, title, conversationId, children }) {
+  return h('div', { className: 'gb-chat-bar' },
+    h('div', { className: 'gb-chat-heading' }, heading),
+    conversationId && h('div', { className: 'gb-chat-title', title: title || undefined },
+      title ? h('span', { className: 'gb-chat-title-text' }, title) : null,
+      h(CopyIdButton, { id: conversationId })),
+    children && h('div', { className: 'gb-chat-tools' }, children))
+}
+
+// Both workbenches get their toolbar from this one order. The transport supplies the
+// target-bound actions; the paired device switch is an additional, explicit slot.
+export function ConversationTools({ bot, room, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, device }) {
+  const current = bot && currentPart(bot) === sessionId
+  return h(Fragment, null,
+    current && h(NewSessionButton, { bot, roster, actions, sessionId, disabledReason }),
+    bot && (current || viewedPart) && h(SessionMenu, { bot, roster, actions, useSessions, useWork, viewedPart }),
+    room && h(GroupSearchButton, { room, actions, disabledReason }),
+    actions.godbot?.computerButton?.(bot, sessionId, roster, actions, useComputer),
+    actions.godbot?.browserButton?.(bot, sessionId, roster),
+    actions.godbot?.nativeButton?.(bot, sessionId, roster, actions, terminalActive),
+    engine && !roster.readOnly && h(BotUsageButton, { bot, actions, disabledReason }),
+    device)
+}
+
+function GroupSearchButton({ room, actions, disabledReason }) {
+  return h('button', {
+    type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': t('Search this group'),
+    title: disabledReason ?? t('Search this group'), disabled: !!disabledReason, 'aria-description': disabledReason,
+    onClick: () => actions.openGroupSearch(room.id),
+  }, h(SearchIcon))
 }
 
 export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive, useWork, useStore, useConversationViews, selectView, actions, useComputer }) {
@@ -221,47 +254,23 @@ export function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus
     goalShown && view?.number !== undefined ? h('span', { className: 'bt-pill-count' }, `${view.number}/${view.count}`) : null,
     h(MemoryNotice, { shown: memoryNotice }),
     h('span', { className: 'bt-pill-go', 'aria-hidden': true }, h(GoArrow)))
-  const search = room !== undefined && !away
-    ? h('button', {
-      type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': t('Search this group'), title: t('Search this group'),
-      onClick: () => actions.openGroupSearch(room.id),
-    }, h(SearchIcon))
-    : null
+  const search = room && !away ? h(GroupSearchButton, { room, actions }) : null
   // Godbot: who this is, its model and the conversation tools share one bar at the
   // top-right, so the transcript's leading edge stays clear. A goal keeps its island.
   return h('div', { className: 'bt-head' },
     showGoal
       ? h(Fragment, null, h(GoalIsland, { room, goal, view, open: goalOpen, composing: goalCompose, roomWork, roster, actions, pill }), search)
-      : h('div', { className: 'gb-chat-bar' },
-        h('div', { className: 'gb-chat-heading' }, pill,
+      : h(ConversationBar, {
+        heading: h(Fragment, null, pill,
           !away && bot && (autoRoute || route?.status === 'needs-recovery')
             ? h(SessionAgentRoute, { key: sessionId, bot, route, roster, actions, sessionId, running })
             : !away && bot && currentPart(bot) === sessionId
             ? h(BotHeaderModel, { key: bot.appliedModel ?? bot.model, bot, roster, actions, sessionId })
             : null,
           !away && failover ? h(FailoverActivity, { row: failover, roster, actions }) : null),
-        // The open conversation's ID, to copy when reporting a problem with it. A Bot's
-        // conversation keeps its first part's ID when Godbot moves it on to a fresh part.
-        !away && roster?.ready !== false
-          ? h('div', { className: 'gb-chat-title', title: conversationTitleValue || undefined },
-            conversationTitleValue ? h('span', { className: 'gb-chat-title-text' }, conversationTitleValue) : null,
-            h(CopyIdButton, { id: (bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId }))
-          : null,
-        !away && h('div', { className: 'gb-chat-tools' },
-          // Start a fresh conversation with this Bot.
-          bot && currentPart(bot) === sessionId
-            ? h(NewSessionButton, { key: 'new-session', bot, roster, actions, sessionId, variant: 'bar' })
-            : null,
-          // Its other sessions, as a list to switch to.
-          bot && currentPart(bot) === sessionId
-            ? h(SessionMenu, { key: 'sessions', bot, roster, actions, useSessions, useWork })
-            : null,
-          search,
-          actions.godbot?.computerButton ? actions.godbot.computerButton(bot, sessionId, roster, actions, useComputer) : null,
-          actions.godbot.browserButton(bot, sessionId, roster),
-          actions.godbot.nativeButton(bot, sessionId, roster, actions, terminalActive),
-          // Only a Bot on a local agent has local agent usage of its own.
-          engine && !roster.readOnly ? h(BotUsageButton, { key: sessionId, bot, actions }) : null)),
+        title: conversationTitleValue,
+        conversationId: !away && roster?.ready !== false ? ((bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId) : null,
+      }, !away && h(ConversationTools, { bot, room, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine })),
     h('span', { className: 'bt-sr', role: 'status' }, memoryNotice ? t('Memory updated') : ''),
     h(NewMessagePills, { key: sessionId, sessionId, useSessions, useUi, useTurnClock }),
     h(ActivityIndicator, { key: `activity:${sessionId}`, sessionId, useRoster, useSessionStatus, useSession, useLive, useWork, actions,

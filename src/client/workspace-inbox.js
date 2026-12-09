@@ -60,10 +60,10 @@ export function Inbox({ client, close, onWork }) {
           h('input', { type: 'checkbox', checked: room.enabled, disabled: busy, onChange: e => submit({ action: 'team-workspace.routing', roomId: room.id, enabled: e.target.checked }) }), room.name)))))
 }
 
-export function WorkspaceInbox({ client, onWork, onOpen }) {
+export function WorkspaceInbox({ client, onWork, onOpen, disabledReason }) {
   const [open, setOpen] = useState(false)
   return h(Fragment, null,
-    h('button', { type: 'button', className: 'gb-workspace-action', title, 'aria-label': title, 'aria-haspopup': 'dialog', onClick: onOpen ?? (() => setOpen(true)) }, h(Icon, { name: 'inbox', size: 17 })),
+    h('button', { type: 'button', className: 'gb-workspace-action', title: disabledReason ?? title, 'aria-label': title, disabled: Boolean(disabledReason), 'aria-description': disabledReason, 'aria-haspopup': 'dialog', onClick: onOpen ?? (() => setOpen(true)) }, h(Icon, { name: 'inbox', size: 17 })),
     open && h(Inbox, { client, close: () => setOpen(false), onWork: onWork && (() => {
       setOpen(false)
       onWork()

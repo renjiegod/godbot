@@ -7,7 +7,7 @@ import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
 import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
-import { ArrowUpIcon, CloseIcon, PaperclipIcon } from '../../../src/client/team-ui/icons.js'
+import { ArrowUpIcon, ClockIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
 import { ComposerPlus } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
@@ -860,7 +860,7 @@ function SendButton({ disabled, onSend, type = 'button' }) {
 
 // The workbench grant sends text. Reuse the editor and send affordance with
 // the remote request callback, without binding the local queue or attachments.
-export function TextComposer({ name, prefs, disabled, send, onSent }) {
+export function TextComposer({ name, prefs, disabled, send, onSent, running, disabledReason }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -887,7 +887,7 @@ export function TextComposer({ name, prefs, disabled, send, onSent }) {
       setBusy(false)
     }
   }
-  return h('div', { className: 'gb-cmp-stack' }, h(ComposerCard, { 'data-text-composer': '' },
+  return h('div', { className: 'gb-cmp-stack' }, h(ComposerCard, { 'data-text-composer': '', running },
     h('form', { className: 'gb-cmp-textform', onSubmit: submit },
       h('textarea', {
         className: 'gb-cmp-box', rows: 1, 'aria-label': label, placeholder: label,
@@ -896,9 +896,15 @@ export function TextComposer({ name, prefs, disabled, send, onSent }) {
       }),
       h('div', { className: 'gb-cmp-row' },
         h('div', { className: 'gb-cmp-left' },
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'bt-plus', 'aria-label': t('Add'), title: disabledReason }, h(PlusIcon)),
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'), title: disabledReason },
+            h(ClockIcon, { size: 14 }), h('span', null, t('Scheduled task'))),
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: disabledReason }, h(PaperclipIcon)),
           error ? h('span', { className: 'gb-cmp-note', role: 'alert' }, error)
             : busy ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Sending…')) : null),
-        h('div', { className: 'gb-cmp-right' }, h(SendButton, { type: 'submit', disabled: disabled || busy || !text.trim() }))))))
+        h('div', { className: 'gb-cmp-right' },
+          running && h('button', { type: 'button', disabled: true, className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: disabledReason }, h(StopIcon)),
+          (!running || text.trim()) && h(SendButton, { type: 'submit', disabled: disabled || busy || !text.trim() }))))))
 }
 
 // The read-only seat: a read-only host, an earlier part (its banner leads back to the

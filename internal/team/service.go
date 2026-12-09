@@ -310,6 +310,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	} else if writeAnswers[request.Endpoint] {
 		return Failure("bot/read-only", readOnlyReason)
 	}
+	if caller == PhoneOwner && ctx.Value(workbenchTimelineContextKey{}) == true {
+		return s.workbenchTimeline(ctx, request.Endpoint, body)
+	}
 	result := s.configuredRead(ctx, func(v *readView) Reply {
 		return s.endpoint(v, caller, request.Endpoint, body, phoneDelegation)
 	})

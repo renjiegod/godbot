@@ -163,10 +163,10 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
     h(BrowserTeachingPanel, { call, lease: lease.current, canRecord: Boolean(controllable && frame.surface === 'browser'), recording: frame?.recording }))
 }
 
-export function WebBrowserButton({ client, bot, sessionId }) {
+export function WebBrowserButton({ client, bot, sessionId, disabledReason }) {
   const [shown, setShown] = useState(false)
   return h(Fragment, null,
-    h('button', { type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': '打开网页浏览器', title: '打开网页浏览器', onClick: () => setShown(true) }, h(Icon, { name: 'globe', size: 17 })),
+    h('button', { type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': '打开网页浏览器', title: disabledReason ?? '打开网页浏览器', disabled: !!disabledReason, 'aria-description': disabledReason, onClick: () => setShown(true) }, h(Icon, { name: 'globe', size: 17 })),
     shown && h(BrowserPanel, { client, bot, sessionId, close: () => setShown(false) }))
 }
 

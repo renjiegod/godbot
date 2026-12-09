@@ -1263,6 +1263,13 @@
       "behavior": "The Web transcript shows one growing reply and renders its Markdown from the full block. On completion the saved page replaces the live text in the transcript.",
       "dataFormat": "The renderer reads the existing chat live flag. The Go host sends the same feed events and preserves the existing message format.",
       "goTask": "GB-417 verifies one reply during overlapping updates, split Markdown links, reload during generation, and a single saved answer."
+    },
+    {
+      "delta": "ba8c363ee67f54a9dd251148d14ea3f1249dc4de3e8d5ce6299e9eab7e2d069b",
+      "contract": "Paired conversations use the local session renderer, tool controls, toolbar and sidebar with a target-bound transport.",
+      "behavior": "Opening or refreshing a running paired conversation shows the target's existing and incoming replies, grouped tool status, and delegated progress. Shared menus, styles and narrow layouts track the local workbench.",
+      "dataFormat": "The workbench timeline projects authorized chat rows, stable part cursors and tool summaries. Display preferences and roster avatars are read from the selected peer.",
+      "goTask": "REMOTE-COMPUTERS compares the local and paired views of one active delegation, including streaming Markdown, tools, refresh, navigation, targeted writes, and desktop and narrow controls."
     }
   ]
 }

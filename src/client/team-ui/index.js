@@ -87,6 +87,44 @@ import { createDraftHolds } from './draft-hold.js'
 
 export const inject = ['sessions', 'uiWorkspace', 'uiConversation', 'slots', 'theme', 'layout']
 
+// The shell group's sheets. Strip and panel styles also serve the side-chat tabs, which need no bridge.
+const SHELL_SHEETS = [
+  [SHELL_CSS, 'shell'],
+  [SIDEBAR_CSS, 'sidebar'],
+  [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
+  [LEARNING_CSS, 'learning'],
+  [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
+  [USAGE_CSS, 'usage'],
+  [SCHEDULE_CSS, 'schedules'],
+  [FEEDBACK_CSS, 'feedback'],
+  [ABOUT_CSS, 'about'],
+  [MEMBER_CSS + MEMBER_WORK_CSS, 'members'],
+  [TASK_CSS, 'tasks'],
+  [PASTE_CSS, 'paste'],
+  [OPENING_CSS, 'opening'],
+  [IM_CSS, 'im'],
+  [GOAL_CSS, 'goal'],
+  [BOT_GOAL_CSS, 'bot-goal'],
+  [USER_MESSAGE_CSS, 'user-messages'],
+  [WIDGET_CSS, 'widgets'],
+  [CHANGES_CSS, 'changes'],
+  [HANDOFF_CSS, 'handoff'],
+  [COPY_ID_CSS, 'copy-id'],
+  [SIDE_CSS, 'side'],
+  [BROWSER_CSS, 'browser'],
+]
+
+const CONVERSATION_SHEETS = [
+  [CONVERSATION_CSS, 'conversation'], [conversationLayoutCss, 'conversation-layout'],
+  [SESSION_MENU_CSS, 'session-menu'], [TURN_ERROR_CSS, 'turn-errors'],
+  [QUEUE_CSS, 'queue'], [ANNOTATION_CSS, 'text-annotation'],
+]
+
+export function installWorkbenchSurfaceStyles() {
+  const disposers = [...SHELL_SHEETS, ...CONVERSATION_SHEETS].map(([css, tag]) => installCompiledStyles(css, tag))
+  return () => { for (const dispose of disposers) dispose() }
+}
+
 export function apply(ctx, godbot) {
   if (godbot.manageLocale !== false)
     ctx.effect(() => installLocale(ctx.get('locale')), 'godbot: interface copy')
@@ -1412,32 +1450,6 @@ export function apply(ctx, godbot) {
   // The shell group paints the team surface around the session; the conversation
   // group re-skins the session itself. Each step returns a disposer from slots.inject,
   // so a surface change withdraws the whole group and the outlets re-render.
-  // The shell group's sheets. Strip and panel styles also serve the side-chat tabs, which need no bridge.
-  const SHELL_SHEETS = [
-    [SHELL_CSS, 'shell'],
-    [SIDEBAR_CSS, 'sidebar'],
-    [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
-    [LEARNING_CSS, 'learning'],
-    [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
-    [USAGE_CSS, 'usage'],
-    [SCHEDULE_CSS, 'schedules'],
-    [FEEDBACK_CSS, 'feedback'],
-    [ABOUT_CSS, 'about'],
-    [MEMBER_CSS + MEMBER_WORK_CSS, 'members'],
-    [TASK_CSS, 'tasks'],
-    [PASTE_CSS, 'paste'],
-    [OPENING_CSS, 'opening'],
-    [IM_CSS, 'im'],
-    [GOAL_CSS, 'goal'],
-    [BOT_GOAL_CSS, 'bot-goal'],
-    [USER_MESSAGE_CSS, 'user-messages'],
-    [WIDGET_CSS, 'widgets'],
-    [CHANGES_CSS, 'changes'],
-    [HANDOFF_CSS, 'handoff'],
-    [COPY_ID_CSS, 'copy-id'],
-    [SIDE_CSS, 'side'],
-    [BROWSER_CSS, 'browser'],
-  ]
   // Settings outside Bot mode (Agent mode) brings Godbot's own rules and colors while it
   // shows; the shell overrides and DSH's tokens stay as Agent mode has them.
   let shellSheets = 0
@@ -1482,13 +1494,8 @@ export function apply(ctx, godbot) {
     () => shadow('shell.overlay', { id: 'bot-toast', order: 60, inject: face }, ErrorToast),
   ]
   const installConversation = () => [
-    () => installCompiledStyles(CONVERSATION_CSS, 'conversation'),
-    () => installCompiledStyles(conversationLayoutCss, 'conversation-layout'),
+    ...CONVERSATION_SHEETS.map(([text, tag]) => () => installCompiledStyles(text, tag)),
     revealConversationProcess,
-    () => installCompiledStyles(SESSION_MENU_CSS, 'session-menu'),
-    () => installCompiledStyles(TURN_ERROR_CSS, 'turn-errors'),
-    () => installCompiledStyles(QUEUE_CSS, 'queue'),
-    () => installCompiledStyles(ANNOTATION_CSS, 'text-annotation'),
     () => installMentions(),
     () => installAtMenu(),
     installHeader,

@@ -63,7 +63,7 @@ const bundledComputerId = 'BUNDLED-COMPUTER-HOST'
 const bundledComputerCaseFile = 'cases/' + bundledComputerId + '.mjs'
 const goComputerCase = {
   [bundledComputerId]: { file: bundledComputerCaseFile, frozen: bundledComputerCaseFile, scope: 'full' },
-  'REMOTE-COMPUTERS': { file: 'cases/REMOTE-COMPUTERS.mjs', frozen: 'cases/REMOTE-COMPUTERS.mjs', scope: 'full' },
+  'REMOTE-COMPUTERS': { file: 'go/REMOTE-COMPUTERS.mjs', frozen: 'cases/REMOTE-COMPUTERS.mjs', scope: 'full' },
   'CONTAINER-DESKTOP-STOP': { file: 'go/CONTAINER-DESKTOP-STOP.mjs', scope: 'go-container-desktop' },
 }
 const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
@@ -80,7 +80,10 @@ const goRelease = values.host === 'go' && values.suite === 'release'
 if (goRelease) {
   for (const id of release) {
     const entry = goCases[id]
-    const file = entry?.scope === 'go-update' ? entry.file : entry?.frozen ?? 'cases/' + id + '.mjs'
+    // The Go remote-computers entry includes the frozen scenario followed by
+    // two paired workbenches displaying the same live conversation.
+    const useGoFile = entry?.scope === 'go-update' || id === 'REMOTE-COMPUTERS'
+    const file = useGoFile ? entry.file : entry?.frozen ?? 'cases/' + id + '.mjs'
     const reason = !entry && 'The frozen scenario has no Go host registration'
     goCases[id] = { ...entry, file, frozen: entry?.frozen ?? file, scope: 'full', ...(reason ? { reason } : {}) }
   }

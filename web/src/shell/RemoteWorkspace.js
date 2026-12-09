@@ -1,62 +1,25 @@
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Icon } from '../../../src/client/chat-ui.js'
-import { m } from '../../../src/client/machine-copy.js'
-import { useRemoteWorkbench, WorkbenchChoices } from '../../../src/client/remote-workbenches.js'
+import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
 import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-board-routes.js'
 import { parseWorkspaceHash, workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
 import { ActivityRow } from '../../../src/client/team-ui/activity-row.js'
 import { LeftColumn, RemoteTeamSidebar } from '../../../src/client/team-ui/sidebar.js'
 import { MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
-import { BotMark, RoomAvatar } from '../../../src/client/team-ui/mark.js'
+import { CommandPalette } from '../../../src/client/team-ui/palette.js'
 import { isHex } from '../../../src/client/team-ui/inks.js'
 import { readPreferences } from '../../../src/client/team-ui/storage.js'
-import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, widthOf } from '../../../src/client/team-ui/themes.js'
+import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversationLayout, widthOf } from '../../../src/client/team-ui/themes.js'
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
-import { WorkBoardShortcut, WorkspaceActionDock } from '../../../src/client/workspace-actions.js'
+import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
+import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
+import { ComputerControlsButton } from './ComputerControls.js'
+import { targetOnly, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
+import { useWorkbenchRoster } from './workbench-display.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
 import { isRunning } from './composer-model.js'
-import { SessionView } from './SessionView.js'
+import { PairedSessionView } from './PairedSessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
-
-const EMPTY_ROWS = []
-const byId = rows => Object.fromEntries(rows.map(row => [row.id, row]))
-
-function WorkspaceAction({ label, icon, onClick, className = 'gb-workspace-action', ...props }) {
-  return h('button', {
-    type: 'button', className, 'aria-label': label, title: label, onClick, ...props,
-  }, h(Icon, { name: icon, size: 17 }))
-}
-
-function MachineControls({ selection, result, manage, local, launchSessions }) {
-  const { selectedPeer: peer, choices, opening, open } = selection
-  const status = result.error ? 'error' : result.value ? 'connected' : 'pending'
-  const name = peer.name || peer.id
-  const statusLabel = t(status === 'connected' ? 'Connected' : status === 'error' ? 'Connection unavailable' : 'Connecting…')
-  return h('div', { className: 'gb-remote-controls' },
-    h('div', {
-      className: 'gb-remote-machine', title: t('Remote workbench'), 'data-state': status,
-    },
-      choices.length > 1
-        ? h('select', { value: peer.id, disabled: !!opening, 'aria-label': t('Switch workbench'), onChange: e => void open(e.target.value) },
-          h(WorkbenchChoices, { peers: choices }))
-        : h('span', { className: 'gb-remote-machine-name', title: name }, name),
-      h('span', { className: 'gb-remote-status', role: 'status', title: statusLabel },
-        h('span', { className: 'gb-sr-only' }, statusLabel))),
-    h('div', { className: 'gb-chat-tools' },
-      h(WorkspaceAction, { label: m('Terminal & desktop'), className: 'bt-icon-btn', icon: 'terminal', onClick: launchSessions, disabled: !!opening }),
-      h(WorkspaceAction, { label: t('Manage access'), className: 'bt-icon-btn', icon: 'monitor', onClick: manage, 'aria-haspopup': 'dialog' }),
-      h(WorkspaceAction, { label: m('This device'), className: 'bt-icon-btn', icon: 'back', onClick: local })))
-}
-
-// The workbench grant supplies text history. Full-file links, action cards and
-// execution details require endpoints on the host that owns the conversation.
-const transcriptKinds = new Set(['user', 'bot', 'post', 'event', 'divider', 'turn-status'])
-function transcript(page) {
-  const items = (page?.items || []).filter(item => transcriptKinds.has(item.kind))
-    .map(({ file, whole, changes, work, nativeReport, delegatedTools, ...row }) => row)
-  return { ...page, items }
-}
 
 const activityLabels = { thinking: 'Thinking…', sending: 'Sending…', searching: 'Searching…' }
 
@@ -80,7 +43,7 @@ function remoteActivity(state, roster, target, room) {
   })
 }
 
-export function RemoteWorkspace({ selection, manage, local, launchSessions, route = workspaceHash, onNavigate }) {
+export function RemoteWorkspace({ selection, manage, local, launchSessions, colorSchemeControl, route = workspaceHash, onNavigate }) {
   const peer = selection.selectedPeer
   const { call, result, revision, refresh } = useRemoteWorkbench(peer.id, true)
   const board = remoteBoardRoute(route)
@@ -97,26 +60,31 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
   }, [viewport])
   const isWideViewport = useCallback(() => viewport?.matches ?? true, [viewport])
   const wide = useSyncExternalStore(subscribeViewport, isWideViewport, isWideViewport)
-  const heading = useRef(null)
-  const [prefs] = useState(readPreferences)
-  const [theme] = useState(() => {
+  const [panel, setPanel] = useState(null)
+  const state = result.value
+  const [savedPrefs] = useState(readPreferences)
+  const prefs = state?.prefs ?? savedPrefs
+  const roster = useWorkbenchRoster(state, prefs, call, revision)
+  const { bots, rooms } = roster
+  const theme = useMemo(() => {
     const themes = allThemes()
-    return themeCss(themes[prefs.theme] ?? themes.deepseek, isHex(prefs.accent) ? prefs.accent : undefined)
-  })
+    return themeCss(Object.hasOwn(themes, prefs.theme) ? themes[prefs.theme] : themes.deepseek, isHex(prefs.accent) ? prefs.accent : undefined)
+  }, [prefs.theme, prefs.accent])
   useEffect(() => {
     const body = document.body
+    body.dataset.btMotion = ['quiet', 'lively'].includes(prefs.motion) ? prefs.motion : 'normal'
     body.dataset.btLayout = layoutOf(prefs)
     body.dataset.btEffects = effectsOf(prefs)
     body.style.setProperty('--bt-msg-w', String(widthOf(prefs) / 100))
     body.style.setProperty('--bt-flat-w', String(flatWidthOf(prefs) / 100))
     return () => {
+      delete body.dataset.btMotion
       delete body.dataset.btLayout
       delete body.dataset.btEffects
       body.style.removeProperty('--bt-msg-w')
       body.style.removeProperty('--bt-flat-w')
     }
   }, [prefs])
-  useEffect(() => { heading.current?.focus() }, [])
   useEffect(() => {
     if (!drawer || wide) return undefined
     const closeOnEscape = event => {
@@ -126,10 +94,6 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
     return () => document.removeEventListener('keydown', closeOnEscape)
   }, [drawer, wide])
 
-  const state = result.value
-  const bots = state?.bots || EMPTY_ROWS
-  const rooms = useMemo(() => state?.rooms?.map(room => ({ ...room, members: room.members ?? [] })) || EMPTY_ROWS, [state?.rooms])
-  const roster = { ready: !!state, prefs, bots, rooms, byId: byId(bots), roomsById: byId(rooms), readOnly: state?.readOnly, partsRunning: state?.partsRunning }
   const bot = chat ? bots.find(item => item.id === chat.sessionId) : bots.find(item => item.id === state?.mainBotId) || bots[0]
   const room = chat ? rooms.find(item => item.id === chat.sessionId) : !bot ? rooms[0] : null
   const entity = room || bot
@@ -142,10 +106,10 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
     !chat || !entity || (part && part !== activePart && !viewed && !room)
   )
   const sessionId = part || activePart
-  const intermediatePart = bot && viewed && viewed.head !== sessionId
   const target = entity && !unavailable ? {
     kind: room ? 'room' : 'bot', botId: bot?.id, bot, roomId: room?.id,
     sessionId, activePartId: activePart,
+    threadHead: viewed?.head === sessionId ? sessionId : undefined,
     isArchivedPart: sessionId !== activePart && !(viewed?.background && viewed.head === sessionId),
     title: entity.name,
   } : null
@@ -166,14 +130,22 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
     if (bots.some(bot => bot.id === id)) choose('bot/' + id)
     else if (rooms.some(room => room.id === id)) choose('room/' + id)
   }, [bots, rooms, choose])
-  const actions = useMemo(() => ({ openSession, openWorkBoard: navigateBoard }), [openSession, navigateBoard])
-  const readPage = useCallback(async (target, cursor) => {
-    const room = target.kind === 'room'
-    const payload = room ? { roomId: target.roomId } : { botId: target.botId }
-    if (target.sessionId !== target.activePartId) payload.partId = target.sessionId
-    if (cursor) payload.cursor = cursor
-    return transcript(await call(room ? 'room-chat' : 'chat', payload))
-  }, [call])
+  const actions = useMemo(() => ({
+    openSession, openWorkBoard: navigateBoard, godbot: conversationToolBindings(null, targetOnly()),
+    openPart: (id, partId) => onNavigate(workspaceChatHash(id, partId)),
+    openSettings: () => setPanel('settings'),
+    closePalette: () => setPanel(current => current === 'search' ? null : current),
+  }), [openSession, navigateBoard, onNavigate])
+  const sessionRows = useMemo(() => ({
+    byId: Object.fromEntries(Object.entries(roster.partActivity ?? {}).map(([id, at]) => [id, { updatedAt: at }])),
+  }), [roster.partActivity])
+  const useSessions = useCallback(selector => selector(sessionRows), [sessionRows])
+  const conversationLayout = !showingBoard && usesConversationLayout(roster, sessionId)
+  useEffect(() => {
+    document.body.toggleAttribute('data-gb-conversation', conversationLayout)
+    return () => document.body.removeAttribute('data-gb-conversation')
+  }, [conversationLayout])
+  useEffect(() => { setPanel(null) }, [route])
 
   const docked = wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
@@ -188,33 +160,28 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
       drawer && !wide ? h('button', { type: 'button', className: 'gb-remote-scrim', 'aria-label': t('Close'), onClick: () => setDrawer(false) }) : null,
       h(LeftColumn, { mode: docked ? 'open' : showWideSidebar ? 'drawer' : 'rail', width: showWideSidebar ? width : RAIL_WIDTH },
         h(RemoteTeamSidebar, {
-          state: result.error && state ? { ...state, partsRunning: undefined, work: undefined, activity: undefined } : state,
+          state: result.error ? { ...roster, partsRunning: undefined, work: undefined, activity: undefined } : roster,
           selected: target && !showingBoard ? current : '', onSelect: choose, wide: showWideSidebar,
           onToggle: wide ? () => setCompact(value => !value) : () => setDrawer(value => !value),
-          dock: h(WorkspaceActionDock, { wide: showWideSidebar },
-            h(WorkBoardShortcut, { active: showingBoard, onClick: () => {
+          onSearch: () => setPanel('search'), disabledReason: targetOnly(),
+          dock: h(WorkspaceActions, { wide: showWideSidebar, disabledReason: targetOnly(),
+            computerButton: () => h(ComputerControlsButton, { onOpen: manage }), boardActive: showingBoard,
+            onWorkBoard: () => {
               onNavigate(showingBoard ? lastConversation.current : remoteBoardHash())
               setDrawer(false)
             } }),
-            h(WorkspaceAction, { label: t('Refresh'), icon: 'refresh', onClick: refresh })),
+          footer: h(WorkbenchFooter, { selection, result, wide: showWideSidebar, refresh, local, manage,
+            settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
         }))),
-    header: h('div', { className: 'gb-remote-header' },
-      h('style', null, theme),
-      h('div', { className: 'gb-chat-bar gb-remote-toolbar' },
-        !showingBoard ? h('div', { className: 'gb-chat-heading gb-remote-title' },
-          target?.roomId ? h(RoomAvatar, { room, roster, size: 20 }) : target?.botId ? h(BotMark, { bot, size: 20 }) : null,
-          h('h1', { ref: heading, tabIndex: -1, title }, title),
-          target && (conversations.length > 1 || intermediatePart) ? h('select', {
-            className: 'gb-remote-parts', value: sessionId, 'aria-label': t('Conversation'), onChange: event =>
-              onNavigate(workspaceChatHash(entity.id, event.target.value)),
-          }, intermediatePart ? h('option', { value: sessionId }, state.partTitles?.[sessionId] || sessionId) : null,
-          conversations.map(item => {
-            const label = state.partTitles?.[item.head] || (item.current ? t('Current conversation') : item.head)
-            const running = !result.error && roster.partsRunning?.[item.head] === true
-            return h('option', { key: item.head, value: item.head }, running ? `${label} · ${t('Running')}` : label)
-          })) : null) : null,
-        h(MachineControls, { selection, result, manage, local, launchSessions }))),
+    header: h(Fragment, null, h('style', null, theme), (target || showingBoard) && h(WorkbenchHeader, {
+      board: showingBoard,
+      bot, room, sessionId, roster, actions, useSessions, title, details: () => setPanel('details'), launchSessions, opening: selection.opening,
+    })),
   },
+    panel === 'search' && h(CommandPalette, { roster, actions, useSessions, placeholder: t('Search Bots and chats') }),
+    (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
+      panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl,
+    }),
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },
       t('Connecting to {name}…', { name: selection.opening.name || selection.opening.id })) : null,
     connectionError ? h('p', { className: 'gb-remote-notice bt-error', role: 'alert' }, hostText(connectionError)) : null,
@@ -223,12 +190,12 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, rout
         call, roster, revision, ...board, onNavigate: navigateBoard,
         writable: !state.readOnly && !connectionError && !selection.opening,
       })
-        : target ? h(SessionView, {
-          key: current + '/' + sessionId, roster, sessionTarget: target, actions, readPage,
-          pollInterval: 4000, refresh: `${revision}:${!!activity}`, activity, onResetPart: () => onNavigate(workspaceChatHash(entity.id, activePart)),
+        : target ? h(PairedSessionView, {
+          key: current + '/' + sessionId, roster, sessionTarget: target, actions, call,
+          pollInterval: activity ? 700 : 4000, refresh: `${revision}:${!!activity}`, activity, onResetPart: () => onNavigate(workspaceChatHash(entity.id, activePart)),
           renderComposer: ({ mode, target, onSent, loading, error }) => mode === 'writable'
             ? h(TextComposer, {
-              name: entity.name, prefs, disabled: !!(loading || error || connectionError || selection.opening),
+              name: entity.name, prefs, running: !!activity, disabledReason: targetOnly(), disabled: !!(loading || error || connectionError || selection.opening),
               send: (text, requestId) => call('send', { sessionId: target.sessionId, text, requestId }), onSent,
             }) : h(ReadOnlyComposer, { mode, roster }),
         })

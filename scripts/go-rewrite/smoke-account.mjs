@@ -12,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { openBrowser, until } from '../../test/e2e/host.mjs'
 import { startRelay } from '../../test/e2e/phone-relay.mjs'
-import { createRemoteWorkItem } from './smoke-cluster-browser.mjs'
+import { createRemoteWorkItem } from '../../test/e2e/remote-work-item.mjs'
 
 const [godbotPath, relayPath, ...modes] = process.argv.slice(2)
 if (!godbotPath || !relayPath || modes.some(mode => !['--browser', '--companion', '--github'].includes(mode))) {
@@ -229,8 +229,8 @@ async function withBrowser(browser, controller, target, credentials) {
     await button(picker, 'Sign out').waitFor()
     await button(picker, 'Open workbench: ' + browserDeviceName).click()
     const remote = page.locator('[data-godbot-remote-workbench]')
-    const machine = remote.locator('.gb-remote-machine[data-state="connected"]')
-    await machine.getByText(browserDeviceName, { exact: true }).waitFor()
+    const machine = page.locator('.bt-leftcol .gb-remote-machine[data-state="connected"]')
+    await machine.getByTitle(browserDeviceName, { exact: true }).waitFor()
     await picker.waitFor({ state: 'hidden' })
     assert.ok(await remote.evaluate(element => {
       const box = element.getBoundingClientRect()
@@ -271,7 +271,7 @@ async function withBrowser(browser, controller, target, credentials) {
 
     const activeName = 'Updated from the other device'
     await target.account('rename', { deviceId: relayView.deviceId, name: activeName })
-    const renamed = machine.getByText(activeName, { exact: true })
+    const renamed = machine.getByTitle(activeName, { exact: true })
     await renamed.waitFor({ timeout: 18000 })
     assert.equal(await renamed.getAttribute('title'), activeName)
     await remote.getByText(message, { exact: true }).waitFor()
@@ -292,7 +292,7 @@ async function withBrowser(browser, controller, target, credentials) {
     const discussion = await target.team('board-discussion', { id })
     assert.equal(discussion.entries.filter(entry => entry.body === comment).length, 1)
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'narrow-remote-card-390.png'), animations: 'disabled' })
-    await button(remote, 'This device').click()
+    await button(page, 'This device').click()
     await remote.waitFor({ state: 'hidden' })
     await checkLauncher(page)
     console.log('PASS account workbench switch at 390px, shared chat and card UI, target messages and comments, live rename, and local return')

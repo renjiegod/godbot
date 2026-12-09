@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createRemoteWorkItem } from '../../test/e2e/remote-work-item.mjs'
 import { chromium } from 'playwright-core'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile } from 'node:fs/promises'
@@ -10,17 +11,6 @@ const select = (view, name) => view.getByRole('combobox', { name, exact: true })
 const dialog = (page, name) => page.getByRole('dialog', { name, exact: true })
 const workspace = page => page.locator('[data-godbot-remote-workbench]')
 const screenshots = process.env.GODBOT_E2E_SCREENSHOTS
-
-export async function createRemoteWorkItem(remote, title) {
-  const board = remote.locator('.wb-shell[data-embedded]')
-  await button(board, 'New work item').click()
-  const editor = board.locator('.wb-detail .wb-editor')
-  await field(editor, 'Title').fill(title)
-  await editor.locator('button[type="submit"]').click()
-  const card = board.locator('.wb-card[data-work-id]').filter({ hasText: title })
-  await card.waitFor()
-  return card
-}
 
 async function capture(page, name) {
   if (!screenshots) return
@@ -109,7 +99,7 @@ export async function startBrowser() {
       const card = await createRemoteWorkItem(remote, title)
       await capture(page, 'desktop-remote-board')
 
-      await button(remote, 'Manage access').click()
+      await button(page.locator('.gb-workspace-actions'), 'Remote Access').click()
       await workbenches.getByText('Pair another workbench', { exact: true }).click()
       const invitation = field(workbenches, 'Workbench invitation')
       await invitation.waitFor()
@@ -117,7 +107,7 @@ export async function startBrowser() {
       await button(picker, 'Check invitation').click()
       await button(picker, 'Confirm pairing').click()
       await expectActiveWorkbench(page, picker)
-      const switcher = select(remote, 'Switch workbench')
+      const switcher = select(page, 'Switch workbench')
       await switcher.waitFor()
       assert.notEqual(await switcher.inputValue(), firstPeerId)
       await button(page, 'Work board').click()
@@ -129,7 +119,7 @@ export async function startBrowser() {
       assert.equal(await switcher.inputValue(), firstPeerId)
       await button(page, 'Work board').click()
       await card.waitFor()
-      await button(remote, 'This device').click()
+      await button(page, 'This device').click()
       await remote.waitFor({ state: 'hidden' })
       await localSelection.waitFor()
       await button(page, 'Remote Access').waitFor()
@@ -162,10 +152,10 @@ export async function startBrowser() {
       await openRunning()
       if (kind === 'room') {
         await activity.getByText(member, { exact: true }).waitFor()
-        assert.ok(await remote.getByRole('heading', { name }).evaluate(heading =>
+        assert.ok(await remote.locator('.bt-pill-name').filter({ hasText: name }).evaluate(heading =>
           heading.scrollWidth <= heading.clientWidth), 'the chat title should remain readable at 390px')
         await capture(page, 'narrow-remote-running-group')
-        await button(remote, 'This device').click()
+        await button(page, 'This device').click()
         await remote.waitFor({ state: 'hidden' })
         assert.equal(await page.getByText(prompt, { exact: true }).count(), 0, 'remote activity must disappear on the local workbench')
         await button(page, 'Remote Access').click()
@@ -220,7 +210,7 @@ export async function startBrowser() {
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
       const remote = await expectActiveWorkbench(source, picker)
       await button(source, 'Work board').click()
-      await button(remote, 'Terminal & desktop').click()
+      await button(source, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       assert.equal(await button(session, 'Pair device').count(), 0)
       await button(session, 'Open terminal').click()
@@ -256,7 +246,7 @@ export async function startBrowser() {
       await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
       const remote = await expectActiveWorkbench(source, picker)
-      await button(remote, 'Terminal & desktop').click()
+      await button(source, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       await button(session, 'View desktop').click()
       await session.getByText(/^Waiting for approval on /).waitFor()
@@ -363,15 +353,15 @@ export async function startBrowser() {
       await picker.getByRole('button', { name: /^打开工作台/ }).first().click()
       const remote = await expectActiveWorkbench(page, picker)
       await capture(page, 'narrow-remote-workbench-zh')
-      await button(remote, '终端与桌面').click()
+      await button(page, '终端与桌面').click()
       const session = dialog(page, '终端与桌面')
       await button(session, '返回远程工作台').click()
       await session.waitFor({ state: 'hidden' })
-      await button(remote, '管理远程访问').click()
+      await button(page.locator('.gb-workspace-actions'), '远程访问').click()
       await button(picker, '工作节点').click()
       await button(dialog(page, '工作节点'), '关闭').click()
       await picker.waitFor({ state: 'hidden' })
-      await button(remote, '本机').click()
+      await button(page, '本机').click()
       await remote.waitFor({ state: 'hidden' })
       await page.goto(host.origin + '/#/godbot/work/' + cardId)
       await button(dialog(page, '工作项 ' + cardId), '派给节点').click()

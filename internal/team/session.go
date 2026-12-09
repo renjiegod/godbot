@@ -47,6 +47,20 @@ func threadAt(threads [][]chatPart, id string) []chatPart {
 	return nil
 }
 
+// An explicit part normally shows one segment. A paired reader pins the head it
+// opened and pages through that same conversation even if another becomes active.
+func (v *readView) selectedChatParts(parts []chatPart, partID string, body object) []chatPart {
+	for i, part := range parts {
+		if part.id == partID {
+			if v.ctx.Value(workbenchTimelineContextKey{}) == true && str(body["threadHead"]) == partID {
+				return parts[:i+1]
+			}
+			return parts[i : i+1]
+		}
+	}
+	return nil
+}
+
 func (w *workspace) ownerOf(sessionID string) string {
 	if sessionID == "" {
 		return ""
@@ -130,6 +144,13 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	if seq, ok := integer(cursor["beforeSeq"]); ok {
 		before = seq
 	}
+	timeline := v.ctx.Value(workbenchTimelineContextKey{}) == true
+	// A long page may span several link messages. A streamed step can have
+	// become durable since the controller opened the earlier-page cursor.
+	stepFound := true
+	if timeline && cursor["workbenchStep"] != nil {
+		before, stepFound = v.workbenchStepBoundary(part.id, cursor)
+	}
 	events, more, seed := v.eventPage(part.id, before)
 	if !options.room && before == int64(math.MaxInt64) {
 		events = v.withLiveAttempt(events, part.id)
@@ -160,7 +181,26 @@ func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, o
 	if options.steps && !options.inline {
 		items = v.applySteps(items, events, part.id)
 	}
-	return object{"items": items, "cursor": next}
+	page := object{"items": items, "cursor": next}
+	if timeline {
+		page["workbenchStepMissing"] = !stepFound
+		page["workbenchPart"] = index
+		page["workbenchBefore"] = before
+		if len(events) > 0 {
+			tail := events[len(events)-1]
+			if tail["seq"] == nil {
+				attempt := obj(tail["data"])
+				page["workbenchStep"] = selectKeys(attempt, "turn", "step")
+			}
+			for _, event := range slices.Backward(events) {
+				if seq, ok := integer(event["seq"]); ok {
+					page["workbenchSaved"] = seq + 1
+					break
+				}
+			}
+		}
+	}
+	return page
 }
 
 func chat(v *readView, body object, privateReplies bool) Reply {
@@ -172,16 +212,7 @@ func chat(v *readView, body object, privateReplies bool) Reply {
 	}
 	parts := partsFor(bot, "segments", currentPart(bot))
 	if requested := str(body["partId"]); requested != "" {
-		p := threadAt(botThreads(bot), requested)
-		if p == nil {
-			return Failure("bot/not-found", "Unknown Bot")
-		}
-		for _, part := range p {
-			if part.id == requested {
-				parts = []chatPart{part}
-				break
-			}
-		}
+		parts = v.selectedChatParts(threadAt(botThreads(bot), requested), requested, body)
 	}
 	if len(parts) == 0 {
 		return Failure("bot/not-found", "Unknown Bot")
@@ -253,17 +284,10 @@ func roomChat(v *readView, body object) Reply {
 	}
 	parts := partsFor(room, "parts", roomPart(room))
 	if id := str(body["partId"]); id != "" {
-		var only []chatPart
-		for _, part := range parts {
-			if part.id == id {
-				only = []chatPart{part}
-				break
-			}
-		}
-		if only == nil {
+		parts = v.selectedChatParts(parts, id, body)
+		if len(parts) == 0 {
 			return Failure("bot/not-found", "Unknown group chat part")
 		}
-		parts = only
 	}
 	cursor := chatCursor(body)
 	index := len(parts) - 1
@@ -274,7 +298,7 @@ func roomChat(v *readView, body object) Reply {
 	if index >= 0 && index < len(parts) {
 		result = v.partPage(parts, index, 0, cursor, id, pageOptions{room: true, steps: yes(body["steps"]), requestIDs: yes(body["includeRequestIds"])})
 	}
-	if yes(body["includeQueue"]) && len(parts) > 0 && cursor == nil {
+	if len(parts) > 0 && (v.ctx.Value(workbenchTimelineContextKey{}) == true || yes(body["includeQueue"]) && cursor == nil) {
 		result["sessionId"] = parts[len(parts)-1].id
 	}
 	result["roomId"], result["running"], result["speaking"] = id, false, nil

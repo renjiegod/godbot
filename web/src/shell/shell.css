@@ -1139,73 +1139,40 @@ html, body, #root {
   height: 10px;
 }
 
-/* Workbench connection controls sit in the shared workspace header. */
-.gb-remote-header {
-  display: flex;
-  justify-content: flex-end;
-  width: 100%;
-  min-width: 0;
-}
-
-.gb-chat-bar.gb-remote-toolbar { gap: 4px; }
-
-.gb-remote-title { padding-inline: 5px; }
-.gb-remote-title > :first-child:not(h1) { flex: none; }
-
-.gb-remote-title h1 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 13px;
-  font-weight: 600;
-  outline: none;
-}
-
-.gb-remote-controls,
+/* The target identity lives next to the same sidebar settings used locally. */
 .gb-remote-machine {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   min-width: 0;
-  max-width: 100%;
   gap: 5px;
-}
-
-.gb-remote-controls { flex: none; }
-
-.gb-remote-controls .bt-icon-btn:disabled { opacity: .45; cursor: default; }
-
-.gb-remote-machine,
-.gb-remote-parts {
   border: 1px solid var(--bt-line);
   border-radius: var(--bt-btn-r-sm);
   background: var(--bt-card);
   color: var(--bt-ink-2);
-  font: inherit;
   font-size: 12px;
-  padding: 4px 8px;
+  padding: 4px 6px;
 }
-
-.gb-remote-machine select {
+.gb-remote-machine select,
+.gb-remote-machine-name {
   min-width: 0;
   max-width: 15ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  cursor: pointer;
 }
-
-.gb-remote-machine-name {
-  max-width: 15ch;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.gb-remote-board-tools { display: flex; margin-inline-start: auto; }
+.gb-remote-dialog-actions { display: flex; gap: 8px; }
+.gb-wb-sidebar :is(.bt-round, .gb-workspace-action):disabled,
+[data-godbot-remote-workbench] button:disabled {
+  opacity: .55;
+  cursor: default;
 }
-
-.gb-remote-parts { min-width: 0; max-width: 22ch; }
-
 .gb-remote-status {
   flex: none;
   width: 7px;
@@ -1242,7 +1209,7 @@ html, body, #root {
 .gb-cmp-textform {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: end;
   gap: 6px;
 }
@@ -1262,18 +1229,3 @@ html, body, #root {
 .gb-cmp-textform textarea::placeholder { color: var(--bt-ink-3); }
 .gb-cmp-textform .gb-cmp-note,
 .gb-cmp-textform .gb-cmp-send-status { max-width: 16ch; }
-
-@media (max-width: 520px) {
-  [data-godbot-remote-workbench] .gb_header { padding-inline: 10px; }
-  .gb-remote-machine :is(select, .gb-remote-machine-name) { max-width: 10ch; }
-}
-
-@media (max-width: 480px) {
-  .gb-chat-bar.gb-remote-toolbar {
-    display: grid;
-    justify-items: end;
-    height: auto;
-  }
-
-  .gb-remote-toolbar > .gb-remote-title { max-width: 100%; height: 32px; }
-}
