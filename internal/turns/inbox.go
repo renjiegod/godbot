@@ -773,7 +773,8 @@ func (e *Engine) launchCheck(row *InboxRow) {
 			e.inboxSchedule(row.Check)
 		}
 	}
-	if in.startupChecks[row.ID] && !e.readingNative(row) {
+	waitingForReply := row.State == RowAccepted && row.Check != 0
+	if in.startupChecks[row.ID] && !e.readingNative(row) && !waitingForReply {
 		delete(in.startupChecks, row.ID)
 		e.inboxNow()
 	}
@@ -811,7 +812,7 @@ func (e *Engine) continueAccepted(row *InboxRow, turn loggedTurn) bool {
 	previousArgs := row.Args
 	resume := &InboxResume{ID: "resume/" + row.ID + "/" + firstNonEmpty(attempt.Token, strconv.FormatInt(turn.turn, 10)),
 		AcceptedAt: row.AcceptedAt, SessionID: attempt.SessionID, Turn: turn.turn}
-	if record, ok := e.resume.interrupted.Turns[attempt.SessionID]; ok {
+	if record, ok := e.resume.interrupted.Turns[attempt.SessionID]; ok && record.matches(turn) {
 		resume.Approval, resume.Joined, resume.QuestionReplies, resume.GoalID = record.Approval, record.Joined, record.QuestionReplies, record.GoalID
 	}
 	var tokens []string
@@ -931,31 +932,40 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		return nil
 	}
 	history := turnsOf(events)
+	native := len(attempt.Native) > 0
 	var turn *loggedTurn
+	carried := false
 	for i := len(history) - 1; i >= 0; i-- {
-		t := history[i]
+		t := &history[i]
+		var matched bool
 		if attempt.Steered {
-			if attempt.Turn != nil && t.turn == *attempt.Turn {
-				turn = &t
-				break
-			}
+			matched = attempt.Turn != nil && t.turn == *attempt.Turn
+		} else {
+			matched = attempt.Token != "" && slices.ContainsFunc(t.took, func(s Source) bool { return tokenOf(s) == attempt.Token })
+		}
+		if !matched {
 			continue
 		}
-		if slices.ContainsFunc(t.took, func(s Source) bool { return tokenOf(s) == attempt.Token && attempt.Token != "" }) {
-			turn = &t
-			break
+		turn = t
+		// The original delivery's reply route survives an owner steer. Other
+		// deliveries injected into its native turn only own that physical turn.
+		if !attempt.Steered && (row.AcceptedAt != 0 || native) {
+			next := followSteerCuts(history[i:])
+			carried = next.turn != t.turn
+			turn = &next
 		}
+		break
 	}
 	last := turn != nil && turn.turn == history[len(history)-1].turn
 	recoverable := last && (turn.reason == nil || RestartInterrupted(*turn.reason))
+	completed := turn != nil && turn.reason != nil && turn.reason.Kind == EndCompleted
 	if turn != nil && turn.reason != nil {
 		if outcome, ok := OutcomeOf(*turn.reason); ok && outcome.Status == "stopped" {
 			e.stopRow(row)
 			return e.save(true)
 		}
 	}
-	native := len(attempt.Native) > 0
-	if (row.AcceptedAt != 0 || !native) && turn != nil && turn.reason != nil && turn.reason.Kind == EndCompleted {
+	if completed && (row.AcceptedAt != 0 || !native) {
 		e.accept(row, nil)
 		return e.settleRecovered(row, *turn)
 	}
@@ -982,14 +992,19 @@ func (e *Engine) reconcile(row *InboxRow) error {
 			if activeRow(row, sessionID, live, has) {
 				return nil
 			}
+			if completed {
+				return e.settleRecovered(row, *turn)
+			}
 			switch read.seen.Status {
 			case "completed":
-				return e.settleRecovered(row, loggedTurn{reason: &EndReason{Kind: EndCompleted}, texts: []string{read.seen.Text}})
+				if !carried {
+					return e.settleRecovered(row, loggedTurn{reason: &EndReason{Kind: EndCompleted}, texts: []string{read.seen.Text}})
+				}
 			case "inProgress":
 				e.checkLater(row)
 				return nil
 			}
-			closed := last && turn.reason != nil && turn.reason.Kind == EndError && read.seen.Status == "interrupted"
+			closed := !carried && last && turn.reason != nil && turn.reason.Kind == EndError && read.seen.Status == "interrupted"
 			if !(recoverable || closed) || !e.continueAccepted(row, *turn) {
 				e.blocked(row, "REPLY_UNKNOWN", false, false)
 			}

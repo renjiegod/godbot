@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ type nativeExec struct {
 	*fakeExec
 	mu      sync.Mutex
 	send    func(text string) (bool, error)
+	read    func(json.RawMessage, string) (NativeDelivery, bool)
 	sent    []string
 	refusal error
 }
@@ -47,7 +49,10 @@ func (n *nativeExec) InboxReady(string, bool) func(context.Context) error {
 	return func(context.Context) error { return refusal }
 }
 
-func (n *nativeExec) ReadInboxDelivery(context.Context, string, json.RawMessage, string) (NativeDelivery, bool) {
+func (n *nativeExec) ReadInboxDelivery(_ context.Context, _ string, binding json.RawMessage, marker string) (NativeDelivery, bool) {
+	if n.read != nil {
+		return n.read(binding, marker)
+	}
 	return NativeDelivery{}, false
 }
 
@@ -174,5 +179,174 @@ func TestNativeReadinessBlocksBeforeStaging(t *testing.T) {
 	}
 	if got := h.rowOf("r1"); got.State != RowReplied {
 		t.Fatalf("after the fix the row is %+v", got)
+	}
+}
+
+func TestNativeInboxRestartAfterOwnerSteer(t *testing.T) {
+	for _, tc := range []struct {
+		name, receipt string
+		steer         bool
+		pending       bool
+		lostReceipt   bool
+	}{
+		{name: "interrupted predecessor", receipt: "interrupted", steer: true},
+		{name: "completed predecessor", receipt: "completed", steer: true},
+		{name: "running predecessor", receipt: "interrupted", steer: true, pending: true},
+		{name: "lost acceptance receipt", receipt: "interrupted", steer: true, lostReceipt: true},
+		{name: "completed latest attempt", receipt: "completed"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, store, team := newInboxHarness(t)
+			reads := make(chan string, 4)
+			var predecessorRead atomic.Bool
+			h.executor = &nativeExec{fakeExec: h.exec, read: func(raw json.RawMessage, marker string) (NativeDelivery, bool) {
+				var binding struct{ TurnID string }
+				if err := json.Unmarshal(raw, &binding); err != nil {
+					t.Errorf("read native binding: %v", err)
+					return NativeDelivery{}, false
+				}
+				select {
+				case reads <- binding.TurnID:
+				default:
+					t.Error("unexpected repeated native receipt lookup")
+				}
+				switch {
+				case binding.TurnID == "native-1" && marker == "r1":
+					return NativeDelivery{TurnID: binding.TurnID, Status: "interrupted"}, true
+				case binding.TurnID == "native-2" && strings.HasPrefix(marker, "resume/r1/"):
+					if tc.pending && !predecessorRead.Swap(true) {
+						return NativeDelivery{TurnID: binding.TurnID, Status: "inProgress"}, true
+					}
+					return NativeDelivery{TurnID: binding.TurnID, Status: tc.receipt, Text: "answer from native history"}, true
+				default:
+					t.Errorf("unexpected native receipt lookup: turn=%q marker=%q", binding.TurnID, marker)
+					return NativeDelivery{}, false
+				}
+			}}
+			h.restartWith(team)
+			t.Cleanup(func() { h.stopHost(false) })
+			a := h.bot("A", "Ann")
+			b := h.bot("B", "Bea", func(bot *Bot) { bot.Model = "native/m" })
+			entered := make(chan struct{}, 1)
+			nativeStep := func(turnID, answer string) stepFunc {
+				return func(ctx context.Context, step *Step) (StepEnd, error) {
+					if err := step.AppendInput(ctx); err != nil {
+						return 0, err
+					}
+					stream, err := step.External(ctx, llm.Request{Provider: "native", Model: "m", Messages: modelInput(ctx, step)},
+						func(ctx context.Context, _ llm.Request) (llm.Stream, error) {
+							delivery := InboxDeliveryOf(ctx)
+							if delivery == nil {
+								return nil, errors.New("native step did not receive a Bot inbox delivery")
+							}
+							if err := delivery.Starting(json.RawMessage(`{"route":"native","cliSessionId":"thread-1","cwd":"/work"}`)); err != nil {
+								return nil, err
+							}
+							delivery.Accepted(mustJSON(map[string]string{"turnId": turnID}))
+							return &fakeStream{ctx: ctx}, nil
+						})
+					if err != nil {
+						return 0, err
+					}
+					defer stream.Close()
+					if answer != "" {
+						_, err := step.Append(ctx, header(step), assistant(step, llm.Text(answer)))
+						return StepCompleted, err
+					}
+					entered <- struct{}{}
+					<-ctx.Done()
+					return 0, context.Cause(ctx)
+				}
+			}
+			waitAccepted := func(turn int64) {
+				h.waitFor("native delivery acceptance", func() bool {
+					h.pump()
+					row := h.rowOf("r1")
+					return row.State == RowAccepted && row.Attempt != nil && row.Attempt.Turn != nil && *row.Attempt.Turn == turn
+				})
+				h.wait(entered)
+			}
+			boot := func() {
+				h.restartWith(team)
+				h.start()
+				h.timers.fire(h.e.cfg.ResumeDelay)
+			}
+
+			h.exec.script(b, nativeStep("native-1", ""), nativeStep("native-2", ""))
+			h.start()
+			h.enqueue(request(h, "r1", "A", "B", "count the crates"), EnqueueOptions{OpenWork: &Work{From: "A", To: "B"}})
+			waitAccepted(1)
+			h.stopHost(false)
+			boot()
+			waitAccepted(2)
+			if tc.steer {
+				h.exec.script(b, hold(entered, nil))
+				h.steer(b, "owner follow-up")
+				h.wait(entered)
+			}
+			approval := Approval{Tool: "shell", Reason: "inspect the checklist"}
+			if tc.pending {
+				h.e.NoteApproval(b, &approval)
+			}
+			h.stopHost(false)
+			if tc.lostReceipt {
+				row := h.rowOf("r1")
+				row.State, row.AcceptedAt = RowSending, 0
+				store.put(FieldInbox, row.ID, row)
+			}
+			h.exec.script(b, nativeStep("native-4", "answer after restart"))
+			boot()
+			if tc.pending {
+				h.waitFor("native receipt retry", func() bool {
+					h.pump()
+					row := h.rowOf("r1")
+					return row.State == RowAccepted && row.Check > h.clock.millis()
+				})
+				_ = h.e.Recover(t.Context())
+				if saved := h.loadJournal().Turns[b]; saved.Approval == nil || *saved.Approval != approval || len(turnsOf(h.events(b))) != 3 {
+					t.Fatalf("recovery should retain turn 3 and its approval while the CLI is running: %+v", saved)
+				}
+				h.later(inboxCheck)
+			}
+			h.waitFor("native receipt reconciliation", func() bool {
+				h.pump()
+				row := h.rowOf("r1")
+				return row.State == RowReplied || row.State == RowBlocked && row.Reason == "REPLY_UNKNOWN" && row.Check == 0
+			})
+			row := h.rowOf("r1")
+			if row.State != RowReplied {
+				t.Fatalf("native request did not finish: state=%s reason=%s", row.State, row.Reason)
+			}
+			if tc.pending && (row.Resume == nil || row.Resume.Approval == nil || *row.Resume.Approval != approval) {
+				t.Fatalf("resumed request lost its turn 3 approval: %+v", row.Resume)
+			}
+			h.pump()
+			h.settle()
+			h.stopHost(false)
+			boot()
+			h.pump()
+			h.settle()
+
+			wants := "answer from native history"
+			deliveries := relays(h.events(b), "request")
+			if tc.steer {
+				wants = "answer after restart"
+				if len(deliveries) != 3 || deliveries[2].source.RestartOfTurn == nil || *deliveries[2].source.RestartOfTurn != 3 {
+					t.Fatalf("request did not resume from the owner-steered turn: %+v", deliveries)
+				}
+			} else if len(deliveries) != 2 {
+				t.Fatalf("completed native request was replayed: %+v", deliveries)
+			}
+			if replies := relays(h.events(a), "reply"); len(replies) != 1 || replies[0].source.ReplyTo != "r1" || !strings.Contains(replies[0].text, wants) {
+				t.Fatalf("requester received %+v, want one reply containing %q", replies, wants)
+			}
+			wantReads := 2
+			if tc.pending {
+				wantReads++
+			}
+			if len(reads) != wantReads || <-reads != "native-1" || <-reads != "native-2" || tc.pending && <-reads != "native-2" {
+				t.Fatal("the two restarts did not reconcile their native receipts")
+			}
+		})
 	}
 }
