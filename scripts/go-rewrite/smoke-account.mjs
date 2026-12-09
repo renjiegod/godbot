@@ -271,7 +271,9 @@ async function withBrowser(browser, controller, target, credentials) {
 
     const activeName = 'Updated from the other device'
     await target.account('rename', { deviceId: relayView.deviceId, name: activeName })
-    await machine.getByText(activeName, { exact: true }).waitFor({ timeout: 18000 })
+    const renamed = machine.getByText(activeName, { exact: true })
+    await renamed.waitFor({ timeout: 18000 })
+    assert.equal(await renamed.getAttribute('title'), activeName)
     await remote.getByText(message, { exact: true }).waitFor()
     if (screenshotDir) await page.screenshot({ path: join(screenshotDir, 'narrow-remote-chat-390.png') })
     await button(page, 'Work board').click()
