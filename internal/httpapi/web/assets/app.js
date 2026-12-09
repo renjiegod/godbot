@@ -8878,7 +8878,7 @@ body[data-ds-dark-theme] .gb-claude-usage {
   --transfer-outgoing-ink: #112d20;
 }
 body[data-ds-dark-theme] .gb-modal:has(.gb-transfer-panel) { --transfer-outgoing: #44c78c; }
-.gb-modal:has(.gb-transfer-panel) .gb-modal-body {
+.gb-modal:has(.gb-transfer-panel) > .gb-modal-body {
   display: flex;
   flex-direction: column;
   gap: 0;
