@@ -15,7 +15,8 @@ export async function openFullTeam(host) {
 export async function openSettingsPage(host, name) {
   const { page } = host
   const nav = page.locator('.bt-settings-layer:not([data-leaving]) .bt-settings-nav')
-  if (await nav.isVisible()) {
+  const restoringSettings = new URL(page.url()).hash.startsWith('#/godbot/settings/')
+  if (restoringSettings || await nav.isVisible()) {
     await nav.getByRole('button', { name }).click()
     return
   }
