@@ -1214,6 +1214,13 @@
       "behavior": "The Go Web workbench renders remote conversations and work items in the local workspace frame with the shared sidebar, transcript, composer and board. The remote toolbar shows the paired device and connection controls.",
       "dataFormat": "Existing workspace records, pairing records and wire payloads are reused.",
       "goTask": "GB-403 exercises remote chat and work-board writes, peer switching, narrow sidebar navigation, and target-approved terminal access in isolated Go hosts."
+    },
+    {
+      "delta": "7060991908f3dbb76e2f7c45644a3ac6736c159feea7d6f7e8dd6a7561a4776d",
+      "contract": "The paired Go workbench requests roster presentation and execution status through the existing scoped state endpoint.",
+      "behavior": "The Web sidebar follows the target workbench's sections and ordering. The sidebar and chat show activity for running Bot turns, group members and background conversations.",
+      "dataFormat": "The liveStatus option adds sidebar and activity fields to the workbench state response. Older callers retain the original response shape.",
+      "goTask": "GB-412 checks running Bot and group turns through the real paired-workbench link, including narrow layout, local return and reply completion. Go tests verify the scoped background status and compatibility."
     }
   ]
 }
