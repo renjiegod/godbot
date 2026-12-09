@@ -380,6 +380,7 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       const prev = sessionsState.getSnapshot()
       const currentMain = Object.values(prev.byId).find(row => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? null
       const ids = []
+      const seenIds = new Set()
       const nextById = { ...prev.byId }
       for (const bot of bots) {
         const current = bot.sessionId || bot.id
@@ -387,7 +388,10 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
         const openIds = (bot.openParts ?? []).flatMap(p => [p.sessionId, ...(p.parts ?? [])])
         const allIds = [...new Set([current, bot.id, ...(bot.parts ?? []), ...convIds, ...openIds])].filter(Boolean)
         for (const sid of allIds) {
-          if (!ids.includes(sid)) ids.push(sid)
+          if (!seenIds.has(sid)) {
+            seenIds.add(sid)
+            ids.push(sid)
+          }
           const old = nextById[sid] ?? {}
           nextById[sid] = {
             ...old,
@@ -405,7 +409,10 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
         const current = room.sessionId || room.id
         const allIds = [...new Set([current, room.id, ...(room.ownParts ?? []), ...(room.parts ?? [])])].filter(Boolean)
         for (const sid of allIds) {
-          if (!ids.includes(sid)) ids.push(sid)
+          if (!seenIds.has(sid)) {
+            seenIds.add(sid)
+            ids.push(sid)
+          }
           const old = nextById[sid] ?? {}
           nextById[sid] = {
             ...old,
@@ -421,7 +428,8 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       }
       for (const agent of agents) {
         for (const sid of agent.sessions ?? []) {
-          if (ids.includes(sid)) continue
+          if (seenIds.has(sid)) continue
+          seenIds.add(sid)
           ids.push(sid)
           const old = nextById[sid] ?? {}
           const title = titles[sid] ?? old.title ?? ''

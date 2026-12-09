@@ -327,9 +327,11 @@ export function apply(ctx, godbot) {
     return true
   }
 
+  let wakeRoster = () => {}
   ctx.effect(() => {
     let stopped = false
     let running = false
+    let again = false
     let timer
     let misses = 0
     // While the host keeps answering that nothing changed, asking every 1.5 s only makes
@@ -340,6 +342,7 @@ export function apply(ctx, godbot) {
       clearTimeout(timer)
       if (running || stopped) return
       running = true
+      again = false
       try {
         unchanged = await pull() ? 0 : unchanged + 1
         misses = 0
@@ -357,12 +360,23 @@ export function apply(ctx, godbot) {
           }
         }
       } finally { running = false }
-      if (!stopped) timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
+      if (!stopped) timer = setTimeout(loop, again ? 0 : pollDelay(document.hidden ? 10000 : 1500, unchanged))
     }
-    const wake = () => { if (!document.hidden) { unchanged = 0; void loop() } }
+    const wake = () => {
+      if (document.hidden) return
+      unchanged = 0
+      if (running) again = true
+      else void loop()
+    }
+    wakeRoster = wake
     document.addEventListener('visibilitychange', wake)
     void loop()
-    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+    return () => {
+      stopped = true
+      wakeRoster = () => {}
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', wake)
+    }
   }, 'godbot: roster poll')
 
   // Keep a window current as the host discovers and applies updates. Its release
@@ -805,6 +819,7 @@ export function apply(ctx, godbot) {
   }
   const actions = {
     godbot,
+    refreshRoster: () => wakeRoster(),
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
     ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact

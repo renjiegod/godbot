@@ -445,7 +445,7 @@ export function SessionView({
 
   // After a send: the roster poll wakes for the running state and the chat reads its tail.
   const onSent = () => {
-    if (feed && typeof document !== 'undefined') document.dispatchEvent(new Event('visibilitychange'))
+    if (feed) actions.refreshRoster?.()
     void live?.refresh()
     void loadInitial(true)
     pinnedRef.current = true
