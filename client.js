@@ -42599,7 +42599,8 @@ function ChatRows({ items, sessionId, roster, actions, useUi, clock: clock3 = fa
     if (item.kind === "bot" && last?.kind === "bot" && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text);
       last.end = item.time;
-    } else rows2.push(item.kind === "bot" ? { kind: "bot", nativeReport: item.nativeReport, texts: [item.text], time: item.time, end: item.time } : item);
+      last.live = item.live;
+    } else rows2.push(item.kind === "bot" ? { kind: "bot", nativeReport: item.nativeReport, texts: [item.text], time: item.time, end: item.time, live: item.live } : item);
   }
   let before;
   return rows2.flatMap((row2, index) => {
@@ -42629,7 +42630,7 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
     case "view":
       return (0, import_react41.createElement)(WidgetCell, { key, sessionId, callId: row2.callId, args: { text: (name) => name === "title" ? row2.title : void 0, value: (name) => name === "view" ? row2.view : void 0 }, done: true, isError: false, roster, actions });
     case "bot": {
-      const bubbles = (0, import_react41.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${row2.time}` : void 0, useUi, fold: FOLD_HUGE, textInteractionSource: true });
+      const bubbles = (0, import_react41.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${row2.time}` : void 0, useUi, streaming: row2.live, fold: FOLD_HUGE, textInteractionSource: true });
       const speaker = layoutOf(roster.prefs) === "flat" ? roster.byId[selfId] : void 0;
       return speaker ? (0, import_react41.createElement)(import_react41.Fragment, { key }, (0, import_react41.createElement)(SpeakerHead, { bot: speaker, time: row2.time }), bubbles) : bubbles;
     }

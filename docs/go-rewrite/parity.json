@@ -1256,6 +1256,13 @@
       "behavior": "The settings helper waits for the restored navigation or the visible launcher. The Go fixture serializes journal writes and drains the last write when stopping.",
       "dataFormat": "The Go fixture mirrors the existing JSON journal to a temporary file before replacing the snapshot.",
       "goTask": "E16 exercises task workflows restored after refresh and restart, followed by team template export and import."
+    },
+    {
+      "delta": "727b2b3bf2922a0927c46506a81d14104a308264acc34b421d9431a6ba714a47",
+      "contract": "The standalone Go workbench reloads the current chat page on feed updates. The shared chat renderer passes through the live flag on the last Bot text block.",
+      "behavior": "The Web transcript shows one growing reply and renders its Markdown from the full block. On completion the saved page replaces the live text in the transcript.",
+      "dataFormat": "The renderer reads the existing chat live flag. The Go host sends the same feed events and preserves the existing message format.",
+      "goTask": "GB-417 verifies one reply during overlapping updates, split Markdown links, reload during generation, and a single saved answer."
     }
   ]
 }

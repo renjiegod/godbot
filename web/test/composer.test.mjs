@@ -33,7 +33,7 @@ import {
 import { createLiveSession } from '../src/shell/live-session.js'
 import { createStandaloneContext, createStoreHook } from '../src/shell/cordis-shim.js'
 import { ReadOnlyComposer, WritableComposer } from '../src/shell/Composer.js'
-import { SessionView, streamLanded } from '../src/shell/SessionView.js'
+import { SessionView } from '../src/shell/SessionView.js'
 import { matchesSessionMessage } from '../src/shell/session-helpers.js'
 
 const team = (extra = {}) => ({
@@ -361,12 +361,6 @@ test('the standalone shell reports a running turn in its session status', () => 
   assert.equal(ctx.sessions.statusMap.getSnapshot(), after, 'no change, no new status')
   ctx.sessions.syncRunning({})
   assert.equal(ctx.sessions.statusMap.getSnapshot().get('s1').running, false)
-})
-
-test('a streamed reply gives way once the chat holds it', () => {
-  assert.equal(streamLanded([{ kind: 'bot', text: 'Hello there' }], 'Hello there'), true)
-  assert.equal(streamLanded([{ kind: 'user', text: 'Hello there' }], 'Hello there'), false)
-  assert.equal(streamLanded([], ''), true)
 })
 
 function writableProps(overrides = {}) {

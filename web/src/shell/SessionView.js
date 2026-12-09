@@ -4,10 +4,9 @@ import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../src/client/execution-history.js'
-import { hostText, mdLabels, t } from '../../../src/client/team-ui/i18n.js'
+import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
-import { MarkdownText } from '../primitives.js'
 import { callTeam } from '../transport/http-client.js'
 import {
   matchesSessionMessage,
@@ -24,6 +23,7 @@ import { RoomRows } from './room-rows.js'
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
 
 const STICK_PX = 64
+const CHAT_REFRESH_MS = 180
 // Drafts live as long as the window: switching chats keeps each one's words and photos.
 const drafts = createDraftStore()
 const NO_WORK = Object.freeze({ bots: {}, rooms: {}, approvals: [], turns: {} })
@@ -129,12 +129,6 @@ export function SessionView({
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  // The reply a Bot is writing, from the feed's stream frames: kept after its end until
-  // the chat read that holds it lands, so the words never blink out between the two.
-  const [stream, setStream] = useState(null)
-  // The chat read shows the step under way as far as it has spoken (live rows); the
-  // stream shows only what it said since.
-  const streamText = unshownStream(stream?.text ?? '', items)
   const hasActivity = Boolean(activity)
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
@@ -189,13 +183,6 @@ export function SessionView({
     return () => live.close()
   }, [live])
   useEffect(() => { if (live && items.length > 0 && pending.length > 0) live.settle(items) }, [live, items, pending])
-  // A reply the chat never shows (stopped before it was saved) does not stay on screen.
-  useEffect(() => {
-    if (!stream?.ended) return undefined
-    const timer = setTimeout(() => setStream(prev => (prev?.ended ? null : prev)), 5000)
-    return () => clearTimeout(timer)
-  }, [stream?.ended, stream?.attempt])
-
   const loadInitial = useCallback(async (silent = false) => {
     const cur = targetRef.current
     if (!cur) return
@@ -219,20 +206,6 @@ export function SessionView({
       setItems((prev) => {
         if (silent && pollInterval && historyReadRef.current) return mergePolledHistory(prev, incoming)
         if (silent && prev.length > 0 && incoming.length > 0) {
-          const prevLast = prev.at(-1)
-          const incLast = incoming.at(-1)
-          if (
-            prev.length >= incoming.length &&
-            prevLast?.id === incLast?.id &&
-            prevLast?.time === incLast?.time &&
-            prevLast?.timelineId === incLast?.timelineId &&
-            prevLast?.seq === incLast?.seq &&
-            prevLast?.text === incLast?.text &&
-            prevLast?.requestId === incLast?.requestId &&
-            prevLast?.status === incLast?.status
-          ) {
-            return prev
-          }
           // Preserve earlier prepended items if a tail refresh appends newer messages.
           const firstIncSeq = incoming[0]?.seq
           if (typeof firstIncSeq === 'number') {
@@ -248,8 +221,6 @@ export function SessionView({
       if (!silent || !pollInterval || !historyReadRef.current) setCursor(nextCursor)
       setPartStart(res?.partStart ? { ...res.partStart, sessionId: cur.sessionId } : null)
       setError('')
-      // A finished reply's streamed words give way to the chat once it holds them.
-      setStream(prev => (prev?.ended && streamLanded(incoming, prev.text) ? null : prev))
       // A Bot's parts sort by the host's partActivity, the DSH session-list time a reply
       // does not move; only a group chat takes its last message's time from here.
       const stamped = [...incoming].reverse().find(it => typeof it?.time === 'number' && it.time > 0)?.time
@@ -286,7 +257,6 @@ export function SessionView({
     historyReadRef.current = false
     setItems([])
     setCursor(null)
-    setStream(null)
     setError('')
     if (target) void loadInitial(false)
     return () => { generationRef.current += 1 }
@@ -345,7 +315,7 @@ export function SessionView({
     if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, streamText, pending.length, work.replyWaits, hasActivity])
+  }, [items, pending.length, work.replyWaits, hasActivity])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -364,16 +334,32 @@ export function SessionView({
   useEffect(() => {
     if (!feed) return undefined
     let refreshTimer = null
+    let refreshing = false
+    let refreshPending = false
+    let disposed = false
+    // The chat page projects both the current reply and saved messages. Coalesce
+    // feed events into reads so every Markdown block is rendered from a single source.
     const scheduleTailRefresh = () => {
-      clearTimeout(refreshTimer)
-      refreshTimer = setTimeout(() => { void loadInitial(true) }, 120)
+      if (disposed) return
+      refreshPending = true
+      if (refreshing || refreshTimer !== null) return
+      refreshTimer = setTimeout(async () => {
+        refreshTimer = null
+        refreshPending = false
+        refreshing = true
+        try {
+          await loadInitial(true)
+        } finally {
+          refreshing = false
+          if (refreshPending) scheduleTailRefresh()
+        }
+      }, CHAT_REFRESH_MS)
     }
     let queueTimer = null
     const scheduleQueueRefresh = () => {
       clearTimeout(queueTimer)
       queueTimer = setTimeout(() => { void liveRef.current?.refresh() }, 150)
     }
-    let seenHello = false
     const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live', 'turn-end'], (payload, topic) => {
       const cur = targetRef.current
       if (!cur) return
@@ -381,21 +367,19 @@ export function SessionView({
         scheduleQueueRefresh()
         return
       }
-      if (topic === 'hello') {
-        if (!seenHello) {
-          seenHello = true
-          return
-        }
+      if (topic === 'hello' || topic === 'revision') {
         scheduleTailRefresh()
         scheduleQueueRefresh()
         return
       }
-      if (topic === 'revision') {
+      if (topic === 'stream' && payload?.sessionId === cur.sessionId) {
         scheduleTailRefresh()
-        scheduleQueueRefresh()
         return
       }
-      if ((topic === 'chat-timeline' || topic === 'turn-end') && payload?.sessionId === cur.sessionId) {
+      if (
+        ((topic === 'chat-timeline' || topic === 'turn-end') && payload?.sessionId === cur.sessionId) ||
+        (topic === 'message' && matchesSessionMessage(cur, payload))
+      ) {
         scheduleTailRefresh()
         scheduleQueueRefresh()
         return
@@ -404,42 +388,14 @@ export function SessionView({
         scheduleTailRefresh()
         return
       }
-      if (topic === 'message' && matchesSessionMessage(cur, payload)) {
-        // While reconciling local sends, read their request IDs from chat.
-        // The legacy feed deliberately omits them.
-        if (payload?.item && !liveRef.current?.store.getSnapshot().pendingSubmissions.length) {
-          setStream(null)
-          setItems(prev => {
-            const item = payload.item
-            if (item.seq != null && prev.some(existing => existing.seq === item.seq && existing.kind === item.kind)) {
-              return prev
-            }
-            return [...prev, item]
-          })
-        } else {
-          scheduleTailRefresh()
-        }
-        return
-      }
-      if (topic === 'stream' && payload?.sessionId === cur.sessionId) {
-        const attempt = payload.attemptId ?? null
-        if (payload.phase === 'start') setStream({ attempt, text: '', ended: false })
-        else if (typeof payload.text === 'string') {
-          setStream(prev => (prev && prev.attempt === attempt && !prev.ended
-            ? { ...prev, text: prev.text + payload.text }
-            : { attempt, text: payload.text, ended: false }))
-        } else if (payload.phase === 'end') {
-          setStream(prev => (prev && prev.text !== '' ? { ...prev, ended: true, endedAt: Date.now() } : null))
-          scheduleTailRefresh()
-        }
-      }
     })
     return () => {
+      disposed = true
       clearTimeout(refreshTimer)
       clearTimeout(queueTimer)
       unsub()
     }
-  }, [feed, loadInitial])
+  }, [feed, loadInitial, targetKey])
 
   const onScroll = () => {
     const el = scrollerRef.current
@@ -476,7 +432,7 @@ export function SessionView({
     return h('div', { className: 'gb-sv-empty' }, '请从左侧选择 Bot 或群聊以查看会话历史。')
   }
 
-  const displayItemsCount = items.length + (streamText ? 1 : 0) + pending.length
+  const displayItemsCount = items.length + pending.length
 
   // After a send: the roster poll wakes for the running state and the chat reads its tail.
   const onSent = () => {
@@ -577,11 +533,6 @@ export function SessionView({
                 h(DelegatedToolsButton, { actions, ...it.delegatedTools }))) : null)
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
-        streamText ? h('div', { className: 'bt-astack gb-sv-streaming', 'data-streaming': stream?.ended ? 'ended' : 'live' },
-          h('div', { className: 'bt-msg' },
-            h('div', { className: 'bt-msg-line' },
-              h('div', { className: 'bt-bubble' },
-                h(MarkdownText, { text: streamText, streaming: !stream?.ended, labels: mdLabels(), variant: 'compact' }))))) : null,
         waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
           name ? h('strong', null, name) : null,
           t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
@@ -614,27 +565,6 @@ export function SessionView({
           onSent,
         })
         : h(ReadOnlyComposer, { mode, roster }))))
-}
-
-// Whether the chat now holds a streamed reply: a Bot row with the same opening words.
-export function streamLanded(items, text) {
-  const head = String(text ?? '').trim().slice(0, 120)
-  if (head === '') return true
-  return (items ?? []).some(item => item?.kind === 'bot' && typeof item.text === 'string' && item.text.trim().slice(0, 120) === head)
-}
-
-// What a stream said past the live rows of the chat read, which hold its earlier
-// blocks: their texts, in order, open the stream.
-export function unshownStream(text, items) {
-  const live = (items ?? []).filter(item => item?.live && item.kind === 'bot' && typeof item.text === 'string' && item.text !== '')
-  if (live.length === 0 || !text) return text
-  let rest = text
-  for (const item of live) {
-    const at = rest.indexOf(item.text)
-    if (at === -1) return text
-    rest = rest.slice(at + item.text.length)
-  }
-  return rest.trim()
 }
 
 const NO_PENDING = Object.freeze([])
