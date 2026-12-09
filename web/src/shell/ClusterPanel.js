@@ -1,9 +1,10 @@
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h, Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { writeClipboard } from '../primitives.js'
 import { GodbotModal } from '../../../src/client/modal.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { language } from '../../../src/client/team-ui/i18n.js'
 import { workBoardHash } from '../../../src/team/workspace-routes.js'
+import { navigateWorkbench, parseWorkbenchLocation, readWorkbenchLocation, subscribeWorkbenchLocation, workbenchHref } from './workbench-location.js'
 
 const label = (en, zh) => language().startsWith('zh') ? zh : en
 const field = (name, control) => h('label', { className: 'cluster-field' }, h('span', null, name), control)
@@ -224,15 +225,17 @@ function Dispatch({ inventory, allowedWorkers, busy, perform, cardId, requiremen
   submit(label('Queue task', '任务入队'), busy || !canQueue))
 }
 
-function Jobs({ jobs, workersById, busy, perform, close }) {
+function Jobs({ jobs, workersById, busy, perform, close, boardHref }) {
   return h('section', { className: 'cluster-section' }, h('h3', null, label('Cluster jobs', '集群任务')),
     !jobs.length && h('p', { className: 'cluster-empty' }, label('No cluster jobs yet.', '尚无集群任务。')),
     ...jobs.map(job => {
       const worker = workersById.get(job.workerId)
       const tone = job.state === 'completed' ? 'positive' : job.state === 'failed' ? 'negative' : active(job) ? 'attention' : undefined
+      const hash = workBoardHash + '/' + job.cardId
       return h('article', { key: job.id, className: 'cluster-box cluster-job' },
         h('div', { className: 'cluster-line' },
-          h('a', { href: workBoardHash + '/' + job.cardId, onClick: close }, job.cardId + ' · ', h('span', null, job.title || job.capability)),
+          h('a', { href: boardHref ? boardHref(hash) : hash, onClick: boardHref ? undefined : close },
+            job.cardId + ' · ', h('span', null, job.title || job.capability)),
           h('span', { className: 'cluster-status', 'data-tone': tone }, stateLabels[job.state] ? label(...stateLabels[job.state]) : job.state)),
         h('p', { className: 'cluster-hint' }, [worker?.name || job.workerId || anyWorker(), job.capability,
           job.updatedAt ? contactTime(job.updatedAt) : ''].filter(Boolean).join(' · ')),
@@ -244,12 +247,13 @@ function Jobs({ jobs, workersById, busy, perform, close }) {
     }))
 }
 
-export function ClusterPanel({ close, back, cardId, requirementsRevision, initialView }) {
+export function ClusterPanel({ close, back, cardId, requirementsRevision, initialView, activeView, onView, boardHref }) {
   const [inventory, setInventory] = useState(null)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const [view, setView] = useState(initialView || (cardId ? 'dispatch' : 'workers'))
+  const [tab, setTab] = useState(initialView || (cardId ? 'dispatch' : 'workers'))
+  const view = activeView ?? tab
   const running = useRef(false)
 
   useEffect(() => {
@@ -284,7 +288,11 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
     catch (err) { setError(err.message) }
     finally { running.current = false; setBusy(false) }
   }
-  function navigate(next) { setError(''); setView(next) }
+  function navigate(next) {
+    setError('')
+    if (onView) onView(next)
+    else setTab(next)
+  }
   const workersById = new Map(inventory?.workers.map(worker => [worker.id, worker]))
   const allowedWorkers = inventory?.workers.filter(worker => worker.enabled) || []
   const tabs = { workers: label('Workers', '节点'), dispatch: label('Dispatch', '派发'), jobs: label('Jobs', '任务') }
@@ -300,12 +308,22 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
       } }),
       inventory && h('div', { hidden: view !== 'dispatch' }, h(Dispatch, { inventory, allowedWorkers, busy, perform, cardId, requirementsRevision,
         showWorkers: () => navigate('workers'), queued(job) { setInventory(current => ({ ...current, jobs: [job, ...current.jobs.filter(item => item.id !== job.id)] })); navigate('jobs') } })),
-      inventory && view === 'jobs' && h(Jobs, { jobs: inventory.jobs, workersById, busy, perform, close })))
+      inventory && view === 'jobs' && h(Jobs, { jobs: inventory.jobs, workersById, busy, perform, close, boardHref })))
 }
 
 export function ClusterButton(props) {
-  const [open, setOpen] = useState(false)
+  const location = useSyncExternalStore(subscribeWorkbenchLocation, readWorkbenchLocation)
+  const route = parseWorkbenchLocation(location)
+  const cardId = props.cardId || ''
   const text = m(props.cardId ? 'Dispatch to worker' : 'Worker cluster')
-  return h('div', null, button(text, () => setOpen(true)),
-    open && h(ClusterPanel, { ...props, close: () => setOpen(false) }))
+  const open = () => navigateWorkbench({ panel: 'cluster', cluster: cardId ? 'dispatch' : '', clusterCard: cardId })
+  return h(Fragment, null,
+    h('div', null, button(text, open)),
+    cardId && route.panel === 'cluster' && route.clusterCard === cardId && h(ClusterPanel, {
+      ...props,
+      activeView: route.cluster,
+      close: () => navigateWorkbench({ panel: '' }, { replace: true, backToPanelParent: true }),
+      onView: cluster => navigateWorkbench({ panel: 'cluster', cluster }),
+      boardHref: hash => workbenchHref(location, { hash, panel: '' }),
+    }))
 }

@@ -26,6 +26,7 @@ function endMessage(reason) {
 const uuid = () => globalThis.crypto.randomUUID()
 const initial = {
   machines: [],
+  devicesLoaded: false,
   target: null,
   hello: null,
   session: null,
@@ -61,8 +62,10 @@ function MachineDrawer({ children, close }) {
   )
 }
 
-export function RemoteComputerSessions({ client, close, back, workbench, callWorkbench }) {
-  const [view, setView] = useState(() => workbench ? { ...initial, target: workbench, busy: true } : initial),
+export function RemoteComputerSessions({ client, close, back, workbench, callWorkbench, device, onDevice }) {
+  const [view, setView] = useState(() => workbench
+    ? { ...initial, target: workbench, busy: true }
+    : { ...initial, thisComputer: device === 'local' }),
     [offer, setOffer] = useState(''),
     [review, setReview] = useState(null)
   const [viewId] = useState(uuid)
@@ -71,6 +74,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
   const [workbenches, setWorkbenches] = useState(false)
   const heading = useRef(null)
   const listRequest = useRef(0)
+  const restoreDevice = useRef(device && device !== 'local')
   const live = useRef(true),
     current = useRef(view),
     run = useRef(0)
@@ -103,7 +107,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
     if (callWorkbench) return
     const version = ++listRequest.current
     const machines = await local('list')
-    if (version === listRequest.current) update({ machines })
+    if (version === listRequest.current) update({ machines, devicesLoaded: true })
   }, [local, update, callWorkbench])
   useEffect(() => {
     live.current = true
@@ -245,6 +249,13 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       await refresh()
     })
   }
+  useEffect(() => {
+    if (!restoreDevice.current || !view.devicesLoaded) return
+    restoreDevice.current = false
+    const machine = view.machines.find(item => item.id === device)
+    if (machine) void connect(machine)
+    else update({ status: t('Connection unavailable') })
+  }, [device, view.devicesLoaded, view.machines])
   async function pair() {
     await work(async (still) => {
       let result
@@ -263,6 +274,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       setReview(null)
       update({ target: result.machine, hello: result.hello, pairing: false })
       await refresh()
+      if (still()) onDevice?.(result.machine.id)
     })
   }
   function pairPage() {
@@ -319,6 +331,10 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
   function switchMachine(machine) {
     setDrawer(false)
     if (id === machine.id && view.hello && !view.pairing) return
+    const open = () => {
+      if (onDevice && device !== machine.id) onDevice(machine.id)
+      else return connect(machine)
+    }
     if (view.session && !exited)
       confirm(
         view.session.mode === 'terminal'
@@ -327,14 +343,18 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
               name: view.target.name,
             })
           : m('End this session and switch devices?'),
-        () => connect(machine),
+        open,
       )
-    else void connect(machine)
+    else void open()
   }
   function thisComputer() {
     setDrawer(false)
     if (view.thisComputer) return
     const open = async () => {
+      if (onDevice) {
+        onDevice('local')
+        return
+      }
       const token = run.current + 1
       await drop('')
       if (!live.current || token !== run.current) return
@@ -359,7 +379,10 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
     await drop('')
     await work(async (still) => {
       await local('forget', { id })
-      if (still()) update({ target: null, hello: null })
+      if (still()) {
+        update({ target: null, hello: null })
+        onDevice?.('', { replace: true })
+      }
       await refresh()
     })
   }

@@ -25,7 +25,9 @@ function normalizeAuthedUrl() {
     const url = new URL(window.location.href)
     if (url.pathname === '/login' || url.searchParams.has('error') || url.searchParams.has('token')) {
       const hash = url.hash || '#/godbot'
-      window.history.replaceState(null, '', `/${hash}`)
+      url.searchParams.delete('error')
+      url.searchParams.delete('token')
+      window.history.replaceState(null, '', `/${url.search}${hash}`)
     } else if (!url.hash || url.hash === '#') {
       window.history.replaceState(null, '', `${url.pathname}${url.search}#/godbot`)
     }

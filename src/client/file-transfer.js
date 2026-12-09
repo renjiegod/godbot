@@ -446,7 +446,7 @@ function TransferWorkspace({ state, feed, refresh }) {
     }))
 }
 
-function TransferDialog({ close }) {
+export function TransferDialog({ close }) {
   const [state, setState] = useState(null)
   const [feed, setFeed] = useState(null)
   const [error, setError] = useState('')
@@ -501,13 +501,13 @@ function TransferDialog({ close }) {
     state && h(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh }))
 }
 
-export function FileTransferButton() {
+export function FileTransferButton({ onOpen } = {}) {
   const [open, setOpen] = useState(false)
   const title = t('File Transfer Assistant')
   return h(Fragment, null,
     h('button', {
       type: 'button', className: 'gb-workspace-action', title, 'aria-label': title,
-      'aria-haspopup': 'dialog', 'aria-expanded': open, onClick: () => setOpen(true),
+      'aria-haspopup': 'dialog', 'aria-expanded': onOpen ? undefined : open, onClick: onOpen ?? (() => setOpen(true)),
     }, h(Icon, { name: 'transfer', size: 17 })),
     open && h(TransferDialog, { close: () => setOpen(false) }))
 }

@@ -19,7 +19,8 @@ import { MiniIcon } from './work-board-ui.js'
 import { FilterBar } from './work-board-search.js'
 import { BoardLists, dropCommand, dropTargets, quickCreateStatus, WorkCard } from './work-board-lists.js'
 import { WorkItemDetail } from './work-board-drawer.js'
-import { filterLink, priorities, viewDisplay } from '../team/work-board-planning.js'
+import { priorities, viewDisplay } from '../team/work-board-planning.js'
+import { workBoardPageHash } from '../team/workspace-routes.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
 
 const button = (label, onClick, props = {}) => h('button', { type: 'button', onClick, ...props }, label)
@@ -248,21 +249,30 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
     return () => clearTimeout(timer)
   }, [notice])
   const readOnly = !!(roster.readOnly || view?.readOnly || !reachable)
+  const navigate = (target, replace = false) => {
+    const hash = workBoardPageHash(target)
+    if (actions.locationRoute) actions.locationRoute.navigate(hash, { replace })
+    else if (location.hash !== hash) history.replaceState(history.state, '', hash)
+  }
+  const selectedRoute = typeof selection === 'string' ? { id: selection, comment: commentFocus } : selection ?? {}
+  const routedFilters = { owner: filter.owner, room: filter.room, source: filter.source, section: filter.section,
+    tab: filter.tab === 'all' && !initial.filters?.tab && !viewId ? undefined : filter.tab }
   const resetFilters = () => {
+    navigate({ ...selectedRoute, filters: { tab: 'all' } })
     setViewId('')
     setFilter({ ...defaultFilters })
   }
-  const applyView = saved => {
+  const applyView = (saved, fromHistory = false) => {
     setViewId(saved?.id ?? '')
-    setFilter({ ...defaultFilters, ...saved?.filters })
+    setFilter({ ...defaultFilters, ...saved?.filters, ...(fromHistory ? initial.filters : null) })
     setDisplay(viewDisplay(saved?.display))
-    history.replaceState(history.state, '', saved?.visibility === 'shared' ? filterLink(saved.id) : '#/godbot/work')
+    if (!fromHistory) navigate({ ...selectedRoute, viewId: saved?.id })
   }
   useEffect(() => {
     if (!initial.viewId || !view?.catalog || last.current === initial.viewId) return
     last.current = initial.viewId
-    const saved = view.catalog.views.find(row => row.id === initial.viewId && row.visibility === 'shared')
-    if (saved) applyView(saved)
+    const saved = view.catalog.views.find(row => row.id === initial.viewId && !row.archived)
+    if (saved) applyView(saved, true)
     else setManagementError(t('The saved view is unavailable.'))
   }, [view?.catalog, initial.viewId])
   useEffect(() => {
@@ -270,20 +280,15 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       localStorage.setItem(storageKey, JSON.stringify({ ...display, ui, filters: { ...filter, search: '' } }))
     } catch {}
   }, [display, filter, ui])
-  const route = (id, comment = null) =>
-    history.replaceState(
-      history.state,
-      '',
-      location.pathname + location.search + (id ? '#/godbot/work/' + id + (comment ? '/comment/' + comment : '') : viewId ? filterLink(viewId) : '#/godbot/work'),
-    )
-  const pick = (id, focus = true) => {
+  const route = (id, comment = null, replace = false) => navigate({ id, comment, viewId, filters: routedFilters }, replace)
+  const pick = (id, focus = true, updateLocation = true) => {
     if (focus && !panel.current?.contains(document.activeElement)) opener.current = document.activeElement
     setForm(null)
     setAnchor(null)
     setSelection(id)
     setQuote(null)
     setCommentFocus(null)
-    route(typeof id === 'string' ? id : null)
+    if (updateLocation) route(typeof id === 'string' ? id : null)
   }
   const closeDetail = () => {
     if (anchor) {
@@ -386,9 +391,9 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
     setForm(createForm(options))
   }
   function openComment(id, commentId) {
-    if (item?.id !== id) pick(id)
+    if (item?.id !== id) pick(id, true, false)
     setCommentFocus(commentId)
-    history.replaceState(history.state, '', '#/godbot/work/' + id + '/comment/' + commentId)
+    route(id, commentId)
   }
   function annotate(selected) {
     setQuote(selected)
@@ -397,7 +402,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   async function copy(kind) {
     if (!item) return
     try {
-      await writeClipboard(kind === 'id' ? item.id : new URL('#/godbot/work/' + item.id, location.href).href)
+      await writeClipboard(kind === 'id' ? item.id : new URL(workBoardPageHash({ id: item.id }), location.href).href)
       setNotice(t(kind === 'id' ? 'Copied {id}' : 'Link copied', { id: item.id }))
     } catch (cause) {
       setNotice(cause.message)
@@ -464,9 +469,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   const freshBoard =
     Object.keys(defaultFilters).every((k) => filter[k] === defaultFilters[k]) && !view?.counts.history
   useEffect(() => {
-    if (!selection || !item || last.current === item.id) return
-    last.current = item.id
-    route(item.id, commentFocus)
+    if (selection?.taskId && item) route(item.id, commentFocus, true)
   }, [selection, item, commentFocus])
   const toggleList = phase => setUi(old => ({ ...old, collapsed: { ...old.collapsed, [phase]: !old.collapsed[phase] } }))
   const statusLists = ['list', 'board'].includes(layout) && display.groupBy === 'phase'
@@ -483,7 +486,11 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       h(BoardHeading, {
         tabs: { all: 'All work', mine: 'Needs my action', history: 'History' },
         counts: view?.counts, selected: filter.tab, readOnly,
-        onSelect: tab => setFilter(old => ({ ...old, tab })),
+        onSelect: tab => {
+          if (tab === filter.tab) return
+          setFilter(old => ({ ...old, tab }))
+          navigate({ ...selectedRoute, viewId, filters: { ...routedFilters, tab } })
+        },
         onCreate: () => {
           if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement
           setAnchor(null)

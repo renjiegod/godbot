@@ -768,7 +768,7 @@ export function apply(ctx, godbot) {
   const actions = {
     godbot,
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
-    ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded }),
+    ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact
     // destination before asking the Host to switch, then open it once it is live. A part
     // that runs takes input like the current one always does: the composer queues or
@@ -814,7 +814,8 @@ export function apply(ctx, godbot) {
     // or the click appears to do nothing.
     isAgentSession: id => isAgentSessionId(id),
     openSession: (id) => {
-      if(ui.getSnapshot().workBoard)actions.closeWorkBoard()
+      if (ui.getSnapshot().workBoard) actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) })
+      if (godbot.locationRoute) actions.closeSettings({ fromHistory: true })
       // A DSH Agent Session id lands on the plain surface, not the Bot skin.
       if (isAgentSessionId(id)) return actions.openAgentSession(id)
       ui.set(state => (state.newChat || state.exchange || state.menu || state.palette || state.groupSearch ? { ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null } : state))
@@ -824,7 +825,7 @@ export function apply(ctx, godbot) {
     // The conversation replacements withdraw for a plain Session; set the surface
     // before the navigation so the Bot skin never flashes.
     openWorkSession: (anchor) => {
-      actions.closeWorkBoard()
+      actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) })
       if (anchor.roomId && anchor.botId && anchor.sessionId && Number.isSafeInteger(anchor.turnId)) {
         actions.openSession(anchor.roomId)
         actions.showMemberWork(anchor.roomId, anchor.botId, { sessionId: anchor.sessionId, turn: anchor.turnId })

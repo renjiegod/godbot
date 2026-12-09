@@ -202,17 +202,22 @@ function SandboxDetails({ row, byKind, enabled, locked, openProvider, manage }) 
           { key: kind })) : null))
 }
 
-export function SandboxSetupPage({ client, builtins, actions, initialRoute, readOnly, run }) {
+export function SandboxSetupPage({ client, builtins, actions, initialRoute, initialInstance, readOnly, run }) {
   const byKind = Object.fromEntries(builtins.filter(agent => Object.hasOwn(sandboxProviderKinds, agent.route))
     .map(agent => [sandboxProviderKinds[agent.route], agent]))
   const initialKind = sandboxProviderKinds[initialRoute]
-  const [panel, setPanel] = useState(initialKind && !readOnly ? 'create' : 'list')
-  const [selected, select] = useState('')
+  const [panel, setPanel] = useState(initialInstance ? 'detail' : initialKind && !readOnly ? 'create' : 'list')
+  const selected = initialInstance ?? ''
   const [confirm, setConfirm] = useState(false)
   const { view, saving, problem, change, refresh, clearError } = useSandboxView(client)
   const row = view?.sandboxes.find(item => item.id === selected)
   const locked = readOnly || saving
-  const open = (next, id = '') => { clearError(); setPanel(next); select(id) }
+  const open = (next, id = '') => {
+    if (next === 'detail') return actions.openSettings('sandboxes', { instance: id })
+    if (panel === 'detail') return actions.openSettings('sandboxes')
+    clearError()
+    setPanel(next)
+  }
   const openProvider = route => actions.openSettings('local-agents', route)
   const label = t('Enable sandbox accounts')
   const create = async payload => {
@@ -243,7 +248,7 @@ export function SandboxSetupPage({ client, builtins, actions, initialRoute, read
         h(CreateSandbox, { initialKind, byKind, actions, run, locked: locked || view.creating || view.registryIssue, create })) :
         panel === 'detail' ? h(Fragment, null, back(() => open('list')),
           row ? h(SandboxDetails, { row, byKind, enabled: view.enabled, locked, openProvider, manage }) :
-            h('p', { className: 'gb-pr-muted', role: 'status' }, t('Loading sandboxes…'))) :
+            h('p', { className: 'gb-pr-muted', role: 'status' }, t('This sandbox is unavailable.'))) :
           h(Fragment, null,
             h('div', { className: 'gb-pr-heading' }, h('h3', null, t('Sandbox instances')),
               h('div', { className: 'gb-pr-actions' }, button('Refresh', refresh, { disabled: saving }),

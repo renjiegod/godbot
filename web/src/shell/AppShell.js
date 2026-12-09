@@ -5,7 +5,8 @@ import { mountTeamSurface, TEAM_CONTROLS_CSS } from '../../../src/client/team-su
 import { SIDEBAR_CSS } from '../../../src/client/team-ui/sidebar.js'
 import { USER_MESSAGE_CSS } from '../../../src/client/team-ui/user-message.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
-import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
+import { hostText, installLocale, t } from '../../../src/client/team-ui/i18n.js'
+import { m } from '../../../src/client/machine-copy.js'
 import { CONVERSATION_CSS, installStyles, SHELL_CSS } from '../../../src/client/team-ui/styles.js'
 import { useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
 import controlsCss from '../../../src/client/workspace-controls.css'
@@ -25,21 +26,8 @@ import { ClusterButton } from './ClusterPanel.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { WorkspaceReview } from './WorkspaceReview.js'
 import { resolveSessionTarget } from './session-helpers.js'
-import { isWorkBoardHash, managementHash, providerSettingsHash, sandboxSettingsHash } from '../../../src/team/workspace-routes.js'
-
-// A work board deep link (#/godbot/work[/GB-n[/comment/<id>]|/view/<id>]) as the
-// board it opens, the way the DSH shell's router reads it (navigation.js).
-export function workBoardRoute(hash) {
-  if (!isWorkBoardHash(hash)) return null
-  const parts = hash.split('/')
-  return parts[3] === 'view' ? { viewId: parts[4] } : { id: parts[3], comment: parts[5] }
-}
-
-const settingsPages = new Map([
-  [managementHash, 'tasks'],
-  [providerSettingsHash, 'local-agents'],
-  [sandboxSettingsHash, 'sandboxes'],
-])
+import { createLocalNavigation } from './local-navigation.js'
+import { navigateWorkbench, parseWorkbenchLocation, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation } from './workbench-location.js'
 
 const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
 const SCHEME_LABELS = {
@@ -260,13 +248,34 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
 
 export function AppShell(props) {
   const { ctx } = props
-  const [computerPage, setComputerPage] = useState('')
-  const selection = useWorkbenchSelection(computerPage === 'workbenches')
+  const location = useSyncExternalStore(subscribeWorkbenchLocation, readWorkbenchLocation)
+  const route = parseWorkbenchLocation(location)
   const client = useMemo(() => createClient(ctx.connection), [ctx])
-  const openPicker = useCallback(() => setComputerPage('workbenches'), [])
+  const setComputerPage = useCallback(panel => {
+    const current = parseWorkbenchLocation(readWorkbenchLocation())
+    const returning = !panel || panel === 'workbenches' && ['desktop', 'cluster'].includes(current.panel)
+    navigateWorkbench({ panel }, { replace: returning, backToPanelParent: returning })
+  }, [])
+  const openPicker = useCallback(() => setComputerPage('workbenches'), [setComputerPage])
+  const openInbox = useCallback(() => setComputerPage('inbox'), [setComputerPage])
+  const openTransfer = useCallback(() => setComputerPage('transfer'), [setComputerPage])
+  const selectRemote = useCallback(target => {
+    const current = parseWorkbenchLocation(readWorkbenchLocation())
+    navigateWorkbench({
+      hash: remoteWorkbenchHash(target.id, target.id === current.peerId ? current.hash : undefined), panel: '',
+      localHash: current.isRemote ? undefined : current.hash,
+    }, { replace: current.panel === 'workbenches' })
+  }, [])
+  const selection = useWorkbenchSelection(route.panel === 'workbenches', {
+    peerId: route.peerId, location, onSelected: selectRemote,
+  })
+  const navigateHash = useCallback((hash, options) => navigateWorkbench({ hash }, options), [])
+  const navigateRemote = useCallback((hash, options) =>
+    navigateHash(remoteWorkbenchHash(route.peerId, hash), options), [navigateHash, route.peerId])
   const goLocal = () => {
-    selection.clear()
-    setComputerPage('')
+    const previous = window.history.state?.godbotLocalHash
+    const hash = typeof previous === 'string' && previous.startsWith('#') ? previous : '#/godbot'
+    navigateWorkbench({ hash, panel: '' }, { replace: route.panel === 'workbenches' })
   }
   const remote = selection.selectedPeer
 
@@ -280,19 +289,38 @@ export function AppShell(props) {
   // Unmount the local workspace while switched, including its document-level
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
-    remote
+    route.isRemote
       ? h(Fragment, null, h('style', null, SHELL_CSS + SIDEBAR_CSS + USER_MESSAGE_CSS + CONVERSATION_CSS + TEAM_CONTROLS_CSS),
-        h(RemoteWorkspace, {
+        remote ? h(RemoteWorkspace, {
           key: remote.id, selection, manage: openPicker, local: goLocal,
           launchSessions: () => setComputerPage('remote-session'),
-        }))
-      : h(LocalWorkspace, { ...props, client, openPicker }),
-    h(ComputerControls, { client, page: computerPage, setPage: setComputerPage, selection, goLocal }))
+          route: route.hash, onNavigate: navigateRemote,
+        }) : h(RemoteWorkbenchStatus, { route, selection, openPicker, goLocal }))
+      : h(LocalWorkspace, { ...props, client, openPicker, openInbox, openTransfer, hash: route.hash, navigateHash }),
+    h(ComputerControls, { client, route, setPage: setComputerPage, selection, goLocal }))
 }
 
-function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker }) {
+function RemoteWorkbenchStatus({ route, selection, openPicker, goLocal }) {
+  const error = !route.peerId || selection.restoreError
+  const name = selection.choices.find(peer => peer.id === route.peerId)?.name
+  return h(WorkspaceFrame, {
+    'data-godbot-remote-workbench': '',
+    header: h('h1', null, name || t('Remote workbench')),
+  }, h('div', { className: 'gb-sv-empty' },
+    h('p', { role: error ? 'alert' : 'status' },
+      error ? (selection.restoreError ? hostText(selection.restoreError) : t('Connection unavailable')) : t('Connecting…')),
+    h('div', { className: 'gb-chat-tools' },
+      selection.restoreError && h('button', { type: 'button', className: 'bt-soft', onClick: selection.retry }, t('Refresh')),
+      h('button', { type: 'button', className: 'bt-soft', onClick: openPicker }, m('Remote Access')),
+      h('button', { type: 'button', className: 'bt-soft', onClick: goLocal }, m('This device')))))
+}
+
+function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker, openInbox, openTransfer, hash, navigateHash }) {
   const [mounted, setMounted] = useState(false)
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
+  const locationRoute = useMemo(() => createLocalNavigation(ctx, navigateHash), [ctx, navigateHash])
+
+  useLayoutEffect(() => locationRoute.receive(hash), [locationRoute, hash])
 
   // Register standalone settings and the base header before mounting the team surface.
   useEffect(() => {
@@ -319,42 +347,27 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
       order: 2,
     }, () => h(StandaloneGeneralSettings, { ctx, snapshot, hostIdentity }))
 
-    const hash = window.location.hash
-    const initialBoard = workBoardRoute(hash)
-    const initialSettings = settingsPages.get(hash)
-    const target = initialBoard ? { workBoard: initialBoard } : initialSettings ? { settings: initialSettings } : hash || undefined
+    const stopNavigation = locationRoute.bind()
     const unmountSurface = mountTeamSurface(ctx, client, {
       manageLocale: false,
+      locationRoute,
       clusterButton: props => h(ClusterButton, props),
       computerButton: () => h(ComputerControlsButton, { onOpen: openPicker }),
-    }, target)
-    // A deep link followed after mount waits for the team surface's actions.
-    let retry
-    const onHash = (_event, tries = 0) => {
-      clearTimeout(retry)
-      const hash = window.location.hash
-      const board = workBoardRoute(hash)
-      const settings = settingsPages.get(hash)
-      if (!board && !settings) return
-      const actions = ctx.slots.entries('sidebar.workspaces')[0]?.inject?.()?.actions
-      if (board && actions?.openWorkBoard) actions.openWorkBoard(board)
-      else if (settings && actions?.openSettings) actions.openSettings(settings)
-      else if (tries < 100) retry = setTimeout(() => onHash(undefined, tries + 1), 100)
-    }
-    window.addEventListener('hashchange', onHash)
+      onInbox: openInbox,
+      onTransfer: openTransfer,
+    })
 
     setMounted(true)
 
     return () => {
       setMounted(false)
-      window.removeEventListener('hashchange', onHash)
-      clearTimeout(retry)
+      stopNavigation()
       unmountSurface?.()
       offGeneral()
       offColorScheme()
       offHeaderBase()
     }
-  }, [ctx, client, baseHooks, snapshot, hostIdentity, openPicker])
+  }, [ctx, client, baseHooks, snapshot, hostIdentity, openPicker, openInbox, openTransfer, locationRoute])
 
   const activeTarget = useSyncExternalStore(
     ctx.sessions.activeTarget.subscribe,
