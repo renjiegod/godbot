@@ -18181,7 +18181,7 @@ var USER_NAMES = ["user", "you"];
 var NAME_GOES_ON = /^(?:[a-z0-9_\-/\\]|\.[a-z0-9_-])/i;
 var ADDRESS_BEFORE = /[a-z0-9_./]/i;
 var LITERAL = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\[[^\]\n]*\]\([^)\s]*(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\)/g;
-var fitsAt = (text2, at4, word2) => text2.slice(at4, at4 + word2.length).toLowerCase() === word2.toLowerCase() && !NAME_GOES_ON.test(text2.slice(at4 + word2.length));
+var fitsAt = (text2, at4, word2) => text2.slice(at4, at4 + word2.length).toLowerCase() === word2.toLowerCase() && !NAME_GOES_ON.test(text2.slice(at4 + word2.length, at4 + word2.length + 2));
 var overlaps = (spans, start, end) => spans.some((span) => start < span.end && span.start < end);
 function nameProblem(name) {
   const text2 = String(name ?? "").trim();
@@ -18197,7 +18197,7 @@ function referenceSpans(text2, labels5 = []) {
     const mention = `@${label2}`;
     for (let at4 = text2.indexOf(mention); at4 !== -1; at4 = text2.indexOf(mention, at4 + 1)) {
       const end = at4 + mention.length;
-      if (at4 > 0 && ADDRESS_BEFORE.test(text2[at4 - 1]) || NAME_GOES_ON.test(text2.slice(end)) || overlaps(spans, at4, end)) continue;
+      if (at4 > 0 && ADDRESS_BEFORE.test(text2[at4 - 1]) || NAME_GOES_ON.test(text2.slice(end, end + 2)) || overlaps(spans, at4, end)) continue;
       spans.push({ start: at4, end, label: label2 });
       break;
     }
@@ -41895,7 +41895,16 @@ var boardCommentRunPrefix = "board-comment/";
 var isBoardCommentRun = (id) => typeof id === "string" && id.startsWith(boardCommentRunPrefix);
 var hasPrivateRequestTools = (source) => source?.kind === "bot" && source.role === "request" && !source.handoff && !source.roomId && !source.senderRoomId && source.audience !== "user" && (isBoardCommentRun(source.exchangeId) || typeof source.senderSessionId === "string" && source.senderSessionId !== "");
 
+// src/client/team-ui/chat-row-key.js
+function chatItemKey(item) {
+  if (item?.timelineId) return JSON.stringify(["timeline", item.timelineId]);
+  const id = item?.id ?? item?.seq ?? item?.callId ?? item?.toolId ?? item?.requestId ?? item?.card?.id;
+  if (id === void 0) return void 0;
+  return JSON.stringify([item.historyPart ?? item.sessionId, item.kind, id]);
+}
+
 // src/client/team-ui/cells.js
+var NO_FOLD = { chars: Infinity, lines: Infinity };
 function Bubbles({ nativeReport, texts: texts2, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = "compact" }) {
   const onClick = (event) => {
     const target = mentionTarget(event);
@@ -41920,7 +41929,7 @@ function Bubbles({ nativeReport, texts: texts2, roster, selfId, actions, streami
       mentions,
       nativeReport,
       variant,
-      fold: nativeReport ? { chars: Infinity, lines: Infinity } : fold,
+      fold: nativeReport ? NO_FOLD : fold,
       textInteractionSource,
       picked: msgKey ? reactions?.[index] ?? [] : [],
       live: streaming && last,
@@ -42576,7 +42585,10 @@ function EarlierParts({ sessionId, roster, actions }) {
     pages: current2.pages.map((page) => ({ ...page, btw: page.btw.filter((card) => card?.id !== cardId) }))
   }));
   const loaded = [];
-  for (const page of view.pages) loaded.push(...withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw));
+  for (const page of view.pages) {
+    const rows2 = withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw);
+    loaded.push(...rows2.map((item) => ({ ...item, historyPart: page.partIndex })));
+  }
   const complete = !view.loading && !view.failed && !view.cursor;
   const items = withoutEmptyParts(loaded, { complete });
   const first = complete && items[0]?.kind !== "divider" ? items[0]?.time : void 0;
@@ -42607,7 +42619,10 @@ function PartStart({ sessionId, source, time, roster, bot = roster.byId[sessionI
     ) : null
   );
 }
-function ChatRows({ items, sessionId, roster, actions, useUi, clock: clock3 = false, onBtwDelete }) {
+function ChatRows(props) {
+  return renderChatRows(props);
+}
+function renderChatRows({ items, sessionId, roster, actions, useUi, clock: clock3 = false, onBtwDelete, fallbackPrefix = "" }) {
   const selfId = roster.byId[sessionId]?.id;
   const rows2 = [];
   for (const item of items) {
@@ -42616,11 +42631,11 @@ function ChatRows({ items, sessionId, roster, actions, useUi, clock: clock3 = fa
       last.texts.push(item.text);
       last.end = item.time;
       last.live = item.live;
-    } else rows2.push(item.kind === "bot" ? { kind: "bot", nativeReport: item.nativeReport, texts: [item.text], time: item.time, end: item.time, live: item.live } : item);
+    } else rows2.push(item.kind === "bot" ? { ...item, texts: [item.text], end: item.time } : item);
   }
   let before;
   return rows2.flatMap((row2, index) => {
-    const key = rows2.length - index;
+    const key = chatItemKey(row2) ?? `${fallbackPrefix}legacy:${rows2.length - index}`;
     const shown = chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete });
     if (row2.kind === "divider") {
       before = void 0;
@@ -56126,17 +56141,27 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
   const reply = (0, import_react77.useRef)(lastReply);
   reply.current = lastReply;
   const turn = (0, import_react77.useRef)(0);
-  const close = () => {
+  const transcription = (0, import_react77.useRef)(null);
+  const cancelTurn = (0, import_react77.useCallback)(() => {
     turn.current += 1;
+    transcription.current?.abort();
+    transcription.current = null;
     window.speechSynthesis?.cancel();
+  }, []);
+  (0, import_react77.useLayoutEffect)(() => cancelTurn, [sessionId, cancelTurn]);
+  const close = () => {
+    cancelTurn();
     actions.closeVoice();
   };
   useEscape(close);
   const submit2 = (text2) => {
+    const own = turn.current;
     setHeard(text2);
     setPhase("thinking");
     waiting2.current = reply.current.split("|")[0];
-    void actions.send(sessionId, text2.trim()).catch(() => setPhase("listening"));
+    void actions.send(sessionId, text2.trim()).catch(() => {
+      if (turn.current === own) setPhase("listening");
+    });
   };
   const dictation = useDictation((text2, final) => {
     setHeard(text2);
@@ -56183,21 +56208,33 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
     const detect = turnDetector();
     const limit = Math.max(1, catalog.maxDurationSeconds - 1) * 1e3;
     const finish = async (current2) => {
+      if (turn.current !== own) {
+        current2.cancel();
+        return;
+      }
+      const controller = new AbortController();
+      transcription.current = controller;
+      const { signal } = controller;
+      signal.addEventListener("abort", current2.cancel, { once: true });
       setPhase("transcribing");
       try {
         const wave = await current2.finish(catalog.maxDurationSeconds);
-        const text2 = wave ? await transcribeWave(speech, catalog, wave, new AbortController().signal) : "";
-        if (turn.current !== own) return;
+        if (signal.aborted) return;
+        const text2 = wave ? await transcribeWave(speech, catalog, wave, signal) : "";
+        if (signal.aborted) return;
         if (text2) submit2(text2);
         else setPhase("listening");
       } catch (error) {
-        if (turn.current !== own) return;
+        if (signal.aborted) return;
         setNote(t(CAPTURE_NOTES[error?.kind] ?? "Couldn't hear that"));
         setPhase("listening");
+      } finally {
+        signal.removeEventListener("abort", current2.cancel);
+        if (transcription.current === controller) transcription.current = null;
       }
     };
     openCapture().then((opened) => {
-      if (stopped) {
+      if (stopped || turn.current !== own) {
         opened.cancel();
         return;
       }
@@ -56224,7 +56261,7 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       };
       tick();
     }, (error) => {
-      if (stopped) return;
+      if (stopped || turn.current !== own) return;
       setNote(t(CAPTURE_NOTES[error?.kind] ?? "Couldn't hear that"));
       setPhase("paused");
     });
@@ -56234,7 +56271,7 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       capture?.cancel();
       setServiceLevel(0);
     };
-  }, [speech, catalog, listen, cycle]);
+  }, [speech, catalog, listen, cycle, sessionId]);
   (0, import_react77.useEffect)(() => {
     if (phase !== "thinking" || running || waiting2.current === null) return void 0;
     const count = lastReply.slice(0, lastReply.indexOf("|"));
@@ -56251,7 +56288,10 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       }
       const utterance = new SpeechSynthesisUtterance(spoken);
       utterance.lang = /[\u3400-\u9fff]/.test(spoken) ? "zh-CN" : "en-US";
-      utterance.onend = () => setPhase((current2) => current2 === "speaking" ? "listening" : current2);
+      const own = turn2.current;
+      utterance.onend = () => {
+        if (turn2.current === own) setPhase((current2) => current2 === "speaking" ? "listening" : current2);
+      };
       utterance.onerror = utterance.onend;
       setPhase("speaking");
       window.speechSynthesis.cancel();
@@ -56270,7 +56310,6 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       }
     );
   }, [phase, running, lastReply]);
-  (0, import_react77.useEffect)(() => () => window.speechSynthesis?.cancel(), []);
   const micLevel = useMicLevel(!speech && phase === "listening" && dictation.listening);
   const level = speech ? serviceLevel : micLevel;
   const markState = phase === "thinking" || phase === "transcribing" ? "thinking" : phase === "speaking" ? "sending" : "idle";
@@ -56280,8 +56319,7 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       setPhase("listening");
       return;
     }
-    turn.current += 1;
-    window.speechSynthesis?.cancel();
+    cancelTurn();
     setPhase("paused");
   };
   (0, import_react77.useEffect)(() => {
@@ -56325,10 +56363,10 @@ function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, useSessi
       openSetup.navigate();
       return;
     }
-    turn.current += 1;
+    const own = ++turn.current;
     setPhase("preparing");
     void Promise.resolve(openSetup.prepare()).then((started) => {
-      if (started === false) {
+      if (turn.current === own && started === false) {
         setPhase("setup");
         setNote(t("Couldn't prepare voice input"));
       }
@@ -64661,7 +64699,7 @@ function MoreMenu({ items }) {
       "aria-expanded": open,
       title: t("More actions")
     }),
-    open ? (0, import_react99.createElement)("div", { className: "wb-menu", role: "menu" }, ...items.map((entry) => entry === "-" ? (0, import_react99.createElement)("hr", { key: Math.random(), role: "separator" }) : (0, import_react99.createElement)("button", {
+    open ? (0, import_react99.createElement)("div", { className: "wb-menu", role: "menu" }, ...items.map((entry, index) => entry === "-" ? (0, import_react99.createElement)("hr", { key: `separator-${index}`, role: "separator" }) : (0, import_react99.createElement)("button", {
       key: entry.key,
       type: "button",
       role: "menuitem",
@@ -65204,7 +65242,17 @@ function prefs() {
 function subscribe(fn2) {
   const events = new EventSource("api/godbot/team/feed");
   for (const topic of ["work-board", "revision", "hello", "live", "work-board-discussion"]) {
-    events.addEventListener(topic, (event) => fn2(topic, topic === "work-board-discussion" ? JSON.parse(event.data) : void 0));
+    events.addEventListener(topic, (event) => {
+      let payload;
+      if (topic === "work-board-discussion") {
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+      }
+      fn2(topic, payload);
+    });
   }
   return () => events.close();
 }
@@ -66225,6 +66273,7 @@ var MAX_LIVE = 6;
 var READ_TIMEOUT_MS = 1e4;
 var PREVIEW_TIMEOUT_MS = 3e3;
 var RESIZE_LATER_MS = 200;
+var DEFAULT_VIEW_BOUNDS = { left: 0, top: 0, width: 800, height: 600 };
 var SEARCH_URL = "https://www.bing.com/search?q=";
 var PREVIEW_SCRIPT = `(() => {
   const meta = key => document.querySelector('meta[name="' + key + '"],meta[property="' + key + '"]')?.content ?? ''
@@ -66332,6 +66381,7 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
   let serial2 = 0;
   const makeGuest = guestFactory ?? (bridge2.views ? ({ botId, tabId }) => ({ element: createAppViewProxy(bridge2, botId, tabId), appView: true }) : ({ document: document2 }) => ({ element: document2.createElement("webview"), appView: false }));
   const appViewEvents = bridge2.views?.subscribe?.((change) => {
+    if (disposed) return;
     const { botId, tabId } = change ?? {};
     if (!botId || !tabId) return;
     if (change.type === "closed") {
@@ -66415,7 +66465,7 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
     return layer;
   };
   const place = (entry) => {
-    const box = rect ?? { left: 0, top: 0, width: 800, height: 600 };
+    const box = rect ?? DEFAULT_VIEW_BOUNDS;
     if (entry.appView) {
       void bridge2.views.place(entry.tabId, box, shown === entry.tabId && visible && Boolean(rect));
       return;
@@ -66462,16 +66512,22 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
   async function create(tabId) {
     const botId = owner.get(tabId);
     const guest = await makeGuest({ bridge: bridge2, document: doc, botId, tabId });
+    if (disposed) return void 0;
     const pending = pages.getSnapshot()[tabId]?.url || savedTab(botId, tabId)?.url;
     const reservation = guest.appView ? void 0 : await bridge2.acquire(`bot:${botId}`);
     if (disposed) {
       if (reservation) await bridge2.release(reservation.lease).catch(() => {
       });
-      else await bridge2.views.close(botId, tabId).catch(() => {
-      });
       return void 0;
     }
-    if (guest.appView) await bridge2.views.create(botId, tabId, pending ?? "");
+    if (guest.appView) {
+      await bridge2.views.create(botId, tabId, pending ?? "");
+      if (disposed) {
+        await bridge2.views.place(tabId, rect ?? DEFAULT_VIEW_BOUNDS, false).catch(() => {
+        });
+        return void 0;
+      }
+    }
     const element = guest.element;
     element.dataset.sidebarBrowserFrame = "webview";
     Object.assign(element.style, { position: "fixed", display: "flex", border: "0", pointerEvents: "auto", background: "#fff" });
@@ -66533,6 +66589,7 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
     publish(tabId, { live: true, loading: Boolean(entry.pending) });
     if (guest.appView) {
       const state = (await bridge2.views.sync(botId)).find((view) => view.tabId === tabId);
+      if (disposed || views.get(tabId) !== entry) return void 0;
       if (state) {
         entry.botAttached = state.botAttached === true;
         element.update(state);
@@ -66542,11 +66599,13 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
   }
   const opening = /* @__PURE__ */ new Map();
   function open(tabId) {
+    if (disposed) return Promise.resolve(void 0);
     const entry = views.get(tabId);
     if (entry) return Promise.resolve(entry);
     let job = opening.get(tabId);
     if (job === void 0) {
       job = create(tabId).catch((error) => {
+        if (disposed) return void 0;
         console.warn("[Godbot] browser acquire", error);
         publish(tabId, { loading: false, error: String(error?.message ?? error) });
         return void 0;
@@ -66564,7 +66623,7 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
     const entry = views.get(tabId);
     if (entry === void 0) return;
     if (entry.appView) {
-      await bridge2.views.place(tabId, rect ?? { left: 0, top: 0, width: 800, height: 600 }, false);
+      await bridge2.views.place(tabId, rect ?? DEFAULT_VIEW_BOUNDS, false);
       return;
     }
     views.delete(tabId);
@@ -66625,6 +66684,7 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
   }
   const activeTab = (botId) => tabs.getSnapshot()[botId]?.active ?? null;
   async function show2(tabId, box = null) {
+    if (disposed) return;
     if (tabId !== null && tabId === shown && visible && box !== null) {
       rect = box;
       const entry2 = views.get(tabId);
@@ -66641,18 +66701,19 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
     for (const entry2 of views.values()) place(entry2);
     if (tabId === null) return;
     const entry = await open(tabId);
-    if (entry === void 0 || shown !== tabId) return;
+    if (entry === void 0 || disposed || shown !== tabId || views.get(tabId) !== entry) return;
     entry.usedAt = Date.now();
     place(entry);
   }
   async function navigate(tabId, input4) {
+    if (disposed) return false;
     const url = browserAddress(input4);
     if (url === null || blockedAddress(url)) {
       publish(tabId, { error: url === null ? "Only http and https addresses open here." : BLOCKED });
       return false;
     }
     const entry = await open(tabId);
-    if (entry === void 0) return false;
+    if (entry === void 0 || disposed || views.get(tabId) !== entry) return false;
     publish(tabId, { url, loading: true, error: null });
     persist(owner.get(tabId));
     if (!entry.ready) entry.pending = url;
@@ -66755,11 +66816,16 @@ function createBotBrowsers({ bridge: bridge2, createSource: createSource2, stora
       return Promise.all([...known].filter((botId) => !keep.has(botId)).map(forget));
     },
     dispose() {
+      if (disposed) return;
       disposed = true;
       clearTimeout(resizeLater);
       for (const entry of views.values()) {
-        if (entry.appView) void bridge2.views.place(entry.tabId, rect ?? { left: 0, top: 0, width: 800, height: 600 }, false);
-        else void release(entry.tabId);
+        if (entry.appView) {
+          views.delete(entry.tabId);
+          entry.stop();
+          void bridge2.views.place(entry.tabId, rect ?? DEFAULT_VIEW_BOUNDS, false).catch(() => {
+          });
+        } else void release(entry.tabId);
       }
       appViewEvents?.();
       layer?.remove();
@@ -68883,9 +68949,12 @@ function apply(ctx, godbot) {
     }
     return true;
   };
+  let wakeRoster = () => {
+  };
   ctx.effect(() => {
     let stopped = false;
     let running = false;
+    let again = false;
     let timer;
     let misses = 0;
     let unchanged = 0;
@@ -68893,6 +68962,7 @@ function apply(ctx, godbot) {
       clearTimeout(timer);
       if (running || stopped) return;
       running = true;
+      again = false;
       try {
         unchanged = await pull() ? 0 : unchanged + 1;
         misses = 0;
@@ -68908,18 +68978,21 @@ function apply(ctx, godbot) {
       } finally {
         running = false;
       }
-      if (!stopped) timer = setTimeout(loop, pollDelay(document.hidden ? 1e4 : 1500, unchanged));
+      if (!stopped) timer = setTimeout(loop, again ? 0 : pollDelay(document.hidden ? 1e4 : 1500, unchanged));
     };
     const wake = () => {
-      if (!document.hidden) {
-        unchanged = 0;
-        void loop();
-      }
+      if (document.hidden) return;
+      unchanged = 0;
+      if (running) again = true;
+      else void loop();
     };
+    wakeRoster = wake;
     document.addEventListener("visibilitychange", wake);
     void loop();
     return () => {
       stopped = true;
+      wakeRoster = () => {
+      };
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
     };
@@ -69191,6 +69264,12 @@ function apply(ctx, godbot) {
       openReview = void 0;
     }, "godbot: change review opener");
   });
+  let changeReviewTimer;
+  let changeReviewRequest = 0;
+  ctx.effect(() => () => {
+    changeReviewRequest += 1;
+    clearInterval(changeReviewTimer);
+  }, "godbot: change review timer");
   const openChangesReview = (changes, tries = 60) => {
     actions.openSession(changes.sessionId);
     let left = tries;
@@ -69208,6 +69287,7 @@ function apply(ctx, godbot) {
         actions.notice(t("This window cannot open the change review"));
       }
     }, 100);
+    changeReviewTimer = timer;
   };
   const after = (promise) => promise.then(async (value) => {
     await pull().catch(() => {
@@ -69358,6 +69438,7 @@ function apply(ctx, godbot) {
   };
   const actions = {
     godbot,
+    refreshRoster: () => wakeRoster(),
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
     ...teamActions({ call, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact
@@ -69391,12 +69472,15 @@ function apply(ctx, godbot) {
     // says so instead of doing nothing.
     openChanges: async (changes) => {
       if (changes === null || typeof changes !== "object" || typeof changes.sessionId !== "string" || !Number.isInteger(changes.seq) || !Number.isInteger(changes.turn)) return;
+      const request4 = ++changeReviewRequest;
+      clearInterval(changeReviewTimer);
       let available = false;
       try {
         available = await call("changes-check", { sessionId: changes.sessionId, seq: changes.seq }) === true;
       } catch {
         available = false;
       }
+      if (request4 !== changeReviewRequest) return;
       if (!available) {
         actions.notice(t("These changes are no longer available"));
         return;

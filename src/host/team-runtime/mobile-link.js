@@ -48,24 +48,28 @@ function createMessage(type, payload, id = randomId()) {
 function createRpcRequest(method, params, id) {
   return createMessage("rpc.request", { method, params }, id);
 }
+var frameEncoder;
+var controlFrameDecoder;
+var messageDecoder;
+var encodeUtf8 = (text) => (frameEncoder ??= new TextEncoder()).encode(text);
 function encodeControlFrame(frame, limits = {}) {
   const encoded = JSON.stringify(parseControlFrame(frame));
-  assertControlFrameSize(new TextEncoder().encode(encoded).byteLength, frame.type, limits);
+  assertControlFrameSize(encodeUtf8(encoded).byteLength, frame.type, limits);
   return encoded;
 }
 function decodeControlFrame(data, limits = {}) {
-  const encoded = typeof data === "string" ? new TextEncoder().encode(data) : data;
+  const encoded = typeof data === "string" ? encodeUtf8(data) : data;
   if (encoded.byteLength > MAX_RELAY_FRAME_BYTES) throw new Error("Control frame exceeds the Relay frame limit.");
-  const text = typeof data === "string" ? data : new TextDecoder("utf-8", { fatal: true }).decode(data);
+  const text = typeof data === "string" ? data : (controlFrameDecoder ??= new TextDecoder("utf-8", { fatal: true })).decode(data);
   const frame = parseControlFrame(JSON.parse(text));
   assertControlFrameSize(encoded.byteLength, frame.type, limits);
   return frame;
 }
 function encodeMessage(message) {
-  return new TextEncoder().encode(JSON.stringify(message));
+  return encodeUtf8(JSON.stringify(message));
 }
 function decodeMessage(data) {
-  const text = typeof data === "string" ? data : new TextDecoder().decode(data);
+  const text = typeof data === "string" ? data : (messageDecoder ??= new TextDecoder()).decode(data);
   const value = JSON.parse(text);
   if (!isEnvelope(value) || !messageTypes.includes(value.type)) {
     throw new Error("Remote message is invalid.");
