@@ -31,8 +31,8 @@ type Node struct {
 }
 
 // Projection is the model-visible surface of an append-only session log.
-// A step owns one projection so its pre-checks, prompt and retries can share
-// the same prefix. The zero value starts before sequence zero.
+// A turn can reuse one projection so its serial steps share the same prefix.
+// The zero value starts before sequence zero.
 type Projection struct {
 	events  []Event
 	state   *fold

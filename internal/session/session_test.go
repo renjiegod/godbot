@@ -149,6 +149,41 @@ func testHome(t *testing.T) *store.Home {
 	return home
 }
 
+func TestPermissionsPublishFoldOnlyAfterTeamCommit(t *testing.T) {
+	home := testHome(t)
+	db := NewStore(home)
+	ctx := t.Context()
+	if err := db.Create(ctx, Header{ID: "bot"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Append(ctx, "bot", Draft{Type: TypeTurnStart, Data: map[string]int{"turn": 1}}); err != nil {
+		t.Fatal(err)
+	}
+	entry := db.lockSession("bot")
+	original := entry.fold.Load()
+	db.unlockSession("bot", entry)
+	rejected := errors.New("reject after planning permissions")
+	for _, stop := range []error{rejected, nil} {
+		err := home.Write(ctx, func(tx *store.WriteTx) error {
+			if err := db.AppendPermissions(ctx, tx, "bot", func([]Event) ([]Draft, error) {
+				return []Draft{{Type: "sandbox/mode", Data: map[string]string{"mode": "read-only"}}}, nil
+			}); err != nil {
+				return err
+			}
+			if entry.fold.Load() != original {
+				t.Error("cache exposed an uncommitted fold")
+			}
+			return stop
+		})
+		if !errors.Is(err, stop) {
+			t.Fatalf("team write outcome: %v; want %v", err, stop)
+		}
+	}
+	if current := entry.fold.Load(); current == original || current.last != original.last+1 {
+		t.Fatalf("committed permission event did not advance the warm fold: %+v", current)
+	}
+}
+
 func pngBytes(t *testing.T, width, height int) []byte {
 	t.Helper()
 	img := image.NewNRGBA(image.Rect(0, 0, width, height))

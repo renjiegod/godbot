@@ -333,6 +333,7 @@ func (d *discussion) snapshot(t *btx, env *boardEnv, id, commentID string) objec
 // --- mentions (src/team/mentions.js, work-board-discussion-format.js) -------------------
 
 var literalSpans = regexp.MustCompile("```[\\s\\S]*?(?:```|$)|`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*(?:\\s+(?:\"[^\"\\n]*\"|'[^'\\n]*'))?\\)")
+var discussionMentionWord = regexp.MustCompile(`@([\p{L}\p{N}_-]+)`)
 
 func nameGoesOn(rest string) bool {
 	r, size := utf8.DecodeRuneInString(rest)
@@ -395,8 +396,7 @@ func commentMentions(text string, bots []object) (ids []string, addressed, unmat
 		}
 		at += next + 1
 	}
-	word := regexp.MustCompile(`@([\p{L}\p{N}_-]+)`)
-	for _, m := range word.FindAllStringSubmatchIndex(text, -1) {
+	for _, m := range discussionMentionWord.FindAllStringSubmatchIndex(text, -1) {
 		at := m[0]
 		if matched[at] || inSkip(at) || addressBefore(text, at) {
 			continue

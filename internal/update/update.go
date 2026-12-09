@@ -132,10 +132,12 @@ func (c Config) Defaults(version string) (Config, error) {
 	return c, nil
 }
 
+var updateAPIURL = regexp.MustCompile(`^https?://\S+$`)
+
 // APIFromEnv is GODBOT_UPDATE_API when it is an http(s) URL, else the GitHub API.
 func APIFromEnv() string {
 	value := strings.TrimSpace(os.Getenv("GODBOT_UPDATE_API"))
-	if regexp.MustCompile(`^https?://\S+$`).MatchString(value) {
+	if updateAPIURL.MatchString(value) {
 		return strings.TrimRight(value, "/")
 	}
 	return DefaultAPI
@@ -164,6 +166,7 @@ func ArchiveName(version, goos, goarch string) string {
 }
 
 var versionPattern = regexp.MustCompile(`^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$`)
+var sha256Pattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // CleanVersion strips a leading "v" and answers "" for anything that is not semver.
 func CleanVersion(tag string) string {
@@ -332,7 +335,7 @@ func VerifySums(keys []ed25519.PublicKey, sums, sig []byte, name string) (string
 	scanner := bufio.NewScanner(bytes.NewReader(sums))
 	for scanner.Scan() {
 		fields := strings.Fields(scanner.Text())
-		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == name && regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(fields[0]) {
+		if len(fields) == 2 && strings.TrimPrefix(fields[1], "*") == name && sha256Pattern.MatchString(fields[0]) {
 			return fields[0], nil
 		}
 	}

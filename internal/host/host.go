@@ -536,10 +536,21 @@ func (r *Runtime) replaceTeamFieldLocked(ctx context.Context, field string, valu
 
 // change runs f on the team state and saves it.
 func (r *Runtime) change(ctx context.Context, f func(st *teamState) error, effects ...func(*store.WriteTx) error) error {
+	return r.changeChecked(ctx, nil, f, effects...)
+}
+
+// changeChecked runs a read-only validation under the same lock as the edit,
+// so a refusal before any mutation does not need a rollback reload.
+func (r *Runtime) changeChecked(ctx context.Context, check, f func(*teamState) error, effects ...func(*store.WriteTx) error) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if check != nil {
+		if err := check(r.st); err != nil {
+			return err
+		}
 	}
 	err := f(r.st)
 	if err == nil {
@@ -566,32 +577,59 @@ func (r *Runtime) read(f func(st *teamState)) {
 // ensureSession creates a session row for a part the team names but no log
 // holds yet (a Bot created by a seeded or imported team before its first turn).
 func (r *Runtime) ensureSession(ctx context.Context, id string) error {
-	var exists int
-	if err := r.home.Main.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE id = ?", id).Scan(&exists); err != nil {
+	var empty bool
+	err := r.home.Main.QueryRowContext(ctx, `SELECT origin='go' AND event_count=0 AND archived=0 FROM sessions WHERE id=?`, id).Scan(&empty)
+	exists := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if exists > 0 {
+	if exists && (!empty || r.set == nil) {
 		return nil
 	}
-	// Only a part the team names is started here; any other id is no session.
-	var live bool
-	r.read(func(st *teamState) { _, live = st.idx.places[id] })
+	// Keep the roster preset stable until both the session and its permission
+	// events commit. A second prompt may skip creation as soon as it sees the row.
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	place, live := r.st.idx.places[id]
 	if !live {
+		if exists {
+			return nil
+		}
 		return refusal{"bot/not-found", "Unknown conversation"}
 	}
-	cwd := r.cwdFor(id)
-	err := r.db.Create(ctx, session.Header{ID: id, Cwd: cwd})
-	if errors.Is(err, session.ErrExists) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
+	cwd := firstString(r.placeFolder(r.st, place), r.cfg.WorkDir)
+	preset := r.initialSessionPreset(r.st, place)
 	if cwd != "" {
 		_ = os.MkdirAll(cwd, 0o700)
 	}
-	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
+	if err := r.home.Write(ctx, func(tx *store.WriteTx) error {
+		err := r.db.CreateInTeamWrite(ctx, tx, session.Header{ID: id, Cwd: cwd})
+		if errors.Is(err, session.ErrExists) {
+			// Older hosts could leave an empty live row when seeding failed.
+			// Repair it only while it is still empty in this transaction.
+			if err := tx.SessionTx().QueryRowContext(ctx,
+				"SELECT origin='go' AND event_count=0 AND archived=0 FROM sessions WHERE id=?", id).Scan(&empty); err != nil || !empty {
+				return err
+			}
+			return r.applySessionPreset(ctx, tx, id, preset)
+		}
+		if err != nil {
+			return err
+		}
+		return r.applySessionPreset(ctx, tx, id, preset)
+	}); err != nil {
+		return err
+	}
 	return nil
+}
+
+func (r *Runtime) initialSessionPreset(st *teamState, place agent.Place) string {
+	if preset := presetForPlace(st, place); preset != "" && r.set != nil {
+		if _, err := r.set.Presets().Resolve(preset); err == nil {
+			return preset
+		}
+	}
+	return r.defaultPreset()
 }
 
 // presetOf is the permission preset a fresh part of place starts on: its

@@ -26,17 +26,6 @@ func newFold() *fold { return &fold{last: -1} }
 
 func (f *fold) next() int64 { return f.last + 1 }
 
-func (f *fold) clone() *fold {
-	c := &fold{last: f.last, nodes: slices.Clone(f.nodes)}
-	if f.projected != nil {
-		c.projected = make(map[int64]llm.Message, len(f.projected))
-		for seq, message := range f.projected {
-			c.projected[seq] = message
-		}
-	}
-	return c
-}
-
 type planKind int
 
 const (

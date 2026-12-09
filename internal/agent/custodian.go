@@ -171,12 +171,20 @@ func noteRetryMissing(missing []string) string {
 	return "Your last note lacked these headings, so it was not used: " + strings.Join(quoted, ", ") + ". Write the whole note again with every heading exactly as given, in English."
 }
 
+var noteHeadings = func() []*regexp.Regexp {
+	headings := make([]*regexp.Regexp, 0, len(noteSections))
+	for _, section := range noteSections {
+		headings = append(headings, regexp.MustCompile(`(?mi)^#{1,4}\s*`+regexp.QuoteMeta(section[0])+`\s*:?\s*$`))
+	}
+	return headings
+}()
+
 // missingSections lists the note's absent headings.
 func missingSections(note string) []string {
 	var missing []string
-	for _, section := range noteSections {
-		if !regexp.MustCompile(`(?mi)^#{1,4}\s*` + regexp.QuoteMeta(section[0]) + `\s*:?\s*$`).MatchString(note) {
-			missing = append(missing, section[0])
+	for i, heading := range noteHeadings {
+		if !heading.MatchString(note) {
+			missing = append(missing, noteSections[i][0])
 		}
 	}
 	return missing
@@ -300,7 +308,11 @@ func (c *custodian) now() int64 { return c.x.now() }
 
 // size is a part's context size and lines; ok is false before it called a model.
 func (c *custodian) size(ctx context.Context, id string) (tokens int, lines Lines, log []session.Event, ok bool) {
-	log, err := c.x.read(ctx, id)
+	return c.sizeOf(ctx, id, func() ([]session.Event, error) { return c.x.read(ctx, id) })
+}
+
+func (c *custodian) sizeOf(ctx context.Context, id string, read func() ([]session.Event, error)) (tokens int, lines Lines, log []session.Event, ok bool) {
+	log, err := read()
 	if err != nil {
 		return 0, Lines{}, nil, false
 	}
@@ -371,11 +383,15 @@ func (c *custodian) agentOwnsContext(id string) bool {
 }
 
 func (c *custodian) offEngine(ctx context.Context, id string, place Place, next *Route) bool {
+	return c.offEngineFrom(id, place, next, func() ([]session.Event, error) { return c.x.read(ctx, id) })
+}
+
+func (c *custodian) offEngineFrom(id string, place Place, next *Route, read func() ([]session.Event, error)) bool {
 	if c.agentOwnsContext(id) {
 		return false
 	}
 	return c.differentEngine(place, next, func() []session.Event {
-		log, _ := c.x.read(ctx, id)
+		log, _ := read()
 		return log
 	})
 }
@@ -690,18 +706,32 @@ func (c *custodian) idle(ctx context.Context, id string) {
 	if !c.botSession(id) {
 		return
 	}
-	if log, err := c.x.read(ctx, id); err == nil {
+	// Each check reads any newly committed events without replaying the prefix.
+	var prefix []session.Event
+	read := func() ([]session.Event, error) {
+		var from int64
+		if len(prefix) != 0 {
+			from = prefix[len(prefix)-1].Seq + 1
+		}
+		tail, err := c.x.cfg.Log.Read(ctx, id, from)
+		if err != nil {
+			return nil, err
+		}
+		prefix = append(prefix, tail...)
+		return prefix, nil
+	}
+	if log, err := read(); err == nil {
 		if end, ok := lastTurnEnd(log); ok && end.Kind != turns.EndError {
 			c.mu.Lock()
 			delete(c.rescued, id)
 			c.mu.Unlock()
 		}
 	}
-	c.checkContext(ctx, id)
+	c.checkContext(ctx, id, read)
 }
 
 // checkContext is the end-of-turn check (parts.js checkContext).
-func (c *custodian) checkContext(ctx context.Context, id string) {
+func (c *custodian) checkContext(ctx context.Context, id string, read func() ([]session.Event, error)) {
 	if c.agentOwnsContext(id) {
 		return
 	}
@@ -715,7 +745,7 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 	c.mu.Unlock()
 	if local := c.x.cfg.LocalContext; local != nil {
 		if state, ok := local(id); ok {
-			log, err := c.x.read(ctx, id)
+			log, err := read()
 			if err != nil {
 				return
 			}
@@ -723,18 +753,18 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 				return
 			}
 			place, _ := c.place(id)
-			if !c.offEngine(ctx, id, place, nil) {
+			if !c.offEngineFrom(id, place, nil, read) {
 				c.checkLocal(ctx, id, state)
 			}
 			return
 		}
 	}
-	tokens, lines, log, ok := c.size(ctx, id)
+	tokens, lines, log, ok := c.sizeOf(ctx, id, read)
 	if end, found := lastTurnEnd(log); found && end.Kind == turns.EndError {
 		return
 	}
 	place, _ := c.place(id)
-	if c.offEngine(ctx, id, place, nil) {
+	if c.offEngineFrom(id, place, nil, read) {
 		return
 	}
 	if cutOffs >= 2 {
@@ -777,7 +807,7 @@ func (c *custodian) checkContext(ctx context.Context, id string) {
 	if c.switching(id) || !c.canMakeRoom(ctx, id, nil) {
 		return
 	}
-	now, _, _, _ := c.size(ctx, id)
+	now, _, _, _ := c.sizeOf(ctx, id, read)
 	c.startSwitch(ctx, id, &job{hard: now >= lines.Hard})
 }
 

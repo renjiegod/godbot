@@ -9,6 +9,7 @@ package host
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -182,7 +183,6 @@ func (t teamView) OpenConversation(ctx context.Context, botID, part string) (str
 	r := t.r
 	var head string
 	var preset string
-	reopened := false
 	err := r.change(ctx, func(st *teamState) error {
 		bot := st.bot(botID)
 		head = conversationHead(bot, part)
@@ -190,7 +190,7 @@ func (t teamView) OpenConversation(ctx context.Context, botID, part string) (str
 			return nil
 		}
 		if _, live := botThread(bot, head); live {
-			return nil
+			return r.repairOpenArchive(ctx, head)
 		}
 		place, ok := archivedPlace(bot, head)
 		if !ok {
@@ -200,19 +200,38 @@ func (t teamView) OpenConversation(ctx context.Context, botID, part string) (str
 		open := object{"sessionId": head, "segments": taken, "startedAt": r.now()}
 		bot["openParts"] = append(listOf(bot["openParts"]), open)
 		st.touchEntity("bots", botID)
-		reopened = true
 		preset = str(bot["permission"])
 		return nil
 	}, func(tx *store.WriteTx) error {
+		if err := setSessionArchived(ctx, tx, head, false); err != nil {
+			return err
+		}
 		return r.applySessionPreset(ctx, tx, head, preset)
 	})
 	if err != nil {
 		return "", err
 	}
-	if reopened {
-		_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 0 WHERE id = ?", head)
-	}
 	return head, nil
+}
+
+func setSessionArchived(ctx context.Context, tx *store.WriteTx, id string, archived bool) error {
+	_, err := tx.SessionTx().ExecContext(ctx, "UPDATE sessions SET archived = ? WHERE id = ?", archived, id)
+	return err
+}
+
+// repairOpenArchive heals a legacy partially committed reopen. The caller
+// holds the roster lock and has verified that id already names a live thread.
+func (r *Runtime) repairOpenArchive(ctx context.Context, id string) error {
+	var archived bool
+	err := r.home.Main.QueryRowContext(ctx, "SELECT archived FROM sessions WHERE id = ?", id).Scan(&archived)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil || !archived {
+		return err
+	}
+	_, err = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 0 WHERE id = ?", id)
+	return err
 }
 
 // NewBackgroundConversation opens a fresh conversation beside the Bot's current one.
@@ -302,10 +321,14 @@ func (t teamView) IsAdminOf(roomID, botID string) bool {
 // selectPart): false when it is the one on screen already.
 func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error) {
 	var current, head string
+	var repairErr error
 	r.read(func(st *teamState) {
 		bot := st.bot(botID)
 		current = currentPart(bot)
 		head = conversationHead(bot, part)
+		if current != "" && head == current {
+			repairErr = r.repairOpenArchive(ctx, head)
+		}
 	})
 	if current == "" {
 		return false, refusal{"bot/not-found", "Unknown Bot"}
@@ -314,7 +337,7 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 		return false, refusal{"bot/not-found", "Unknown part"}
 	}
 	if head == current {
-		return false, nil
+		return false, repairErr
 	}
 	busy := r.engine.Running(current) || r.engine.BackgroundWork(current)
 	archiveCurrent := false
@@ -325,7 +348,6 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 			return refusal{"bot/busy", "Another session became current meanwhile; open this one again"}
 		}
 		if i, live := botThread(bot, head); live && i >= 0 {
-			r.windowPolicy.revoke(botID)
 			opens := listOf(bot["openParts"])
 			target := obj(opens[i])
 			opens = slices.Delete(opens, i, i+1)
@@ -348,7 +370,6 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 		if !ok {
 			return refusal{"bot/not-found", "Unknown part"}
 		}
-		r.windowPolicy.revoke(botID)
 		taken := takeConversation(bot, place)
 		now := r.now()
 		if busy {
@@ -367,17 +388,23 @@ func (r *Runtime) openPart(ctx context.Context, botID, part string) (bool, error
 		preset = str(bot["permission"])
 		return nil
 	}, func(tx *store.WriteTx) error {
+		if err := setSessionArchived(ctx, tx, head, false); err != nil {
+			return err
+		}
+		if archiveCurrent {
+			if err := setSessionArchived(ctx, tx, current, true); err != nil {
+				return err
+			}
+		}
+		tx.AfterCommit(func() { r.windowPolicy.revoke(botID) })
 		return r.applySessionPreset(ctx, tx, head, preset)
 	})
 	if err != nil {
 		return false, err
 	}
 	r.cancelNativeWindows(botID)
-	_, _ = r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 0 WHERE id = ?", head)
 	if archiveCurrent {
-		if _, err := r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", current); err == nil {
-			r.changes.forget(current)
-		}
+		r.changes.forget(current)
 	}
 	return true, nil
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +23,26 @@ import (
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
+
+func TestGrepFilePreservesFinalEmptyLineAndSkipsLateBinary(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "sample")
+	long := strings.Repeat("x", 16_384) + " tail"
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(file, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("one\r\n" + long + "\n")
+	lines, count := grepFile(file, regexp.MustCompile(`^one\r$| tail$|^$`), 2)
+	if count != 3 || len(lines) != 2 || lines[0] != "Line 1: one" || !strings.HasPrefix(lines[1], "Line 2: xxxx") {
+		t.Fatalf("streamed grep lines = %d, count = %d, output = %.80v", len(lines), count, lines)
+	}
+	write("one\n" + long + "\x00\n")
+	if lines, count := grepFile(file, regexp.MustCompile("one"), 2); count != 0 || len(lines) != 0 {
+		t.Fatalf("binary file kept %d results: %v", count, lines)
+	}
+}
 
 // run calls one tool of a session through the Set's pipeline, outside a loop.
 func run(t *testing.T, s *Set, sessionID, name string, args any) (agent.ToolResult, error) {

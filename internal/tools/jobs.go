@@ -130,7 +130,6 @@ type job struct {
 	append   Appender
 	output   []jobChunk
 	total    int
-	cursor   int // chunks the model has read
 	cancel   func(string)
 	done     chan struct{}
 	// watchers counts calls waiting on the job: a settlement they see is theirs.
@@ -313,14 +312,14 @@ func (j *Jobs) noticeLocked(entry *job) turns.Message {
 	head := "background job " + view.ID + detail
 	text := head + ". Read its output with job_output."
 	if entry.total <= j.cfg.InlineBytes {
-		output := renderChunks(entry.output[entry.cursor:])
+		output := renderChunks(entry.output)
 		inline := head + ". No new output."
 		if output != "" {
 			inline = head + ". Output:\n" + strings.TrimSuffix(output, "\n")
 		}
 		if len(inline) <= j.cfg.InlineBytes {
 			text = inline
-			entry.cursor = len(entry.output)
+			entry.output = nil
 		}
 	}
 	summary := boundSummary(fmt.Sprintf("%s %s %s", view.Kind, view.Label, view.StatusLine()))
@@ -434,8 +433,8 @@ func (j *Jobs) Read(id, owner string) (JobRead, error) {
 	if err != nil {
 		return JobRead{}, err
 	}
-	text := renderChunks(entry.output[entry.cursor:])
-	entry.cursor = len(entry.output)
+	text := renderChunks(entry.output)
+	entry.output = nil
 	return JobRead{Job: entry.view, Text: text}, nil
 }
 

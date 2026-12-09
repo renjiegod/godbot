@@ -429,6 +429,7 @@ func (r *Runtime) schedulesView() object {
 }
 
 var timeOfDay = regexp.MustCompile(`^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$`)
+var shortTimeOfDay = regexp.MustCompile(`^\d{2}:\d{2}$`)
 
 func withSeconds(t string) string {
 	if len(t) == 5 {
@@ -629,7 +630,7 @@ func messageTiming(when object) (schedule.Timing, error) {
 		return schedule.Timing{Kind: "every", EverySeconds: &seconds}, nil
 	case "daily", "weekly":
 		clock := str(when["time"])
-		if regexp.MustCompile(`^\d{2}:\d{2}$`).MatchString(clock) {
+		if shortTimeOfDay.MatchString(clock) {
 			clock += ":00"
 		}
 		spec := &schedule.CalendarSpec{Time: clock, TimeZone: str(when["timeZone"])}
@@ -1707,9 +1708,11 @@ func (r *Runtime) toolWhen(args object, required bool) (object, error) {
 	return object{"kind": "cron", "expression": expression, "timeZone": zone}, nil
 }
 
+var invalidRequestIDChar = regexp.MustCompile(`[^a-zA-Z0-9_-]`)
+
 // requestIDOf keys a create by its tool call, so a retried call makes one.
 func requestIDOf(callID string) string {
-	id := regexp.MustCompile(`[^a-zA-Z0-9_-]`).ReplaceAllString(callID, "_")
+	id := invalidRequestIDChar.ReplaceAllString(callID, "_")
 	if len(id) > 120 {
 		id = id[len(id)-120:]
 	}

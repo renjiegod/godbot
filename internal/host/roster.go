@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -204,7 +205,8 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if model == "" || selection != nil && selection.kind != "antigravity" {
 		bot["kickoff"] = greeting
 	}
-	err := r.change(ctx, func(st *teamState) error {
+	var cwd string
+	err := r.registerPart(ctx, id, func(st *teamState) error {
 		if !st.modelStillAvailable(model) {
 			return refused("远程 Agent 已移除或模型不存在")
 		}
@@ -228,17 +230,15 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 			st.fields["mainBotIds"] = append(anys(st.mainBotIDs()), id)
 			st.touch("mainBotIds")
 		}
+		cwd = firstString(r.placeFolder(st, placeOfBot(id)), r.cfg.WorkDir)
 		return nil
+	}, func(tx *store.WriteTx) error {
+		_ = os.MkdirAll(cwd, 0o700)
+		return r.db.CreateInTeamWrite(ctx, tx, session.Header{ID: id, Cwd: cwd, CreatedAt: r.now()})
 	})
 	if err != nil {
 		return nil, err
 	}
-	cwd := r.cwdFor(id)
-	_ = os.MkdirAll(cwd, 0o700)
-	if err := r.db.Create(ctx, session.Header{ID: id, Cwd: cwd, CreatedAt: r.now()}); err != nil && !errors.Is(err, session.ErrExists) {
-		return nil, err
-	}
-	r.seedPermission(ctx, id, teamView{r}.PermissionPreset(id))
 	if model != "" && (selection == nil || selection.kind == "antigravity") {
 		r.local.sentKickoff(id, greeting)
 		if _, err := r.engine.Deliver(ctx, turns.Delivery{To: id, Text: text, Role: "kickoff"}); err != nil {

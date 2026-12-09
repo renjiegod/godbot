@@ -106,24 +106,26 @@ func (e *Engine) agentLocked(ctx context.Context, id string) (*agent, error) {
 
 // loadAgent reads the durable inbox without opening, repairing or caching it.
 func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
-	log, err := e.cfg.Log.Read(ctx, id, 0)
-	if err != nil {
-		return nil, err
-	}
 	a := &agent{id: id, rpcIDs: map[string]bool{}}
-	for _, event := range log {
+	var replayErr error
+	replay := func(event session.Event) {
+		if replayErr != nil {
+			return
+		}
 		switch event.Type {
 		case session.TypeInboxSpliced:
 			var data spliceData
 			if err := json.Unmarshal(event.Data, &data); err != nil {
-				return nil, fmt.Errorf("invalid persisted inbox splice at session seq %d: %w", event.Seq, err)
+				replayErr = fmt.Errorf("invalid persisted inbox splice at session seq %d: %w", event.Seq, err)
+				return
 			}
 			list := &a.nextTurn
 			if normalTarget(string(data.Target)) == NextStep {
 				list = &a.nextStep
 			}
-			if data.Start < 0 || data.Start+data.RemovedCount > len(*list) {
-				return nil, fmt.Errorf("invalid persisted inbox splice at session seq %d", event.Seq)
+			if data.Start < 0 || data.Start > len(*list) || data.RemovedCount < 0 || data.RemovedCount > len(*list)-data.Start {
+				replayErr = fmt.Errorf("invalid persisted inbox splice at session seq %d", event.Seq)
+				return
 			}
 			*list = slices.Concat((*list)[:data.Start], data.Inserted, (*list)[data.Start+data.RemovedCount:])
 			for _, m := range data.Inserted {
@@ -140,6 +142,22 @@ func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
 			reason := turnEndOf(event).Reason
 			a.lastEnd = &reason
 		}
+	}
+	if db, ok := e.cfg.Log.(*session.DB); ok {
+		if err := db.Visit(ctx, id, 0, replay); err != nil {
+			return nil, err
+		}
+	} else {
+		log, err := e.cfg.Log.Read(ctx, id, 0)
+		if err != nil {
+			return nil, err
+		}
+		for _, event := range log {
+			replay(event)
+		}
+	}
+	if replayErr != nil {
+		return nil, replayErr
 	}
 	return a, nil
 }
@@ -402,6 +420,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 	a.turn = turn
 	var ends *EndReason
 	var failed error
+	var history session.Projection
 	target := NextTurn
 	for {
 		if a.cause != nil {
@@ -414,7 +433,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 			failed = err
 			break
 		}
-		step := &Step{SessionID: a.id, Turn: turn, Number: number, Messages: claimed, e: e}
+		step := &Step{SessionID: a.id, Turn: turn, Number: number, Messages: claimed, e: e, history: &history}
 		if pre, ok := e.cfg.Executor.(PreStepper); ok {
 			e.mu.Unlock()
 			decision, err := pre.PreStep(a.ctx, step)
@@ -567,13 +586,16 @@ type Step struct {
 
 	e       *Engine
 	input   bool
-	history session.Projection
+	history *session.Projection
 }
 
-// History refreshes the projection used by the serial PreStep and Step hooks.
+// History refreshes the projection shared by the turn's serial PreStep and Step hooks.
 // Read the committed tail even after our own appends: other writers can add
 // events between the input, request header and model call.
 func (s *Step) History(ctx context.Context, read func(context.Context, string, int64) ([]session.Event, error)) (*session.Projection, error) {
+	if s.history == nil {
+		s.history = &session.Projection{}
+	}
 	tail, err := read(ctx, s.SessionID, int64(len(s.history.Events())))
 	if err != nil {
 		return nil, err
@@ -581,7 +603,7 @@ func (s *Step) History(ctx context.Context, read func(context.Context, string, i
 	if err := s.history.Extend(tail); err != nil {
 		return nil, err
 	}
-	return &s.history, nil
+	return s.history, nil
 }
 
 // Append appends events to the step's session through the engine's pipeline. It

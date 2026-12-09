@@ -15,12 +15,19 @@ import (
 // writable host (godbot serve --writable) saves through it; a read-only host never
 // opens one.
 type WriteTx struct {
-	tx *sql.Tx
+	tx        *sql.Tx
+	committed []func()
 }
 
 // SessionTx joins writes to a session log to this team transaction.
 // The session store owns validation of the event lines.
 func (w *WriteTx) SessionTx() *sql.Tx { return w.tx }
+
+// AfterCommit publishes in-memory data derived from the write only after it
+// commits. Callbacks must not take locks held by writers waiting for SQLite.
+func (w *WriteTx) AfterCommit(fn func()) {
+	w.committed = append(w.committed, fn)
+}
 
 // Write runs fn inside one write transaction and commits it when fn succeeds.
 // The first statement takes SQLite's write lock, so what fn reads is not changed
@@ -50,10 +57,17 @@ func write(ctx context.Context, db *sql.DB, fn func(*WriteTx) error) error {
 	if _, err := tx.ExecContext(ctx, "UPDATE meta SET key = key WHERE key = 'revision'"); err != nil {
 		return err
 	}
-	if err := fn(&WriteTx{tx: tx}); err != nil {
+	change := &WriteTx{tx: tx}
+	if err := fn(change); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	for _, publish := range change.committed {
+		publish()
+	}
+	return nil
 }
 
 // Revision is the stored team revision; 0 when none was ever written.

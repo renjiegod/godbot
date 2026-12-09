@@ -4,14 +4,102 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
+
+func TestSeededSessionCommitsWithPermissions(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	if err := r.change(ctx, func(st *teamState) error {
+		st.objectField("bots")["seeded"] = object{"id": "seeded", "name": "Seeded", "permission": "read-only"}
+		st.touchEntity("bots", "seeded")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.home.Main.ExecContext(ctx, `CREATE TRIGGER fail_seed BEFORE INSERT ON session_events
+		WHEN NEW.session_id='seeded' AND NEW.type='sandbox/mode' BEGIN SELECT RAISE(ABORT,'seed write failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ensureSession(ctx, "seeded"); err == nil {
+		t.Fatal("session opened after its permission write failed")
+	}
+	if _, err := r.db.Read(ctx, "seeded", 0); !errors.Is(err, session.ErrNotFound) {
+		t.Fatalf("session became visible before permissions committed: %v", err)
+	}
+	if _, err := r.home.Main.ExecContext(ctx, "DROP TRIGGER fail_seed"); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a row an older host committed before its separate seed failed.
+	if err := r.db.Create(ctx, session.Header{ID: "seeded"}); err != nil {
+		t.Fatal(err)
+	}
+	var workers sync.WaitGroup
+	for range 8 {
+		workers.Go(func() {
+			if err := r.ensureSession(ctx, "seeded"); err != nil {
+				t.Error(err)
+				return
+			}
+			mode, _, err := r.set.Presets().Effective(ctx, "seeded")
+			if err != nil || mode != tools.ReadOnly {
+				t.Errorf("seeded session permission: %v, %v", mode, err)
+			}
+		})
+	}
+	workers.Wait()
+}
+
+func TestReopenRollsBackRosterIfArchiveFlagCannotChange(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	for _, id := range []string{"earlier", "current"} {
+		if err := r.db.Create(ctx, session.Header{ID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := r.change(ctx, func(st *teamState) error {
+		st.objectField("bots")["bot"] = object{"id": "bot", "name": "Bot", "sessionId": "current",
+			"segments": []any{object{"sessionId": "earlier", "cut": true}}}
+		st.touchEntity("bots", "bot")
+		return nil
+	}, func(tx *store.WriteTx) error { return setSessionArchived(ctx, tx, "earlier", true) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.home.Main.ExecContext(ctx, `CREATE TRIGGER fail_reopen BEFORE UPDATE OF archived ON sessions
+		WHEN OLD.id='earlier' BEGIN SELECT RAISE(ABORT,'archive flag write failed'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := (teamView{r}).OpenConversation(ctx, "bot", "earlier"); err == nil {
+		t.Fatal("reopen succeeded after updating the archive flag failed")
+	}
+	r.read(func(st *teamState) {
+		if _, live := botThread(st.bot("bot"), "earlier"); live {
+			t.Error("roster published the reopened conversation")
+		}
+	})
+	if _, err := r.home.Main.ExecContext(ctx, "DROP TRIGGER fail_reopen"); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := r.openPart(ctx, "bot", "earlier"); err != nil || !changed {
+		t.Fatalf("switching to earlier: %v, %v", changed, err)
+	}
+	for id, want := range map[string]bool{"earlier": false, "current": true} {
+		var archived bool
+		err := r.home.Main.QueryRowContext(ctx, "SELECT archived FROM sessions WHERE id = ?", id).Scan(&archived)
+		if err != nil || archived != want {
+			t.Fatalf("archived %s: %v, %v; want %v", id, archived, err, want)
+		}
+	}
+}
 
 func TestCanceledChangesDoNotCommitWithNextSave(t *testing.T) {
 	r, _ := openConnectorRuntime(t)

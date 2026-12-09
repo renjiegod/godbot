@@ -1,11 +1,15 @@
 package session
 
 import (
+	"container/list"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/store"
@@ -24,11 +28,16 @@ type DB struct {
 
 	mu       sync.Mutex
 	sessions map[string]*cached
+	idle     list.List // least recently used at the back; protected by mu
 }
 
+const sessionCacheLimit = 128
+
 type cached struct {
-	mu   sync.Mutex
-	fold *fold // nil until the session is first written
+	mu    sync.Mutex
+	fold  atomic.Pointer[fold] // last published, committed fold
+	users int                  // includes writers waiting on mu; protected by DB.mu
+	idle  *list.Element
 }
 
 // Option configures a DB.
@@ -48,15 +57,34 @@ func NewStore(home *store.Home, options ...Option) *DB {
 
 var _ Store = (*DB)(nil)
 
-func (d *DB) session(id string) *cached {
+func (d *DB) lockSession(id string) *cached {
 	d.mu.Lock()
-	defer d.mu.Unlock()
 	c := d.sessions[id]
 	if c == nil {
 		c = &cached{}
 		d.sessions[id] = c
 	}
+	if c.idle != nil {
+		d.idle.Remove(c.idle)
+		c.idle = nil
+	}
+	c.users++
+	d.mu.Unlock()
+	c.mu.Lock()
 	return c
+}
+
+func (d *DB) unlockSession(id string, c *cached) {
+	c.mu.Unlock()
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	c.users--
+	if c.users == 0 {
+		c.idle = d.idle.PushFront(id)
+	}
+	for len(d.sessions) > sessionCacheLimit && d.idle.Len() > 0 {
+		delete(d.sessions, d.idle.Remove(d.idle.Back()).(string))
+	}
 }
 
 // headerLine writes a v4 header line (format.ts HeaderLine, key order of
@@ -135,25 +163,23 @@ func (d *DB) Append(ctx context.Context, sessionID string, drafts ...Draft) ([]E
 	if len(drafts) == 0 {
 		return nil, nil
 	}
-	c := d.session(sessionID)
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c := d.lockSession(sessionID)
+	defer d.unlockSession(sessionID, c)
 	var events []Event
-	err := d.write(ctx, sessionID, func(tx *sql.Tx) error {
+	err := d.write(ctx, sessionID, c, func(tx *sql.Tx, state **fold) error {
 		var err error
-		events, err = d.appendLocked(ctx, tx, sessionID, c, drafts)
+		events, err = d.appendLocked(ctx, tx, sessionID, state, drafts)
 		return err
-	}, c)
+	})
 	return events, err
 }
 
 // RenameRoot keeps the original root session and records the owner's title as a
 // log-only event. Archived sessions and subagents cannot be renamed here.
 func (d *DB) RenameRoot(ctx context.Context, id, title string) error {
-	c := d.session(id)
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return d.write(ctx, id, func(tx *sql.Tx) error {
+	c := d.lockSession(id)
+	defer d.unlockSession(id, c)
+	return d.write(ctx, id, c, func(tx *sql.Tx, state **fold) error {
 		var root bool
 		if err := tx.QueryRowContext(ctx, `SELECT archived=0 AND coalesce(parent_id,'')='' AND
 			coalesce(json_extract(header,'$.origin'),'')<>'subagent' FROM sessions WHERE id=?`, id).Scan(&root); err != nil {
@@ -162,9 +188,9 @@ func (d *DB) RenameRoot(ctx context.Context, id, title string) error {
 		if !root {
 			return ErrNotFound
 		}
-		_, err := d.appendLocked(ctx, tx, id, c, []Draft{{Type: TypeSessionTitle, Data: manualTitle{Title: title, MessageSeqs: []int64{}, Source: titleSource{Kind: "user"}}}})
+		_, err := d.appendLocked(ctx, tx, id, state, []Draft{{Type: TypeSessionTitle, Data: manualTitle{Title: title, MessageSeqs: []int64{}, Source: titleSource{Kind: "user"}}}})
 		return err
-	}, c)
+	})
 }
 
 type manualTitle struct {
@@ -178,9 +204,8 @@ type titleSource struct {
 }
 
 // AppendPermissions joins a session's permission change to a team write. The
-// caller holds SQLite's write lock. Using a local fold avoids taking a session
-// mutex while an ordinary append may already hold it and be waiting for SQLite.
-// Ordinary appends notice the committed last sequence and refold as needed.
+// caller holds SQLite's write lock. Read the committed fold without taking a
+// session mutex: an ordinary append may already hold it and wait for SQLite.
 func (d *DB) AppendPermissions(ctx context.Context, w *store.WriteTx, sessionID string, plan func([]Event) ([]Draft, error)) error {
 	tx := w.SessionTx()
 	var exists bool
@@ -197,15 +222,27 @@ func (d *DB) AppendPermissions(ctx context.Context, w *store.WriteTx, sessionID 
 	if err != nil || len(drafts) == 0 {
 		return err
 	}
-	_, err = d.appendLocked(ctx, tx, sessionID, &cached{}, drafts)
-	return err
+	d.mu.Lock()
+	c := d.sessions[sessionID]
+	d.mu.Unlock()
+	var previous *fold
+	if c != nil {
+		previous = c.fold.Load()
+	}
+	state := previous
+	if _, err := d.appendLocked(ctx, tx, sessionID, &state, drafts); err != nil {
+		return err
+	}
+	if c != nil {
+		w.AfterCommit(func() { c.fold.CompareAndSwap(previous, state) })
+	}
+	return nil
 }
 
 // write runs fn in a write transaction. The first statement writes the session
 // row, which takes SQLite's write lock before anything is read, so the read state
-// cannot go stale before the commit. A failed transaction drops the cached
-// surface: the next writer refolds it.
-func (d *DB) write(ctx context.Context, sessionID string, fn func(*sql.Tx) error, c *cached) error {
+// cannot go stale before the commit. An uncertain commit drops the cached fold.
+func (d *DB) write(ctx context.Context, sessionID string, c *cached, fn func(*sql.Tx, **fold) error) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -220,21 +257,22 @@ func (d *DB) write(ctx context.Context, sessionID string, fn func(*sql.Tx) error
 	} else if n == 0 {
 		return fmt.Errorf("%w: %s", ErrNotFound, sessionID)
 	}
-	previous := c.fold
-	if err := fn(tx); err != nil {
-		c.fold = previous
+	previous := c.fold.Load()
+	state := previous
+	if err := fn(tx, &state); err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
-		c.fold = nil
+		c.fold.CompareAndSwap(previous, nil)
 		return err
 	}
+	c.fold.CompareAndSwap(previous, state)
 	return nil
 }
 
-// appendLocked plans and inserts the drafts inside tx; on success c.fold is the
-// surface after them. The caller restores c.fold when the transaction fails.
-func (d *DB) appendLocked(ctx context.Context, tx *sql.Tx, sessionID string, c *cached, drafts []Draft) ([]Event, error) {
+// appendLocked plans and inserts the drafts inside tx. Cached folds represent
+// committed prefixes. Only publish the calculated fold after the commit.
+func (d *DB) appendLocked(ctx context.Context, tx *sql.Tx, sessionID string, state **fold, drafts []Draft) ([]Event, error) {
 	var lastSeq sql.NullInt64
 	if err := tx.QueryRowContext(ctx, "SELECT last_seq FROM sessions WHERE id = ?", sessionID).Scan(&lastSeq); err != nil {
 		return nil, err
@@ -243,14 +281,16 @@ func (d *DB) appendLocked(ctx context.Context, tx *sql.Tx, sessionID string, c *
 	if lastSeq.Valid {
 		last = lastSeq.Int64
 	}
-	if c.fold == nil || c.fold.last != last {
+	base := *state
+	if base == nil || base.last != last {
 		f, err := d.refold(ctx, tx, sessionID, last)
 		if err != nil {
 			return nil, err
 		}
-		c.fold = f
+		base = f
 	}
-	next := c.fold.clone()
+	next := *base
+	nodesCopied, projectedCopied := false, false
 	now := d.now().UnixMilli()
 	events := make([]Event, 0, len(drafts))
 	read := func(seq int64) (Event, bool, error) {
@@ -271,6 +311,16 @@ func (d *DB) appendLocked(ctx context.Context, tx *sql.Tx, sessionID string, c *
 		if err != nil {
 			return nil, err
 		}
+		// Appending only writes past the committed slice length. Replacements
+		// and projections may edit existing data, so copy those on first use.
+		if p.kind == planReplace && !nodesCopied {
+			next.nodes = slices.Clone(next.nodes)
+			nodesCopied = true
+		}
+		if p.kind == planProject && !projectedCopied {
+			next.projected = maps.Clone(next.projected)
+			projectedCopied = true
+		}
 		next.apply(p)
 		events = append(events, event)
 	}
@@ -288,7 +338,7 @@ func (d *DB) appendLocked(ctx context.Context, tx *sql.Tx, sessionID string, c *
 		len(events), next.last, sessionID); err != nil {
 		return nil, err
 	}
-	c.fold = next
+	*state = &next
 	return events, nil
 }
 
@@ -318,28 +368,38 @@ func readEvents(ctx context.Context, q querier, sessionID string, from int64) ([
 }
 
 func queryEvents(ctx context.Context, q querier, sessionID, query string, args ...any) ([]Event, error) {
-	rows, err := q.QueryContext(ctx, query, args...)
+	var out []Event
+	err := visitEvents(ctx, q, sessionID, func(event Event) {
+		out = append(out, event)
+	}, query, args...)
 	if err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+func visitEvents(ctx context.Context, q querier, sessionID string, visit func(Event), query string, args ...any) error {
+	rows, err := q.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
-	var out []Event
 	for rows.Next() {
 		var seq int64
 		var line string
 		if err := rows.Scan(&seq, &line); err != nil {
-			return nil, err
+			return err
 		}
 		event, err := decodeLine([]byte(line))
 		if err != nil {
-			return nil, fmt.Errorf("session %s event %d: %w", sessionID, seq, err)
+			return fmt.Errorf("session %s event %d: %w", sessionID, seq, err)
 		}
 		if event.Seq != seq {
-			return nil, fmt.Errorf("%w: session %s row %d holds event seq %d", ErrUninterpretable, sessionID, seq, event.Seq)
+			return fmt.Errorf("%w: session %s row %d holds event seq %d", ErrUninterpretable, sessionID, seq, event.Seq)
 		}
-		out = append(out, event)
+		visit(event)
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 func readEvent(ctx context.Context, q querier, sessionID string, seq int64) (Event, bool, error) {
@@ -360,19 +420,30 @@ func readEvent(ctx context.Context, q querier, sessionID string, seq int64) (Eve
 
 // Read returns the events with seq >= from, in seq order.
 func (d *DB) Read(ctx context.Context, sessionID string, from int64) ([]Event, error) {
-	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	var events []Event
+	err := d.Visit(ctx, sessionID, from, func(event Event) { events = append(events, event) })
 	if err != nil {
 		return nil, err
+	}
+	return events, nil
+}
+
+// Visit reads events in sequence from one snapshot, without retaining the log.
+// The callback must not write to the store.
+func (d *DB) Visit(ctx context.Context, sessionID string, from int64, visit func(Event)) error {
+	tx, err := d.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return err
 	}
 	defer tx.Rollback()
 	var exists int
 	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM sessions WHERE id = ?", sessionID).Scan(&exists); err != nil {
-		return nil, err
+		return err
 	}
 	if exists == 0 {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, sessionID)
+		return fmt.Errorf("%w: %s", ErrNotFound, sessionID)
 	}
-	return readEvents(ctx, tx, sessionID, from)
+	return visitEvents(ctx, tx, sessionID, visit, "SELECT seq, line FROM session_events WHERE session_id = ? AND seq >= ? ORDER BY seq", sessionID, from)
 }
 
 // Open readies a session for a new turn: when its last turn has no turn/end it
@@ -384,11 +455,10 @@ func (d *DB) Open(ctx context.Context, sessionID string) ([]Event, error) {
 	if state, err := d.LastTurn(ctx, sessionID); err != nil || !state.Open {
 		return nil, err
 	}
-	c := d.session(sessionID)
-	c.mu.Lock()
-	defer c.mu.Unlock()
+	c := d.lockSession(sessionID)
+	defer d.unlockSession(sessionID, c)
 	var closers []Event
-	err := d.write(ctx, sessionID, func(tx *sql.Tx) error {
+	err := d.write(ctx, sessionID, c, func(tx *sql.Tx, state **fold) error {
 		var start sql.NullInt64
 		if err := tx.QueryRowContext(ctx, "SELECT max(seq) FROM session_events WHERE type = 'turn/start' AND session_id = ?", sessionID).Scan(&start); err != nil {
 			return err
@@ -404,9 +474,9 @@ func (d *DB) Open(ctx context.Context, sessionID string) ([]Event, error) {
 		if err != nil || len(drafts) == 0 {
 			return err
 		}
-		closers, err = d.appendLocked(ctx, tx, sessionID, c, drafts)
+		closers, err = d.appendLocked(ctx, tx, sessionID, state, drafts)
 		return err
-	}, c)
+	})
 	if err != nil {
 		return nil, err
 	}

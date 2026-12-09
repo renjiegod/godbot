@@ -174,7 +174,8 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	roleBefore, instructionsBefore := str(bot["role"]), str(bot["instructions"])
 	var out object
 	var permissionParts []string
-	mutate := func(st *teamState) error {
+	var revokeWindow bool
+	check := func(st *teamState) error {
 		live := st.bot(id)
 		if live == nil {
 			return refused("Unknown Bot")
@@ -195,16 +196,6 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				return err
 			}
 		}
-		if privacySet {
-			if yes(private) {
-				live["private"] = true
-			} else {
-				if yes(live["private"]) {
-					r.windowPolicy.revoke(id)
-				}
-				delete(live, "private")
-			}
-		}
 		if _, ok := body["name"]; ok {
 			for _, other := range st.all("bots") {
 				if str(other["id"]) != id && strings.EqualFold(str(other["name"]), name) {
@@ -219,6 +210,20 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 					return refused(problem)
 				}
 			}
+		}
+		return nil
+	}
+	mutate := func(st *teamState) error {
+		live := st.bot(id)
+		if privacySet {
+			if yes(private) {
+				live["private"] = true
+			} else {
+				revokeWindow = yes(live["private"])
+				delete(live, "private")
+			}
+		}
+		if _, ok := body["name"]; ok {
 			live["name"] = name
 		}
 		if value, ok := body["role"]; ok {
@@ -335,9 +340,12 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				return err
 			}
 		}
+		if revokeWindow {
+			tx.AfterCommit(func() { r.windowPolicy.revoke(id) })
+		}
 		return nil
 	}
-	apply := func() error { return r.change(ctx, mutate, effects) }
+	apply := func() error { return r.changeChecked(ctx, check, mutate, effects) }
 	var err error
 	if routing != nil {
 		err = r.engine.ConfigureIdleBot(id, apply)

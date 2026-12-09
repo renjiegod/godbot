@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -530,21 +531,9 @@ func (s *Set) grep(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 		if s.vaultKeyPath(path) {
 			continue
 		}
-		data, err := os.ReadFile(path)
-		if err != nil || bytes.IndexByte(data, 0) >= 0 {
-			continue
-		}
-		var lines []string
-		for i, line := range strings.Split(string(data), "\n") {
-			if !re.MatchString(line) {
-				continue
-			}
-			seen++
-			if kept < GrepMaxMatches {
-				kept++
-				lines = append(lines, fmt.Sprintf("Line %d: %s", i+1, clip(strings.TrimSuffix(line, "\r"), ReadMaxLineLength)))
-			}
-		}
+		lines, count := grepFile(path, re, GrepMaxMatches-kept)
+		seen += count
+		kept += len(lines)
 		if len(lines) > 0 {
 			sections = append(sections, rel+"\n"+strings.Join(lines, "\n"))
 		}
@@ -559,4 +548,44 @@ func (s *Set) grep(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 		text = fmt.Sprintf("Found %d matches\n\n%s", seen, strings.Join(sections, "\n\n"))
 	}
 	return agent.ToolResult{Content: textBlocks(text), Meta: mustJSON(map[string]any{"root": root, "matches": seen})}, nil
+}
+
+func grepFile(path string, re *regexp.Regexp, limit int) (lines []string, count int) {
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, 0
+	}
+	defer file.Close()
+	reader := bufio.NewReader(file)
+	var longLine []byte
+	for number := 1; ; {
+		line, err := reader.ReadSlice('\n')
+		// Discard the whole file if any part is binary or cannot be read.
+		if bytes.IndexByte(line, 0) >= 0 {
+			return nil, 0
+		}
+		if err == bufio.ErrBufferFull {
+			longLine = append(longLine, line...)
+			continue
+		}
+		if err != nil && err != io.EOF {
+			return nil, 0
+		}
+		if longLine != nil {
+			line = append(longLine, line...)
+			longLine = nil
+		}
+		line = bytes.TrimSuffix(line, []byte("\n"))
+		if re.Match(line) {
+			count++
+			if len(lines) < limit {
+				lines = append(lines, fmt.Sprintf("Line %d: %s", number, clip(strings.TrimSuffix(string(line), "\r"), ReadMaxLineLength)))
+			}
+		}
+		// EOF with no bytes still supplies the final empty line, as Split did.
+		if err == io.EOF {
+			return lines, count
+		}
+		number++
+	}
 }

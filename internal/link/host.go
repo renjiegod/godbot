@@ -984,7 +984,11 @@ func (h *HostLink) sender(t *tunnel) {
 				break
 			}
 			item := t.queue[0]
+			t.queue[0] = outbound{}
 			t.queue = t.queue[1:]
+			if len(t.queue) == 0 {
+				t.queue = nil
+			}
 			t.mu.Unlock()
 			err := h.send(t, item)
 			if item.event {
