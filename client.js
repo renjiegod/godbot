@@ -13499,6 +13499,8 @@ var ZH = {
   "Could not read or write local transfer data. Check available storage and try again.": "无法读写本地传输数据，请检查可用存储空间后重试。",
   "Retention must be a positive number of days.": "保留天数须为正整数。",
   "Copy image": "复制图片",
+  "Enlarge {name}": "放大 {name}",
+  "Double-click to enlarge": "双击放大",
   "Copying image…": "正在复制图片…",
   "Image copied": "图片已复制",
   "Save image as…": "图片另存为…",
@@ -20810,6 +20812,7 @@ function GodbotModal({ title: title2, close, closeLabel = "关闭", wide, header
       "aria-labelledby": titleId,
       onCancel: (event) => {
         event.preventDefault();
+        event.stopPropagation();
         close();
       },
       // Keep Escape in the native dialog, including when it sits inside the DSH sidebar drawer.
@@ -74985,6 +74988,7 @@ async function saveTransferImage(url, name) {
 function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }) {
   const image = (0, import_react124.useRef)(null);
   const menu = (0, import_react124.useRef)(null);
+  const [expanded, setExpanded] = (0, import_react124.useState)(false);
   const [point, setPoint] = (0, import_react124.useState)(null);
   const [failure, setFailure] = (0, import_react124.useState)("");
   const [copyStatus, setCopyStatus] = (0, import_react124.useState)("");
@@ -75001,19 +75005,33 @@ function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }
     element.querySelector("button").focus({ preventScroll: true });
     return () => element.hidePopover();
   }, [point]);
-  function open(event) {
+  function openPreview() {
+    if (image.current?.naturalWidth) {
+      setPoint(null);
+      setExpanded(true);
+    }
+  }
+  function closePreview() {
+    setPoint(null);
+    setExpanded(false);
+  }
+  function openMenu(event) {
     if (!image.current?.naturalWidth || copyFailed || !window.ClipboardItem || !navigator.clipboard?.write || !HTMLElement.prototype.showPopover) return;
     event.preventDefault();
-    const rect = image.current.getBoundingClientRect();
+    const target = event.currentTarget;
+    const rect = target.getBoundingClientRect();
     const keyboard = event.type === "keydown" || !event.clientX && !event.clientY;
-    setPoint(keyboard ? { x: rect.left, y: rect.bottom } : { x: event.clientX, y: event.clientY });
+    setPoint({ target, x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY });
   }
-  function close() {
+  function closeMenu() {
     setPoint(null);
-    image.current?.focus({ preventScroll: true });
+    point?.target.focus({ preventScroll: true });
+  }
+  function menuKeyDown(event) {
+    if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") openMenu(event);
   }
   async function copy2() {
-    close();
+    closeMenu();
     clearTimeout(statusTimer.current);
     setCopyStatus("Copying image…");
     try {
@@ -75027,7 +75045,7 @@ function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }
     }
   }
   async function save() {
-    close();
+    closeMenu();
     try {
       await saveTransferImage(downloadUrl2, name);
       setFailure("");
@@ -75035,25 +75053,9 @@ function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }
       if (error.name !== "AbortError") setFailure("Could not save this file");
     }
   }
-  return (0, import_react124.createElement)(
+  const actions = (0, import_react124.createElement)(
     import_react124.Fragment,
     null,
-    (0, import_react124.createElement)("img", {
-      ref: image,
-      className: "gb-transfer-image",
-      src,
-      alt: name,
-      loading: "lazy",
-      decoding: "async",
-      tabIndex: 0,
-      "aria-haspopup": "menu",
-      onError,
-      onLoad,
-      onContextMenu: open,
-      onKeyDown: (event) => {
-        if (event.key === "ContextMenu" || event.shiftKey && event.key === "F10") open(event);
-      }
-    }),
     point && (0, import_react124.createElement)(
       "div",
       {
@@ -75072,8 +75074,8 @@ function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }
           if (event.key === "Escape") {
             event.preventDefault();
             event.stopPropagation();
-            close();
-          } else stepMenuFocus(menu.current, event, image.current);
+            closeMenu();
+          } else stepMenuFocus(menu.current, event, point.target);
         }
       },
       (0, import_react124.createElement)("button", { type: "button", role: "menuitem", onClick: copy2 }, t("Copy image")),
@@ -75082,10 +75084,52 @@ function TransferImage({ src, downloadUrl: downloadUrl2, name, onError, onLoad }
     copyStatus && (0, import_react124.createElement)("small", { className: "gb-transfer-muted", role: "status" }, t(copyStatus)),
     failure && (0, import_react124.createElement)("small", { className: "gb-modal-note", role: "alert" }, t(failure))
   );
+  return (0, import_react124.createElement)(
+    import_react124.Fragment,
+    null,
+    (0, import_react124.createElement)("button", {
+      type: "button",
+      className: "gb-transfer-image-trigger",
+      "aria-label": t("Enlarge {name}", { name }),
+      "aria-haspopup": "dialog",
+      title: t("Double-click to enlarge"),
+      onClick: (event) => {
+        if (event.detail === 0) openPreview();
+      },
+      onDoubleClick: openPreview,
+      onContextMenu: openMenu,
+      onKeyDown: menuKeyDown
+    }, (0, import_react124.createElement)("img", {
+      ref: image,
+      className: "gb-transfer-image",
+      src,
+      alt: name,
+      loading: "lazy",
+      decoding: "async",
+      draggable: false,
+      onError,
+      onLoad
+    })),
+    expanded ? (0, import_react124.createElement)(
+      GodbotModal,
+      { title: name, close: closePreview, closeLabel: t("Close"), dismissOnBackdrop: true },
+      (0, import_react124.createElement)("img", {
+        className: "gb-transfer-image-full",
+        src,
+        alt: name,
+        tabIndex: 0,
+        "aria-haspopup": "menu",
+        onContextMenu: openMenu,
+        onKeyDown: menuKeyDown,
+        onError
+      }),
+      actions
+    ) : actions
+  );
 }
 
 // src/client/file-transfer-image.css
-var file_transfer_image_default = ".gb-transfer-image-menu:popover-open {\n  position: fixed;\n  inset: auto;\n  display: grid;\n  min-inline-size: 9rem;\n  max-inline-size: 100vw;\n  margin: 0;\n  padding: 4px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 9px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 5px 18px rgb(0 0 0 / 18%);\n}\n.gb-transfer-image-menu button {\n  display: block;\n  width: 100%;\n  padding: 5px 10px;\n  border: 0;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: start;\n}\n.gb-transfer-image-menu button:is(:hover, :focus-visible) { background: var(--bt-hover); }\n";
+var file_transfer_image_default = ".gb-transfer-content .gb-transfer-image-trigger {\n  display: block;\n  min-height: 0;\n  max-width: 100%;\n  padding: 0;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  box-shadow: none;\n  cursor: zoom-in;\n  touch-action: manipulation;\n}\n.gb-modal:has(> .gb-modal-body > .gb-transfer-image-full) { --gb-modal-width: 80rem; }\n.gb-transfer-image-full {\n  display: block;\n  width: 100%;\n  height: min(78dvh, calc(100dvh - var(--gb-modal-top) - 2 * var(--gb-modal-gutter) - 96px));\n  object-fit: contain;\n}\n.gb-transfer-image-menu:popover-open {\n  position: fixed;\n  inset: auto;\n  display: grid;\n  min-inline-size: 9rem;\n  max-inline-size: 100vw;\n  margin: 0;\n  padding: 4px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 9px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 5px 18px rgb(0 0 0 / 18%);\n}\n.gb-transfer-image-menu button {\n  display: block;\n  width: 100%;\n  padding: 5px 10px;\n  border: 0;\n  border-radius: 5px;\n  background: transparent;\n  color: inherit;\n  font: inherit;\n  text-align: start;\n}\n.gb-transfer-image-menu button:is(:hover, :focus-visible) { background: var(--bt-hover); }\n";
 
 // src/client/file-transfer.css
 var file_transfer_default = ".gb-modal:has(.gb-transfer-panel) {\n  --gb-modal-width: 51rem;\n  --transfer-canvas: var(--bt-sidebar, var(--bt-hover));\n  --transfer-outgoing: #80dfac;\n  --transfer-outgoing-ink: #112d20;\n}\nbody[data-ds-dark-theme] .gb-modal:has(.gb-transfer-panel) { --transfer-outgoing: #44c78c; }\n.gb-modal:has(.gb-transfer-panel) .gb-modal-body {\n  display: flex;\n  flex-direction: column;\n  gap: 0;\n  padding: 0;\n}\n.gb-transfer-panel {\n  display: flex;\n  flex-direction: column;\n  min-width: 0;\n  min-height: 0;\n  height: min(42rem, 76dvh);\n  background: var(--transfer-canvas);\n}\n.gb-transfer-toolbar {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  justify-content: space-between;\n  gap: 6px 12px;\n  padding: 6px var(--gb-modal-gutter);\n  border-bottom: 1px solid var(--bt-line);\n  background: var(--bt-card);\n}\n.gb-transfer-settings summary, .gb-transfer-details summary {\n  display: grid;\n  place-items: center;\n  width: 30px;\n  height: 30px;\n  border-radius: 6px;\n  list-style: none;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-transfer-settings summary::-webkit-details-marker, .gb-transfer-details summary::-webkit-details-marker { display: none; }\n.gb-transfer-settings summary:hover, .gb-transfer-details summary:hover { background: var(--bt-hover); }\n.gb-transfer-toolbar:has(.gb-transfer-settings[open]) { position: relative; }\n.gb-transfer-settings[open] { flex: 0 0 100%; }\n.gb-transfer-settings[open] summary { position: absolute; top: 6px; right: var(--gb-modal-gutter); }\n.gb-transfer-settings-body { display: grid; gap: 8px; padding: 4px 0; }\n.gb-transfer-inline-form {\n  display: grid;\n  grid-template-columns: minmax(8ch, 11rem) auto;\n  align-items: end;\n  justify-content: start;\n  gap: 8px;\n}\n.gb-transfer-inline-form label { display: grid; gap: 4px; min-width: 0; }\n.gb-transfer-panel .gb-transfer-inline-form input { width: 100%; }\n.gb-transfer-actions, .gb-transfer-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n}\n.gb-transfer-row { justify-content: space-between; }\n.gb-transfer-muted, .gb-transfer-row small, .gb-transfer-file small {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-history {\n  flex: 1 1 auto;\n  min-height: 6rem;\n  padding: 1rem var(--gb-modal-gutter);\n  overflow: auto;\n  overflow-anchor: none;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable both-edges;\n}\n.gb-transfer-history:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: -2px; }\n.gb-transfer-history > .gb-modal-note { justify-content: center; border: 0; background: transparent; }\n.gb-transfer-list, .gb-transfer-attachments, .gb-transfer-receipts ul {\n  display: grid;\n  list-style: none;\n  padding: 0;\n  margin: 0;\n}\n.gb-transfer-list { gap: 14px; }\n.gb-transfer-item { min-width: 0; overflow-wrap: anywhere; }\n.gb-transfer-time {\n  display: block;\n  margin: 9px 0 18px;\n  color: var(--bt-ink-2);\n  font-size: 12px;\n  text-align: center;\n}\n.gb-transfer-message { display: flex; align-items: start; gap: 10px; }\n.gb-transfer-item[data-own] .gb-transfer-message { flex-direction: row-reverse; }\n.gb-transfer-avatar, .gb-transfer-file-icon {\n  display: grid;\n  place-items: center;\n  flex: none;\n  border-radius: 9px;\n}\n.gb-transfer-avatar {\n  width: 32px;\n  height: 32px;\n  background: var(--bt-accent-soft);\n  color: var(--bt-accent);\n  font-weight: 650;\n}\n.gb-transfer-item[data-own] .gb-transfer-avatar {\n  color: #38674d;\n  background: #d5e8dc;\n}\n.gb-transfer-content {\n  position: relative;\n  display: flex;\n  flex-direction: column;\n  align-items: start;\n  min-width: 0;\n  max-width: min(75%, 34rem);\n  gap: 4px;\n}\n.gb-transfer-item[data-own] .gb-transfer-content { align-items: end; }\n.gb-transfer-sender { font-size: 12px; color: var(--bt-ink-2); }\n.gb-transfer-text, .gb-transfer-file, .gb-transfer-pending {\n  position: relative;\n  padding: 9px 13px;\n  border-radius: 8px;\n  background: var(--bt-card);\n}\n.gb-transfer-text {\n  max-width: 100%;\n  white-space: pre-wrap;\n  user-select: text;\n  text-align: start;\n  font-size: 15px;\n  line-height: 1.55;\n}\n.gb-transfer-item[data-own] .gb-transfer-text {\n  background: var(--transfer-outgoing);\n  color: var(--transfer-outgoing-ink);\n}\n.gb-transfer-text::before, .gb-transfer-file::before {\n  position: absolute;\n  content: '';\n  top: 12px;\n  left: -4px;\n  width: 8px;\n  height: 8px;\n  transform: rotate(45deg);\n  background: inherit;\n}\n.gb-transfer-item[data-own] :is(.gb-transfer-text, .gb-transfer-file)::before { left: auto; right: -4px; }\n.gb-transfer-image {\n  display: block;\n  width: auto;\n  height: auto;\n  max-width: min(100%, 19rem);\n  max-height: min(40dvh, 20rem);\n  border-radius: 7px;\n  object-fit: contain;\n}\n.gb-transfer-file { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; }\n.gb-transfer-file-icon { width: 34px; height: 38px; color: var(--bt-accent); background: var(--bt-accent-soft); }\n.gb-transfer-file small { display: block; }\n.gb-transfer-file > :is(button, a) { grid-column: 2; justify-self: start; }\n.gb-transfer-save { color: var(--bt-accent); font-weight: 550; }\n.gb-transfer-details { font-size: 12px; color: var(--bt-ink-2); }\n.gb-transfer-details summary { width: 24px; height: 24px; }\n.gb-transfer-details:not([open]) { position: absolute; top: 4px; left: calc(100% + 4px); }\n.gb-transfer-item[data-own] .gb-transfer-details:not([open]) { left: auto; right: calc(100% + 4px); }\n.gb-transfer-item[data-own] .gb-transfer-details[open] > summary { margin-inline-start: auto; }\n@media (hover: hover) {\n  .gb-transfer-details:not([open]) { opacity: 0; }\n  .gb-transfer-message:hover .gb-transfer-details, .gb-transfer-message:focus-within .gb-transfer-details { opacity: 1; }\n}\n.gb-transfer-meta {\n  display: grid;\n  gap: 4px;\n  padding: 8px 10px;\n  border: 1px solid var(--bt-line);\n  border-radius: 8px;\n  background: var(--bt-card);\n}\n.gb-transfer-meta > button { justify-self: start; }\n.gb-transfer-receipts summary { cursor: pointer; }\n.gb-transfer-receipts ul { gap: 5px; margin-top: 6px; }\n.gb-transfer-receipts li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }\n.gb-transfer-receipts small { white-space: nowrap; }\n.gb-transfer-history > .gb-transfer-more { display: block; margin: 0 auto 12px; }\n.gb-transfer-pending {\n  display: grid;\n  gap: 6px;\n  justify-self: end;\n  max-width: min(85%, 30rem);\n  margin-inline-end: 42px;\n  border: 1px dashed var(--bt-line-2);\n}\n.gb-transfer-pending progress { width: 7rem; accent-color: var(--bt-accent); }\n.gb-transfer-composer {\n  display: grid;\n  flex: none;\n  gap: 6px;\n  margin: 0 8px 8px;\n  padding: 9px 12px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 10px;\n  background: var(--bt-card);\n}\n.gb-transfer-composer:focus-within { border-color: var(--bt-accent); }\n.gb-transfer-composer[data-dragging] { outline: 2px dashed var(--bt-accent); outline-offset: -2px; }\n.gb-transfer-targets { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 42px); gap: 8px; font-size: 13px; }\n.gb-transfer-panel .gb-transfer-targets select { min-width: 0; max-width: 18rem; text-overflow: ellipsis; }\n.gb-transfer-panel .gb-transfer-composer textarea {\n  display: block;\n  width: 100%;\n  min-height: 3.5rem;\n  padding: 3px 0;\n  border: 0;\n  border-radius: 0;\n  background: transparent;\n  box-shadow: none;\n  resize: none;\n}\n.gb-transfer-panel .gb-transfer-composer textarea:focus { outline: none; box-shadow: none; }\n.gb-transfer-panel .gb-transfer-attach {\n  display: grid;\n  place-items: center;\n  width: 34px;\n  min-height: 32px;\n  padding: 0;\n  border: 0;\n  background: transparent;\n  box-shadow: none;\n  color: var(--bt-ink-2);\n}\n.gb-transfer-panel .gb-transfer-attach:hover { background: var(--bt-hover); color: var(--bt-ink); }\n.gb-transfer-composer .gb-modal-primary { min-width: 4.5rem; }\n.gb-transfer-attachments { gap: 4px; max-height: 6rem; overflow: auto; }\n.gb-transfer-attachments li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }\n.gb-transfer-attachments li > span { overflow-wrap: anywhere; }\n.gb-transfer-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }\n@media (max-width: 32rem) {\n  .gb-modal:has(.gb-transfer-panel) { --gb-modal-gutter: 8px; }\n  .gb-transfer-content { max-width: calc(100% - 68px); }\n  .gb-transfer-history { scrollbar-gutter: auto; }\n  .gb-transfer-panel .gb-transfer-targets select { max-width: 100%; }\n}\n";

@@ -23,6 +23,8 @@ const ZH = {
   'Could not read or write local transfer data. Check available storage and try again.': '无法读写本地传输数据，请检查可用存储空间后重试。',
   'Retention must be a positive number of days.': '保留天数须为正整数。',
   'Copy image': '复制图片',
+  'Enlarge {name}': '放大 {name}',
+  'Double-click to enlarge': '双击放大',
   'Copying image…': '正在复制图片…',
   'Image copied': '图片已复制',
   'Save image as…': '图片另存为…',

@@ -1,4 +1,5 @@
 import { Fragment, createElement as h, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { GodbotModal } from './modal.js'
 import { t } from './team-ui/i18n.js'
 import { stepMenuFocus } from './team-ui/motion.js'
 
@@ -31,6 +32,7 @@ export async function saveTransferImage(url, name) {
 export function TransferImage({ src, downloadUrl, name, onError, onLoad }) {
   const image = useRef(null)
   const menu = useRef(null)
+  const [expanded, setExpanded] = useState(false)
   const [point, setPoint] = useState(null)
   const [failure, setFailure] = useState('')
   const [copyStatus, setCopyStatus] = useState('')
@@ -49,22 +51,39 @@ export function TransferImage({ src, downloadUrl, name, onError, onLoad }) {
     return () => element.hidePopover()
   }, [point])
 
-  function open(event) {
+  function openPreview() {
+    if (image.current?.naturalWidth) {
+      setPoint(null)
+      setExpanded(true)
+    }
+  }
+
+  function closePreview() {
+    setPoint(null)
+    setExpanded(false)
+  }
+
+  function openMenu(event) {
     if (!image.current?.naturalWidth || copyFailed || !window.ClipboardItem ||
         !navigator.clipboard?.write || !HTMLElement.prototype.showPopover) return
     event.preventDefault()
-    const rect = image.current.getBoundingClientRect()
+    const target = event.currentTarget
+    const rect = target.getBoundingClientRect()
     const keyboard = event.type === 'keydown' || (!event.clientX && !event.clientY)
-    setPoint(keyboard ? { x: rect.left, y: rect.bottom } : { x: event.clientX, y: event.clientY })
+    setPoint({ target, x: keyboard ? rect.left : event.clientX, y: keyboard ? rect.bottom : event.clientY })
   }
 
-  function close() {
+  function closeMenu() {
     setPoint(null)
-    image.current?.focus({ preventScroll: true })
+    point?.target.focus({ preventScroll: true })
+  }
+
+  function menuKeyDown(event) {
+    if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) openMenu(event)
   }
 
   async function copy() {
-    close()
+    closeMenu()
     clearTimeout(statusTimer.current)
     setCopyStatus('Copying image…')
     try {
@@ -79,7 +98,7 @@ export function TransferImage({ src, downloadUrl, name, onError, onLoad }) {
   }
 
   async function save() {
-    close()
+    closeMenu()
     try {
       await saveTransferImage(downloadUrl, name)
       setFailure('')
@@ -88,15 +107,7 @@ export function TransferImage({ src, downloadUrl, name, onError, onLoad }) {
     }
   }
 
-  return h(Fragment, null,
-    h('img', {
-      ref: image, className: 'gb-transfer-image', src, alt: name, loading: 'lazy', decoding: 'async',
-      tabIndex: 0, 'aria-haspopup': 'menu', onError, onLoad,
-      onContextMenu: open,
-      onKeyDown: event => {
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) open(event)
-      },
-    }),
+  const actions = h(Fragment, null,
     point && h('div', {
       ref: menu, className: 'gb-transfer-image-menu', popover: 'auto', role: 'menu',
       'aria-label': t('{name} actions', { name }),
@@ -106,12 +117,32 @@ export function TransferImage({ src, downloadUrl, name, onError, onLoad }) {
         if (event.key === 'Escape') {
           event.preventDefault()
           event.stopPropagation()
-          close()
-        } else stepMenuFocus(menu.current, event, image.current)
+          closeMenu()
+        } else stepMenuFocus(menu.current, event, point.target)
       },
     },
     h('button', { type: 'button', role: 'menuitem', onClick: copy }, t('Copy image')),
     h('button', { type: 'button', role: 'menuitem', onClick: save }, t('Save image as…'))),
     copyStatus && h('small', { className: 'gb-transfer-muted', role: 'status' }, t(copyStatus)),
     failure && h('small', { className: 'gb-modal-note', role: 'alert' }, t(failure)))
+
+  return h(Fragment, null,
+    h('button', {
+      type: 'button', className: 'gb-transfer-image-trigger',
+      'aria-label': t('Enlarge {name}', { name }), 'aria-haspopup': 'dialog',
+      title: t('Double-click to enlarge'),
+      onClick: event => { if (event.detail === 0) openPreview() },
+      onDoubleClick: openPreview, onContextMenu: openMenu, onKeyDown: menuKeyDown,
+    }, h('img', {
+      ref: image, className: 'gb-transfer-image', src, alt: name, loading: 'lazy', decoding: 'async',
+      draggable: false, onError, onLoad,
+    })),
+    expanded
+      ? h(GodbotModal, { title: name, close: closePreview, closeLabel: t('Close'), dismissOnBackdrop: true },
+        h('img', {
+          className: 'gb-transfer-image-full', src, alt: name, tabIndex: 0,
+          'aria-haspopup': 'menu', onContextMenu: openMenu, onKeyDown: menuKeyDown, onError,
+        }),
+        actions)
+      : actions)
 }

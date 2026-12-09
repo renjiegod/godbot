@@ -1,3 +1,22 @@
+.gb-transfer-content .gb-transfer-image-trigger {
+  display: block;
+  min-height: 0;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  box-shadow: none;
+  cursor: zoom-in;
+  touch-action: manipulation;
+}
+.gb-modal:has(> .gb-modal-body > .gb-transfer-image-full) { --gb-modal-width: 80rem; }
+.gb-transfer-image-full {
+  display: block;
+  width: 100%;
+  height: min(78dvh, calc(100dvh - var(--gb-modal-top) - 2 * var(--gb-modal-gutter) - 96px));
+  object-fit: contain;
+}
 .gb-transfer-image-menu:popover-open {
   position: fixed;
   inset: auto;
