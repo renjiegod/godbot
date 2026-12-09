@@ -1305,6 +1305,13 @@
       "behavior": "An authorized paired workbench can read tool inputs, outputs and file changes, open Bot exchanges, answer interaction cards, and operate the target conversation through the shared controls.",
       "dataFormat": "The workbench session capability adds scoped controls and detail fields to existing requests. Older targets retain their existing wire format and controls.",
       "goTask": "GB-428 extends REMOTE-COMPUTERS with local and paired receipt comparison, target-side readback for session operations, and 390px layout checks."
+    },
+    {
+      "delta": "2abf4838b14ded7a975dd040ad772f9715d7695d9b509085b8c7425b70db35ec",
+      "contract": "The integrated host keeps the native folder chooser and paired session controls available through their existing settings and conversation entry points.",
+      "behavior": "Both changes ship together with rebuilt shared and Go Web assets.",
+      "dataFormat": "The integrated host preserves the existing workspace path and paired session request formats.",
+      "goTask": "Verify both changes against the same signed Go release candidate."
     }
   ]
 }
