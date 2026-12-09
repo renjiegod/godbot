@@ -1221,6 +1221,13 @@
       "behavior": "Local and remote chats, work items, and supported workspace panels can reopen from a link, reload, or browser history. Older paired hosts resolve remote cards through their existing board pages.",
       "dataFormat": "The URL carries device and view identifiers. Existing pairing records and workbench grants remain the authority for accessing a destination.",
       "goTask": "GB-411 verifies navigation across isolated Go hosts and the test relay, including exact archived parts, old-host card links, login, and browser history."
+    },
+    {
+      "delta": "7383cd5f8e4d4eb698ee0044014a97399008b6c72e1b1ce2db8577f4c41261ac",
+      "contract": "The browser acceptance helper uses the settings URL to identify a settings page that is being restored.",
+      "behavior": "After reloading a settings URL, the helper waits for the settings navigation before selecting the requested page.",
+      "dataFormat": "E16 reads saved workflow records through the existing task board API.",
+      "goTask": "E16 verifies that the workflow editor remains reachable after a settings reload and that its saved workflow is available."
     }
   ]
 }
