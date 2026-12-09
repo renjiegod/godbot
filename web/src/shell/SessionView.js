@@ -120,7 +120,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
-  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer,
+  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
@@ -135,6 +135,7 @@ export function SessionView({
   // The chat read shows the step under way as far as it has spoken (live rows); the
   // stream shows only what it said since.
   const streamText = unshownStream(stream?.text ?? '', items)
+  const hasActivity = Boolean(activity)
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
   const work = useSyncExternalStore(
@@ -341,10 +342,10 @@ export function SessionView({
       pending.scroller.scrollTop = Math.max(0, pending.scroller.scrollHeight - pending.fromEnd)
       return
     }
-    if (pinnedRef.current && scrollerRef.current && items.length > 0 && !loadingMore) {
+    if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, streamText, pending.length, work.replyWaits])
+  }, [items, streamText, pending.length, work.replyWaits, hasActivity])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -507,7 +508,7 @@ export function SessionView({
         target.kind === 'bot' && partStart?.sessionId === target.sessionId && cursor?.beforeSeq === undefined
           ? h(PartStart, { sessionId: target.sessionId, source: partStart, time: partStart.time, roster, bot: target.bot })
           : null,
-        !loadingInitial && !error && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
+        !loadingInitial && !error && !hasActivity && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
           ? h('div', { className: 'gb-sv-empty-chat', role: 'status' }, '此会话暂无可显示的聊天记录。')
           : null,
         segments.map((seg, idx) => {
@@ -584,7 +585,7 @@ export function SessionView({
         waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
           name ? h('strong', null, name) : null,
           t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
-        h('div', { 'data-chat-activity': '' }))),
+        h('div', { 'data-chat-activity': '' }, !error && activity))),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },

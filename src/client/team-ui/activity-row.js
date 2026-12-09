@@ -35,6 +35,18 @@ export const rowVisible = ({ running, streaming, tools, relaying, bot, room }) =
 export const freshInputAt = (submissions, steeredAt) => Math.max(0, steeredAt ?? 0,
   ...(submissions ?? []).filter(sub => sub.placement !== 'queued').map(sub => sub.time))
 
+export function ActivityRow({ bot, room, roster, markState, label, labelKey, at, detail, exiting, interactive, status, children }) {
+  return h('div', { className: 'bt-typing', 'data-exiting': exiting ? '' : undefined,
+    role: status ? 'status' : undefined, 'aria-hidden': status || interactive ? undefined : true },
+    bot ? h(BotMark, { bot, size: 28, state: markState, live: true, pokeable: !status })
+      : h(RoomAvatar, { room, roster, size: 28 }),
+    h('span', { className: 'bt-typing-text' },
+      h('span', { key: labelKey, className: 'bt-typing-label' }, h(Shimmer, null, label)),
+      at > 0 ? h(Elapsed, { at, className: 'bt-typing-time', 'aria-hidden': status || undefined }) : null,
+      detail ? h('span', { className: 'bt-typing-time bt-typing-detail', title: status ? detail : undefined }, detail) : null,
+      children))
+}
+
 // Prefer the flow with the shell's running status when it identifies the active chat.
 // A dedicated tail slot keeps the portal after new transcript rows as React adds them.
 // Shells without a tail slot still host the row in the flow itself.
@@ -221,17 +233,14 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   const summary = inBackground ? backgroundSummary(tasks, t) : t('{count} background tasks', { count: tasks.length })
   const listed = bot !== undefined && tasks.length > 0 && shown.key !== 'move'
   // The row is decoration beside DSH's own running status, until it holds a control.
-  return createPortal(h('div', { className: 'bt-typing', 'data-exiting': phase === 'out' ? '' : undefined, 'aria-hidden': listed ? undefined : true },
-    bot ? h(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : h(RoomAvatar, { room, roster, size: 28 }),
-    h('span', { className: 'bt-typing-text' },
-      h('span', { key: `${shown.key}:${shown.at}`, className: 'bt-typing-label' }, h(Shimmer, null, `${shown.text}…`)),
-      // Background work has no turn to time; the row says what comes of it instead,
-      // or what the work is once the host lists it.
-      inBackground ? (listed ? null : h('span', { className: 'bt-typing-time' }, t('Replies when done')))
-        : h(Elapsed, { at: moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt), className: 'bt-typing-time' }),
-      listed && h('button', {
-        type: 'button', className: 'bt-typing-tasks', 'aria-haspopup': 'dialog', 'data-gb-background-open': sessionId,
-        title: t('View background tasks'), 'aria-label': `${t('View background tasks')}: ${summary}`,
-        onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id }),
-      }, h('span', null, summary), h(ChevronRightIcon)))), host)
+  return createPortal(h(ActivityRow, {
+    bot, room, roster, markState: markState.current, exiting: phase === 'out', interactive: listed,
+    label: `${shown.text}…`, labelKey: `${shown.key}:${shown.at}`,
+    at: inBackground ? undefined : moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt),
+    detail: inBackground && !listed ? t('Replies when done') : null,
+  }, listed && h('button', {
+    type: 'button', className: 'bt-typing-tasks', 'aria-haspopup': 'dialog', 'data-gb-background-open': sessionId,
+    title: t('View background tasks'), 'aria-label': `${t('View background tasks')}: ${summary}`,
+    onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id }),
+  }, h('span', null, summary), h(ChevronRightIcon))), host)
 }

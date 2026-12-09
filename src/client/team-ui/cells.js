@@ -1091,7 +1091,7 @@ export function Shimmer({ children }) {
 
 // The time since `at`, from 1s. It ticks on its own whole seconds, so its parent does
 // not render again each second.
-export function Elapsed({ at, className }) {
+export function Elapsed({ at, ...props }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     let timer = 0
@@ -1103,7 +1103,7 @@ export function Elapsed({ at, className }) {
     tick()
     return () => clearTimeout(timer)
   }, [at])
-  return h('span', { className }, `· ${elapsedLabel(Math.max(1000, now - at))}`)
+  return h('span', props, `· ${elapsedLabel(Math.max(1000, now - at))}`)
 }
 
 // Status phrases. A running tool names what it does; otherwise one
