@@ -142,6 +142,55 @@ export async function startBrowser() {
     }
   }
 
+  async function verifyRunningConversation(controller, { kind, name, sessionId, member, prompt, answer, complete }) {
+    const page = await open(controller, kind === 'bot' ? 1440 : 390)
+    try {
+      const picker = dialog(page, 'Remote Access')
+      const remote = workspace(page)
+      const sidebar = page.locator('.bt-leftcol .gb-wb-sidebar')
+      const working = button(sidebar, `${name}, Working`)
+      const conversation = remote.locator(`[data-session-id="${sessionId}"][data-session-kind="${kind}"]`)
+      const activity = conversation.locator('[data-chat-activity]').getByRole('status')
+      const openRunning = async () => {
+        await picker.getByRole('button', { name: /^Open workbench:/ }).click()
+        await expectActiveWorkbench(page, picker)
+        await working.waitFor()
+        await working.click()
+        await conversation.getByText(prompt, { exact: true }).waitFor()
+        await activity.waitFor()
+      }
+      await openRunning()
+      if (kind === 'room') {
+        await activity.getByText(member, { exact: true }).waitFor()
+        await capture(page, 'narrow-remote-running-group')
+        await button(remote, 'This device').click()
+        await remote.waitFor({ state: 'hidden' })
+        assert.equal(await page.getByText(prompt, { exact: true }).count(), 0, 'remote activity must disappear on the local workbench')
+        await button(page, 'Remote Access').click()
+        await openRunning()
+      } else {
+        await capture(page, 'desktop-remote-running-turn')
+        await page.setViewportSize({ width: 390, height: 844 })
+        await page.locator('.bt-leftcol[data-left="rail"] .gb-wb-sidebar').waitFor()
+        await working.waitFor()
+        await activity.waitFor()
+        await capture(page, 'narrow-remote-running-turn')
+      }
+
+      complete()
+      await conversation.getByText(answer, { exact: true }).waitFor()
+      await activity.waitFor({ state: 'hidden' })
+      await working.waitFor({ state: 'hidden' })
+      await button(sidebar, name).waitFor()
+      console.log(`PASS paired workbench shows live ${kind} activity and clears it when the target reply arrives`)
+    } catch (error) {
+      await capture(page, `remote-running-${kind}-failure`).catch(() => {})
+      throw error
+    } finally {
+      await page.context().close()
+    }
+  }
+
   async function verifyWorkbenchTerminal(controller, target) {
     const source = await open(controller, 1440)
     const picker = dialog(source, 'Remote Access')
@@ -332,5 +381,5 @@ export async function startBrowser() {
     }
   }
 
-  return { createRemoteCard, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }
+  return { createRemoteCard, verifyRunningConversation, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }
 }

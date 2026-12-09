@@ -4,11 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"maps"
+	"reflect"
+	"regexp"
 	"slices"
+	"strings"
 )
 
 // WorkbenchScope is attached by the target owner to the one-time pairing offer.
 const WorkbenchScope = "workbench"
+
+type workbenchStateContextKey struct{}
 
 var workbenchCapabilities = map[string]string{
 	"hello": "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
@@ -44,11 +49,15 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	if len(req.Payload) > 0 && json.Unmarshal(req.Payload, &fields) != nil {
 		return Failure("bot/invalid", "Invalid workbench parameters.")
 	}
+	liveStatus := req.Endpoint == "state" && yes(fields["liveStatus"])
 	switch req.Endpoint {
 	case "hello":
 		fields = object{"api": []int{1}}
 	case "state":
 		fields = object{"avatars": "ref"}
+		if liveStatus {
+			ctx = context.WithValue(ctx, workbenchStateContextKey{}, true)
+		}
 	case "chat", "room-chat":
 		fields = selectKeys(fields, "botId", "roomId", "partId", "cursor")
 	case "send":
@@ -92,34 +101,177 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		hello["scope"] = WorkbenchScope
 		return Success(hello)
 	case "state":
-		state := obj(*result.Value)
-		out := selectKeys(state, "readOnly", "mainBotId", "partTitles", "revision")
-		for _, name := range []string{"bots", "rooms"} {
-			rows := []object{}
-			for _, row := range objects(state[name]) {
-				rows = append(rows, selectKeys(row, "id", "name", "sessionId", "conversations"))
-			}
-			out[name] = rows
-		}
-		return Success(out)
+		return Success(workbenchState(obj(*result.Value), liveStatus))
 	}
 	return result
 }
 
+var workbenchSectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,160}$`)
+var workbenchHexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+
+func workbenchState(state object, liveStatus bool) object {
+	view := selectKeys(state, "readOnly", "mainBotId", "partTitles", "revision")
+	sectionIDs := map[string]bool{}
+	if liveStatus {
+		sections := []object{}
+		for _, section := range objects(state["sections"]) {
+			id := str(section["id"])
+			name := []rune(strings.Join(strings.Fields(str(section["name"])), " "))
+			if !workbenchSectionID.MatchString(id) || len(name) == 0 || sectionIDs[id] {
+				continue
+			}
+			sectionIDs[id] = true
+			row := object{"id": id, "name": string(name[:min(len(name), 32)])}
+			if yes(section["collapsed"]) {
+				row["collapsed"] = true
+			}
+			switch color := str(section["color"]); color {
+			case "blue", "orange", "green", "violet", "rose":
+				row["color"] = color
+			}
+			sections = append(sections, row)
+		}
+		view["sections"] = sections
+	}
+	botIDs := map[string]bool{}
+	partActivity := obj(state["partActivity"])
+	for _, collection := range []string{"bots", "rooms"} {
+		rows := []object{}
+		for _, entity := range objects(state[collection]) {
+			row := selectKeys(entity, "id", "name", "sessionId", "conversations")
+			if liveStatus {
+				if id := str(entity["sectionId"]); sectionIDs[id] {
+					row["sectionId"] = id
+				}
+				for _, flag := range []string{"pinned", "hidden"} {
+					if yes(entity[flag]) {
+						row[flag] = true
+					}
+				}
+				if collection == "bots" {
+					botIDs[str(entity["id"])] = true
+					addWorkbenchBotDisplay(row, entity, partActivity)
+				} else {
+					members := []string{}
+					for _, id := range stringsOf(entity["members"]) {
+						if id != "" && botIDs[id] {
+							members = append(members, id)
+						}
+					}
+					row["members"] = members
+					row["sortAt"] = max(number(entity["lastAt"]), number(entity["createdAt"]))
+				}
+			}
+			rows = append(rows, row)
+		}
+		view[collection] = rows
+	}
+	if liveStatus {
+		addWorkbenchLiveStatus(view, state)
+	}
+	return view
+}
+
+func addWorkbenchBotDisplay(row, bot, partActivity object) {
+	if color := str(bot["color"]); slices.Contains(colors, color) || workbenchHexColor.MatchString(color) {
+		row["color"] = color
+	}
+	switch shape := str(obj(bot["avatar"])["shape"]); shape {
+	case "godbot", "whale", "star", "moon", "wave", "squircle", "zed", "hex", "gumdrop", "peanut", "saucer",
+		"bunny", "kitty", "beacon", "plus", "magnet", "acorn", "pebbles", "cushion", "ring", "gem":
+		row["avatar"] = object{"shape": shape}
+	}
+	lastActive := max(number(partActivity[str(bot["id"])]), number(partActivity[str(bot["sessionId"])]))
+	for _, conversation := range objects(bot["conversations"]) {
+		for _, id := range stringsOf(conversation["parts"]) {
+			lastActive = max(lastActive, number(partActivity[id]))
+		}
+	}
+	row["sortAt"] = max(lastActive, number(bot["createdAt"]))
+}
+
+// Workbench viewers only receive activity for sessions already exposed in their
+// roster. Counts, timestamps and activity categories render the work indicators
+// without disclosing task details, tool arguments or approval data.
+func addWorkbenchLiveStatus(view, state object) {
+	stateWork := obj(state["work"])
+	stateRunning := obj(state["partsRunning"])
+	stateActivity := obj(state["activity"])
+	stateTurns := obj(stateWork["turns"])
+	stateBackground := obj(stateWork["background"])
+	activity, running, turns, background, rooms := object{}, object{}, object{}, object{}, object{}
+	for _, bot := range objects(view["bots"]) {
+		if id := str(bot["id"]); id != "" {
+			switch kind := str(stateActivity[id]); kind {
+			case "thinking", "working", "sending", "searching", "orbit":
+				activity[id] = kind
+			}
+		}
+		for _, id := range workbenchActiveParts(bot) {
+			if yes(stateRunning[id]) {
+				running[id] = true
+			}
+			if since := number(stateTurns[id]); since > 0 {
+				turns[id] = since
+			}
+			// Runtime.Live holds native tasks in a concrete slice. The count is
+			// all this grant exposes, so the task records need no conversion.
+			if tasks := reflect.ValueOf(stateBackground[id]); tasks.Kind() == reflect.Slice && tasks.Len() > 0 {
+				background[id] = tasks.Len()
+			}
+		}
+	}
+	for _, room := range objects(view["rooms"]) {
+		id := str(room["id"])
+		if id == "" {
+			continue
+		}
+		members := []object{}
+		roomMembers := stringsOf(room["members"])
+		for _, member := range workbenchRoomActivity(stateWork["rooms"], id) {
+			if botID := str(member["botId"]); slices.Contains(roomMembers, botID) {
+				members = append(members, object{"botId": botID, "since": number(member["since"])})
+			}
+		}
+		if len(members) > 0 {
+			rooms[id] = members
+		}
+	}
+	view["activity"] = activity
+	view["partsRunning"] = running
+	view["work"] = object{"turns": turns, "background": background, "rooms": rooms}
+}
+
+func workbenchRoomActivity(activity any, roomID string) []object {
+	if typed, ok := activity.(map[string][]map[string]any); ok {
+		rows := make([]object, 0, len(typed[roomID]))
+		for _, member := range typed[roomID] {
+			rows = append(rows, member)
+		}
+		return rows
+	}
+	return objects(obj(activity)[roomID])
+}
+
+func workbenchActiveParts(entity object) []string {
+	var parts []string
+	if id := str(entity["sessionId"]); id != "" {
+		parts = append(parts, id)
+	}
+	for _, conversation := range objects(entity["conversations"]) {
+		if id := str(conversation["head"]); id != "" && yes(conversation["background"]) {
+			parts = append(parts, id)
+		}
+	}
+	return parts
+}
+
 // Hidden native sessions and archived conversations are never prompt destinations.
 func workbenchChatTarget(state object, id string) bool {
-	if id == "" {
-		return false
-	}
 	for _, kind := range []string{"bots", "rooms"} {
 		for _, entity := range objects(state[kind]) {
-			if str(entity["sessionId"]) == id {
+			if slices.Contains(workbenchActiveParts(entity), id) {
 				return true
-			}
-			for _, conv := range objects(entity["conversations"]) {
-				if yes(conv["background"]) && str(conv["head"]) == id {
-					return true
-				}
 			}
 		}
 	}

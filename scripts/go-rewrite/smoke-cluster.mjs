@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
+import { startModel } from '../../test/e2e/model.mjs'
 
 const [godbotPath, relayPath, mode, ...extra] = process.argv.slice(2)
 if (!godbotPath || !relayPath || (mode && mode !== '--browser') || extra.length) {
@@ -17,6 +18,7 @@ const [godbot, relayBin] = [godbotPath, relayPath].map(p => resolve(p))
 const root = await mkdtemp(join(tmpdir(), 'godbot-cluster-'))
 const children = new Set()
 let browser
+let model
 
 function launch(exe, args, home, env = {}) {
   const child = spawn(exe, args, {
@@ -51,10 +53,10 @@ async function relay(port) {
   return { ...proc, url }
 }
 
-async function host(label) {
+async function host(label, env) {
   const home = join(root, label)
   await mkdir(home, { mode: 0o700 })
-  const proc = launch(godbot, ['serve', '--writable', '--listen', '127.0.0.1:0', '--no-open'], home)
+  const proc = launch(godbot, ['serve', '--writable', '--listen', '127.0.0.1:0', '--no-open'], home, env)
   const login = await until(() => proc.stdout().match(/http:\/\/127\.0\.0\.1:\d+\/\?token=[\w-]+/)?.[0], 'host ' + label)
   const auth = await fetch(login, { redirect: 'manual' })
   assert.equal(auth.status, 303)
@@ -83,6 +85,38 @@ async function pair(controller, target, url) {
   return { id: paired.id, call: (endpoint, payload) => controller.workbench({ action: 'call', id: paired.id, endpoint, payload }) }
 }
 
+async function verifyRemoteRunningTurns(controller, target, model) {
+  const bot = await target.team('create-bot', { name: 'Remote live Bot', model: 'deepseek-official/deepseek-flash' })
+  const state = () => target.team('state')
+  const { sessionId } = await until(async () => (await state()).bots.find(row => row.id === bot.id && row.sessionId), 'the live Bot session')
+  await until(async () => (await target.team('chat', { botId: bot.id })).items.some(row => row.kind === 'bot') &&
+    !(await state()).partsRunning?.[sessionId], 'the live Bot greeting')
+  const { mainBotId } = await state()
+  const room = await target.team('create-room', { name: 'Remote live group', members: [mainBotId, bot.id], admin: bot.id, greet: false })
+  const group = (await state()).rooms.find(row => row.id === room.id)
+  for (const scenario of [
+    { kind: 'bot', name: bot.name, sessionId, livePart: snapshot => snapshot.partsRunning?.[sessionId] ? sessionId : '' },
+    { kind: 'room', name: room.name, sessionId: group.sessionId, livePart: snapshot => snapshot.work?.rooms?.[room.id]?.find(row => row.botId === bot.id)?.sessionId },
+  ]) {
+    const { kind, name, sessionId, livePart } = scenario
+    const prompt = 'Remote running turn ' + randomUUID()
+    const answer = 'Remote completed turn ' + randomUUID()
+    const completion = Promise.withResolvers()
+    model.reply = body => JSON.stringify(body.messages).includes(prompt) ? completion.promise : 'Fixture greeting'
+    try {
+      await target.team('send', { sessionId, text: prompt, requestId: randomUUID() })
+      await until(async () => {
+        const part = livePart(await state())
+        return part && model.calls.some(call => call.sessionId === part && JSON.stringify(call.body.messages).includes(prompt))
+      }, 'the remote ' + kind + ' turn to enter the model')
+      await browser.verifyRunningConversation(controller, { kind, name, sessionId, member: bot.name, prompt, answer, complete: () => completion.resolve(answer) })
+      assert.ok(!livePart(await state()), 'the target host has finished the ' + kind + ' turn')
+    } finally {
+      completion.resolve(answer)
+    }
+  }
+}
+
 async function enroll(homeHost, worker, url, controls) {
   const invitation = controls ? await controls.invite(url) : (await homeHost.cluster('invite', { relay: url })).uri
   const p = launch(godbot, ['cluster', 'join', '--name', worker.name], worker.home)
@@ -109,7 +143,9 @@ async function enroll(homeHost, worker, url, controls) {
 
 try {
   const link = await relay(0)
-  const [a, b, c] = await Promise.all(['A','B','C'].map(host))
+  if (mode === '--browser') model = await startModel()
+  const fixture = model ? { DEEPSEEK_BASE_URL: model.url, DEEPSEEK_API_KEY: 'local-fixture-key' } : undefined
+  const [a, b, c] = await Promise.all([host('A'), host('B', fixture), host('C')])
   const remoteB = await pair(a, b, link.url)
   const remoteA = await pair(b, a, link.url)
   const title = 'Cluster acceptance ' + randomUUID()
@@ -118,6 +154,7 @@ try {
     browser = await startBrowser()
     await browser.verifyWorkbenchTerminal(a, b)
     if (process.env.GODBOT_E2E_WORKBENCH_DESKTOP === '1') await browser.verifyWorkbenchDesktop(a, b)
+    await verifyRemoteRunningTurns(a, b, model)
     await browser.createRemoteCard(a, title, remoteB.id, await workbenchInvitation(c, link.url))
   } else {
     await remoteB.call('board-action', { op: 'create', title, requestId: randomUUID() })
@@ -175,6 +212,7 @@ try {
   console.log('PASS replay after relay loss, one execution per child, two verified artifacts, worker revocation')
 } finally {
   await browser?.close()
+  await model?.close()
   for (const child of children) child.kill('SIGTERM')
   for (let i = 0; i < 50 && children.size; i++) await delay(100)
   for (const child of children) child.kill('SIGKILL')

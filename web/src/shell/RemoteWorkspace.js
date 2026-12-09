@@ -2,8 +2,9 @@ import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, 
 import { Icon } from '../../../src/client/chat-ui.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { useRemoteWorkbench, WorkbenchChoices } from '../../../src/client/remote-workbenches.js'
+import { ActivityRow } from '../../../src/client/team-ui/activity-row.js'
 import { LeftColumn, RemoteTeamSidebar } from '../../../src/client/team-ui/sidebar.js'
-import { FALLBACK_SIDEBAR_WIDTH, MIN_CHAT, RAIL_WIDTH } from '../../../src/client/team-ui/frame-layout.js'
+import { MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { BotMark, RoomAvatar } from '../../../src/client/team-ui/mark.js'
 import { isHex } from '../../../src/client/team-ui/inks.js'
@@ -12,15 +13,10 @@ import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, widthOf } from '
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
 import { WorkBoardShortcut, WorkspaceActionDock } from '../../../src/client/workspace-actions.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
+import { isRunning } from './composer-model.js'
 import { SessionView } from './SessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
 
-const viewport = globalThis.matchMedia?.(`(min-width: ${FALLBACK_SIDEBAR_WIDTH + MIN_CHAT}px)`)
-function subscribeViewport(listener) {
-  viewport?.addEventListener('change', listener)
-  return () => viewport?.removeEventListener('change', listener)
-}
-const isWideViewport = () => viewport?.matches ?? true
 const EMPTY_ROWS = []
 const byId = rows => Object.fromEntries(rows.map(row => [row.id, row]))
 
@@ -60,14 +56,44 @@ function transcript(page) {
   return { ...page, items }
 }
 
+const activityLabels = { thinking: 'Thinking…', sending: 'Sending…', searching: 'Searching…' }
+
+function remoteActivity(state, roster, target, room) {
+  if (!target || !isRunning(roster, state?.work, target)) return null
+  const { bot, sessionId } = target
+  const work = state.work
+  const group = room ? work?.rooms?.[room.id] ?? [] : []
+  const turnAt = work?.turns?.[sessionId]
+  const background = Boolean(bot && work && turnAt === undefined)
+  const category = bot && sessionId === target.activePartId ? state.activity?.[bot.id] : undefined
+  const label = background ? t('Working in the background') : t(activityLabels[category] ?? 'Running')
+  const count = work?.background?.[sessionId]
+  const names = group.map(member => roster.byId[member.botId]?.name).filter(Boolean)
+  const detail = count > 0 ? t('{count} background tasks', { count }) : names.join(', ')
+  const starts = group.map(member => member.since).filter(at => at > 0)
+  return h(ActivityRow, {
+    bot, room, roster, label, detail, status: true,
+    markState: category === 'thinking' && !background ? 'thinking' : 'working',
+    at: turnAt ?? (starts.length ? Math.min(...starts) : undefined),
+  })
+}
+
 export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
   const peer = selection.selectedPeer
-  const { call, result, revision, refresh } = useRemoteWorkbench(peer.id)
+  const { call, result, revision, refresh } = useRemoteWorkbench(peer.id, true)
   const [board, setBoard] = useState(false)
   const [selected, setSelected] = useState('')
   const [part, setPart] = useState('')
   const [drawer, setDrawer] = useState(false)
-  const wide = useSyncExternalStore(subscribeViewport, isWideViewport)
+  const [{ width, pref }] = useState(readSidebar)
+  const [compact, setCompact] = useState(pref !== 'open')
+  const viewport = useMemo(() => globalThis.matchMedia?.(`(min-width: ${width + MIN_CHAT}px)`), [width])
+  const subscribeViewport = useCallback(listener => {
+    viewport?.addEventListener('change', listener)
+    return () => viewport?.removeEventListener('change', listener)
+  }, [viewport])
+  const isWideViewport = useCallback(() => viewport?.matches ?? true, [viewport])
+  const wide = useSyncExternalStore(subscribeViewport, isWideViewport, isWideViewport)
   const heading = useRef(null)
   const [prefs] = useState(readPreferences)
   const [theme] = useState(() => {
@@ -100,7 +126,10 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
   const state = result.value
   const bots = state?.bots || EMPTY_ROWS
   const rooms = useMemo(() => state?.rooms?.map(room => ({ ...room, members: room.members ?? [] })) || EMPTY_ROWS, [state?.rooms])
-  const roster = { ready: !!state, prefs, bots, rooms, byId: byId(bots), roomsById: byId(rooms), readOnly: state?.readOnly }
+  const roster = { ready: !!state, prefs, bots, rooms, byId: byId(bots), roomsById: byId(rooms),
+    readOnly: state?.readOnly, partsRunning: state?.partsRunning }
+  const rosterRef = useRef(roster)
+  rosterRef.current = roster
   const selectedRoom = selected.startsWith('room/') ? roster.roomsById[selected.slice(5)] : null
   const selectedBot = selected.startsWith('bot/') ? roster.byId[selected.slice(4)] : null
   const bot = selectedRoom ? null : selectedBot || roster.byId[state?.mainBotId] || bots[0]
@@ -125,9 +154,9 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
     setDrawer(false)
   }, [])
   const openSession = useCallback(id => {
-    if (bots.some(bot => bot.id === id)) choose('bot/' + id)
-    else if (rooms.some(room => room.id === id)) choose('room/' + id)
-  }, [bots, rooms, choose])
+    if (Object.hasOwn(rosterRef.current.byId, id)) choose('bot/' + id)
+    else if (Object.hasOwn(rosterRef.current.roomsById, id)) choose('room/' + id)
+  }, [choose])
   const actions = useMemo(() => ({ openSession }), [openSession])
   const readPage = useCallback(async (target, cursor) => {
     const room = target.kind === 'room'
@@ -137,19 +166,22 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
     return transcript(await call(room ? 'room-chat' : 'chat', payload))
   }, [call])
 
-  const showWideSidebar = wide || drawer
+  const docked = wide && !compact
+  const showWideSidebar = docked || (drawer && !wide)
   const title = entity?.name || t('Remote workbench')
   const connectionError = selection.error || result.error
+  const activity = result.error ? null : remoteActivity(state, roster, target, room)
   return h(WorkspaceFrame, {
     'data-godbot-remote-workbench': '',
     'data-sidebar-collapsed': undefined,
-    style: { gridTemplateColumns: `${wide ? FALLBACK_SIDEBAR_WIDTH : RAIL_WIDTH}px minmax(0, 1fr)` },
+    style: { gridTemplateColumns: `${docked ? width : RAIL_WIDTH}px minmax(0, 1fr)` },
     sidebar: h(Fragment, null,
       drawer && !wide ? h('button', { type: 'button', className: 'gb-remote-scrim', 'aria-label': t('Close'), onClick: () => setDrawer(false) }) : null,
-      h(LeftColumn, { mode: wide ? 'open' : drawer ? 'drawer' : 'rail', width: showWideSidebar ? FALLBACK_SIDEBAR_WIDTH : RAIL_WIDTH },
+      h(LeftColumn, { mode: docked ? 'open' : showWideSidebar ? 'drawer' : 'rail', width: showWideSidebar ? width : RAIL_WIDTH },
         h(RemoteTeamSidebar, {
-          state: state || {}, selected: board ? '' : current, onSelect: choose, wide: showWideSidebar,
-          onToggle: wide ? undefined : () => setDrawer(value => !value),
+          state: result.error && state ? { ...state, partsRunning: undefined, work: undefined, activity: undefined } : state,
+          selected: board ? '' : current, onSelect: choose, wide: showWideSidebar,
+          onToggle: wide ? () => setCompact(value => !value) : () => setDrawer(value => !value),
           dock: h(WorkspaceActionDock, { wide: showWideSidebar },
             h(WorkBoardShortcut, { active: board, onClick: () => { setBoard(value => !value); setDrawer(false) } }),
             h(WorkspaceAction, { label: t('Refresh'), icon: 'refresh', onClick: refresh })),
@@ -162,8 +194,11 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
           h('h1', { ref: heading, tabIndex: -1, title }, title),
           conversations.length > 1 ? h('select', {
             className: 'gb-remote-parts', value: sessionId, 'aria-label': t('Conversation'), onChange: event => setPart(event.target.value),
-          }, conversations.map(item => h('option', { key: item.head, value: item.head },
-            state.partTitles?.[item.head] || (item.current ? t('Current conversation') : item.head)))) : null) : null,
+          }, conversations.map(item => {
+            const label = state.partTitles?.[item.head] || (item.current ? t('Current conversation') : item.head)
+            const running = !result.error && roster.partsRunning?.[item.head] === true
+            return h('option', { key: item.head, value: item.head }, running ? `${label} · ${t('Running')}` : label)
+          })) : null) : null,
         h(MachineControls, { selection, result, manage, local, launchSessions }))),
   },
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },
@@ -173,7 +208,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions }) {
       : board ? h(RemoteWorkBoard, { call, roster, revision, writable: !state.readOnly && !connectionError && !selection.opening })
         : target ? h(SessionView, {
           key: current + '/' + sessionId, roster, sessionTarget: target, actions, readPage,
-          pollInterval: 4000, refresh: revision, onResetPart: () => setPart(''),
+          pollInterval: 4000, refresh: `${revision}:${!!activity}`, activity, onResetPart: () => setPart(''),
           renderComposer: ({ mode, target, onSent, loading, error }) => mode === 'writable'
             ? h(TextComposer, {
               name: entity.name, prefs, disabled: !!(loading || error || connectionError || selection.opening),
