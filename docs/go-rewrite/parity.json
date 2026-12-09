@@ -1312,6 +1312,27 @@
       "behavior": "Both changes ship together with rebuilt shared and Go Web assets.",
       "dataFormat": "The integrated host preserves the existing workspace path and paired session request formats.",
       "goTask": "Verify both changes against the same signed Go release candidate."
+    },
+    {
+      "delta": "48be893a50da682be7675ee46ab2c4ad83ee0972c8885b5c67b3aa0b6776bd59",
+      "contract": "The transfer image renderer uses the existing authenticated preview and original download endpoints.",
+      "behavior": "Double-clicking an inline transfer image opens a larger preview. Escape and the close control return to the conversation.",
+      "dataFormat": "The preview reads existing transfer metadata and image bytes.",
+      "goTask": "GB-422 checks received and sent images, keyboard controls, copying and original downloads."
+    },
+    {
+      "delta": "47c3f5bceb0c66f44c96559dcb8e78a4c189ac1036ebe1009f4ef1d2b0312dea",
+      "contract": "File transfer conversation styles are scoped to the conversation dialog.",
+      "behavior": "Inline previews and their enlarged view fit the transfer dialog at narrow widths.",
+      "dataFormat": "The transfer records retain their existing format.",
+      "goTask": "GB-422 checks the transfer dialog at 390px and the image preview at desktop width."
+    },
+    {
+      "delta": "60735661da225e17984849794dd282b5b27486b67af70b6e52be0b84b0f57782",
+      "contract": "The rebuilt Web bundles include transfer image zoom, native folder selection, and paired conversation controls.",
+      "behavior": "The transfer dialog opens enlarged images alongside the existing workbench settings and paired session actions.",
+      "dataFormat": "The integrated changes preserve the existing transfer and workspace formats.",
+      "goTask": "Verify the transfer dialog and the existing workbench controls on the same signed Go candidate."
     }
   ]
 }
