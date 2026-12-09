@@ -212,7 +212,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
   page.on('pageerror', error => warnings.push(redact(error.stack || error.message).slice(0, 2600)))
   let child, exited, output = '', closeFeed, loginForBoot
   let boots = [], openedBoot = 0
-  let mirrored, mirror, stateMirror, stateView, stateJob, mirroredState
+  let mirrored, mirror, journalJob, stateMirror, stateView, stateJob, mirroredState
   const sandboxFixture = () => !!host.env.GODBOT_SANDBOX_ACCOUNTS_DIR
   const syncState = () => stateJob ??= (async () => {
     const fields = readTeamFields(mainDb, true)
@@ -224,14 +224,16 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
     await rename(temp, stateFile)
     mirroredState = text
   })().finally(() => { stateJob = undefined })
-  const syncJournal = async () => {
+  const syncJournal = () => journalJob ??= (async () => {
     const doc = readInflight(mainDb)
     if (doc === undefined) return
     const text = JSON.stringify(doc)
     if (text === mirrored) return
+    const temp = journalFile + '.tmp'
+    await writeFile(temp, text)
+    await rename(temp, journalFile)
     mirrored = text
-    await writeFile(journalFile, text)
-  }
+  })().finally(() => { journalJob = undefined })
   const host = {
     root, home, bin, page, model, workspace, url, reportDir, trace, godbotHome,
     patch: options.patch ?? [], env: options.env ?? {}, artifact: undefined,
@@ -398,6 +400,7 @@ async function createGoHost({ scratch, browser, reportDir, note, trace }, option
       mirror = undefined
       clearInterval(stateMirror)
       stateMirror = undefined
+      await journalJob?.catch(() => {})
       await stateJob?.catch(() => {})
       if (!child) return
       const owned = child

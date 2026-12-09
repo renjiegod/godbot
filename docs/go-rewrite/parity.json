@@ -1249,6 +1249,13 @@
       "behavior": "Opening the workspace from a settings URL waits for the closing settings overlay to disappear.",
       "dataFormat": "The helper reads the canonical settings URL and E16 reads the workflow and team template through existing APIs.",
       "goTask": "E16 checks workflow history and then exports and imports a team template from the workspace inbox."
+    },
+    {
+      "delta": "4227ed8e6d57c80424ef16a70b45d601ed44ddd351096d0bf0dba09dc6f1a676",
+      "contract": "Browser acceptance recognizes the settings routes supported by the workbench. Go fixture restarts consume a complete journal snapshot.",
+      "behavior": "The settings helper waits for the restored navigation or the visible launcher. The Go fixture serializes journal writes and drains the last write when stopping.",
+      "dataFormat": "The Go fixture mirrors the existing JSON journal to a temporary file before replacing the snapshot.",
+      "goTask": "E16 exercises task workflows restored after refresh and restart, followed by team template export and import."
     }
   ]
 }
