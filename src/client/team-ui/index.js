@@ -638,6 +638,9 @@ export function apply(ctx, godbot) {
   // The one jump into the review: DSH's tab belongs to the Session the shell shows, so the
   // member's Session opens first, and the tab is asked for once its column is mounted.
   // Keeping it here means a future review that can stay in the group replaces one function.
+  let changeReviewTimer
+  let changeReviewRequest = 0
+  ctx.effect(() => () => { changeReviewRequest += 1; clearInterval(changeReviewTimer) }, 'godbot: change review timer')
   const openChangesReview = (changes, tries = 60) => {
     actions.openSession(changes.sessionId)
     let left = tries
@@ -654,6 +657,7 @@ export function apply(ctx, godbot) {
         actions.notice(t('This window cannot open the change review'))
       }
     }, 100)
+    changeReviewTimer = timer
   }
 
   const after = promise => promise.then(async (value) => { await pull().catch(() => {}); return value })
@@ -854,8 +858,11 @@ export function apply(ctx, godbot) {
     openChanges: async (changes) => {
       if (changes === null || typeof changes !== 'object' || typeof changes.sessionId !== 'string'
         || !Number.isInteger(changes.seq) || !Number.isInteger(changes.turn)) return
+      const request = ++changeReviewRequest
+      clearInterval(changeReviewTimer)
       let available = false
       try { available = (await call('changes-check', { sessionId: changes.sessionId, seq: changes.seq })) === true } catch { available = false }
+      if (request !== changeReviewRequest) return
       if (!available) { actions.notice(t('These changes are no longer available')); return }
       const workspaceReview = ctx.get('workspaceReview')
       if (workspaceReview !== undefined) { workspaceReview.set(changes); return }

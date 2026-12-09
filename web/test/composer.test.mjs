@@ -339,6 +339,49 @@ test('createLiveSession reads the queue and changes it through the session contr
   assert.equal(calls.length, before)
 })
 
+test('drafts and pending submissions release only the photo URLs they own', async () => {
+  const blob = new Blob(['photo'], { type: 'image/png' })
+  const drafts = createDraftStore()
+  const draftPhoto = () => ({ blob, previewUrl: URL.createObjectURL(blob) })
+  const first = draftPhoto()
+  const second = draftPhoto()
+  drafts.set('a', { images: [first] })
+  drafts.set('b', { images: [second] })
+  const pending = (requestId, placement = 'transcript') => {
+    const { previewUrl } = draftPhoto()
+    const entry = { requestId, text: '', placement, sent: false, attachments: [{ type: 'image', value: { previewUrl } }] }
+    live.addPending(entry)
+    return previewUrl
+  }
+  const live = createLiveSession('a', { rpc: async () => ({ ok: true, value: {
+    status: 'running', queue: { nextTurn: [{ source: { rpcId: 'queued' } }] },
+  } }) })
+
+  const failed = pending('failed')
+  drafts.clear('a')
+  await assert.rejects(fetch(first.previewUrl))
+  assert.equal(await (await fetch(failed)).text(), 'photo')
+  live.dropPending('failed')
+  await assert.rejects(fetch(failed))
+  assert.equal(await (await fetch(second.previewUrl)).text(), 'photo')
+
+  const shown = pending('shown')
+  live.markSent('shown')
+  live.settle([{ kind: 'user', requestId: 'shown' }])
+  await assert.rejects(fetch(shown))
+  const queued = pending('queued', 'queued')
+  live.markSent('queued')
+  await live.refresh()
+  await assert.rejects(fetch(queued))
+
+  const outstanding = pending('outstanding')
+  live.close()
+  await assert.rejects(fetch(outstanding))
+  assert.equal(live.store.getSnapshot().pendingSubmissions.length, 0)
+  drafts.set('b', { images: [] })
+  await assert.rejects(fetch(second.previewUrl))
+})
+
 test('photos are scaled under the stage limit and encoded in chunks', () => {
   assert.deepEqual(scaledSize(800, 600, 200_000), { width: 800, height: 600 })
   const big = scaledSize(4000, 3000, MAX_STAGE_BYTES * 4)

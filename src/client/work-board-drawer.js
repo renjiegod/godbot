@@ -259,8 +259,8 @@ function MoreMenu({ items }) {
     button(h(MiniIcon, { kind: 'dots' }), () => setOpen(!open), {
       className: 'wb-icon-btn', 'aria-label': t('More actions'), 'aria-haspopup': 'menu', 'aria-expanded': open, title: t('More actions'),
     }),
-    open ? h('div', { className: 'wb-menu', role: 'menu' }, ...items.map(entry => entry === '-'
-      ? h('hr', { key: Math.random(), role: 'separator' })
+    open ? h('div', { className: 'wb-menu', role: 'menu' }, ...items.map((entry, index) => entry === '-'
+      ? h('hr', { key: `separator-${index}`, role: 'separator' })
       : h('button', { key: entry.key, type: 'button', role: 'menuitem', className: entry.danger ? 'wb-menu-danger' : undefined,
           onClick: () => { setOpen(false); entry.run() } }, entry.label))) : null)
 }

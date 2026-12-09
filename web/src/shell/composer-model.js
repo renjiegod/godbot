@@ -57,6 +57,12 @@ export function approvalsFor(work, target) {
 
 const EMPTY_DRAFT = Object.freeze({ text: '', images: Object.freeze([]) })
 
+function revokeRemovedPhotos(previous, next) {
+  for (const { previewUrl } of previous) {
+    if (previewUrl && !next.some(photo => photo.previewUrl === previewUrl)) URL.revokeObjectURL(previewUrl)
+  }
+}
+
 // One draft per conversation, kept while the window is open: text and photos stay
 // when the user opens another chat and comes back (DRAFT-ATTACHMENTS).
 export function createDraftStore() {
@@ -69,13 +75,16 @@ export function createDraftStore() {
       if (!id) return
       const prev = drafts.get(id) ?? EMPTY_DRAFT
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
+      if (next.images !== prev.images) revokeRemovedPhotos(prev.images, next.images)
       if (next.text === '' && next.images.length === 0) drafts.delete(id)
       else drafts.set(id, next)
       notify()
     },
     clear(id) {
-      if (!drafts.has(id)) return
+      const prev = drafts.get(id)
+      if (prev === undefined) return
       drafts.delete(id)
+      revokeRemovedPhotos(prev.images, EMPTY_DRAFT.images)
       notify()
     },
     subscribe(fn) {

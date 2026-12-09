@@ -361,9 +361,11 @@ async function preparePhoto(file) {
     mediaType,
     data: bytesToBase64(bytes),
     bytes: bytes.length,
-    previewUrl: URL.createObjectURL(blob),
+    blob,
   }
 }
+
+const photoPreview = photo => ({ ...photo, previewUrl: URL.createObjectURL(photo.blob) })
 
 // --- docks above the card ------------------------------------------------------------------
 
@@ -547,7 +549,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     for (const file of list.slice(0, room)) {
       try {
         const photo = await preparePhoto(file)
-        drafts.set(draftId, prev => ({ images: [...prev.images, photo] }))
+        const images = drafts.get(draftId).images
+        if (images.length >= MAX_DRAFT_IMAGES) { setNote(`一条消息最多附 ${MAX_DRAFT_IMAGES} 张照片。`); return }
+        drafts.set(draftId, { images: [...images, photoPreview(photo)] })
       } catch (error) {
         setNote(hostText(error?.message ?? 'This is not a photo Godbot can send'))
       }
@@ -555,11 +559,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const removePhoto = (key) => {
-    drafts.set(draftId, prev => {
-      const gone = prev.images.find(image => image.key === key)
-      if (gone?.previewUrl) URL.revokeObjectURL(gone.previewUrl)
-      return { images: prev.images.filter(image => image.key !== key) }
-    })
+    drafts.set(draftId, prev => ({ images: prev.images.filter(image => image.key !== key) }))
   }
 
   const steerSession = useMemo(() => ({
@@ -636,7 +636,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       placement: plan.placement,
       at: Date.now(),
       sent: false,
-      attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: image.previewUrl } })),
+      // The pending projection owns its URLs. Clearing or restoring a draft cannot invalidate it.
+      attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: URL.createObjectURL(image.blob) } })),
     }
     live.addPending(entry)
     drafts.clear(draftId)
@@ -657,7 +658,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       live.dropPending(requestId)
       // The words and photos come back unless the user already started another draft.
       if (draftEmpty(drafts.get(draftId))) {
-        drafts.set(draftId, { text: current.text, images: current.images })
+        drafts.set(draftId, { text: current.text, images: current.images.map(photoPreview) })
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'send')

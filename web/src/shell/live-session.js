@@ -8,6 +8,22 @@ import { queueProjection, settleSubmissions } from './composer-model.js'
 
 const EMPTY_INBOX = Object.freeze({ 'next-turn': Object.freeze([]) })
 
+function releasePendingPhotos(entry) {
+  for (const attachment of entry.attachments ?? []) {
+    const url = attachment.value?.previewUrl
+    if (url) URL.revokeObjectURL(url)
+  }
+}
+
+function keepPending(state, remaining) {
+  if (remaining.length === state.pendingSubmissions.length) return state
+  const kept = new Set(remaining)
+  for (const entry of state.pendingSubmissions) {
+    if (!kept.has(entry)) releasePendingPhotos(entry)
+  }
+  return { ...state, pendingSubmissions: remaining }
+}
+
 function createStore(initial) {
   let value = initial
   const listeners = new Set()
@@ -40,6 +56,7 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
       store.set(state => (state.running === running ? state : { ...state, running }))
     },
     addPending(entry) {
+      if (closed) { releasePendingPhotos(entry); return }
       store.set(state => ({ ...state, pendingSubmissions: [...state.pendingSubmissions, entry] }))
     },
     markSent(requestId) {
@@ -49,14 +66,11 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
       }))
     },
     dropPending(requestId) {
-      store.set(state => ({ ...state, pendingSubmissions: state.pendingSubmissions.filter(entry => entry.requestId !== requestId) }))
+      store.set(state => keepPending(state, state.pendingSubmissions.filter(entry => entry.requestId !== requestId)))
     },
     // A send leaves the pending list once the queue or the chat shows it.
     settle(items) {
-      store.set((state) => {
-        const next = settleSubmissions(state.pendingSubmissions, { items })
-        return next.length === state.pendingSubmissions.length ? state : { ...state, pendingSubmissions: next }
-      })
+      store.set(state => keepPending(state, settleSubmissions(state.pendingSubmissions, { items })))
     },
     // Reads the queue again; an older answer never replaces a newer one.
     async refresh() {
@@ -68,11 +82,10 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
         const inbox = queueProjection(result.value)
         store.set((state) => {
           const same = JSON.stringify(state.inbox) === JSON.stringify(inbox)
-          const pendingSubmissions = settleSubmissions(state.pendingSubmissions, {
+          const next = keepPending(state, settleSubmissions(state.pendingSubmissions, {
             queue: inbox['next-turn'], turnRunning: result.value.status === 'running',
-          })
-          if (same && pendingSubmissions.length === state.pendingSubmissions.length) return state
-          return { ...state, inbox: same ? state.inbox : inbox, pendingSubmissions }
+          }))
+          return same ? next : { ...next, inbox }
         })
       } catch { /* The next event reads it again. */ }
     },
@@ -83,6 +96,7 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
     },
     close() {
       closed = true
+      store.set(state => keepPending(state, []))
     },
   }
   return session

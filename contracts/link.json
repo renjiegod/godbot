@@ -71,7 +71,7 @@
   ],
   "fingerprints": {
     "src/link/account.ts": "4a1b7520a41e18ed",
-    "src/link/frames.ts": "1cfad9a43a5a6d14",
+    "src/link/frames.ts": "0005322cbb27aaac",
     "src/link/host.ts": "bfa4699678fd1dd8",
     "src/link/index.ts": "9f7ad8b2016306b8",
     "src/link/keys.ts": "c4f3158e885ecdac",

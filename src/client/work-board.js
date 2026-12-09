@@ -56,7 +56,13 @@ function prefs() {
 function subscribe(fn) {
   const events = new EventSource('api/godbot/team/feed')
   for (const topic of ['work-board', 'revision', 'hello', 'live', 'work-board-discussion']) {
-    events.addEventListener(topic, (event) => fn(topic, topic === 'work-board-discussion' ? JSON.parse(event.data) : undefined))
+    events.addEventListener(topic, (event) => {
+      let payload
+      if (topic === 'work-board-discussion') {
+        try { payload = JSON.parse(event.data) } catch { return }
+      }
+      fn(topic, payload)
+    })
   }
   return () => events.close()
 }
