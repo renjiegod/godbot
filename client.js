@@ -51412,20 +51412,26 @@ function GeneralPage({ roster, actions, run: run2, dsh }) {
 function LocationsSection({ actions, run: run2 }) {
   const app = desktopBridge();
   const [team, setTeam] = (0, import_react60.useState)(null);
+  const [nativePicker, setNativePicker] = (0, import_react60.useState)(false);
   const [data, setData] = (0, import_react60.useState)(null);
   const [moving, setMoving] = (0, import_react60.useState)(false);
   const busy = (0, import_react60.useRef)(false);
   (0, import_react60.useEffect)(() => {
-    void Promise.resolve(actions.folders()).then((info) => setTeam(info?.team ?? null)).catch(() => {
+    void Promise.resolve(actions.folders()).then((info) => {
+      setTeam(info?.team ?? null);
+      setNativePicker(info?.picker === "native");
+    }).catch(() => {
     });
     if (app !== void 0) void Promise.resolve(app.dataLocation()).then(setData).catch(() => {
     });
   }, []);
-  const pickTeam = (path2) => {
+  const pickTeam = (selectPath) => {
     if (busy.current) return void 0;
     busy.current = true;
     setMoving(true);
-    return run2(Promise.resolve(actions.setTeamWorkspace(path2)).then((answer) => {
+    return run2(Promise.resolve().then(selectPath).then(async (path2) => {
+      if (!path2 || path2 === team) return;
+      const answer = await actions.setTeamWorkspace(path2);
       setTeam(answer.team);
       app?.teamWorkspaceChanged(answer.team);
     }).finally(() => {
@@ -51433,14 +51439,25 @@ function LocationsSection({ actions, run: run2 }) {
       setMoving(false);
     }));
   };
+  const workspaceControl = team === null ? null : nativePicker ? (0, import_react60.createElement)("button", {
+    type: "button",
+    className: "bt-model-trigger",
+    disabled: moving,
+    title: team,
+    "aria-label": t("Team workspace: {folder}", { folder: team }),
+    onClick: () => {
+      void pickTeam(actions.folderPick);
+    }
+  }, (0, import_react60.createElement)(
+    "span",
+    { className: "bt-model-copy" },
+    (0, import_react60.createElement)("span", { className: "bt-model-name" }, folderName(team)),
+    (0, import_react60.createElement)("span", { className: "bt-model-provider" }, team)
+  ), (0, import_react60.createElement)(FolderIcon)) : (0, import_react60.createElement)(FolderMenu, { value: team, team: true, actions, run: run2, onPick: (path2) => pickTeam(() => path2), disabled: moving });
   return (0, import_react60.createElement)(
     SetSection,
     { title: t("Locations"), className: "bt-set-places" },
-    (0, import_react60.createElement)(
-      SetRow,
-      { label: t("Team workspace"), hint: t("Where Bots without a folder of their own work.") },
-      team === null ? null : (0, import_react60.createElement)(FolderMenu, { value: team, team: true, actions, run: run2, onPick: pickTeam, disabled: moving })
-    ),
+    (0, import_react60.createElement)(SetRow, { label: t("Team workspace"), hint: t("Where Bots without a folder of their own work.") }, workspaceControl),
     data === null ? null : (0, import_react60.createElement)(
       SetRow,
       { label: t("Data location"), hint: data.path },

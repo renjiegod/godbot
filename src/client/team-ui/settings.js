@@ -4,7 +4,7 @@ import { Component, createElement as h, useCallback, useEffect, useRef, useState
 import { ACCENT_INKS, INKS } from './inks.js'
 import { isMainOf } from './sources.js'
 import { MESSAGE_WIDTH, allThemes, effectsOf, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
-import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
+import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, FolderIcon, GlobeIcon, InfoIcon, MonitorIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
 import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '#godbot-client-primitives'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
@@ -25,7 +25,7 @@ import { FeedbackIcon, FeedbackPage } from './feedback.js'
 import { AboutPage } from './about.js'
 import { ProvidersPage } from './providers-page.js'
 import { BotModelsPage } from './bot-models-page.js'
-import { FolderMenu } from './folder-menu.js'
+import { FolderMenu, folderName } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
 import { BUILTIN_AGENT, isLocalRoute } from './agent-routes.js'
 import { standaloneHost } from '#godbot-client-platform'
@@ -198,20 +198,26 @@ function GeneralPage({ roster, actions, run, dsh }) {
 function LocationsSection({ actions, run }) {
   const app = desktopBridge()
   const [team, setTeam] = useState(null)
+  const [nativePicker, setNativePicker] = useState(false)
   const [data, setData] = useState(null)
   // One change at a time: the data move checks the new folder against the team workspace, and
   // a later team workspace must not finish before an earlier one.
   const [moving, setMoving] = useState(false)
   const busy = useRef(false)
   useEffect(() => {
-    void Promise.resolve(actions.folders()).then(info => setTeam(info?.team ?? null)).catch(() => {})
+    void Promise.resolve(actions.folders()).then(info => {
+      setTeam(info?.team ?? null)
+      setNativePicker(info?.picker === 'native')
+    }).catch(() => {})
     if (app !== undefined) void Promise.resolve(app.dataLocation()).then(setData).catch(() => {})
   }, [])
-  const pickTeam = (path) => {
+  const pickTeam = (selectPath) => {
     if (busy.current) return undefined
     busy.current = true
     setMoving(true)
-    return run(Promise.resolve(actions.setTeamWorkspace(path)).then((answer) => {
+    return run(Promise.resolve().then(selectPath).then(async (path) => {
+      if (!path || path === team) return
+      const answer = await actions.setTeamWorkspace(path)
       setTeam(answer.team)
       app?.teamWorkspaceChanged(answer.team)
     }).finally(() => {
@@ -219,9 +225,17 @@ function LocationsSection({ actions, run }) {
       setMoving(false)
     }))
   }
+  const workspaceControl = team === null ? null : nativePicker
+    ? h('button', {
+      type: 'button', className: 'bt-model-trigger', disabled: moving, title: team,
+      'aria-label': t('Team workspace: {folder}', { folder: team }),
+      onClick: () => { void pickTeam(actions.folderPick) },
+    }, h('span', { className: 'bt-model-copy' },
+      h('span', { className: 'bt-model-name' }, folderName(team)),
+      h('span', { className: 'bt-model-provider' }, team)), h(FolderIcon))
+    : h(FolderMenu, { value: team, team: true, actions, run, onPick: path => pickTeam(() => path), disabled: moving })
   return h(SetSection, { title: t('Locations'), className: 'bt-set-places' },
-    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') },
-      team === null ? null : h(FolderMenu, { value: team, team: true, actions, run, onPick: pickTeam, disabled: moving })),
+    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') }, workspaceControl),
     data === null ? null : h(SetRow, { label: t('Data location'), hint: data.path },
       data.fixed ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: moving, onClick: () => { if (!busy.current) void run(app.moveData(team ?? undefined)) } }, t('Change…'))))
 }

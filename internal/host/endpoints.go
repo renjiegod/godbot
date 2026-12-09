@@ -60,6 +60,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return r.update(ctx, caller, endpoint, body)
 	case "computer-system-status":
 		return r.desktopPermissionEndpoint(ctx, caller, endpoint, body), true
+	case "folder-pick":
+		if caller != team.BrowserOwner {
+			return team.Failure("bot/refused", "Choosing a folder requires the profile browser."), true
+		}
+		path, err := r.pickFolder(ctx)
+		return reply(path, err), true
 	}
 	r.updateDrain.RLock()
 	defer r.updateDrain.RUnlock()
@@ -202,10 +208,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			dir, err := r.setTeamWorkspace(ctx, str(body["path"]))
 			return reply(object{"team": dir}, err), true
 		default:
-			return team.Success(r.knownFolders()), true
+			return team.Success(r.knownFolders(caller == team.BrowserOwner)), true
 		}
-	case "folder-pick":
-		return team.Failure("bot/refused", "This Godbot host has no folder chooser."), true
 	case "duplicate-bot", "delete-bot":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Bot settings require the profile owner."), true

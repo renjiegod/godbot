@@ -24,7 +24,7 @@ func TestTeamWorkspaceFolderContract(t *testing.T) {
 		return result.Team, result.Picker, result.Folders
 	}
 	original, picker, _ := known()
-	if picker != "browse" {
+	if picker != "browse" && picker != "native" {
 		t.Fatalf("picker = %q", picker)
 	}
 	before := h.part(lead.id)

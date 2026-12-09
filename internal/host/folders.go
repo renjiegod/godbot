@@ -11,7 +11,7 @@ import (
 const folderListLimit = 200
 
 // knownFolders is the phone and browser's list of saved working directories.
-func (r *Runtime) knownFolders() object {
+func (r *Runtime) knownFolders(browser bool) object {
 	var root string
 	folders := []object{}
 	r.read(func(st *teamState) {
@@ -40,7 +40,11 @@ func (r *Runtime) knownFolders() object {
 			present = append(present, folder)
 		}
 	}
-	return object{"team": root, "picker": "browse", "folders": present}
+	picker := "browse"
+	if browser && folderChooser() != "" {
+		picker = "native"
+	}
+	return object{"team": root, "picker": picker, "folders": present}
 }
 
 func (r *Runtime) workspaceFolder(st *teamState) string {
@@ -107,6 +111,12 @@ func (r *Runtime) listFolders(ctx context.Context, dir string) (object, error) {
 // session headers. The executor puts the next turn in the new directory.
 func (r *Runtime) setTeamWorkspace(ctx context.Context, input string) (string, error) {
 	dir := r.expandFolder(unquote(input))
+	// The picker can return a real path ending in spaces or quotes.
+	if input != dir && filepath.IsAbs(input) {
+		if info, err := os.Stat(input); err == nil && info.IsDir() {
+			dir = input
+		}
+	}
 	if dir == "" || !filepath.IsAbs(dir) {
 		return "", refused("Give the full path of the folder.")
 	}
