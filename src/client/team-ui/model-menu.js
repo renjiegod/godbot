@@ -52,12 +52,14 @@ export function modelOf(bot, roster) {
 // `{efforts, defaultEffort?}`) and its other options (`options`, model-options.js),
 // each undefined when it has none. The catalog carries the levels for models Bots use
 // and a local agent's options; any other ref asks the host once, as before.
-const traitCache = new Map()
+const traitCaches = new WeakMap()
 export function useModelTraits(served, ref, actions) {
   const [fetched, setFetched] = useState(undefined)
   useEffect(() => {
     setFetched(undefined)
     if (ref === undefined || served?.reasoning !== undefined || actions?.efforts === undefined) return undefined
+    const traitCache = traitCaches.get(actions) ?? new Map()
+    traitCaches.set(actions, traitCache)
     let live = true
     if (traitCache.has(ref)) setFetched(traitCache.get(ref))
     else void Promise.resolve(actions.efforts(ref)).then((value) => {

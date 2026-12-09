@@ -244,11 +244,11 @@ export function enterSends(event, prefs) {
 
 // What a submitted draft does: nothing, a side question, or a message. A message sent
 // while a turn runs waits in the queue; otherwise it starts the next turn.
-export function submission(draft, { sessionId, running }) {
+export function submission(draft, { sessionId, running, allowSide = true }) {
   const text = String(draft?.text ?? '').replace(/\s+$/u, '')
   const images = draft?.images ?? []
   if (text.trim() === '' && images.length === 0) return { kind: 'empty' }
-  const side = parseSideLine(text)
+  const side = allowSide && parseSideLine(text)
   if (side) return { kind: 'side', sessionId, args: side.args, attachments: images }
   return { kind: 'send', sessionId, text, images, placement: running ? 'queued' : 'transcript' }
 }

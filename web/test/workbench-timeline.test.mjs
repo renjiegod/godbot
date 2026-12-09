@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { joinWorkbenchText, loadWorkbenchExecution } from '../src/shell/workbench-timeline.js'
+import { joinWorkbenchText, loadWorkbenchExchange, loadWorkbenchExecution } from '../src/shell/workbench-timeline.js'
 import { mergePolledHistory } from '../src/shell/session-helpers.js'
 
 test('paging, polling and settling an oversized Markdown reply keep its prefix exactly once', () => {
@@ -32,4 +32,18 @@ test('paired execution reads every page and sends only its conversation identifi
   const result = await loadWorkbenchExecution(call, { botId: 'bot', sessionId: 'part', turn: 1, action: 'unused', raw: 'private' })
   assert.deepEqual(requests, [{ botId: 'bot', sessionId: 'part', turn: 1 }, { botId: 'bot', sessionId: 'part', turn: 1, before: 2 }])
   assert.deepEqual(result, { events: [{ id: 'a' }, { id: 'b' }, { id: 'c' }], running: true })
+})
+
+test('a paired exchange reads every page within the selected conversation', async () => {
+  const pair = { a: 'bot-a', b: 'bot-b', sessionId: 'part' }
+  const requests = []
+  const result = await loadWorkbenchExchange(async (endpoint, request) => {
+    assert.equal(endpoint, 'exchange')
+    requests.push(request)
+    return request.before ? { items: [{ id: 'first' }] } : { items: [{ id: 'latest' }], before: 'latest' }
+  }, pair)
+  assert.deepEqual(requests, [{ ...pair, page: true }, { ...pair, page: true, before: 'latest' }])
+  assert.deepEqual(result.map(row => row.id), ['first', 'latest'])
+  await assert.rejects(loadWorkbenchExchange(async () => ({ items: [{ id: 'latest' }], before: 'latest' }), pair),
+    /Invalid workbench exchange cursor/u)
 })

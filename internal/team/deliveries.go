@@ -153,7 +153,7 @@ func exchange(v *readView, endpoint string, body object) Reply {
 		}
 	}
 	ledger := item != nil && item["sessionId"] == nil && (item["length"] == nil || len(array(item["files"])) != 0)
-	if item == nil {
+	if item == nil && !WorkbenchSession(v.ctx) {
 		for _, row := range v.workspace().all("exchanges") {
 			if str(row["id"]) == id {
 				item = row

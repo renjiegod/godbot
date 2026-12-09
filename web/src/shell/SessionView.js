@@ -124,6 +124,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
   readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity,
+  composerCall, composerRpc, composerScope, composerDisabled,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
@@ -153,11 +154,12 @@ export function SessionView({
   })
   const mode = composerMode(roster, target)
   const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
-  const writable = mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
+  const writable = !renderComposer && mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
   const writeTarget = useMemo(() => (writable ? composerTarget(target) : null), [writable, target?.kind, target?.sessionId, target?.botId, target?.roomId])
-  const draftId = writeTarget?.kind === 'bot'
+  const conversationDraft = writeTarget?.kind === 'bot'
     ? conversationOfPart(roster.byId?.[writeTarget.botId], writeTarget.sessionId)?.id ?? writeTarget.sessionId
     : writeTarget?.roomId ?? writeTarget?.sessionId
+  const draftId = composerScope && conversationDraft ? JSON.stringify([composerScope, conversationDraft]) : conversationDraft
 
   const scrollerRef = useRef(null)
   const topSentinelRef = useRef(null)
@@ -174,20 +176,21 @@ export function SessionView({
   const targetKey = target
     ? `${target.kind}:${target.botId ?? target.roomId ?? target.agentId}:${target.sessionId}`
     : ''
-  const live = useMemo(() => (writeTarget ? createLiveSession(writeTarget.sessionId) : null), [writeTarget?.sessionId, writable])
+  const live = useMemo(() => (writeTarget ? createLiveSession(writeTarget.sessionId, { rpc: composerRpc }) : null),
+    [writeTarget?.sessionId, composerRpc])
   const pending = useSyncExternalStore(
     live?.store.subscribe ?? noSubscribe,
     () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
     () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
   )
   const running = writeTarget ? isRunning(roster, work, writeTarget) : false
+  const queueRevision = composerRpc && `${refresh}:${running}`
   liveRef.current = live
   useEffect(() => { live?.setRunning(running) }, [live, running])
   useEffect(() => {
-    if (!live) return undefined
-    void live.refresh()
-    return () => live.close()
-  }, [live])
+    if (!composerDisabled) void live?.refresh()
+  }, [live, queueRevision, composerDisabled])
+  useEffect(() => () => live?.close(), [live])
   useEffect(() => { if (live && items.length > 0 && pending.length > 0) live.settle(items) }, [live, items, pending])
   const loadInitial = useCallback(async (silent = false) => {
     const cur = targetRef.current
@@ -499,7 +502,7 @@ export function SessionView({
             // A failed turn of a Bot's chat shows what the user can do about it (the
             // repair card the DSH shell draws, turn-error.js): sign a local agent in,
             // set a key, retry.
-            if (it.status === 'failed' && it.code && target.kind === 'bot' && hooks.useRoster) {
+            if (it.status === 'failed' && it.code && target.kind === 'bot' && hooks.useRoster && !composerCall) {
               return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
                 h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
                   useTurnClock: turnClock, actions }))
@@ -574,6 +577,8 @@ export function SessionView({
           drafts,
           live,
           onSent,
+          call: composerCall,
+          disabled: composerDisabled || (composerCall && Boolean(loadingInitial || error)),
         })
         : h(ReadOnlyComposer, { mode, roster }))))
 }
