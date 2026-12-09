@@ -1298,6 +1298,13 @@
       "behavior": "Clicking the team workspace opens the host folder chooser on supported desktops. Cancel keeps the saved workspace. The folder menu remains available when the host advertises browse.",
       "dataFormat": "The picker uses the existing native capability and returns a path or null. The workspace records retain their existing format.",
       "goTask": "GB-426 verify the real macOS dialog, cancellation, and folder persistence on the signed Go release."
+    },
+    {
+      "delta": "641773f4c668e431b14f3098a4c30b2fcd0b19f01ff04c80ee053c858d06611d",
+      "contract": "Paired Web sessions use the local composer, toolbar and detail cards, with requests bound to the selected target.",
+      "behavior": "An authorized paired workbench can read tool inputs, outputs and file changes, open Bot exchanges, answer interaction cards, and operate the target conversation through the shared controls.",
+      "dataFormat": "The workbench session capability adds scoped controls and detail fields to existing requests. Older targets retain their existing wire format and controls.",
+      "goTask": "GB-428 extends REMOTE-COMPUTERS with local and paired receipt comparison, target-side readback for session operations, and 390px layout checks."
     }
   ]
 }

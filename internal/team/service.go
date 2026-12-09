@@ -313,6 +313,19 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	if caller == PhoneOwner && ctx.Value(workbenchTimelineContextKey{}) == true {
 		return s.workbenchTimeline(ctx, request.Endpoint, body)
 	}
+	if request.Endpoint == "state" && caller == PhoneOwner && ctx.Value(workbenchControlsContextKey{}) == true {
+		return s.workbenchControlState(ctx, body)
+	}
+	if caller == PhoneOwner && WorkbenchSession(ctx) {
+		switch request.Endpoint {
+		case "workbench-session-state":
+			return s.workbenchSessionState(ctx, str(body["sessionId"]))
+		case "exchange", "exchange-text":
+			return s.workbenchExchange(ctx, request.Endpoint, body)
+		case "file-text":
+			return s.workbenchFileText(ctx, body)
+		}
+	}
 	result := s.configuredRead(ctx, func(v *readView) Reply {
 		return s.endpoint(v, caller, request.Endpoint, body, phoneDelegation)
 	})

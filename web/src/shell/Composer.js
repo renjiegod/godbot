@@ -1,5 +1,5 @@
 import { createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { call } from '../../../src/client/team-ui/api.js'
+import { call as callTeam } from '../../../src/client/team-ui/api.js'
 import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
 import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
 import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
@@ -8,7 +8,7 @@ import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
 import { ArrowUpIcon, ClockIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
-import { ComposerPlus } from '../../../src/client/team-ui/composer.js'
+import { ComposerPlus, quoteLine } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
 import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
@@ -396,8 +396,9 @@ function MenuRow({ id, row, active, onPick, onHover }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent }) {
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent, call = callTeam, disabled = false }) {
   const sessionId = target.sessionId
+  const localCommands = call === callTeam
   const boxRef = useRef(null)
   const fileRef = useRef(null)
   const composingRef = useRef(false)
@@ -412,6 +413,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const busyRef = useRef(false)
   const queuedRef = useRef(false)
   const submitRef = useRef(null)
+  const sendAttempt = useRef(null)
   const setBusy = (value) => {
     busyRef.current = value
     setBusyState(value)
@@ -425,6 +427,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
+  const quote = useUi?.(state => state.quote?.sessionId === sessionId ? state.quote : null)
   const { running, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
   const work = useWork(value => value)
   const approvals = useMemo(() => approvalsFor(work, target), [work, target])
@@ -445,6 +448,17 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     setNote('')
     setCommand(null)
   }, [draftId])
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (!quote || disabled || !box) return
+    actions.clearQuote(quote.token)
+    const text = quoteLine(quote.text) + drafts.get(draftId).text
+    drafts.set(draftId, { text })
+    writeBox(box, text)
+    box.focus()
+    placeCaretAtEnd(box)
+  }, [quote, disabled, actions, drafts, draftId])
 
   useEffect(() => {
     if (!note) return undefined
@@ -475,12 +489,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       if (!controller.signal.aborted) setDirectory({ error: hostText(error.message) })
     })
     return () => controller.abort()
-  }, [discover, sessionId])
+  }, [call, discover, sessionId])
 
   const groups = useMemo(() => menu?.trigger === '@' ? mentionGroups(roster, sessionId, menu.query, directory) : [],
     [menu?.trigger, menu?.query, roster, sessionId, directory])
-  const rows = useMemo(() => menu?.trigger === '/' ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
-    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, rosterStore, actions, sessionId, groups])
+  const rows = useMemo(() => menu?.trigger === '/' && localCommands ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
+    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, localCommands, rosterStore, actions, sessionId, groups])
   const activeIndex = Math.min(menu?.index ?? 0, rows.length - 1)
   useLayoutEffect(() => {
     const list = menuRef.current
@@ -525,6 +539,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const addPhotos = async (files) => {
+    if (disabled) return
     const list = [...(files ?? [])]
     if (list.length === 0) return
     const room = MAX_DRAFT_IMAGES - drafts.get(draftId).images.length
@@ -581,19 +596,20 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const submit = async () => {
+    if (disabled) return
     if (busyRef.current) {
       queuedRef.current = true
       return
     }
     const current = drafts.get(draftId)
-    if (target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
+    if (localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
       const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
       if (typed !== null && current.images.length === 0) {
         await runGoal(typed, current)
         return
       }
     }
-    const plan = submission(current, { sessionId, running: live.store.getSnapshot().running })
+    const plan = submission(current, { sessionId, running: live.store.getSnapshot().running, allowSide: localCommands })
     if (plan.kind === 'empty') return
     if (plan.kind === 'side') {
       setBusy(true)
@@ -611,7 +627,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       return
     }
-    const requestId = newRequestId()
+    const signature = JSON.stringify([draftId, plan.text, plan.images.map(image => image.key)])
+    if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
+    const { requestId } = sendAttempt.current
     const entry = {
       requestId,
       text: plan.text,
@@ -632,6 +650,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         ids.push(staged.id)
       }
       await call('send', sendPayload({ sessionId, text: plan.text, requestId }, ids))
+      sendAttempt.current = null
       live.markSent(requestId)
       onSent?.()
     } catch (error) {
@@ -650,7 +669,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   submitRef.current = submit
 
   const stop = async () => {
-    if (stopping) return
+    if (disabled || stopping) return
     setStopping(true)
     try {
       if (target.kind === 'room') await actions.stopRoomWork(target.roomId)
@@ -748,11 +767,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   return h('div', { className: 'gb-cmp-stack' },
-    h(ApprovalDock, { approvals, roster, actions }),
-    h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
-    h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
-    h(LearningDock, { sessionId, useRoster, actions }),
-    h(QueueDock, {
+    !disabled && h(ApprovalDock, { approvals, roster, actions }),
+    !disabled && h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && h(LearningDock, { sessionId, useRoster, actions }),
+    !disabled && h(QueueDock, {
       useSession: live.useSession,
       useProjection: live.useProjection,
       updateQueue: live.updateQueue,
@@ -761,6 +780,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }),
     h(ComposerCard, {
       running,
+      'aria-disabled': disabled || undefined,
       onDragOver: (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault() },
       onDrop,
     },
@@ -793,7 +813,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     h('div', {
       ref: boxRef,
       className: 'gb-cmp-box',
-      contentEditable: true,
+      contentEditable: !disabled,
       suppressContentEditableWarning: true,
       role: 'textbox',
       'aria-multiline': true,
@@ -820,11 +840,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       h('div', { className: 'gb-cmp-left' },
         // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
         // that opens the conversation's schedules, as in the DSH shell's composer.
-        actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
-        target.kind === 'bot' && useUi ? h(BotGoalChip, { sessionId, useRoster, useUi, actions }) : null,
+        !disabled && actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
+        localCommands && target.kind === 'bot' && useUi ? h(BotGoalChip, { sessionId, useRoster, useUi, actions }) : null,
         h('button', {
           type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
-          onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),
+          disabled, onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),
         }, h(PaperclipIcon)),
         h('input', {
           ref: fileRef, type: 'file', accept: [...STAGED_TYPES].join(','), multiple: true, hidden: true,
@@ -834,10 +854,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, sendStatus) : null),
       h('div', { className: 'gb-cmp-right' },
         running ? h('button', {
-          type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: stopping,
+          type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
           'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
         }, h(StopIcon)) : null,
-        !running || !empty ? h(SendButton, { disabled: empty || busy, onSend: submit }) : null))))
+        !running || !empty ? h(SendButton, { disabled: disabled || empty || busy, onSend: submit }) : null))))
 }
 
 function ComposerCard({ running, children, ...props }) {

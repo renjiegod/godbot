@@ -7,6 +7,7 @@ import { LeftColumn, RemoteTeamSidebar } from '../../../src/client/team-ui/sideb
 import { MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { CommandPalette } from '../../../src/client/team-ui/palette.js'
+import { ErrorToast } from '../../../src/client/team-ui/feedback.js'
 import { isHex } from '../../../src/client/team-ui/inks.js'
 import { readPreferences } from '../../../src/client/team-ui/storage.js'
 import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversationLayout, widthOf } from '../../../src/client/team-ui/themes.js'
@@ -14,8 +15,9 @@ import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
 import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
 import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
 import { ComputerControlsButton } from './ComputerControls.js'
-import { targetOnly, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
+import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
 import { useWorkbenchRoster } from './workbench-display.js'
+import { useWorkbenchSession } from './workbench-session.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
 import { isRunning } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
@@ -62,9 +64,15 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const wide = useSyncExternalStore(subscribeViewport, isWideViewport, isWideViewport)
   const [panel, setPanel] = useState(null)
   const state = result.value
+  const full = state?.capabilities?.includes('workbench-session-v1') === true && !state.readOnly
+  const connectionError = selection.error || result.error
+  const canOperate = full && !connectionError && !selection.opening
   const [savedPrefs] = useState(readPreferences)
   const prefs = state?.prefs ?? savedPrefs
   const roster = useWorkbenchRoster(state, prefs, call, revision)
+  const session = useWorkbenchSession(peer.id, roster, call, refresh)
+  const composerRpc = useMemo(() => workbenchComposerRpc(call), [call])
+  const conversationSchedules = useMemo(() => workbenchConversationSchedules(call), [call])
   const { bots, rooms } = roster
   const theme = useMemo(() => {
     const themes = allThemes()
@@ -130,12 +138,33 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     if (bots.some(bot => bot.id === id)) choose('bot/' + id)
     else if (rooms.some(room => room.id === id)) choose('room/' + id)
   }, [bots, rooms, choose])
+  const viewRef = useRef(null)
+  const viewIdentity = useMemo(() => ({ route, peerId: peer.id }), [route, peer.id])
+  useEffect(() => {
+    viewRef.current = viewIdentity
+    return () => { viewRef.current = null }
+  }, [viewIdentity])
+  const newPart = useCallback(async botId => {
+    const started = await session.actions.newPart(botId)
+    if (started && viewRef.current === viewIdentity) onNavigate(workspaceChatHash(botId))
+  }, [session.actions, viewIdentity, onNavigate])
+  const openPart = useCallback(async (id, partId) => {
+    if (canOperate && roster.byId[id]?.id === id) {
+      await call('bot-open-part', { botId: id, sessionId: partId })
+      refresh()
+    }
+    if (viewRef.current === viewIdentity) onNavigate(workspaceChatHash(id, partId))
+  }, [canOperate, roster.byId, call, refresh, viewIdentity, onNavigate])
   const actions = useMemo(() => ({
-    openSession, openWorkBoard: navigateBoard, godbot: conversationToolBindings(null, targetOnly()),
-    openPart: (id, partId) => onNavigate(workspaceChatHash(id, partId)),
+    ...(full ? { ...session.actions, newPart } : {}),
+    openSession, openWorkBoard: navigateBoard, godbot: {
+      ...conversationToolBindings(null, targetOnly()),
+      ...(full ? { conversationSchedules } : {}),
+    },
+    openPart,
     openSettings: () => setPanel('settings'),
     closePalette: () => setPanel(current => current === 'search' ? null : current),
-  }), [openSession, navigateBoard, onNavigate])
+  }), [full, session.actions, newPart, conversationSchedules, openSession, navigateBoard, openPart])
   const sessionRows = useMemo(() => ({
     byId: Object.fromEntries(Object.entries(roster.partActivity ?? {}).map(([id, at]) => [id, { updatedAt: at }])),
   }), [roster.partActivity])
@@ -150,7 +179,6 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const docked = wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
   const title = target?.title || t('Remote workbench')
-  const connectionError = selection.error || result.error
   const activity = result.error ? null : remoteActivity(state, roster, target, room)
   return h(WorkspaceFrame, {
     'data-godbot-remote-workbench': '',
@@ -174,14 +202,15 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
             settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
         }))),
     header: h(Fragment, null, h('style', null, theme), (target || showingBoard) && h(WorkbenchHeader, {
-      board: showingBoard,
+      board: showingBoard, canOperate,
       bot, room, sessionId, roster, actions, useSessions, title, details: () => setPanel('details'), launchSessions, opening: selection.opening,
     })),
   },
     panel === 'search' && h(CommandPalette, { roster, actions, useSessions, placeholder: t('Search Bots and chats') }),
     (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
-      panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl,
+      panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl, canOperate, actions,
     }),
+    full && h(ErrorToast, { useUi: session.useUi, actions }),
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },
       t('Connecting to {name}…', { name: selection.opening.name || selection.opening.id })) : null,
     connectionError ? h('p', { className: 'gb-remote-notice bt-error', role: 'alert' }, hostText(connectionError)) : null,
@@ -191,9 +220,15 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
         writable: !state.readOnly && !connectionError && !selection.opening,
       })
         : target ? h(PairedSessionView, {
-          key: current + '/' + sessionId, roster, sessionTarget: target, actions, call,
-          pollInterval: activity ? 700 : 4000, refresh: `${revision}:${!!activity}`, activity, onResetPart: () => onNavigate(workspaceChatHash(entity.id, activePart)),
-          renderComposer: ({ mode, target, onSent, loading, error }) => mode === 'writable'
+          key: `${current}/${sessionId}/${full}`, roster, sessionTarget: target, actions, call, full,
+          paneLeft: docked ? width : RAIL_WIDTH,
+          ...(full ? {
+            hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,
+            composerCall: call, composerRpc, composerScope: peer.id,
+            composerDisabled: Boolean(connectionError || selection.opening),
+          } : {}),
+          pollInterval: activity ? 700 : 4000, refresh: `${revision}:${state.revision}:${state.liveKey}:${!!activity}`, activity, onResetPart: () => onNavigate(workspaceChatHash(entity.id, activePart)),
+          renderComposer: full ? undefined : ({ mode, target, onSent, loading, error }) => mode === 'writable'
             ? h(TextComposer, {
               name: entity.name, prefs, running: !!activity, disabledReason: targetOnly(), disabled: !!(loading || error || connectionError || selection.opening),
               send: (text, requestId) => call('send', { sessionId: target.sessionId, text, requestId }), onSent,

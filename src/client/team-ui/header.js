@@ -58,7 +58,7 @@ function MemoryNotice({ shown }) {
     h('span', { className: 'bt-pill-mem-in', ref: inner }, h('span', { className: 'bt-pill-mem-ico' }, h(MemoryIcon)), label))
 }
 
-function BotHeaderModel({ bot, roster, actions, sessionId }) {
+export function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
   const ref = bot.appliedModel ?? bot.model
   const model = modelOf({ model: ref }, roster)
   const local = isLocalRoute(ref)
@@ -76,7 +76,7 @@ function BotHeaderModel({ bot, roster, actions, sessionId }) {
   if (!model && roster.readOnly) return null
   return h(roster.readOnly ? 'span' : 'button', {
     className: 'gb-bot-model', 'data-gb-bot-model': '', title: label,
-    ...(roster.readOnly ? {} : { type: 'button', 'aria-label': label, onClick: () => actions.showDetails(sessionId) }),
+    ...(roster.readOnly ? {} : { type: 'button', 'aria-label': label, onClick: onOpen ?? (() => actions.showDetails(sessionId)) }),
   },
   h('span', { className: 'gb-bot-model-copy' },
     h('span', { className: 'gb-bot-model-name' }, name ?? label),
@@ -113,10 +113,10 @@ export function ConversationBar({ heading, title, conversationId, children }) {
 
 // Both workbenches get their toolbar from this one order. The transport supplies the
 // target-bound actions; the paired device switch is an additional, explicit slot.
-export function ConversationTools({ bot, room, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, device }) {
+export function ConversationTools({ bot, room, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, newSessionDisabledReason = disabledReason, device }) {
   const current = bot && currentPart(bot) === sessionId
   return h(Fragment, null,
-    current && h(NewSessionButton, { bot, roster, actions, sessionId, disabledReason }),
+    current && h(NewSessionButton, { bot, roster, actions, sessionId, disabledReason: newSessionDisabledReason }),
     bot && (current || viewedPart) && h(SessionMenu, { bot, roster, actions, useSessions, useWork, viewedPart }),
     room && h(GroupSearchButton, { room, actions, disabledReason }),
     actions.godbot?.computerButton?.(bot, sessionId, roster, actions, useComputer),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -19,34 +20,42 @@ type workbenchDelegationSource interface {
 // specific context. A payload cannot promote a phone or shared chat into a
 // workbench, or turn a workbench into a general-purpose browser RPC.
 func (s *Service) workbenchTimeline(ctx context.Context, endpoint string, fields object) Reply {
+	full := s.writable() && yes(fields["full"])
 	var redact func(string) string
-	if source, ok := s.config.Writer.(workbenchTextSource); ok && endpoint != "workbench-execution" {
+	if source, ok := s.config.Writer.(workbenchTextSource); ok && (endpoint != "workbench-execution" || full) {
 		redact = source.WorkbenchTextRedactor()
 	}
 	return s.configuredRead(ctx, func(v *readView) Reply {
+		if endpoint == "workbench-execution" && !full {
+			return v.workbenchExecution(fields, s.writable(), nil)
+		}
+		publicText := workbenchPublicText(v, redact)
 		switch endpoint {
 		case "workbench-execution":
-			return v.workbenchExecution(fields, s.writable())
+			return v.workbenchExecution(fields, s.writable(), publicText)
 		case "chat", "room-chat":
-			if redact == nil {
-				redact = secretRedactor(plaintextSecretValues(v.secretsDocument()))
-			}
-			publicText := func(text string) string {
-				if redact != nil {
-					text = redact(text)
-				}
-				for _, entry := range credentialPatterns {
-					text = entry.pattern.ReplaceAllString(text, entry.replacement)
-				}
-				return text
-			}
-			return s.workbenchChat(v, fields, endpoint == "room-chat", publicText)
+			return s.workbenchChat(v, fields, endpoint == "room-chat", full, publicText)
 		}
 		return Failure("bot/forbidden", "This operation is outside the workbench grant.")
 	})
 }
 
-func (s *Service) workbenchChat(v *readView, fields object, room bool, publicText func(string) string) Reply {
+func workbenchPublicText(v *readView, redact func(string) string) func(string) string {
+	if redact == nil {
+		redact = secretRedactor(plaintextSecretValues(v.secretsDocument()))
+	}
+	return func(text string) string {
+		if redact != nil {
+			text = redact(text)
+		}
+		for _, entry := range credentialPatterns {
+			text = entry.pattern.ReplaceAllString(text, entry.replacement)
+		}
+		return text
+	}
+}
+
+func (s *Service) workbenchChat(v *readView, fields object, room, full bool, publicText func(string) string) Reply {
 	if head := str(fields["threadHead"]); head != "" {
 		if part := str(fields["partId"]); part != "" && part != head {
 			return Failure("bot/invalid", "Conflicting conversation parts.")
@@ -55,6 +64,7 @@ func (s *Service) workbenchChat(v *readView, fields object, room bool, publicTex
 	}
 	fields["inlineTools"], fields["turnStatuses"], fields["turnDurations"] = true, true, true
 	fields["includeDelegated"], fields["backgroundEvents"], fields["includePartStart"] = s.writable(), true, true
+	fields["includeRequestIds"] = full
 	var result Reply
 	if room {
 		result = roomChat(v, fields)
@@ -75,7 +85,7 @@ func (s *Service) workbenchChat(v *readView, fields object, room bool, publicTex
 	}
 	rows := []object{}
 	for _, item := range objects(page["items"]) {
-		if row := workbenchChatRow(item, publicText); row != nil {
+		if row := workbenchChatRow(item, str(page["workbenchSessionId"]), full, publicText); row != nil {
 			if detail := obj(row["delegatedTools"]); detail != nil && (!s.writable() || !v.privateDelegationFromBot(str(detail["botId"]), str(detail["sessionId"]), number(detail["turn"]), true)) {
 				delete(row, "delegatedTools")
 			}
@@ -112,7 +122,7 @@ func workbenchToolName(name string) string {
 	return name
 }
 
-func workbenchChatRow(item object, publicText func(string) string) object {
+func workbenchChatRow(item object, part string, full bool, publicText func(string) string) object {
 	row := selectKeys(item, "kind", "timelineId", "seq", "time", "id", "turn", "live", "sessionId", "botId", "roomId")
 	switch item["kind"] {
 	case "tool":
@@ -120,7 +130,14 @@ func workbenchChatRow(item object, publicText func(string) string) object {
 		if name == "" {
 			return nil
 		}
-		row["name"], row["summaryOnly"] = name, true
+		row["name"] = name
+		if full {
+			for _, key := range []string{"text", "botTarget", "agent"} {
+				copyWorkbenchValue(row, item, key, publicText)
+			}
+		} else {
+			row["summaryOnly"] = true
+		}
 		workbenchToolFields(row, item)
 		if id := str(item["toolId"]); id != "" && estimateChars(id) <= 400 {
 			row["toolId"] = id
@@ -139,6 +156,19 @@ func workbenchChatRow(item object, publicText func(string) string) object {
 		// the execution read independently checks ownership and turn visibility.
 		if tools := obj(item["delegatedTools"]); tools != nil {
 			row["delegatedTools"] = selectKeys(tools, "botId", "sessionId", "turn")
+		}
+		if full {
+			for _, key := range []string{"requestId", "via", "duration", "length", "restart"} {
+				copyWorkbenchValue(row, item, key, publicText)
+			}
+			addWorkbenchMessageRefs(row, item, part)
+		}
+	case "answer", "closed", "view":
+		if !full {
+			return nil
+		}
+		for _, key := range []string{"questions", "question", "answers", "views", "view", "title", "callId", "closed"} {
+			copyWorkbenchValue(row, item, key, publicText)
 		}
 	default:
 		return nil
@@ -165,10 +195,10 @@ func workbenchToolFields(row, event object) {
 	}
 }
 
-// Tool rows in this grant describe work the chat actually showed. Full command
-// lines, arguments/results, agent prompts, file paths and interactive cards
-// stay in the owning workbench.
-func (v *readView) workbenchExecution(body object, writable bool) Reply {
+// The selected part and turn must be visible from this Bot's conversation.
+// A writable workbench can opt into detail reads without changing old clients'
+// summary shape. Interactive approvals are rendered from their own state.
+func (v *readView) workbenchExecution(body object, writable bool, publicText func(string) string) Reply {
 	bot, part := str(body["botId"]), str(body["sessionId"])
 	if bot == "" || part == "" || threadAt(botThreads(v.workspace().entity("bots", bot)), part) == nil {
 		return Failure("bot/refused", "Work process unavailable")
@@ -200,6 +230,17 @@ func (v *readView) workbenchExecution(body object, writable bool) Reply {
 			row["type"], row["summaryOnly"] = "tool", true
 			if id := firstString(event["workItemId"], workToolReceipt(str(event["name"]), str(event["status"]), event["output"])); boardID.MatchString(id) {
 				row["workItemId"] = id
+			}
+			if publicText != nil {
+				if wanted == "" {
+					preview := executionToolPreview(event)
+					for _, key := range []string{"text", "locations", "target", "parentId", "agent", "detailAvailable"} {
+						copyWorkbenchValue(row, preview, key, publicText)
+					}
+				} else {
+					addWorkbenchToolDetail(row, v.withNativeAgentDetail(part, turn, event), publicText)
+				}
+				delete(row, "summaryOnly")
 			}
 			events = append(events, row)
 			if wanted != "" {
@@ -251,4 +292,98 @@ func (v *readView) workbenchExecution(body object, writable bool) Reply {
 		return Failure("bot/refused", "Tool call unavailable")
 	}
 	return Success(result)
+}
+
+func copyWorkbenchValue(row, source object, key string, publicText func(string) string) {
+	if value := source[key]; value != nil {
+		row[key] = workbenchSafeValue(value, publicText)
+	}
+}
+
+func workbenchSafeValue(value any, publicText func(string) string) any {
+	if row := obj(value); row != nil {
+		out := make(object, len(row))
+		for key, member := range row {
+			if key == "data" && row["type"] == "base64" {
+				out[key] = "…"
+				continue
+			}
+			if workbenchCredentialKey(key) && str(member) != "" {
+				out[key] = "[hidden]"
+				continue
+			}
+			out[publicText(key)] = workbenchSafeValue(member, publicText)
+		}
+		return out
+	}
+	switch value := value.(type) {
+	case []any:
+		out := make([]any, len(value))
+		for i, member := range value {
+			out[i] = workbenchSafeValue(member, publicText)
+		}
+		return out
+	case []object:
+		out := make([]any, len(value))
+		for i, member := range value {
+			out[i] = workbenchSafeValue(member, publicText)
+		}
+		return out
+	case string:
+		return publicText(value)
+	default:
+		return value
+	}
+}
+
+func workbenchCredentialKey(key string) bool {
+	switch strings.ToLower(key) {
+	case "api_key", "api-key", "apikey", "x-api-key", "authorization", "password", "secret", "token", "access_token", "access-token", "accesstoken", "refresh_token", "refreshtoken", "clientsecret", "client_secret":
+		return true
+	default:
+		return false
+	}
+}
+
+func addWorkbenchToolDetail(row, event object, publicText func(string) string) {
+	truncated := slices.Clone(stringsOf(event["truncatedFields"]))
+	const fieldBytes = workbenchPageBytes / 12
+	for _, key := range []string{"text", "target", "cwd", "locations", "parentId", "input", "output", "outputDelta", "error", "changes", "agent"} {
+		copyWorkbenchValue(row, event, key, publicText)
+		encoded, _ := json.Marshal(row[key])
+		if len(encoded) <= fieldBytes {
+			continue
+		}
+		text, ok := row[key].(string)
+		if !ok {
+			text = string(encoded)
+		}
+		// Leave space for JSON escaping and keep the response inside one link page.
+		row[key] = clippedJS(text, fieldBytes/6)
+		if !slices.Contains(truncated, key) {
+			truncated = append(truncated, key)
+		}
+	}
+	if len(truncated) != 0 {
+		row["truncatedFields"] = truncated
+	}
+}
+
+func addWorkbenchMessageRefs(row, item object, part string) {
+	if file := workbenchFileRef(obj(item["file"]), part); file != nil {
+		row["file"] = file
+	}
+	if whole := obj(item["whole"]); whole != nil {
+		if file := workbenchFileRef(obj(whole["file"]), part); file != nil {
+			row["whole"] = object{"length": whole["length"], "file": file}
+		}
+	}
+}
+
+func workbenchFileRef(file object, part string) object {
+	id := str(file["attachmentId"])
+	if part == "" || attachmentDigest(id) == "" || estimateChars(id) > 200 {
+		return nil
+	}
+	return object{"sessionId": part, "attachmentId": id}
 }

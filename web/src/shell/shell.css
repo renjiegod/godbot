@@ -116,6 +116,12 @@ html, body, #root {
   background: var(--bt-main, var(--dsw-alias-bg-base));
 }
 
+@media (max-width: 640px) {
+  .gb-root[data-godbot-standalone] > .gb_centerCol {
+    transition: none;
+  }
+}
+
 .gb_header {
   position: relative;
   z-index: 15;

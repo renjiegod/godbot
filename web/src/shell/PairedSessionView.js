@@ -1,16 +1,17 @@
 import { createElement as h, Fragment, useCallback, useMemo, useState } from 'react'
 import { DelegatedToolsDialog } from '../../../src/client/execution-history.js'
+import { ExchangeDialog } from '../../../src/client/team-ui/exchange.js'
 import { SessionView } from './SessionView.js'
-import { loadWorkbenchExecution } from './workbench-timeline.js'
+import { loadWorkbenchExchange, loadWorkbenchExecution } from './workbench-timeline.js'
 
 // Older targets send text history with references that only resolve on the target.
 // A timeline-capable target projects the rows for SessionView itself.
 const legacyKinds = new Set(['user', 'bot', 'post', 'event', 'divider', 'turn-status'])
 
-export async function readPairedPage(call, target, cursor) {
+export async function readPairedPage(call, target, cursor, full = false) {
   const room = target.kind === 'room'
   const endpoint = room ? 'room-chat' : 'chat'
-  const payload = { ...(room ? { roomId: target.roomId } : { botId: target.botId }), timeline: true }
+  const payload = { ...(room ? { roomId: target.roomId } : { botId: target.botId }), timeline: true, ...(full ? { full: true } : {}) }
   const head = target.sessionId
   if (head === target.activePartId || head === target.threadHead) payload.threadHead = head
   // Older room-chat replies do not identify the chosen head. Pin the request itself.
@@ -31,21 +32,33 @@ export async function readPairedPage(call, target, cursor) {
 
 // The standard tool cells ask for one turn, a batch of previews, or one receipt.
 // They share a client per paired host so their caches cannot cross device identities.
-export function pairedExecutionClient(call) {
+export function pairedExecutionClient(call, full = false) {
   return {
     async dispatch(request) {
       if (request.action !== 'execution.history') throw new Error('Unsupported workbench request')
-      return loadWorkbenchExecution(call, request)
+      return loadWorkbenchExecution(call, request, full)
     },
   }
 }
 
-export function PairedSessionView({ call, actions, ...props }) {
+export function PairedSessionView({ call, actions, full, paneLeft, ...props }) {
   const [details, setDetails] = useState(null)
-  const client = useMemo(() => pairedExecutionClient(call), [call])
-  const readPage = useCallback((target, cursor) => readPairedPage(call, target, cursor), [call])
-  const sessionActions = useMemo(() => ({ ...actions, openDelegatedTools: setDetails }), [actions])
+  const [exchange, setExchange] = useState(null)
+  const sessionId = props.sessionTarget.sessionId
+  const client = useMemo(() => pairedExecutionClient(call, full), [call, full])
+  const readPage = useCallback((target, cursor) => readPairedPage(call, target, cursor, full), [call, full])
+  const sessionActions = useMemo(() => ({
+    ...actions,
+    openDelegatedTools: setDetails,
+    ...(full ? {
+      openExchange: (a, b) => { if (a && b) setExchange([a, b]) },
+      exchange: (a, b, signal) => loadWorkbenchExchange(call, { a, b, sessionId }, signal),
+      exchangeText: (id, a, b) => call('exchange-text', { id, a, b, sessionId }),
+      closeOverlay: () => setExchange(null),
+    } : {}),
+  }), [actions, call, full, sessionId])
   return h(Fragment, null,
     h(SessionView, { ...props, actions: sessionActions, client, readPage }),
-    details && h(DelegatedToolsDialog, { ...details, client, close: () => setDetails(null) }))
+    details && h(DelegatedToolsDialog, { ...details, client, close: () => setDetails(null) }),
+    exchange && h(ExchangeDialog, { pair: exchange, paneLeft, roster: props.roster, actions: sessionActions }))
 }

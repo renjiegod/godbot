@@ -18,6 +18,11 @@ import { enterSteers, steerable } from './enter-steer.js'
 export const speechApi = () => window.SpeechRecognition ?? window.webkitSpeechRecognition
 const keepComposerFocus = event => event.preventDefault()
 
+export function quoteLine(text) {
+  const excerpt = text.replace(/\s+/g, ' ').trim()
+  return `> ${excerpt.length > 200 ? `${excerpt.slice(0, 200)}…` : excerpt}\n\n`
+}
+
 export function useDictation(onText) {
   const [listening, setListening] = useState(false)
   const [note, setNote] = useState('')
@@ -76,9 +81,7 @@ export function ComposerVoice({ sessionId, inputActions, actions, useUi, useRost
   useEffect(() => {
     if (!quote || !inputActions) return
     actions.clearQuote(quote.token)
-    const excerpt = quote.text.replace(/\s+/g, ' ').trim()
-    const line = `> ${excerpt.length > 200 ? `${excerpt.slice(0, 200)}…` : excerpt}\n\n`
-    inputActions.insertText(line, inputActions.captureInsertion())
+    inputActions.insertText(quoteLine(quote.text), inputActions.captureInsertion())
     const box = document.querySelector('[class*="_centerCol"] [role=textbox][contenteditable=true]')
     if (box instanceof HTMLElement) {
       box.focus()

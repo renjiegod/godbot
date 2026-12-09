@@ -1,18 +1,21 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
 import remoteComputers from '../cases/REMOTE-COMPUTERS.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
 import { createRemoteWorkItem } from '../remote-work-item.mjs'
 import { startRelay } from '../phone-relay.mjs'
-import { greeted, idle, send } from './g2.mjs'
+import { greeted, idle, lastUser, replied, send } from './g2.mjs'
+import { verifyPairedSessionOperations } from './workbench-session-operations.mjs'
 
 const before = 'Codex fixture progress before the command.'
 const during = 'Codex fixture progress while the command runs.'
 const earlierMessage = 'Earlier release checklist'
 const toolDetails = /^(View tool details|查看工具详情)$/u
+const workingDirectoryField = 'h4:text-is("工作目录") + pre'
+const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 export default async function remoteComputerChecks(context) {
   await remoteComputers(context)
@@ -40,8 +43,8 @@ else await import(${JSON.stringify(fixture.href)})
     const offer = await owner.bot('phone-pair', { scope: 'workbench' })
     await controller.rpc('workbench', { action: 'pair', offer: offer.pairing.uri })
 
-    const sender = await owner.bot('create-bot', { name: 'Release requester', model: 'deepseek-official/deepseek-flash' })
-    const worker = await owner.bot('create-bot', { name: 'Release Bot', model: 'local-codex-cli/gpt-5.1-codex' })
+    const sender = await owner.bot('create-bot', { name: 'Release requester', model: 'deepseek-official/deepseek-flash', workDir: owner.workspace })
+    const worker = await owner.bot('create-bot', { name: 'Release Bot', model: 'local-codex-cli/gpt-5.1-codex', avatar: { image: avatar } })
     await Promise.all([greeted(owner, sender), greeted(owner, worker)])
     const firstSession = worker.sessionId ?? worker.id
     await send(owner, firstSession, earlierMessage)
@@ -90,6 +93,12 @@ else await import(${JSON.stringify(fixture.href)})
     await ownerDetails.click()
     const ownerDialog = source.getByRole('dialog', { name: /^(Tool details|工具详情)$/u })
     await ownerDialog.locator('details[open] pre').filter({ hasText: 'Live fixture output' }).waitFor()
+    const targetDirectory = await ownerDialog.locator(`details[open] ${workingDirectoryField}`).innerText()
+    const inputField = 'h4:text-is("输入") + pre'
+    const targetInput = ownerDialog.locator(`details[open] ${inputField}`)
+    await targetInput.filter({ hasText: 'cat fixture-trace.txt' }).waitFor()
+    const input = await targetInput.innerText()
+    assert.ok(targetDirectory.trim())
     await source.keyboard.press('Escape')
     await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
     await page.getByRole('button', { name: /^(Open workbench:|打开工作台)/u }).click()
@@ -97,7 +106,13 @@ else await import(${JSON.stringify(fixture.href)})
     await remote.locator(`[data-session-id="${sessionId}"]`).waitFor()
     try {
       await visibleProgress(remote)
-      for (const root of [source, remote]) assert.equal(await root.locator('.gb-chat-title-text').innerText(), title)
+      for (const root of [source, remote]) {
+        assert.equal(await root.locator('.gb-chat-title-text').innerText(), title)
+        const mark = root.locator('.gb-chat-bar .bt-pill img.bt-mark-img')
+        await mark.waitFor()
+        await until(() => mark.evaluate(image => image.complete && image.naturalWidth > 0), 'the Bot photo loads')
+        assert.equal(await mark.getAttribute('src'), avatar, 'both workbenches render the target Bot’s custom avatar')
+      }
     } finally {
       await page.screenshot({ path: join(reportDir, 'paired-workbench-remote-live.png') })
     }
@@ -109,17 +124,38 @@ else await import(${JSON.stringify(fixture.href)})
     const tool = dialog.locator('[data-gb-execution-tool]').filter({ has: page.getByText('Shell', { exact: true }) })
     await tool.locator('summary').waitFor()
     assert.equal(await tool.getAttribute('data-status'), 'running')
-    assert.doesNotMatch(await dialog.innerText(), /fixture-trace\.txt|Live fixture output|GODBOT-CODEX-EXECUTION-TRACE/u)
+    if (await tool.getAttribute('open') === null) await tool.locator('summary').click()
+    for (const text of ['cat fixture-trace.txt', 'Live fixture output']) {
+      await tool.locator('pre').filter({ hasText: text }).first().waitFor()
+    }
+    assert.equal(await tool.locator(workingDirectoryField).innerText(), targetDirectory, 'tool working directory matches the target')
+    assert.equal(await tool.locator(inputField).innerText(), input, 'tool input matches the target')
+    assert.doesNotMatch(await dialog.innerText(), /GODBOT-CODEX-EXECUTION-TRACE/u, 'the execution drawer keeps the delegated prompt out of tool detail')
     await page.screenshot({ path: join(reportDir, 'paired-workbench-remote-tool.png') })
     await release()
     await dialog.getByText(/^(This turn has ended|这一轮已结束)$/u).waitFor()
     await until(async () => await tool.getAttribute('data-status') === 'completed', 'the remote tool status reaches completed')
+    const readFileChange = async detail => {
+      const edit = detail.locator('[data-gb-execution-tool="trace-edit"]')
+      await edit.locator('summary').waitFor()
+      if (await edit.getAttribute('open') === null) await edit.locator('summary').click()
+      const patch = edit.locator('h4:text-is("文件变更") + div pre')
+      await patch.filter({ hasText: '+verified' }).waitFor()
+      await edit.getByText('diff · paired-checklist.txt', { exact: true }).waitFor()
+      return patch.innerText()
+    }
+    const pairedPatch = await readFileChange(dialog)
     await page.keyboard.press('Escape')
     await idle(owner, sessionId)
+    await source.locator('[data-gb-delegated-turn]').click()
+    assert.equal(await readFileChange(ownerDialog), pairedPatch, 'tool file changes match the target')
+    await source.keyboard.press('Escape')
     const saved = remote.locator('.gb-turn-duration [data-gb-delegated-turn]')
     await saved.waitFor()
     assert.equal(await saved.count(), 1, 'the finished task has one saved tool receipt')
-    note('paired-workbench-delegated-turn', { liveMessages: 2, liveTools: 1, restoredAfterReload: true, savedReceipts: 1 })
+    note('paired-workbench-delegated-turn', { liveMessages: 2, liveTools: 1, command: true, workingDirectory: true, input: true, output: true, fileChanges: true,
+      avatar: true, restoredAfterReload: true, savedReceipts: 1 })
+    await verifyPairedExchange({ owner, controller, remote, sender, worker, message, note })
 
     await send(owner, sessionId, 'GODBOT-PAIRED-STREAM')
     const reply = root => flow(root).locator('.gb-markdown').filter({ hasText: 'Paired release report' })
@@ -153,18 +189,25 @@ else await import(${JSON.stringify(fixture.href)})
     for (const [view, screenshot] of [[source, 'owner'], [page, 'remote']]) {
       await view.setViewportSize({ width: 390, height: 844 })
       try {
+        await view.waitForFunction(() => {
+          const column = document.querySelector('.gb_centerCol')
+          const sidebar = document.querySelector('.bt-leftcol')
+          return innerWidth === 390 && column && sidebar &&
+            Math.abs(column.getBoundingClientRect().left - sidebar.getBoundingClientRect().right) < 1 &&
+            [column, sidebar].every(node => node.getAnimations().every(animation => animation.playState !== 'running'))
+        })
         const bar = view.locator('.gb-chat-bar')
         for (const [selector, text] of [['.bt-pill-name', worker.name], ['.gb-chat-title-text', title]]) {
           const label = bar.locator(selector).filter({ hasText: text })
           await label.waitFor()
-          assert.ok(await label.evaluate(element => {
+          const geometry = await label.evaluate(element => {
             const bounds = element.getBoundingClientRect()
-            return bounds.width > 0 && bounds.left >= 0 && bounds.right <= innerWidth &&
-              element.scrollWidth <= Math.ceil(bounds.width) + 1
-          }), `the full ${text} label fits at 390px`)
+            return { left: bounds.left, right: bounds.right, width: bounds.width, scrollWidth: element.scrollWidth }
+          })
+          assert.ok(geometry.width > 0 && geometry.left >= 0 && geometry.right <= 390 &&
+            geometry.scrollWidth <= Math.ceil(geometry.width) + 1,
+          `the full ${text} label fits in the ${screenshot} workbench at 390px (${JSON.stringify(geometry)})`)
         }
-        await view.waitForFunction(() => [...document.querySelectorAll('.gb_frame, .gb_centerCol, .bt-leftcol')].every(node =>
-          node.getAnimations().every(animation => animation.playState !== 'running')))
         assert.ok(await bar.locator('.bt-pill-name').evaluate((name, firstWord) => {
           const node = [...name.childNodes].find(child => child.nodeType === Node.TEXT_NODE && child.textContent.startsWith(firstWord))
           if (!node) return false
@@ -174,17 +217,113 @@ else await import(${JSON.stringify(fixture.href)})
           return range.getClientRects().length === 1
         }, worker.name.split(' ')[0]), 'the narrow header keeps a Bot name word together')
         await view.screenshot({ path: join(reportDir, `paired-workbench-${screenshot}-390.png`), animations: 'disabled' })
+      } catch (error) {
+        await view.screenshot({ path: join(reportDir, `paired-workbench-${screenshot}-390-failed.png`) }).catch(() => {})
+        throw error
       } finally {
         await view.setViewportSize({ width: 1440, height: 900 })
       }
     }
+    await verifyPairedInteractionCards({ owner, controller, remote, sender, worker, sessionId, note })
     await verifySharedMenus({ owner, controller, remote, firstSession, worker })
     note('paired-workbench-navigation', { sessionMenu: true, targetBoard: true, localReturn: true })
+    await verifyPairedSessionOperations({ owner, controller, remote, sender, worker, note })
   } finally {
     await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish']
       .map(flag => writeFile(join(owner.workspace, flag), '')))
     await relay.close()
   }
+}
+
+async function verifyPairedExchange({ owner, controller, remote, sender, worker, message, note }) {
+  const targetEntries = await owner.bot('exchange', { a: worker.id, b: sender.id })
+  assert.ok(targetEntries.some(entry => entry.from === sender.id && entry.to === worker.id && entry.text === message),
+    'the delegated request belongs to the target Bots’ exchange')
+  for (const [view, root] of [[owner.page, owner.page], [controller.page, remote]]) {
+    await root.locator('[data-chat-flow] .bt-event-whole').filter({ hasText: sender.name }).first().click()
+    const exchange = view.getByRole('dialog', { name: /^(Bot exchange|Bot 间对话)$/u })
+    const transcript = exchange.getByRole('log', { name: /^(Bot exchange transcript|Bot 间对话记录)$/u })
+    for (const line of message.split('\n')) await transcript.getByText(line, { exact: false }).waitFor()
+    await transcript.getByRole('heading', { name: 'Fixture verification report', exact: true }).waitFor()
+    await view.keyboard.press('Escape')
+    await exchange.waitFor({ state: 'hidden' })
+  }
+  note('paired-workbench-exchange', { matchedTargetLedger: true, visibleFromBothBrowsers: true })
+}
+
+async function verifyPairedInteractionCards({ owner, controller, remote, sender, worker, sessionId, note }) {
+  const part = sender.sessionId ?? sender.id
+  const question = 'Which checklist should run?'
+  const answer = 'Run the release checklist'
+  const acknowledgedQuestion = 'Paired question answer reached the target.'
+  const widget = 'Paired release confirmation'
+  const confirm = 'Confirm release checklist'
+  const acknowledgedWidget = 'Paired view answer reached the target.'
+  let asked = false
+  let shown = false
+  owner.model.reply = body => {
+    const input = lastUser(body)
+    if (input.includes('answer_to_pending_question') && input.includes(answer)) return acknowledgedQuestion
+    if (input.includes('answer_to_pending_view') && input.includes('release-checklist') && input.includes('confirmed')) return acknowledgedWidget
+    if (input.includes('GODBOT-PAIRED-QUESTION') && !asked) {
+      asked = true
+      return [{ type: 'tool_use', name: 'ask_user', input: { question, options: [{ label: answer }, { label: 'Defer' }] } }]
+    }
+    if (input.includes('GODBOT-PAIRED-WIDGET') && !shown) {
+      shown = true
+      return [{ type: 'tool_use', name: 'show_view', input: { title: widget,
+        view: { type: 'confirm', id: 'release-checklist', confirmLabel: confirm, cancelLabel: 'Defer' } } }]
+    }
+    return 'Fixture acknowledged.'
+  }
+  const openRemote = async (bot, id) => {
+    await controller.page.locator(`.bt-leftcol [data-bot-id="${bot.id}"]:visible`).click()
+    await remote.locator(`[data-session-id="${id}"]`).waitFor()
+  }
+  await idle(owner, part)
+  await openRemote(sender, part)
+  await send(owner, part, 'GODBOT-PAIRED-QUESTION')
+  await until(async () => (await owner.bot('state')).questions?.[part]?.question === question, 'the target holds the question')
+  await remote.locator('form.bt-q').filter({ hasText: question }).getByRole('button', { name: answer, exact: true }).click()
+  await replied(owner, sender, acknowledgedQuestion)
+  assert.equal((await owner.bot('state')).questions?.[part], undefined)
+  await idle(owner, part)
+  await send(owner, part, 'GODBOT-PAIRED-WIDGET')
+  await until(async () => (await owner.bot('state')).views?.[part]?.title === widget, 'the target holds the view')
+  await remote.getByRole('button', { name: confirm, exact: true }).click()
+  await replied(owner, sender, acknowledgedWidget)
+  assert.equal((await owner.bot('state')).views?.[part], undefined)
+  await idle(owner, part)
+
+  const approvalReason = 'Confirm the isolated paired fixture write'
+  const approvalPrompt = 'GODBOT-PAIRED-APPROVAL'
+  const file = join(owner.workspace, 'paired-approval.txt')
+  await writeFile(join(owner.godbotHome, 'test-approval-policy.json'), JSON.stringify({ rules: [
+    { tool: 'bash', argPrefix: { command: 'echo GB428-APPROVAL' }, reason: approvalReason },
+  ] }))
+  let requested = false
+  owner.model.reply = body => {
+    if (lastUser(body).includes(approvalPrompt) && !requested) {
+      requested = true
+      return [{ type: 'tool_use', name: 'bash', input: {
+        description: 'Write the paired approval receipt',
+        command: 'echo GB428-APPROVAL >> paired-approval.txt',
+      } }]
+    }
+    return 'Paired approval handled on the target.'
+  }
+  await send(owner, part, approvalPrompt)
+  const approval = await until(async () => (await owner.bot('state')).work.approvals.find(item =>
+    item.sessionId === part && item.reason === approvalReason), 'the target holds the approval')
+  await assert.rejects(readFile(file), { code: 'ENOENT' })
+  await remote.locator('[data-approval-dock] .bt-mw-card').filter({ hasText: approvalReason })
+    .getByRole('button', { name: /^(Allow once|允许一次)$/u }).click()
+  await replied(owner, sender, 'Paired approval handled on the target.')
+  assert.equal(await readFile(file, 'utf8'), 'GB428-APPROVAL\n', 'the approved tool wrote once on the target')
+  assert.ok(!(await owner.bot('state')).work.approvals.some(item => item.id === approval.id))
+  await idle(owner, part)
+  await openRemote(worker, sessionId)
+  note('paired-workbench-cards', { question: true, view: true, approval: true, ownerReadback: true })
 }
 
 // Sidebar width is a browser preference. Compare horizontal placement inside
@@ -242,6 +381,8 @@ async function verifySharedMenus({ owner, controller, remote, firstSession, work
   }
   assert.deepEqual(titles[1], titles[0], 'owner and paired menus list the same two conversations')
   await remote.locator(`[data-session-id="${firstSession}"]`).getByText(earlierMessage, { exact: true }).waitFor()
+  await until(async () => (await owner.bot('state')).bots.find(bot => bot.id === worker.id)?.sessionId === firstSession,
+    'the paired session selector reopened the target conversation')
   assert.equal(await remote.getByRole('link', { name: 'Read the report' }).count(), 0, 'switching parts isolates their transcripts')
 
   const title = 'Target release checklist ' + randomUUID()
