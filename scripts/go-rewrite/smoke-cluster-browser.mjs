@@ -25,7 +25,7 @@ export async function createRemoteWorkItem(remote, title) {
 async function capture(page, name) {
   if (!screenshots) return
   await mkdir(screenshots, { recursive: true })
-  await page.screenshot({ path: join(screenshots, name + '.png') })
+  await page.screenshot({ path: join(screenshots, name + '.png'), animations: 'disabled' })
 }
 
 async function assertDialogFits(dialog, message) {
@@ -162,6 +162,8 @@ export async function startBrowser() {
       await openRunning()
       if (kind === 'room') {
         await activity.getByText(member, { exact: true }).waitFor()
+        assert.ok(await remote.getByRole('heading', { name }).evaluate(heading =>
+          heading.scrollWidth <= heading.clientWidth), 'the chat title should remain readable at 390px')
         await capture(page, 'narrow-remote-running-group')
         await button(remote, 'This device').click()
         await remote.waitFor({ state: 'hidden' })
