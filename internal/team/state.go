@@ -335,6 +335,11 @@ func (s *Service) state(v *readView, body object) object {
 	for field, value := range live {
 		answer[field] = value
 	}
+	if v.ctx.Value(workbenchStateContextKey{}) == true {
+		// The scoped workbench uses cached timestamps to sort the roster.
+		// This does not request a full part-order scan or move the live cursor.
+		answer["partActivity"] = history.fields["partActivity"]
+	}
 	return answer
 }
 

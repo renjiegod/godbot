@@ -20133,6 +20133,7 @@ body[data-bt-goal] [class*="_scroll"]:has(> [class*="_column"]){padding-top:calc
 .bt-typing-label{display:inline-flex;align-items:center;gap:6px;min-width:0;animation:bt-typing-label .22s ease-out backwards}
 .bt-typing-label>.bt-shimmer{font-size:14px;line-height:22px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-typing-time{flex-shrink:0;margin-left:6px;font-size:12px;line-height:22px;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;white-space:nowrap}
+.bt-typing-detail{flex-shrink:1;overflow:hidden;text-overflow:ellipsis}
 /* The background work the row names, as a control that opens its list (background-tasks.js). */
 .bt-typing-tasks{display:inline-flex;align-items:center;gap:2px;flex:0 1 auto;min-width:0;max-width:60%;height:24px;margin-left:8px;padding:0 4px 0 8px;border:1px solid var(--bt-line);border-radius:999px;background:transparent;color:var(--bt-ink-2);font:inherit;font-size:12px;line-height:22px;cursor:pointer;transition:background-color .12s ease-out,color .12s ease-out}
 .bt-typing-tasks>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -42952,7 +42953,7 @@ function TurnTailCell({ turn: location2, sessionId, useRoster, useTurnClock, use
 function Shimmer({ children }) {
   return (0, import_react41.createElement)("span", { className: "bt-shimmer" }, children);
 }
-function Elapsed({ at: at4, className }) {
+function Elapsed({ at: at4, ...props }) {
   const [now, setNow] = (0, import_react41.useState)(Date.now);
   (0, import_react41.useEffect)(() => {
     let timer = 0;
@@ -42964,7 +42965,7 @@ function Elapsed({ at: at4, className }) {
     tick();
     return () => clearTimeout(timer);
   }, [at4]);
-  return (0, import_react41.createElement)("span", { className }, `· ${elapsedLabel(Math.max(1e3, now - at4))}`);
+  return (0, import_react41.createElement)("span", props, `· ${elapsedLabel(Math.max(1e3, now - at4))}`);
 }
 var PHRASES2 = {
   thinking: ["Thinking about it", "Weighing the options", "Working out a plan", "Sorting out the details"],
@@ -43489,6 +43490,26 @@ var freshInputAt = (submissions, steeredAt) => Math.max(
   steeredAt ?? 0,
   ...(submissions ?? []).filter((sub) => sub.placement !== "queued").map((sub) => sub.time)
 );
+function ActivityRow({ bot, room: room2, roster, markState, label: label2, labelKey, at: at4, detail, exiting, interactive, status, children }) {
+  return (0, import_react42.createElement)(
+    "div",
+    {
+      className: "bt-typing",
+      "data-exiting": exiting ? "" : void 0,
+      role: status ? "status" : void 0,
+      "aria-hidden": status || interactive ? void 0 : true
+    },
+    bot ? (0, import_react42.createElement)(BotMark, { bot, size: 28, state: markState, live: true, pokeable: !status }) : (0, import_react42.createElement)(RoomAvatar, { room: room2, roster, size: 28 }),
+    (0, import_react42.createElement)(
+      "span",
+      { className: "bt-typing-text" },
+      (0, import_react42.createElement)("span", { key: labelKey, className: "bt-typing-label" }, (0, import_react42.createElement)(Shimmer, null, label2)),
+      at4 > 0 ? (0, import_react42.createElement)(Elapsed, { at: at4, className: "bt-typing-time", "aria-hidden": status || void 0 }) : null,
+      detail ? (0, import_react42.createElement)("span", { className: "bt-typing-time bt-typing-detail", title: status ? detail : void 0 }, detail) : null,
+      children
+    )
+  );
+}
 var mountMissed = false;
 function findHost() {
   const flow = document.querySelector("[data-chat-flow] [data-chat-running]")?.closest("[data-chat-flow]") ?? document.querySelector("[data-chat-flow]");
@@ -43677,28 +43698,26 @@ function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useLive, us
   const inBackground = shown.key === "background";
   const summary = inBackground ? backgroundSummary(tasks, t) : t("{count} background tasks", { count: tasks.length });
   const listed = bot !== void 0 && tasks.length > 0 && shown.key !== "move";
-  return (0, import_react_dom5.createPortal)((0, import_react42.createElement)(
-    "div",
-    { className: "bt-typing", "data-exiting": phase === "out" ? "" : void 0, "aria-hidden": listed ? void 0 : true },
-    bot ? (0, import_react42.createElement)(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : (0, import_react42.createElement)(RoomAvatar, { room: room2, roster, size: 28 }),
-    (0, import_react42.createElement)(
-      "span",
-      { className: "bt-typing-text" },
-      (0, import_react42.createElement)("span", { key: `${shown.key}:${shown.at}`, className: "bt-typing-label" }, (0, import_react42.createElement)(Shimmer, null, `${shown.text}…`)),
-      // Background work has no turn to time; the row says what comes of it instead,
-      // or what the work is once the host lists it.
-      inBackground ? listed ? null : (0, import_react42.createElement)("span", { className: "bt-typing-time" }, t("Replies when done")) : (0, import_react42.createElement)(Elapsed, { at: moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt), className: "bt-typing-time" }),
-      listed && (0, import_react42.createElement)("button", {
-        type: "button",
-        className: "bt-typing-tasks",
-        "aria-haspopup": "dialog",
-        "data-gb-background-open": sessionId,
-        title: t("View background tasks"),
-        "aria-label": `${t("View background tasks")}: ${summary}`,
-        onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id })
-      }, (0, import_react42.createElement)("span", null, summary), (0, import_react42.createElement)(ChevronRightIcon))
-    )
-  ), host);
+  return (0, import_react_dom5.createPortal)((0, import_react42.createElement)(ActivityRow, {
+    bot,
+    room: room2,
+    roster,
+    markState: markState.current,
+    exiting: phase === "out",
+    interactive: listed,
+    label: `${shown.text}…`,
+    labelKey: `${shown.key}:${shown.at}`,
+    at: inBackground ? void 0 : moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt),
+    detail: inBackground && !listed ? t("Replies when done") : null
+  }, listed && (0, import_react42.createElement)("button", {
+    type: "button",
+    className: "bt-typing-tasks",
+    "aria-haspopup": "dialog",
+    "data-gb-background-open": sessionId,
+    title: t("View background tasks"),
+    "aria-label": `${t("View background tasks")}: ${summary}`,
+    onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id })
+  }, (0, import_react42.createElement)("span", null, summary), (0, import_react42.createElement)(ChevronRightIcon))), host);
 }
 
 // src/client/team-ui/dsh-offer.js
@@ -44339,6 +44358,11 @@ function useMarkedUnread(id, active2, marked2, actions) {
   }, [active2, marked2]);
 }
 var PinMark = () => (0, import_react47.createElement)("span", { className: "bt-pin", "aria-hidden": true }, (0, import_react47.createElement)(PinMarkIcon));
+var SidebarDot = ({ status }) => (0, import_react47.createElement)("span", {
+  className: `bt-dot${status === "alert" ? " bt-dot-wait" : ""}`,
+  style: status === "working" ? { background: "var(--bt-green)" } : void 0,
+  "aria-hidden": true
+});
 var nameIfCut = (event) => {
   const row2 = event.currentTarget;
   const name = row2.querySelector(".bt-row-title");
@@ -44409,7 +44433,7 @@ var useGroupWork = (useWork, pick2) => {
   return (0, import_react47.useMemo)(() => JSON.parse(raw), [raw]);
 };
 var doingOf = ({ tool, said, note: note2, target, switching }) => ({ tool, said, note: note2, target, switching });
-var workLine = (lead, doing, more) => (0, import_react47.createElement)(Shimmer, null, `${lead} · ${workPhrase(doing)}…${more > 0 ? ` +${more}` : ""}`);
+var workLine = (lead, doing, more) => (0, import_react47.createElement)(Shimmer, null, `${lead} · ${doing ? workPhrase(doing) : t("Working")}…${more > 0 ? ` +${more}` : ""}`);
 var doingLine = (doing) => (0, import_react47.createElement)(Shimmer, null, `${workPhrase(doing)}…`);
 var waitingFor = (roster, waits) => {
   const names2 = [...(waits?.bots ?? []).map((id) => roster.byId[id]?.name), ...(waits?.rooms ?? []).map((id) => roster.roomsById[id]?.name)].filter(Boolean);
@@ -44647,6 +44671,30 @@ function AgentRow({ agent, actions, useSessions, useSessionStatus, useUi, wide, 
 function renderSidebarEntry(entry, rowProps, markedUnread, onDragStart) {
   return entry.kind === "bot" ? (0, import_react47.createElement)(BotRow, { key: entry.item.id, ...rowProps, bot: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart }) : entry.kind === "room" ? (0, import_react47.createElement)(RoomRow, { key: entry.item.id, ...rowProps, room: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart }) : (0, import_react47.createElement)(AgentRow, { key: entry.item.id, ...rowProps, agent: entry.item, marked: markedUnread[entry.item.id] === true, onDragStart });
 }
+var compareSidebarEntries = (a3, b2) => Number(Boolean(b2.item.pinned)) - Number(Boolean(a3.item.pinned)) || b2.at - a3.at;
+function sectionBots(entries2, roster) {
+  const bots = /* @__PURE__ */ new Map();
+  for (const entry of entries2) {
+    if (entry.kind === "bot") bots.set(entry.item.id, entry.item);
+    if (entry.kind === "room") {
+      for (const id of entry.item.members ?? []) {
+        const bot = roster.byId[id];
+        if (bot) bots.set(id, bot);
+      }
+    }
+  }
+  return [...bots.values()];
+}
+function SectionStatus({ status }) {
+  return (0, import_react47.createElement)("span", { className: "bt-sec-status", "data-kind": status, "aria-hidden": true }, status === "alert" ? "?" : null);
+}
+function SectionBody({ collapsed, children }) {
+  return (0, import_react47.createElement)("div", {
+    className: "bt-sec-body",
+    inert: collapsed ? true : void 0,
+    "aria-hidden": collapsed ? true : void 0
+  }, (0, import_react47.createElement)("div", { className: "bt-sec-body-in" }, children));
+}
 function SectionBlock({ section, entries: entries2, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
   const { roster, actions, useSessions, useSessionStatus, useWork, wide } = rowProps;
   const input4 = (0, import_react47.useRef)(null);
@@ -44656,27 +44704,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
     input4.current?.select();
   }, [renaming]);
   const visibleEntries = entries2.filter((entry) => !entry.item.hidden || entry.kind === "bot" && isMainOf(roster, entry.item.id));
-  const botsInSec = (0, import_react47.useMemo)(() => {
-    const seen = /* @__PURE__ */ new Set();
-    const list = [];
-    for (const entry of visibleEntries) {
-      if (entry.kind === "bot") {
-        if (!seen.has(entry.item.id)) {
-          seen.add(entry.item.id);
-          list.push(entry.item);
-        }
-      } else if (entry.kind === "room") {
-        for (const memberId of entry.item.members ?? []) {
-          const bot = roster.byId[memberId];
-          if (bot && !seen.has(bot.id)) {
-            seen.add(bot.id);
-            list.push(bot);
-          }
-        }
-      }
-    }
-    return list;
-  }, [visibleEntries, roster.byId]);
+  const botsInSec = sectionBots(visibleEntries, roster);
   const sessionIds = (0, import_react47.useMemo)(() => entries2.flatMap((entry) => entry.kind === "bot" ? [currentPart(entry.item)] : entry.kind === "room" ? [entry.item.sessionId ?? entry.item.id] : entry.item.sessions ?? []), [entries2]);
   const activeSession = useSessions((list) => sessionIds.find((id) => (list.byId[id]?.retainedBy?.mainView ?? 0) > 0) ?? "");
   const activeEntry = (0, import_react47.useMemo)(() => {
@@ -44732,7 +44760,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
             }
           },
           botsInSec.length > 0 ? (0, import_react47.createElement)(RoomAvatar, { room: folderRoom, roster, size: 38 }) : (0, import_react47.createElement)(FolderIcon),
-          statusKind ? (0, import_react47.createElement)("span", { className: `bt-dot${statusKind === "alert" ? " bt-dot-wait" : ""}`, style: statusKind === "working" ? { background: "var(--bt-green)" } : void 0, "aria-hidden": true }) : null
+          statusKind ? (0, import_react47.createElement)(SidebarDot, { status: statusKind }) : null
         )
       );
     }
@@ -44812,7 +44840,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
             botsInSec.slice(0, 3).map((bot) => (0, import_react47.createElement)("span", { key: bot.id, className: "bt-sec-pile-item" }, (0, import_react47.createElement)(BotMark, { bot, size: 18 }))),
             botsInSec.length > 3 ? (0, import_react47.createElement)("span", { className: "bt-sec-pile-more" }, `+${botsInSec.length - 3}`) : null
           ) : null,
-          section.collapsed && statusKind ? (0, import_react47.createElement)("span", { className: "bt-sec-status", "data-kind": statusKind, "aria-hidden": true }, statusKind === "alert" ? "?" : null) : null
+          section.collapsed && statusKind ? (0, import_react47.createElement)(SectionStatus, { status: statusKind }) : null
         )
       ),
       (0, import_react47.createElement)(
@@ -44854,17 +44882,9 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
       )
     ),
     (0, import_react47.createElement)(
-      "div",
-      {
-        className: "bt-sec-body",
-        inert: section.collapsed ? true : void 0,
-        "aria-hidden": section.collapsed ? true : void 0
-      },
-      (0, import_react47.createElement)(
-        "div",
-        { className: "bt-sec-body-in" },
-        entries2.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart))
-      )
+      SectionBody,
+      { collapsed: section.collapsed },
+      entries2.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart))
     )
   );
 }
@@ -44993,7 +45013,7 @@ function TeamSidebar(props) {
       // The Agent sorts by its most recent Session, falling back to when it was added.
       ...(roster.agents ?? []).map((agent) => ({ kind: "agent", item: agent, at: Math.max(0, ...agent.sessions.map((id) => stamps[id] ?? 0)) || agent.createdAt }))
     ];
-    return entries2.sort((a3, b2) => Number(Boolean(b2.item.pinned)) - Number(Boolean(a3.item.pinned)) || b2.at - a3.at);
+    return entries2.sort(compareSidebarEntries);
   }, [roster, updated]);
   const sectionView = useUi((value) => value.sectionView);
   const sections = (0, import_react47.useMemo)(
@@ -45745,6 +45765,7 @@ var SIDEBAR_CSS = `
 .bt-sec-head-wrap:hover .bt-sec-count-hide{display:none}
 .bt-sec-tail{margin-left:auto;display:inline-flex;align-items:center;gap:6px;flex:none;padding-right:22px}
 .bt-sec-head-wrap:hover .bt-sec-tail{padding-right:68px}
+.gb-wb-sidebar .bt-sec-head-wrap .bt-sec-tail{padding-right:0}
 .bt-sec-pile{display:inline-flex;align-items:center;animation:bt-sec-pile-in ${SPRING_POP.duration}ms ${SPRING_POP.easing}}
 @keyframes bt-sec-pile-in{from{opacity:0;transform:translateX(6px) scale(.82)}to{opacity:1;transform:none}}
 .bt-sec-pile-item{display:inline-flex;border-radius:50%;corner-shape:round;background:var(--bt-sidebar);box-shadow:0 0 0 1.5px var(--bt-sidebar)}
@@ -45771,6 +45792,8 @@ var SIDEBAR_CSS = `
 .bt-sec[data-collapsed=false]:hover .bt-sec-body-in::before{content:'';position:absolute;left:10px;top:6px;bottom:6px;width:1.5px;border-radius:999px;background:var(--bt-line-2);opacity:.55;pointer-events:none}
 .bt-rail-sec{display:flex;flex-direction:column;align-items:center;gap:4px;width:100%}
 .bt-rail-sec-div{display:flex;align-items:center;justify-content:center;width:100%;padding:5px 0 2px;cursor:pointer}
+.gb-wb-sidebar button.bt-rail-sec-div{border:0;background:transparent}
+.gb-wb-sidebar button.bt-rail-sec-div:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}
 .bt-rail-sec-pill{width:22px;height:3px;border-radius:999px;background:var(--bt-line-2);transition:width .14s ease,background-color .14s ease}
 .bt-rail-sec-div:hover .bt-rail-sec-pill{width:30px;background:var(--bt-ink-3)}
 .bt-rail-folder{position:relative;display:flex;align-items:center;justify-content:center;width:56px;height:56px;padding:0;border:0;border-radius:14px;background:var(--bt-btn-fill);color:var(--bt-ink-2);box-shadow:var(--bt-btn-border);cursor:pointer;transition:background-color .12s ease,color .12s ease,box-shadow .12s ease,transform ${SPRING_TAP.duration}ms ${SPRING_TAP.easing}}
@@ -76332,12 +76355,20 @@ function Board({ remote, writable, revision }) {
     item && (0, import_react123.createElement)(Discussion, { key: item, remote, id: item, writable, revision })
   );
 }
-function useRemoteWorkbench(peerId) {
+function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = (0, import_react123.useState)(0);
   const call3 = (0, import_react123.useCallback)((endpoint2, payload, signal) => request3({ action: "call", id: peerId, endpoint: endpoint2, payload }, signal), [peerId]);
-  const read = (0, import_react123.useCallback)((signal) => call3("state", {}, signal), [call3]);
-  const result = useRemoteRead(read, revision, 1e4);
-  const refresh = () => setRevision((value) => value + 1);
+  const read = (0, import_react123.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true } : {}, signal), [call3, liveStatus]);
+  const result = useRemoteRead(read, revision, liveStatus ? 2e3 : 1e4);
+  const refresh = (0, import_react123.useCallback)(() => setRevision((value) => value + 1), []);
+  (0, import_react123.useEffect)(() => {
+    if (!liveStatus) return;
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [liveStatus, refresh]);
   return { call: call3, result, revision, refresh };
 }
 function WorkbenchChoices({ peers }) {

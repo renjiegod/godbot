@@ -1221,6 +1221,13 @@
       "behavior": "Local and remote chats, work items, and supported workspace panels can reopen from a link, reload, or browser history. Older paired hosts resolve remote cards through their existing board pages.",
       "dataFormat": "The URL carries device and view identifiers. Existing pairing records and workbench grants remain the authority for accessing a destination.",
       "goTask": "GB-411 verifies navigation across isolated Go hosts and the test relay, including exact archived parts, old-host card links, login, and browser history."
+    },
+    {
+      "delta": "7060991908f3dbb76e2f7c45644a3ac6736c159feea7d6f7e8dd6a7561a4776d",
+      "contract": "The paired Go workbench requests roster presentation and execution status through the existing scoped state endpoint.",
+      "behavior": "The Web sidebar follows the target workbench's sections and ordering. The sidebar and chat show activity for running Bot turns, group members and background conversations.",
+      "dataFormat": "The liveStatus option adds sidebar and activity fields to the workbench state response. Older callers retain the original response shape.",
+      "goTask": "GB-412 checks running Bot and group turns through the real paired-workbench link, including narrow layout, local return and reply completion. Go tests verify the scoped background status and compatibility."
     }
   ]
 }

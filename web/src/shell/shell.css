@@ -1276,12 +1276,12 @@ html, body, #root {
   .gb-remote-machine :is(select, .gb-remote-machine-name) { max-width: 10ch; }
 }
 
-@media (max-width: 350px) {
+@media (max-width: 480px) {
   .gb-chat-bar.gb-remote-toolbar {
     display: grid;
     justify-items: end;
     height: auto;
   }
 
-  .gb-remote-toolbar > .gb-remote-title { height: 32px; }
+  .gb-remote-toolbar > .gb-remote-title { max-width: 100%; height: 32px; }
 }
