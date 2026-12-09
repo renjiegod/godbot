@@ -1228,6 +1228,13 @@
       "behavior": "The Web sidebar follows the target workbench's sections and ordering. The sidebar and chat show activity for running Bot turns, group members and background conversations.",
       "dataFormat": "The liveStatus option adds sidebar and activity fields to the workbench state response. Older callers retain the original response shape.",
       "goTask": "GB-412 checks running Bot and group turns through the real paired-workbench link, including narrow layout, local return and reply completion. Go tests verify the scoped background status and compatibility."
+    },
+    {
+      "delta": "ebd9e111a39512d9a0a590601f8a1deda9988a7a0e227d5f63165046c849fc49",
+      "contract": "The paired Go workbench combines the live state projection with the URL-based navigation introduced in GB-411.",
+      "behavior": "The device, work board, and selected conversation retain their URL navigation. The roster and current conversation show the target host's live execution state.",
+      "dataFormat": "Workbench routing uses existing URL identifiers. Live status remains opt-in on the existing scoped state endpoint.",
+      "goTask": "GB-415 verifies the integrated Go release with signed-host manual pairing and same-account browser tests."
     }
   ]
 }
