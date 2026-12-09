@@ -1,7 +1,8 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../../src/client/team-ui/cells.js'
+import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
+import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
 import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../src/client/execution-history.js'
@@ -10,9 +11,12 @@ import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
 import { callTeam } from '../transport/http-client.js'
 import {
+  headPartIndex,
+  historyRows,
   matchesSessionMessage,
   mergePolledHistory,
   paginateRequestFor,
+  prependHistory,
   resolveSessionTarget,
   sessionPageCursor,
   splitRenderSegments,
@@ -20,7 +24,7 @@ import {
 import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
 import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
 import { createLiveSession } from './live-session.js'
-import { RoomRows } from './room-rows.js'
+import { renderRoomRows } from './room-rows.js'
 import { joinWorkbenchText } from './workbench-timeline.js'
 
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
@@ -113,7 +117,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
   if (rows.length === 0) return null
   return h('div', { className: 'gb-sv-pending', 'data-pending-sends': rows.length },
     h(ChatRows, {
-      items: rows.map(entry => ({ kind: 'user', text: entry.text, time: entry.at, pending: true })),
+      items: rows.map(entry => ({ kind: 'user', requestId: entry.requestId, text: entry.text, time: entry.at, pending: true })),
       sessionId,
       roster,
       actions,
@@ -165,10 +169,10 @@ export function SessionView({
   const topSentinelRef = useRef(null)
   const generationRef = useRef(0)
   const tailReadRef = useRef(0)
-  const historyReadRef = useRef(false)
+  const pagingRef = useRef({})
   const refreshRef = useRef(refresh)
   const targetRef = useRef(target)
-  targetRef.current = target
+  useLayoutEffect(() => { targetRef.current = target }, [target])
   const liveRef = useRef(null)
   const pinnedRef = useRef(true)
   const restoreScrollRef = useRef(null)
@@ -205,17 +209,24 @@ export function SessionView({
     const gen = generationRef.current
     const tailRead = ++tailReadRef.current
     if (!silent) {
+      pagingRef.current = {}
+      restoreScrollRef.current = null
+      setLoadingMore(false)
       setLoadingInitial(true)
       setError('')
     }
     try {
       const res = await readPage(cur, null, { includeDelegated: writable, showReasoning, backgroundEvents: true })
       if (gen !== generationRef.current || tailRead !== tailReadRef.current) return
-      const incoming = Array.isArray(res?.items) ? res.items : []
+      const paging = pagingRef.current
+      const headPart = headPartIndex(res)
+      if (headPart !== undefined) paging.headPart = headPart
+      const browsingHistory = silent && paging.requested
+      const incoming = historyRows(res, cur.sessionId)
       setItems((prev) => {
-        if (silent && pollInterval && historyReadRef.current) return mergePolledHistory(prev, incoming)
-        if (silent && prev.length > 0 && incoming.length > 0) {
-          // Preserve earlier prepended items if a tail refresh appends newer messages.
+        if (browsingHistory) return mergePolledHistory(prev, incoming)
+        if (silent && cur.kind === 'bot') {
+          // Keep displayed rows that fall outside an advancing Bot tail.
           const firstIncSeq = incoming[0]?.seq
           if (typeof firstIncSeq === 'number') {
             const older = prev.filter(it => typeof it?.seq === 'number' && it.seq < firstIncSeq)
@@ -225,7 +236,7 @@ export function SessionView({
         return incoming
       })
       const nextCursor = sessionPageCursor(cur, res)
-      if (!silent || !pollInterval || !historyReadRef.current) setCursor(nextCursor)
+      if (!browsingHistory) setCursor(nextCursor)
       setPartStart(res?.partStart ? { ...res.partStart, sessionId: cur.sessionId } : null)
       setDelegated(res?.delegated ?? null)
       setLegacyTimeline(res?.timeline === false)
@@ -237,7 +248,6 @@ export function SessionView({
         updateSessionMeta?.(cur.sessionId, { updatedAt: stamped })
       }
       if (!silent) {
-        historyReadRef.current = false
         pinnedRef.current = true
         setUnpinned(false)
       }
@@ -261,16 +271,24 @@ export function SessionView({
     return () => clearInterval(timer)
   }, [delegatedTurn, loadInitial, targetKey, writable])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     generationRef.current += 1
-    historyReadRef.current = false
+    pagingRef.current = {}
+    restoreScrollRef.current = null
+    pinnedRef.current = true
     setItems([])
     setCursor(null)
+    setPartStart(null)
     setDelegated(null)
     setLegacyTimeline(false)
+    setLoadingMore(false)
+    setUnpinned(false)
     setError('')
     if (target) void loadInitial(false)
-    return () => { generationRef.current += 1 }
+    return () => {
+      generationRef.current += 1
+      pagingRef.current = {}
+    }
   }, [targetKey])
 
   useEffect(() => {
@@ -290,29 +308,33 @@ export function SessionView({
 
   const loadEarlier = useCallback(async () => {
     const cur = targetRef.current
-    if (!cur || !cursor || loadingMore || cur.kind === 'agent') return
-    const gen = generationRef.current
-    const scroller = scrollerRef.current
-    if (scroller) {
-      restoreScrollRef.current = { scroller, fromEnd: scroller.scrollHeight - scroller.scrollTop }
-    }
+    const paging = pagingRef.current
+    if (!cur || !cursor || paging.loading || loadingInitial || cur.kind === 'agent') return
+    paging.requested = true
+    paging.loading = true
     setLoadingMore(true)
     setError('')
     try {
       const res = await readPage(cur, cursor, { includeDelegated: writable, showReasoning, backgroundEvents: true })
-      if (gen !== generationRef.current) return
-      const older = Array.isArray(res?.items) ? res.items : []
-      historyReadRef.current = true
-      setItems(prev => [...older, ...prev])
+      if (paging !== pagingRef.current) return
+      const part = Number.isSafeInteger(cursor.part) && cursor.part !== paging.headPart
+        ? JSON.stringify([cur.sessionId, cursor.part]) : cur.sessionId
+      const older = historyRows(res, part)
+      const scroller = scrollerRef.current
+      if (scroller) restoreScrollRef.current = { scroller, fromEnd: scroller.scrollHeight - scroller.scrollTop }
+      setItems(prev => prependHistory(older, prev))
       const nextCursor = sessionPageCursor(cur, res)
       setCursor(nextCursor)
     } catch (err) {
-      if (gen !== generationRef.current) return
+      if (paging !== pagingRef.current) return
       setError(hostText(err?.message ?? 'Couldn’t load earlier messages'))
     } finally {
-      if (gen === generationRef.current) setLoadingMore(false)
+      if (paging === pagingRef.current) {
+        paging.loading = false
+        setLoadingMore(false)
+      }
     }
-  }, [cursor, loadingMore, writable, showReasoning, readPage])
+  }, [cursor, loadingInitial, writable, showReasoning, readPage])
 
   useLayoutEffect(() => {
     const pending = restoreScrollRef.current
@@ -324,7 +346,7 @@ export function SessionView({
     if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, pending.length, work.replyWaits, hasActivity])
+  }, [items, pending.length, work.replyWaits, hasActivity, loadingMore])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -478,8 +500,8 @@ export function SessionView({
         !loadingInitial && !error && !hasActivity && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
           ? h('div', { className: 'gb-sv-empty-chat', role: 'status' }, '此会话暂无可显示的聊天记录。')
           : null,
-        segments.map((seg, idx) => {
-          const anchorKey = seg.items?.[0]?.timelineId ?? seg.items?.[0]?.seq ?? seg.items?.[0]?.toolId ?? seg.items?.[0]?.turn ?? idx
+        segments.flatMap((seg, idx) => {
+          const anchorKey = chatItemKey(seg.items?.[0] ?? seg.item) ?? idx
           if (seg.kind === 'tools') {
             const part = seg.items[0]?.sessionId ?? target.sessionId
             const activeTurn = (part === target.sessionId ? delegated?.turn : undefined)
@@ -503,11 +525,11 @@ export function SessionView({
             // repair card the DSH shell draws, turn-error.js): sign a local agent in,
             // set a key, retry.
             if (it.status === 'failed' && it.code && target.kind === 'bot' && hooks.useRoster && !composerCall) {
-              return h('div', { key: `ts-${it.timelineId ?? it.seq ?? idx}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
+              return h('div', { key: `ts-${anchorKey}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
                 h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
                   useTurnClock: turnClock, actions }))
             }
-            return h(TurnOutcome, { key: `ts-${it.timelineId ?? it.seq ?? idx}`, item: it, client,
+            return h(TurnOutcome, { key: `ts-${anchorKey}`, item: it, client,
               botId: target.botId, sessionId: target.sessionId })
           }
           if (seg.kind === 'turn-completion') {
@@ -521,28 +543,23 @@ export function SessionView({
             const it = seg.item
             return showReasoning ? h(ThinkingRow, { key: it.timelineId, viewKey: it.timelineId, text: it.text, preview: true, live: it.live }) : null
           }
-          return h(Fragment, { key: `std-${anchorKey}` },
-            // A group chat draws its rows as the DSH shell draws its group Session.
-            target.kind === 'room' ? h(RoomRows, {
-              items: seg.items,
-              sessionId: target.sessionId,
-              roster,
-              actions,
-              useUi,
-              useRoster: hooks.useRoster,
-            }) : h(ChatRows, {
-              items: seg.items,
-              sessionId: target.sessionId,
-              roster,
-              actions,
-              useUi,
-              clock: true,
-            }),
-            // A private request another Bot had this chat run keeps its reply hidden; the
-            // profile owner opens the tool calls it ran (the DSH shell's turn cell).
-            target.kind === 'bot' && !roster.readOnly ? seg.items.filter(it => it.kind === 'event' && it.delegatedTools).map(it =>
-              h('div', { key: `delegated-${it.delegatedTools.turn}`, className: 'gb-turn-duration' },
-                h(DelegatedToolsButton, { actions, ...it.delegatedTools }))) : null)
+          const props = {
+            items: seg.items, sessionId: target.sessionId, roster, actions, useUi, fallbackPrefix: `std-${anchorKey}:`,
+          }
+          // Sibling rows keep their keys when a page changes the first row of a segment.
+          if (target.kind === 'room') return renderRoomRows({ ...props, useRoster: hooks.useRoster })
+          const rows = renderChatRows({ ...props, clock: true })
+          // A private request another Bot had this chat run keeps its reply hidden; the
+          // profile owner opens the tool calls it ran (the DSH shell's turn cell).
+          if (!roster.readOnly) {
+            for (const [index, item] of seg.items.entries()) {
+              if (item.kind === 'event' && item.delegatedTools) {
+                rows.push(h('div', { key: `delegated-${chatItemKey(item) ?? `${anchorKey}:${index}`}`, className: 'gb-turn-duration' },
+                  h(DelegatedToolsButton, { actions, ...item.delegatedTools })))
+              }
+            }
+          }
+          return rows
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
         waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },

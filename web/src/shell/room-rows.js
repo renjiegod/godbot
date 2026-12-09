@@ -1,5 +1,6 @@
-import { createElement as h, Fragment } from 'react'
-import { ChatRows } from '../../../src/client/team-ui/cells.js'
+import { createElement as h } from 'react'
+import { renderChatRows } from '../../../src/client/team-ui/cells.js'
+import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
 import { t } from '../../../src/client/team-ui/i18n.js'
 import { UserMessageCell } from '../../../src/client/team-ui/user-message.js'
 import { clockLabel } from '../../../src/client/team-ui/text.js'
@@ -22,6 +23,7 @@ export function roomRow(item) {
   if (item?.kind === 'bot' && typeof item.botId === 'string' && item.botId !== '') {
     return {
       row: {
+        id: item.id, timelineId: item.timelineId, historyPart: item.historyPart, sessionId: item.sessionId,
         kind: 'post', botId: item.botId, name: item.name, text: item.text ?? '', time: item.time,
         ...(item.duration === undefined ? {} : { duration: item.duration }),
         ...(item.claims === undefined ? {} : { claims: item.claims }),
@@ -36,12 +38,15 @@ export function roomRow(item) {
     for (const key of ['botId', 'name', 'color', 'text', 'code', 'status', 'work', 'changes', 'stopReason', 'helper', 'count', 'names', 'idle']) {
       if (item[key] !== undefined) reply[key] = item[key]
     }
-    return { row: { kind: 'relay', reply, time: item.time } }
+    return { row: {
+      id: item.id, timelineId: item.timelineId, historyPart: item.historyPart, sessionId: item.sessionId,
+      kind: 'relay', reply, time: item.time,
+    } }
   }
   return { row: item }
 }
 
-export function RoomRows({ items, sessionId, roster, actions, useUi, useRoster }) {
+export function renderRoomRows({ items, sessionId, roster, actions, useUi, useRoster, fallbackPrefix = '' }) {
   const readRoster = useRoster ?? (selector => selector(roster))
   const out = []
   let chunk = []
@@ -50,14 +55,18 @@ export function RoomRows({ items, sessionId, roster, actions, useUi, useRoster }
     if (chunk.length === 0) return
     const rows = chunk
     chunk = []
-    out.push(h(ChatRows, { key: `rows-${out.length}`, items: rows, sessionId, roster, actions, useUi }))
+    out.push(...renderChatRows({
+      items: rows, sessionId, roster, actions, useUi,
+      fallbackPrefix: chatItemKey(rows[0]) ?? `${fallbackPrefix}chunk:${out.length}:`,
+    }))
   }
   items.forEach((item, index) => {
     const shown = roomRow(item)
+    const key = chatItemKey(item) ?? `${fallbackPrefix}item:${index}`
     const time = shown.user?.time ?? shown.row?.time
     if (Number.isFinite(time) && (before === undefined || time - before >= SEPARATOR_GAP_MS)) {
       flush()
-      out.push(h('div', { key: `clock-${index}`, className: 'bt-time-sep', role: 'separator' }, clockLabel(time)))
+      out.push(h('div', { key: `clock:${key}`, className: 'bt-time-sep', role: 'separator' }, clockLabel(time)))
     }
     if (Number.isFinite(time)) before = time
     if (shown.user !== undefined) {
@@ -65,14 +74,14 @@ export function RoomRows({ items, sessionId, roster, actions, useUi, useRoster }
       const user = shown.user
       const content = [{ type: 'text', text: user.text ?? '' }]
       out.push(h(UserMessageCell, {
-        key: `user-${user.id ?? index}`,
+        key: `user:${key}`,
         node: { kind: 'user', data: { content, time: user.time, ...(user.via ? { source: { rpcId: `im:${user.via}` } } : {}) } },
         sessionId,
         useRoster: readRoster,
         actions,
       }))
       if (user.images > 0) {
-        out.push(h('div', { key: `user-images-${user.id ?? index}`, className: 'bt-urow' },
+        out.push(h('div', { key: `user-images:${key}`, className: 'bt-urow' },
           h('span', { className: 'bt-uimages' }, user.images === 1 ? t('1 image') : t('{count} images', { count: user.images }))))
       }
       return
@@ -80,5 +89,5 @@ export function RoomRows({ items, sessionId, roster, actions, useUi, useRoster }
     if (shown.row !== undefined) chunk.push(shown.row)
   })
   flush()
-  return h(Fragment, null, out)
+  return out
 }

@@ -36,12 +36,14 @@ import { commandLabel } from '../../shared/tool-activity.js'
 import { hasProcess, workAt } from './member-work-model.js'
 import { canBeUpdateRestart, turnOutcome } from '../../shared/turn-outcome.js'
 import { hasPrivateRequestTools } from '../../shared/inbox-delivery.js'
+import { chatItemKey } from './chat-row-key.js'
 
 export { clockLabel }
 
 // -------------------------------------------------------------------------
 // Chat cells
 
+const NO_FOLD = { chars: Infinity, lines: Infinity }
 
 // `lead` (a sender avatar in group chats) sits beside the last bubble, in the same
 // row, so it lines up with the bubble whether or not reactions hang below it.
@@ -62,7 +64,7 @@ export function Bubbles({ nativeReport, texts, roster, selfId, actions, streamin
     const last = index === cleaned.length - 1
     return [...(processBefore?.get(index) ?? []), h(Bubble, {
       key: index, text, index, roster, selfId, actions, sessionId, msgKey, mentions, nativeReport, variant,
-      fold: nativeReport ? { chars: Infinity, lines: Infinity } : fold, textInteractionSource,
+      fold: nativeReport ? NO_FOLD : fold, textInteractionSource,
       picked: msgKey ? reactions?.[index] ?? [] : [],
       live: streaming && last,
       lead: lead && last ? lead : null,
@@ -686,7 +688,10 @@ function EarlierParts({ sessionId, roster, actions }) {
     pages: current.pages.map(page => ({ ...page, btw: page.btw.filter(card => card?.id !== cardId) })),
   }))
   const loaded = []
-  for (const page of view.pages) loaded.push(...withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw))
+  for (const page of view.pages) {
+    const rows = withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw)
+    loaded.push(...rows.map(item => ({ ...item, historyPart: page.partIndex })))
+  }
   const complete = !view.loading && !view.failed && !view.cursor
   const items = withoutEmptyParts(loaded, { complete })
   // The column's own opening time belongs to this part, not to the earlier messages
@@ -721,7 +726,11 @@ export function PartStart({ sessionId, source, time, roster, bot = roster.byId[s
 // A Bot chat's entries as the host lists them (the `earlier` and `chat` endpoints): the
 // Bot's messages in a row are one block, and a thin line marks where a part begins.
 // `clock` adds the time separators: one above the first entry, and one after each pause.
-export function ChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete }) {
+export function ChatRows(props) {
+  return renderChatRows(props)
+}
+
+export function renderChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete, fallbackPrefix = '' }) {
   const selfId = roster.byId[sessionId]?.id
   const rows = []
   for (const item of items) {
@@ -730,12 +739,11 @@ export function ChatRows({ items, sessionId, roster, actions, useUi, clock = fal
       last.texts.push(item.text)
       last.end = item.time
       last.live = item.live
-    } else rows.push(item.kind === 'bot' ? { kind: 'bot', nativeReport: item.nativeReport, texts: [item.text], time: item.time, end: item.time, live: item.live } : item)
+    } else rows.push(item.kind === 'bot' ? { ...item, texts: [item.text], end: item.time } : item)
   }
   let before
   return rows.flatMap((row, index) => {
-    // Pages are prepended, so a row keeps its distance from the end.
-    const key = rows.length - index
+    const key = chatItemKey(row) ?? `${fallbackPrefix}legacy:${rows.length - index}`
     const shown = chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete })
     // A part's first entry shows its time under the part's line, as a chat's first one does.
     if (row.kind === 'divider') {

@@ -6,6 +6,7 @@ import test from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { createClient } from '../../src/client/model.js'
+import { renderChatRows } from '../../src/client/team-ui/cells.js'
 import {
   callRpc,
   extractLoginToken,
@@ -19,9 +20,13 @@ import {
 } from '../src/primitives.js'
 import { createStandaloneContext } from '../src/shell/cordis-shim.js'
 import { readPairedPage, pairedExecutionClient } from '../src/shell/PairedSessionView.js'
+import { renderRoomRows } from '../src/shell/room-rows.js'
 import {
+  headPartIndex,
+  historyRows,
   mergePolledHistory,
   paginateRequestFor,
+  prependHistory,
   resolveSessionTarget,
   sessionPageCursor,
   splitRenderSegments,
@@ -90,6 +95,48 @@ test('a refreshed timeline replaces a partial reply after loading older pages', 
   assert.deepEqual(mergePolledHistory([older, tool, partial], [tool, complete]), [older, tool, complete])
   assert.deepEqual(mergePolledHistory([older, tool, partial], [complete]), [older, tool, complete])
   assert.deepEqual(mergePolledHistory([older, tool, partial], []), [older, tool])
+})
+
+test('refreshing a room tail keeps previous pages even when IDs and timestamps repeat across parts', () => {
+  const older = historyRows({ items: [{ id: '7', time: 10, kind: 'user', text: 'old part' }] }, 'older-part')
+  const head = historyRows({ items: [{ id: '7', time: 10, kind: 'user', text: 'current part' }] }, 'current-part')
+  const latest = historyRows({ items: [
+    { id: '7', time: 10, kind: 'user', text: 'current part' },
+    { id: '8:0', time: 10, kind: 'bot', text: 'new reply' },
+  ] }, 'current-part')
+  const rows = prependHistory(older, head)
+  assert.deepEqual(mergePolledHistory(rows, latest), [...older, ...latest])
+  assert.deepEqual(prependHistory([...older, ...head], latest), [...older, ...latest])
+  assert.equal(headPartIndex({ cursor: { part: 2, beforeSeq: 7 } }), 2)
+  assert.equal(headPartIndex({ cursor: { part: 1 } }), 2)
+})
+
+test('a Bot tail moving forward retains older parts and de-duplicates a continuation by part and sequence', () => {
+  const oldPart = historyRows({ items: [{ seq: 90, time: 20, kind: 'user' }] }, 'old')
+  const current = historyRows({ items: [{ seq: 7, time: 20, kind: 'user' }] }, 'current')
+  const latest = historyRows({ items: [{ seq: 8, time: 20, kind: 'user' }] }, 'current')
+  assert.deepEqual(mergePolledHistory([...oldPart, ...current], latest), [...oldPart, ...current, ...latest])
+  assert.deepEqual(prependHistory([...oldPart, ...current], [...current, ...latest]), [...oldPart, ...current, ...latest])
+})
+
+test('rendered row identities survive prepends and appends in Bot and group chat', () => {
+  const props = { sessionId: 'part-2', roster: { byId: {}, roomsById: {}, prefs: {} }, actions: {} }
+  const older = { kind: 'user', historyPart: 'part-1', seq: 7 }
+  const user = { kind: 'user', historyPart: 'part-2', seq: 7 }
+  const reply = { kind: 'bot', historyPart: 'part-2', timelineId: 'part-2:reply', text: 'reply' }
+  const followup = { kind: 'user', historyPart: 'part-2', seq: 8 }
+  const before = renderChatRows({ ...props, items: [user, reply] }).map(row => row.key)
+  const after = renderChatRows({ ...props, items: [older, user, reply, followup] }).map(row => row.key)
+  assert.deepEqual(after.slice(1, 3), before)
+  assert.equal(new Set(after).size, after.length)
+
+  const post = { kind: 'bot', historyPart: 'part-2', id: '7', botId: 'member' }
+  const event = { kind: 'event', historyPart: 'part-2', id: '8:0', event: 'done' }
+  const oldPost = { ...post, historyPart: 'part-1' }
+  const roomBefore = renderRoomRows({ ...props, items: [post] }).map(row => row.key)
+  const roomAfter = renderRoomRows({ ...props, items: [oldPost, post, event] }).map(row => row.key)
+  assert.deepEqual(roomAfter.slice(1, 2), roomBefore)
+  assert.equal(new Set(roomAfter).size, roomAfter.length)
 })
 
 test('paired conversations pass the target timeline unmodified to the shared session view', async () => {
@@ -231,6 +278,17 @@ test('adjacent tools with the same turn number stay in their own session part', 
   assert.deepEqual(splitRenderSegments([partOne, partTwo]), [
     { kind: 'tools', items: [partOne] },
     { kind: 'tools', items: [partTwo] },
+  ])
+})
+
+test('standard segments follow the last numbered turn through unnumbered rows', () => {
+  const opening = { kind: 'user' }
+  const reply = { kind: 'bot', turn: 1 }
+  const notice = { kind: 'event' }
+  const followup = { kind: 'user', turn: 2 }
+  assert.deepEqual(splitRenderSegments([opening, reply, notice, followup]), [
+    { kind: 'standard', items: [opening, reply, notice] },
+    { kind: 'standard', items: [followup] },
   ])
 })
 

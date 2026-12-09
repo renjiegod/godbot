@@ -150,11 +150,12 @@ export function MarkdownText({ text, streaming = false, labels, variant = 'defau
       return [{ type: 'paragraph', raw: String(text ?? ''), tokens: [{ type: 'text', text: String(text ?? '') }] }]
     }
   }, [text])
+  const blocks = useMemo(() => renderBlocks(tokens, labels, variant, fileMentions), [tokens, labels, variant, fileMentions])
   return h('div', {
     className: 'gb-markdown _markdown',
     'data-variant': variant,
     'data-streaming': streaming ? '' : undefined,
-  }, renderBlocks(tokens, labels, variant, fileMentions))
+  }, blocks)
 }
 
 export const Button = forwardRef(function Button({ className = '', variant = 'default', size = 'md', type = 'button', children, ...rest }, ref) {

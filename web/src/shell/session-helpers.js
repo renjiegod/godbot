@@ -1,4 +1,5 @@
 import { currentPart } from '../../../src/client/team-ui/text.js'
+import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
 
 export function sessionPageCursor(target, page) {
   const cursor = page?.cursor ?? null
@@ -7,7 +8,27 @@ export function sessionPageCursor(target, page) {
   return cursor
 }
 
-// A polled tail may have moved past messages already visible above it.
+// Even when the response does not stamp each room row with a part, the head
+// cursor tells us which part it will read next. A cursor without beforeSeq
+// crosses a part boundary.
+export function headPartIndex(page) {
+  const cursor = page?.cursor
+  if (Number.isSafeInteger(cursor?.part)) return cursor.part + (cursor.beforeSeq === undefined ? 1 : 0)
+}
+
+export function historyRows(page, part) {
+  return Array.isArray(page?.items) ? page.items.map(item => ({ ...item, historyPart: part })) : []
+}
+
+export function prependHistory(older, previous) {
+  const present = new Set(previous.map(chatItemKey))
+  return [...older.filter(item => {
+    const key = chatItemKey(item)
+    return key === undefined || !present.has(key)
+  }), ...previous]
+}
+
+// A refreshed tail may have moved past messages already visible above it.
 export function mergePolledHistory(previous, latest) {
   // A live step belongs only to the most recent tail. Its saved message may
   // arrive with a later timestamp, or the step may be discarded on stop.
@@ -22,14 +43,18 @@ export function mergePolledHistory(previous, latest) {
     }
     return []
   })
-  const firstId = firstRow?.timelineId
-  if (firstId) {
-    const match = saved.findIndex(item => item.timelineId === firstId)
+  const firstId = chatItemKey(firstRow)
+  if (firstId !== undefined) {
+    const match = saved.findIndex(item => chatItemKey(item) === firstId)
     if (match >= 0) return [...saved.slice(0, match), ...latest]
   }
   const first = latest.find(item => Number.isFinite(item.time))
   if (!first) return latest.length ? latest : saved
-  const boundary = saved.findIndex(item => item.time >= first.time)
+  const boundary = saved.findIndex(item => {
+    if (item.historyPart !== first.historyPart) return false
+    if (Number.isSafeInteger(item.seq) && Number.isSafeInteger(first.seq)) return item.seq >= first.seq
+    return item.time >= first.time
+  })
   return [...(boundary < 0 ? saved : saved.slice(0, boundary)), ...latest]
 }
 
@@ -41,11 +66,13 @@ export function matchesSessionMessage(target, payload) {
 export function splitRenderSegments(items) {
   const segments = []
   let standard = []
+  let standardTurn
   let tools = []
   const flushStandard = () => {
     if (standard.length > 0) {
       segments.push({ kind: 'standard', items: standard })
       standard = []
+      standardTurn = undefined
     }
   }
   const flushTools = () => {
@@ -67,12 +94,9 @@ export function splitRenderSegments(items) {
       segments.push({ kind: item.kind, item })
     } else {
       flushTools()
-      if (
-        standard.length > 0 &&
-        Number.isSafeInteger(item?.turn) &&
-        standard.some(prev => Number.isSafeInteger(prev?.turn) && prev.turn !== item.turn)
-      ) {
-        flushStandard()
+      if (Number.isSafeInteger(item?.turn)) {
+        if (standardTurn !== undefined && standardTurn !== item.turn) flushStandard()
+        standardTurn = item.turn
       }
       standard.push(item)
     }
