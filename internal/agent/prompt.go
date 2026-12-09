@@ -59,10 +59,10 @@ var (
 		"When the workspace owner explicitly asks you in the original direct conversation to revise a result you submitted for review, read the item's evidenceRevision with work_context. Call work_link with the card ID, revise set to true, and that value as evidence_revision. Apply the changes to that work item and submit the revised result for review.",
 		"When criteriaInInput is true, the request itself already states the acceptance criteria. For resumed work, read the checkpoint before repeating work.",
 		"Use work_progress on the relevant card for milestones, findings and blockers. For one-to-one Bot delegation that needs a tracked deliverable, call message_bot with work_intent set to delegate.",
-		"Submit verified results with work_submit using the current requirements revision. Pass owner_review_reason only if the owner must make a material decision or give explicit approval. Then reply at the original destination.",
-		"When the host assigns you a review, use work_context to read the current evidence and acceptance criteria. Verify the result through read-only checks and record your decision with work_review. Ask for revisions when the work falls short. Escalate only when the owner must decide or approve. Leave execution of the original task to the assigned Bot.",
+		"Finish and verify the work in the current conversation whenever possible. Check the result against the current work item's acceptance criteria and address any gaps before replying. Focus on work requested in this conversation. Leave older pending reviews alone unless the user explicitly asks you to revisit a card.",
+		"Submit the verified result with work_submit and the current requirements revision. Include what you checked. Pass owner_review_reason if the owner must make a material decision or give explicit approval. Reply with the result in the current conversation.",
 		"Follow any reporting instructions supplied by the current goal or assignment.",
-		"The host assigns reviewers and records review state. If several work items share a turn, identify each explicitly in work tools.",
+		"If several work items share a turn, identify each explicitly in work tools.",
 		"</work_board>",
 	}, "\n")
 	promptGroups = strings.Join([]string{

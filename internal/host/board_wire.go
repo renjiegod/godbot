@@ -98,11 +98,7 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 		var data messageEvent
 		_ = json.Unmarshal(event.Data, &data)
 		source := decodeSourceOf(llm.Message{Source: data.Source})
-		work := workOfSource(source)
-		if isBotReview(work) {
-			b.botReviewTurnStarted(sessionID, work, live.turn)
-		}
-		if isCommentRun(work) {
+		if work := workOfSource(source); isCommentRun(work) {
 			b.talk.observe(env, sessionID, "input", work, nil, live.turn, nil)
 		}
 	case session.TypeTurnEnd:
@@ -115,9 +111,6 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 			b.talk.observe(env, sessionID, "end", live.work, live.works, data.Turn, &data.Reason)
 		}
 		cut := restartCut(data.Reason) || data.Reason.Kind == turns.EndInterrupted
-		if !cut && slices.ContainsFunc(live.works, isBotReview) {
-			b.botReviewTurnEnded(sessionID, live.works)
-		}
 		b.tasks.turnEnded(sessionID, data.Turn, live.works, data.Reason, cut)
 		if !cut && live.role == "room" {
 			b.mu.Lock()
@@ -130,12 +123,6 @@ func (b *board) handle(sessionID string, event session.Event, live liveTurn) {
 		}
 	}
 	b.schedule()
-}
-
-func (h hooks) MarkRestartNeedsRetry(sessionID string, turn int64) {
-	if b := h.r.board; b != nil {
-		b.async(func() { b.botReviewRestartNeedsRetry(sessionID, turn) })
-	}
 }
 
 // prepareStep binds a step's input to its cards; changed false keeps the input.
@@ -381,7 +368,7 @@ func (h hooks) TrackAdmissionFailed(exchangeID string) {
 	})
 }
 
-// workTool runs the work-board tools for a Bot's session.
+// workTool runs work_context, work_open, work_link, work_progress and work_submit.
 func (r *Runtime) workTool(ctx context.Context, call agent.ToolCall, op string) (agent.ToolResult, error) {
 	b := r.board
 	var args object

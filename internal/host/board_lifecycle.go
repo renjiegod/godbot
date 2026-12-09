@@ -86,8 +86,8 @@ func lifecycleSummary(meta object) object {
 	if first != nil && first["actor"] != nil {
 		next = first["actor"]
 	} else if state == "review" {
-		next = firstString(currentReviewer(work), "user")
-		hint = firstString(work["ownerReviewReason"], obj(work["botReview"])["reason"], hint)
+		next = "user"
+		hint = firstString(work["ownerReviewReason"], hint)
 	}
 	return object{"phase": phase, "mark": mark, "needs": state == "waiting" || state == "blocked" || state == "review",
 		"lifecycleState": state, "source": work["source"], "refs": nonNilList(work["refs"]), "owner": nilIfEmpty(str(meta["owner"])),
@@ -1338,29 +1338,17 @@ func (l *lifecycle) resetAttempt(meta object, reason string) {
 }
 
 // queue sends a work item to its Bot again (dispatch, retry, reject, transfer).
-func (l *lifecycle) queue(t *btx, env *boardEnv, row *cardRow, meta object, reason, reviewer string) {
+func (l *lifecycle) queue(t *btx, env *boardEnv, row *cardRow, meta object, reason string) {
 	if str(meta["owner"]) == "" || str(meta["criteria"]) == "" {
 		throwRefused("Choose an owner and acceptance criteria before dispatch.")
 	}
 	work := workOfMeta(meta)
-	priorEvidence := str(work["evidence"])
 	l.resetAttempt(meta, reason)
 	id := "board-work/" + l.b.r.cfg.NewID()
-	actor, kind := "user", ""
-	if reviewer != "" {
-		actor, kind = reviewer, "rework"
-		work["botReviewReworks"] = float64(num(work["botReviewReworks"]) + 1)
-		// A request for better evidence does not inherit interactive authority
-		// from the historical execution it is reviewing.
-		work["botReviewRework"] = id
-	}
 	attempt := num(work["attempt"])
 	l.bind(t, sourceKey("exchange", id), row.number, attempt)
 	parts := []string{cardID(row.number) + " · " + str(meta["title"]), "Acceptance criteria: " + str(meta["criteria"])}
-	if reviewer != "" {
-		parts = append(parts, "Address the review feedback by revising your answer or gathering better evidence through read-only checks. Verify past actions from existing records. Use work_submit to submit the updated result and include owner_review_reason if a new owner decision or authorization is necessary.",
-			"Previously submitted evidence:\n"+priorEvidence)
-	} else if d := str(meta["description"]); d != "" {
+	if d := str(meta["description"]); d != "" {
 		parts = append(parts, "Request: "+d)
 	}
 	if reason != "" {
@@ -1369,10 +1357,10 @@ func (l *lifecycle) queue(t *btx, env *boardEnv, row *cardRow, meta object, reas
 	t.exec("INSERT INTO board_work_outbox VALUES(?,?,?,'queued',?)", id, row.number, attempt, strings.Join(parts, "\n\n"))
 	if len(l.b.pendingPrerequisites(t, env, row, meta)) > 0 {
 		obj(work["waits"])["prerequisites"] = object{"type": "dependency", "reason": "Waiting for prerequisites.", "actor": "host"}
-		if !l.move(t, env, row.number, meta, "wait", object{"kind": kind, "actor": actor, "text": nilIfEmpty(reason)}) {
+		if !l.move(t, env, row.number, meta, "wait", object{"actor": "user", "text": nilIfEmpty(reason)}) {
 			throw(errStale)
 		}
-	} else if !l.move(t, env, row.number, meta, "queue", object{"kind": kind, "actor": actor, "text": nilIfEmpty(reason)}) {
+	} else if !l.move(t, env, row.number, meta, "queue", object{"actor": "user", "text": nilIfEmpty(reason)}) {
 		throw(errStale)
 	}
 	l.refreshParent(t, env, meta)
@@ -1398,7 +1386,20 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 			throw(errStale)
 		}
 		if op == "approve" {
-			l.approveReview(t, env, row, meta, "user", reason)
+			if len(l.b.pendingPrerequisites(t, env, row, meta)) > 0 || len(obj(work["waits"])) > 0 {
+				throw(errStale)
+			}
+			for _, child := range l.childrenOf(t, row.number) {
+				if m := child.meta(); requiredChild(m) && !settledState(str(workOfMeta(m)["state"])) {
+					throw(errStale)
+				}
+			}
+			delete(work, "botReview")
+			work["review"] = reason
+			if !l.move(t, env, row.number, meta, "approve", object{"actor": "user", "text": nilIfEmpty(reason)}) {
+				throw(errStale)
+			}
+			l.refreshParent(t, env, meta)
 			return
 		}
 		if reason == "" {
@@ -1409,9 +1410,9 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 			l.block(t, env, row.number, meta, "cluster", reason)
 			return
 		}
-		l.queue(t, env, row, meta, reason, "")
+		l.queue(t, env, row, meta, reason)
 	case "dispatch", "retry":
-		l.queue(t, env, row, meta, reason, "")
+		l.queue(t, env, row, meta, reason)
 	case "transfer":
 		owner := str(req["owner"])
 		if bot, ok := strings.CutPrefix(str(req["assignee"]), "bot/"); ok {
@@ -1440,7 +1441,7 @@ func (l *lifecycle) action(t *btx, env *boardEnv, row *cardRow, req object) {
 		if reason == "" {
 			reason = "Transferred by the workspace owner."
 		}
-		l.queue(t, env, row, meta, reason, "")
+		l.queue(t, env, row, meta, reason)
 	case "cancel", "reopen":
 		delete(work, "botReview")
 		if !l.move(t, env, row.number, meta, op, object{"actor": "user", "text": nilIfEmpty(reason)}) {
@@ -1789,19 +1790,6 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 	var result any
 	err := l.b.transact(func(t *btx) {
 		id := str(args["id"])
-		if op == "review" || op == "context" {
-			if row, meta := l.reviewAssignment(t, env, sessionID, id); row != nil {
-				if op == "review" {
-					result = l.reviewForAgent(t, env, row, meta, botID, args)
-				} else {
-					result = reviewContext(row, meta)
-				}
-				return
-			}
-			if op == "review" {
-				throw(refusal{"bot/not-found", "This review is unavailable in this conversation."})
-			}
-		}
 		item := l.current(t, sessionID, id)
 		if item == nil && op == "context" {
 			item = l.scoped(t, id, botID, env.roomOf(sessionID), true)
