@@ -270,7 +270,7 @@ function runTurn(thread, turnId, text, effort, images = []) {
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'Codex fixture ' })
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'command output' })
       emit('item/completed', { item: { ...item, status: 'completed', exitCode: 0, durationMs: 250 } })
-      if (text.includes('GODBOT-DELEGATED-TOOL-DETAILS')) {
+      if (text.includes('GODBOT-PAIRED-FILE-CHANGE')) {
         emit('item/completed', { item: { id: 'trace-edit', type: 'fileChange', status: 'completed',
           changes: [{ path: 'paired-checklist.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-pending\n+verified' }] } })
       }
