@@ -1214,6 +1214,13 @@
       "behavior": "The Go Web workbench renders remote conversations and work items in the local workspace frame with the shared sidebar, transcript, composer and board. The remote toolbar shows the paired device and connection controls.",
       "dataFormat": "Existing workspace records, pairing records and wire payloads are reused.",
       "goTask": "GB-403 exercises remote chat and work-board writes, peer switching, narrow sidebar navigation, and target-approved terminal access in isolated Go hosts."
+    },
+    {
+      "delta": "4941a0037bc811f5a20e3a596286303be9cb1421a2603a803694e60afdb3fb53",
+      "contract": "The standalone Web workbench restores paired device and view routes from browser history. Remote card links use the existing board-view endpoint with an optional work item ID.",
+      "behavior": "Local and remote chats, work items, and supported workspace panels can reopen from a link, reload, or browser history. Older paired hosts resolve remote cards through their existing board pages.",
+      "dataFormat": "The URL carries device and view identifiers. Existing pairing records and workbench grants remain the authority for accessing a destination.",
+      "goTask": "GB-411 verifies navigation across isolated Go hosts and the test relay, including exact archived parts, old-host card links, login, and browser history."
     }
   ]
 }
