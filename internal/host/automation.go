@@ -1503,7 +1503,10 @@ func (r *Runtime) moveSchedules(ctx context.Context, part string) error {
 	}
 	var next string
 	r.read(func(st *teamState) { next = st.threadCurrent(part) })
-	if next != "" && next != part {
+	if next == part {
+		return nil
+	}
+	if next != "" {
 		if err := r.sched.Tasks.Retarget(ctx, part, next); err != nil {
 			return err
 		}

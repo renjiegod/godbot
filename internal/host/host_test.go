@@ -95,6 +95,9 @@ func TestReopenRollsBackRosterIfArchiveFlagCannotChange(t *testing.T) {
 	if changed, err := r.openPart(ctx, "bot", "earlier"); err != nil || !changed {
 		t.Fatalf("switching to earlier: %v, %v", changed, err)
 	}
+	if err := (parts{r}).Archive(ctx, "earlier"); err != nil {
+		t.Fatalf("late archive of reopened conversation: %v", err)
+	}
 	for id, want := range map[string]bool{"earlier": false, "current": true} {
 		var archived bool
 		err := r.home.Main.QueryRowContext(ctx, "SELECT archived FROM sessions WHERE id = ?", id).Scan(&archived)

@@ -506,6 +506,19 @@ func TestApproveAgentAction(t *testing.T) {
 	}
 }
 
+func TestPresetsReadSequenceZeroAfterAnEmptyLog(t *testing.T) {
+	log := &memLog{}
+	p := NewPresets(log, PresetOptions{})
+	if _, err := p.Knobs(t.Context(), "s"); err != nil {
+		t.Fatal(err)
+	}
+	log.events = []session.Event{{Seq: 0, Type: "sandbox/mode", Data: json.RawMessage(`{"mode":"read-only"}`)}}
+	mode, _, err := p.Effective(t.Context(), "s")
+	if err != nil || mode != ReadOnly {
+		t.Fatalf("effective mode from sequence zero: %s, %v", mode, err)
+	}
+}
+
 func TestPresetsFollowTheLog(t *testing.T) {
 	log := &memLog{}
 	p := NewPresets(log, PresetOptions{})

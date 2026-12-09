@@ -210,10 +210,21 @@ func recordConversationStart(sessionID string, time int64, opening bool) func(*s
 // schedules move first to the part its thread goes on in, and what is left on
 // it stops (the archive's stopActivity); a move that fails keeps the part.
 func (p parts) Archive(ctx context.Context, sessionID string) error {
+	if _, live := p.Place(sessionID); live {
+		return nil
+	}
 	if err := p.r.moveSchedules(ctx, sessionID); err != nil {
 		return err
 	}
+	// A part can be reopened while a background switch hands its tasks on.
+	// Serialize the final archive decision with the roster's open operation.
+	p.r.mu.Lock()
+	if _, live := p.r.st.idx.places[sessionID]; live {
+		p.r.mu.Unlock()
+		return nil
+	}
 	_, err := p.r.home.Main.ExecContext(ctx, "UPDATE sessions SET archived = 1 WHERE id = ?", sessionID)
+	p.r.mu.Unlock()
 	if err == nil {
 		p.r.changes.forget(sessionID)
 	}

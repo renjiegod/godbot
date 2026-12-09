@@ -226,8 +226,11 @@ func (p *Presets) CheckBotPreset(name, whose string) (string, error) {
 // Knobs folds a session's knob events, reading only what is new since the last call.
 func (p *Presets) Knobs(ctx context.Context, sessionID string) (Knobs, error) {
 	p.mu.Lock()
-	k := p.knobs[sessionID]
+	k, cached := p.knobs[sessionID]
 	p.mu.Unlock()
+	if !cached {
+		k.seq = -1
+	}
 	if p.log == nil {
 		return k, nil
 	}
@@ -237,7 +240,7 @@ func (p *Presets) Knobs(ctx context.Context, sessionID string) (Knobs, error) {
 	}
 	k = k.Fold(events)
 	p.mu.Lock()
-	if prev := p.knobs[sessionID]; prev.seq <= k.seq {
+	if prev, exists := p.knobs[sessionID]; !exists || prev.seq <= k.seq {
 		p.knobs[sessionID] = k
 	}
 	p.mu.Unlock()
