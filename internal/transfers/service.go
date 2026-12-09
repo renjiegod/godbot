@@ -42,17 +42,18 @@ type Service struct {
 }
 
 type profile struct {
-	ctx        context.Context
-	cancel     context.CancelFunc
-	session    relayaccount.Session
-	dir        string
-	public     publicKeys
-	registered atomic.Bool
-	mu         sync.Mutex
-	identity   identity
-	outgoing   map[string]bool
-	incoming   map[string]bool
-	workers    sync.WaitGroup
+	ctx            context.Context
+	cancel         context.CancelFunc
+	session        relayaccount.Session
+	dir            string
+	public         publicKeys
+	registered     atomic.Bool
+	mu             sync.Mutex
+	identity       identity
+	outgoing       map[string]bool
+	incoming       map[string]bool
+	imageDownloads chan struct{}
+	workers        sync.WaitGroup
 }
 
 func New(ctx context.Context, home string, account func() relayaccount.Session) *Service {
@@ -135,7 +136,8 @@ func (s *Service) profile() (*profile, error) {
 	}
 	ctx, cancel := context.WithCancel(s.ctx)
 	s.current = &profile{ctx: ctx, cancel: cancel, session: session, dir: dir,
-		identity: id, public: public, outgoing: make(map[string]bool), incoming: make(map[string]bool)}
+		identity: id, public: public, outgoing: make(map[string]bool), incoming: make(map[string]bool),
+		imageDownloads: make(chan struct{}, 3)}
 	return s.current, nil
 }
 
