@@ -62,7 +62,7 @@ else await import(${JSON.stringify(fixture.href)})
 
     const request = 'Check the release on the target workbench.'
     const title = 'Release verification'
-    const message = title + '\nGODBOT-CODEX-EXECUTION-TRACE ' + randomUUID() + ' GODBOT-DELEGATED-TOOL-DETAILS'
+    const message = title + '\nGODBOT-CODEX-EXECUTION-TRACE ' + randomUUID() + ' GODBOT-DELEGATED-TOOL-DETAILS GODBOT-PAIRED-FILE-CHANGE'
     owner.model.reply = body => JSON.stringify(body.messages.at(-1)?.content).includes(request)
       ? [{ type: 'tool_use', name: 'message_bot', input: { to: worker.name, conversation: sessionId, when: 'queue', message, title } }]
       : 'Release request sent.'
