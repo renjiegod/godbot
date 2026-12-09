@@ -577,13 +577,17 @@ func (r *Runtime) read(f func(st *teamState)) {
 // ensureSession creates a session row for a part the team names but no log
 // holds yet (a Bot created by a seeded or imported team before its first turn).
 func (r *Runtime) ensureSession(ctx context.Context, id string) error {
-	var empty bool
-	err := r.home.Main.QueryRowContext(ctx, `SELECT origin='go' AND event_count=0 AND archived=0 FROM sessions WHERE id=?`, id).Scan(&empty)
+	const needsPermissionSeed = `SELECT origin='go' AND archived=0 AND NOT EXISTS (
+		SELECT 1 FROM session_events WHERE session_id=sessions.id
+		AND type IN ('permission/preset', 'sandbox/mode', 'approval/policy')
+	) FROM sessions WHERE id=?`
+	var needsSeed bool
+	err := r.home.Main.QueryRowContext(ctx, needsPermissionSeed, id).Scan(&needsSeed)
 	exists := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
-	if exists && (!empty || r.set == nil) {
+	if exists && (!needsSeed || r.set == nil) {
 		return nil
 	}
 	// Keep the roster preset stable until both the session and its permission
@@ -605,10 +609,9 @@ func (r *Runtime) ensureSession(ctx context.Context, id string) error {
 	if err := r.home.Write(ctx, func(tx *store.WriteTx) error {
 		err := r.db.CreateInTeamWrite(ctx, tx, session.Header{ID: id, Cwd: cwd})
 		if errors.Is(err, session.ErrExists) {
-			// Older hosts could leave an empty live row when seeding failed.
-			// Repair it only while it is still empty in this transaction.
-			if err := tx.SessionTx().QueryRowContext(ctx,
-				"SELECT origin='go' AND event_count=0 AND archived=0 FROM sessions WHERE id=?", id).Scan(&empty); err != nil || !empty {
+			// Repair legacy rows with no permission facts. A recorded
+			// permission may be an intentional session-level override.
+			if err := tx.SessionTx().QueryRowContext(ctx, needsPermissionSeed, id).Scan(&needsSeed); err != nil || !needsSeed {
 				return err
 			}
 			return r.applySessionPreset(ctx, tx, id, preset)
@@ -624,12 +627,14 @@ func (r *Runtime) ensureSession(ctx context.Context, id string) error {
 }
 
 func (r *Runtime) initialSessionPreset(st *teamState, place agent.Place) string {
-	if preset := presetForPlace(st, place); preset != "" && r.set != nil {
-		if _, err := r.set.Presets().Resolve(preset); err == nil {
-			return preset
+	if r.set != nil {
+		for _, preset := range []string{presetForPlace(st, place), r.defaultPreset()} {
+			if _, err := r.set.Presets().Resolve(preset); err == nil {
+				return preset
+			}
 		}
 	}
-	return r.defaultPreset()
+	return string(tools.WorkspaceWrite)
 }
 
 // presetOf is the permission preset a fresh part of place starts on: its

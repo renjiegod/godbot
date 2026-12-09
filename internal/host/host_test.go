@@ -42,6 +42,9 @@ func TestSeededSessionCommitsWithPermissions(t *testing.T) {
 	if err := r.db.Create(ctx, session.Header{ID: "seeded"}); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := r.db.Append(ctx, "seeded", session.Draft{Type: session.TypeTurnStart, Data: object{"turn": 1}}); err != nil {
+		t.Fatal(err)
+	}
 	var workers sync.WaitGroup
 	for range 8 {
 		workers.Go(func() {
