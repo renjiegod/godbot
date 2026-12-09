@@ -19,6 +19,7 @@ import {
 } from '../src/primitives.js'
 import { createStandaloneContext } from '../src/shell/cordis-shim.js'
 import {
+  mergePolledHistory,
   paginateRequestFor,
   resolveSessionTarget,
   splitRenderSegments,
@@ -68,6 +69,15 @@ test('resolveSessionTarget selects active bot session, archived part, and group 
   assert.equal(room.kind, 'room')
   assert.equal(room.roomId, 'room-1')
   assert.equal(room.sessionId, 'room-1')
+})
+
+test('polling chat history replaces the tail while retaining earlier pages', () => {
+  const older = { kind: 'user', time: 1, text: 'older page' }
+  const previous = { kind: 'user', time: 2, text: 'previous tail' }
+  const updated = { kind: 'bot', time: 3, text: 'latest reply' }
+  assert.deepEqual(mergePolledHistory([older, previous], [previous, updated]), [older, previous, updated])
+  assert.deepEqual(mergePolledHistory([older, previous], [updated]), [older, previous, updated])
+  assert.deepEqual(mergePolledHistory([older, previous], []), [older, previous])
 })
 
 test('paginateRequestFor routes intra-part beforeSeq to chat and earlier parts to earlier', () => {

@@ -103,7 +103,7 @@ function Chat({ remote, entity, room, part, writable, revision }) {
     } }))
 }
 
-function Conversations({ remote, state, writable, revision, standalone }) {
+function Conversations({ remote, state, writable, revision }) {
   const [selected, setSelected] = useState('')
   const [session, setSession] = useState('')
   const roster = [
@@ -117,16 +117,10 @@ function Conversations({ remote, state, writable, revision, standalone }) {
   const conversations = entity.conversations || []
   const part = conversations.some(c => c.head === session) ? session : entity.sessionId
   const choose = key => { setSelected(key); setSession('') }
-  const parts = !room && conversations.length > (standalone ? 1 : 0) && h('label', null, t('Conversation'), h('select', {
+  const parts = !room && conversations.length > 0 && h('label', null, t('Conversation'), h('select', {
     value: part, onChange: e => setSession(e.target.value),
   }, conversations.map(c => choice(c.head, state.partTitles?.[c.head] || (c.current ? t('Current conversation') : c.head)))))
   const chat = h(Chat, { key: current.key + '/' + part, remote, entity, room, part, writable, revision })
-  if (standalone) return h(Fragment, null,
-    h('nav', { className: 'gb-wb-roster', 'aria-label': t('Bot or group chat') }, roster.map(item =>
-      button(h(Fragment, null, h(Icon, { name: 'chat', size: 16 }), item.entity.name),
-        () => choose(item.key), { key: item.key, 'aria-pressed': item.key === current.key }))),
-    h('section', { className: 'gb-wb-page gb-wb-chat' },
-      h('h2', null, entity.name), parts, chat))
   return h('section', null,
     h('label', null, t('Bot or group chat'), h('select', {
       value: current.key, onChange: e => choose(e.target.value),
@@ -174,38 +168,44 @@ function Board({ remote, writable, revision }) {
     item && h(Discussion, { key: item, remote, id: item, writable, revision }))
 }
 
-function Target({ peer, peers, tab, setTab, manage, local, opening, open, error, launchSessions, standalone }) {
-  const [refresh, setRefresh] = useState(0)
+export function useRemoteWorkbench(peerId) {
+  const [revision, setRevision] = useState(0)
+  const call = useCallback((endpoint, payload, signal) =>
+    request({ action: 'call', id: peerId, endpoint, payload }, signal), [peerId])
+  const read = useCallback(signal => call('state', {}, signal), [call])
+  const result = useRemoteRead(read, revision, 10000)
+  const refresh = () => setRevision(value => value + 1)
+  return { call, result, revision, refresh }
+}
+
+export function WorkbenchChoices({ peers }) {
+  return peers.map(peer => {
+    const duplicate = peer.name && peers.some(other => other.id !== peer.id && other.name === peer.name)
+    return choice(peer.id, duplicate ? `${peer.name} · ${(peer.fingerprint || peer.id).slice(-6)}` : peer.name)
+  })
+}
+
+function Target({ peer, peers, tab, setTab, manage, local, opening, open, error, launchSessions }) {
+  const { call: remote, result, revision, refresh } = useRemoteWorkbench(peer.id)
   const heading = useRef(null)
-  const remote = useCallback((endpoint, payload, signal) => request({ action: 'call', id: peer.id, endpoint, payload }, signal), [peer.id])
-  const read = useCallback(signal => remote('state', {}, signal), [remote])
-  const result = useRemoteRead(read, refresh, 10000)
   const writable = !!result.value && !result.error && !result.value.readOnly && !opening
   const name = peer.name || peer.id
   useEffect(() => { heading.current?.focus() }, [])
-  const conversation = result.value && h(Conversations, { remote, state: result.value, writable, revision: refresh, standalone })
-  const board = result.value && h(Board, { remote, writable, revision: refresh })
-  return h(standalone ? 'main' : 'section', {
-    className: standalone ? 'gb-workbenches gb-wb-workspace' : 'gb-wb-target',
-    'data-godbot-remote-workbench': standalone ? '' : undefined,
-    'aria-label': standalone ? name : undefined,
-  },
-    standalone && h('style', null, style),
+  const conversation = result.value && h(Conversations, { remote, state: result.value, writable, revision })
+  const board = result.value && h(Board, { remote, writable, revision })
+  return h('section', { className: 'gb-wb-target' },
     h('header', { className: 'gb-wb-active' },
       h('div', { className: 'gb-wb-identity' },
         h('span', { className: 'gb-wb-device-icon' }, h(Icon, { name: 'monitor', size: 20 })),
         h('div', null, h('span', { className: 'gb-wb-muted' }, t('Remote workbench')),
-          h(standalone ? 'h1' : 'h3', { ref: heading, tabIndex: -1 }, name),
-          !standalone && h('code', null, peer.fingerprint))),
+          h('h3', { ref: heading, tabIndex: -1 }, name),
+          h('code', null, peer.fingerprint))),
       h('p', { role: 'status', className: 'gb-wb-connection', 'data-state': result.error ? 'error' : result.value ? 'connected' : 'pending' },
         t(result.error ? 'Connection unavailable' : result.value ? 'Connected' : 'Connecting…'))),
     h('div', { className: 'gb-wb-switch' },
       peers.length > 1 && h('label', null, t('Switch workbench'), h('select', {
         value: peer.id, disabled: !!opening, onChange: e => open(e.target.value),
-      }, peers.map(item => {
-        const duplicateName = item.name && peers.some(other => other.id !== item.id && item.name === other.name)
-        return choice(item.id, duplicateName ? `${item.name} · ${(item.fingerprint || item.id).slice(-6)}` : item.name)
-      }))),
+      }, h(WorkbenchChoices, { peers }))),
       h('div', { className: 'gb-wb-nav' },
         launchSessions && button(h(Fragment, null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop')), launchSessions, { disabled: !!opening }),
         button(t('Manage access'), manage),
@@ -218,8 +218,8 @@ function Target({ peer, peers, tab, setTab, manage, local, opening, open, error,
       h('nav', { className: 'gb-wb-nav gb-wb-tabs', 'aria-label': t('Remote workbench') },
         button(t('Conversations'), () => setTab('team'), { 'aria-pressed': tab === 'team' }),
         button(t('Work board'), () => setTab('board'), { 'aria-pressed': tab === 'board' }),
-        button(t('Refresh'), () => setRefresh(n => n + 1), { className: 'gb-wb-refresh' })),
-      tab === 'team' ? conversation : standalone ? h('div', { className: 'gb-wb-page' }, board) : board))
+        button(t('Refresh'), refresh, { className: 'gb-wb-refresh' })),
+      tab === 'team' ? conversation : board))
 }
 
 function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI, forget, confirmForget }) {
@@ -431,14 +431,6 @@ export function WorkbenchPicker({ selection, close, onSelected, ...props }) {
           onSelected?.()
         },
       })))
-}
-
-export function SwitchedWorkbench({ selection, manage, local, launchSessions }) {
-  const [tab, setTab] = useState('team')
-  const { selectedPeer, choices, opening, error, open } = selection
-  return h(Target, {
-    peer: selectedPeer, peers: choices, tab, setTab, manage, local, opening, error, open, launchSessions, standalone: true,
-  })
 }
 
 export function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions, localSessions }) {

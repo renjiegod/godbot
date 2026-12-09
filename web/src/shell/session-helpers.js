@@ -1,5 +1,13 @@
 import { currentPart } from '../../../src/client/team-ui/text.js'
 
+// A polled tail may have moved past messages already visible above it.
+export function mergePolledHistory(previous, latest) {
+  const first = latest.find(item => Number.isFinite(item.time))
+  if (!first) return latest.length ? latest : previous
+  const boundary = previous.findIndex(item => item.time >= first.time)
+  return [...(boundary < 0 ? previous : previous.slice(0, boundary)), ...latest]
+}
+
 export function matchesSessionMessage(target, payload) {
   if (payload?.sessionId) return payload.sessionId === target.sessionId
   return Boolean(target.botId && payload?.botId === target.botId)

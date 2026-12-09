@@ -15,6 +15,14 @@
   container: wb-shell / inline-size;
 }
 
+.wb-shell[data-embedded] {
+  position: relative;
+  inset: auto;
+  z-index: auto;
+  flex: 1;
+  min-height: 0;
+}
+
 .wb-main {
   overflow: auto;
   flex: 1;

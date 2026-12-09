@@ -49,7 +49,7 @@ before(async () => {
           format: 'module',
           shortCircuit: true,
           source: `
-            export const createElement = (type, props, ...children) => ({ type, props, children });
+            export const createElement = (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children }, children });
             export const Fragment = 'Fragment';
             export const useCallback = (fn) => fn;
             export const useEffect = () => {};

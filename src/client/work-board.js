@@ -1,7 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
-import { CloseIcon, PlusIcon } from './team-ui/icons.js'
 import { writeClipboard } from '#godbot-client-primitives'
 import { MIN_CHAT, RAIL_WIDTH } from './team-ui/frame-layout.js'
 import {
@@ -13,7 +12,7 @@ import {
   sourceNames,
   useWorkBoard,
 } from '../shared/work-board.js'
-import style from './work-board.css'
+import { BoardDrawer, BoardEmpty, BoardHeading, BoardLoading, BoardShell } from './work-board-frame.js'
 import { BoardAnchor } from './work-board-anchor.js'
 import { assigneeChoices, BoardLayouts, PlanningFields, useBoardControls } from './work-board-management.js'
 import { MiniIcon } from './work-board-ui.js'
@@ -475,42 +474,23 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   const left = ui.focus ? 0 : `min(${column}px, max(${RAIL_WIDTH}px, calc(100% - ${MIN_CHAT}px)))`
 
   return h(
-    'section',
-    { className: 'wb-shell', style: { left }, 'aria-label': t('Work board'), 'data-focus': ui.focus || undefined,
+    BoardShell,
+    { style: { left }, 'data-focus': ui.focus || undefined,
       'data-drawer': open || undefined, 'data-wide-drawer': open && ui.wide || undefined },
-    h('style', null, style),
     h(
       'div',
       { className: 'wb-main', 'data-fill': statusLists && layout === 'board' || undefined },
-      h(
-        'header',
-        { className: 'wb-head' },
-        h('div', { className: 'wb-head-left' },
-          h('h1', null, t('Work board')),
-          h(
-            'nav',
-            { className: 'wb-tabs' },
-            ...Object.entries({ all: 'All work', mine: 'Needs my action', history: 'History' }).map(([k, v]) =>
-              button(
-                [h('span', { key: 't' }, t(v)), h('span', { key: 'c', className: 'wb-tab-badge' }, view?.counts[k] ?? '…')],
-                () => setFilter(old => ({ ...old, tab: k })),
-                { key: k, 'aria-pressed': filter.tab === k },
-              ),
-            ),
-          )),
-        h('div', { className: 'wb-head-right' },
-          !readOnly && actions?.godbot?.clusterButton?.({}),
-          button(
-            [h(PlusIcon, { key: 'i' }), h('span', { key: 'l' }, t('New work item'))],
-            () => {
-              if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement
-              setAnchor(null)
-              setForm(createForm())
-            },
-            { className: 'wb-primary', disabled: readOnly },
-          ),
-          button(h(CloseIcon), actions.closeWorkBoard, { className: 'wb-icon-close', 'aria-label': t('Close work board') })),
-      ),
+      h(BoardHeading, {
+        tabs: { all: 'All work', mine: 'Needs my action', history: 'History' },
+        counts: view?.counts, selected: filter.tab, readOnly,
+        onSelect: tab => setFilter(old => ({ ...old, tab })),
+        onCreate: () => {
+          if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement
+          setAnchor(null)
+          setForm(createForm())
+        },
+        onClose: actions.closeWorkBoard,
+      }, !readOnly && actions?.godbot?.clusterButton?.({})),
       h(
         'div',
         { className: 'wb-toolbar' },
@@ -520,19 +500,9 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       ),
       boardMgmt.popover,
       roster.readOnly || view?.readOnly ? h('p', { role: 'status', className: 'wb-callout', 'data-tone': 'info' }, t('Read only')) : null,
-      !view && !error ? h('div', { role: 'status', className: 'wb-loading' },
-        ...['todo', 'doing', 'attention', 'review', 'done'].map(phase => h('div', { key: phase, className: 'wb-skeleton-lane', 'aria-hidden': true },
-          h('span', null), h('span', null), h('span', null))),
-        h('span', { className: 'wb-visually-hidden' }, t('Loading…'))) : null,
-      view && cards.every((c) => !c.total)
-        ? h(
-            'div',
-            { className: 'wb-empty-state' },
-            h('span', null, freshBoard ? t('No work items yet') : t('No matching work items')),
-            freshBoard
-              ? button(t('Create the first work item'), () => setForm(createForm()), { className: 'wb-btn', disabled: readOnly })
-              : button(t('Clear filters'), resetFilters, { className: 'wb-btn' }),
-          )
+      !view && !error ? h(BoardLoading) : null,
+      view && cards.every(c => !c.total)
+        ? h(BoardEmpty, { fresh: freshBoard, readOnly, onCreate: () => setForm(createForm()), onClear: resetFilters })
         : null,
       view ? statusLists ? h(BoardLists, {
         columns: cards, layout, collapsed: ui.collapsed, toggle: toggleList, renderCard, more, readOnly, busy,
@@ -541,57 +511,41 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
         open: pick, more, toggle, enabled: selecting, selected: checked }) : null,
     ),
     open
-      ? h(
-          'section',
-          {
-            className: 'wb-detail',
-            ref: panel,
-            role: 'dialog',
-            'aria-label': item?.id && !form ? t('Work item {id}', { id: item.id }) : t('Work item'),
-            'data-wide': ui.wide || undefined,
-            tabIndex: -1,
-          },
-          h(
-            'header',
-            null,
-            h('div', { className: 'wb-detail-head-meta' },
-              item?.id && !form?.op?.startsWith('create')
-                ? button([h('span', { key: 'i' }, item.id)], () => void copy('id'), {
-                    className: 'wb-ref', title: t('Copy work item ID'), 'aria-label': t('Copy work item ID {id}', { id: item.id }) })
-                : h('span', { className: 'wb-card-id' }, t('Work item')),
-              item && !form ? button(h(MiniIcon, { kind: 'link' }), () => void copy('link'), {
-                className: 'wb-icon-btn', title: t('Copy link'), 'aria-label': t('Copy link') }) : null,
-              item && !form ? h('span', { className: 'wb-chip' }, label(sourceNames, item.source)) : null,
-              notice ? h('span', { className: 'wb-copied', role: 'status' }, notice) : null),
-            h('div', { className: 'wb-detail-head-tools' },
-              button(h(MiniIcon, { kind: ui.wide ? 'collapse' : 'expand' }), () => setUi(old => ({ ...old, wide: !old.wide })), {
-                className: 'wb-icon-btn wb-expand', title: t(ui.wide ? 'Collapse panel' : 'Expand panel'),
-                'aria-label': t(ui.wide ? 'Collapse panel' : 'Expand panel'), 'aria-pressed': ui.wide }),
-              button(h(CloseIcon), closeDetail, { className: 'wb-icon-close', 'aria-label': t('Close') })),
-          ),
-          h('div', { className: 'wb-detail-scroll' },
-            anchor && item
-              ? h('div', { className: 'wb-detail-anchor' }, h(BoardAnchor, { anchor, actions, back: () => setAnchor(null) }))
-              : form
-                ? h(Editor, {
-                    form,
-                    setForm,
-                    view,
-                    busy,
-                    offline: readOnly,
-                    onSubmit: submit,
-                    onBack: closeDetail,
-                    item,
-                  })
-                : !item
-                  ? h('p', { className: 'wb-subtext' }, t('Loading…'))
-                  : h(WorkItemDetail, {
-                      item, view, roster, readOnly, busy, wide: ui.wide, act: edit, begin, pick, seed, openComment,
-                      original, actions, terminalTarget, continueInTerminal, earlier, subscribe, commentFocus, quote,
-                      annotate, addLabelFilter, copy, activity: ui.activity,
-                      setActivity: activity => setUi(old => ({ ...old, activity })),
-                    }),
-          ),
+      ? h(BoardDrawer, {
+          panel, id: !form && item?.id, wide: ui.wide, onClose: closeDetail,
+          toggleWidth: () => setUi(old => ({ ...old, wide: !old.wide })),
+          meta: [
+            item?.id && !form?.op?.startsWith('create')
+              ? button([h('span', { key: 'i' }, item.id)], () => void copy('id'), {
+                  key: 'id', className: 'wb-ref', title: t('Copy work item ID'), 'aria-label': t('Copy work item ID {id}', { id: item.id }) })
+              : h('span', { key: 'id', className: 'wb-card-id' }, t('Work item')),
+            item && !form ? button(h(MiniIcon, { kind: 'link' }), () => void copy('link'), {
+              key: 'link', className: 'wb-icon-btn', title: t('Copy link'), 'aria-label': t('Copy link') }) : null,
+            item && !form ? h('span', { key: 'source', className: 'wb-chip' }, label(sourceNames, item.source)) : null,
+            notice ? h('span', { key: 'notice', className: 'wb-copied', role: 'status' }, notice) : null,
+          ],
+        },
+          anchor && item
+            ? h('div', { className: 'wb-detail-anchor' }, h(BoardAnchor, { anchor, actions, back: () => setAnchor(null) }))
+            : form
+              ? h(Editor, {
+                  form,
+                  setForm,
+                  view,
+                  busy,
+                  offline: readOnly,
+                  onSubmit: submit,
+                  onBack: closeDetail,
+                  item,
+                })
+              : !item
+                ? h('p', { className: 'wb-subtext' }, t('Loading…'))
+                : h(WorkItemDetail, {
+                    item, view, roster, readOnly, busy, wide: ui.wide, act: edit, begin, pick, seed, openComment,
+                    original, actions, terminalTarget, continueInTerminal, earlier, subscribe, commentFocus, quote,
+                    annotate, addLabelFilter, copy, activity: ui.activity,
+                    setActivity: activity => setUi(old => ({ ...old, activity })),
+                  }),
         )
       : null,
     !open && notice ? h('div', { className: 'wb-toast', role: 'status' }, notice) : null,

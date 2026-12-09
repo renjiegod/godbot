@@ -1,11 +1,13 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { executionStyle } from '../../../src/client/execution-history.js'
 import { createClient } from '../../../src/client/model.js'
-import { mountTeamSurface } from '../../../src/client/team-surface.js'
+import { mountTeamSurface, TEAM_CONTROLS_CSS } from '../../../src/client/team-surface.js'
+import { SIDEBAR_CSS } from '../../../src/client/team-ui/sidebar.js'
+import { USER_MESSAGE_CSS } from '../../../src/client/team-ui/user-message.js'
 import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
 import { installLocale, t } from '../../../src/client/team-ui/i18n.js'
-import { installStyles, SHELL_CSS } from '../../../src/client/team-ui/styles.js'
-import { SwitchedWorkbench, useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
+import { CONVERSATION_CSS, installStyles, SHELL_CSS } from '../../../src/client/team-ui/styles.js'
+import { useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
 import controlsCss from '../../../src/client/workspace-controls.css'
 import modalCss from '../../../src/client/modal.css'
 import inboxCss from '../../../src/client/workspace-inbox.css'
@@ -17,6 +19,8 @@ import {
   SlotOutlet,
 } from './cordis-shim.js'
 import { SessionView } from './SessionView.js'
+import { WorkspaceFrame } from './WorkspaceFrame.js'
+import { RemoteWorkspace } from './RemoteWorkspace.js'
 import { ClusterButton } from './ClusterPanel.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { WorkspaceReview } from './WorkspaceReview.js'
@@ -277,8 +281,8 @@ export function AppShell(props) {
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
     remote
-      ? h(Fragment, null, h('style', null, SHELL_CSS),
-        h(SwitchedWorkbench, {
+      ? h(Fragment, null, h('style', null, SHELL_CSS + SIDEBAR_CSS + USER_MESSAGE_CSS + CONVERSATION_CSS + TEAM_CONTROLS_CSS),
+        h(RemoteWorkspace, {
           key: remote.id, selection, manage: openPicker, local: goLocal,
           launchSessions: () => setComputerPage('remote-session'),
         }))
@@ -375,25 +379,20 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
   const sidebarEntry = ctx.slots.entries('sidebar.workspaces')[0]
   const rosterStore = sidebarEntry?.inject?.()?.hooks?.roster
 
-  return h('div', {
-    className: 'gb-root gb_frame',
-    'data-sidebar-collapsed': '',
-    'data-rightbar-collapsed': '',
-    'data-godbot-standalone': '',
-  },
-  h('aside', { className: 'gb_sidebarCol' },
-    h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: { wide: true } }),
-    h('div', { className: 'gb_footArea' },
-      h('div', { className: 'gb_footerActions' }),
-      h('div', { className: 'gb_settingsArea' },
-        h(SlotOutlet, {
-          slots: ctx.slots,
-          name: 'sidebar.settings',
-          baseHooks,
-          props: { wide: true, renderSlot },
-        })))),
-  h('main', { className: 'gb_centerCol' },
-    h('header', { className: 'gb_header', 'data-window-drag': '' },
+  return h(Fragment, null,
+  h(WorkspaceFrame, {
+    sidebar: h(Fragment, null,
+      h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: { wide: true } }),
+      h('div', { className: 'gb_footArea' },
+        h('div', { className: 'gb_footerActions' }),
+        h('div', { className: 'gb_settingsArea' },
+          h(SlotOutlet, {
+            slots: ctx.slots,
+            name: 'sidebar.settings',
+            baseHooks,
+            props: { wide: true, renderSlot },
+          })))),
+    header: h(Fragment, null,
       h('div', { className: 'gb_headerLeading' }),
       activeSessionId ? h(SlotOutlet, {
         slots: ctx.slots,
@@ -401,7 +400,7 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
         baseHooks,
         props: { sessionId: activeSessionId },
       }) : null),
-    mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
+  }, mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
   h(WorkspaceReview, { state: ctx.get('workspaceReview') }),
   rosterStore ? h(TeamSessionSync, {
