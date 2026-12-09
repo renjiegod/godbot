@@ -131,7 +131,16 @@ body[data-gb-conversation] .gb-chat-tools > .bt-new-session-bar {
     overflow-wrap: anywhere;
     line-height: 1.2;
   }
-  body .bt-head .gb-bot-model { flex: 0 1 auto; max-width: 6rem; }
+  body .bt-head .gb-chat-heading > .gb-bot-model {
+    flex: 0 1 auto;
+    max-width: 55%;
+    height: auto;
+    min-height: 30px;
+  }
+  body .bt-head .gb-bot-model-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   body .bt-head .gb-chat-title {
     flex: 1 0 8rem;
     height: auto;
@@ -165,10 +174,6 @@ body[data-gb-conversation] .gb-chat-tools > .bt-new-session-bar {
   body .bt-head .gb-chat-heading > .bt-pill {
     flex: 1 1 auto;
     justify-content: flex-start;
-  }
-  body .bt-head .gb-chat-heading > .gb-bot-model {
-    flex: 0 1 auto;
-    max-width: 48%;
   }
   body .bt-head .gb-chat-title:has(.gb-chat-title-text) {
     flex-basis: 100%;
