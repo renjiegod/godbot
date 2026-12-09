@@ -163,6 +163,95 @@ func testResumeAfterRestart(t *testing.T) {
 	}
 }
 
+func TestRestartDropsRetiredReviewDeliveries(t *testing.T) {
+	h := newHarness(t)
+	h.start()
+	b := h.bot("B", "Bea")
+	entered := make(chan struct{}, 1)
+	h.exec.script(b, hold(entered, nil))
+	h.prompt(b, "interrupted work")
+	h.wait(entered)
+	parked := "board-review/parked"
+	h.deliver(Delivery{To: "B", SessionID: b, Role: "continue", Text: "review a card", Work: parked, ExchangeID: parked, Initiator: ReviewOrigin(parked)})
+	h.deliver(Delivery{To: "B", SessionID: b, Role: "continue", Text: "ordinary delivery", ExchangeID: "ordinary"})
+	h.prompt(b, "queued owner input")
+	h.stopHost(true)
+	doc := h.loadJournal()
+	unparked := "board-review/unparked"
+	doc.Queued[b] = append(doc.Queued[b], QueuedItem{At: h.clock.millis(), Args: Delivery{
+		To: "B", SessionID: b, Role: "continue", Text: "review another card", Work: unparked, ExchangeID: unparked, Initiator: ReviewOrigin(unparked),
+	}})
+	h.saveJournal(doc)
+	h.restart()
+	h.start()
+	queued := h.e.Inflight().Queued[b]
+	if len(queued) != 1 || queued[0].Args.ExchangeID != "ordinary" {
+		t.Fatalf("recovery queue = %+v, want only the ordinary delivery", queued)
+	}
+	h.recover()
+	events := h.events(b)
+	if relayed := relays(events, "continue"); len(relayed) != 1 || relayed[0].source.ExchangeID != "ordinary" {
+		t.Fatalf("continued deliveries = %+v, want only the ordinary delivery", relayed)
+	}
+	if inputs := userTexts(events); !slices.Contains(inputs, "queued owner input") {
+		t.Fatalf("queued owner input was not recovered: %q", inputs)
+	}
+}
+
+func TestRestartSkipsPureRetiredReviewTurns(t *testing.T) {
+	for _, scenario := range []struct {
+		name      string
+		withOwner bool
+	}{{name: "review only"}, {name: "also took owner input", withOwner: true}} {
+		t.Run(scenario.name, func(t *testing.T) {
+			h := newHarness(t)
+			h.start()
+			b := h.bot("B", "Bea")
+			entered := make(chan struct{}, 1)
+			h.exec.script(b, func(ctx context.Context, step *Step) (StepEnd, error) {
+				if err := step.AppendInput(ctx); err != nil {
+					return 0, err
+				}
+				if scenario.withOwner {
+					owner := userMessage("owner-steer", "Continue the current task", Source{Kind: KindUser, OwnerInput: true})
+					if _, err := step.Append(ctx, session.Draft{Type: session.TypeUserMessage, SurfaceOp: session.Append, Data: owner}); err != nil {
+						return 0, err
+					}
+				}
+				entered <- struct{}{}
+				<-ctx.Done()
+				return 0, context.Cause(ctx)
+			})
+			work := "board-review/interrupted"
+			h.deliver(Delivery{To: "B", SessionID: b, Role: "continue", Text: "review a card", Work: work, ExchangeID: work, Initiator: ReviewOrigin(work)})
+			h.wait(entered)
+			h.stopHost(true)
+			if scenario.withOwner {
+				doc := h.loadJournal()
+				record := doc.Turns[b]
+				record.Joined = []Joined{{Info: Source{Work: work}}, {Info: Source{Work: "board-work/ordinary"}}}
+				doc.Turns[b] = record
+				h.saveJournal(doc)
+			}
+			h.restart()
+			h.start()
+			h.recover()
+			resumed := relays(h.events(b), "resume")
+			if !scenario.withOwner && len(resumed) != 0 {
+				t.Fatalf("retired review resumed: %+v", resumed)
+			}
+			if scenario.withOwner {
+				if len(resumed) != 1 || resumed[0].source.Work != "" {
+					t.Fatalf("regular input did not resume independently of the old review: %+v", resumed)
+				}
+				if joined := resumed[0].source.Joined; len(joined) != 1 || joined[0].Info.Work != "board-work/ordinary" {
+					t.Fatalf("ordinary joined work was not preserved on resume: %+v", joined)
+				}
+			}
+		})
+	}
+}
+
 func testResumeOnce(t *testing.T) {
 	h := newHarness(t)
 	h.start()

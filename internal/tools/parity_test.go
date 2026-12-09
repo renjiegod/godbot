@@ -1,7 +1,7 @@
 package tools
 
-// The golden traces compare tool names. These tests compare the JS host's
-// recorded lists plus native Go extensions using every model request in
+// The golden traces compare tool names, so the Go tool lists must be the JS
+// host's: these tests read every model request recorded in
 // contracts/golden/release-v0.2.71 and dsh's own registrations.
 
 import (
@@ -111,8 +111,10 @@ func toolNamesOf(t *testing.T, s *Set, id string) string {
 	return strings.Join(list, ",")
 }
 
-// TestToolNamesMatchTheGoldens keeps the original Bot tools alongside native
-// extensions across model, local CLI and connector sessions.
+// TestToolNamesMatchTheGoldens: every tool list the 0.2.71 host sent for a Bot is
+// one the Go Set builds: a Bot on a model (71 tools), a Bot on a local agent CLI
+// (72), a Bot with an MCP connector (76). The other recorded lists are the 0.1.0
+// host's in the E12 migration and a local CLI's own native list.
 func TestToolNamesMatchTheGoldens(t *testing.T) {
 	plain := fixedSessions{"bot": {Kind: Bot, BotID: "ada"}, "local": {Kind: Bot, BotID: "cli", Local: true}}
 	s := New(Config{Sessions: plain})
@@ -122,15 +124,12 @@ func TestToolNamesMatchTheGoldens(t *testing.T) {
 		toolNamesOf(t, s, "local"):           "a Bot on a local agent CLI",
 		toolNamesOf(t, withConnector, "bot"): "a Bot with an MCP connector",
 	}
-	sizes := map[string]int{"a Bot on a model": 72, "a Bot on a local agent CLI": 73, "a Bot with an MCP connector": 77}
+	sizes := map[string]int{"a Bot on a model": 71, "a Bot on a local agent CLI": 72, "a Bot with an MCP connector": 76}
 	matched := map[string]bool{}
 	for set, scenarios := range goldenToolSets(t) {
 		names := strings.Split(set, ",")
 		switch {
 		case slices.Contains(names, "automation"):
-			names = append(names, "work_review")
-			sort.Strings(names)
-			set := strings.Join(names, ",")
 			what, ok := built[set]
 			if !ok {
 				t.Errorf("the 0.2.71 host's list in %v is not one the Set builds:\n%s", scenarios, describeDiff(set, built))
@@ -228,7 +227,7 @@ func TestDshNames(t *testing.T) {
 	if got := names(c.Dsh); !slices.Equal(got, want) {
 		t.Fatalf("dsh tools %v", got)
 	}
-	if len(c.Team) != 42 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
+	if len(c.Team) != 41 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
 		t.Fatalf("team %d, browser %d, local %d, mcp %d", len(c.Team), len(c.Browser), len(c.LocalAgent), len(c.MCPResources))
 	}
 	// The subagent hook keeps dsh's argument names.

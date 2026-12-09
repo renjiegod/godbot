@@ -172,6 +172,29 @@ func (r *resumeState) init() {
 
 var inputKinds = []string{KindUser, KindSchedule, KindQuestionReply}
 
+func retiredBoardReviewWork(work string) bool {
+	id, ok := strings.CutPrefix(work, "board-review/")
+	return ok && id != ""
+}
+
+// A delivery noted before the upgrade can also be parked in the conversation's
+// durable queue. Remove only old review messages before the agent can run them.
+func (e *Engine) discardRetiredBoardReviews(a *agent) error {
+	if e.readOnly() {
+		return nil
+	}
+	for _, target := range []Target{NextStep, NextTurn} {
+		for index, message := range slices.Backward(a.queue(target)) {
+			if retiredBoardReviewWork(sourceOf(message).Work) {
+				if _, err := e.spliceLocked(a, target, index, 1, nil, true); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // Start reads what the last run left in the inflight document, before this run
 // notes anything, and schedules its recovery: after ResumeDelay when there is
 // anything to pick up, retried every RetryDelay until it is all done.
@@ -186,6 +209,16 @@ func (e *Engine) Start(ctx context.Context) error {
 		doc, err := e.cfg.Journal.Load(ctx)
 		if err != nil {
 			return err
+		}
+		for id, items := range doc.Queued {
+			kept := slices.DeleteFunc(items, func(item QueuedItem) bool {
+				return retiredBoardReviewWork(item.Args.Work)
+			})
+			if len(kept) == 0 && len(items) != 0 {
+				delete(doc.Queued, id)
+			} else {
+				doc.Queued[id] = kept
+			}
 		}
 		r := &e.resume
 		r.interrupted = doc
@@ -837,7 +870,7 @@ func (e *Engine) recoverSession(ctx context.Context, id string) (bool, error) {
 		}
 		managed := started != nil && (e.ib().InboxOwnsTurn(id, started.turn) ||
 			slices.ContainsFunc(started.took, func(s Source) bool { return e.ib().InboxHas(s.ExchangeID) || s.botGoal() }))
-		if started != nil && !managed {
+		if started != nil && !managed && !(started.hasRetiredReviewInput && !started.hasInput) {
 			switch {
 			case started.reason == nil && last != nil && started.turn == last.turn && a.running:
 				if _, ok := r.turns[id]; !ok {
@@ -925,6 +958,9 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 		return nil
 	}
 	trigger := record.Trigger
+	if retiredBoardReviewWork(workOf(trigger)) {
+		trigger = nil
+	}
 	if trigger != nil && e.ib().InboxHas(trigger.ExchangeID) {
 		return nil
 	}
@@ -948,8 +984,11 @@ func (e *Engine) resumeTurn(ctx context.Context, id string, record TurnRecord, e
 			initiator = row.Initiator
 		}
 	}
+	joined := slices.DeleteFunc(slices.Clone(record.Joined), func(item Joined) bool {
+		return retiredBoardReviewWork(item.Info.Work)
+	})
 	continuation := Delivery{To: bot.ID, SessionID: id, Resumed: true, ResumeOf: resumeOf, Text: resumeText(record),
-		Initiator: initiator, Joined: record.Joined, Work: work}
+		Initiator: initiator, Joined: joined, Work: work}
 	if trigger != nil {
 		continuation.BoardInline = trigger.BoardInline
 	}
@@ -1242,14 +1281,15 @@ func (e *Engine) restoreInputs(a *agent, events []session.Event) {
 // loggedTurn is one turn of a durable log: what it took up, what it said, how it
 // ended (resume.js turnsOf).
 type loggedTurn struct {
-	turn     int64
-	since    int64
-	took     []Source
-	texts    []string
-	stepFrom int
-	stepSeen bool
-	reason   *EndReason
-	hasInput bool
+	turn                  int64
+	since                 int64
+	took                  []Source
+	texts                 []string
+	stepFrom              int
+	stepSeen              bool
+	reason                *EndReason
+	hasInput              bool
+	hasRetiredReviewInput bool
 }
 
 func turnsOf(events []session.Event) []loggedTurn {
@@ -1272,7 +1312,9 @@ func turnsOf(events []session.Event) []loggedTurn {
 			if s.ExchangeID != "" {
 				current.took = append(current.took, s)
 			}
-			if s.relay() || slices.Contains(inputKinds, s.Kind) {
+			if retiredBoardReviewWork(s.Work) {
+				current.hasRetiredReviewInput = true
+			} else if s.relay() || slices.Contains(inputKinds, s.Kind) {
 				current.hasInput = true
 			}
 		case session.TypeAssistantMessage:
@@ -1320,7 +1362,7 @@ func turnOf(events []session.Event, exchangeID string) *loggedTurn {
 			}
 			found = loggedTurn{turn: follow.turn, since: follow.since, took: slices.Concat(found.took, follow.took),
 				texts: slices.Concat(kept, follow.texts), stepFrom: len(kept) + stepFrom, stepSeen: true,
-				reason: follow.reason, hasInput: follow.hasInput}
+				reason: follow.reason, hasInput: follow.hasInput, hasRetiredReviewInput: follow.hasRetiredReviewInput}
 		}
 		if steerCutTurn(&found) {
 			found.texts, found.reason = finished(found), nil

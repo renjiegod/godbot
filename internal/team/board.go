@@ -101,6 +101,10 @@ func (v *readView) boardRows(a boardAccess) []boardRow {
 			continue
 		}
 		meta := decodedObject(row["meta"])
+		if str(row["kind"]) == "work" && str(card["lifecycleState"]) == "review" && obj(obj(meta["work"])["botReview"]) != nil {
+			// Old review assignments are retired. The owner can still review the stored result.
+			card["nextActor"] = "user"
+		}
 		n := number(row["number"])
 		id := boardName(n)
 		delete(card, "refs")

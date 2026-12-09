@@ -97,6 +97,9 @@ func (e *Engine) agentLocked(ctx context.Context, id string) (*agent, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := e.discardRetiredBoardReviews(a); err != nil {
+		return nil, err
+	}
 	e.agents[id] = a
 	return a, nil
 }

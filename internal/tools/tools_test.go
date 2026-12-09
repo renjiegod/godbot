@@ -454,26 +454,14 @@ func TestWorkLinkAcceptsRevisionArguments(t *testing.T) {
 	}
 }
 
-func TestWorkReviewToolArguments(t *testing.T) {
+func TestWorkSubmitAcceptsOwnerReviewReason(t *testing.T) {
 	team := &teamRecorder{}
 	s := New(Config{Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "ada", Local: true}}, Team: team})
-	args := map[string]any{"id": "GB-1", "evidence_revision": 2, "action": "approve", "reason": "Verified the build."}
-	if result, err := run(t, s, "bot", "work_review", args); err != nil || text(result) != "team did work_review" {
-		t.Fatalf("review: %v", err)
-	}
-	args["evidence_revision"] = 1.5
-	if _, err := run(t, s, "bot", "work_review", args); codeOf(err) != CodeInvalidArgs {
-		t.Fatalf("fractional evidence revision: %v", err)
-	}
-	args["evidence_revision"], args["action"] = 2, "close"
-	if _, err := run(t, s, "bot", "work_review", args); codeOf(err) != CodeInvalidArgs {
-		t.Fatalf("invalid review decision: %v", err)
-	}
 	if _, err := run(t, s, "bot", "work_submit", map[string]any{"summary": "Verified the build.", "owner_review_reason": "Public release needs approval."}); err != nil {
 		t.Fatalf("submission with owner review reason: %v", err)
 	}
-	if len(team.calls) != 2 || team.calls[0].Name != "work_review" || team.calls[1].Name != "work_submit" {
-		t.Fatalf("review and submission calls: %+v", team.calls)
+	if len(team.calls) != 1 || team.calls[0].Name != "work_submit" {
+		t.Fatalf("submission calls: %+v", team.calls)
 	}
 }
 
@@ -613,10 +601,10 @@ func TestGovernanceDecide(t *testing.T) {
 	}
 }
 
-func TestReviewOnlyGovernance(t *testing.T) {
+func TestLegacyReviewOriginRemainsReadOnly(t *testing.T) {
 	origin := *turns.ReviewOrigin("board-review/assignment")
 	for name, want := range map[string]string{
-		"read": "allow", "work_context": "allow", "work_review": "allow",
+		"read": "allow", "work_context": "allow", "work_review": "deny",
 		"write": "deny", "bash": "deny", "work_submit": "deny", "ask_user": "deny",
 	} {
 		action := Action{Name: name, Origin: origin, ReadOnly: IsReadTool(name, nil)}
@@ -626,17 +614,6 @@ func TestReviewOnlyGovernance(t *testing.T) {
 	}
 	if preset := NativePreset(nil, "ada", origin); preset != "read-only" {
 		t.Errorf("native preset: %s", preset)
-	}
-	decision := Action{Name: "work_review", Origin: origin}
-	for _, effect := range []string{"ask", "deny"} {
-		rules := []Rule{{Tool: "changes", Origin: "unattended", Effect: effect, Enabled: true}}
-		if got := Decide(rules, decision).Decision; got != effect {
-			t.Errorf("workspace rule %s: %s", effect, got)
-		}
-	}
-	decision.Origin.Kind = "schedule"
-	if got := Decide(nil, decision).Decision; got != "deny" {
-		t.Errorf("check-only schedule can record a review: %s", got)
 	}
 }
 

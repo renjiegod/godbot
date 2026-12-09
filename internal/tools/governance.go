@@ -95,11 +95,10 @@ func matchingRules(rules []Rule, action Action) []Rule {
 
 // Decide judges one action (decideExecution).
 func Decide(rules []Rule, action Action) Decision {
-	reviewDecision := action.Name == "work_review" && action.Origin.IsReview()
-	if action.Origin.Kind == turns.ReviewOriginKind && !reviewDecision && !reviewVerification(action) {
-		return Decision{Decision: "deny", Reason: "Review assignments can verify evidence and record a review decision."}
+	if action.Origin.Kind == turns.ReviewOriginKind && !reviewVerification(action) {
+		return Decision{Decision: "deny", Reason: "Review turns can only verify evidence."}
 	}
-	if action.Origin.ReadOnly && !action.ReadOnly && !reviewDecision {
+	if action.Origin.ReadOnly && !action.ReadOnly {
 		return Decision{Decision: "deny", Reason: "此自动化只检查并反馈"}
 	}
 	applicable := matchingRules(rules, action)
@@ -113,8 +112,7 @@ func Decide(rules []Rule, action Action) Decision {
 	return Decision{Decision: "allow"}
 }
 
-// Read-only schedules may report results or ask questions. Reviewers record any
-// board updates or owner escalations through the scoped decision tool instead.
+// A review origin may still appear in an upgraded workspace's conversation.
 func reviewVerification(action Action) bool {
 	switch action.Name {
 	case "work_submit", "work_progress", "ask_user", "ask_user_question", "show_view", "show_component":
