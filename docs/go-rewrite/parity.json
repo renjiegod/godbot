@@ -1291,6 +1291,13 @@
       "behavior": "The paired workspace retains its shared conversation controls while the transfer panel shows chat history and inline images.",
       "dataFormat": "Existing paired-workbench requests and transfer metadata remain compatible with the optional image preview flag.",
       "goTask": "The integrated host runs REMOTE-COMPUTERS and the Go transfer preview and Web image tests."
+    },
+    {
+      "delta": "f906eab454fef98e8818b63814d333620722c6a88014ccbc6709f4d0123e02a3",
+      "contract": "The profile browser uses the existing folder-pick RPC when folders advertises native, and saves a chosen path using team-workspace.",
+      "behavior": "Clicking the team workspace opens the host folder chooser on supported desktops. Cancel keeps the saved workspace. The folder menu remains available when the host advertises browse.",
+      "dataFormat": "The picker uses the existing native capability and returns a path or null. The workspace records retain their existing format.",
+      "goTask": "GB-426 verify the real macOS dialog, cancellation, and folder persistence on the signed Go release."
     }
   ]
 }
