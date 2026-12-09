@@ -375,10 +375,16 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Lock()
 	session := lv.session
 	resume := lv.record.NativeID
+	previousModel := lv.record.Model
 	lv.mu.Unlock()
 	newSession := false
 	strict := turn.ACPProfileKey != ""
 	if session == nil {
+		// OpenCode restores the last prompt's model on load. Start a fresh
+		// native session and replay the chat when returning to its CLI default.
+		if !strict && turn.Route == openCodeRoute && (turn.Model == "" || turn.Model == "default") && previousModel != "" && previousModel != "default" {
+			resume = ""
+		}
 		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {

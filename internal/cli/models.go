@@ -62,9 +62,12 @@ func (e optionError) Error() string { return string(e) }
 // ErrNoCatalog: the CLI does not list its models; only its default is offered.
 var ErrNoCatalog = errors.New("this agent does not list its models")
 
-// ListModels asks the CLI which models it serves (Codex model/list). The process
-// it starts stays only while a conversation uses it.
+// ListModels asks the CLI which models it serves. A catalog probe leaves no
+// process running unless conversations already share the Codex app-server.
 func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
+	if e.Def.Route() == openCodeRoute {
+		return e.listOpenCodeModels(ctx, cwd)
+	}
 	c, ok := e.proto.(*codexProto)
 	if !ok {
 		return nil, ErrNoCatalog

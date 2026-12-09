@@ -89,7 +89,7 @@ func (a *acpProto) ensure(ctx context.Context) (*peer, error) {
 	done := make(chan struct{})
 	a.starting = done
 	a.mu.Unlock()
-	p, err := a.startPeer()
+	p, err := a.startPeer(context.Background())
 	a.mu.Lock()
 	a.starting = nil
 	a.startErr = err
@@ -98,7 +98,7 @@ func (a *acpProto) ensure(ctx context.Context) (*peer, error) {
 	return p, err
 }
 
-func (a *acpProto) startPeer() (*peer, error) {
+func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 	name := a.engine.Def.Name
 	proc, err := a.engine.startACP(a.cwd)
 	if err != nil {
@@ -115,7 +115,7 @@ func (a *acpProto) startPeer() (*peer, error) {
 		<-proc.done
 		a.gone(proc, p, coded(CodeExit, proc.exitText(name)))
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	reply, err := p.request(ctx, "initialize", map[string]any{
 		"protocolVersion": 1,
@@ -401,9 +401,29 @@ type acpConfigOption struct {
 }
 
 type acpOptionValue struct {
-	ID    string `json:"id"`
-	Value string `json:"value"`
-	Name  string `json:"name"`
+	ID          string `json:"id"`
+	Value       string `json:"value"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+type acpSessionInfo struct {
+	SessionID     string            `json:"sessionId"`
+	ConfigOptions []acpConfigOption `json:"configOptions"`
+	Modes         *struct {
+		CurrentModeID  string `json:"currentModeId"`
+		AvailableModes []struct {
+			ID string `json:"id"`
+		} `json:"availableModes"`
+	} `json:"modes"`
+	Models *struct {
+		CurrentModelID  string `json:"currentModelId"`
+		AvailableModels []struct {
+			ModelID     string `json:"modelId"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+		} `json:"availableModels"`
+	} `json:"models"`
 }
 
 func configOptionOf(options []acpConfigOption, category string) *acpConfigOption {
@@ -531,22 +551,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		a.mu.Unlock()
 		return nil, err
 	}
-	var listed struct {
-		SessionID     string            `json:"sessionId"`
-		ConfigOptions []acpConfigOption `json:"configOptions"`
-		Modes         *struct {
-			CurrentModeID  string `json:"currentModeId"`
-			AvailableModes []struct {
-				ID string `json:"id"`
-			} `json:"availableModes"`
-		} `json:"modes"`
-		Models *struct {
-			CurrentModelID  string `json:"currentModelId"`
-			AvailableModels []struct {
-				ModelID string `json:"modelId"`
-			} `json:"availableModels"`
-		} `json:"models"`
-	}
+	var listed acpSessionInfo
 	decodeErr := json.Unmarshal(reply, &listed)
 	if o.StrictACP && (decodeErr != nil || string(reply) == "null" || (o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "")) {
 		_ = s.release(ctx, false)
