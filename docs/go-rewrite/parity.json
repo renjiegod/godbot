@@ -1277,6 +1277,20 @@
       "behavior": "Long model names wrap inside their control on narrow screens. The header keeps the Bot name and conversation actions reachable.",
       "dataFormat": "The model badge continues to read the existing model name and effort fields.",
       "goTask": "E0 checks that the full fixture model name fits its control at 430px. REMOTE-COMPUTERS checks the shared header layout."
+    },
+    {
+      "delta": "857d8716fe78fdaa9d8b854a60520a5721cdb4ad1ca4f8cdab626cec412df400",
+      "contract": "The authenticated transfer feed marks image candidates and serves verified raster previews alongside original downloads.",
+      "behavior": "The workbench displays incoming and outgoing transfers in a conversation with inline images. Images can be copied or saved through their context menu.",
+      "dataFormat": "The previewable flag is optional. Previously sent and received items use their existing encrypted metadata and file bytes.",
+      "goTask": "GB-422 verifies the conversation and image actions across isolated Godbot hosts and a relay."
+    },
+    {
+      "delta": "2d2dba7ee76ee776f6d3dad8c154fb8ef48d26fa5f8d230b57760464f0cc78c6",
+      "contract": "The shared workspace mounts the transfer conversation with the selected peer's transport and the existing authenticated preview endpoint.",
+      "behavior": "The paired workspace retains its shared conversation controls while the transfer panel shows chat history and inline images.",
+      "dataFormat": "Existing paired-workbench requests and transfer metadata remain compatible with the optional image preview flag.",
+      "goTask": "The integrated host runs REMOTE-COMPUTERS and the Go transfer preview and Web image tests."
     }
   ]
 }

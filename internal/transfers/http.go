@@ -33,6 +33,7 @@ func (s *Service) routes() {
 	s.handle("DELETE", "uploads/{id}", s.remove)
 	s.handle("POST", "items/{id}/receive", s.receive)
 	s.handle("GET", "items/{id}/download", s.download)
+	s.handle("GET", "items/{id}/preview", s.preview)
 }
 
 func (s *Service) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -146,7 +147,11 @@ func (s *Service) receive(p *profile, w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Service) download(p *profile, w http.ResponseWriter, r *http.Request) error {
-	return p.serveDownload(w, r, r.PathValue("id"))
+	return p.serveFile(w, r, r.PathValue("id"), false)
+}
+
+func (s *Service) preview(p *profile, w http.ResponseWriter, r *http.Request) error {
+	return p.serveFile(w, r, r.PathValue("id"), true)
 }
 
 func readRequest(w http.ResponseWriter, r *http.Request, dst any) error {

@@ -3,6 +3,8 @@ import { Icon } from './chat-ui.js'
 import { GodbotModal } from './modal.js'
 import { writeText } from './team-ui/copy-id.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
+import { TransferImage } from './file-transfer-image.js'
+import imageMenuStyle from './file-transfer-image.css'
 import style from './file-transfer.css'
 
 const endpoint = '/api/godbot/transfers'
@@ -95,7 +97,7 @@ function Settings({ state, busy, save }) {
   const days = retention === null ? state.retentionDays : Number(retention)
   const valid = Number.isSafeInteger(days) && days > 0
   return h('details', { className: 'gb-transfer-settings' },
-    h('summary', null, t('Transfer settings')),
+    h('summary', { title: t('Transfer settings'), 'aria-label': t('Transfer settings') }, h(Icon, { name: 'sliders', size: 18 })),
     h('div', { className: 'gb-transfer-settings-body' },
       h('form', {
         className: 'gb-transfer-inline-form gb-transfer-retention',
@@ -140,38 +142,55 @@ function Receipts({ item, state }) {
         h('small', null, item.receivedBy?.[id] ? t('Received') : t('Awaiting receipt'))))))
 }
 
-function TransferItem({ item, state, allDevices, onReceive, busy }) {
+function TransferItem({ item, state, allDevices, onReceive, busy, showTime, onImageLoad }) {
+  const [imageFailed, setImageFailed] = useState(false)
   const expired = item.expiresAt > 0 && item.expiresAt <= Date.now()
-  const expires = item.expiresAt > 0 ? timeLabel(item.expiresAt) : ''
-  const committed = item.committedAt > 0 ? timeLabel(item.committedAt) : ''
   const ready = item.localStatus === 'received'
   const receiving = item.localStatus === 'receiving'
   const own = item.senderId === state.deviceId
+  const sender = deviceName(state, item.senderId)
   const delivered = item.targets.length > 0 && item.targets.every(id => item.receivedBy?.[id])
+  const downloadUrl = endpoint + itemPath(item.id) + '/download'
+  const fileName = item.name || t('File')
+  const image = ready && item.previewable && !imageFailed
+  const text = item.kind === 'text' && typeof item.text === 'string'
   return h('li', { className: 'gb-transfer-item', 'data-own': own || undefined },
-    h('div', { className: 'gb-transfer-row gb-transfer-meta' },
-      h('strong', null, deviceName(state, item.senderId)),
-      own && h('span', { className: 'gb-transfer-uploaded' }, t(delivered ? 'Received' : 'Sent')),
-      committed && h('time', { dateTime: new Date(item.committedAt).toISOString() }, committed)),
-    item.kind === 'text' && typeof item.text === 'string' && h('p', { className: 'gb-transfer-text', dir: 'auto' }, item.text),
-    item.kind === 'text' && receiving && h('p', { className: 'gb-transfer-muted', role: 'status' }, t('Receiving…')),
-    item.kind === 'file' && h('div', { className: 'gb-transfer-file' },
-      h(Icon, { name: 'folder', size: 19 }),
-      h('div', null, h('strong', null, item.name || t('File')), h('small', null, byteLabel(item.size)))),
-    item.error && note(hostText(item.error), true),
-    h('div', { className: 'gb-transfer-row gb-transfer-item-footer' },
-      h('small', null, expired ? t('Expired') : expires ? t('Available until {time}', { time: expires }) : ''),
-      h('div', { className: 'gb-transfer-actions' },
-        item.kind === 'text' && typeof item.text === 'string' && h(Copy, { value: item.text }),
+    showTime && h('time', { className: 'gb-transfer-time', dateTime: new Date(item.committedAt).toISOString() },
+      timeLabel(item.committedAt)),
+    h('div', { className: 'gb-transfer-message' },
+      h('span', { className: 'gb-transfer-avatar', title: sender, 'aria-label': sender },
+        own ? h(Icon, { name: 'monitor', size: 18 }) : Array.from(sender)[0]),
+      h('div', { className: 'gb-transfer-content' },
+        !own && h('small', { className: 'gb-transfer-sender' }, sender),
+        text && h('p', { className: 'gb-transfer-text', dir: 'auto' }, item.text),
+        item.kind === 'text' && receiving && h('span', { className: 'gb-transfer-muted', role: 'status' }, t('Receiving…')),
+        item.kind === 'file' && (image
+          ? h(TransferImage, { src: endpoint + itemPath(item.id) + '/preview', downloadUrl, name: fileName,
+            onLoad: onImageLoad, onError: () => setImageFailed(true) })
+          : h('div', { className: 'gb-transfer-file' },
+            h('span', { className: 'gb-transfer-file-icon' }, h(Icon, { name: 'folder', size: 22 })),
+            h('div', null, h('strong', { dir: 'auto' }, fileName), h('small', null, byteLabel(item.size))),
+            ready ? h('a', { className: 'gb-transfer-save', href: downloadUrl, download: fileName }, t('Save file'))
+              : !expired && action(t(receiving ? 'Receiving…' : item.localStatus === 'error' ? 'Retry' : 'Receive file'),
+                () => onReceive(item.id), { disabled: busy || receiving }))),
+        item.error && note(hostText(item.error), true),
         item.kind === 'text' && item.localStatus === 'error' && !expired
           && action(t('Retry'), () => onReceive(item.id), { disabled: busy }),
-        item.kind === 'file' && ready && h('a', {
-          className: 'gb-transfer-save', href: endpoint + itemPath(item.id) + '/download', download: item.name || '',
-        }, t('Save file')),
-        item.kind === 'file' && !ready && !expired && action(
-          t(receiving ? 'Receiving…' : item.localStatus === 'error' ? 'Retry' : 'Receive file'),
-          () => onReceive(item.id), { disabled: busy || receiving }))),
-    (allDevices || item.targets.length > 1) && h(Receipts, { item, state }))
+        h('details', { className: 'gb-transfer-details' },
+          h('summary', { title: t('Details'), 'aria-label': t('Details') }, h(Icon, { name: 'more', size: 15 })),
+          h('div', { className: 'gb-transfer-meta' },
+            h('time', null, timeLabel(item.committedAt)),
+            own && h('small', null, t(delivered ? 'Received' : 'Sent')),
+            item.expiresAt > 0 && h('small', null, expired ? t('Expired')
+              : t('Available until {time}', { time: timeLabel(item.expiresAt) })),
+            text && h(Copy, { value: item.text }),
+            (allDevices || item.targets.length > 1) && h(Receipts, { item, state }))))))
+}
+
+function startsTimeGroup(item, previous) {
+  if (!item.committedAt) return false
+  if (!previous?.committedAt || item.committedAt - previous.committedAt >= 5 * 60_000) return true
+  return new Date(item.committedAt).toDateString() !== new Date(previous.committedAt).toDateString()
 }
 
 function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, cancel, progress }) {
@@ -251,8 +270,9 @@ function Composer({ canSend, text, setText, files, addFiles, removeFile, busy, s
         ref: pick, type: 'file', multiple: true, hidden: true,
         onChange: event => { addFiles(event.currentTarget.files); event.currentTarget.value = '' },
       }),
-      action(t('Attach files'), () => pick.current?.click(), { disabled: busy || !canSend }),
-      canSend && h('small', { className: 'gb-transfer-drop-hint' }, t('or drop them here'))),
+      action(h(Icon, { name: 'folder', size: 20 }), () => pick.current?.click(), {
+        disabled: busy || !canSend, className: 'gb-transfer-attach', title: t('Attach files'), 'aria-label': t('Attach files'),
+      })),
     h('button', {
       type: 'submit', className: 'gb-modal-primary',
       disabled: busy || !canSend || (!text.trim() && files.length === 0),
@@ -266,7 +286,7 @@ function TransferWorkspace({ state, feed, refresh }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [progress, setProgress] = useState(null)
-  const [older, setOlder] = useState(null)
+  const [older, setOlder] = useState([])
   const operation = useRef(null)
   const localFiles = useRef(new Map())
   const reselect = useRef(null)
@@ -284,11 +304,42 @@ function TransferWorkspace({ state, feed, refresh }) {
   const targets = selected ? [selected.deviceId] : targetChoice ? [] : peers.map(device => device.deviceId)
   const currentItems = feed?.items ?? []
   const known = new Set(currentItems.map(item => item.id))
-  const items = [...currentItems, ...(older?.items ?? []).filter(item =>
-    !known.has(item.id) && item.expiresAt > Date.now())].filter(item =>
+  const olderItems = older.flatMap(page => page.items).filter(item => !known.has(item.id) && item.expiresAt > Date.now())
+  const items = [...currentItems, ...olderItems].reverse().filter(item =>
     !targetChoice || (item.senderId === state.deviceId ? item.targets.includes(targetChoice) : item.senderId === targetChoice))
   const uploads = (feed?.uploads ?? []).filter(upload => !targetChoice || upload.targets?.includes(targetChoice))
-  const nextCursor = older ? older.nextCursor : feed?.nextCursor
+  const nextCursor = older.length ? older[older.length - 1].nextCursor : feed?.nextCursor
+
+  // The head poll doesn't revisit history pages with an active receive.
+  useEffect(() => {
+    const pending = older.filter(page => page.items.some(item =>
+      item.localStatus === 'receiving' && item.expiresAt > Date.now()))
+    if (!pending.length) return
+    const controller = new AbortController()
+    let timer
+    async function poll() {
+      const refreshed = new Map()
+      for (const page of pending) {
+        if (controller.signal.aborted) return
+        try {
+          const update = await request('/items?before=' + encodeURIComponent(page.before), { signal: controller.signal })
+          for (const item of update.items) refreshed.set(item.id, item)
+        } catch {
+          // Retry temporary relay errors on the next poll.
+        }
+      }
+      if (controller.signal.aborted) return
+      if (refreshed.size) {
+        setOlder(pages => pages.map(page => ({
+          ...page, items: page.items.map(item => refreshed.get(item.id) ?? item),
+        })))
+      } else {
+        timer = setTimeout(poll, pollMs)
+      }
+    }
+    timer = setTimeout(poll, pollMs)
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [older])
 
   useEffect(() => () => operation.current?.abort(), [])
   useEffect(() => {
@@ -328,6 +379,21 @@ function TransferWorkspace({ state, feed, refresh }) {
       operation.current = null
     }
     return success
+  }
+
+  function receive(id) {
+    void perform(async signal => {
+      await request(itemPath(id) + '/receive', { method: 'POST', signal })
+      if (older.some(page => page.items.some(item => item.id === id))) {
+        setOlder(pages => pages.map(page => ({
+          ...page, items: page.items.map(item => item.id === id ? { ...item, localStatus: 'receiving', error: '' } : item),
+        })))
+      }
+    })
+  }
+
+  function followImageLoad() {
+    if (history.current && followNewest.current) history.current.scrollTop = history.current.scrollHeight
   }
 
   function appendFiles(list) {
@@ -412,14 +478,16 @@ function TransferWorkspace({ state, feed, refresh }) {
       nextCursor && action(t('Load older transfers'), () => void perform(async signal => {
         const page = await request('/items?before=' + encodeURIComponent(nextCursor), { signal })
         prependHeight.current = history.current?.scrollHeight ?? null
-        setOlder(current => ({ items: [...(current?.items ?? []), ...page.items], nextCursor: page.nextCursor }))
+        setOlder(current => [...current, { ...page, before: nextCursor }])
       }, { reload: false }), { disabled: busy, className: 'gb-transfer-more' }),
       !feed && note(t('Loading…')),
       feed && !items.length && !uploads.length && note(t('No messages yet.')),
       h('ul', { className: 'gb-transfer-list' },
-        items.reverse().map(item => h(TransferItem, {
+        items.map((item, index) => h(TransferItem, {
+          showTime: startsTimeGroup(item, items[index - 1]),
+          onImageLoad: followImageLoad,
           key: item.id, item, state, allDevices: !targetChoice, busy,
-          onReceive: id => void perform(signal => request(itemPath(id) + '/receive', { method: 'POST', signal })),
+          onReceive: receive,
         })),
         uploads.map(upload => h(UploadRow, {
           key: upload.id, upload, state, busy, progress, resume, reselect: chooseOriginal,
@@ -495,7 +563,7 @@ export function TransferDialog({ close }) {
 
   const key = state ? state.accountId + '/' + state.deviceId : ''
   return h(GodbotModal, { title: t('File Transfer Assistant'), close, closeLabel: t('Close') },
-    h('style', null, style),
+    h('style', null, style + imageMenuStyle),
     error && note(error, true),
     !state && !error && note(t('Loading…')),
     state && h(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh }))
