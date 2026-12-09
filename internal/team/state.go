@@ -213,7 +213,38 @@ func roomPart(room object) string { return firstString(room["sessionId"], room["
 
 func projectRooms(v *readView, ws *workspace) []object {
 	out := []object{}
-	for _, room := range ws.all("rooms") {
+	rooms := ws.all("rooms")
+	roomIDs := make([]string, 0, len(rooms))
+	for _, room := range rooms {
+		if id, ok := room["id"].(string); ok {
+			roomIDs = append(roomIDs, id)
+		}
+	}
+	partsByRoom := map[string][]string{}
+	if len(roomIDs) != 0 {
+		ids := string(encodeJSJSON(roomIDs))
+		// The old host lists stored session entries in document order. Preserve
+		// each room's sessions-before-segments order independent of membership.
+		for _, row := range v.rowMap(v.db, `SELECT entities.id, member.value AS part FROM entities
+			JOIN json_each(entities.data,'$.sessions') AS member
+			WHERE kind='rooms' AND entities.id IN (SELECT value FROM json_each(?))
+			ORDER BY entities.id, member.id`, ids) {
+			if part := str(row["part"]); part != "" {
+				id := str(row["id"])
+				partsByRoom[id] = append(partsByRoom[id], part)
+			}
+		}
+		for _, row := range v.rowMap(v.db, `SELECT entities.id, json_extract(segment.value,'$.sessionId') AS part FROM entities
+			JOIN json_each(entities.data,'$.segments') AS member JOIN json_each(member.value) AS segment
+			WHERE kind='rooms' AND entities.id IN (SELECT value FROM json_each(?))
+			ORDER BY entities.id, member.id, segment.id`, ids) {
+			if part := str(row["part"]); part != "" {
+				id := str(row["id"])
+				partsByRoom[id] = append(partsByRoom[id], part)
+			}
+		}
+	}
+	for _, room := range rooms {
 		view := clone(room)
 		for _, key := range []string{"log", "seen", "paused", "sessions", "segments", "parts"} {
 			delete(view, key)
@@ -221,24 +252,12 @@ func projectRooms(v *readView, ws *workspace) []object {
 		view["sessionId"] = roomPart(room)
 		own := partIDs(objects(room["parts"]))
 		view["ownParts"] = own
-		parts := []string{}
-		// The old host lists the stored session entries in document order.
-		// The membership array can be reordered independently.
-		for _, session := range v.rowMap(v.db, `SELECT member.value AS part FROM entities
-			JOIN json_each(entities.data,'$.sessions') AS member
-			WHERE kind='rooms' AND entities.id=? ORDER BY member.id`, room["id"]) {
-			if part := str(session["part"]); part != "" {
-				parts = append(parts, part)
-			}
+		var parts []string
+		if id, ok := room["id"].(string); ok {
+			parts = partsByRoom[id]
 		}
-		for _, segment := range v.rowMap(v.db, `SELECT json_extract(segment.value,'$.sessionId') AS part FROM entities
-			JOIN json_each(entities.data,'$.segments') AS member JOIN json_each(member.value) AS segment
-			WHERE kind='rooms' AND entities.id=? ORDER BY member.id, segment.id`, room["id"]) {
-			if part := str(segment["part"]); part != "" {
-				parts = append(parts, part)
-			}
-		}
-		view["parts"] = append(parts, own...)
+		all := make([]string, 0, len(parts)+len(own))
+		view["parts"] = append(append(all, parts...), own...)
 		log := objects(room["log"])
 		for i := len(log) - 1; i >= 0; i-- {
 			if _, present := log[i]["kind"]; present {

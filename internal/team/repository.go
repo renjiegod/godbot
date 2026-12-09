@@ -33,15 +33,16 @@ type queryer interface {
 }
 
 type readView struct {
-	ctx         context.Context
-	db          queryer
-	tx          *store.ReadTx
-	history     queryer
-	home        *os.Root
-	err         error
-	cached      *workspace
-	resolvePath func(string) string
-	keyPresent  func(string) bool
+	ctx          context.Context
+	db           queryer
+	tx           *store.ReadTx
+	historyStore *sql.DB
+	history      *sql.Tx
+	home         *os.Root
+	err          error
+	cached       *workspace
+	resolvePath  func(string) string
+	keyPresent   func(string) bool
 	// nativeTurns reads a conversation's turns from its local agent CLI's own
 	// record (NativeHistory), for a turn the execution history does not hold.
 	nativeTurns func(sessionID string) []NativeTurn
@@ -61,15 +62,12 @@ func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply
 	if r.store == nil {
 		return read(v)
 	}
-	if r.store.History != nil {
-		history, err := r.store.History.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-		if err != nil {
-			r.failed(ctx, err)
-			return unreadable()
+	v.historyStore = r.store.History
+	defer func() {
+		if v.history != nil {
+			_ = v.history.Rollback()
 		}
-		defer history.Rollback()
-		v.history = history
-	}
+	}()
 	if r.store.Main == nil {
 		result := read(v)
 		if v.err != nil {
@@ -88,6 +86,21 @@ func (r *Repository) read(ctx context.Context, read func(*readView) Reply) Reply
 		return unreadable()
 	}
 	return result
+}
+
+// historyDB opens one deferred read transaction when a reader needs execution
+// history. State and board-list reads only use the main database.
+func (v *readView) historyDB() queryer {
+	if v.historyStore == nil || v.err != nil {
+		return nil
+	}
+	if v.history == nil {
+		v.history, v.err = v.historyStore.BeginTx(v.ctx, &sql.TxOptions{ReadOnly: true})
+		if v.err != nil {
+			return nil
+		}
+	}
+	return v.history
 }
 
 // failed notes a store failure, unless the request itself went away.

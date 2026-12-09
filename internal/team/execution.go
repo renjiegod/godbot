@@ -417,7 +417,7 @@ func backgroundOutput(v *readView, sessionID, taskID string) Reply {
 	if taskID == "" || v.workspace().ownerOf(sessionID) == "" {
 		return Failure("bot/stale", "That background task has ended")
 	}
-	for _, event := range v.jsonRowsOn(v.history, `SELECT data FROM execution_events
+	for _, event := range v.jsonRowsOn(v.historyDB(), `SELECT data FROM execution_events
 		WHERE part = ? AND json_extract(data,'$.taskId') = ? AND json_type(data,'$.output') = 'text'
 		ORDER BY seq DESC LIMIT 1`, sessionID, taskID) {
 		output := str(event["output"])

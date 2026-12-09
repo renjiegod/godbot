@@ -182,14 +182,20 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 
 func (v *readView) conversationFields(ws *workspace, includeActivity bool) object {
 	titles, activity, empty, fresh := object{}, object{}, object{}, object{}
+	partFactsByID := map[string]partFacts{}
 	for _, bot := range ws.all("bots") {
 		id := str(bot["id"])
 		current := currentPart(bot)
 		blank := []string{}
-		for _, chain := range botThreads(bot) {
+		threads := botThreads(bot)
+		for _, chain := range threads {
 			carriedTitle := ""
 			for i, part := range chain {
-				facts := v.partFacts(part.id, includeActivity)
+				facts, found := partFactsByID[part.id]
+				if !found {
+					facts = v.partFacts(part.id, includeActivity)
+					partFactsByID[part.id] = facts
+				}
 				if !facts.talked && part.id != current {
 					blank = append(blank, part.id)
 				}
@@ -210,14 +216,14 @@ func (v *readView) conversationFields(ws *workspace, includeActivity bool) objec
 		if len(blank) > 0 {
 			empty[id] = blank
 		}
-		chain := threadAt(botThreads(bot), current)
+		chain := threadAt(threads, current)
 		if len(chain) == 0 {
 			continue
 		}
 		earliest := floorOf(chain, len(chain)-1)
 		unused := true
 		for _, part := range chain[earliest:] {
-			if v.partFacts(part.id, false).talked {
+			if partFactsByID[part.id].talked {
 				unused = false
 				break
 			}

@@ -230,7 +230,7 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 		if len(group.markers)+len(group.calls) == 0 {
 			continue
 		}
-		receipts := v.jsonRowsOn(v.history, `SELECT data FROM execution_events
+		receipts := v.jsonRowsOn(v.historyDB(), `SELECT data FROM execution_events
 			WHERE part=? AND turn=? AND json_extract(data,'$.type')='tool' ORDER BY seq`, partID, n)
 		byID, unclaimed := map[string]object{}, map[string][]object{}
 		referenced := map[string]bool{}

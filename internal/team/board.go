@@ -356,7 +356,17 @@ func (b boardRead) view(body object) Reply {
 	phaseRows := map[string][]boardRow{}
 	counts := map[string]int{"all": 0, "mine": 0, "history": 0}
 	mine := str(body["tab"]) == "mine"
+	type subtaskCount struct{ total, done int }
+	subtasks := map[string]subtaskCount{}
 	for _, row := range b.cards {
+		if parent := str(row.meta["parent"]); parent != "" {
+			count := subtasks[parent]
+			count.total++
+			if str(row.card["phase"]) == "done" {
+				count.done++
+			}
+			subtasks[parent] = count
+		}
 		if focusID != "" && row.id != focusID {
 			continue
 		}
@@ -380,6 +390,8 @@ func (b boardRead) view(body object) Reply {
 	mode := str(body["sort"])
 	title := mode == "title"
 	columns := []object{}
+	var page []boardRow
+	published := map[int64]object{}
 	for _, phase := range phases {
 		rows := phaseRows[phase]
 		sort.Slice(rows, func(i, j int) bool {
@@ -404,28 +416,11 @@ func (b boardRead) view(body object) Reply {
 			if parent := str(card["parent"]); parent != "" && b.byID[parent].num == 0 {
 				delete(card, "parent")
 			}
-			children, done := 0, 0
-			for _, child := range b.cards {
-				if str(child.meta["parent"]) == row.id {
-					children++
-					if str(child.card["phase"]) == "done" {
-						done++
-					}
-				}
+			if count := subtasks[row.id]; count.total > 0 {
+				card["children"] = object{"total": count.total, "done": count.done}
 			}
-			if children > 0 {
-				card["children"] = object{"total": children, "done": done}
-			}
-			allowed := b.access.participants(str(row.card["room"]))
-			commentCount := 0
-			for _, comment := range b.comments(row) {
-				if commentVisible(comment, allowed) {
-					commentCount++
-				}
-			}
-			if commentCount > 0 {
-				card["comments"] = commentCount
-			}
+			page = append(page, row)
+			published[row.num] = card
 			items = append(items, card)
 		}
 		var next any
@@ -434,6 +429,9 @@ func (b boardRead) view(body object) Reply {
 			next = []any{boardSortKey(last, mode), last.card["updated"], last.num}
 		}
 		columns = append(columns, object{"phase": phase, "items": items, "total": total, "next": next})
+	}
+	for number, count := range b.commentCounts(page) {
+		published[number]["comments"] = count
 	}
 	revision := first(b.rowMap(b.db, "SELECT revision FROM board_version WHERE id = 1"))
 	result := object{"columns": columns, "counts": counts, "readOnly": b.boardLive == nil, "revision": number(revision["revision"]),

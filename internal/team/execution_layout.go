@@ -6,7 +6,7 @@ import (
 )
 
 func (v *readView) executionEvents(part string, turn int64) []object {
-	saved := first(v.rowMap(v.history, "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn))
+	saved := first(v.rowMap(v.historyDB(), "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn))
 	if saved == nil {
 		logged := v.loggedExecution(part, turn)
 		if native := v.matchNative(part, turn, logged); native != nil {
@@ -14,7 +14,7 @@ func (v *readView) executionEvents(part string, turn int64) []object {
 		}
 		return logged
 	}
-	events := v.orderedRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? ORDER BY seq", part, turn)
+	events := v.orderedRowsOn(v.historyDB(), "SELECT data FROM execution_events WHERE part=? AND turn=? ORDER BY seq", part, turn)
 	for _, row := range events {
 		seq, ok := integer(row["messageSeq"])
 		if !ok || str(row["type"]) != "text" || len(objects(row["layout"])) != 0 {
@@ -30,10 +30,10 @@ func (v *readView) executionEvents(part string, turn int64) []object {
 }
 
 func (v *readView) executionToolEvents(part string, turn int64) []object {
-	if first(v.rowMap(v.history, "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn)) == nil {
+	if first(v.rowMap(v.historyDB(), "SELECT turn FROM execution_turns WHERE part=? AND turn=?", part, turn)) == nil {
 		return v.executionEvents(part, turn)
 	}
-	return v.jsonRowsOn(v.history, "SELECT data FROM execution_events WHERE part=? AND turn=? AND identity LIKE 'tool:%' ORDER BY seq", part, turn)
+	return v.jsonRowsOn(v.historyDB(), "SELECT data FROM execution_events WHERE part=? AND turn=? AND identity LIKE 'tool:%' ORDER BY seq", part, turn)
 }
 
 // Before execution_history was populated, ordinary DSH calls and replies

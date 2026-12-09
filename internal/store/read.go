@@ -114,15 +114,26 @@ func (r *ReadTx) Team() (map[string]json.RawMessage, error) {
 		out[name] = json.RawMessage(value)
 	}
 	rows.Close()
-	kinds, err := r.kinds()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows, err = r.tx.Query("SELECT kind, id, data FROM entities ORDER BY kind, position, id")
 	if err != nil {
 		return nil, err
 	}
-	for _, kind := range kinds {
-		entities, err := r.Entities(kind)
-		if err != nil {
+	defer rows.Close()
+	byKind := map[string][]Entity{}
+	for rows.Next() {
+		var kind, id, data string
+		if err := rows.Scan(&kind, &id, &data); err != nil {
 			return nil, err
 		}
+		byKind[kind] = append(byKind[kind], Entity{ID: id, Data: json.RawMessage(data)})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for kind, entities := range byKind {
 		value, err := keyedObject(entities)
 		if err != nil {
 			return nil, err
@@ -130,23 +141,6 @@ func (r *ReadTx) Team() (map[string]json.RawMessage, error) {
 		out[kind] = value
 	}
 	return out, nil
-}
-
-func (r *ReadTx) kinds() ([]string, error) {
-	rows, err := r.tx.Query("SELECT DISTINCT kind FROM entities ORDER BY kind")
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var kind string
-		if err := rows.Scan(&kind); err != nil {
-			return nil, err
-		}
-		out = append(out, kind)
-	}
-	return out, rows.Err()
 }
 
 // keyedObject writes entities as one JSON object, keys in source order.

@@ -703,7 +703,7 @@ func turnOutcome(reason object) object {
 }
 
 func (v *readView) restartStatus(sessionID string, turn int64) object {
-	row := first(v.rowMap(v.history, "SELECT resumed_turn, needs_retry FROM execution_restarts WHERE part = ? AND turn = ?", sessionID, turn))
+	row := first(v.rowMap(v.historyDB(), "SELECT resumed_turn, needs_retry FROM execution_restarts WHERE part = ? AND turn = ?", sessionID, turn))
 	if row == nil {
 		return nil
 	}

@@ -2,8 +2,10 @@ package team
 
 import (
 	"crypto/sha256"
+	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"slices"
 	"sort"
 	"strconv"
@@ -27,12 +29,51 @@ func commentVisible(row object, allowed map[string]object) bool {
 	return row != nil && !yes(row["deleted"]) && (bot == "" || allowed[bot] != nil)
 }
 
+func (b boardRead) commentCounts(page []boardRow) map[int64]int {
+	counts := make(map[int64]int)
+	if len(page) == 0 {
+		return counts
+	}
+	args := make([]any, 0, len(page))
+	participants := make(map[int64]map[string]object, len(page))
+	for _, row := range page {
+		args = append(args, row.num)
+		participants[row.num] = b.access.participants(str(row.card["room"]))
+	}
+	b.query(b.db, `SELECT number,data FROM board_comments WHERE number IN (`+placeholders(len(args))+")",
+		args, func(rows *sql.Rows) error {
+			var number int64
+			var raw string
+			if err := rows.Scan(&number, &raw); err != nil {
+				return err
+			}
+			// Match the list visibility rules without decoding nested discussion data.
+			var fields map[string]json.RawMessage
+			if decodeStored(raw, &fields) != nil || fields == nil || string(fields["deleted"]) == "true" {
+				return nil
+			}
+			var bot string
+			_ = json.Unmarshal(fields["botId"], &bot)
+			if bot == "" || participants[number][bot] != nil {
+				counts[number]++
+			}
+			return nil
+		})
+	return counts
+}
+
+func placeholders(count int) string { return strings.Repeat("?,", count-1) + "?" }
+
 func (b boardRead) discussion(row boardRow, body object) Reply {
 	allowed := b.access.participants(str(row.card["room"]))
 	entries := b.comments(row)
 	byID := map[string]object{}
+	replyCounts := map[string]int{}
 	for _, entry := range entries {
 		byID[str(entry["id"])] = entry
+		if entry["parentId"] != nil {
+			replyCounts[str(entry["rootId"])]++
+		}
 	}
 	thread := str(body["thread"])
 	root := byID[thread]
@@ -72,8 +113,14 @@ func (b boardRead) discussion(row boardRow, body object) Reply {
 			page = append([]object{target}, page...)
 		}
 	}
+	details := b.discussionDetails(page, root, allowed)
 	project := func(entry object, count bool) object {
-		return b.projectComment(entry, byID, entries, allowed, count)
+		id := str(entry["id"])
+		row := projectComment(entry, byID, allowed, details)
+		if count {
+			row["replyCount"] = replyCounts[id]
+		}
+		return row
 	}
 	found := []object{}
 	for _, entry := range page {
@@ -113,7 +160,46 @@ func sampleCommentAllowed(row object, allowed map[string]object, field string) [
 	return result
 }
 
-func (b boardRead) projectComment(entry object, byID map[string]object, entries []object, allowed map[string]object, count bool) object {
+type discussionDetails struct {
+	attachments, runs map[string][]object
+}
+
+func (b boardRead) discussionDetails(page []object, root object, allowed map[string]object) discussionDetails {
+	details := discussionDetails{attachments: map[string][]object{}, runs: map[string][]object{}}
+	ids := make([]any, 0, len(page)+1)
+	for _, entry := range page {
+		if commentVisible(entry, allowed) {
+			ids = append(ids, entry["id"])
+		}
+	}
+	if commentVisible(root, allowed) {
+		ids = append(ids, root["id"])
+	}
+	if len(ids) == 0 {
+		return details
+	}
+	in := placeholders(len(ids))
+	for _, attachment := range b.rowMap(b.db, `SELECT f.comment_id,f.id,f.name,f.mime,length(f.bytes) AS size FROM board_comment_files f
+		WHERE f.comment_id IN (`+in+`) AND NOT EXISTS(SELECT 1 FROM board_retired_artifacts WHERE id=f.id) ORDER BY f.rowid`, ids...) {
+		id := str(attachment["comment_id"])
+		delete(attachment, "comment_id")
+		details.attachments[id] = append(details.attachments[id], attachment)
+	}
+	for _, run := range b.rowMap(b.db, `SELECT * FROM board_comment_runs WHERE comment_id IN (`+in+`) ORDER BY rowid`, ids...) {
+		bot := allowed[str(run["bot_id"])]
+		row := object{"id": run["id"], "botId": bot["id"], "name": bot["name"], "state": "unavailable",
+			"sessionId": nil, "turnId": nil, "replyId": nil, "mode": nil, "reason": nil}
+		if bot != nil {
+			row["state"], row["sessionId"], row["turnId"], row["replyId"], row["mode"], row["reason"] =
+				run["state"], run["session_id"], run["turn_id"], run["reply_id"], run["mode"], run["reason"]
+		}
+		id := str(run["comment_id"])
+		details.runs[id] = append(details.runs[id], row)
+	}
+	return details
+}
+
+func projectComment(entry object, byID map[string]object, allowed map[string]object, details discussionDetails) object {
 	id := str(entry["id"])
 	bot := str(entry["botId"])
 	deleted := !commentVisible(entry, allowed)
@@ -129,15 +215,6 @@ func (b boardRead) projectComment(entry object, byID map[string]object, entries 
 	out["body"], out["unmatched"] = "", false
 	for _, key := range []string{"annotations", "attachments", "reactions", "mentions", "runs"} {
 		out[key] = []any{}
-	}
-	if count {
-		n := 0
-		for _, row := range entries {
-			if str(row["rootId"]) == id && row["parentId"] != nil {
-				n++
-			}
-		}
-		out["replyCount"] = n
 	}
 	if parent := byID[str(entry["parentId"])]; parent != nil {
 		parentSummary := object{"author": nil, "deleted": true, "excerpt": ""}
@@ -172,20 +249,13 @@ func (b boardRead) projectComment(entry object, byID map[string]object, entries 
 	if to := str(entry["continuation"]); allowed[to] != nil {
 		out["continuation"] = to
 	}
-	out["attachments"] = b.rowMap(b.db, `SELECT f.id,f.name,f.mime,length(f.bytes) AS size FROM board_comment_files f
-		WHERE comment_id=? AND NOT EXISTS(SELECT 1 FROM board_retired_artifacts WHERE id=f.id) ORDER BY rowid`, id)
-	runs := []object{}
-	for _, run := range b.rowMap(b.db, "SELECT * FROM board_comment_runs WHERE comment_id=? ORDER BY rowid", id) {
-		bot := allowed[str(run["bot_id"])]
-		row := object{"id": run["id"], "botId": bot["id"], "name": bot["name"], "state": "unavailable",
-			"sessionId": nil, "turnId": nil, "replyId": nil, "mode": nil, "reason": nil}
-		if bot != nil {
-			row["state"], row["sessionId"], row["turnId"], row["replyId"], row["mode"], row["reason"] =
-				run["state"], run["session_id"], run["turn_id"], run["reply_id"], run["mode"], run["reason"]
-		}
-		runs = append(runs, row)
+	out["attachments"], out["runs"] = []object{}, []object{}
+	if attachments := details.attachments[id]; attachments != nil {
+		out["attachments"] = attachments
 	}
-	out["runs"] = runs
+	if runs := details.runs[id]; runs != nil {
+		out["runs"] = runs
+	}
 	return out
 }
 
@@ -363,7 +433,7 @@ func (b boardRead) runs(row boardRow, body object) Reply {
 	run := found[at]
 	session := str(run["sessionId"])
 	turn, ok := integer(run["turnId"])
-	if session == "" || !ok || b.history == nil {
+	if session == "" || !ok || b.historyStore == nil {
 		return Success(object{"run": run, "events": []object{}, "unavailable": true})
 	}
 	endpoint := "turn-process"
