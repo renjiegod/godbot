@@ -128,6 +128,7 @@ const ZH = {
   "Bot or group chat": "Bot 或群聊",
   "No Bots or group chats in this workbench.": "此工作台还没有 Bot 或群聊。",
   "No work items yet.": "暂无工作项。",
+  "This work item was not found or is not accessible.": "找不到该工作项，或你没有访问权限。",
   "recorded": "有运行记录",
   "Use current filters and layout": "使用当前筛选和布局",
   "Duplicate work item": "重复工作项",

@@ -342,6 +342,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const teamControls = {
     active: () => active,
     manageLocale: navigation.manageLocale,
+    locationRoute: navigation.locationRoute,
     sessionSelection,
     clusterButton: navigation.clusterButton,
     back: navigation.back,
@@ -457,6 +458,8 @@ function mountProduct(ctx, client, navigation, target, ready) {
         client,
         wide,
         computerButton: navigation.computerButton,
+        onInbox: navigation.onInbox,
+        onTransfer: navigation.onTransfer,
         onAutomation: () => actions.openSettings('automation'),
         onBack: navigation.back,
         onWorkBoard: () => actions.openWorkBoard(),

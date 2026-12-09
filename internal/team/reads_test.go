@@ -343,6 +343,43 @@ func TestReadBoardBindsFileToItsCard(t *testing.T) {
 	fault(t, call(t, s, BrowserOwner, "board-comment-file", file), "bot/not-found")
 }
 
+func TestWorkbenchBoardViewResolvesOnlyVisibleCardSummaries(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home,
+		`INSERT INTO entities(kind,id,position,data) VALUES ('bots','lead',0,'{"id":"lead","name":"Lead"}'),('bots','private',1,'{"id":"private","name":"Private","private":true}')`,
+		`INSERT INTO board_cards(number,kind,source_id,meta,summary) VALUES
+			(1,'draft','draft-1','{"criteria":"Detail only"}','{"title":"Archived","owner":"lead","phase":"history","refs":["bot/lead"]}'),
+			(2,'draft','draft-2','{}','{"title":"Private","owner":"private","phase":"todo","refs":["bot/private"]}'),
+			(3,'draft','draft-3','{}','{"title":"Current","owner":"lead","phase":"todo","refs":["bot/lead"]}')`)
+	s := NewService(NewRepository(home, root), Config{})
+	workbench := func(endpoint, payload string) Reply {
+		return ServeWorkbench(t.Context(), s.Call, Request{Endpoint: endpoint, Payload: json.RawMessage(payload)})
+	}
+	cardView := func(payload string) (object, []object) {
+		view := obj(value(t, workbench("board-view", payload)))
+		var cards []object
+		for _, column := range objects(view["columns"]) {
+			cards = append(cards, objects(column["items"])...)
+		}
+		return view, cards
+	}
+	view, cards := cardView(`{"id":"GB-1"}`)
+	if view["focusId"] != "GB-1" || len(cards) != 1 || cards[0]["id"] != "GB-1" || cards[0]["phase"] != "history" || cards[0]["criteria"] != nil {
+		t.Fatalf("expected only the archived card summary: %+v", cards)
+	}
+	for _, payload := range []string{`{"id":"GB-2"}`, `{"id":"GB-4"}`} {
+		_, cards := cardView(payload)
+		if len(cards) != 0 {
+			t.Fatalf("inaccessible card returned for %s: %+v", payload, cards)
+		}
+	}
+	view, cards = cardView(`{}`)
+	if view["focusId"] != nil || len(cards) != 1 || cards[0]["id"] != "GB-3" {
+		t.Fatalf("normal workbench listing changed: %+v", cards)
+	}
+	fault(t, workbench("board-item", `{"id":"GB-1"}`), "bot/forbidden")
+}
+
 type fixtureChanges struct{}
 
 func (fixtureChanges) Summary(_ context.Context, id string, seq int64) (map[string]any, bool) {

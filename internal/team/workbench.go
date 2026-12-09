@@ -74,7 +74,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		}
 		fields = selectKeys(fields, "op", "id", "body", "requestId")
 	case "board-view":
-		fields = selectKeys(fields, "limit", "phase", "after")
+		fields = selectKeys(fields, "limit", "phase", "after", "id")
 	case "board-discussion":
 		fields = selectKeys(fields, "id", "before", "limit")
 	}

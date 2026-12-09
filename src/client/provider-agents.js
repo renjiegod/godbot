@@ -193,16 +193,14 @@ function ProviderList({ rows, AgentLogo, select, focusRoute }) {
   }))
 }
 
-export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentForm, readOnly, SignIn, initialSection = 'providers', initialRoute = '', openSandboxSettings, builtin, builtinSettings }) {
+export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentForm, readOnly, SignIn, initialSection: section = 'providers', initialRoute: route = '', onNavigate, openSandboxSettings, builtin, builtinSettings }) {
   const [view, setView] = useState(null)
   const [catalog, setCatalog] = useState(null)
-  const [route, setRoute] = useState(initialRoute)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [section,setSection] = useState(initialSection)
   const [period,setPeriod] = useState('week')
   const builtinOpen = Boolean(builtin && route === builtin.route)
   const localUsage = useLocalConsumption(call, section === 'usage' || Boolean(route && !builtinOpen))
@@ -265,9 +263,10 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
   const visible = choices.filter(row => [row.name,row.route,row.command].some(text => text?.toLowerCase().includes(filter)))
   const primary = visible.filter(row => row.builtin || row.installed || row.isolated || row.custom || row.kind)
   const missing = visible.filter(row => !primary.includes(row))
-  const back = () => { focusRoute.current = route; setRoute('') }
+  const select = next => onNavigate(section, next)
+  const back = () => { focusRoute.current = route; select('') }
   const refresh = () => load(true)
-  const list = entries => h(ProviderList, { rows:entries, AgentLogo, select:setRoute, focusRoute })
+  const list = entries => h(ProviderList, { rows:entries, AgentLogo, select, focusRoute })
   return h('div', { className:'gb-providers','data-godbot-provider-agents':true },
     h('style', null, style),
     builtinOpen ? h('section', { className:'gb-pr-detail', 'data-provider-detail':builtin.route, 'aria-label':builtin.name },
@@ -278,10 +277,10 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
       builtinSettings()) : h(Fragment, null,
     error && h('div', { role:'alert', className:'bt-error' }, error, ' ', h(Button, { onClick:() => load(), disabled:loading }, '重试')),
     !current && h('div',{className:'gb-pr-periods',role:'group','aria-label':'本地 Agent 视图'},
-      ['providers','usage'].map(id=>h('button',{key:id,type:'button','data-agent-action':id,'aria-pressed':section===id,onClick:()=>setSection(id)},id==='usage'?'用量':'提供商'))),
+      ['providers','usage'].map(id=>h('button',{key:id,type:'button','data-agent-action':id,'aria-pressed':section===id,onClick:()=>onNavigate(id, '')},id==='usage'?'用量':'提供商'))),
     current ? h(ProviderDetail, { key:route,row:current, AgentLogo,AgentForm, back,section,change,customAction,busy:busy || loading,readOnly,refresh,SignIn,
       enabled:catalog?.enabled,client,consumption,period,setPeriod,usageError:localUsage.error,openSandboxSettings }) :
-      section==='usage' ? h(UsageOverview,{rows,usage:localUsage,period,setPeriod,select:setRoute,client,readOnly,AgentLogo,focusRoute}) :
+      section==='usage' ? h(UsageOverview,{rows,usage:localUsage,period,setPeriod,select,client,readOnly,AgentLogo,focusRoute}) :
       h(Fragment, null,
         h('div', { className:'gb-pr-heading' }, h('h3', null, '本地 Agent'),
           h('div', { className:'gb-pr-actions' }, h(Button, { 'data-agent-action':'refresh', onClick:refresh, disabled:loading || busy }, loading ? '正在检测…' : '刷新'),

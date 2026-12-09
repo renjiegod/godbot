@@ -1,4 +1,4 @@
-import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { phaseNames, sourceNames, useWorkBoard } from '../shared/work-board.js'
 import { useWorkBoardDiscussion } from '../shared/work-board-discussion.js'
 import { hostText, t } from './team-ui/i18n.js'
@@ -6,6 +6,7 @@ import { CommentTextarea, DiscussionComment } from './work-board-discussion.js'
 import { BoardDrawer, BoardEmpty, BoardHeading, BoardLoading, BoardShell } from './work-board-frame.js'
 import { BoardLists, WorkCard } from './work-board-lists.js'
 import { OwnerMark, PriorityBadge, StatusPill, statusLabel } from './work-board-ui.js'
+import { readRemoteBoardCard } from './remote-board-routes.js'
 
 const newId = () => crypto.randomUUID()
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, t(label))
@@ -58,14 +59,15 @@ function RemoteCreate({ busy, readOnly, error, onCreate, onClose }) {
 }
 
 // The workbench grant supports phase browsing, title-only creation, and top-level comments.
-export function RemoteWorkBoard({ call, writable, revision, roster }) {
-  const [tab, setTab] = useState('all')
-  const [phase, setPhase] = useState('')
+export function RemoteWorkBoard({ call, writable, revision, roster, id, phase, onNavigate }) {
+  const tab = phase === 'history' ? 'history' : 'all'
   const [collapsed, setCollapsed] = useState({})
-  const [card, setCard] = useState(null)
-  const [creating, setCreating] = useState(false)
+  const [lookup, setLookup] = useState(null)
+  const [creationPhase, setCreationPhase] = useState(null)
+  const creating = !id && creationPhase === phase
   const panel = useRef(null)
   const opener = useRef(null)
+  const creation = useRef(null)
   const listeners = useRef(new Set())
   const subscribe = useCallback(listener => {
     listeners.current.add(listener)
@@ -82,18 +84,39 @@ export function RemoteWorkBoard({ call, writable, revision, roster }) {
       clearInterval(poll)
     }
   }, [subscribe])
-  const filters = { phase: tab === 'history' ? 'history' : phase }
+  const filters = { phase }
   const { view, error, busy, reachable, refresh, more, act } = useWorkBoard({ call, filters, subscribe })
   const columns = view?.columns.filter(column => filters.phase ? column.phase === filters.phase : column.phase !== 'history') ?? []
-  const selected = columns.flatMap(column => column.items).find(item => item.id === card?.id) ?? card
+  const listedCard = id && columns.flatMap(column => column.items).find(item => item.id === id)
+  const listed = !!listedCard
+  const details = lookup?.id === id ? lookup : null
+  const selected = listedCard || details?.card
+  useEffect(() => {
+    setCreationPhase(current => !id && current === phase ? current : null)
+  }, [id, phase])
+  useLayoutEffect(() => {
+    if (!creating) return
+    creation.current = {}
+    return () => { creation.current = null }
+  }, [creating, phase])
+  useEffect(() => {
+    if (!id || listed) return
+    const controller = new AbortController()
+    readRemoteBoardCard(call, id, controller.signal).then(card => {
+      if (!controller.signal.aborted) setLookup({ id, card })
+    }, cause => {
+      if (!controller.signal.aborted) setLookup({ id, error: cause.message || String(cause) })
+    })
+    return () => controller.abort()
+  }, [call, id, listed, revision, view?.revision])
   const readOnly = !writable || !reachable || !!view?.readOnly
-  const drawerOpen = creating || !!selected
+  const drawerOpen = creating || !!id
   const close = useCallback(() => {
-    setCreating(false)
-    setCard(null)
+    setCreationPhase(null)
+    if (id) onNavigate({ phase })
     const source = opener.current
     requestAnimationFrame(() => source?.focus())
-  }, [])
+  }, [id, onNavigate, phase])
   useEffect(() => {
     if (!drawerOpen) return
     const node = panel.current
@@ -108,19 +131,18 @@ export function RemoteWorkBoard({ call, writable, revision, roster }) {
   }, [close, drawerOpen])
   const open = next => {
     opener.current = document.activeElement
-    setCreating(!next)
-    setCard(next)
+    setCreationPhase(next ? null : phase)
+    if (next) onNavigate({ id: next.id, phase })
+    else if (id) onNavigate({ phase })
   }
-  const chooseTab = next => {
-    setTab(next)
-    setPhase('')
-    setCard(null)
-    setCreating(false)
+  const choosePhase = next => {
+    setCreationPhase(null)
+    onNavigate({ phase: next })
   }
   const create = async title => {
-    if (await act({ op: 'create', title }, newId)) {
-      setTab('all')
-      setPhase('')
+    const editor = creation.current
+    if (editor && await act({ op: 'create', title }, newId) && editor === creation.current) {
+      onNavigate({})
       close()
     }
   }
@@ -128,30 +150,30 @@ export function RemoteWorkBoard({ call, writable, revision, roster }) {
   return h(BoardShell, { embedded: true, 'data-drawer': drawerOpen || undefined },
     h('div', { className: 'wb-main', 'data-fill': true },
       h(BoardHeading, { tabs, counts: view?.counts, selected: tab,
-        onSelect: chooseTab, onCreate: () => open(null), readOnly }),
+        onSelect: next => choosePhase(next === 'history' ? 'history' : ''), onCreate: () => open(null), readOnly }),
       tab !== 'history' ? h('div', { className: 'wb-toolbar' },
         h('select', { className: 'wb-pill-select', value: phase, 'aria-label': t('Status'),
-          onChange: event => { setCard(null); setCreating(false); setPhase(event.target.value) } },
+          onChange: event => choosePhase(event.target.value) },
         h('option', { value: '' }, t('All statuses')),
         ...phases.map(phase => h('option', { key: phase, value: phase }, t(phaseNames[phase]))))) : null,
       roster?.readOnly || view?.readOnly ? h('p', { className: 'wb-callout', role: 'status', 'data-tone': 'info' }, t('Read only')) : null,
-      !view && !error ? h(BoardLoading) : null,
+      !columns.length && !error ? h(BoardLoading) : null,
       view && columns.length > 0 && columns.every(column => !column.total)
-        ? h(BoardEmpty, { fresh: tab === 'all' && !phase, readOnly, onCreate: () => open(null), onClear: () => chooseTab('all') }) : null,
+        ? h(BoardEmpty, { fresh: tab === 'all' && !phase, readOnly, onCreate: () => open(null), onClear: () => choosePhase('') }) : null,
       view ? h(BoardLists, {
         columns, layout: 'board', collapsed, readOnly: true, more,
         toggle: phase => setCollapsed(old => ({ ...old, [phase]: !old[phase] })),
         renderCard: card => h(WorkCard, { key: card.id, card, view, roster, catalog: view.catalog,
-          selected: card.id === selected?.id, readOnly: true, onOpen: () => open(card) }),
+          selected: card.id === id, readOnly: true, onOpen: () => open(card) }),
       }) : null),
     drawerOpen ? h(BoardDrawer, {
-      panel, id: selected?.id, onClose: close,
+      panel, id, onClose: close,
       meta: selected ? [
         h('span', { key: 'id', className: 'wb-card-id' }, selected.id),
         h('span', { key: 'source', className: 'wb-chip' }, t(sourceNames[selected.source] ?? selected.source ?? 'Unknown')),
       ] : h('span', { className: 'wb-card-id' }, t('Work item')),
-    }, creating ? h(RemoteCreate, { busy, readOnly, error, onCreate: create, onClose: close })
-      : h('div', { className: 'wb-detail-body' },
+    }, creating && !id ? h(RemoteCreate, { busy, readOnly, error, onCreate: create, onClose: close })
+      : selected ? h('div', { className: 'wb-detail-body' },
         h('div', { className: 'wb-detail-hero' },
           h('div', { className: 'wb-detail-state' },
             h(StatusPill, { phase: selected.phase, label: statusLabel(selected, view?.catalog) }),
@@ -159,7 +181,10 @@ export function RemoteWorkBoard({ call, writable, revision, roster }) {
             h(OwnerMark, { target: selected, view, roster })),
           h('div', { className: 'wb-detail-titlerow' }, h('h2', null, selected.title))),
         h('h3', null, t('Discussion')),
-        h(RemoteDiscussion, { key: selected.id, call, roster, id: selected.id, readOnly, subscribe: subscribeDiscussion }))) : null,
+        h(RemoteDiscussion, { key: selected.id, call, roster, id: selected.id, readOnly, subscribe: subscribeDiscussion }))
+        : details ? h('p', { className: 'wb-detail-body', role: 'alert' },
+          details.error ? hostText(details.error) : t('This work item was not found or is not accessible.'))
+          : h(BoardLoading)) : null,
     error && !creating ? h('div', { className: 'wb-error', role: 'alert' }, h('span', null, hostText(error)),
       button('Refresh', refresh, { className: 'wb-btn' })) : null)
 }

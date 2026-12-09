@@ -331,6 +331,10 @@ func boardAfter(k, cursor any, updated, cutoff, n, before int64, title bool) boo
 }
 
 func (b boardRead) view(body object) Reply {
+	focusID := str(body["id"])
+	if focusID != "" && !boardID.MatchString(focusID) {
+		return Failure("bot/refused", "Invalid work item ID")
+	}
 	phases := boardPhases[:5]
 	if p := str(body["phase"]); p != "" {
 		phases = []string{}
@@ -339,6 +343,8 @@ func (b boardRead) view(body object) Reply {
 		}
 	} else if str(body["tab"]) == "history" {
 		phases = []string{"history"}
+	} else if focusID != "" {
+		phases = boardPhases
 	}
 	limit, _ := coercedInteger(body["limit"])
 	if limit == 0 {
@@ -351,6 +357,9 @@ func (b boardRead) view(body object) Reply {
 	counts := map[string]int{"all": 0, "mine": 0, "history": 0}
 	mine := str(body["tab"]) == "mine"
 	for _, row := range b.cards {
+		if focusID != "" && row.id != focusID {
+			continue
+		}
 		if !b.matches(row, body, terms) {
 			continue
 		}
@@ -427,8 +436,12 @@ func (b boardRead) view(body object) Reply {
 		columns = append(columns, object{"phase": phase, "items": items, "total": total, "next": next})
 	}
 	revision := first(b.rowMap(b.db, "SELECT revision FROM board_version WHERE id = 1"))
-	return Success(object{"columns": columns, "counts": counts, "readOnly": b.boardLive == nil, "revision": number(revision["revision"]),
-		"bots": boardPeople(b.access.bots), "rooms": boardPeople(b.access.rooms), "catalog": b.catalog()})
+	result := object{"columns": columns, "counts": counts, "readOnly": b.boardLive == nil, "revision": number(revision["revision"]),
+		"bots": boardPeople(b.access.bots), "rooms": boardPeople(b.access.rooms), "catalog": b.catalog()}
+	if focusID != "" {
+		result["focusId"] = focusID
+	}
+	return Success(result)
 }
 
 func isString(value any) bool  { _, ok := value.(string); return ok }

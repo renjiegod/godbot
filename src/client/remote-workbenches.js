@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, useCallback, useEffect, useId, useRef, useState } from 'react'
+import { Fragment, createElement as h, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { m } from './machine-copy.js'
@@ -355,24 +355,32 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
       accountUI && h(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })))
 }
 
-export function useWorkbenchSelection(listEnabled = true) {
+export function useWorkbenchSelection(listEnabled = true, route) {
   const [peer, setPeer] = useState(null)
   const [refresh, setRefresh] = useState(0)
+  const [reconnect, setReconnect] = useState(0)
   const [opening, setOpening] = useState(null)
   const [error, setError] = useState('')
+  const [restoreError, setRestoreError] = useState('')
   const pending = useRef(null)
+  const restoring = useRef(null)
+  const routed = !!route
+  const requestedId = route?.peerId
+  const location = route?.location
   const list = useCallback(signal => request({ action: 'list' }, signal), [])
+  const currentPeer = !routed || peer?.id === requestedId ? peer : null
+  const activeId = currentPeer?.id
   const callMachine = useCallback((method, payload, viewId) =>
-    request({ action: 'machine', id: peer?.id, method, payload, viewId }, undefined, method === 'session.close'), [peer?.id])
-  const peers = useRemoteRead(listEnabled || peer ? list : null, refresh, hasRelayAccountUI() ? 8000 : 0)
-  useEffect(() => () => pending.current?.abort(), [])
+    request({ action: 'machine', id: activeId, method, payload, viewId }, undefined, method === 'session.close'), [activeId])
+  const peers = useRemoteRead(listEnabled || currentPeer || requestedId ? list : null, refresh, hasRelayAccountUI() ? 8000 : 0)
+  useLayoutEffect(() => () => pending.current?.abort(), [])
   const refreshPeers = () => setRefresh(n => n + 1)
-  const cancelOpening = () => {
+  const cancelOpening = useCallback(() => {
     pending.current?.abort()
     pending.current = null
     setOpening(null)
     setError('')
-  }
+  }, [])
   const clear = () => {
     cancelOpening()
     setPeer(null)
@@ -380,19 +388,22 @@ export function useWorkbenchSelection(listEnabled = true) {
   }
   const open = async id => {
     const selected = peers.value?.find(item => item.id === id)
-    if (!selected || id === peer?.id || pending.current) return
+    if (!selected || id === activeId || pending.current) return
     const controller = new AbortController()
+    const isCurrent = () => !controller.signal.aborted && (!routed || window.location.href === location)
     pending.current = controller
     setError('')
     setOpening(selected)
     try {
       const target = await request({ action: 'open', id }, controller.signal)
-      if (!controller.signal.aborted) {
+      if (isCurrent()) {
+        restoring.current?.abort()
         setPeer(target)
+        route?.onSelected(target)
         return target
       }
     } catch (error) {
-      if (!controller.signal.aborted) setError(problem(error))
+      if (isCurrent()) setError(problem(error))
     } finally {
       if (pending.current === controller) {
         pending.current = null
@@ -400,16 +411,44 @@ export function useWorkbenchSelection(listEnabled = true) {
       }
     }
   }
+  // Restoring the addressed workbench and trying a different one in the picker
+  // can overlap. Only a successful switch supersedes the addressed workbench.
+  useLayoutEffect(() => {
+    if (!routed) return
+    setRestoreError('')
+    if (!requestedId) {
+      setPeer(null)
+      return
+    }
+    if (requestedId === peer?.id) return
+    const controller = new AbortController()
+    restoring.current = controller
+    void request({ action: 'open', id: requestedId }, controller.signal).then(
+      target => { if (!controller.signal.aborted) setPeer(target) },
+      error => { if (!controller.signal.aborted) setRestoreError(problem(error)) },
+    )
+    return () => {
+      controller.abort()
+      restoring.current = null
+    }
+  }, [routed, requestedId, peer?.id, reconnect])
+  useLayoutEffect(() => {
+    if (routed) cancelOpening()
+  }, [routed, location, cancelOpening])
   const paired = target => {
-    setError('')
+    if (routed && window.location.href !== location) return
+    cancelOpening()
+    restoring.current?.abort()
     setPeer(target)
+    route?.onSelected(target)
     refreshPeers()
   }
   const choices = [...(peers.value || [])]
-  if (peer && !choices.some(item => item.id === peer.id)) choices.push(peer)
-  const selectedPeer = peer && choices.find(item => item.id === peer.id)
+  if (currentPeer && !choices.some(item => item.id === activeId)) choices.push(currentPeer)
+  const selectedPeer = currentPeer && choices.find(item => item.id === activeId)
 
-  return { selectedPeer, choices, peers, opening, error, open, paired, cancelOpening, clear, refreshPeers, callMachine }
+  return { selectedPeer, choices, peers, opening, error, restoreError, open, paired, cancelOpening, clear, refreshPeers, callMachine,
+    retry: () => setReconnect(value => value + 1) }
 }
 
 export function WorkbenchPicker({ selection, close, onSelected, ...props }) {

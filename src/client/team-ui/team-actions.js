@@ -6,12 +6,13 @@ import { batchedGroupRows } from './group-rows.js'
 import { foldSection } from './section-view.js'
 import { standaloneHost } from '#godbot-client-platform'
 import { BUILTIN_AGENT } from './agent-routes.js'
+import { settingsPageHash, workBoardPageHash } from '../../team/workspace-routes.js'
 
 // The actions every window that draws the Bot views shares: dialogs and panels (the `ui`
 // source), requests to the host, and the notes the transcript keeps. The shell around the
 // views adds navigation and its own panels. `after` reads the team again once a request
 // is done; `partFor` maps a Bot id, or any part of its chat, to its current part.
-export function teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded }) {
+export function teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute }) {
   const groupRows = batchedGroupRows(call)
   // A memory is a Bot's or a group chat's; both are opened by id.
   const memoryOf = id => (roster.getSnapshot().roomsById[id] ? { roomId: id } : { botId: id })
@@ -31,8 +32,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     ui.set(state => ({ ...state, details: sessionId, view: 'side', side: chatId ?? null, renaming: false, tab: null, panelYield: yieldTo(state, 'side') }))
   }
   // `id` can identify a detail page or the Bot that opened the capability library.
-  const openSettings = (page = 'general', id = null) => {
-    leaveWorkBoardUrl()
+  const openSettings = (page = 'general', id = null, { fromHistory = false } = {}) => {
     if (standaloneHost && page === 'models') {
       page = 'local-agents'
       id = BUILTIN_AGENT.route
@@ -47,17 +47,29 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
       page = 'automation'
       id = null
     }
-    ui.set(state => ({ ...state, workBoard:null,settings: { page, id }, menu: null, palette: null, newChat: null }))
+    if (!fromHistory) {
+      if (locationRoute) locationRoute.navigate(settingsPageHash(page, id))
+      else leaveWorkBoardUrl()
+    }
+    ui.set(state => ({ ...state, workBoard: null, settings: { page, id }, menu: null, palette: null, newChat: null }))
   }
   return {
-    openWorkBoard: (initial = {}) => {
-      const hash = '#/godbot/work' + (initial.id ? '/' + initial.id + (initial.comment ? '/comment/' + initial.comment : '') : '')
-      if (typeof window !== 'undefined' && location.hash !== hash) history.pushState(history.state, '', hash)
-      ui.set(state => ({ ...state, workBoard: { ...initial, token: Date.now() }, settings: null,
+    locationRoute,
+    openWorkBoard: (initial = {}, { fromHistory = false } = {}) => {
+      const hash = workBoardPageHash(initial)
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.navigate(hash)
+        else if (typeof window !== 'undefined' && location.hash !== hash) history.pushState(history.state, '', hash)
+      }
+      ui.set(state => ({ ...state, workBoard: { ...initial, token: (state.workBoard?.token ?? 0) + 1 }, settings: null,
         menu: null, details: null, sectionContext: null, leftDrawer: false }))
     },
-    closeWorkBoard: () => {
-      leaveWorkBoardUrl()
+    closeWorkBoard: ({ fromHistory = false } = {}) => {
+      if (!ui.getSnapshot().workBoard) return
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.close()
+        else leaveWorkBoardUrl()
+      }
       ui.set(state => ({ ...state, workBoard: null }))
     },
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
@@ -109,7 +121,8 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     },
     showDetails: (id, tab = null, terminalWorkItem = null) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab, terminalWorkItem, panelYield: yieldTo(state, 'details') })) },
     openBotDetails: id => {
-      leaveWorkBoardUrl()
+      if (locationRoute && (ui.getSnapshot().workBoard || ui.getSnapshot().settings)) locationRoute.close()
+      else if (!locationRoute) leaveWorkBoardUrl()
       ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab: null,
         terminalWorkItem: null, workBoard: null, settings: null, menu: null, palette: null, newChat: null,
         leftDrawer: false, panelYield: yieldTo(state, 'details') }))
@@ -127,10 +140,14 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
     openSettings,
     openModels: () => openSettings('models'),
-    closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
+    closeSettings: ({ fromHistory = false } = {}) => {
+      if (!ui.getSnapshot().settings) return
+      if (!fromHistory) locationRoute?.close()
+      ui.set(state => ({ ...state, settings: null }))
+    },
     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
     closeMemory: () => { ui.set(state => (state.memory ? { ...state, memory: null } : state)) },
-    openConnectors: () => { ui.set(state => ({ ...state, settings: { page: 'connectors', id: null }, menu: null, palette: null, newChat: null })) },
+    openConnectors: () => openSettings('connectors'),
     setPanelView: (view) => {
       if (view !== 'details' && view !== 'browser' && view !== 'side') return
       ui.set(state => (state.details && state.view !== view ? { ...state, view, panelYield: yieldTo(state, view) } : state))

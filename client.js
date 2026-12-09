@@ -13604,6 +13604,7 @@ var ZH = {
   "Bot or group chat": "Bot 或群聊",
   "No Bots or group chats in this workbench.": "此工作台还没有 Bot 或群聊。",
   "No work items yet.": "暂无工作项。",
+  "This work item was not found or is not accessible.": "找不到该工作项，或你没有访问权限。",
   "recorded": "有运行记录",
   "Use current filters and layout": "使用当前筛选和布局",
   "Duplicate work item": "重复工作项",
@@ -17440,8 +17441,81 @@ function agentAvatar(engine) {
   return { image: `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(svg2)))}` };
 }
 
+// src/team/workspace-routes.js
+var workspaceHash = "#/godbot";
+var workBoardHash = "#/godbot/work";
+var workBoardPath = /^#\/godbot\/work(?:\/(?:GB-[1-9]\d*(?:\/comment\/[a-f0-9-]{36})?|view\/[a-f0-9-]{36}|task\/[^/]+))?$/;
+var isWorkBoardHash = (hash) => typeof hash === "string" && workBoardPath.test(hash.split("?")[0]);
+var managementHash = "#/godbot/teams";
+var legacyAgentsHash = "#/godbot/agents";
+var providerSettingsHash = "#/godbot/settings/local-agents";
+var sandboxSettingsHash = "#/godbot/settings/sandboxes";
+var workspaceHashes = [workspaceHash, managementHash, legacyAgentsHash, providerSettingsHash, sandboxSettingsHash];
+var settingsFocus = {
+  automation: ["scope", "kind", "id", "item", "tab", "history"],
+  "local-agents": ["section", "route"],
+  sandboxes: ["instance"],
+  tasks: ["workflowId", "workflowRunId"]
+};
+var workTabs = ["all", "mine", "history"];
+var workFilters = ["owner", "room", "source", "section"];
+function workBoardPageHash({ id, comment, taskId, viewId, filters } = {}) {
+  const query = new URLSearchParams();
+  if (viewId && (id || taskId)) query.set("view", viewId);
+  if (filters?.tab && workTabs.includes(filters.tab)) query.set("tab", filters.tab);
+  for (const key of workFilters) {
+    if (typeof filters?.[key] === "string" && filters[key]) query.set(key, filters[key]);
+  }
+  const path2 = id ? `/${id}${comment ? `/comment/${comment}` : ""}` : taskId ? `/task/${encodeURIComponent(taskId)}` : viewId ? `/view/${viewId}` : "";
+  return `${workBoardHash}${path2}${query.size ? `?${query}` : ""}`;
+}
+function settingsPageHash(page = "general", id = null) {
+  const query = new URLSearchParams();
+  if (id && typeof id === "object") {
+    for (const key of Object.hasOwn(settingsFocus, page) ? settingsFocus[page] : []) {
+      if (typeof id[key] === "string" && id[key]) query.set(key, id[key]);
+    }
+  }
+  const detail = typeof id === "string" && id ? `/${encodeURIComponent(id)}` : "";
+  return `${workspaceHash}/settings/${page}${detail}${query.size ? `?${query}` : ""}`;
+}
+function parseWorkspaceHash(hash = "") {
+  const queryAt = hash.indexOf("?");
+  const path2 = queryAt < 0 ? hash : hash.slice(0, queryAt);
+  const query = new URLSearchParams(queryAt < 0 ? "" : hash.slice(queryAt + 1));
+  const parts = path2.split("/");
+  try {
+    if (isWorkBoardHash(path2)) {
+      const [, , , id, detail, comment] = parts;
+      const view = query.get("view");
+      const tab = query.get("tab");
+      const filters = Object.fromEntries(workFilters.filter((key) => query.get(key)).map((key) => [key, query.get(key)]));
+      if (workTabs.includes(tab)) filters.tab = tab;
+      const filter = Object.keys(filters).length ? { filters } : {};
+      if (id === "view") return { workBoard: { viewId: detail, ...filter } };
+      const focus = id === "task" ? { taskId: decodeURIComponent(detail) } : id ? { id, ...comment ? { comment } : {} } : {};
+      const savedView = view && /^[a-f0-9-]{36}$/.test(view) ? { viewId: view } : {};
+      return { workBoard: { ...focus, ...savedView, ...filter } };
+    }
+    if (path2 === managementHash) return { settings: { page: "tasks", id: null } };
+    if (path2 === `${workspaceHash}/settings`) return { settings: { page: "general", id: null } };
+    const settings2 = /^#\/godbot\/settings\/([a-z][a-z0-9-]*)(?:\/([^/]+))?$/.exec(path2);
+    if (settings2) {
+      const [, page, id] = settings2;
+      const fields = (Object.hasOwn(settingsFocus, page) ? settingsFocus[page] : []).filter((key) => query.get(key)).map((key) => [key, query.get(key)]);
+      return { settings: { page, id: id ? decodeURIComponent(id) : fields.length ? Object.fromEntries(fields) : null } };
+    }
+    const chat = /^#\/godbot\/chat\/([^/]+)(?:\/part\/([^/]+))?$/.exec(path2);
+    if (chat) return { chat: { sessionId: decodeURIComponent(chat[1]), partId: chat[2] ? decodeURIComponent(chat[2]) : null } };
+    if (path2 === workspaceHash || path2 === legacyAgentsHash || !path2) return {};
+    if (/^#[^/]+$/.test(path2)) return { legacySession: decodeURIComponent(path2.slice(1)) };
+  } catch {
+  }
+  return {};
+}
+
 // src/client/team-ui/team-actions.js
-function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded }) {
+function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded, locationRoute }) {
   const groupRows = batchedGroupRows(call3);
   const memoryOf = (id) => roster.getSnapshot().roomsById[id] ? { roomId: id } : { botId: id };
   let pastes = 0;
@@ -17453,8 +17527,7 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
   const openSideChat = (sessionId, chatId) => {
     ui3.set((state) => ({ ...state, details: sessionId, view: "side", side: chatId ?? null, renaming: false, tab: null, panelYield: yieldTo(state, "side") }));
   };
-  const openSettings = (page = "general", id = null) => {
-    leaveWorkBoardUrl();
+  const openSettings = (page = "general", id = null, { fromHistory = false } = {}) => {
     if (standaloneHost && page === "models") {
       page = "local-agents";
       id = BUILTIN_AGENT.route;
@@ -17468,15 +17541,23 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
       page = "automation";
       id = null;
     }
+    if (!fromHistory) {
+      if (locationRoute) locationRoute.navigate(settingsPageHash(page, id));
+      else leaveWorkBoardUrl();
+    }
     ui3.set((state) => ({ ...state, workBoard: null, settings: { page, id }, menu: null, palette: null, newChat: null }));
   };
   return {
-    openWorkBoard: (initial2 = {}) => {
-      const hash = "#/godbot/work" + (initial2.id ? "/" + initial2.id + (initial2.comment ? "/comment/" + initial2.comment : "") : "");
-      if (typeof window !== "undefined" && location.hash !== hash) history.pushState(history.state, "", hash);
+    locationRoute,
+    openWorkBoard: (initial2 = {}, { fromHistory = false } = {}) => {
+      const hash = workBoardPageHash(initial2);
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.navigate(hash);
+        else if (typeof window !== "undefined" && location.hash !== hash) history.pushState(history.state, "", hash);
+      }
       ui3.set((state) => ({
         ...state,
-        workBoard: { ...initial2, token: Date.now() },
+        workBoard: { ...initial2, token: (state.workBoard?.token ?? 0) + 1 },
         settings: null,
         menu: null,
         details: null,
@@ -17484,8 +17565,12 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
         leftDrawer: false
       }));
     },
-    closeWorkBoard: () => {
-      leaveWorkBoardUrl();
+    closeWorkBoard: ({ fromHistory = false } = {}) => {
+      if (!ui3.getSnapshot().workBoard) return;
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.close();
+        else leaveWorkBoardUrl();
+      }
       ui3.set((state) => ({ ...state, workBoard: null }));
     },
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
@@ -17553,7 +17638,8 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
       ui3.set((state) => ({ ...state, details: id, view: "details", renaming: false, tab, terminalWorkItem, panelYield: yieldTo(state, "details") }));
     },
     openBotDetails: (id) => {
-      leaveWorkBoardUrl();
+      if (locationRoute && (ui3.getSnapshot().workBoard || ui3.getSnapshot().settings)) locationRoute.close();
+      else if (!locationRoute) leaveWorkBoardUrl();
       ui3.set((state) => ({
         ...state,
         details: id,
@@ -17585,8 +17671,10 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     },
     openSettings,
     openModels: () => openSettings("models"),
-    closeSettings: () => {
-      ui3.set((state) => state.settings ? { ...state, settings: null } : state);
+    closeSettings: ({ fromHistory = false } = {}) => {
+      if (!ui3.getSnapshot().settings) return;
+      if (!fromHistory) locationRoute?.close();
+      ui3.set((state) => ({ ...state, settings: null }));
     },
     openMemory: (id) => {
       ui3.set((state) => ({ ...state, memory: id, menu: null, palette: null }));
@@ -17594,9 +17682,7 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     closeMemory: () => {
       ui3.set((state) => state.memory ? { ...state, memory: null } : state);
     },
-    openConnectors: () => {
-      ui3.set((state) => ({ ...state, settings: { page: "connectors", id: null }, menu: null, palette: null, newChat: null }));
-    },
+    openConnectors: () => openSettings("connectors"),
     setPanelView: (view) => {
       if (view !== "details" && view !== "browser" && view !== "side") return;
       ui3.set((state) => state.details && state.view !== view ? { ...state, view, panelYield: yieldTo(state, view) } : state);
@@ -51455,9 +51541,11 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
   const label2 = section ? section.label : advanced ? t("Advanced settings") : usageLimits ? t("Usage limits and fallback models") : t(pages.find(([key]) => key === shown)[1]);
   const back2 = capabilityBot ? t("Back to details") : room2 ? t("Back to group chats") : usageFocus || usageLimits ? t("All usage") : advanced ? t("Back to models") : null;
   const nav = useGlide(section ? `dsh:${section.id}` : shown, { axis: "y" });
-  const localAgentUsage = shown === "local-agents" && id === "usage";
-  const agentPage = shown === "local-agents" || shown === "sandboxes";
-  const pageKey = `${shown}:${room2?.id ?? section?.id ?? (advanced ? "advanced" : usageLimits ? "limits" : agentPage ? id ?? "" : "")}`;
+  const localAgentUsage = shown === "local-agents" && (id === "usage" || id?.section === "usage");
+  const localAgentRoute = typeof id === "object" ? id?.route : !localAgentUsage ? id : void 0;
+  const sandboxRoute = typeof id === "string" ? id : null;
+  const sandboxInstance = typeof id === "object" ? id?.instance : null;
+  const pageKey = `${shown}:${room2?.id ?? section?.id ?? (advanced ? "advanced" : usageLimits ? "limits" : shown === "sandboxes" ? sandboxRoute ?? sandboxInstance ?? "" : "")}`;
   const depth = room2 || advanced || usageLimits ? 1 : 0;
   const last = (0, import_react60.useRef)({ key: pageKey, depth, move: "up" });
   if (last.current.key !== pageKey) {
@@ -51538,12 +51626,16 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
             shown === "local-agents" ? actions.godbot.providerAgents({
               readOnly: roster.readOnly,
               initialSection: localAgentUsage ? "usage" : "providers",
-              initialRoute: localAgentUsage ? void 0 : id ?? void 0,
+              initialRoute: localAgentRoute ?? void 0,
+              onNavigate: (section2, route) => actions.openSettings(
+                "local-agents",
+                section2 === "usage" ? route ? { section: section2, route } : "usage" : route || null
+              ),
               builtin: standaloneHost && actions.providers ? BUILTIN_AGENT : void 0,
               builtinSettings: () => (0, import_react60.createElement)(ProvidersPage, { actions, run: run2, roster }),
               openSandboxSettings: (route) => actions.openSettings("sandboxes", route)
             }) : null,
-            shown === "sandboxes" ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run: run2 }) : null,
+            shown === "sandboxes" ? actions.godbot.sandboxSettings({ actions, initialRoute: sandboxRoute, initialInstance: sandboxInstance, readOnly: roster.readOnly, run: run2 }) : null,
             shown === "bots" ? (0, import_react60.createElement)(BotsPage, { roster, actions, run: run2 }) : null,
             shown === "bot-models" ? (0, import_react60.createElement)(BotModelsPage, { roster, actions, run: run2, Section: SetSection }) : null,
             room2 ? (0, import_react60.createElement)("div", { className: "bt-settings-form" }, (0, import_react60.createElement)(GroupSettingsForm, { key: room2.id, room: room2, roster, actions, run: run2 })) : null,
@@ -65162,21 +65254,35 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
     return () => clearTimeout(timer);
   }, [notice]);
   const readOnly = !!(roster.readOnly || view?.readOnly || !reachable);
+  const navigate = (target, replace = false) => {
+    const hash = workBoardPageHash(target);
+    if (actions.locationRoute) actions.locationRoute.navigate(hash, { replace });
+    else if (location.hash !== hash) history.replaceState(history.state, "", hash);
+  };
+  const selectedRoute = typeof selection === "string" ? { id: selection, comment: commentFocus } : selection ?? {};
+  const routedFilters = {
+    owner: filter.owner,
+    room: filter.room,
+    source: filter.source,
+    section: filter.section,
+    tab: filter.tab === "all" && !initial2.filters?.tab && !viewId ? void 0 : filter.tab
+  };
   const resetFilters = () => {
+    navigate({ ...selectedRoute, filters: { tab: "all" } });
     setViewId("");
     setFilter({ ...defaultFilters });
   };
-  const applyView = (saved) => {
+  const applyView = (saved, fromHistory = false) => {
     setViewId(saved?.id ?? "");
-    setFilter({ ...defaultFilters, ...saved?.filters });
+    setFilter({ ...defaultFilters, ...saved?.filters, ...fromHistory ? initial2.filters : null });
     setDisplay(viewDisplay(saved?.display));
-    history.replaceState(history.state, "", saved?.visibility === "shared" ? filterLink(saved.id) : "#/godbot/work");
+    if (!fromHistory) navigate({ ...selectedRoute, viewId: saved?.id });
   };
   (0, import_react100.useEffect)(() => {
     if (!initial2.viewId || !view?.catalog || last.current === initial2.viewId) return;
     last.current = initial2.viewId;
-    const saved = view.catalog.views.find((row2) => row2.id === initial2.viewId && row2.visibility === "shared");
-    if (saved) applyView(saved);
+    const saved = view.catalog.views.find((row2) => row2.id === initial2.viewId && !row2.archived);
+    if (saved) applyView(saved, true);
     else setManagementError(t("The saved view is unavailable."));
   }, [view?.catalog, initial2.viewId]);
   (0, import_react100.useEffect)(() => {
@@ -65185,19 +65291,15 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
     } catch {
     }
   }, [display, filter, ui3]);
-  const route = (id, comment = null) => history.replaceState(
-    history.state,
-    "",
-    location.pathname + location.search + (id ? "#/godbot/work/" + id + (comment ? "/comment/" + comment : "") : viewId ? filterLink(viewId) : "#/godbot/work")
-  );
-  const pick2 = (id, focus = true) => {
+  const route = (id, comment = null, replace = false) => navigate({ id, comment, viewId, filters: routedFilters }, replace);
+  const pick2 = (id, focus = true, updateLocation = true) => {
     if (focus && !panel.current?.contains(document.activeElement)) opener.current = document.activeElement;
     setForm(null);
     setAnchor(null);
     setSelection(id);
     setQuote(null);
     setCommentFocus(null);
-    route(typeof id === "string" ? id : null);
+    if (updateLocation) route(typeof id === "string" ? id : null);
   };
   const closeDetail = () => {
     if (anchor) {
@@ -65296,9 +65398,9 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
     setForm(createForm(options2));
   };
   function openComment(id, commentId) {
-    if (item?.id !== id) pick2(id);
+    if (item?.id !== id) pick2(id, true, false);
     setCommentFocus(commentId);
-    history.replaceState(history.state, "", "#/godbot/work/" + id + "/comment/" + commentId);
+    route(id, commentId);
   }
   function annotate(selected) {
     setQuote(selected);
@@ -65307,7 +65409,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
   async function copy2(kind) {
     if (!item) return;
     try {
-      await (0, import_godbot_client_primitives10.writeClipboard)(kind === "id" ? item.id : new URL("#/godbot/work/" + item.id, location.href).href);
+      await (0, import_godbot_client_primitives10.writeClipboard)(kind === "id" ? item.id : new URL(workBoardPageHash({ id: item.id }), location.href).href);
       setNotice(t(kind === "id" ? "Copied {id}" : "Link copied", { id: item.id }));
     } catch (cause) {
       setNotice(cause.message);
@@ -65395,9 +65497,7 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
   const cards = view?.columns ?? [];
   const freshBoard = Object.keys(defaultFilters).every((k) => filter[k] === defaultFilters[k]) && !view?.counts.history;
   (0, import_react100.useEffect)(() => {
-    if (!selection || !item || last.current === item.id) return;
-    last.current = item.id;
-    route(item.id, commentFocus);
+    if (selection?.taskId && item) route(item.id, commentFocus, true);
   }, [selection, item, commentFocus]);
   const toggleList = (phase) => setUi((old) => ({ ...old, collapsed: { ...old.collapsed, [phase]: !old.collapsed[phase] } }));
   const statusLists = ["list", "board"].includes(layout) && display.groupBy === "phase";
@@ -65418,7 +65518,11 @@ function WorkBoard({ initial: initial2, actions, roster, column: column2 = 0 }) 
         counts: view?.counts,
         selected: filter.tab,
         readOnly,
-        onSelect: (tab) => setFilter((old) => ({ ...old, tab })),
+        onSelect: (tab) => {
+          if (tab === filter.tab) return;
+          setFilter((old) => ({ ...old, tab }));
+          navigate({ ...selectedRoute, viewId, filters: { ...routedFilters, tab } });
+        },
         onCreate: () => {
           if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement;
           setAnchor(null);
@@ -69020,7 +69124,7 @@ function apply(ctx, godbot) {
   const actions = {
     godbot,
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
-    ...teamActions({ call, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded }),
+    ...teamActions({ call, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact
     // destination before asking the Host to switch, then open it once it is live. A part
     // that runs takes input like the current one always does: the composer queues or
@@ -69078,7 +69182,8 @@ function apply(ctx, godbot) {
     // or the click appears to do nothing.
     isAgentSession: (id) => isAgentSessionId(id),
     openSession: (id) => {
-      if (ui3.getSnapshot().workBoard) actions.closeWorkBoard();
+      if (ui3.getSnapshot().workBoard) actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) });
+      if (godbot.locationRoute) actions.closeSettings({ fromHistory: true });
       if (isAgentSessionId(id)) return actions.openAgentSession(id);
       ui3.set((state) => state.newChat || state.exchange || state.menu || state.palette || state.groupSearch ? { ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null } : state);
       setPlain(false);
@@ -69087,7 +69192,7 @@ function apply(ctx, godbot) {
     // The conversation replacements withdraw for a plain Session; set the surface
     // before the navigation so the Bot skin never flashes.
     openWorkSession: (anchor) => {
-      actions.closeWorkBoard();
+      actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) });
       if (anchor.roomId && anchor.botId && anchor.sessionId && Number.isSafeInteger(anchor.turnId)) {
         actions.openSession(anchor.roomId);
         actions.showMemberWork(anchor.roomId, anchor.botId, { sessionId: anchor.sessionId, turn: anchor.turnId });
@@ -71547,19 +71652,20 @@ function SandboxDetails({ row: row2, byKind, enabled, locked, openProvider, mana
     )
   );
 }
-function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, readOnly, run: run2 }) {
+function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, initialInstance, readOnly, run: run2 }) {
   const byKind = Object.fromEntries(builtins2.filter((agent) => Object.hasOwn(sandboxProviderKinds, agent.route)).map((agent) => [sandboxProviderKinds[agent.route], agent]));
   const initialKind = sandboxProviderKinds[initialRoute];
-  const [panel, setPanel] = (0, import_react112.useState)(initialKind && !readOnly ? "create" : "list");
-  const [selected, select3] = (0, import_react112.useState)("");
+  const [panel, setPanel] = (0, import_react112.useState)(initialInstance ? "detail" : initialKind && !readOnly ? "create" : "list");
+  const selected = initialInstance ?? "";
   const [confirm2, setConfirm] = (0, import_react112.useState)(false);
   const { view, saving, problem: problem2, change, refresh, clearError } = useSandboxView(client);
   const row2 = view?.sandboxes.find((item) => item.id === selected);
   const locked = readOnly || saving;
   const open = (next, id = "") => {
+    if (next === "detail") return actions.openSettings("sandboxes", { instance: id });
+    if (panel === "detail") return actions.openSettings("sandboxes");
     clearError();
     setPanel(next);
-    select3(id);
   };
   const openProvider = (route) => actions.openSettings("local-agents", route);
   const label2 = t("Enable sandbox accounts");
@@ -71628,7 +71734,7 @@ function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, 
         import_react112.Fragment,
         null,
         back(() => open("list")),
-        row2 ? (0, import_react112.createElement)(SandboxDetails, { row: row2, byKind, enabled: view.enabled, locked, openProvider, manage }) : (0, import_react112.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("Loading sandboxes…"))
+        row2 ? (0, import_react112.createElement)(SandboxDetails, { row: row2, byKind, enabled: view.enabled, locked, openProvider, manage }) : (0, import_react112.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("This sandbox is unavailable."))
       ) : (0, import_react112.createElement)(
         import_react112.Fragment,
         null,
@@ -72542,16 +72648,14 @@ function ProviderList({ rows: rows2, AgentLogo: AgentLogo2, select: select3, foc
     ));
   }));
 }
-function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLogo: AgentLogo2, AgentForm: AgentForm2, readOnly, SignIn, initialSection = "providers", initialRoute = "", openSandboxSettings, builtin, builtinSettings }) {
+function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLogo: AgentLogo2, AgentForm: AgentForm2, readOnly, SignIn, initialSection: section = "providers", initialRoute: route = "", onNavigate, openSandboxSettings, builtin, builtinSettings }) {
   const [view, setView] = (0, import_react114.useState)(null);
   const [catalog, setCatalog] = (0, import_react114.useState)(null);
-  const [route, setRoute] = (0, import_react114.useState)(initialRoute);
   const [adding, setAdding] = (0, import_react114.useState)(false);
   const [query, setQuery] = (0, import_react114.useState)("");
   const [error, setError] = (0, import_react114.useState)("");
   const [busy, setBusy] = (0, import_react114.useState)(false);
   const [loading, setLoading] = (0, import_react114.useState)(true);
-  const [section, setSection] = (0, import_react114.useState)(initialSection);
   const [period, setPeriod] = (0, import_react114.useState)("week");
   const builtinOpen = Boolean(builtin && route === builtin.route);
   const localUsage = useLocalConsumption(call3, section === "usage" || Boolean(route && !builtinOpen));
@@ -72619,12 +72723,13 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
   const visible = choices.filter((row2) => [row2.name, row2.route, row2.command].some((text2) => text2?.toLowerCase().includes(filter)));
   const primary = visible.filter((row2) => row2.builtin || row2.installed || row2.isolated || row2.custom || row2.kind);
   const missing = visible.filter((row2) => !primary.includes(row2));
+  const select3 = (next) => onNavigate(section, next);
   const back2 = () => {
     focusRoute.current = route;
-    setRoute("");
+    select3("");
   };
   const refresh = () => load(true);
-  const list = (entries2) => (0, import_react114.createElement)(ProviderList, { rows: entries2, AgentLogo: AgentLogo2, select: setRoute, focusRoute });
+  const list = (entries2) => (0, import_react114.createElement)(ProviderList, { rows: entries2, AgentLogo: AgentLogo2, select: select3, focusRoute });
   return (0, import_react114.createElement)(
     "div",
     { className: "gb-providers", "data-godbot-provider-agents": true },
@@ -72652,7 +72757,7 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
       !current2 && (0, import_react114.createElement)(
         "div",
         { className: "gb-pr-periods", role: "group", "aria-label": "本地 Agent 视图" },
-        ["providers", "usage"].map((id) => (0, import_react114.createElement)("button", { key: id, type: "button", "data-agent-action": id, "aria-pressed": section === id, onClick: () => setSection(id) }, id === "usage" ? "用量" : "提供商"))
+        ["providers", "usage"].map((id) => (0, import_react114.createElement)("button", { key: id, type: "button", "data-agent-action": id, "aria-pressed": section === id, onClick: () => onNavigate(id, "") }, id === "usage" ? "用量" : "提供商"))
       ),
       current2 ? (0, import_react114.createElement)(ProviderDetail, {
         key: route,
@@ -72674,7 +72779,7 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
         setPeriod,
         usageError: localUsage.error,
         openSandboxSettings
-      }) : section === "usage" ? (0, import_react114.createElement)(UsageOverview, { rows: rows2, usage: localUsage, period, setPeriod, select: setRoute, client, readOnly, AgentLogo: AgentLogo2, focusRoute }) : (0, import_react114.createElement)(
+      }) : section === "usage" ? (0, import_react114.createElement)(UsageOverview, { rows: rows2, usage: localUsage, period, setPeriod, select: select3, client, readOnly, AgentLogo: AgentLogo2, focusRoute }) : (0, import_react114.createElement)(
         import_react114.Fragment,
         null,
         (0, import_react114.createElement)(
@@ -74735,7 +74840,7 @@ function TransferDialog({ close }) {
     state && (0, import_react121.createElement)(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh })
   );
 }
-function FileTransferButton() {
+function FileTransferButton({ onOpen } = {}) {
   const [open, setOpen] = (0, import_react121.useState)(false);
   const title2 = t("File Transfer Assistant");
   return (0, import_react121.createElement)(
@@ -74747,8 +74852,8 @@ function FileTransferButton() {
       title: title2,
       "aria-label": title2,
       "aria-haspopup": "dialog",
-      "aria-expanded": open,
-      onClick: () => setOpen(true)
+      "aria-expanded": onOpen ? void 0 : open,
+      onClick: onOpen ?? (() => setOpen(true))
     }, (0, import_react121.createElement)(Icon, { name: "transfer", size: 17 })),
     open && (0, import_react121.createElement)(TransferDialog, { close: () => setOpen(false) })
   );
@@ -76546,23 +76651,31 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     )
   );
 }
-function useWorkbenchSelection(listEnabled = true) {
+function useWorkbenchSelection(listEnabled = true, route) {
   const [peer, setPeer] = (0, import_react123.useState)(null);
   const [refresh, setRefresh] = (0, import_react123.useState)(0);
+  const [reconnect, setReconnect] = (0, import_react123.useState)(0);
   const [opening, setOpening] = (0, import_react123.useState)(null);
   const [error, setError] = (0, import_react123.useState)("");
+  const [restoreError, setRestoreError] = (0, import_react123.useState)("");
   const pending = (0, import_react123.useRef)(null);
+  const restoring = (0, import_react123.useRef)(null);
+  const routed = !!route;
+  const requestedId = route?.peerId;
+  const location2 = route?.location;
   const list = (0, import_react123.useCallback)((signal) => request3({ action: "list" }, signal), []);
-  const callMachine = (0, import_react123.useCallback)((method, payload, viewId) => request3({ action: "machine", id: peer?.id, method, payload, viewId }, void 0, method === "session.close"), [peer?.id]);
-  const peers = useRemoteRead(listEnabled || peer ? list : null, refresh, hasRelayAccountUI() ? 8e3 : 0);
-  (0, import_react123.useEffect)(() => () => pending.current?.abort(), []);
+  const currentPeer = !routed || peer?.id === requestedId ? peer : null;
+  const activeId = currentPeer?.id;
+  const callMachine = (0, import_react123.useCallback)((method, payload, viewId) => request3({ action: "machine", id: activeId, method, payload, viewId }, void 0, method === "session.close"), [activeId]);
+  const peers = useRemoteRead(listEnabled || currentPeer || requestedId ? list : null, refresh, hasRelayAccountUI() ? 8e3 : 0);
+  (0, import_react123.useLayoutEffect)(() => () => pending.current?.abort(), []);
   const refreshPeers = () => setRefresh((n) => n + 1);
-  const cancelOpening = () => {
+  const cancelOpening = (0, import_react123.useCallback)(() => {
     pending.current?.abort();
     pending.current = null;
     setOpening(null);
     setError("");
-  };
+  }, []);
   const clear = () => {
     cancelOpening();
     setPeer(null);
@@ -76570,19 +76683,22 @@ function useWorkbenchSelection(listEnabled = true) {
   };
   const open = async (id) => {
     const selected = peers.value?.find((item) => item.id === id);
-    if (!selected || id === peer?.id || pending.current) return;
+    if (!selected || id === activeId || pending.current) return;
     const controller = new AbortController();
+    const isCurrent = () => !controller.signal.aborted && (!routed || window.location.href === location2);
     pending.current = controller;
     setError("");
     setOpening(selected);
     try {
       const target = await request3({ action: "open", id }, controller.signal);
-      if (!controller.signal.aborted) {
+      if (isCurrent()) {
+        restoring.current?.abort();
         setPeer(target);
+        route?.onSelected(target);
         return target;
       }
     } catch (error2) {
-      if (!controller.signal.aborted) setError(problem(error2));
+      if (isCurrent()) setError(problem(error2));
     } finally {
       if (pending.current === controller) {
         pending.current = null;
@@ -76590,15 +76706,58 @@ function useWorkbenchSelection(listEnabled = true) {
       }
     }
   };
+  (0, import_react123.useLayoutEffect)(() => {
+    if (!routed) return;
+    setRestoreError("");
+    if (!requestedId) {
+      setPeer(null);
+      return;
+    }
+    if (requestedId === peer?.id) return;
+    const controller = new AbortController();
+    restoring.current = controller;
+    void request3({ action: "open", id: requestedId }, controller.signal).then(
+      (target) => {
+        if (!controller.signal.aborted) setPeer(target);
+      },
+      (error2) => {
+        if (!controller.signal.aborted) setRestoreError(problem(error2));
+      }
+    );
+    return () => {
+      controller.abort();
+      restoring.current = null;
+    };
+  }, [routed, requestedId, peer?.id, reconnect]);
+  (0, import_react123.useLayoutEffect)(() => {
+    if (routed) cancelOpening();
+  }, [routed, location2, cancelOpening]);
   const paired = (target) => {
-    setError("");
+    if (routed && window.location.href !== location2) return;
+    cancelOpening();
+    restoring.current?.abort();
     setPeer(target);
+    route?.onSelected(target);
     refreshPeers();
   };
   const choices = [...peers.value || []];
-  if (peer && !choices.some((item) => item.id === peer.id)) choices.push(peer);
-  const selectedPeer = peer && choices.find((item) => item.id === peer.id);
-  return { selectedPeer, choices, peers, opening, error, open, paired, cancelOpening, clear, refreshPeers, callMachine };
+  if (currentPeer && !choices.some((item) => item.id === activeId)) choices.push(currentPeer);
+  const selectedPeer = currentPeer && choices.find((item) => item.id === activeId);
+  return {
+    selectedPeer,
+    choices,
+    peers,
+    opening,
+    error,
+    restoreError,
+    open,
+    paired,
+    cancelOpening,
+    clear,
+    refreshPeers,
+    callMachine,
+    retry: () => setReconnect((value) => value + 1)
+  };
 }
 function WorkbenchPicker({ selection, close, onSelected, ...props }) {
   const { peers, opening, open, error, refreshPeers, paired, selectedPeer } = selection;
@@ -77552,6 +77711,7 @@ function endMessage(reason) {
 var uuid2 = () => globalThis.crypto.randomUUID();
 var initial = {
   machines: [],
+  devicesLoaded: false,
   target: null,
   hello: null,
   session: null,
@@ -77585,14 +77745,15 @@ function MachineDrawer({ children, close }) {
     button11(m("Close"), close)
   );
 }
-function RemoteComputerSessions({ client, close, back: back2, workbench, callWorkbench }) {
-  const [view, setView] = (0, import_react127.useState)(() => workbench ? { ...initial, target: workbench, busy: true } : initial), [offer, setOffer] = (0, import_react127.useState)(""), [review, setReview] = (0, import_react127.useState)(null);
+function RemoteComputerSessions({ client, close, back: back2, workbench, callWorkbench, device, onDevice }) {
+  const [view, setView] = (0, import_react127.useState)(() => workbench ? { ...initial, target: workbench, busy: true } : { ...initial, thisComputer: device === "local" }), [offer, setOffer] = (0, import_react127.useState)(""), [review, setReview] = (0, import_react127.useState)(null);
   const [viewId] = (0, import_react127.useState)(uuid2);
   const [relayOnly, setRelayOnly] = (0, import_react127.useState)(false);
   const [drawer, setDrawer] = (0, import_react127.useState)(false);
   const [workbenches, setWorkbenches] = (0, import_react127.useState)(false);
   const heading2 = (0, import_react127.useRef)(null);
   const listRequest = (0, import_react127.useRef)(0);
+  const restoreDevice = (0, import_react127.useRef)(device && device !== "local");
   const live = (0, import_react127.useRef)(true), current2 = (0, import_react127.useRef)(view), run2 = (0, import_react127.useRef)(0);
   const update = (0, import_react127.useCallback)((patch) => {
     if (!live.current) return;
@@ -77625,7 +77786,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     if (callWorkbench) return;
     const version = ++listRequest.current;
     const machines = await local("list");
-    if (version === listRequest.current) update({ machines });
+    if (version === listRequest.current) update({ machines, devicesLoaded: true });
   }, [local, update, callWorkbench]);
   (0, import_react127.useEffect)(() => {
     live.current = true;
@@ -77774,6 +77935,13 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       await refresh();
     });
   }
+  (0, import_react127.useEffect)(() => {
+    if (!restoreDevice.current || !view.devicesLoaded) return;
+    restoreDevice.current = false;
+    const machine2 = view.machines.find((item) => item.id === device);
+    if (machine2) void connect(machine2);
+    else update({ status: t("Connection unavailable") });
+  }, [device, view.devicesLoaded, view.machines]);
   async function pair() {
     await work(async (still) => {
       let result;
@@ -77792,6 +77960,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       setReview(null);
       update({ target: result.machine, hello: result.hello, pairing: false });
       await refresh();
+      if (still()) onDevice?.(result.machine.id);
     });
   }
   function pairPage() {
@@ -77849,20 +78018,28 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   function switchMachine(machine2) {
     setDrawer(false);
     if (id === machine2.id && view.hello && !view.pairing) return;
+    const open = () => {
+      if (onDevice && device !== machine2.id) onDevice(machine2.id);
+      else return connect(machine2);
+    };
     if (view.session && !exited)
       confirm2(
         view.session.mode === "terminal" ? m("End the shell as {account} on {name} and switch devices?", {
           account: view.hello?.account,
           name: view.target.name
         }) : m("End this session and switch devices?"),
-        () => connect(machine2)
+        open
       );
-    else void connect(machine2);
+    else void open();
   }
   function thisComputer() {
     setDrawer(false);
     if (view.thisComputer) return;
     const open = async () => {
+      if (onDevice) {
+        onDevice("local");
+        return;
+      }
       const token = run2.current + 1;
       await drop("");
       if (!live.current || token !== run2.current) return;
@@ -77888,7 +78065,10 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     await drop("");
     await work(async (still) => {
       await local("forget", { id });
-      if (still()) update({ target: null, hello: null });
+      if (still()) {
+        update({ target: null, hello: null });
+        onDevice?.("", { replace: true });
+      }
       await refresh();
     });
   }
@@ -78761,10 +78941,7 @@ function Inbox({ client, close, onWork }) {
     { title, close },
     (error || loadError) && (0, import_react130.createElement)("p", { className: "gb-modal-note", role: "alert" }, error || loadError),
     !state && !loadError && (0, import_react130.createElement)("p", { className: "gb-modal-note", role: "status" }, "正在读取…"),
-    onWork && (0, import_react130.createElement)("button", { type: "button", className: "bt-soft", onClick: () => {
-      close();
-      onWork();
-    } }, "查看需要我处理的工作项"),
+    onWork && (0, import_react130.createElement)("button", { type: "button", className: "bt-soft", onClick: onWork }, "查看需要我处理的工作项"),
     state?.rows.length === 0 && (0, import_react130.createElement)(
       "p",
       { className: "gb-modal-note" },
@@ -78797,13 +78974,16 @@ function Inbox({ client, close, onWork }) {
     )
   );
 }
-function WorkspaceInbox({ client, onWork }) {
+function WorkspaceInbox({ client, onWork, onOpen }) {
   const [open, setOpen] = (0, import_react130.useState)(false);
   return (0, import_react130.createElement)(
     import_react130.Fragment,
     null,
-    (0, import_react130.createElement)("button", { type: "button", className: "gb-workspace-action", title, "aria-label": title, "aria-haspopup": "dialog", onClick: () => setOpen(true) }, (0, import_react130.createElement)(Icon, { name: "inbox", size: 17 })),
-    open && (0, import_react130.createElement)(Inbox, { client, onWork, close: () => setOpen(false) })
+    (0, import_react130.createElement)("button", { type: "button", className: "gb-workspace-action", title, "aria-label": title, "aria-haspopup": "dialog", onClick: onOpen ?? (() => setOpen(true)) }, (0, import_react130.createElement)(Icon, { name: "inbox", size: 17 })),
+    open && (0, import_react130.createElement)(Inbox, { client, close: () => setOpen(false), onWork: onWork && (() => {
+      setOpen(false);
+      onWork();
+    }) })
   );
 }
 
@@ -78835,7 +79015,7 @@ function WorkBoardShortcut({ onClick, active: active2 }) {
     onClick
   }, (0, import_react131.createElement)(Icon, { name: "board", size: 17 }));
 }
-function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onWorkBoard, onWork }) {
+function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onInbox, onTransfer, onWorkBoard, onWork }) {
   const automation = t("Automation");
   return (0, import_react131.createElement)(
     WorkspaceActionDock,
@@ -78850,8 +79030,8 @@ function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, 
       onClick: onAutomation
     }, (0, import_react131.createElement)(Icon, { name: "clock", size: 17 })),
     !computerButton && (0, import_react131.createElement)(RemoteComputersButton, { client }),
-    (0, import_react131.createElement)(WorkspaceInbox, { client, onWork }),
-    hasRelayAccountUI() && (0, import_react131.createElement)(FileTransferButton),
+    (0, import_react131.createElement)(WorkspaceInbox, { client, onWork, onOpen: onInbox }),
+    hasRelayAccountUI() && (0, import_react131.createElement)(FileTransferButton, { onOpen: onTransfer }),
     onWorkBoard ? (0, import_react131.createElement)(WorkBoardShortcut, { onClick: onWorkBoard }) : null,
     onBack ? (0, import_react131.createElement)("button", {
       type: "button",
@@ -79501,10 +79681,9 @@ function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled
     )
   );
 }
-function History2({ runs, workflow, tasks, onTask, activeId }) {
-  const [viewId, setViewId] = (0, import_react135.useState)("");
+function History2({ runs, workflow, tasks, onTask, activeId, onSelect }) {
   const items = runs.filter((run2) => run2.workflowId === workflow.id);
-  const selected = items.find((r) => r.id === (viewId || activeId)) ?? items[0];
+  const selected = items.find((r) => r.id === activeId) ?? items[0];
   const available = new Set(tasks.map((task) => task.id));
   const execution = new Map(selected?.nodes.map((n) => [n.nodeId, { status: n.status, taskId: available.has(n.taskId) ? n.taskId : null }]));
   return (0, import_react135.createElement)(
@@ -79516,7 +79695,7 @@ function History2({ runs, workflow, tasks, onTask, activeId }) {
       null,
       field3("选择运行记录", (0, import_react135.createElement)(
         "select",
-        { value: selected.id, onChange: (e) => setViewId(e.target.value) },
+        { value: selected.id, onChange: (e) => onSelect(e.target.value) },
         items.map((r) => option5(r.id, (stamp4(r.createdAt) || r.id.slice(0, 8)) + " · v" + r.workflowRevision + " · " + (states4[r.status] || statusText(r.status))))
       )),
       (0, import_react135.createElement)(
@@ -79550,7 +79729,7 @@ function History2({ runs, workflow, tasks, onTask, activeId }) {
     )
   );
 }
-function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, focusWorkflowId, focusRunId }) {
+function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, focusWorkflowId, focusRunId, onLocate }) {
   const [data, setData] = (0, import_react135.useState)(null);
   const [draft, setDraft] = (0, import_react135.useState)(null);
   const [editing, setEditing] = (0, import_react135.useState)(false);
@@ -79628,6 +79807,7 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
     setDraft(value);
     setEditing(!id);
     resetControls(value);
+    if (id) onLocate?.(id);
   }
   function choose(id) {
     if (editing && (draft.id || draft.name || draft.nodes.length)) return setPendingChoice({ id });
@@ -79725,6 +79905,7 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
       setData((before) => ({ workflows: [value, ...(before?.workflows ?? []).filter((w2) => w2.id !== value.id)], runs: before?.runs ?? [] }));
       setEditing(false);
       setNotice("已保存工作流 v" + value.revision);
+      onLocate?.(value.id);
     });
   }
   function start() {
@@ -79733,6 +79914,7 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
       setData((before) => ({ workflows: before.workflows, runs: [value, ...before.runs.filter((r) => r.id !== value.id)] }));
       setActiveRun(value.id);
       setNotice("已启动工作流 v" + revision);
+      onLocate?.(id, value.id);
     });
   }
   function imported(value) {
@@ -79742,6 +79924,7 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
       setDraft(value);
       setEditing(false);
       resetControls(value);
+      onLocate?.(value.id);
     }
     reloadData();
   }
@@ -79868,7 +80051,18 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
         (0, import_react135.createElement)("summary", null, "从 CI 运行 · v" + current2.revision),
         (0, import_react135.createElement)("code", { className: "gb-flow-command" }, "godbot run --workflow " + current2.id + " --revision " + current2.revision + " --wait")
       ),
-      current2.id && (0, import_react135.createElement)(History2, { key: current2.id + "/" + activeRun, runs: data?.runs ?? [], workflow: current2, tasks, activeId: activeRun, onTask })
+      current2.id && (0, import_react135.createElement)(History2, {
+        key: current2.id,
+        runs: data?.runs ?? [],
+        workflow: current2,
+        tasks,
+        activeId: activeRun,
+        onTask,
+        onSelect: (runId) => {
+          setActiveRun(runId);
+          onLocate?.(current2.id, runId);
+        }
+      })
     )
   );
 }
@@ -80068,6 +80262,7 @@ function TaskSettings({ client, actions, page, focus, readOnly: rosterReadOnly }
       { className: "gb-stack" },
       (0, import_react137.createElement)(TaskBoard2, { workspace, bots, tasks: data.tasks, run: run2, pending, readOnly, focusTask: focus, openBot }),
       (0, import_react137.createElement)(Workflows, {
+        key: JSON.stringify([focus?.workflowId, focus?.workflowRunId]),
         workspace,
         bots,
         tasks: data.tasks,
@@ -80076,7 +80271,10 @@ function TaskSettings({ client, actions, page, focus, readOnly: rosterReadOnly }
         readOnly,
         focusWorkflowId: focus?.workflowId,
         focusRunId: focus?.workflowRunId,
-        onTask: showTask
+        onTask: showTask,
+        onLocate: (workflowId, workflowRunId) => actions.locationRoute?.navigate(
+          settingsPageHash("tasks", { workflowId, workflowRunId })
+        )
       }),
       !readOnly && (0, import_react137.createElement)(AutomationAccess, { client, team: workspace }),
       !readOnly && (0, import_react137.createElement)(PeopleAccess, { client, team: workspace })
@@ -80587,15 +80785,6 @@ function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
   );
 }
 
-// src/team/workspace-routes.js
-var workspaceHash = "#/godbot";
-var isWorkBoardHash = (hash) => /^#\/godbot\/work(?:\/(?:GB-[1-9]\d*(?:\/comment\/[a-f0-9-]{36})?|view\/[a-f0-9-]{36}))?$/.test(hash);
-var managementHash = "#/godbot/teams";
-var legacyAgentsHash = "#/godbot/agents";
-var providerSettingsHash = "#/godbot/settings/local-agents";
-var sandboxSettingsHash = "#/godbot/settings/sandboxes";
-var workspaceHashes = [workspaceHash, managementHash, legacyAgentsHash, providerSettingsHash, sandboxSettingsHash];
-
 // src/client/navigation.js
 var panelId = "dsh-godbot";
 var historyKey = "dshGodbotWorkspace";
@@ -80754,7 +80943,7 @@ function connectNavigation(ctx, browser, mountBot) {
       const settings2 = hash === managementHash ? "tasks" : hash === providerSettingsHash ? "local-agents" : hash === sandboxSettingsHash ? "sandboxes" : null;
       const board = isWorkBoardHash(hash);
       if (!board && (settings2 || hash === legacyAgentsHash || !browser.history.state?.[historyKey])) saveRoute(false);
-      show2(true, board ? { workBoard: hash.split("/")[3] === "view" ? { viewId: hash.split("/")[4] } : { id: hash.split("/")[3], comment: hash.split("/")[5] } } : settings2 ? { settings: settings2 } : boardLocation ? {} : void 0);
+      show2(true, board ? parseWorkspaceHash(hash) : settings2 ? { settings: settings2 } : boardLocation ? {} : void 0);
       boardLocation = board;
     } else if (active2) leave(previous?.panel, true);
   }
@@ -81132,8 +81321,7 @@ function RunHistory({ client, item, actions, onNavigate }) {
     data && !data.nextBefore && data.earlierRecordsUnavailable && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t(data.earlierRecordsPruned ? "Older runs expired." : "The host has no older delivery records."))
   );
 }
-function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate }) {
-  const [history2, setHistory] = (0, import_react140.useState)(false);
+function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate, history: history2, setHistory }) {
   const [confirm2, setConfirm] = (0, import_react140.useState)(false);
   const paused = item.status === "paused";
   const scheduled = isScheduled(item);
@@ -81177,7 +81365,7 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         }, { disabled: busy || item.executionActive || cooling }),
         item.source === "github" && !readOnly && action2("Check events", () => onChange("poll"), { disabled: busy || paused }),
         !readOnly && item.status !== "finished" && action2(paused ? "Resume automation" : "Pause", () => onChange(paused ? "resume" : "pause"), { disabled: busy }),
-        scheduled && action2("Run history", () => setHistory((open) => !open), { "aria-expanded": history2 }),
+        scheduled && action2("Run history", () => setHistory(!history2), { "aria-expanded": history2 }),
         scheduled && !readOnly && action2("Delete", () => setConfirm(true), { disabled: busy || confirm2, className: "bt-soft bt-soft-sm bt-danger" })
       ),
       confirm2 && !readOnly && (0, import_react140.createElement)(
@@ -81193,10 +81381,11 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
 }
 function AutomationSetupPage({ client, roster, actions, initial: initial2, conversation, panel, open, close }) {
   const [view, setView] = (0, import_react140.useState)(null);
-  const [filter, setFilter] = (0, import_react140.useState)("all");
+  const [filter, setFilter] = (0, import_react140.useState)(() => Object.hasOwn(filterLabels, initial2?.tab) ? initial2.tab : "all");
   const [targetFilter, setTargetFilter] = (0, import_react140.useState)(initial2?.scope ?? "");
   const [editor, setEditor] = (0, import_react140.useState)(initial2?.kind ? {} : null);
-  const [expanded, setExpanded] = (0, import_react140.useState)(null);
+  const [expanded, setExpanded] = (0, import_react140.useState)(initial2?.item ?? null);
+  const [history2, setHistory] = (0, import_react140.useState)(initial2?.history === "1");
   const [runVersion, setRunVersion] = (0, import_react140.useState)(0);
   const [loadError, setLoadError] = (0, import_react140.useState)("");
   const [error, setError] = (0, import_react140.useState)("");
@@ -81269,6 +81458,14 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
     close?.();
     actions.openSettings("dsh", "plugins");
   };
+  const locate = ({ tab = filter, scope = targetFilter, item = expanded, showHistory = history2 } = {}) => {
+    if (!conversation) actions.locationRoute?.navigate(settingsPageHash("automation", {
+      tab: tab === "all" ? "" : tab,
+      scope,
+      item,
+      history: item && showHistory ? "1" : ""
+    }));
+  };
   async function mutate(operation, item, fields = {}) {
     if (inFlight.current || readOnly) return;
     inFlight.current = true;
@@ -81287,15 +81484,24 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
       ledger.complete(ticket);
       if (!mounted.current) return;
       if (operation === "create") {
+        const nextScope = targetFilter === fields.target.id ? targetFilter : "";
+        const nextItem = (result.mode === "messages" ? "message" : result.mode === "routines" ? "routine" : fields.trigger.kind) + "/" + result.id;
         setFilter("all");
-        if (targetFilter && targetFilter !== fields.target.id) setTargetFilter("");
-        setExpanded((result.mode === "messages" ? "message" : result.mode === "routines" ? "routine" : fields.trigger.kind) + "/" + result.id);
+        setTargetFilter(nextScope);
+        setExpanded(nextItem);
+        setHistory(false);
+        locate({ tab: "all", scope: nextScope, item: nextItem, showHistory: false });
         if (result.secret) setIssued(result);
       } else if (operation === "update" && fields.target) {
         if (filter !== "all" && fields.target.kind !== filter) setFilter(fields.target.kind);
         if (targetFilter && targetFilter !== fields.target.id) setTargetFilter(fields.target.id);
       }
       if (operation === "run") setRunVersion((version) => version + 1);
+      if (operation === "delete" && itemKey(item) === expanded) {
+        setExpanded(null);
+        setHistory(false);
+        locate({ item: null, showHistory: false });
+      }
       if (operation === "create" || operation === "update") setEditor(null);
       setNotice(t(notices[operation]));
     } catch (cause) {
@@ -81368,7 +81574,13 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
             key,
             type: "button",
             "aria-pressed": filter === key,
-            onClick: () => setFilter(key)
+            onClick: () => {
+              if (filter === key) return;
+              setFilter(key);
+              setExpanded(null);
+              setHistory(false);
+              locate({ tab: key, item: null, showHistory: false });
+            }
           }, t(label2)))
         ),
         !readOnly && (!conversation || view.available) && (0, import_react140.createElement)(
@@ -81382,7 +81594,10 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
         "div",
         { className: "gb-auto-actions" },
         (0, import_react140.createElement)("span", { className: "bt-set-hint" }, labels5.get(targetFilter) ?? targetFilter),
-        action2("Clear target filter", () => setTargetFilter(""))
+        action2("Clear target filter", () => {
+          setTargetFilter("");
+          locate({ scope: "" });
+        })
       ),
       !view.available && (filter === "all" || filter === "message") && (0, import_react140.createElement)(
         "div",
@@ -81405,8 +81620,18 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
           expanded: expanded === key,
           latestRun: expanded === key ? runVersion : 0,
           onNavigate: close,
-          onToggle: () => setExpanded(expanded === key ? null : key),
+          onToggle: () => {
+            const next = expanded === key ? null : key;
+            setExpanded(next);
+            setHistory(false);
+            locate({ item: next, showHistory: false });
+          },
           onEdit: () => showEditor({ item }),
+          history: expanded === key && history2,
+          setHistory: (showHistory) => {
+            setHistory(showHistory);
+            locate({ showHistory });
+          },
           onChange: (op) => mutate(op, item)
         });
       })) : (0, import_react140.createElement)("div", { className: "bt-set-card gb-auto-empty" }, (0, import_react140.createElement)(ClockIcon), (0, import_react140.createElement)(
@@ -82374,6 +82599,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const teamControls = {
     active: () => active2,
     manageLocale: navigation.manageLocale,
+    locationRoute: navigation.locationRoute,
     sessionSelection,
     clusterButton: navigation.clusterButton,
     back: navigation.back,
@@ -82530,6 +82756,8 @@ function mountProduct(ctx, client, navigation, target, ready) {
         client,
         wide,
         computerButton: navigation.computerButton,
+        onInbox: navigation.onInbox,
+        onTransfer: navigation.onTransfer,
         onAutomation: () => actions.openSettings("automation"),
         onBack: navigation.back,
         onWorkBoard: () => actions.openWorkBoard(),

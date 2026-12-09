@@ -348,9 +348,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A page enters from the right when it is one level in, from the left when it comes
   // back out, and from below beside it. Usage keeps its own entrance and its data
   // across its own levels, so they share one page.
-  const localAgentUsage = shown === 'local-agents' && id === 'usage'
-  const agentPage = shown === 'local-agents' || shown === 'sandboxes'
-  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : agentPage ? id ?? '' : '')}`
+  const localAgentUsage = shown === 'local-agents' && (id === 'usage' || id?.section === 'usage')
+  const localAgentRoute = typeof id === 'object' ? id?.route : !localAgentUsage ? id : undefined
+  const sandboxRoute = typeof id === 'string' ? id : null
+  const sandboxInstance = typeof id === 'object' ? id?.instance : null
+  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : shown === 'sandboxes' ? sandboxRoute ?? sandboxInstance ?? '' : '')}`
   const depth = room || advanced || usageLimits ? 1 : 0
   const last = useRef({ key: pageKey, depth, move: 'up' })
   if (last.current.key !== pageKey) {
@@ -402,12 +404,14 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: section.id })) : null,
           shown === 'local-agents' ? actions.godbot.providerAgents({
             readOnly: roster.readOnly, initialSection: localAgentUsage ? 'usage' : 'providers',
-            initialRoute: localAgentUsage ? undefined : id ?? undefined,
+            initialRoute: localAgentRoute ?? undefined,
+            onNavigate: (section, route) => actions.openSettings('local-agents',
+              section === 'usage' ? route ? { section, route } : 'usage' : route || null),
             builtin: standaloneHost && actions.providers ? BUILTIN_AGENT : undefined,
             builtinSettings: () => h(ProvidersPage, { actions, run, roster }),
             openSandboxSettings: route => actions.openSettings('sandboxes', route),
           }) : null,
-          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run }) : null,
+          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: sandboxRoute, initialInstance: sandboxInstance, readOnly: roster.readOnly, run }) : null,
           shown === 'bots' ? h(BotsPage, { roster, actions, run }) : null,
           shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           room ? h('div', { className: 'bt-settings-form' }, h(GroupSettingsForm, { key: room.id, room, roster, actions, run })) : null,
