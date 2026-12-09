@@ -1235,6 +1235,13 @@
       "behavior": "The device, work board, and selected conversation retain their URL navigation. The roster and current conversation show the target host's live execution state.",
       "dataFormat": "Workbench routing uses existing URL identifiers. Live status remains opt-in on the existing scoped state endpoint.",
       "goTask": "GB-415 verifies the integrated Go release with signed-host manual pairing and same-account browser tests."
+    },
+    {
+      "delta": "7383cd5f8e4d4eb698ee0044014a97399008b6c72e1b1ce2db8577f4c41261ac",
+      "contract": "The browser acceptance helper uses the settings URL to identify a settings page that is being restored.",
+      "behavior": "After reloading a settings URL, the helper waits for the settings navigation before selecting the requested page.",
+      "dataFormat": "E16 reads saved workflow records through the existing task board API.",
+      "goTask": "E16 verifies that the workflow editor remains reachable after a settings reload and that its saved workflow is available."
     }
   ]
 }
