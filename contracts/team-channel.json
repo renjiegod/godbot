@@ -2,7 +2,7 @@
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
     "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+    "appCallersFrom": "renjiegod/godbot-app@a98d520"
   },
   "route": {
     "method": "POST",
@@ -2916,6 +2916,7 @@
       ],
       "callers": [
         "web",
+        "app",
         "e2e"
       ]
     },
