@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict'
 import { until } from './host.mjs'
 
+const onSettingsRoute = page => new URL(page.url()).hash.startsWith('#/godbot/settings/')
+
 export async function openFullTeam(host) {
-  await host.page.goto(host.url + '/#/godbot')
-  await host.page.locator('.bt-head .bt-pill').waitFor()
-  const settings = host.page.locator('button.bt-settings-close:visible')
-  if (await settings.count()) await settings.click()
+  const { page } = host
+  const leavingSettings = onSettingsRoute(page)
+  await page.goto(host.url + '/#/godbot')
+  await page.locator('.bt-head .bt-pill').waitFor()
+  const settings = page.locator('button.bt-settings-close:visible')
+  if (leavingSettings) await settings.waitFor({ state: 'hidden' })
+  else if (await settings.count()) await settings.click()
   assert.equal((await host.snapshot()).workspaceRuntime.mode, 'embedded')
   const state = await host.bot('state')
   assert.ok(state.mainBotId && state.bots.some(bot => bot.id === state.mainBotId), 'full team loaded its GodBot')
@@ -15,8 +20,7 @@ export async function openFullTeam(host) {
 export async function openSettingsPage(host, name) {
   const { page } = host
   const nav = page.locator('.bt-settings-layer:not([data-leaving]) .bt-settings-nav')
-  const restoringSettings = new URL(page.url()).hash.startsWith('#/godbot/settings/')
-  if (restoringSettings || await nav.isVisible()) {
+  if (onSettingsRoute(page) || await nav.isVisible()) {
     await nav.getByRole('button', { name }).click()
     return
   }
