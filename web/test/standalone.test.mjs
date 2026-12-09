@@ -18,10 +18,12 @@ import {
   projectUserText,
 } from '../src/primitives.js'
 import { createStandaloneContext } from '../src/shell/cordis-shim.js'
+import { readPairedPage, pairedExecutionClient } from '../src/shell/PairedSessionView.js'
 import {
   mergePolledHistory,
   paginateRequestFor,
   resolveSessionTarget,
+  sessionPageCursor,
   splitRenderSegments,
 } from '../src/shell/session-helpers.js'
 import { buildStandaloneWeb } from '../scripts/build.mjs'
@@ -78,6 +80,93 @@ test('polling chat history replaces the tail while retaining earlier pages', () 
   assert.deepEqual(mergePolledHistory([older, previous], [previous, updated]), [older, previous, updated])
   assert.deepEqual(mergePolledHistory([older, previous], [updated]), [older, previous, updated])
   assert.deepEqual(mergePolledHistory([older, previous], []), [older, previous])
+})
+
+test('a refreshed timeline replaces a partial reply after loading older pages', () => {
+  const older = { kind: 'bot', timelineId: 'older', time: 5 }
+  const tool = { kind: 'tool', timelineId: 'tool', time: 5 }
+  const partial = { kind: 'bot', text: 'par', live: true, timelineId: 'step', time: 6 }
+  const complete = { kind: 'bot', text: 'paragraph', timelineId: 'step', time: 9 }
+  assert.deepEqual(mergePolledHistory([older, tool, partial], [tool, complete]), [older, tool, complete])
+  assert.deepEqual(mergePolledHistory([older, tool, partial], [complete]), [older, tool, complete])
+  assert.deepEqual(mergePolledHistory([older, tool, partial], []), [older, tool])
+})
+
+test('paired conversations pass the target timeline unmodified to the shared session view', async () => {
+  const timeline = { timeline: true, items: [
+    { kind: 'bot', text: 'First update' }, { kind: 'tool', toolId: 'call-a', turn: 4 },
+    { kind: 'bot', text: 'Still working', live: true },
+  ], delegated: { turn: 4, count: 1 } }
+  const cursor = { beforeSeq: 42 }
+  const call = async (endpoint, request) => {
+    assert.equal(endpoint, 'chat')
+    assert.deepEqual(request, { botId: 'release', partId: 'background', cursor, timeline: true })
+    return timeline
+  }
+  assert.equal(await readPairedPage(call, {
+    kind: 'bot', botId: 'release', sessionId: 'background', activePartId: 'main',
+  }, cursor), timeline)
+
+  const older = async () => ({ items: [{ kind: 'post', text: 'Message', file: '/target-only' }] })
+  const room = { kind: 'room', roomId: 'group', sessionId: 'g', activePartId: 'g' }
+  assert.deepEqual(await readPairedPage(older, room, null), { timeline: false, items: [{ kind: 'post', text: 'Message' }] })
+})
+
+test('tool detail requests follow the paired connection and admit only execution history', async () => {
+  const calls = []
+  const client = pairedExecutionClient(async (endpoint, request) => {
+    calls.push([endpoint, JSON.parse(JSON.stringify(request))])
+    return { events: [] }
+  })
+  const ref = { botId: 'release', sessionId: 'part', turn: 4, toolId: 'call-a' }
+  assert.deepEqual(await client.dispatch({ action: 'execution.history', ...ref, accessToken: 'ignored' }), { events: [] })
+  await assert.rejects(client.dispatch({ action: 'send', ...ref }))
+  assert.deepEqual(calls, [['workbench-execution', ref]])
+})
+
+test('an older target switching Bot sessions cannot return a different conversation to the open tab', async () => {
+  const requests = []
+  const read = async (endpoint, request) => {
+    assert.equal(endpoint, 'chat')
+    requests.push(request)
+    return request.partId ? { sessionId: 'viewed', items: [{ kind: 'bot', text: 'Original' }] }
+      : { sessionId: 'new', items: [{ kind: 'bot', text: 'Other session' }] }
+  }
+  const target = { kind: 'bot', botId: 'release', activePartId: 'viewed', sessionId: 'viewed' }
+  assert.deepEqual((await readPairedPage(read, target, null)).items, [{ kind: 'bot', text: 'Original' }])
+  assert.deepEqual(requests.map(row => [row.threadHead, row.partId]), [['viewed', undefined], ['viewed', 'viewed']])
+  await assert.rejects(readPairedPage(async () => ({ sessionId: 'new', items: [] }), target, null))
+})
+
+test('an older room host without a response session ID is asked for the exact part', async () => {
+  const target = { kind: 'room', roomId: 'group', activePartId: 'r0', sessionId: 'r0' }
+  const page = await readPairedPage(async (endpoint, request) => {
+    assert.equal(endpoint, 'room-chat')
+    assert.equal(request.threadHead, 'r0')
+    return { items: [{ kind: 'user', text: request.partId === 'r0' ? 'Selected room' : 'Other room part' }] }
+  }, target, null)
+  assert.equal(page.items[0].text, 'Selected room')
+})
+
+test('selected background and archived conversation heads can page into earlier segments', async () => {
+  const read = async (endpoint, request) => {
+    assert.equal(endpoint, 'chat')
+    assert.equal(request.partId, 'previous')
+    assert.equal(request.threadHead, 'previous')
+    return { sessionId: 'previous', threadHead: 'previous', timeline: true, cursor: { part: 1 }, items: [] }
+  }
+  for (const isArchivedPart of [false, true]) {
+    const target = { kind: 'bot', botId: 'release', sessionId: 'previous', activePartId: 'new', threadHead: 'previous', isArchivedPart }
+    const page = await readPairedPage(read, target, null)
+    assert.deepEqual(sessionPageCursor(target, page), { part: 1 })
+  }
+  const segment = { kind: 'bot', botId: 'release', sessionId: 'middle', activePartId: 'new', isArchivedPart: true }
+  const page = await readPairedPage(async (_endpoint, { partId, threadHead }) => {
+    assert.equal(partId, 'middle')
+    assert.equal(threadHead, undefined)
+    return { sessionId: 'middle', timeline: true, cursor: { part: 0 }, items: [] }
+  }, segment, null)
+  assert.equal(sessionPageCursor(segment, page), null)
 })
 
 test('paginateRequestFor routes intra-part beforeSeq to chat and earlier parts to earlier', () => {

@@ -14,10 +14,15 @@ import (
 const WorkbenchScope = "workbench"
 
 type workbenchStateContextKey struct{}
+type workbenchTimelineContextKey struct{}
+
+const workbenchTimelineCapability = "workbench-timeline-v1"
 
 var workbenchCapabilities = map[string]string{
-	"hello": "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
-	"send": "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
+	"workbench-avatar": "state",
+	"hello":            "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
+	"workbench-execution": workbenchTimelineCapability,
+	"send":                "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
 
@@ -50,6 +55,10 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		return Failure("bot/invalid", "Invalid workbench parameters.")
 	}
 	liveStatus := req.Endpoint == "state" && yes(fields["liveStatus"])
+	display := liveStatus && yes(fields["display"])
+	if req.Endpoint == "workbench-avatar" {
+		return workbenchAvatar(ctx, call, fields)
+	}
 	switch req.Endpoint {
 	case "hello":
 		fields = object{"api": []int{1}}
@@ -59,7 +68,15 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			ctx = context.WithValue(ctx, workbenchStateContextKey{}, true)
 		}
 	case "chat", "room-chat":
-		fields = selectKeys(fields, "botId", "roomId", "partId", "cursor")
+		if yes(fields["timeline"]) {
+			ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
+			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor", "threadHead")
+		} else {
+			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor")
+		}
+	case "workbench-execution":
+		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
+		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before")
 	case "send":
 		fields = selectKeys(fields, "sessionId", "text", "requestId")
 		if !sendRequestID.MatchString(str(fields["requestId"])) {
@@ -99,9 +116,14 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			return name == "agent-routing" || name == "chat-queue" || name == "chat-queue-update"
 		})
 		hello["scope"] = WorkbenchScope
-		return Success(hello)
+		return WithHelloCapability(Success(hello), workbenchTimelineCapability)
 	case "state":
-		return Success(workbenchState(obj(*result.Value), liveStatus))
+		state := obj(*result.Value)
+		view := workbenchState(state, liveStatus)
+		if display {
+			addWorkbenchDisplay(view, state)
+		}
+		return Success(view)
 	}
 	return result
 }

@@ -26,22 +26,22 @@ export function WorkBoardShortcut({ onClick, active }) {
   }, h(Icon, { name: 'board', size: 17 }))
 }
 
-export function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onInbox, onTransfer, onWorkBoard, onWork }) {
+export function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onInbox, onTransfer, onWorkBoard, onWork, boardActive, disabledReason }) {
   const automation = t('Automation')
   return h(WorkspaceActionDock, { wide: !!wide, computerControls: !!computerButton },
     computerButton?.({ client, wide }),
     h('button', {
       type: 'button',
       className: 'gb-workspace-action gb-automation-shortcut',
-      title: automation,
+      title: disabledReason ?? automation, disabled: Boolean(disabledReason), 'aria-description': disabledReason,
       'aria-label': automation,
       'aria-haspopup': 'dialog',
       onClick: onAutomation,
     }, h(Icon, { name: 'clock', size: 17 })),
     !computerButton && h(RemoteComputersButton, { client }),
-    h(WorkspaceInbox, { client, onWork, onOpen: onInbox }),
-    hasRelayAccountUI() && h(FileTransferButton, { onOpen: onTransfer }),
-    onWorkBoard ? h(WorkBoardShortcut, { onClick: onWorkBoard }) : null,
+    h(WorkspaceInbox, { client, onWork, onOpen: onInbox, disabledReason }),
+    hasRelayAccountUI() && h(FileTransferButton, { onOpen: onTransfer, disabledReason }),
+    onWorkBoard ? h(WorkBoardShortcut, { onClick: onWorkBoard, active: boardActive }) : null,
     onBack ? h('button', {
       type: 'button', className: 'gb-workspace-action', title: '返回 dsh', 'aria-label': '返回 dsh', onClick: onBack,
     }, h(Icon, { name: 'back', size: 17 })) : null)

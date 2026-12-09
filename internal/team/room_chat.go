@@ -148,6 +148,7 @@ func (v *readView) roomItems(events []object, room object, partID string, reques
 	var book []object
 	loaded := false
 	for _, event := range events {
+		start := len(items)
 		switch str(event["type"]) {
 		case "user/message":
 			if row := roomInput(event, partID); row != nil {
@@ -187,6 +188,11 @@ func (v *readView) roomItems(events []object, room object, partID string, reques
 				if row := roomReply(obj(raw), callID+":"+strconv.Itoa(i), partID); row != nil {
 					items = append(items, row)
 				}
+			}
+		}
+		if v.ctx.Value(workbenchTimelineContextKey{}) == true {
+			for _, row := range items[start:] {
+				row["seq"] = event["seq"]
 			}
 		}
 	}

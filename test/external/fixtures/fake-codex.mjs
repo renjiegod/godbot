@@ -145,6 +145,22 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   const dir = process.env.GODBOT_E2E_GATE_DIR
+  if (dir && text.includes('GODBOT-PAIRED-STREAM')) {
+    const emit = (method, payload) => notice(method, { threadId: thread.id, turnId, ...payload })
+    const itemId = 'paired-answer'
+    const prefix = 'Paired release report'
+    const suffix = '\n\n[Read the report](https://example.test/release-report)'
+    void (async () => {
+      emit('item/agentMessage/delta', { itemId, delta: prefix })
+      while (!existsSync(join(dir, 'paired-stream-continue'))) await delay(60)
+      emit('item/agentMessage/delta', { itemId, delta: suffix })
+      while (!existsSync(join(dir, 'paired-stream-finish'))) await delay(60)
+      emit('item/completed', { item: { id: itemId, type: 'agentMessage', text: prefix + suffix } })
+      thread.turn = undefined
+      emit('turn/completed', { turn: { id: turnId, status: 'completed' } })
+    })()
+    return
+  }
   if (dir && text.includes('GODBOT-CODEX-SUBAGENTS')) {
     const childId = randomUUID()
     const childTurnId = randomUUID()

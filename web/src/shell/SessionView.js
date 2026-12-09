@@ -1,6 +1,7 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
+import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
 import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../src/client/execution-history.js'
@@ -13,12 +14,14 @@ import {
   mergePolledHistory,
   paginateRequestFor,
   resolveSessionTarget,
+  sessionPageCursor,
   splitRenderSegments,
 } from './session-helpers.js'
 import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
 import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
 import { createLiveSession } from './live-session.js'
 import { RoomRows } from './room-rows.js'
+import { joinWorkbenchText } from './workbench-timeline.js'
 
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
 
@@ -125,11 +128,14 @@ export function SessionView({
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
   const [partStart, setPartStart] = useState(null)
+  const [delegated, setDelegated] = useState(null)
+  const [legacyTimeline, setLegacyTimeline] = useState(false)
   const [cursor, setCursor] = useState(null)
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const hasActivity = Boolean(activity)
+  const hasActivity = Boolean(activity || delegated)
+  const updateSessionMeta = actions.godbot?.updateSessionMeta
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
   const work = useSyncExternalStore(
@@ -215,17 +221,17 @@ export function SessionView({
         }
         return incoming
       })
-      const nextCursor = cur.isArchivedPart && res?.cursor && res.cursor.beforeSeq === undefined
-        ? null
-        : (res?.cursor ?? null)
+      const nextCursor = sessionPageCursor(cur, res)
       if (!silent || !pollInterval || !historyReadRef.current) setCursor(nextCursor)
       setPartStart(res?.partStart ? { ...res.partStart, sessionId: cur.sessionId } : null)
+      setDelegated(res?.delegated ?? null)
+      setLegacyTimeline(res?.timeline === false)
       setError('')
       // A Bot's parts sort by the host's partActivity, the DSH session-list time a reply
       // does not move; only a group chat takes its last message's time from here.
       const stamped = [...incoming].reverse().find(it => typeof it?.time === 'number' && it.time > 0)?.time
       if (stamped && cur.sessionId && cur.kind !== 'bot') {
-        actions.godbot?.updateSessionMeta?.(cur.sessionId, { updatedAt: stamped })
+        updateSessionMeta?.(cur.sessionId, { updatedAt: stamped })
       }
       if (!silent) {
         historyReadRef.current = false
@@ -238,7 +244,7 @@ export function SessionView({
     } finally {
       if (gen === generationRef.current && !silent) setLoadingInitial(false)
     }
-  }, [actions, writable, showReasoning, readPage, pollInterval])
+  }, [updateSessionMeta, writable, showReasoning, readPage, pollInterval])
 
   const delegatedTurn = work.delegated?.[target?.sessionId]?.turn
   useEffect(() => {
@@ -257,6 +263,8 @@ export function SessionView({
     historyReadRef.current = false
     setItems([])
     setCursor(null)
+    setDelegated(null)
+    setLegacyTimeline(false)
     setError('')
     if (target) void loadInitial(false)
     return () => { generationRef.current += 1 }
@@ -293,9 +301,7 @@ export function SessionView({
       const older = Array.isArray(res?.items) ? res.items : []
       historyReadRef.current = true
       setItems(prev => [...older, ...prev])
-      const nextCursor = cur.isArchivedPart && res?.cursor && res.cursor.beforeSeq === undefined
-        ? null
-        : (res?.cursor ?? null)
+      const nextCursor = sessionPageCursor(cur, res)
       setCursor(nextCursor)
     } catch (err) {
       if (gen !== generationRef.current) return
@@ -414,7 +420,7 @@ export function SessionView({
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
-  const segments = useMemo(() => splitRenderSegments(items), [items])
+  const segments = useMemo(() => splitRenderSegments(joinWorkbenchText(items)), [items])
   // The turns this chat holds, as the repair card's turn clock reads them: a card a
   // later turn moved past settles.
   const turnClock = useMemo(() => {
@@ -461,6 +467,8 @@ export function SessionView({
         loadingInitial ? h('div', { className: 'gb-sv-status', role: 'status' }, '正在读取会话内容…') : null,
         error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, error,
           curRetryButton(target, () => void loadInitial(false))) : null,
+        legacyTimeline && !error && activity ? h('p', { className: 'gb-sv-status', role: 'status' },
+          t('Update Godbot on the remote computer to see live replies and tool calls.')) : null,
         target.kind === 'bot' && partStart?.sessionId === target.sessionId && cursor?.beforeSeq === undefined
           ? h(PartStart, { sessionId: target.sessionId, source: partStart, time: partStart.time, roster, bot: target.bot })
           : null,
@@ -471,7 +479,8 @@ export function SessionView({
           const anchorKey = seg.items?.[0]?.timelineId ?? seg.items?.[0]?.seq ?? seg.items?.[0]?.toolId ?? seg.items?.[0]?.turn ?? idx
           if (seg.kind === 'tools') {
             const part = seg.items[0]?.sessionId ?? target.sessionId
-            const activeTurn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
+            const activeTurn = (part === target.sessionId ? delegated?.turn : undefined)
+              ?? work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
             return h(InlineTools, {
               key: `tools-${anchorKey}`,
               client,
@@ -536,7 +545,9 @@ export function SessionView({
         waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
           name ? h('strong', null, name) : null,
           t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
-        h('div', { 'data-chat-activity': '' }, !error && activity))),
+        h('div', { 'data-chat-activity': '' }, !error && (delegated ? h(DelegatedProgress, {
+          delegated, botId: target.botId, sessionId: target.sessionId, actions, readOnly: roster.readOnly,
+        }) : activity)))),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },

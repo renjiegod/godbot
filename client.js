@@ -36,7 +36,7 @@ __export(index_exports, {
   inject: () => inject2
 });
 module.exports = __toCommonJS(index_exports);
-var import_react143 = require("react");
+var import_react144 = require("react");
 
 // src/client/workspace-controls.css
 var workspace_controls_default = `/* Base controls. Every selector sits wholly inside :where(), so it has zero
@@ -595,7 +595,7 @@ function evidenceSummary(value, maximum = 95) {
 }
 
 // src/client/team-surface.js
-var import_react142 = require("react");
+var import_react143 = require("react");
 
 // src/client/team-ui/desktop-bridge.js
 function desktopBridge() {
@@ -13587,6 +13587,7 @@ var ZH = {
   "Revoke access for {name}?": "撤销 {name} 的访问权限？",
   "Compare this fingerprint in the remote workbench.": "请在远程工作台核对该指纹。",
   "Connection unavailable": "连接不可用",
+  "Update Godbot on the remote computer to see live replies and tool calls.": "更新目标电脑上的 Godbot，即可查看运行中的回复和工具调用。",
   "Connecting to {name}…": "正在连接 {name}…",
   "Switch workbench": "切换工作台",
   "Paired workbenches": "已配对的工作台",
@@ -14532,6 +14533,8 @@ var ZH = {
   "Couldn’t edit the queued message — it may have started already.": "编辑失败：这条消息可能已经开始发送。",
   "Couldn’t delete the queued message — it may have started already.": "删除失败：这条消息可能已经开始发送。",
   "Couldn’t steer the queued message. Try again.": "插话发送失败，请重试。",
+  "Search Bots and chats": "搜索 Bot 和群聊",
+  "Available directly on the target computer.": "请在目标电脑的本机工作台使用此功能。",
   "View conversation details": "查看对话详情",
   "1 new message": "1 条新消息",
   "{count} new messages": "{count} 条新消息",
@@ -16100,6 +16103,7 @@ var ZH = {
   "Filter by label {label}": "按标签「{label}」筛选",
   "Remove label {label}": "移除标签「{label}」",
   "Tool details": "工具详情",
+  "Full tool input and output are available on the target computer.": "可在目标电脑上查看工具的完整输入和输出。",
   "Preview": "预览",
   "Planned": "已计划",
   "Waiting": "等待中",
@@ -16897,8 +16901,8 @@ function bodyOf(def, paint, flat = false) {
     return "";
   }
 }
-var eyeMarkup = ([cx, cy, w2, h139, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><rect class="bt-eye" x="${-w2 / 2}" y="${-h139 / 2}" width="${w2}" height="${h139}" rx="${w2 / 2}"/></g>`;
-var happyEyeMarkup = ([cx, cy, w2, h139, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><path class="bt-eye-happy" opacity="0" d="M${-w2 * 0.62} ${h139 * 0.14}Q0 ${-h139 * 0.42} ${w2 * 0.62} ${h139 * 0.14}" fill="none" stroke="#000" stroke-width="${w2 * 0.5}" stroke-linecap="round"/></g>`;
+var eyeMarkup = ([cx, cy, w2, h140, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><rect class="bt-eye" x="${-w2 / 2}" y="${-h140 / 2}" width="${w2}" height="${h140}" rx="${w2 / 2}"/></g>`;
+var happyEyeMarkup = ([cx, cy, w2, h140, tilt]) => `<g transform="translate(${cx} ${cy}) rotate(${tilt})"><path class="bt-eye-happy" opacity="0" d="M${-w2 * 0.62} ${h140 * 0.14}Q0 ${-h140 * 0.42} ${w2 * 0.62} ${h140 * 0.14}" fill="none" stroke="#000" stroke-width="${w2 * 0.5}" stroke-linecap="round"/></g>`;
 var maskBox = (size) => `maskUnits="userSpaceOnUse" x="${-size}" y="${-size}" width="${size * 3}" height="${size * 3}"`;
 var holes = (def, eyes) => `<rect x="${-def.size}" y="${-def.size}" width="${def.size * 3}" height="${def.size * 3}" fill="#fff"/>${eyes}`;
 var MASK_ID = "%MASK%";
@@ -18513,12 +18517,12 @@ function liveSprings(apply3) {
     const dt3 = Math.min(0.5, Math.max(1e-3, (now - last) / 1e3));
     last = now;
     const steps = Math.ceil(dt3 * 240);
-    const h139 = dt3 / steps;
+    const h140 = dt3 / steps;
     let moving = false;
     for (const [key, value] of values) {
       for (let index = 0; index < steps; index += 1) {
-        value.v += (-value.k * (value.x - value.to) - value.c * value.v) * h139;
-        value.x += value.v * h139;
+        value.v += (-value.k * (value.x - value.to) - value.c * value.v) * h140;
+        value.x += value.v * h140;
       }
       if (Math.abs(value.x - value.to) < 0.05 && Math.abs(value.v) < 1) {
         value.x = value.to;
@@ -23311,7 +23315,7 @@ function SettledComputerHandoff({ handoff }) {
     )
   );
 }
-function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer }) {
+function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer, disabledReason }) {
   if (!bot || roster?.computer?.enabled !== true) return null;
   const live = useComputer?.((map) => map) ?? {};
   const entry = live.bots?.[bot.id] ?? { state: "idle" };
@@ -23329,7 +23333,9 @@ function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer }) 
       type: "button",
       className: `bt-icon-btn bt-head-search gb-computer-btn${isOperating ? " bt-active" : ""}`,
       "aria-label": title2,
-      title: title2,
+      title: disabledReason ?? title2,
+      disabled: !!disabledReason,
+      "aria-description": disabledReason,
       onClick: () => actions.showDetails(sessionId, "computer")
     },
     (0, import_react17.createElement)(Icon, { name: "monitor", size: 17 }),
@@ -27700,23 +27706,23 @@ var tr = class {
   decode(t2, e) {
     let i = t2.length;
     if (!i) return 0;
-    let r = 0, n, o2, l, a3, u = 0, h139 = 0;
+    let r = 0, n, o2, l, a3, u = 0, h140 = 0;
     if (this.interim[0]) {
       let _3 = false, p = this.interim[0];
       p &= (p & 224) === 192 ? 31 : (p & 240) === 224 ? 15 : 7;
       let m2 = 0, f2;
       for (; (f2 = this.interim[++m2] & 63) && m2 < 4; ) p <<= 6, p |= f2;
       let A2 = (this.interim[0] & 224) === 192 ? 2 : (this.interim[0] & 240) === 224 ? 3 : 4, R = A2 - m2;
-      for (; h139 < R; ) {
-        if (h139 >= i) return 0;
-        if (f2 = t2[h139++], (f2 & 192) !== 128) {
-          h139--, _3 = true;
+      for (; h140 < R; ) {
+        if (h140 >= i) return 0;
+        if (f2 = t2[h140++], (f2 & 192) !== 128) {
+          h140--, _3 = true;
           break;
         } else this.interim[m2++] = f2, p <<= 6, p |= f2 & 63;
       }
-      _3 || (A2 === 2 ? p < 128 ? h139-- : e[r++] = p : A2 === 3 ? p < 2048 || p >= 55296 && p <= 57343 || p === 65279 || (e[r++] = p) : p < 65536 || p > 1114111 || (e[r++] = p)), this.interim.fill(0);
+      _3 || (A2 === 2 ? p < 128 ? h140-- : e[r++] = p : A2 === 3 ? p < 2048 || p >= 55296 && p <= 57343 || p === 65279 || (e[r++] = p) : p < 65536 || p > 1114111 || (e[r++] = p)), this.interim.fill(0);
     }
-    let c = i - 4, d = h139;
+    let c = i - 4, d = h140;
     for (; d < i; ) {
       for (; d < c && !((n = t2[d]) & 128) && !((o2 = t2[d + 1]) & 128) && !((l = t2[d + 2]) & 128) && !((a3 = t2[d + 3]) & 128); ) e[r++] = n, e[r++] = o2, e[r++] = l, e[r++] = a3, d += 4;
       if (n = t2[d++], n < 128) e[r++] = n;
@@ -28026,17 +28032,17 @@ var wt = class {
       e(void 0);
       return;
     }
-    let r = [], n = this._optionsService.rawOptions.linkHandler, o2 = new q(), l = i.getTrimmedLength(), a3 = -1, u = -1, h139 = false;
+    let r = [], n = this._optionsService.rawOptions.linkHandler, o2 = new q(), l = i.getTrimmedLength(), a3 = -1, u = -1, h140 = false;
     for (let c = 0; c < l; c++) if (!(u === -1 && !i.hasContent(c))) {
       if (i.loadCell(c, o2), o2.hasExtendedAttrs() && o2.extended.urlId) if (u === -1) {
         u = c, a3 = o2.extended.urlId;
         continue;
-      } else h139 = o2.extended.urlId !== a3;
-      else u !== -1 && (h139 = true);
-      if (h139 || u !== -1 && c === l - 1) {
+      } else h140 = o2.extended.urlId !== a3;
+      else u !== -1 && (h140 = true);
+      if (h140 || u !== -1 && c === l - 1) {
         let d = this._oscLinkService.getLinkData(a3)?.uri;
         if (d) {
-          let _3 = { start: { x: u + 1, y: t2 }, end: { x: c + (!h139 && c === l - 1 ? 1 : 0), y: t2 } }, p = false;
+          let _3 = { start: { x: u + 1, y: t2 }, end: { x: c + (!h140 && c === l - 1 ? 1 : 0), y: t2 } }, p = false;
           if (!n?.allowNonHttpProtocols) try {
             let m2 = new URL(d);
             ["http:", "https:"].includes(m2.protocol) || (p = true);
@@ -28045,7 +28051,7 @@ var wt = class {
           }
           p || r.push({ text: d, range: _3, activate: (m2, f2) => n ? n.activate(m2, f2, _3) : Ol(m2, f2), hover: (m2, f2) => n?.hover?.(m2, f2, _3), leave: (m2, f2) => n?.leave?.(m2, f2, _3) });
         }
-        h139 = false, o2.hasExtendedAttrs() && o2.extended.urlId ? (u = c, a3 = o2.extended.urlId) : (u = -1, a3 = -1);
+        h140 = false, o2.hasExtendedAttrs() && o2.extended.urlId ? (u = c, a3 = o2.extended.urlId) : (u = -1, a3 = -1);
       }
     }
     e(r);
@@ -28357,10 +28363,10 @@ var zn;
     return false;
   }
   O2.some = u;
-  function h139(I2, k) {
+  function h140(I2, k) {
     for (let P of I2) if (k(P)) return P;
   }
-  O2.find = h139;
+  O2.find = h140;
   function* c(I2, k) {
     for (let P of I2) k(P) && (yield P);
   }
@@ -28450,29 +28456,29 @@ var hr = class hr2 {
     else {
       let a3 = /* @__PURE__ */ new Map(), u = [...this.livingDisposables.values()].filter((c) => c.source !== null && !this.getRootParent(c, a3).isSingleton);
       if (u.length === 0) return;
-      let h139 = new Set(u.map((c) => c.value));
-      if (i = u.filter((c) => !(c.parent && h139.has(c.parent))), i.length === 0) throw new Error("There are cyclic diposable chains!");
+      let h140 = new Set(u.map((c) => c.value));
+      if (i = u.filter((c) => !(c.parent && h140.has(c.parent))), i.length === 0) throw new Error("There are cyclic diposable chains!");
     }
     if (!i) return;
     function r(a3) {
       function u(c, d) {
         for (; c.length > 0 && d.some((_3) => typeof _3 == "string" ? _3 === c[0] : c[0].match(_3)); ) c.shift();
       }
-      let h139 = a3.source.split(`
+      let h140 = a3.source.split(`
 `).map((c) => c.trim().replace("at ", "")).filter((c) => c !== "");
-      return u(h139, ["Error", /^trackDisposable \(.*\)$/, /^DisposableTracker.trackDisposable \(.*\)$/]), h139.reverse();
+      return u(h140, ["Error", /^trackDisposable \(.*\)$/, /^DisposableTracker.trackDisposable \(.*\)$/]), h140.reverse();
     }
     let n = new ur();
     for (let a3 of i) {
       let u = r(a3);
-      for (let h139 = 0; h139 <= u.length; h139++) n.add(u.slice(0, h139).join(`
+      for (let h140 = 0; h140 <= u.length; h140++) n.add(u.slice(0, h140).join(`
 `), a3);
     }
     i.sort(no((a3) => a3.idx, so));
     let o2 = "", l = 0;
     for (let a3 of i.slice(0, t2)) {
       l++;
-      let u = r(a3), h139 = [];
+      let u = r(a3), h140 = [];
       for (let c = 0; c < u.length; c++) {
         let d = u[c];
         d = `(shared with ${n.get(u.slice(0, c + 1).join(`
@@ -28480,14 +28486,14 @@ var hr = class hr2 {
         let p = n.get(u.slice(0, c).join(`
 `)), m2 = co([...p].map((f2) => r(f2)[c]), (f2) => f2);
         delete m2[u[c]];
-        for (let [f2, A2] of Object.entries(m2)) h139.unshift(`    - stacktraces of ${A2.length} other leaks continue with ${f2}`);
-        h139.unshift(d);
+        for (let [f2, A2] of Object.entries(m2)) h140.unshift(`    - stacktraces of ${A2.length} other leaks continue with ${f2}`);
+        h140.unshift(d);
       }
       o2 += `
 
 
 ==================== Leaking disposable ${l}/${i.length}: ${a3.value.constructor.name} ====================
-${h139.join(`
+${h140.join(`
 `)}
 ============================================================
 
@@ -28762,17 +28768,17 @@ var $;
   }
   Qe2.once = i;
   function r(y2, T2, g) {
-    return h139((w2, E = null, x2) => y2((N2) => w2.call(E, T2(N2)), null, x2), g);
+    return h140((w2, E = null, x2) => y2((N2) => w2.call(E, T2(N2)), null, x2), g);
   }
   Qe2.map = r;
   function n(y2, T2, g) {
-    return h139((w2, E = null, x2) => y2((N2) => {
+    return h140((w2, E = null, x2) => y2((N2) => {
       T2(N2), w2.call(E, N2);
     }, null, x2), g);
   }
   Qe2.forEach = n;
   function o2(y2, T2, g) {
-    return h139((w2, E = null, x2) => y2((N2) => T2(N2) && w2.call(E, N2), null, x2), g);
+    return h140((w2, E = null, x2) => y2((N2) => T2(N2) && w2.call(E, N2), null, x2), g);
   }
   Qe2.filter = o2;
   function l(y2) {
@@ -28791,7 +28797,7 @@ var $;
     return r(y2, (x2) => (E = T2(E, x2), E), w2);
   }
   Qe2.reduce = u;
-  function h139(y2, T2) {
+  function h140(y2, T2) {
     let g, w2 = { onWillAddFirstListener() {
       g = y2(E.fire, E);
     }, onDidRemoveLastListener() {
@@ -29105,8 +29111,8 @@ var v = class {
       if (this._leakageMon && this._size > this._leakageMon.threshold ** 2) {
         let a3 = `[${this._leakageMon.name}] REFUSES to accept new listeners because it exceeded its threshold by far (${this._size} vs ${this._leakageMon.threshold})`;
         console.warn(a3);
-        let u = this._leakageMon.getMostFrequentStack() ?? ["UNKNOWN stack", -1], h139 = new Yn(`${a3}. HINT: Stack shows most frequent listener (${u[1]}-times)`, u[0]);
-        return (this._options?.onListenerError || Lt)(h139), D.None;
+        let u = this._leakageMon.getMostFrequentStack() ?? ["UNKNOWN stack", -1], h140 = new Yn(`${a3}. HINT: Stack shows most frequent listener (${u[1]}-times)`, u[0]);
+        return (this._options?.onListenerError || Lt)(h140), D.None;
       }
       if (this._disposed) return D.None;
       e && (t2 = t2.bind(e));
@@ -29882,8 +29888,8 @@ var Cr = class Cr2 {
     let t2 = Cr2._bigBlock32, e = this._buffDV;
     for (let c = 0; c < 64; c += 4) t2.setUint32(c, e.getUint32(c, false), false);
     for (let c = 64; c < 320; c += 4) t2.setUint32(c, rs(t2.getUint32(c - 12, false) ^ t2.getUint32(c - 32, false) ^ t2.getUint32(c - 56, false) ^ t2.getUint32(c - 64, false), 1), false);
-    let i = this._h0, r = this._h1, n = this._h2, o2 = this._h3, l = this._h4, a3, u, h139;
-    for (let c = 0; c < 80; c++) c < 20 ? (a3 = r & n | ~r & o2, u = 1518500249) : c < 40 ? (a3 = r ^ n ^ o2, u = 1859775393) : c < 60 ? (a3 = r & n | r & o2 | n & o2, u = 2400959708) : (a3 = r ^ n ^ o2, u = 3395469782), h139 = rs(i, 5) + a3 + l + u + t2.getUint32(c * 4, false) & 4294967295, l = o2, o2 = n, n = rs(r, 30), r = i, i = h139;
+    let i = this._h0, r = this._h1, n = this._h2, o2 = this._h3, l = this._h4, a3, u, h140;
+    for (let c = 0; c < 80; c++) c < 20 ? (a3 = r & n | ~r & o2, u = 1518500249) : c < 40 ? (a3 = r ^ n ^ o2, u = 1859775393) : c < 60 ? (a3 = r & n | r & o2 | n & o2, u = 2400959708) : (a3 = r ^ n ^ o2, u = 3395469782), h140 = rs(i, 5) + a3 + l + u + t2.getUint32(c * 4, false) & 4294967295, l = o2, o2 = n, n = rs(r, 30), r = i, i = h140;
     this._h0 = this._h0 + i & 4294967295, this._h1 = this._h1 + r & 4294967295, this._h2 = this._h2 + n & 4294967295, this._h3 = this._h3 + o2 & 4294967295, this._h4 = this._h4 + l & 4294967295;
   }
 };
@@ -29983,13 +29989,13 @@ var Di = class {
     i.set(n, false);
   };
   mt = (n, o2, l = 0) => {
-    let a3 = Oo(n), u = new Di(o2, l), h139 = s15.get(a3);
-    return h139 || (h139 = [], s15.set(a3, h139)), h139.push(u), e.get(a3) || (e.set(a3, true), n.requestAnimationFrame(() => r(a3))), u;
+    let a3 = Oo(n), u = new Di(o2, l), h140 = s15.get(a3);
+    return h140 || (h140 = [], s15.set(a3, h140)), h140.push(u), e.get(a3) || (e.set(a3, true), n.requestAnimationFrame(() => r(a3))), u;
   }, wa = (n, o2, l) => {
     let a3 = Oo(n);
     if (i.get(a3)) {
-      let u = new Di(o2, l), h139 = t2.get(a3);
-      return h139 || (h139 = [], t2.set(a3, h139)), h139.push(u), u;
+      let u = new Di(o2, l), h140 = t2.get(a3);
+      return h140 || (h140 = [], t2.set(a3, h140)), h140.push(u), u;
     } else return mt(n, o2, l);
   };
 })();
@@ -30305,11 +30311,11 @@ var Q = class Q2 extends D {
         console.warn("move of an UNKNOWN touch", a3);
         continue;
       }
-      let u = this.activeTouches[a3.identifier], h139 = Date.now() - u.initialTimeStamp;
-      if (h139 < Q2.HOLD_DELAY && Math.abs(u.initialPageX - Se(u.rollingPageX)) < 30 && Math.abs(u.initialPageY - Se(u.rollingPageY)) < 30) {
+      let u = this.activeTouches[a3.identifier], h140 = Date.now() - u.initialTimeStamp;
+      if (h140 < Q2.HOLD_DELAY && Math.abs(u.initialPageX - Se(u.rollingPageX)) < 30 && Math.abs(u.initialPageY - Se(u.rollingPageY)) < 30) {
         let c = this.newGestureEvent(He.Tap, u.initialTarget);
         c.pageX = Se(u.rollingPageX), c.pageY = Se(u.rollingPageY), this.dispatchEvent(c);
-      } else if (h139 >= Q2.HOLD_DELAY && Math.abs(u.initialPageX - Se(u.rollingPageX)) < 30 && Math.abs(u.initialPageY - Se(u.rollingPageY)) < 30) {
+      } else if (h140 >= Q2.HOLD_DELAY && Math.abs(u.initialPageX - Se(u.rollingPageX)) < 30 && Math.abs(u.initialPageY - Se(u.rollingPageY)) < 30) {
         let c = this.newGestureEvent(He.Contextmenu, u.initialTarget);
         c.pageX = Se(u.rollingPageX), c.pageY = Se(u.rollingPageY), this.dispatchEvent(c);
       } else if (n === 1) {
@@ -30341,12 +30347,12 @@ var Q = class Q2 extends D {
       for (let [r, n] of i) n.dispatchEvent(e), this.dispatched = true;
     }
   }
-  inertia(e, i, r, n, o2, l, a3, u, h139) {
+  inertia(e, i, r, n, o2, l, a3, u, h140) {
     this.handle = mt(e, () => {
       let c = Date.now(), d = c - r, _3 = 0, p = 0, m2 = true;
       n += Q2.SCROLL_FRICTION * d, a3 += Q2.SCROLL_FRICTION * d, n > 0 && (m2 = false, _3 = o2 * n * d), a3 > 0 && (m2 = false, p = u * a3 * d);
       let f2 = this.newGestureEvent(He.Change);
-      f2.translationX = _3, f2.translationY = p, i.forEach((A2) => A2.dispatchEvent(f2)), m2 || this.inertia(e, i, c, n, o2, l + _3, a3, u, h139 + p);
+      f2.translationX = _3, f2.translationY = p, i.forEach((A2) => A2.dispatchEvent(f2)), m2 || this.inertia(e, i, c, n, o2, l + _3, a3, u, h140 + p);
     });
   }
   onTouchMove(e) {
@@ -30713,8 +30719,8 @@ var Kt = class s11 {
   static _computeValues(t2, e, i, r, n) {
     let o2 = Math.max(0, i - t2), l = Math.max(0, o2 - 2 * e), a3 = r > 0 && r > i;
     if (!a3) return { computedAvailableSize: Math.round(o2), computedIsNeeded: a3, computedSliderSize: Math.round(l), computedSliderRatio: 0, computedSliderPosition: 0 };
-    let u = Math.round(Math.max(20, Math.floor(i * l / r))), h139 = (l - u) / (r - i), c = n * h139;
-    return { computedAvailableSize: Math.round(o2), computedIsNeeded: a3, computedSliderSize: Math.round(u), computedSliderRatio: h139, computedSliderPosition: Math.round(c) };
+    let u = Math.round(Math.max(20, Math.floor(i * l / r))), h140 = (l - u) / (r - i), c = n * h140;
+    return { computedAvailableSize: Math.round(o2), computedIsNeeded: a3, computedSliderSize: Math.round(u), computedSliderRatio: h140, computedSliderPosition: Math.round(c) };
   }
   _refreshComputedValues() {
     let t2 = s11._computeValues(this._oppositeScrollbarSize, this._arrowSize, this._visibleSize, this._scrollSize, this._scrollPosition);
@@ -30861,8 +30867,8 @@ var zr = class zr2 {
     if (Math.abs(t2.deltaX) > 0 && Math.abs(t2.deltaY) > 0) return 1;
     let i = 0.5;
     if ((!this._isAlmostInt(t2.deltaX) || !this._isAlmostInt(t2.deltaY)) && (i += 0.25), e) {
-      let r = Math.abs(t2.deltaX), n = Math.abs(t2.deltaY), o2 = Math.abs(e.deltaX), l = Math.abs(e.deltaY), a3 = Math.max(Math.min(r, o2), 1), u = Math.max(Math.min(n, l), 1), h139 = Math.max(r, o2), c = Math.max(n, l);
-      h139 % a3 === 0 && c % u === 0 && (i -= 0.5);
+      let r = Math.abs(t2.deltaX), n = Math.abs(t2.deltaY), o2 = Math.abs(e.deltaX), l = Math.abs(e.deltaY), a3 = Math.max(Math.min(r, o2), 1), u = Math.max(Math.min(n, l), 1), h140 = Math.max(r, o2), c = Math.max(n, l);
+      h140 % a3 === 0 && c % u === 0 && (i -= 0.5);
     }
     return Math.min(Math.max(i, 0), 1);
   }
@@ -30936,16 +30942,16 @@ var ds = class extends lt {
       this._options.scrollPredominantAxis && (this._options.scrollYToX && l + o2 === 0 ? l = o2 = 0 : Math.abs(o2) >= Math.abs(l) ? l = 0 : o2 = 0), this._options.flipAxes && ([o2, l] = [l, o2]);
       let a3 = !Te && e.browserEvent && e.browserEvent.shiftKey;
       (this._options.scrollYToX || a3) && !l && (l = o2, o2 = 0), e.browserEvent && e.browserEvent.altKey && (l = l * this._options.fastScrollSensitivity, o2 = o2 * this._options.fastScrollSensitivity);
-      let u = this._scrollable.getFutureScrollPosition(), h139 = {};
+      let u = this._scrollable.getFutureScrollPosition(), h140 = {};
       if (o2) {
         let c = Ko * o2, d = u.scrollTop - (c < 0 ? Math.floor(c) : Math.ceil(c));
-        this._verticalScrollbar.writeScrollPosition(h139, d);
+        this._verticalScrollbar.writeScrollPosition(h140, d);
       }
       if (l) {
         let c = Ko * l, d = u.scrollLeft - (c < 0 ? Math.floor(c) : Math.ceil(c));
-        this._horizontalScrollbar.writeScrollPosition(h139, d);
+        this._horizontalScrollbar.writeScrollPosition(h140, d);
       }
-      h139 = this._scrollable.validateScrollPosition(h139), (u.scrollLeft !== h139.scrollLeft || u.scrollTop !== h139.scrollTop) && (zo && this._options.mouseWheelSmoothScroll && i.isPhysicalMouseWheel() ? this._scrollable.setScrollPositionSmooth(h139) : this._scrollable.setScrollPositionNow(h139), r = true);
+      h140 = this._scrollable.validateScrollPosition(h140), (u.scrollLeft !== h140.scrollLeft || u.scrollTop !== h140.scrollTop) && (zo && this._options.mouseWheelSmoothScroll && i.isPhysicalMouseWheel() ? this._scrollable.setScrollPositionSmooth(h140) : this._scrollable.setScrollPositionNow(h140), r = true);
     }
     let n = r;
     !n && this._options.alwaysConsumeMouseWheel && (n = true), !n && this._options.consumeMouseWheelIfScrollbarIsNeeded && (this._verticalScrollbar.isNeeded() || this._horizontalScrollbar.isNeeded()) && (n = true), n && (e.preventDefault(), e.stopPropagation());
@@ -31011,10 +31017,10 @@ var zt = class extends D {
     this._isSyncing = false;
     this._isHandlingScroll = false;
     this._suppressOnScrollHandler = false;
-    let h139 = this._register(new Ri({ forceIntegerValues: false, smoothScrollDuration: this._optionsService.rawOptions.smoothScrollDuration, scheduleAtNextAnimationFrame: (c) => mt(n.window, c) }));
+    let h140 = this._register(new Ri({ forceIntegerValues: false, smoothScrollDuration: this._optionsService.rawOptions.smoothScrollDuration, scheduleAtNextAnimationFrame: (c) => mt(n.window, c) }));
     this._register(this._optionsService.onSpecificOptionChange("smoothScrollDuration", () => {
-      h139.setSmoothScrollDuration(this._optionsService.rawOptions.smoothScrollDuration);
-    })), this._scrollableElement = this._register(new Kr(i, { vertical: 1, horizontal: 2, useShadows: false, mouseWheelSmoothScroll: true, ...this._getChangeOptions() }, h139)), this._register(this._optionsService.onMultipleOptionChange(["scrollSensitivity", "fastScrollSensitivity", "overviewRuler"], () => this._scrollableElement.updateOptions(this._getChangeOptions()))), this._register(o2.onProtocolChange((c) => {
+      h140.setSmoothScrollDuration(this._optionsService.rawOptions.smoothScrollDuration);
+    })), this._scrollableElement = this._register(new Kr(i, { vertical: 1, horizontal: 2, useShadows: false, mouseWheelSmoothScroll: true, ...this._getChangeOptions() }, h140)), this._register(this._optionsService.onMultipleOptionChange(["scrollSensitivity", "fastScrollSensitivity", "overviewRuler"], () => this._scrollableElement.updateOptions(this._getChangeOptions()))), this._register(o2.onProtocolChange((c) => {
       this._scrollableElement.updateOptions({ handleMouseWheel: !(c & 16) });
     })), this._scrollableElement.setScrollDimensions({ height: 0, scrollHeight: 0 }), this._register($.runAndSubscribe(l.onChangeColors, () => {
       this._scrollableElement.getDomNode().style.backgroundColor = l.colors.background.css;
@@ -31169,8 +31175,8 @@ var bt = class extends D {
     this._shouldUpdateAnchor = true;
     this._lastKnownBufferLength = 0;
     this._canvas = this._coreBrowserService.mainDocument.createElement("canvas"), this._canvas.classList.add("xterm-decoration-overview-ruler"), this._refreshCanvasDimensions(), this._viewportElement.parentElement?.insertBefore(this._canvas, this._viewportElement), this._register(C(() => this._canvas?.remove()));
-    let h139 = this._canvas.getContext("2d");
-    if (h139) this._ctx = h139;
+    let h140 = this._canvas.getContext("2d");
+    if (h140) this._ctx = h140;
     else throw new Error("Ctx cannot be null");
     this._register(this._decorationService.onDecorationRegistered(() => this._queueRefresh(void 0, true))), this._register(this._decorationService.onDecorationRemoved(() => this._queueRefresh(void 0, true))), this._register(this._renderService.onRenderedViewportChange(() => this._queueRefresh())), this._register(this._bufferService.buffers.onBufferActivate(() => {
       this._canvas.style.display = this._bufferService.buffer === this._bufferService.buffers.alt ? "none" : "block";
@@ -31320,8 +31326,8 @@ var U;
 ((l) => {
   function s15(a3, u) {
     if (J = (u.rgba & 255) / 255, J === 1) return { css: u.css, rgba: u.rgba };
-    let h139 = u.rgba >> 24 & 255, c = u.rgba >> 16 & 255, d = u.rgba >> 8 & 255, _3 = a3.rgba >> 24 & 255, p = a3.rgba >> 16 & 255, m2 = a3.rgba >> 8 & 255;
-    ue = _3 + Math.round((h139 - _3) * J), he = p + Math.round((c - p) * J), de = m2 + Math.round((d - m2) * J);
+    let h140 = u.rgba >> 24 & 255, c = u.rgba >> 16 & 255, d = u.rgba >> 8 & 255, _3 = a3.rgba >> 24 & 255, p = a3.rgba >> 16 & 255, m2 = a3.rgba >> 8 & 255;
+    ue = _3 + Math.round((h140 - _3) * J), he = p + Math.round((c - p) * J), de = m2 + Math.round((d - m2) * J);
     let f2 = j.toCss(ue, he, de), A2 = j.toRgba(ue, he, de);
     return { css: f2, rgba: A2 };
   }
@@ -31330,8 +31336,8 @@ var U;
     return (a3.rgba & 255) === 255;
   }
   l.isOpaque = t2;
-  function e(a3, u, h139) {
-    let c = $r.ensureContrastRatio(a3.rgba, u.rgba, h139);
+  function e(a3, u, h140) {
+    let c = $r.ensureContrastRatio(a3.rgba, u.rgba, h140);
     if (c) return j.toColor(c >> 24 & 255, c >> 16 & 255, c >> 8 & 255);
   }
   l.ensureContrastRatio = e;
@@ -31390,8 +31396,8 @@ var ve;
   }
   e.relativeLuminance = s15;
   function t2(i, r, n) {
-    let o2 = i / 255, l = r / 255, a3 = n / 255, u = o2 <= 0.03928 ? o2 / 12.92 : Math.pow((o2 + 0.055) / 1.055, 2.4), h139 = l <= 0.03928 ? l / 12.92 : Math.pow((l + 0.055) / 1.055, 2.4), c = a3 <= 0.03928 ? a3 / 12.92 : Math.pow((a3 + 0.055) / 1.055, 2.4);
-    return u * 0.2126 + h139 * 0.7152 + c * 0.0722;
+    let o2 = i / 255, l = r / 255, a3 = n / 255, u = o2 <= 0.03928 ? o2 / 12.92 : Math.pow((o2 + 0.055) / 1.055, 2.4), h140 = l <= 0.03928 ? l / 12.92 : Math.pow((l + 0.055) / 1.055, 2.4), c = a3 <= 0.03928 ? a3 / 12.92 : Math.pow((a3 + 0.055) / 1.055, 2.4);
+    return u * 0.2126 + h140 * 0.7152 + c * 0.0722;
   }
   e.relativeLuminance2 = t2;
 })(ve ||= {});
@@ -31399,14 +31405,14 @@ var $r;
 ((n) => {
   function s15(o2, l) {
     if (J = (l & 255) / 255, J === 1) return l;
-    let a3 = l >> 24 & 255, u = l >> 16 & 255, h139 = l >> 8 & 255, c = o2 >> 24 & 255, d = o2 >> 16 & 255, _3 = o2 >> 8 & 255;
-    return ue = c + Math.round((a3 - c) * J), he = d + Math.round((u - d) * J), de = _3 + Math.round((h139 - _3) * J), j.toRgba(ue, he, de);
+    let a3 = l >> 24 & 255, u = l >> 16 & 255, h140 = l >> 8 & 255, c = o2 >> 24 & 255, d = o2 >> 16 & 255, _3 = o2 >> 8 & 255;
+    return ue = c + Math.round((a3 - c) * J), he = d + Math.round((u - d) * J), de = _3 + Math.round((h140 - _3) * J), j.toRgba(ue, he, de);
   }
   n.blend = s15;
   function t2(o2, l, a3) {
-    let u = ve.relativeLuminance(o2 >> 8), h139 = ve.relativeLuminance(l >> 8);
-    if (Xe(u, h139) < a3) {
-      if (h139 < u) {
+    let u = ve.relativeLuminance(o2 >> 8), h140 = ve.relativeLuminance(l >> 8);
+    if (Xe(u, h140) < a3) {
+      if (h140 < u) {
         let p = e(o2, l, a3), m2 = Xe(u, ve.relativeLuminance(p >> 8));
         if (m2 < a3) {
           let f2 = i(o2, l, a3), A2 = Xe(u, ve.relativeLuminance(f2 >> 8));
@@ -31424,14 +31430,14 @@ var $r;
   }
   n.ensureContrastRatio = t2;
   function e(o2, l, a3) {
-    let u = o2 >> 24 & 255, h139 = o2 >> 16 & 255, c = o2 >> 8 & 255, d = l >> 24 & 255, _3 = l >> 16 & 255, p = l >> 8 & 255, m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h139, c));
-    for (; m2 < a3 && (d > 0 || _3 > 0 || p > 0); ) d -= Math.max(0, Math.ceil(d * 0.1)), _3 -= Math.max(0, Math.ceil(_3 * 0.1)), p -= Math.max(0, Math.ceil(p * 0.1)), m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h139, c));
+    let u = o2 >> 24 & 255, h140 = o2 >> 16 & 255, c = o2 >> 8 & 255, d = l >> 24 & 255, _3 = l >> 16 & 255, p = l >> 8 & 255, m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h140, c));
+    for (; m2 < a3 && (d > 0 || _3 > 0 || p > 0); ) d -= Math.max(0, Math.ceil(d * 0.1)), _3 -= Math.max(0, Math.ceil(_3 * 0.1)), p -= Math.max(0, Math.ceil(p * 0.1)), m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h140, c));
     return (d << 24 | _3 << 16 | p << 8 | 255) >>> 0;
   }
   n.reduceLuminance = e;
   function i(o2, l, a3) {
-    let u = o2 >> 24 & 255, h139 = o2 >> 16 & 255, c = o2 >> 8 & 255, d = l >> 24 & 255, _3 = l >> 16 & 255, p = l >> 8 & 255, m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h139, c));
-    for (; m2 < a3 && (d < 255 || _3 < 255 || p < 255); ) d = Math.min(255, d + Math.ceil((255 - d) * 0.1)), _3 = Math.min(255, _3 + Math.ceil((255 - _3) * 0.1)), p = Math.min(255, p + Math.ceil((255 - p) * 0.1)), m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h139, c));
+    let u = o2 >> 24 & 255, h140 = o2 >> 16 & 255, c = o2 >> 8 & 255, d = l >> 24 & 255, _3 = l >> 16 & 255, p = l >> 8 & 255, m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h140, c));
+    for (; m2 < a3 && (d < 255 || _3 < 255 || p < 255); ) d = Math.min(255, d + Math.ceil((255 - d) * 0.1)), _3 = Math.min(255, _3 + Math.ceil((255 - _3) * 0.1)), p = Math.min(255, p + Math.ceil((255 - p) * 0.1)), m2 = Xe(ve.relativeLuminance2(d, _3, p), ve.relativeLuminance2(u, h140, c));
     return (d << 24 | _3 << 16 | p << 8 | 255) >>> 0;
   }
   n.increaseLuminance = i;
@@ -31493,19 +31499,19 @@ var ct = class {
     let e = this._bufferService.buffer.lines.get(t2);
     if (!e || e.length === 0) return [];
     let i = [], r = e.translateToString(true), n = 0, o2 = 0, l = 0, a3 = e.getFg(0), u = e.getBg(0);
-    for (let h139 = 0; h139 < e.getTrimmedLength(); h139++) if (e.loadCell(h139, this._workCell), this._workCell.getWidth() !== 0) {
+    for (let h140 = 0; h140 < e.getTrimmedLength(); h140++) if (e.loadCell(h140, this._workCell), this._workCell.getWidth() !== 0) {
       if (this._workCell.fg !== a3 || this._workCell.bg !== u) {
-        if (h139 - n > 1) {
+        if (h140 - n > 1) {
           let c = this._getJoinedRanges(r, l, o2, e, n);
           for (let d = 0; d < c.length; d++) i.push(c[d]);
         }
-        n = h139, l = o2, a3 = this._workCell.fg, u = this._workCell.bg;
+        n = h140, l = o2, a3 = this._workCell.fg, u = this._workCell.bg;
       }
       o2 += this._workCell.getChars().length || we.length;
     }
     if (this._bufferService.cols - n > 1) {
-      let h139 = this._getJoinedRanges(r, l, o2, e, n);
-      for (let c = 0; c < h139.length; c++) i.push(h139[c]);
+      let h140 = this._getJoinedRanges(r, l, o2, e, n);
+      for (let c = 0; c < h140.length; c++) i.push(h140[c]);
     }
     return i;
   }
@@ -31518,7 +31524,7 @@ var ct = class {
     }
     for (let a3 = 1; a3 < this._characterJoiners.length; a3++) try {
       let u = this._characterJoiners[a3].handler(o2);
-      for (let h139 = 0; h139 < u.length; h139++) ct._mergeRanges(l, u[h139]);
+      for (let h140 = 0; h140 < u.length; h140++) ct._mergeRanges(l, u[h140]);
     } catch (u) {
       console.error(u);
     }
@@ -31528,13 +31534,13 @@ var ct = class {
     let r = 0, n = false, o2 = 0, l = t2[r];
     if (l) {
       for (let a3 = i; a3 < this._bufferService.cols; a3++) {
-        let u = e.getWidth(a3), h139 = e.getString(a3).length || we.length;
+        let u = e.getWidth(a3), h140 = e.getString(a3).length || we.length;
         if (u !== 0) {
           if (!n && l[0] <= o2 && (l[0] = a3, n = true), l[1] <= o2) {
             if (l[1] = a3, l = t2[++r], !l) break;
             l[0] <= o2 ? (l[0] = a3, n = true) : n = false;
           }
-          o2 += h139;
+          o2 += h140;
         }
       }
       l && (l[1] = this._bufferService.cols);
@@ -31590,10 +31596,10 @@ var Vt = class {
   handleSelectionChanged(t2, e, i) {
     this._selectionStart = t2, this._selectionEnd = e, this._columnSelectMode = i;
   }
-  createRow(t2, e, i, r, n, o2, l, a3, u, h139, c) {
+  createRow(t2, e, i, r, n, o2, l, a3, u, h140, c) {
     let d = [], _3 = this._characterJoinerService.getJoinedCharacters(e), p = this._themeService.colors, m2 = t2.getNoBgTrimmedLength();
     i && m2 < o2 + 1 && (m2 = o2 + 1);
-    let f2, A2 = 0, R = "", O2 = 0, I2 = 0, k = 0, P = 0, oe2 = false, Me2 = 0, Pe2 = false, Ke2 = 0, di = 0, V2 = [], Qe2 = h139 !== -1 && c !== -1;
+    let f2, A2 = 0, R = "", O2 = 0, I2 = 0, k = 0, P = 0, oe2 = false, Me2 = 0, Pe2 = false, Ke2 = 0, di = 0, V2 = [], Qe2 = h140 !== -1 && c !== -1;
     for (let y2 = 0; y2 < m2; y2++) {
       t2.loadCell(y2, this._workCell);
       let T2 = this._workCell.getWidth();
@@ -31604,7 +31610,7 @@ var Vt = class {
         for (O2 = W[0] + 1; O2 < W[1]; O2++) w2 &&= An === this._isCellInSelection(O2, e);
         w2 &&= !i || o2 < W[0] || o2 >= W[1], w2 ? (g = true, x2 = new Vr(this._workCell, t2.translateToString(true, W[0], W[1]), W[1] - W[0]), E = W[1] - 1, T2 = x2.getWidth()) : di = W[1];
       }
-      let N2 = this._isCellInSelection(y2, e), Z2 = i && y2 === o2, te2 = Qe2 && y2 >= h139 && y2 <= c, Oe2 = false;
+      let N2 = this._isCellInSelection(y2, e), Z2 = i && y2 === o2, te2 = Qe2 && y2 >= h140 && y2 <= c, Oe2 = false;
       this._decorationService.forEachDecorationAtCell(y2, e, void 0, (W) => {
         Oe2 = true;
       });
@@ -31787,7 +31793,7 @@ var ki = "xterm-focus";
 var Xr = "xterm-selection";
 var Na = 1;
 var Yt = class extends D {
-  constructor(e, i, r, n, o2, l, a3, u, h139, c, d, _3, p, m2) {
+  constructor(e, i, r, n, o2, l, a3, u, h140, c, d, _3, p, m2) {
     super();
     this._terminal = e;
     this._document = i;
@@ -31796,7 +31802,7 @@ var Yt = class extends D {
     this._viewportElement = o2;
     this._helperContainer = l;
     this._linkifier2 = a3;
-    this._charSizeService = h139;
+    this._charSizeService = h140;
     this._optionsService = c;
     this._bufferService = d;
     this._coreService = _3;
@@ -31857,11 +31863,11 @@ var Yt = class extends D {
     if (this._selectionContainer.replaceChildren(), this._rowFactory.handleSelectionChanged(e, i, r), this.renderRows(0, this._bufferService.rows - 1), !e || !i || (this._selectionRenderModel.update(this._terminal, e, i, r), !this._selectionRenderModel.hasSelection)) return;
     let n = this._selectionRenderModel.viewportStartRow, o2 = this._selectionRenderModel.viewportEndRow, l = this._selectionRenderModel.viewportCappedStartRow, a3 = this._selectionRenderModel.viewportCappedEndRow, u = this._document.createDocumentFragment();
     if (r) {
-      let h139 = e[0] > i[0];
-      u.appendChild(this._createSelectionElement(l, h139 ? i[0] : e[0], h139 ? e[0] : i[0], a3 - l + 1));
+      let h140 = e[0] > i[0];
+      u.appendChild(this._createSelectionElement(l, h140 ? i[0] : e[0], h140 ? e[0] : i[0], a3 - l + 1));
     } else {
-      let h139 = n === l ? e[0] : 0, c = l === o2 ? i[0] : this._bufferService.cols;
-      u.appendChild(this._createSelectionElement(l, h139, c));
+      let h140 = n === l ? e[0] : 0, c = l === o2 ? i[0] : this._bufferService.cols;
+      u.appendChild(this._createSelectionElement(l, h140, c));
       let d = a3 - l - 1;
       if (u.appendChild(this._createSelectionElement(l + 1, 0, this._bufferService.cols, d)), l !== a3) {
         let _3 = o2 === a3 ? i[0] : this._bufferService.cols;
@@ -31884,8 +31890,8 @@ var Yt = class extends D {
   }
   renderRows(e, i) {
     let r = this._bufferService.buffer, n = r.ybase + r.y, o2 = Math.min(r.x, this._bufferService.cols - 1), l = this._coreService.decPrivateModes.cursorBlink ?? this._optionsService.rawOptions.cursorBlink, a3 = this._coreService.decPrivateModes.cursorStyle ?? this._optionsService.rawOptions.cursorStyle, u = this._optionsService.rawOptions.cursorInactiveStyle;
-    for (let h139 = e; h139 <= i; h139++) {
-      let c = h139 + r.ydisp, d = this._rowElements[h139], _3 = r.lines.get(c);
+    for (let h140 = e; h140 <= i; h140++) {
+      let c = h140 + r.ydisp, d = this._rowElements[h140], _3 = r.lines.get(c);
       if (!d || !_3) break;
       d.replaceChildren(...this._rowFactory.createRow(_3, c, c === n, a3, u, o2, l, this.dimensions.css.cell.width, this._widthCache, -1, -1));
     }
@@ -31903,11 +31909,11 @@ var Yt = class extends D {
     r < 0 && (e = 0), n < 0 && (i = 0);
     let a3 = this._bufferService.rows - 1;
     r = Math.max(Math.min(r, a3), 0), n = Math.max(Math.min(n, a3), 0), o2 = Math.min(o2, this._bufferService.cols);
-    let u = this._bufferService.buffer, h139 = u.ybase + u.y, c = Math.min(u.x, o2 - 1), d = this._optionsService.rawOptions.cursorBlink, _3 = this._optionsService.rawOptions.cursorStyle, p = this._optionsService.rawOptions.cursorInactiveStyle;
+    let u = this._bufferService.buffer, h140 = u.ybase + u.y, c = Math.min(u.x, o2 - 1), d = this._optionsService.rawOptions.cursorBlink, _3 = this._optionsService.rawOptions.cursorStyle, p = this._optionsService.rawOptions.cursorInactiveStyle;
     for (let m2 = r; m2 <= n; ++m2) {
       let f2 = m2 + u.ydisp, A2 = this._rowElements[m2], R = u.lines.get(f2);
       if (!A2 || !R) break;
-      A2.replaceChildren(...this._rowFactory.createRow(R, f2, f2 === h139, _3, p, c, d, this.dimensions.css.cell.width, this._widthCache, l ? m2 === r ? e : 0 : -1, l ? (m2 === n ? i : o2) - 1 : -1));
+      A2.replaceChildren(...this._rowFactory.createRow(R, f2, f2 === h140, _3, p, c, d, this.dimensions.css.cell.width, this._widthCache, l ? m2 === r ? e : 0 : -1, l ? (m2 === n ? i : o2) - 1 : -1));
     }
   }
 };
@@ -32171,7 +32177,7 @@ var nn = class {
   }
 };
 var Qt = class extends D {
-  constructor(e, i, r, n, o2, l, a3, u, h139) {
+  constructor(e, i, r, n, o2, l, a3, u, h140) {
     super();
     this._rowCount = e;
     this._optionsService = r;
@@ -32198,7 +32204,7 @@ var Qt = class extends D {
     this.onRefreshRequest = this._onRefreshRequest.event;
     this._renderDebouncer = new en((c, d) => this._renderRows(c, d), this._coreBrowserService), this._register(this._renderDebouncer), this._syncOutputHandler = new xs(this._coreBrowserService, this._coreService, () => this._fullRefresh()), this._register(C(() => this._syncOutputHandler.dispose())), this._register(this._coreBrowserService.onDprChange(() => this.handleDevicePixelRatioChange())), this._register(a3.onResize(() => this._fullRefresh())), this._register(a3.buffers.onBufferActivate(() => this._renderer.value?.clear())), this._register(this._optionsService.onOptionChange(() => this._handleOptionsChanged())), this._register(this._charSizeService.onCharSizeChange(() => this.handleCharSizeChanged())), this._register(l.onDecorationRegistered(() => this._fullRefresh())), this._register(l.onDecorationRemoved(() => this._fullRefresh())), this._register(this._optionsService.onMultipleOptionChange(["customGlyphs", "drawBoldTextInBrightColors", "letterSpacing", "lineHeight", "fontFamily", "fontSize", "fontWeight", "fontWeightBold", "minimumContrastRatio", "rescaleOverlappingGlyphs"], () => {
       this.clear(), this.handleResize(a3.cols, a3.rows), this._fullRefresh();
-    })), this._register(this._optionsService.onMultipleOptionChange(["cursorBlink", "cursorStyle"], () => this.refreshRows(a3.buffer.y, a3.buffer.y, true))), this._register(h139.onChangeColors(() => this._fullRefresh())), this._registerIntersectionObserver(this._coreBrowserService.window, i), this._register(this._coreBrowserService.onWindowChange((c) => this._registerIntersectionObserver(c, i)));
+    })), this._register(this._optionsService.onMultipleOptionChange(["cursorBlink", "cursorStyle"], () => this.refreshRows(a3.buffer.y, a3.buffer.y, true))), this._register(h140.onChangeColors(() => this._fullRefresh())), this._registerIntersectionObserver(this._coreBrowserService.window, i), this._register(this._coreBrowserService.onWindowChange((c) => this._registerIntersectionObserver(c, i)));
   }
   get dimensions() {
     return this._renderer.value.dimensions;
@@ -32414,7 +32420,7 @@ var Xa = 500;
 var Za = " ";
 var Ja = new RegExp(Za, "g");
 var ei = class extends D {
-  constructor(e, i, r, n, o2, l, a3, u, h139) {
+  constructor(e, i, r, n, o2, l, a3, u, h140) {
     super();
     this._element = e;
     this._screenElement = i;
@@ -32424,7 +32430,7 @@ var ei = class extends D {
     this._mouseService = l;
     this._optionsService = a3;
     this._renderService = u;
-    this._coreBrowserService = h139;
+    this._coreBrowserService = h140;
     this._dragScrollAmount = 0;
     this._enabled = true;
     this._workCell = new q();
@@ -32475,15 +32481,15 @@ var ei = class extends D {
       if (e[0] === i[0]) return "";
       let l = e[0] < i[0] ? e[0] : i[0], a3 = e[0] < i[0] ? i[0] : e[0];
       for (let u = e[1]; u <= i[1]; u++) {
-        let h139 = r.translateBufferLineToString(u, true, l, a3);
-        n.push(h139);
+        let h140 = r.translateBufferLineToString(u, true, l, a3);
+        n.push(h140);
       }
     } else {
       let l = e[1] === i[1] ? i[0] : void 0;
       n.push(r.translateBufferLineToString(e[1], true, e[0], l));
       for (let a3 = e[1] + 1; a3 <= i[1] - 1; a3++) {
-        let u = r.lines.get(a3), h139 = r.translateBufferLineToString(a3, true);
-        u?.isWrapped ? n[n.length - 1] += h139 : n.push(h139);
+        let u = r.lines.get(a3), h140 = r.translateBufferLineToString(a3, true);
+        u?.isWrapped ? n[n.length - 1] += h140 : n.push(h140);
       }
       if (e[1] !== i[1]) {
         let a3 = r.lines.get(i[1]), u = r.translateBufferLineToString(i[1], true, 0, i[0]);
@@ -32640,28 +32646,28 @@ var ei = class extends D {
     if (e[0] >= this._bufferService.cols) return;
     let o2 = this._bufferService.buffer, l = o2.lines.get(e[1]);
     if (!l) return;
-    let a3 = o2.translateBufferLineToString(e[1], false), u = this._convertViewportColToCharacterIndex(l, e[0]), h139 = u, c = e[0] - u, d = 0, _3 = 0, p = 0, m2 = 0;
+    let a3 = o2.translateBufferLineToString(e[1], false), u = this._convertViewportColToCharacterIndex(l, e[0]), h140 = u, c = e[0] - u, d = 0, _3 = 0, p = 0, m2 = 0;
     if (a3.charAt(u) === " ") {
       for (; u > 0 && a3.charAt(u - 1) === " "; ) u--;
-      for (; h139 < a3.length && a3.charAt(h139 + 1) === " "; ) h139++;
+      for (; h140 < a3.length && a3.charAt(h140 + 1) === " "; ) h140++;
     } else {
       let R = e[0], O2 = e[0];
       l.getWidth(R) === 0 && (d++, R--), l.getWidth(O2) === 2 && (_3++, O2++);
       let I2 = l.getString(O2).length;
-      for (I2 > 1 && (m2 += I2 - 1, h139 += I2 - 1); R > 0 && u > 0 && !this._isCharWordSeparator(l.loadCell(R - 1, this._workCell)); ) {
+      for (I2 > 1 && (m2 += I2 - 1, h140 += I2 - 1); R > 0 && u > 0 && !this._isCharWordSeparator(l.loadCell(R - 1, this._workCell)); ) {
         l.loadCell(R - 1, this._workCell);
         let k = this._workCell.getChars().length;
         this._workCell.getWidth() === 0 ? (d++, R--) : k > 1 && (p += k - 1, u -= k - 1), u--, R--;
       }
-      for (; O2 < l.length && h139 + 1 < a3.length && !this._isCharWordSeparator(l.loadCell(O2 + 1, this._workCell)); ) {
+      for (; O2 < l.length && h140 + 1 < a3.length && !this._isCharWordSeparator(l.loadCell(O2 + 1, this._workCell)); ) {
         l.loadCell(O2 + 1, this._workCell);
         let k = this._workCell.getChars().length;
-        this._workCell.getWidth() === 2 ? (_3++, O2++) : k > 1 && (m2 += k - 1, h139 += k - 1), h139++, O2++;
+        this._workCell.getWidth() === 2 ? (_3++, O2++) : k > 1 && (m2 += k - 1, h140 += k - 1), h140++, O2++;
       }
     }
-    h139++;
-    let f2 = u + c - d + p, A2 = Math.min(this._bufferService.cols, h139 - u + d + _3 - p - m2);
-    if (!(!i && a3.slice(u, h139).trim() === "")) {
+    h140++;
+    let f2 = u + c - d + p, A2 = Math.min(this._bufferService.cols, h140 - u + d + _3 - p - m2);
+    if (!(!i && a3.slice(u, h140).trim() === "")) {
       if (r && f2 === 0 && l.getCodePoint(0) !== 32) {
         let R = o2.lines.get(e[1] - 1);
         if (R && l.isWrapped && R.getCodePoint(this._bufferService.cols - 1) !== 32) {
@@ -33156,21 +33162,21 @@ function sl(s15, t2, e, i, r, n) {
   for (let l = 0; l < s15.length - 1; l++) {
     let a3 = l, u = s15.get(++a3);
     if (!u.isWrapped) continue;
-    let h139 = [s15.get(l)];
-    for (; a3 < s15.length && u.isWrapped; ) h139.push(u), u = s15.get(++a3);
+    let h140 = [s15.get(l)];
+    for (; a3 < s15.length && u.isWrapped; ) h140.push(u), u = s15.get(++a3);
     if (!n && i >= l && i < a3) {
-      l += h139.length - 1;
+      l += h140.length - 1;
       continue;
     }
-    let c = 0, d = ri(h139, c, t2), _3 = 1, p = 0;
-    for (; _3 < h139.length; ) {
-      let f2 = ri(h139, _3, t2), A2 = f2 - p, R = e - d, O2 = Math.min(A2, R);
-      h139[c].copyCellsFrom(h139[_3], p, d, O2, false), d += O2, d === e && (c++, d = 0), p += O2, p === f2 && (_3++, p = 0), d === 0 && c !== 0 && h139[c - 1].getWidth(e - 1) === 2 && (h139[c].copyCellsFrom(h139[c - 1], e - 1, d++, 1, false), h139[c - 1].setCell(e - 1, r));
+    let c = 0, d = ri(h140, c, t2), _3 = 1, p = 0;
+    for (; _3 < h140.length; ) {
+      let f2 = ri(h140, _3, t2), A2 = f2 - p, R = e - d, O2 = Math.min(A2, R);
+      h140[c].copyCellsFrom(h140[_3], p, d, O2, false), d += O2, d === e && (c++, d = 0), p += O2, p === f2 && (_3++, p = 0), d === 0 && c !== 0 && h140[c - 1].getWidth(e - 1) === 2 && (h140[c].copyCellsFrom(h140[c - 1], e - 1, d++, 1, false), h140[c - 1].setCell(e - 1, r));
     }
-    h139[c].replaceCells(d, e, r);
+    h140[c].replaceCells(d, e, r);
     let m2 = 0;
-    for (let f2 = h139.length - 1; f2 > 0 && (f2 > c || h139[f2].getTrimmedLength() === 0); f2--) m2++;
-    m2 > 0 && (o2.push(l + h139.length - m2), o2.push(m2)), l += h139.length - 1;
+    for (let f2 = h140.length - 1; f2 > 0 && (f2 > c || h140[f2].getTrimmedLength() === 0); f2--) m2++;
+    m2 > 0 && (o2.push(l + h140.length - m2), o2.push(m2)), l += h140.length - 1;
   }
   return o2;
 }
@@ -33200,8 +33206,8 @@ function al(s15, t2, e) {
     n > a3 && (n -= a3, o2++);
     let u = s15[o2].getWidth(n - 1) === 2;
     u && n--;
-    let h139 = u ? e - 1 : e;
-    i.push(h139), l += h139;
+    let h140 = u ? e - 1 : e;
+    i.push(h140), l += h140;
   }
   return i;
 }
@@ -33353,7 +33359,7 @@ var $i = class {
         let I2 = this.ybase + this.y;
         if (I2 >= l && I2 < l + u.length) continue;
       }
-      let h139 = u[u.length - 1].getTrimmedLength(), c = al(u, this._cols, t2), d = c.length - u.length, _3;
+      let h140 = u[u.length - 1].getTrimmedLength(), c = al(u, this._cols, t2), d = c.length - u.length, _3;
       this.ybase === 0 && this.y !== this.lines.length - 1 ? _3 = Math.max(0, this.y - this.lines.maxLength + d) : _3 = Math.max(0, this.lines.length - this.lines.maxLength + d);
       let p = [];
       for (let I2 = 0; I2 < d; I2++) {
@@ -33363,7 +33369,7 @@ var $i = class {
       p.length > 0 && (n.push({ start: l + u.length + o2, newLines: p }), o2 += p.length), u.push(...p);
       let m2 = c.length - 1, f2 = c[m2];
       f2 === 0 && (m2--, f2 = c[m2]);
-      let A2 = u.length - d - 1, R = h139;
+      let A2 = u.length - d - 1, R = h140;
       for (; A2 >= 0; ) {
         let I2 = Math.min(R, f2);
         if (u[m2] === void 0) break;
@@ -33381,13 +33387,13 @@ var $i = class {
     if (n.length > 0) {
       let l = [], a3 = [];
       for (let f2 = 0; f2 < this.lines.length; f2++) a3.push(this.lines.get(f2));
-      let u = this.lines.length, h139 = u - 1, c = 0, d = n[c];
+      let u = this.lines.length, h140 = u - 1, c = 0, d = n[c];
       this.lines.length = Math.min(this.lines.maxLength, this.lines.length + o2);
       let _3 = 0;
-      for (let f2 = Math.min(this.lines.maxLength - 1, u + o2 - 1); f2 >= 0; f2--) if (d && d.start > h139 + _3) {
+      for (let f2 = Math.min(this.lines.maxLength - 1, u + o2 - 1); f2 >= 0; f2--) if (d && d.start > h140 + _3) {
         for (let A2 = d.newLines.length - 1; A2 >= 0; A2--) this.lines.set(f2--, d.newLines[A2]);
-        f2++, l.push({ index: h139 + 1, amount: d.newLines.length }), _3 += d.newLines.length, d = n[++c];
-      } else this.lines.set(f2, a3[h139--]);
+        f2++, l.push({ index: h140 + 1, amount: d.newLines.length }), _3 += d.newLines.length, d = n[++c];
+      } else this.lines.set(f2, a3[h140--]);
       let p = 0;
       for (let f2 = l.length - 1; f2 >= 0; f2--) l[f2].index += p, this.lines.onInsertEmitter.fire(l[f2]), p += l[f2].amount;
       let m2 = Math.max(0, u + o2 - this.lines.maxLength);
@@ -34221,17 +34227,17 @@ var bn = class extends D {
     if (this._parseStack.state) if (this._parseStack.state === 2) this._parseStack.state = 0, l = this._parseStack.chunkPos + 1;
     else {
       if (r === void 0 || this._parseStack.state === 1) throw this._parseStack.state = 1, new Error("improper continuation due to previous async handler, giving up parsing");
-      let u = this._parseStack.handlers, h139 = this._parseStack.handlerPos - 1;
+      let u = this._parseStack.handlers, h140 = this._parseStack.handlerPos - 1;
       switch (this._parseStack.state) {
         case 3:
-          if (r === false && h139 > -1) {
-            for (; h139 >= 0 && (a3 = u[h139](this._params), a3 !== true); h139--) if (a3 instanceof Promise) return this._parseStack.handlerPos = h139, a3;
+          if (r === false && h140 > -1) {
+            for (; h140 >= 0 && (a3 = u[h140](this._params), a3 !== true); h140--) if (a3 instanceof Promise) return this._parseStack.handlerPos = h140, a3;
           }
           this._parseStack.handlers = [];
           break;
         case 4:
-          if (r === false && h139 > -1) {
-            for (; h139 >= 0 && (a3 = u[h139](), a3 !== true); h139--) if (a3 instanceof Promise) return this._parseStack.handlerPos = h139, a3;
+          if (r === false && h140 > -1) {
+            for (; h140 >= 0 && (a3 = u[h140](), a3 !== true); h140--) if (a3 instanceof Promise) return this._parseStack.handlerPos = h140, a3;
           }
           this._parseStack.handlers = [];
           break;
@@ -34432,7 +34438,7 @@ function bl(s15, t2) {
 var vl = 5e3;
 var gl = 0;
 var vn = class extends D {
-  constructor(e, i, r, n, o2, l, a3, u, h139 = new bn()) {
+  constructor(e, i, r, n, o2, l, a3, u, h140 = new bn()) {
     super();
     this._bufferService = e;
     this._charsetService = i;
@@ -34442,7 +34448,7 @@ var vn = class extends D {
     this._oscLinkService = l;
     this._coreMouseService = a3;
     this._unicodeService = u;
-    this._parser = h139;
+    this._parser = h140;
     this._parseBuffer = new Uint32Array(4096);
     this._stringDecoder = new er();
     this._utf8Decoder = new tr();
@@ -34524,11 +34530,11 @@ var vn = class extends D {
       if (r = this._parser.parse(this._parseBuffer, c)) return this._preserveStack(n, o2, c, 0), this._logSlowResolvingAsync(r), r;
     }
     (this._activeBuffer.x !== n || this._activeBuffer.y !== o2) && this._onCursorMove.fire();
-    let u = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), h139 = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
-    h139 < this._bufferService.rows && this._onRequestRefreshRows.fire({ start: Math.min(h139, this._bufferService.rows - 1), end: Math.min(u, this._bufferService.rows - 1) });
+    let u = this._dirtyRowTracker.end + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp), h140 = this._dirtyRowTracker.start + (this._bufferService.buffer.ybase - this._bufferService.buffer.ydisp);
+    h140 < this._bufferService.rows && this._onRequestRefreshRows.fire({ start: Math.min(h140, this._bufferService.rows - 1), end: Math.min(u, this._bufferService.rows - 1) });
   }
   print(e, i, r) {
-    let n, o2, l = this._charsetService.charset, a3 = this._optionsService.rawOptions.screenReaderMode, u = this._bufferService.cols, h139 = this._coreService.decPrivateModes.wraparound, c = this._coreService.modes.insertMode, d = this._curAttrData, _3 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
+    let n, o2, l = this._charsetService.charset, a3 = this._optionsService.rawOptions.screenReaderMode, u = this._bufferService.cols, h140 = this._coreService.decPrivateModes.wraparound, c = this._coreService.modes.insertMode, d = this._curAttrData, _3 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y);
     this._dirtyRowTracker.markDirty(this._activeBuffer.y), this._activeBuffer.x && r - i > 0 && _3.getWidth(this._activeBuffer.x - 1) === 2 && _3.setCellFromCodepoint(this._activeBuffer.x - 1, 0, 1, d);
     let p = this._parser.precedingJoinState;
     for (let m2 = i; m2 < r; ++m2) {
@@ -34540,7 +34546,7 @@ var vn = class extends D {
       o2 = Ae.extractWidth(f2);
       let A2 = Ae.extractShouldJoin(f2), R = A2 ? Ae.extractWidth(p) : 0;
       if (p = f2, a3 && this._onA11yChar.fire(Ce(n)), this._getCurrentLinkId() && this._oscLinkService.addLineToLink(this._getCurrentLinkId(), this._activeBuffer.ybase + this._activeBuffer.y), this._activeBuffer.x + o2 - R > u) {
-        if (h139) {
+        if (h140) {
           let O2 = _3, I2 = this._activeBuffer.x - R;
           for (this._activeBuffer.x = R, this._activeBuffer.y++, this._activeBuffer.y === this._activeBuffer.scrollBottom + 1 ? (this._activeBuffer.y--, this._bufferService.scroll(this._eraseAttrData(), true)) : (this._activeBuffer.y >= this._bufferService.rows && (this._activeBuffer.y = this._bufferService.rows - 1), this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).isWrapped = true), _3 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y), R > 0 && _3 instanceof Ze && _3.copyCellsFrom(O2, I2, 0, R, false); I2 < u; ) O2.setCellFromCodepoint(I2++, 0, 1, d);
         } else if (this._activeBuffer.x = u - 1, o2 === 2) continue;
@@ -34797,13 +34803,13 @@ var vn = class extends D {
   repeatPrecedingCharacter(e) {
     let i = this._parser.precedingJoinState;
     if (!i) return true;
-    let r = e.params[0] || 1, n = Ae.extractWidth(i), o2 = this._activeBuffer.x - n, a3 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(o2), u = new Uint32Array(a3.length * r), h139 = 0;
+    let r = e.params[0] || 1, n = Ae.extractWidth(i), o2 = this._activeBuffer.x - n, a3 = this._activeBuffer.lines.get(this._activeBuffer.ybase + this._activeBuffer.y).getString(o2), u = new Uint32Array(a3.length * r), h140 = 0;
     for (let d = 0; d < a3.length; ) {
       let _3 = a3.codePointAt(d) || 0;
-      u[h139++] = _3, d += _3 > 65535 ? 2 : 1;
+      u[h140++] = _3, d += _3 > 65535 ? 2 : 1;
     }
-    let c = h139;
-    for (let d = 1; d < r; ++d) u.copyWithin(c, 0, h139), c += h139;
+    let c = h140;
+    for (let d = 1; d < r; ++d) u.copyWithin(c, 0, h140), c += h140;
     return this.print(u, 0, c), true;
   }
   sendDeviceAttributesPrimary(e) {
@@ -34978,8 +34984,8 @@ var vn = class extends D {
   requestMode(e, i) {
     let r;
     ((P) => (P[P.NOT_RECOGNIZED = 0] = "NOT_RECOGNIZED", P[P.SET = 1] = "SET", P[P.RESET = 2] = "RESET", P[P.PERMANENTLY_SET = 3] = "PERMANENTLY_SET", P[P.PERMANENTLY_RESET = 4] = "PERMANENTLY_RESET"))(r ||= {});
-    let n = this._coreService.decPrivateModes, { activeProtocol: o2, activeEncoding: l } = this._coreMouseService, a3 = this._coreService, { buffers: u, cols: h139 } = this._bufferService, { active: c, alt: d } = u, _3 = this._optionsService.rawOptions, p = (A2, R) => (a3.triggerDataEvent(`${b.ESC}[${i ? "" : "?"}${A2};${R}$y`), true), m2 = (A2) => A2 ? 1 : 2, f2 = e.params[0];
-    return i ? f2 === 2 ? p(f2, 4) : f2 === 4 ? p(f2, m2(a3.modes.insertMode)) : f2 === 12 ? p(f2, 3) : f2 === 20 ? p(f2, m2(_3.convertEol)) : p(f2, 0) : f2 === 1 ? p(f2, m2(n.applicationCursorKeys)) : f2 === 3 ? p(f2, _3.windowOptions.setWinLines ? h139 === 80 ? 2 : h139 === 132 ? 1 : 0 : 0) : f2 === 6 ? p(f2, m2(n.origin)) : f2 === 7 ? p(f2, m2(n.wraparound)) : f2 === 8 ? p(f2, 3) : f2 === 9 ? p(f2, m2(o2 === "X10")) : f2 === 12 ? p(f2, m2(_3.cursorBlink)) : f2 === 25 ? p(f2, m2(!a3.isCursorHidden)) : f2 === 45 ? p(f2, m2(n.reverseWraparound)) : f2 === 66 ? p(f2, m2(n.applicationKeypad)) : f2 === 67 ? p(f2, 4) : f2 === 1e3 ? p(f2, m2(o2 === "VT200")) : f2 === 1002 ? p(f2, m2(o2 === "DRAG")) : f2 === 1003 ? p(f2, m2(o2 === "ANY")) : f2 === 1004 ? p(f2, m2(n.sendFocus)) : f2 === 1005 ? p(f2, 4) : f2 === 1006 ? p(f2, m2(l === "SGR")) : f2 === 1015 ? p(f2, 4) : f2 === 1016 ? p(f2, m2(l === "SGR_PIXELS")) : f2 === 1048 ? p(f2, 1) : f2 === 47 || f2 === 1047 || f2 === 1049 ? p(f2, m2(c === d)) : f2 === 2004 ? p(f2, m2(n.bracketedPasteMode)) : f2 === 2026 ? p(f2, m2(n.synchronizedOutput)) : p(f2, 0);
+    let n = this._coreService.decPrivateModes, { activeProtocol: o2, activeEncoding: l } = this._coreMouseService, a3 = this._coreService, { buffers: u, cols: h140 } = this._bufferService, { active: c, alt: d } = u, _3 = this._optionsService.rawOptions, p = (A2, R) => (a3.triggerDataEvent(`${b.ESC}[${i ? "" : "?"}${A2};${R}$y`), true), m2 = (A2) => A2 ? 1 : 2, f2 = e.params[0];
+    return i ? f2 === 2 ? p(f2, 4) : f2 === 4 ? p(f2, m2(a3.modes.insertMode)) : f2 === 12 ? p(f2, 3) : f2 === 20 ? p(f2, m2(_3.convertEol)) : p(f2, 0) : f2 === 1 ? p(f2, m2(n.applicationCursorKeys)) : f2 === 3 ? p(f2, _3.windowOptions.setWinLines ? h140 === 80 ? 2 : h140 === 132 ? 1 : 0 : 0) : f2 === 6 ? p(f2, m2(n.origin)) : f2 === 7 ? p(f2, m2(n.wraparound)) : f2 === 8 ? p(f2, 3) : f2 === 9 ? p(f2, m2(o2 === "X10")) : f2 === 12 ? p(f2, m2(_3.cursorBlink)) : f2 === 25 ? p(f2, m2(!a3.isCursorHidden)) : f2 === 45 ? p(f2, m2(n.reverseWraparound)) : f2 === 66 ? p(f2, m2(n.applicationKeypad)) : f2 === 67 ? p(f2, 4) : f2 === 1e3 ? p(f2, m2(o2 === "VT200")) : f2 === 1002 ? p(f2, m2(o2 === "DRAG")) : f2 === 1003 ? p(f2, m2(o2 === "ANY")) : f2 === 1004 ? p(f2, m2(n.sendFocus)) : f2 === 1005 ? p(f2, 4) : f2 === 1006 ? p(f2, m2(l === "SGR")) : f2 === 1015 ? p(f2, 4) : f2 === 1016 ? p(f2, m2(l === "SGR_PIXELS")) : f2 === 1048 ? p(f2, 1) : f2 === 47 || f2 === 1047 || f2 === 1049 ? p(f2, m2(c === d)) : f2 === 2004 ? p(f2, m2(n.bracketedPasteMode)) : f2 === 2026 ? p(f2, m2(n.synchronizedOutput)) : p(f2, 0);
   }
   _updateAttrColor(e, i, r, n, o2) {
     return i === 2 ? (e |= 50331648, e &= -16777216, e |= De.fromColorRGB([r, n, o2])) : i === 5 && (e &= -50331904, e |= 33554432 | r & 255), e;
@@ -35773,8 +35779,8 @@ var Tt = class extends D {
   _renderRows(e, i) {
     let r = this._terminal.buffer, n = r.lines.length.toString();
     for (let o2 = e; o2 <= i; o2++) {
-      let l = r.lines.get(r.ydisp + o2), a3 = [], u = l?.translateToString(true, void 0, void 0, a3) || "", h139 = (r.ydisp + o2 + 1).toString(), c = this._rowElements[o2];
-      c && (u.length === 0 ? (c.textContent = " ", this._rowColumns.set(c, [0, 1])) : (c.textContent = u, this._rowColumns.set(c, a3)), c.setAttribute("aria-posinset", h139), c.setAttribute("aria-setsize", n), this._alignRowWidth(c));
+      let l = r.lines.get(r.ydisp + o2), a3 = [], u = l?.translateToString(true, void 0, void 0, a3) || "", h140 = (r.ydisp + o2 + 1).toString(), c = this._rowElements[o2];
+      c && (u.length === 0 ? (c.textContent = " ", this._rowColumns.set(c, [0, 1])) : (c.textContent = u, this._rowColumns.set(c, a3)), c.setAttribute("aria-posinset", h140), c.setAttribute("aria-setsize", n), this._alignRowWidth(c));
     }
     this._announceCharacters();
   }
@@ -35786,11 +35792,11 @@ var Tt = class extends D {
     if (o2 === l || e.relatedTarget !== n) return;
     let a3, u;
     if (i === 0 ? (a3 = r, u = this._rowElements.pop(), this._rowContainer.removeChild(u)) : (a3 = this._rowElements.shift(), u = r, this._rowContainer.removeChild(a3)), a3.removeEventListener("focus", this._topBoundaryFocusListener), u.removeEventListener("focus", this._bottomBoundaryFocusListener), i === 0) {
-      let h139 = this._createAccessibilityTreeNode();
-      this._rowElements.unshift(h139), this._rowContainer.insertAdjacentElement("afterbegin", h139);
+      let h140 = this._createAccessibilityTreeNode();
+      this._rowElements.unshift(h140), this._rowContainer.insertAdjacentElement("afterbegin", h140);
     } else {
-      let h139 = this._createAccessibilityTreeNode();
-      this._rowElements.push(h139), this._rowContainer.appendChild(h139);
+      let h140 = this._createAccessibilityTreeNode();
+      this._rowElements.push(h140), this._rowContainer.appendChild(h140);
     }
     this._rowElements[0].addEventListener("focus", this._topBoundaryFocusListener), this._rowElements[this._rowElements.length - 1].addEventListener("focus", this._bottomBoundaryFocusListener), this._terminal.scrollLines(i === 0 ? -1 : 1), this._rowElements[i === 0 ? 1 : this._rowElements.length - 2].focus(), e.preventDefault(), e.stopImmediatePropagation();
   }
@@ -35810,12 +35816,12 @@ var Tt = class extends D {
     if ((i.node.compareDocumentPosition(r.node) & Node.DOCUMENT_POSITION_PRECEDING || i.node === r.node && i.offset > r.offset) && ([i, r] = [r, i]), i.node.compareDocumentPosition(this._rowElements[0]) & (Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_FOLLOWING) && (i = { node: this._rowElements[0].childNodes[0], offset: 0 }), !this._rowContainer.contains(i.node)) return;
     let n = this._rowElements.slice(-1)[0];
     if (r.node.compareDocumentPosition(n) & (Node.DOCUMENT_POSITION_CONTAINED_BY | Node.DOCUMENT_POSITION_PRECEDING) && (r = { node: n, offset: n.textContent?.length ?? 0 }), !this._rowContainer.contains(r.node)) return;
-    let o2 = ({ node: u, offset: h139 }) => {
+    let o2 = ({ node: u, offset: h140 }) => {
       let c = u instanceof Text ? u.parentNode : u, d = parseInt(c?.getAttribute("aria-posinset"), 10) - 1;
       if (isNaN(d)) return console.warn("row is invalid. Race condition?"), null;
       let _3 = this._rowColumns.get(c);
       if (!_3) return console.warn("columns is null. Race condition?"), null;
-      let p = h139 < _3.length ? _3[h139] : _3.slice(-1)[0] + 1;
+      let p = h140 < _3.length ? _3[h140] : _3.slice(-1)[0] + 1;
       return p >= this._terminal.cols && (++d, p = 0), { row: d, column: p };
     }, l = o2(i), a3 = o2(r);
     if (!(!l || !a3)) {
@@ -35916,8 +35922,8 @@ var hi = class extends D {
     for (let n = 0; n < i.size; n++) {
       let o2 = i.get(n);
       if (o2) for (let l = 0; l < o2.length; l++) {
-        let a3 = o2[l], u = a3.link.range.start.y < e ? 0 : a3.link.range.start.x, h139 = a3.link.range.end.y > e ? this._bufferService.cols : a3.link.range.end.x;
-        for (let c = u; c <= h139; c++) {
+        let a3 = o2[l], u = a3.link.range.start.y < e ? 0 : a3.link.range.start.x, h140 = a3.link.range.end.y > e ? this._bufferService.cols : a3.link.range.end.x;
+        for (let c = u; c <= h140; c++) {
           if (r.has(c)) {
             o2.splice(l--, 1);
             break;
@@ -36161,27 +36167,27 @@ var yn = class extends Sn {
     function r(l) {
       let a3 = e._mouseService.getMouseReportCoords(l, e.screenElement);
       if (!a3) return false;
-      let u, h139;
+      let u, h140;
       switch (l.overrideType || l.type) {
         case "mousemove":
-          h139 = 32, l.buttons === void 0 ? (u = 3, l.button !== void 0 && (u = l.button < 3 ? l.button : 3)) : u = l.buttons & 1 ? 0 : l.buttons & 4 ? 1 : l.buttons & 2 ? 2 : 3;
+          h140 = 32, l.buttons === void 0 ? (u = 3, l.button !== void 0 && (u = l.button < 3 ? l.button : 3)) : u = l.buttons & 1 ? 0 : l.buttons & 4 ? 1 : l.buttons & 2 ? 2 : 3;
           break;
         case "mouseup":
-          h139 = 0, u = l.button < 3 ? l.button : 3;
+          h140 = 0, u = l.button < 3 ? l.button : 3;
           break;
         case "mousedown":
-          h139 = 1, u = l.button < 3 ? l.button : 3;
+          h140 = 1, u = l.button < 3 ? l.button : 3;
           break;
         case "wheel":
           if (e._customWheelEventHandler && e._customWheelEventHandler(l) === false) return false;
           let c = l.deltaY;
           if (c === 0 || e.coreMouseService.consumeWheelEvent(l, e._renderService?.dimensions?.device?.cell?.height, e._coreBrowserService?.dpr) === 0) return false;
-          h139 = c < 0 ? 0 : 1, u = 4;
+          h140 = c < 0 ? 0 : 1, u = 4;
           break;
         default:
           return false;
       }
-      return h139 === void 0 || u === void 0 || u > 4 ? false : e.coreMouseService.triggerMouseEvent({ col: a3.col, row: a3.row, x: a3.x, y: a3.y, button: u, action: h139, ctrl: l.ctrlKey, alt: l.altKey, shift: l.shiftKey });
+      return h140 === void 0 || u === void 0 || u > 4 ? false : e.coreMouseService.triggerMouseEvent({ col: a3.col, row: a3.row, x: a3.x, y: a3.y, button: u, action: h140, ctrl: l.ctrlKey, alt: l.altKey, shift: l.shiftKey });
     }
     let n = { mouseup: null, wheel: null, mousedrag: null, mousemove: null }, o2 = { mouseup: (l) => (r(l), l.buttons || (this._document.removeEventListener("mouseup", n.mouseup), n.mousedrag && this._document.removeEventListener("mousemove", n.mousedrag)), this.cancel(l)), wheel: (l) => (r(l), this.cancel(l, true)), mousedrag: (l) => {
       l.buttons && r(l);
@@ -36198,8 +36204,8 @@ var yn = class extends Sn {
         if (!this.buffer.hasScrollback) {
           if (l.deltaY === 0) return false;
           if (e.coreMouseService.consumeWheelEvent(l, e._renderService?.dimensions?.device?.cell?.height, e._coreBrowserService?.dpr) === 0) return this.cancel(l, true);
-          let h139 = b.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (l.deltaY < 0 ? "A" : "B");
-          return this.coreService.triggerDataEvent(h139, true), this.cancel(l, true);
+          let h140 = b.ESC + (this.coreService.decPrivateModes.applicationCursorKeys ? "O" : "[") + (l.deltaY < 0 ? "A" : "B");
+          return this.coreService.triggerDataEvent(h140, true), this.cancel(l, true);
         }
       }
     }, { passive: false }));
@@ -42853,7 +42859,7 @@ function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers
   return hasPrivateRequestTools(opener?.source) ? (0, import_react41.createElement)("div", { className: "gb-turn-duration" }, (0, import_react41.createElement)(DelegatedToolsButton, { actions, botId, sessionId, turn })) : (0, import_react41.createElement)(CellEmpty);
 }
 function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
-  if (!botId || !Number.isSafeInteger(turn)) return null;
+  if (!botId || !Number.isSafeInteger(turn) || !actions?.openDelegatedTools) return null;
   return (0, import_react41.createElement)(
     "button",
     {
@@ -43511,6 +43517,21 @@ function ActivityRow({ bot, room: room2, roster, markState, label: label2, label
     )
   );
 }
+function DelegatedProgress({ delegated, botId, sessionId, actions, readOnly }) {
+  const { activity: activity2, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock);
+  return (0, import_react42.createElement)(
+    "div",
+    { className: "bt-delegated-progress" },
+    (0, import_react42.createElement)(
+      "div",
+      { role: "status" },
+      (0, import_react42.createElement)("strong", null, activity2),
+      milestone ? (0, import_react42.createElement)("span", null, milestone) : null,
+      (0, import_react42.createElement)("small", null, detail)
+    ),
+    !readOnly && delegated.canInspect && (0, import_react42.createElement)(DelegatedToolsButton, { actions, botId, sessionId, turn: delegated.turn })
+  );
+}
 var mountMissed = false;
 function findHost() {
   const flow = document.querySelector("[data-chat-flow] [data-chat-running]")?.closest("[data-chat-flow]") ?? document.querySelector("[data-chat-flow]");
@@ -43680,21 +43701,13 @@ function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useLive, us
     (0, import_react42.createElement)("span", { role: "status" }, "消息正在等待。将原生终端交还聊天后继续执行。"),
     (0, import_react42.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: openTerminal }, "打开终端并交还")
   ), host);
-  if (host && delegated) {
-    const { activity: activity2, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock);
-    return (0, import_react_dom5.createPortal)((0, import_react42.createElement)(
-      "div",
-      { className: "bt-delegated-progress" },
-      (0, import_react42.createElement)(
-        "div",
-        { role: "status" },
-        (0, import_react42.createElement)("strong", null, activity2),
-        milestone ? (0, import_react42.createElement)("span", null, milestone) : null,
-        (0, import_react42.createElement)("small", null, detail)
-      ),
-      !roster.readOnly && delegated.canInspect && (0, import_react42.createElement)(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })
-    ), host);
-  }
+  if (host && delegated) return (0, import_react_dom5.createPortal)((0, import_react42.createElement)(DelegatedProgress, {
+    delegated,
+    botId: bot?.id,
+    sessionId,
+    actions,
+    readOnly: roster.readOnly
+  }), host);
   if (!host || phase === null || !shown) return null;
   const inBackground = shown.key === "background";
   const summary = inBackground ? backgroundSummary(tasks, t) : t("{count} background tasks", { count: tasks.length });
@@ -44925,6 +44938,37 @@ function SidebarCollapse({ onToggle, expanded }) {
   const label2 = t(expanded === false ? "Expand sidebar" : "Collapse sidebar");
   return (0, import_react47.createElement)("button", { type: "button", className: "bt-round bt-side-collapse", "aria-label": label2, "aria-expanded": expanded, title: label2, onClick: onToggle }, (0, import_react47.createElement)(SidebarIcon));
 }
+function SidebarToolbar({ onNewSection, onSearch, onNew, onToggle, expanded, disabledReason }) {
+  const tool = (label2, Icon2, action3) => (0, import_react47.createElement)("button", {
+    type: "button",
+    className: "bt-round",
+    "aria-label": label2,
+    title: action3 ? label2 : disabledReason,
+    disabled: !action3,
+    "aria-description": action3 ? void 0 : disabledReason,
+    onClick: action3
+  }, (0, import_react47.createElement)(Icon2));
+  return (0, import_react47.createElement)(
+    "div",
+    { className: "bt-side-top" },
+    (0, import_react47.createElement)(SidebarBrand),
+    tool(t("New section"), FolderIcon, onNewSection),
+    tool(t("Search"), SearchIcon, onSearch),
+    tool(t("New…"), PlusIcon, onNew),
+    onToggle && (0, import_react47.createElement)(SidebarCollapse, { onToggle, expanded })
+  );
+}
+function SidebarFooter({ wide, leading, settings: settings2, plugins, railNew }) {
+  return (0, import_react47.createElement)(
+    "div",
+    { className: wide ? "bt-leftcol-foot" : "bt-leftcol-foot bt-leftcol-foot-rail" },
+    wide ? leading : railNew,
+    wide && plugins,
+    settings2,
+    !wide && plugins,
+    !wide && leading
+  );
+}
 function TitleToggle({ hidden, onToggle }) {
   if (typeof document === "undefined") return null;
   const titlebar = document.documentElement.hasAttribute("data-windows-titlebar");
@@ -45261,15 +45305,12 @@ function TeamSidebar(props) {
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, []);
-  const top = wideContent ? (0, import_react47.createElement)(
-    "div",
-    { className: "bt-side-top" },
-    (0, import_react47.createElement)(SidebarBrand),
-    (0, import_react47.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New section"), title: t("New section"), onClick: createNewSection }, (0, import_react47.createElement)(FolderIcon)),
-    (0, import_react47.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("Search"), title: t("Search"), onClick: () => actions.openPalette() }, (0, import_react47.createElement)(SearchIcon)),
-    (0, import_react47.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react47.createElement)(PlusIcon)),
-    (0, import_react47.createElement)(SidebarCollapse, { onToggle })
-  ) : (0, import_react47.createElement)(
+  const top = wideContent ? (0, import_react47.createElement)(SidebarToolbar, {
+    onNewSection: createNewSection,
+    onSearch: () => actions.openPalette(),
+    onNew: () => actions.openNewChat("new"),
+    onToggle
+  }) : (0, import_react47.createElement)(
     "div",
     { className: "bt-rail-top" },
     (0, import_react47.createElement)(UpdateNotice, { useUpdate: props.useUpdate, actions, dismissedUpdate, dismissUpdate }),
@@ -45297,15 +45338,13 @@ function TeamSidebar(props) {
     draggable: false,
     onError: () => setBrokenAvatar(avatarURL)
   }) : (0, import_react47.createElement)(AccountIcon));
-  const foot = (0, import_react47.createElement)(
-    "div",
-    { className: wideContent ? "bt-leftcol-foot" : "bt-leftcol-foot bt-leftcol-foot-rail" },
-    wideContent ? accountButton : (0, import_react47.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react47.createElement)(PlusIcon)),
-    wideContent && (0, import_react47.createElement)(PluginsButton, { actions }),
-    (0, import_react47.createElement)(AccountLauncher, { seat: false, actions, settingsOpen }),
-    !wideContent && (0, import_react47.createElement)(PluginsButton, { actions }),
-    !wideContent && accountButton
-  );
+  const foot = (0, import_react47.createElement)(SidebarFooter, {
+    wide: wideContent,
+    leading: accountButton,
+    railNew: (0, import_react47.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react47.createElement)(PlusIcon)),
+    plugins: (0, import_react47.createElement)(PluginsButton, { actions }),
+    settings: (0, import_react47.createElement)(AccountLauncher, { seat: false, actions, settingsOpen })
+  });
   const dock = actions.godbot?.navigation?.(wideContent, roster, actions);
   const content = (0, import_react47.createElement)(
     "div",
@@ -52620,7 +52659,7 @@ function useNewSession(bot, roster, actions, sessionId) {
   };
   return { state: shown, start };
 }
-function NewSessionButton({ bot, roster, actions, sessionId }) {
+function NewSessionButton({ bot, roster, actions, sessionId, disabledReason }) {
   const { state, start } = useNewSession(bot, roster, actions, sessionId);
   if (state === null) return null;
   const opening = state === "opening";
@@ -52633,7 +52672,9 @@ function NewSessionButton({ bot, roster, actions, sessionId }) {
       "data-state": state,
       "aria-disabled": state === "ready" ? void 0 : true,
       "aria-label": opening ? t("Starting a new session…") : t("New session"),
-      title: hint,
+      title: disabledReason ?? hint,
+      disabled: Boolean(disabledReason),
+      "aria-description": disabledReason,
       onClick: start
     },
     opening ? (0, import_react63.createElement)("span", { className: "bt-new-session-spin", "aria-hidden": true }) : (0, import_react63.createElement)(NewSessionIcon),
@@ -52718,7 +52759,7 @@ var COPY_ID_CSS = `
 // src/client/team-ui/session-menu.js
 var MENU_WIDTH = 340;
 var MENU_EXIT_MS2 = 120;
-function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
+function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart }) {
   const [open, setOpen] = (0, import_react65.useState)(false);
   const [place, setPlace] = (0, import_react65.useState)(null);
   const [shownPlace, leaving] = useLinger(open ? place : null, MENU_EXIT_MS2);
@@ -52758,9 +52799,10 @@ function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
   if (entries2.length < 2) return null;
   const elsewhere = entries2.filter((entry) => !entry.current && (entry.running || entry.waiting)).length;
   const label2 = background > 0 ? `${t("Switch session")} · ${t("{count} running in the background", { count: background })}` : t("Switch session");
+  const selected = (entry) => viewedPart ? entry.parts.includes(viewedPart) : entry.current;
   const pick2 = (entry) => {
     close();
-    if (entry.current) return;
+    if (selected(entry)) return;
     void Promise.resolve(actions.openPart(bot.id, entry.head)).catch((error) => actions.reportError(error, "open-session"));
   };
   return (0, import_react65.createElement)(
@@ -52793,20 +52835,20 @@ function SessionMenu({ bot, roster, actions, useSessions, useWork }) {
         const meta = sessionMeta(entry, entry.at);
         return (0, import_react65.createElement)(
           "div",
-          { key: entry.id, className: "bt-smenu-row", role: "none", "data-current": entry.current || void 0 },
+          { key: entry.id, className: "bt-smenu-row", role: "none", "data-current": selected(entry) || void 0 },
           (0, import_react65.createElement)(
             "button",
             {
               type: "button",
               role: "menuitemradio",
-              "aria-checked": entry.current,
+              "aria-checked": selected(entry),
               className: "bt-smenu-item",
               "data-tone": meta.tone,
-              "data-current": entry.current || void 0,
+              "data-current": selected(entry) || void 0,
               title: [name, sessionTime(entry.at)].filter(Boolean).join("\n"),
               onClick: () => pick2(entry)
             },
-            (0, import_react65.createElement)("span", { className: "bt-smenu-mark", "aria-hidden": true }, entry.current ? (0, import_react65.createElement)(CheckIcon) : null),
+            (0, import_react65.createElement)("span", { className: "bt-smenu-mark", "aria-hidden": true }, selected(entry) ? (0, import_react65.createElement)(CheckIcon) : null),
             (0, import_react65.createElement)("span", { className: "bt-smenu-title" }, name),
             (0, import_react65.createElement)("span", { className: "bt-smenu-meta" }, meta.text)
           ),
@@ -52918,7 +52960,7 @@ function BotHeaderModel({ bot, roster, actions, sessionId }) {
     !roster.readOnly && (0, import_react66.createElement)(Caret)
   );
 }
-function BotUsageButton({ bot, actions }) {
+function BotUsageButton({ bot, actions, disabledReason }) {
   const [open, setOpen] = (0, import_react66.useState)(false);
   const label2 = t("{name}'s local agent usage", { name: bot.name });
   return (0, import_react66.createElement)(
@@ -52927,7 +52969,9 @@ function BotUsageButton({ bot, actions }) {
     (0, import_react66.createElement)("button", {
       type: "button",
       className: "bt-icon-btn gb-usage-button",
-      title: label2,
+      title: disabledReason ?? label2,
+      disabled: !!disabledReason,
+      "aria-description": disabledReason,
       "aria-label": label2,
       "aria-haspopup": "dialog",
       "aria-expanded": open,
@@ -52943,6 +52987,46 @@ function BotUsageButton({ bot, actions }) {
       actions.openSettings("local-agents", "usage");
     } })), document.body) : null
   );
+}
+function ConversationBar({ heading: heading2, title: title2, conversationId, children }) {
+  return (0, import_react66.createElement)(
+    "div",
+    { className: "gb-chat-bar" },
+    (0, import_react66.createElement)("div", { className: "gb-chat-heading" }, heading2),
+    conversationId && (0, import_react66.createElement)(
+      "div",
+      { className: "gb-chat-title", title: title2 || void 0 },
+      title2 ? (0, import_react66.createElement)("span", { className: "gb-chat-title-text" }, title2) : null,
+      (0, import_react66.createElement)(CopyIdButton, { id: conversationId })
+    ),
+    children && (0, import_react66.createElement)("div", { className: "gb-chat-tools" }, children)
+  );
+}
+function ConversationTools({ bot, room: room2, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine, viewedPart, disabledReason, device }) {
+  const current2 = bot && currentPart(bot) === sessionId;
+  return (0, import_react66.createElement)(
+    import_react66.Fragment,
+    null,
+    current2 && (0, import_react66.createElement)(NewSessionButton, { bot, roster, actions, sessionId, disabledReason }),
+    bot && (current2 || viewedPart) && (0, import_react66.createElement)(SessionMenu, { bot, roster, actions, useSessions, useWork, viewedPart }),
+    room2 && (0, import_react66.createElement)(GroupSearchButton, { room: room2, actions, disabledReason }),
+    actions.godbot?.computerButton?.(bot, sessionId, roster, actions, useComputer),
+    actions.godbot?.browserButton?.(bot, sessionId, roster),
+    actions.godbot?.nativeButton?.(bot, sessionId, roster, actions, terminalActive),
+    engine && !roster.readOnly && (0, import_react66.createElement)(BotUsageButton, { bot, actions, disabledReason }),
+    device
+  );
+}
+function GroupSearchButton({ room: room2, actions, disabledReason }) {
+  return (0, import_react66.createElement)("button", {
+    type: "button",
+    className: "bt-icon-btn bt-head-search",
+    "aria-label": t("Search this group"),
+    title: disabledReason ?? t("Search this group"),
+    disabled: !!disabledReason,
+    "aria-description": disabledReason,
+    onClick: () => actions.openGroupSearch(room2.id)
+  }, (0, import_react66.createElement)(SearchIcon));
 }
 function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSession, useActivity, useMemoryNews, useTurnClock, useUi, useLive, useWork, useStore, useConversationViews, selectView, actions, useComputer }) {
   const roster = useRoster((value) => value);
@@ -53067,49 +53151,21 @@ function HeaderPill({ sessionId, useRoster, useSessions, useSessionStatus, useSe
     (0, import_react66.createElement)(MemoryNotice, { shown: memoryNotice }),
     (0, import_react66.createElement)("span", { className: "bt-pill-go", "aria-hidden": true }, (0, import_react66.createElement)(GoArrow))
   );
-  const search = room2 !== void 0 && !away ? (0, import_react66.createElement)("button", {
-    type: "button",
-    className: "bt-icon-btn bt-head-search",
-    "aria-label": t("Search this group"),
-    title: t("Search this group"),
-    onClick: () => actions.openGroupSearch(room2.id)
-  }, (0, import_react66.createElement)(SearchIcon)) : null;
+  const search = room2 && !away ? (0, import_react66.createElement)(GroupSearchButton, { room: room2, actions }) : null;
   return (0, import_react66.createElement)(
     "div",
     { className: "bt-head" },
-    showGoal ? (0, import_react66.createElement)(import_react66.Fragment, null, (0, import_react66.createElement)(GoalIsland, { room: room2, goal, view, open: goalOpen, composing: goalCompose, roomWork, roster, actions, pill }), search) : (0, import_react66.createElement)(
-      "div",
-      { className: "gb-chat-bar" },
-      (0, import_react66.createElement)(
-        "div",
-        { className: "gb-chat-heading" },
+    showGoal ? (0, import_react66.createElement)(import_react66.Fragment, null, (0, import_react66.createElement)(GoalIsland, { room: room2, goal, view, open: goalOpen, composing: goalCompose, roomWork, roster, actions, pill }), search) : (0, import_react66.createElement)(ConversationBar, {
+      heading: (0, import_react66.createElement)(
+        import_react66.Fragment,
+        null,
         pill,
         !away && bot && (autoRoute || route?.status === "needs-recovery") ? (0, import_react66.createElement)(SessionAgentRoute, { key: sessionId, bot, route, roster, actions, sessionId, running }) : !away && bot && currentPart(bot) === sessionId ? (0, import_react66.createElement)(BotHeaderModel, { key: bot.appliedModel ?? bot.model, bot, roster, actions, sessionId }) : null,
         !away && failover ? (0, import_react66.createElement)(FailoverActivity, { row: failover, roster, actions }) : null
       ),
-      // The open conversation's ID, to copy when reporting a problem with it. A Bot's
-      // conversation keeps its first part's ID when Godbot moves it on to a fresh part.
-      !away && roster?.ready !== false ? (0, import_react66.createElement)(
-        "div",
-        { className: "gb-chat-title", title: conversationTitleValue || void 0 },
-        conversationTitleValue ? (0, import_react66.createElement)("span", { className: "gb-chat-title-text" }, conversationTitleValue) : null,
-        (0, import_react66.createElement)(CopyIdButton, { id: (bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId })
-      ) : null,
-      !away && (0, import_react66.createElement)(
-        "div",
-        { className: "gb-chat-tools" },
-        // Start a fresh conversation with this Bot.
-        bot && currentPart(bot) === sessionId ? (0, import_react66.createElement)(NewSessionButton, { key: "new-session", bot, roster, actions, sessionId, variant: "bar" }) : null,
-        // Its other sessions, as a list to switch to.
-        bot && currentPart(bot) === sessionId ? (0, import_react66.createElement)(SessionMenu, { key: "sessions", bot, roster, actions, useSessions, useWork }) : null,
-        search,
-        actions.godbot?.computerButton ? actions.godbot.computerButton(bot, sessionId, roster, actions, useComputer) : null,
-        actions.godbot.browserButton(bot, sessionId, roster),
-        actions.godbot.nativeButton(bot, sessionId, roster, actions, terminalActive),
-        // Only a Bot on a local agent has local agent usage of its own.
-        engine && !roster.readOnly ? (0, import_react66.createElement)(BotUsageButton, { key: sessionId, bot, actions }) : null
-      )
-    ),
+      title: conversationTitleValue,
+      conversationId: !away && roster?.ready !== false ? (bot && conversationOfPart(bot, sessionId)?.id) ?? sessionId : null
+    }, !away && (0, import_react66.createElement)(ConversationTools, { bot, room: room2, sessionId, roster, actions, useSessions, useWork, useComputer, terminalActive, engine })),
     (0, import_react66.createElement)("span", { className: "bt-sr", role: "status" }, memoryNotice ? t("Memory updated") : ""),
     (0, import_react66.createElement)(NewMessagePills, { key: sessionId, sessionId, useSessions, useUi, useTurnClock }),
     (0, import_react66.createElement)(ActivityIndicator, {
@@ -54962,7 +55018,7 @@ var import_react_dom15 = require("react-dom");
 // src/client/team-ui/palette.js
 var import_react72 = require("react");
 var PALETTE_EXIT_MS = 160;
-function CommandPalette({ start, token, roster, actions, useSessions }) {
+function CommandPalette({ start, token, roster, actions, useSessions, placeholder }) {
   const [query, setQuery] = (0, import_react72.useState)(start ?? "");
   const [cursor, setCursor] = (0, import_react72.useState)(0);
   const [leaving, setLeaving] = (0, import_react72.useState)(false);
@@ -55006,7 +55062,7 @@ function CommandPalette({ start, token, roster, actions, useSessions }) {
       subtitle: [bot.role, isMainOf(roster, bot.id) ? t("Main Bot") : ""].filter(Boolean).join(" · "),
       badge: bot.hidden ? t("Hidden") : void 0,
       run: async () => {
-        if (bot.hidden) await actions.setFlags(bot.id, { hidden: false });
+        if (bot.hidden && actions.setFlags) await actions.setFlags(bot.id, { hidden: false });
         actions.openSession(bot.id);
       }
     })),
@@ -55017,7 +55073,7 @@ function CommandPalette({ start, token, roster, actions, useSessions }) {
       subtitle: t("{count} members", { count: room2.members.length }),
       badge: room2.hidden ? t("Hidden") : void 0,
       run: async () => {
-        if (room2.hidden) await actions.setFlags(room2.id, { hidden: false });
+        if (room2.hidden && actions.setFlags) await actions.setFlags(room2.id, { hidden: false });
         actions.openSession(room2.id);
       }
     }))
@@ -55048,7 +55104,7 @@ function CommandPalette({ start, token, roster, actions, useSessions }) {
     { key: "cmd:bot", icon: (0, import_react72.createElement)(PlusIcon), title: t("Create Bot"), run: () => actions.openNewChat("create") },
     { key: "cmd:group", icon: (0, import_react72.createElement)(PeopleIcon), title: t("Create group chat"), run: () => actions.openNewChat("group") },
     { key: "cmd:settings", icon: (0, import_react72.createElement)(GearIcon), title: t("Settings"), run: () => actions.openSettings("general") }
-  ].filter((command) => matchesName(command.title));
+  ].filter((command) => (command.key === "cmd:settings" ? actions.openSettings : actions.openNewChat) && matchesName(command.title));
   if (commands.length) sections.push([t("Commands"), commands]);
   const rows2 = sections.flatMap(([, items]) => items);
   const active2 = Math.min(cursor, Math.max(rows2.length - 1, 0));
@@ -55080,7 +55136,7 @@ ${shown}`, { axis: "y", ...QUICK_EDGES });
         (0, import_react72.createElement)("input", {
           autoFocus: true,
           value: query,
-          placeholder: t("Search Bots, chats and messages"),
+          placeholder: placeholder ?? t("Search Bots, chats and messages"),
           "aria-label": t("Search"),
           role: "combobox",
           "aria-expanded": true,
@@ -58686,7 +58742,7 @@ var widthRange = (view, room2) => view === "browser" ? [MIN_WIDTH, room2 - MIN_C
 var fitWidth = (width, [low, high]) => Math.round(Math.max(low, Math.min(width, high)));
 var shortAddress = (url) => String(url ?? "").replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
 var tabLabel = (page) => page.title || shortAddress(page.url) || t("New tab");
-function PanelMenu({ items, className, "aria-label": label2, title: title2 = label2, active: active2, children }) {
+function PanelMenu({ items, className, "aria-label": label2, title: title2 = label2, active: active2, children, disabledReason }) {
   const [open, setOpen] = (0, import_react86.useState)(false);
   const [shown, leaving] = useLinger(open, 120);
   const wrap = (0, import_react86.useRef)(null);
@@ -58718,7 +58774,9 @@ function PanelMenu({ items, className, "aria-label": label2, title: title2 = lab
       type: "button",
       className,
       "aria-label": label2,
-      title: title2,
+      title: disabledReason ?? title2,
+      disabled: !!disabledReason,
+      "aria-description": disabledReason,
       "data-active": active2 || void 0,
       "aria-haspopup": "menu",
       "aria-expanded": open,
@@ -67983,10 +68041,85 @@ body[data-gb-conversation] .gb-chat-tools {
 body[data-gb-conversation] .gb-chat-tools > .bt-new-session-bar {
   margin-inline-end: 2px;
 }
+/* Keep the Bot/group name, the conversation title and every action reachable in
+   a narrow window. The tools get a second line before the identity is squeezed. */
 @container (max-width: 640px) {
-  body[data-gb-conversation] .bt-head:has(> .gb-chat-bar) { padding-inline: 10px; }
-  body[data-gb-conversation] .gb-chat-bar { gap: 2px; }
-  body[data-gb-conversation] .gb-chat-title { display: none; }
+  body .bt-head > .gb-chat-bar {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding-block: 2px;
+  }
+  body .bt-head .gb-chat-heading {
+    flex: 1 1 10rem;
+    min-width: 0;
+    height: auto;
+  }
+  body .bt-head .gb-chat-heading > .bt-pill {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    padding-inline: 4px;
+  }
+  body .bt-head .bt-pill-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  body .bt-head .gb-bot-model { flex: 0 1 auto; max-width: 6rem; }
+  body .bt-head .gb-chat-title {
+    flex: 1 0 8rem;
+    height: auto;
+    min-width: 0;
+    max-width: none;
+    justify-content: flex-end;
+    padding-inline: 0;
+  }
+  body .bt-head .gb-chat-title:not(:has(.gb-chat-title-text)) { flex: none; }
+  body .bt-head .gb-chat-title-text {
+    padding: 0;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body .bt-head .gb-chat-tools {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    height: auto;
+  }
+  body .bt-head .gb-chat-tools::before { display: none; }
+}
+/* A phone with a visible sidebar rail has about 300px of conversation width. */
+@container (max-width: 360px) {
+  body .bt-head .gb-chat-heading {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  body .bt-head .gb-chat-heading > .bt-pill {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+  body .bt-head .gb-chat-heading > .gb-bot-model {
+    flex: 0 1 auto;
+    max-width: 48%;
+  }
+  body .bt-head .gb-chat-title:has(.gb-chat-title-text) {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  body .bt-head .gb-chat-title-text { text-align: start; }
+}
+@media (max-width: 640px) {
+  body header[data-window-drag]:has(.bt-head > .gb-chat-bar) {
+    position: relative !important;
+    padding: 3px 0 !important;
+  }
+  body header[data-window-drag]:has(.bt-head > .gb-chat-bar)::before { content: none; }
 }
 
 body[data-gb-conversation] [data-conversation-content] {
@@ -68496,6 +68629,39 @@ function createDraftHolds(sessions) {
 
 // src/client/team-ui/index.js
 var inject = ["sessions", "uiWorkspace", "uiConversation", "slots", "theme", "layout"];
+var SHELL_SHEETS = [
+  [SHELL_CSS, "shell"],
+  [SIDEBAR_CSS, "sidebar"],
+  [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, "secrets"],
+  [LEARNING_CSS, "learning"],
+  [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, "models"],
+  [USAGE_CSS, "usage"],
+  [SCHEDULE_CSS, "schedules"],
+  [FEEDBACK_CSS, "feedback"],
+  [ABOUT_CSS, "about"],
+  [MEMBER_CSS + MEMBER_WORK_CSS, "members"],
+  [TASK_CSS, "tasks"],
+  [PASTE_CSS, "paste"],
+  [OPENING_CSS, "opening"],
+  [IM_CSS, "im"],
+  [GOAL_CSS, "goal"],
+  [BOT_GOAL_CSS, "bot-goal"],
+  [USER_MESSAGE_CSS, "user-messages"],
+  [WIDGET_CSS2, "widgets"],
+  [CHANGES_CSS, "changes"],
+  [HANDOFF_CSS, "handoff"],
+  [COPY_ID_CSS, "copy-id"],
+  [SIDE_CSS, "side"],
+  [BROWSER_CSS, "browser"]
+];
+var CONVERSATION_SHEETS = [
+  [CONVERSATION_CSS, "conversation"],
+  [conversation_layout_default, "conversation-layout"],
+  [SESSION_MENU_CSS, "session-menu"],
+  [TURN_ERROR_CSS, "turn-errors"],
+  [QUEUE_CSS, "queue"],
+  [ANNOTATION_CSS, "text-annotation"]
+];
 function apply(ctx, godbot) {
   if (godbot.manageLocale !== false)
     ctx.effect(() => installLocale(ctx.get("locale")), "godbot: interface copy");
@@ -69767,31 +69933,6 @@ function apply(ctx, godbot) {
       for (const off of offs) off();
     };
   };
-  const SHELL_SHEETS = [
-    [SHELL_CSS, "shell"],
-    [SIDEBAR_CSS, "sidebar"],
-    [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, "secrets"],
-    [LEARNING_CSS, "learning"],
-    [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, "models"],
-    [USAGE_CSS, "usage"],
-    [SCHEDULE_CSS, "schedules"],
-    [FEEDBACK_CSS, "feedback"],
-    [ABOUT_CSS, "about"],
-    [MEMBER_CSS + MEMBER_WORK_CSS, "members"],
-    [TASK_CSS, "tasks"],
-    [PASTE_CSS, "paste"],
-    [OPENING_CSS, "opening"],
-    [IM_CSS, "im"],
-    [GOAL_CSS, "goal"],
-    [BOT_GOAL_CSS, "bot-goal"],
-    [USER_MESSAGE_CSS, "user-messages"],
-    [WIDGET_CSS2, "widgets"],
-    [CHANGES_CSS, "changes"],
-    [HANDOFF_CSS, "handoff"],
-    [COPY_ID_CSS, "copy-id"],
-    [SIDE_CSS, "side"],
-    [BROWSER_CSS, "browser"]
-  ];
   let shellSheets = 0;
   actions.holdSettingsLook = () => {
     if (shellSheets > 0) return () => {
@@ -69840,13 +69981,8 @@ function apply(ctx, godbot) {
     () => shadow("shell.overlay", { id: "bot-toast", order: 60, inject: face }, ErrorToast)
   ];
   const installConversation = () => [
-    () => installCompiledStyles(CONVERSATION_CSS, "conversation"),
-    () => installCompiledStyles(conversation_layout_default, "conversation-layout"),
+    ...CONVERSATION_SHEETS.map(([text2, tag]) => () => installCompiledStyles(text2, tag)),
     revealConversationProcess,
-    () => installCompiledStyles(SESSION_MENU_CSS, "session-menu"),
-    () => installCompiledStyles(TURN_ERROR_CSS, "turn-errors"),
-    () => installCompiledStyles(QUEUE_CSS, "queue"),
-    () => installCompiledStyles(ANNOTATION_CSS, "text-annotation"),
     () => installMentions(),
     () => installAtMenu(),
     installHeader,
@@ -71216,45 +71352,582 @@ function TerminalPanel({ client, target, close, mode = "terminal", onModeChange,
   return (0, import_react109.createElement)(TerminalSession, { key, client, target, close, mode, onModeChange, openWork });
 }
 
-// src/client/team-ui/agent-form.js
+// src/client/conversation-tools.js
+var import_react112 = require("react");
+
+// src/client/browser-viewer.js
+var import_react111 = require("react");
+
+// src/client/browser-teaching.js
 var import_react110 = require("react");
-function AgentForm({ initial: initial2, submit: submit2, close }) {
-  const [name, setName] = (0, import_react110.useState)(initial2?.name ?? "");
-  const [command, setCommand] = (0, import_react110.useState)(initial2?.command ?? "");
-  const [args, setArgs] = (0, import_react110.useState)((initial2?.args ?? []).join(" "));
+function button8(label2, onClick, disabled) {
+  return (0, import_react110.createElement)("button", { type: "button", onClick, disabled }, label2);
+}
+function describe(step) {
+  const actions = { click: "点击", navigate: "打开", fill: "输入", key: "按键", scroll: "滚动" };
+  return [
+    actions[step.action],
+    step.origin,
+    step.element && (step.field ?? step.element) + (step.index ? " #" + step.index : ""),
+    step.direction === "up" ? "向上" : step.direction === "down" ? "向下" : step.key,
+    step.destination && "→ " + step.destination
+  ].filter(Boolean).join(" · ");
+}
+function BrowserTeachingPanel({ call: call3, lease, canRecord, recording }) {
+  const [goal, setGoal] = (0, import_react110.useState)("");
+  const [records, setRecords] = (0, import_react110.useState)([]);
+  const [working, setWorking] = (0, import_react110.useState)(false);
+  const [notice, setNotice] = (0, import_react110.useState)("");
   const [error, setError] = (0, import_react110.useState)("");
+  (0, import_react110.useEffect)(() => {
+    let disposed = false;
+    call3("teaching.list").then(
+      (value) => {
+        if (!disposed) setRecords(value.records);
+      },
+      (failure) => {
+        if (!disposed) setError(failure.message);
+      }
+    );
+    return () => {
+      disposed = true;
+    };
+  }, [call3, recording?.id]);
+  const perform = async (action3, values, success) => {
+    setWorking(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await call3("teaching." + action3, values);
+      setNotice(success?.(result) ?? "");
+      if (action3 === "stop" || action3 === "remove") setRecords((await call3("teaching.list")).records);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setWorking(false);
+    }
+  };
+  return (0, import_react110.createElement)(
+    "details",
+    { className: "gb-browser-teaching" },
+    (0, import_react110.createElement)("summary", null, recording ? "正在录制示范 · " + recording.count + " 步" : "浏览器示范"),
+    (0, import_react110.createElement)("p", { className: "gb-modal-note" }, "接管网页后录制操作。示范仅保存网页来源和步骤，用于生成待审核的 Skill。"),
+    error && (0, import_react110.createElement)("p", { role: "alert", className: "gb-error" }, error),
+    notice && (0, import_react110.createElement)("p", { role: "status" }, notice),
+    recording ? button8("结束录制", () => perform("stop", { lease }, (result) => result ? "已保存 " + result.steps.length + " 个步骤" : "这次没有录到操作"), working || !canRecord) : (0, import_react110.createElement)(
+      "div",
+      { className: "gb-modal-actions" },
+      (0, import_react110.createElement)("input", { "aria-label": "示范目标", placeholder: "例如核对一条待审核记录", value: goal, maxLength: 400, onChange: (event) => setGoal(event.target.value) }),
+      button8("开始录制", () => perform("start", { lease, goal }), !goal.trim() || !canRecord || working)
+    ),
+    ...records.slice().reverse().map((record) => (0, import_react110.createElement)(
+      "details",
+      { key: record.id, className: "gb-browser-demonstration" },
+      (0, import_react110.createElement)("summary", null, record.goal + " · " + record.steps.length + " 步"),
+      (0, import_react110.createElement)("ol", null, ...record.steps.map((step, index) => (0, import_react110.createElement)("li", { key: index }, describe(step)))),
+      (0, import_react110.createElement)(
+        "div",
+        { className: "gb-modal-actions" },
+        button8("整理成 Skill 提案", () => perform(
+          "draft",
+          { id: record.id },
+          (result) => result.existing ? "这段示范已有提案，可回 Bot 私聊查看" : "Skill 提案已送到 Bot 私聊等待审核"
+        ), working),
+        button8("删除示范", () => perform("remove", { id: record.id }), working)
+      )
+    ))
+  );
+}
+
+// src/client/browser-viewer.css
+var browser_viewer_default = ".gb-browser-viewer {\n  display: grid;\n  gap: 12px;\n  min-width: 0;\n}\n.gb-browser-title {\n  flex: 1 1 160px;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--bt-ink-2);\n  font-size: 13px;\n}\n.gb-browser-status {\n  display: inline-block;\n  padding: 3px 8px;\n  border-radius: 8px;\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-browser-frame {\n  display: block;\n  width: 100%;\n  height: auto;\n  border-radius: 8px;\n  background: var(--bt-main);\n}\n.gb-browser-frame[data-controllable] { cursor: crosshair; }\n.gb-browser-frame:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }\n.gb-browser-inputs {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n}\n\n.gb-browser-teaching {\n  margin-top: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 8px;\n}\n\n.gb-browser-teaching summary {\n  cursor: pointer;\n}\n\n.gb-browser-demonstration {\n  margin-top: 8px;\n}\n\n.gb-browser-demonstration ol {\n  max-height: 180px;\n  overflow: auto;\n  overflow-wrap: anywhere;\n}\n\n.gb-browser-drawer-pane {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 4px 0;\n}\n.gb-browser-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  border: 0.5px solid var(--bt-line);\n  border-radius: 10px;\n  padding: 12px;\n  background: var(--bt-card);\n}\n.gb-browser-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.gb-browser-row-head {\n  border-bottom: 0.5px solid var(--bt-line);\n  padding-bottom: 8px;\n}\n.gb-browser-label {\n  font-size: 13px;\n  font-weight: 500;\n  color: var(--bt-ink);\n}\n.gb-browser-status-tag {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px 8px;\n  border-radius: 12px;\n  font-size: 12px;\n}\n.gb-browser-status-tag.gb-status-open {\n  background: color-mix(in srgb, var(--bt-green, #10b981) 15%, transparent);\n  color: var(--bt-green, #10b981);\n  font-weight: 500;\n}\n.gb-browser-status-tag.gb-status-closed {\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n}\n.gb-browser-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n.gb-browser-frame-wrap {\n  position: relative;\n  width: 100%;\n  border-radius: 8px;\n  overflow: hidden;\n  border: 0.5px solid var(--bt-line);\n  background: var(--bt-main);\n}\n.gb-browser-url-bar {\n  display: flex;\n  align-items: center;\n  padding: 4px 8px;\n  border-radius: 6px;\n  background: var(--bt-hover);\n  font-size: 12px;\n  color: var(--bt-ink-2);\n}\n";
+
+// src/client/browser-viewer.js
+var surfaceNames = { ego: "Ego Browser", local: "服务器浏览器", container: "独立容器", cloud: "云端容器" };
+var egoProfileNotice = "The Bot will use the sign-ins from the current Ego Browser profile.";
+var egoExternalNotice = "This page is being controlled in Ego Browser. Return control there to resume here.";
+var button9 = (label2, onClick, disabled = false, primary = false) => (0, import_react111.createElement)("button", { type: "button", className: primary ? "gb-modal-primary" : void 0, onClick, disabled }, label2);
+var remoteKeys = /* @__PURE__ */ new Set(["Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"]);
+function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
+  const ownLease = (0, import_react111.useRef)();
+  const lease = sharedLease ?? ownLease;
+  const alive = (0, import_react111.useRef)(false);
+  const [available, setAvailable] = (0, import_react111.useState)([]);
+  const [target, setTarget] = (0, import_react111.useState)("local");
+  const [open, setOpen] = (0, import_react111.useState)(false);
+  const [busy, setBusy] = (0, import_react111.useState)(false);
+  const [frame, setFrame] = (0, import_react111.useState)();
+  const [surface, setSurface] = (0, import_react111.useState)("browser");
+  const [input4, setInput] = (0, import_react111.useState)("");
+  const [address, setAddress] = (0, import_react111.useState)("");
+  const [error, setError] = (0, import_react111.useState)("");
+  const call3 = (0, import_react111.useCallback)((action3, values) => client.dispatch({ action: "browser." + action3, botId: bot.id, sessionId, ...values }), [client, bot.id, sessionId]);
+  (0, import_react111.useEffect)(() => {
+    alive.current = true;
+    call3("status").then((value) => {
+      if (!alive.current) return;
+      setAvailable(value.targets);
+      setTarget(value.target);
+      setOpen(value.open);
+    }, (e) => {
+      if (alive.current) setError(e.message);
+    });
+    return () => {
+      alive.current = false;
+      if (!sharedLease && lease.current) void call3("release", { lease: lease.current }).catch(() => {
+      });
+      if (!sharedLease) lease.current = void 0;
+    };
+  }, [call3, lease, sharedLease]);
+  (0, import_react111.useEffect)(() => {
+    if (!open) return;
+    let stop = false, timer;
+    async function poll() {
+      try {
+        const sentLease = lease.current;
+        const value = await call3("frame", { lease: sentLease, surface });
+        if (!stop) {
+          setFrame(value);
+          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
+        }
+      } catch (e) {
+        if (!stop && !e.message.includes("页面正在切换")) {
+          setError(e.message);
+          setFrame(void 0);
+          setOpen(false);
+          lease.current = void 0;
+          return;
+        }
+      }
+      if (!stop) timer = setTimeout(poll, 550);
+    }
+    void poll();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [open, call3, surface]);
+  const perform = async (work) => {
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+    } catch (e) {
+      if (alive.current) setError(e.message);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+  const controllable = frame?.control === "mine" && lease.current && !busy;
+  const send = (data, afterSend) => perform(async () => {
+    await call3("input", { lease: lease.current, frameId: frame.frameId, surface: frame.surface, ...data });
+    afterSend?.();
+  });
+  const openEnvironment = () => perform(async () => {
+    await call3("open", { target });
+    setSurface("browser");
+    if (alive.current) setOpen(true);
+  });
+  const closeEnvironment = () => perform(async () => {
+    await call3("close", { lease: lease.current });
+    lease.current = void 0;
+    setOpen(false);
+    setFrame(void 0);
+  });
+  const takeControl = () => perform(async () => {
+    const value = await call3("take");
+    lease.current = value.lease;
+  });
+  const releaseControl = () => perform(async () => {
+    await call3("release", { lease: lease.current });
+    lease.current = void 0;
+  });
+  const state = {
+    mine: "你正在控制",
+    other: "另一个页面正在控制",
+    pending: "等待当前 Bot 操作结束",
+    handoff: "Bot 请求你接手",
+    agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
+  };
+  const frameTitle = frame?.title || frame?.url;
+  const externalControl = frame?.control === "external";
+  return (0, import_react111.createElement)(
+    GodbotModal,
+    {
+      title: `${bot.name} 的${open && target === "ego" ? " Ego Browser" : "网页浏览器"}`,
+      close,
+      closeLabel: "关闭面板",
+      wide: true,
+      headerAside: frame && !externalControl && (0, import_react111.createElement)("span", { className: "gb-browser-status", role: "status" }, state[frame.control])
+    },
+    (0, import_react111.createElement)("style", null, browser_viewer_default),
+    error && (0, import_react111.createElement)("p", { className: "gb-modal-note", role: "alert" }, error),
+    !open && (0, import_react111.createElement)(
+      "div",
+      { className: "gb-modal-actions" },
+      (0, import_react111.createElement)("select", {
+        "aria-label": "浏览器执行环境",
+        value: target,
+        disabled: busy || !available.length,
+        onChange: (e) => setTarget(e.target.value)
+      }, available.map((value) => (0, import_react111.createElement)("option", { key: value, value }, surfaceNames[value] ?? value))),
+      button9("打开执行环境", openEnvironment, busy || !available.length, true)
+    ),
+    !open && target === "ego" && (0, import_react111.createElement)("p", { className: "gb-modal-note" }, t(egoProfileNotice)),
+    open && (0, import_react111.createElement)(
+      "div",
+      { className: "gb-browser-viewer" },
+      externalControl && (0, import_react111.createElement)("p", { className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
+      (0, import_react111.createElement)(
+        "div",
+        { className: "gb-modal-actions" },
+        !externalControl && (0, import_react111.createElement)("span", { className: "gb-browser-title", title: frameTitle }, frameTitle || "正在读取画面"),
+        ["container", "cloud"].includes(target) && (0, import_react111.createElement)("select", {
+          "aria-label": "远程视图",
+          value: surface,
+          onChange(e) {
+            setFrame(void 0);
+            setSurface(e.target.value);
+          }
+        }, (0, import_react111.createElement)("option", { value: "browser" }, "网页"), (0, import_react111.createElement)("option", { value: "desktop" }, "完整桌面")),
+        !externalControl && (lease.current ? button9("交还给 Bot", releaseControl, busy) : button9("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
+        button9("关闭执行环境", closeEnvironment, busy || externalControl || frame?.control === "other")
+      ),
+      frame?.data && (0, import_react111.createElement)("img", {
+        src: "data:image/jpeg;base64," + frame.data,
+        alt: frame.surface === "desktop" ? "实时桌面画面" : "实时浏览器画面",
+        draggable: false,
+        className: "gb-browser-frame",
+        "data-controllable": controllable ? "" : void 0,
+        tabIndex: controllable ? 0 : -1,
+        onClick(e) {
+          if (!controllable) return;
+          const rect = e.currentTarget.getBoundingClientRect();
+          e.currentTarget.focus();
+          void send({ kind: "click", x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height });
+        },
+        onKeyDown(e) {
+          if (!controllable || e.ctrlKey || e.metaKey || e.altKey || !remoteKeys.has(e.key)) return;
+          e.preventDefault();
+          void send({ kind: "key", key: e.key });
+        },
+        onWheel(e) {
+          if (controllable) void send({ kind: "scroll", delta: Math.max(-1200, Math.min(1200, e.deltaY)) });
+        }
+      }),
+      frame?.control === "mine" && (0, import_react111.createElement)(
+        "div",
+        { className: "gb-browser-inputs" },
+        frame.surface === "browser" && (0, import_react111.createElement)("input", {
+          type: "url",
+          "aria-label": "网页地址",
+          placeholder: "https://",
+          value: address,
+          onChange: (e) => setAddress(e.target.value)
+        }),
+        frame.surface === "browser" && button9("打开地址", () => send({ kind: "navigate", url: address }), !controllable || !address),
+        (0, import_react111.createElement)("input", {
+          type: "password",
+          autoComplete: "off",
+          "aria-label": "输入到当前网页的内容",
+          value: input4,
+          onChange: (e) => setInput(e.target.value)
+        }),
+        button9("输入到网页", () => send({ kind: "text", text: input4 }, () => setInput("")), !controllable || !input4)
+      )
+    ),
+    (0, import_react111.createElement)(BrowserTeachingPanel, { call: call3, lease: lease.current, canRecord: Boolean(controllable && frame.surface === "browser"), recording: frame?.recording })
+  );
+}
+function WebBrowserButton({ client, bot, sessionId, disabledReason }) {
+  const [shown, setShown] = (0, import_react111.useState)(false);
+  return (0, import_react111.createElement)(
+    import_react111.Fragment,
+    null,
+    (0, import_react111.createElement)("button", { type: "button", className: "bt-icon-btn bt-head-search", "aria-label": "打开网页浏览器", title: disabledReason ?? "打开网页浏览器", disabled: !!disabledReason, "aria-description": disabledReason, onClick: () => setShown(true) }, (0, import_react111.createElement)(Icon, { name: "globe", size: 17 })),
+    shown && (0, import_react111.createElement)(BrowserPanel2, { client, bot, sessionId, close: () => setShown(false) })
+  );
+}
+function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
+  const lease = (0, import_react111.useRef)();
+  const alive = (0, import_react111.useRef)(false);
+  const [available, setAvailable] = (0, import_react111.useState)([]);
+  const [target, setTarget] = (0, import_react111.useState)("local");
+  const [open, setOpen] = (0, import_react111.useState)(false);
+  const [busy, setBusy] = (0, import_react111.useState)(false);
+  const [frame, setFrame] = (0, import_react111.useState)();
+  const [surface, setSurface] = (0, import_react111.useState)("browser");
+  const [input4, setInput] = (0, import_react111.useState)("");
+  const [address, setAddress] = (0, import_react111.useState)("");
+  const [error, setError] = (0, import_react111.useState)("");
+  const [modalOpen, setModalOpen] = (0, import_react111.useState)(false);
+  const call3 = (0, import_react111.useCallback)((action3, values) => client.dispatch({ action: "browser." + action3, botId: bot.id, sessionId, ...values }), [client, bot.id, sessionId]);
+  (0, import_react111.useEffect)(() => {
+    alive.current = true;
+    call3("status").then((value) => {
+      if (!alive.current) return;
+      setAvailable(value.targets ?? ["local"]);
+      setTarget(value.target ?? "local");
+      setOpen(Boolean(value.open));
+    }, (e) => {
+      if (alive.current) setError(e.message);
+    });
+    return () => {
+      alive.current = false;
+      if (lease.current) void call3("release", { lease: lease.current }).catch(() => {
+      });
+      lease.current = void 0;
+    };
+  }, [call3]);
+  (0, import_react111.useEffect)(() => {
+    if (!open) return;
+    let stop = false, timer;
+    async function poll() {
+      try {
+        const sentLease = lease.current;
+        const value = await call3("frame", { lease: sentLease, surface });
+        if (!stop) {
+          setFrame(value);
+          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
+        }
+      } catch (e) {
+        if (!stop && !e.message?.includes("页面正在切换")) {
+          setError(e.message);
+          setFrame(void 0);
+          setOpen(false);
+          lease.current = void 0;
+          return;
+        }
+      }
+      if (!stop) timer = setTimeout(poll, 600);
+    }
+    void poll();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [open, call3, surface]);
+  const perform = async (work) => {
+    setBusy(true);
+    setError("");
+    try {
+      await work();
+    } catch (e) {
+      if (alive.current) setError(e.message);
+    } finally {
+      if (alive.current) setBusy(false);
+    }
+  };
+  const controllable = frame?.control === "mine" && lease.current && !busy;
+  const send = (data, afterSend) => perform(async () => {
+    await call3("input", { lease: lease.current, frameId: frame?.frameId, surface: frame?.surface, ...data });
+    afterSend?.();
+  });
+  const openEnvironment = () => perform(async () => {
+    await call3("open", { target });
+    if (alive.current) setOpen(true);
+  });
+  const closeEnvironment = () => perform(async () => {
+    await call3("close", { lease: lease.current });
+    lease.current = void 0;
+    setOpen(false);
+    setFrame(void 0);
+  });
+  const takeControl = () => perform(async () => {
+    const value = await call3("take");
+    lease.current = value.lease;
+  });
+  const releaseControl = () => perform(async () => {
+    await call3("release", { lease: lease.current });
+    lease.current = void 0;
+  });
+  const state = {
+    mine: "你正在控制",
+    other: "另一个页面正在控制",
+    pending: "等待当前 Bot 操作结束",
+    handoff: "Bot 请求你接手",
+    agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
+  };
+  const frameTitle = frame?.title || frame?.url;
+  const externalControl = frame?.control === "external";
+  return (0, import_react111.createElement)(
+    "div",
+    { className: "gb-browser-drawer-pane" },
+    (0, import_react111.createElement)("style", null, browser_viewer_default),
+    error && (0, import_react111.createElement)("p", { className: "gb-modal-note", role: "alert" }, error),
+    (0, import_react111.createElement)(
+      "div",
+      { className: "gb-browser-section" },
+      (0, import_react111.createElement)(
+        "div",
+        { className: "gb-browser-row gb-browser-row-head" },
+        (0, import_react111.createElement)("span", { className: "gb-browser-label" }, open && target === "ego" ? surfaceNames.ego : "浏览器执行环境"),
+        !externalControl && (0, import_react111.createElement)(
+          "span",
+          { className: `gb-browser-status-tag ${open ? "gb-status-open" : "gb-status-closed"}` },
+          open ? frame ? state[frame.control] ?? "运行中" : "正在运行" : "未开启"
+        )
+      ),
+      !open ? [
+        (0, import_react111.createElement)(
+          "div",
+          { key: "env-pick", className: "gb-browser-row" },
+          (0, import_react111.createElement)("span", { className: "gb-browser-label" }, "环境目标"),
+          (0, import_react111.createElement)("select", {
+            className: "bt-select",
+            "aria-label": "浏览器执行环境",
+            value: target,
+            disabled: busy || !available.length,
+            onChange: (e) => setTarget(e.target.value)
+          }, (available.length ? available : ["local"]).map((value) => (0, import_react111.createElement)("option", { key: value, value }, surfaceNames[value] ?? value)))
+        ),
+        (0, import_react111.createElement)(
+          "div",
+          { key: "actions", className: "gb-browser-actions" },
+          button9("打开执行环境", openEnvironment, busy || !available.length, true)
+        ),
+        (0, import_react111.createElement)(
+          "p",
+          { key: "desc", className: "bt-browser-note", style: { margin: 0 } },
+          target === "ego" ? t(egoProfileNotice) : `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`
+        )
+      ] : [
+        externalControl && (0, import_react111.createElement)("p", { key: "ego-control", className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
+        (0, import_react111.createElement)(
+          "div",
+          { key: "live-actions", className: "gb-browser-actions" },
+          !externalControl && (lease.current ? button9("交还给 Bot", releaseControl, busy) : button9("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
+          button9("放大窗口", () => setModalOpen(true), busy),
+          button9("关闭环境", closeEnvironment, busy || externalControl || frame?.control === "other")
+        ),
+        frameTitle ? (0, import_react111.createElement)(
+          "div",
+          { key: "title", className: "gb-browser-url-bar" },
+          (0, import_react111.createElement)("span", { className: "gb-browser-title", title: frame.url }, frameTitle)
+        ) : null,
+        frame?.data ? (0, import_react111.createElement)(
+          "div",
+          { key: "screen", className: "gb-browser-frame-wrap" },
+          (0, import_react111.createElement)("img", {
+            src: "data:image/jpeg;base64," + frame.data,
+            alt: "实时浏览器画面",
+            draggable: false,
+            className: "gb-browser-frame",
+            "data-controllable": controllable ? "" : void 0,
+            tabIndex: controllable ? 0 : -1,
+            onClick(e) {
+              if (!controllable) return;
+              const rect = e.currentTarget.getBoundingClientRect();
+              e.currentTarget.focus();
+              void send({ kind: "click", x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height });
+            },
+            onKeyDown(e) {
+              if (!controllable || e.ctrlKey || e.metaKey || e.altKey || !remoteKeys.has(e.key)) return;
+              e.preventDefault();
+              void send({ kind: "key", key: e.key });
+            },
+            onWheel(e) {
+              if (controllable) void send({ kind: "scroll", delta: Math.max(-1200, Math.min(1200, e.deltaY)) });
+            }
+          })
+        ) : null,
+        controllable ? (0, import_react111.createElement)(
+          "div",
+          { key: "inputs", className: "gb-browser-inputs" },
+          (0, import_react111.createElement)("input", {
+            type: "url",
+            "aria-label": "网页地址",
+            placeholder: "https://",
+            value: address,
+            onChange: (e) => setAddress(e.target.value)
+          }),
+          button9("打开", () => send({ kind: "navigate", url: address }), !controllable || !address),
+          (0, import_react111.createElement)("input", {
+            type: "password",
+            autoComplete: "off",
+            "aria-label": "输入到当前网页的内容",
+            value: input4,
+            onChange: (e) => setInput(e.target.value)
+          }),
+          button9("输入", () => send({ kind: "text", text: input4 }, () => setInput("")), !controllable || !input4)
+        ) : null,
+        (0, import_react111.createElement)(BrowserTeachingPanel, { key: "teaching", call: call3, lease: lease.current, canRecord: Boolean(controllable && frame?.surface === "browser"), recording: frame?.recording })
+      ]
+    ),
+    modalOpen ? (0, import_react111.createElement)(BrowserPanel2, { client, bot, sessionId, sharedLease: lease, close: () => setModalOpen(false) }) : null
+  );
+}
+
+// src/client/conversation-tools.js
+function NativeAgentButton({ target, active: active2, actions, disabledReason }) {
+  const { sessionId, agent } = target;
+  const title2 = agent === "local-claude-code" ? "打开原生会话并信任此 Bot 的工作目录" : void 0;
+  return (0, import_react112.createElement)(PanelMenu, {
+    className: "gb-native-button",
+    "aria-label": "原生 Agent",
+    active: active2,
+    disabledReason,
+    title: active2 ? "原生 Agent 控制中，聊天消息等待交还" : "原生 Agent",
+    items: [
+      { key: "terminal", icon: TerminalIcon, label: "原生终端", title: title2, onPick: () => actions.showDetails(sessionId, nativeTabs.terminal) },
+      { key: "conversation", icon: ChatsIcon, label: "原生对话", title: title2, onPick: () => actions.showDetails(sessionId, nativeTabs.conversation) }
+    ]
+  }, (0, import_react112.createElement)(TerminalIcon));
+}
+function conversationToolBindings(client, disabledReason) {
+  return {
+    computerButton(bot, id, state, actions, useComputer) {
+      return bot && !state.readOnly && state.computer?.enabled === true && (bot.sessionId ?? bot.id) === id ? (0, import_react112.createElement)(ComputerHeaderButton, { key: "computer:" + bot.id, bot, sessionId: id, roster: state, actions, useComputer, disabledReason }) : null;
+    },
+    browserButton(bot, id, state) {
+      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id ? (0, import_react112.createElement)(WebBrowserButton, { key: "web-browser-" + bot.id, client, bot, sessionId: id, disabledReason }) : null;
+    },
+    nativeButton(bot, id, state, actions, terminalActive) {
+      const target = botNativeTarget(disabledReason && bot ? { ...bot, model: bot.nativeAgent } : bot, id, state);
+      return target && (0, import_react112.createElement)(NativeAgentButton, { key: "native:" + id, target, active: terminalActive, actions, disabledReason });
+    }
+  };
+}
+
+// src/client/team-ui/agent-form.js
+var import_react113 = require("react");
+function AgentForm({ initial: initial2, submit: submit2, close }) {
+  const [name, setName] = (0, import_react113.useState)(initial2?.name ?? "");
+  const [command, setCommand] = (0, import_react113.useState)(initial2?.command ?? "");
+  const [args, setArgs] = (0, import_react113.useState)((initial2?.args ?? []).join(" "));
+  const [error, setError] = (0, import_react113.useState)("");
   const save = () => {
     const payload = { name, command, args: args.split(/\s+/).filter(Boolean) };
     submit2(payload).then(() => close()).catch((failure) => setError(failure?.message ?? String(failure)));
   };
-  return (0, import_react110.createElement)(
+  return (0, import_react113.createElement)(
     "div",
     { className: "bt-set-form" },
-    (0, import_react110.createElement)("label", { className: "bt-set-field" }, (0, import_react110.createElement)("span", null, t("Name")), (0, import_react110.createElement)("input", { className: "bt-input", value: name, autoFocus: true, onChange: (event) => setName(event.target.value) })),
-    (0, import_react110.createElement)(
+    (0, import_react113.createElement)("label", { className: "bt-set-field" }, (0, import_react113.createElement)("span", null, t("Name")), (0, import_react113.createElement)("input", { className: "bt-input", value: name, autoFocus: true, onChange: (event) => setName(event.target.value) })),
+    (0, import_react113.createElement)(
       "div",
       { className: "bt-set-form-row" },
-      (0, import_react110.createElement)("label", { className: "bt-set-field" }, (0, import_react110.createElement)("span", null, t("Command")), (0, import_react110.createElement)("input", { className: "bt-input bt-la-code-input", value: command, placeholder: "my-agent", spellCheck: false, onChange: (event) => setCommand(event.target.value) })),
-      (0, import_react110.createElement)("label", { className: "bt-set-field" }, (0, import_react110.createElement)("span", null, t("Arguments")), (0, import_react110.createElement)("input", { className: "bt-input bt-la-code-input", value: args, placeholder: "acp", spellCheck: false, onChange: (event) => setArgs(event.target.value) }))
+      (0, import_react113.createElement)("label", { className: "bt-set-field" }, (0, import_react113.createElement)("span", null, t("Command")), (0, import_react113.createElement)("input", { className: "bt-input bt-la-code-input", value: command, placeholder: "my-agent", spellCheck: false, onChange: (event) => setCommand(event.target.value) })),
+      (0, import_react113.createElement)("label", { className: "bt-set-field" }, (0, import_react113.createElement)("span", null, t("Arguments")), (0, import_react113.createElement)("input", { className: "bt-input bt-la-code-input", value: args, placeholder: "acp", spellCheck: false, onChange: (event) => setArgs(event.target.value) }))
     ),
-    error ? (0, import_react110.createElement)("div", { className: "bt-error", role: "alert" }, error) : null,
-    (0, import_react110.createElement)(
+    error ? (0, import_react113.createElement)("div", { className: "bt-error", role: "alert" }, error) : null,
+    (0, import_react113.createElement)(
       "div",
       { className: "bt-set-actions bt-set-form-foot" },
-      (0, import_react110.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: close }, t("Cancel")),
-      (0, import_react110.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", onClick: save }, t("Save"))
+      (0, import_react113.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: close }, t("Cancel")),
+      (0, import_react113.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", onClick: save }, t("Save"))
     )
   );
 }
 
 // src/client/sandbox-settings.js
-var import_react111 = require("react");
+var import_react114 = require("react");
 var sandboxKinds = ["antigravity", "claude", "codex"];
 var providerAccountsChanged = "godbot:sandbox-settings-changed";
 function useProviderAccounts(client) {
-  const [catalog, setCatalog] = (0, import_react111.useState)(null);
-  const [error, setError] = (0, import_react111.useState)("");
-  (0, import_react111.useEffect)(() => {
+  const [catalog, setCatalog] = (0, import_react114.useState)(null);
+  const [error, setError] = (0, import_react114.useState)("");
+  (0, import_react114.useEffect)(() => {
     let revision = 0;
     async function refresh() {
       const request4 = ++revision;
@@ -71296,58 +71969,58 @@ function AccountFields({ catalog, kind, accountId, onAccount, cwd, onCwd, disabl
     const roots = accounts.find((a3) => a3.id === id)?.workspaces ?? [];
     if (id && !roots.some((folder) => folder.hostPath === cwd)) onCwd(roots[0]?.hostPath ?? "");
   }
-  return (0, import_react111.createElement)(
+  return (0, import_react114.createElement)(
     "div",
     { className: "gb-sandbox-fields" },
-    (0, import_react111.createElement)(
+    (0, import_react114.createElement)(
       "label",
       { className: "gb-field" },
-      (0, import_react111.createElement)("span", null, "运行账号"),
-      (0, import_react111.createElement)(
+      (0, import_react114.createElement)("span", null, "运行账号"),
+      (0, import_react114.createElement)(
         "select",
         { name: "accountProfileId", value: requireChoice ? "__choose__" : accountId, onChange: choose, disabled },
-        requireChoice && (0, import_react111.createElement)("option", { value: "__choose__", disabled: true }, "请选择运行账号"),
-        !accounts.some((a3) => a3.id === null) && (0, import_react111.createElement)("option", { value: "" }, "本机默认"),
-        accountId && !selected && (0, import_react111.createElement)("option", { value: accountId }, accountId + "（当前不可用）"),
-        accounts.map((a3) => (0, import_react111.createElement)(
+        requireChoice && (0, import_react114.createElement)("option", { value: "__choose__", disabled: true }, "请选择运行账号"),
+        !accounts.some((a3) => a3.id === null) && (0, import_react114.createElement)("option", { value: "" }, "本机默认"),
+        accountId && !selected && (0, import_react114.createElement)("option", { value: accountId }, accountId + "（当前不可用）"),
+        accounts.map((a3) => (0, import_react114.createElement)(
           "option",
           { key: a3.id ?? "local", value: a3.id ?? "", disabled: !a3.available },
           (a3.name || (a3.local ? "本机默认" : a3.slotName)) + (a3.removed ? "（已移出）" : a3.id === provider.defaultAccountId ? "（首选）" : "")
         ))
       )
     ),
-    accountId && (0, import_react111.createElement)(
+    accountId && (0, import_react114.createElement)(
       "label",
       { className: "gb-field" },
-      (0, import_react111.createElement)("span", null, "宿主共享目录"),
-      (0, import_react111.createElement)(
+      (0, import_react114.createElement)("span", null, "宿主共享目录"),
+      (0, import_react114.createElement)(
         "select",
         { name: "sandboxCwd", value: cwd, onChange: (e) => onCwd(e.target.value), disabled: disabled || !selected?.available },
-        !folders.some((w2) => w2.hostPath === cwd) && (0, import_react111.createElement)("option", { value: cwd }, cwd || "请选择目录"),
-        folders.map((w2) => (0, import_react111.createElement)("option", { key: w2.hostPath, value: w2.hostPath }, w2.hostPath + (w2.readOnly ? "（只读）" : "（读写）")))
+        !folders.some((w2) => w2.hostPath === cwd) && (0, import_react114.createElement)("option", { value: cwd }, cwd || "请选择目录"),
+        folders.map((w2) => (0, import_react114.createElement)("option", { key: w2.hostPath, value: w2.hostPath }, w2.hostPath + (w2.readOnly ? "（只读）" : "（读写）")))
       )
     ),
-    accountId && !catalog?.enabled && (0, import_react111.createElement)("p", { role: "status" }, "请在设置 → 沙箱启用多账号后使用此账号。")
+    accountId && !catalog?.enabled && (0, import_react114.createElement)("p", { role: "status" }, "请在设置 → 沙箱启用多账号后使用此账号。")
   );
 }
 function SandboxBinding({ client, subject, kind, fullTeam = false, disabled, onSave }) {
   const { catalog, error } = useProviderAccounts(client);
   const current2 = subject.accountProfileId || "";
   const currentCwd = (fullTeam ? subject.workDir : subject.cwd) || "";
-  const [accountId, setAccount] = (0, import_react111.useState)(current2);
-  const [cwd, setCwd] = (0, import_react111.useState)(currentCwd);
-  const [chosenKind, setKind] = (0, import_react111.useState)(kind ?? "");
-  const [busy, setBusy] = (0, import_react111.useState)(false);
-  const [needsAccount, setNeedsAccount] = (0, import_react111.useState)(false);
-  const [failure, setFailure] = (0, import_react111.useState)("");
-  (0, import_react111.useEffect)(() => {
+  const [accountId, setAccount] = (0, import_react114.useState)(current2);
+  const [cwd, setCwd] = (0, import_react114.useState)(currentCwd);
+  const [chosenKind, setKind] = (0, import_react114.useState)(kind ?? "");
+  const [busy, setBusy] = (0, import_react114.useState)(false);
+  const [needsAccount, setNeedsAccount] = (0, import_react114.useState)(false);
+  const [failure, setFailure] = (0, import_react114.useState)("");
+  (0, import_react114.useEffect)(() => {
     setAccount(current2);
     setCwd(currentCwd);
     setKind(kind ?? "");
     setNeedsAccount(false);
     setFailure("");
   }, [subject.id, current2, currentCwd, kind]);
-  if (!catalog?.enabled && !current2) return error ? (0, import_react111.createElement)("p", { role: "alert", className: "gb-error" }, error) : null;
+  if (!catalog?.enabled && !current2) return error ? (0, import_react114.createElement)("p", { role: "alert", className: "gb-error" }, error) : null;
   const changed = accountId !== current2 || Boolean(accountId && cwd !== currentCwd) || Boolean(chosenKind && chosenKind !== kind);
   function selectProvider(event) {
     const nextKind = event.target.value;
@@ -71373,27 +72046,27 @@ function SandboxBinding({ client, subject, kind, fullTeam = false, disabled, onS
       setBusy(false);
     }
   }
-  return (0, import_react111.createElement)(
+  return (0, import_react114.createElement)(
     "section",
     { className: "gb-sandbox-binding", "aria-label": "运行环境" },
-    (0, import_react111.createElement)("h3", null, "运行环境"),
-    fullTeam && (0, import_react111.createElement)(
+    (0, import_react114.createElement)("h3", null, "运行环境"),
+    fullTeam && (0, import_react114.createElement)(
       "label",
       { className: "gb-field" },
-      (0, import_react111.createElement)("span", null, "提供商"),
-      (0, import_react111.createElement)(
+      (0, import_react114.createElement)("span", null, "提供商"),
+      (0, import_react114.createElement)(
         "select",
         { value: chosenKind, onChange: selectProvider, disabled: disabled || busy },
-        !kind && (0, import_react111.createElement)("option", { value: "" }, "选择提供商"),
-        sandboxKinds.map((k) => (0, import_react111.createElement)("option", { key: k, value: k }, agentKinds[k] || k))
+        !kind && (0, import_react114.createElement)("option", { value: "" }, "选择提供商"),
+        sandboxKinds.map((k) => (0, import_react114.createElement)("option", { key: k, value: k }, agentKinds[k] || k))
       )
     ),
-    (0, import_react111.createElement)(AccountFields, { catalog, kind: chosenKind, accountId, requireChoice: needsAccount, onAccount: (id) => {
+    (0, import_react114.createElement)(AccountFields, { catalog, kind: chosenKind, accountId, requireChoice: needsAccount, onAccount: (id) => {
       setAccount(id);
       setNeedsAccount(false);
     }, cwd, onCwd: setCwd, disabled: disabled || busy }),
-    (error || failure) && (0, import_react111.createElement)("p", { role: "alert", className: "gb-error" }, error || failure),
-    changed && (0, import_react111.createElement)(
+    (error || failure) && (0, import_react114.createElement)("p", { role: "alert", className: "gb-error" }, error || failure),
+    changed && (0, import_react114.createElement)(
       "button",
       { type: "button", className: "bt-soft gb-setting-save", onClick: apply3, disabled: disabled || busy || needsAccount || !!accountId && (!catalog?.enabled || !cwd) },
       busy ? "正在切换…" : subject.nativeId || fullTeam ? "切换运行环境并开始新会话" : "应用运行环境"
@@ -71402,7 +72075,7 @@ function SandboxBinding({ client, subject, kind, fullTeam = false, disabled, onS
 }
 
 // src/client/sandbox-setup-page.js
-var import_react112 = require("react");
+var import_react115 = require("react");
 
 // src/client/provider-agents.css
 var provider_agents_default = ".gb-providers{display:grid;gap:18px;min-width:0;color:var(--bt-ink)}\n.gb-providers :is(h3,h4,p){margin:0}\n.gb-providers h3{font-size:16px;font-weight:600;line-height:1.4}\n.gb-pr-toolbar,.gb-pr-heading,.gb-pr-actions,.gb-pr-inline{display:flex;align-items:center;gap:8px;flex-wrap:wrap}\n.gb-pr-toolbar,.gb-pr-heading{justify-content:space-between}\n.gb-pr-toolbar>.bt-input{flex:1 1 135px;min-width:0}\n.gb-pr-section{display:grid;gap:7px}\n.gb-pr-list{overflow:hidden;padding:0;list-style:none;margin:0}\n.gb-pr-row{display:flex;align-items:center;gap:11px;padding:11px 13px;width:100%;min-width:0;border:0;background:transparent;color:inherit;text-align:start;cursor:pointer;font:inherit}\n.gb-pr-list li+li{border-top:1px solid var(--bt-glass-rim,var(--bt-line))}\n.gb-pr-row:is(:hover,:focus-visible){background:var(--bt-hover)}\n.gb-pr-row:focus-visible,.gb-pr-back:focus-visible,.gb-providers summary:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}\n.gb-pr-copy{display:grid;gap:3px;flex:1;min-width:0}\n.gb-pr-copy strong,.gb-pr-name{font-size:14px;font-weight:600;line-height:1.5}\n.gb-pr-copy small,.gb-pr-muted{font-size:12px;color:var(--bt-ink-2);overflow-wrap:anywhere}\n.gb-pr-row-end{display:flex;align-items:center;gap:7px;color:var(--bt-ink-2);font-size:12px}\n.gb-pr-detail{display:grid;gap:15px;min-width:0}\n.gb-pr-back{display:inline-flex;align-items:center;gap:6px;color:var(--bt-ink-2);font:inherit;background:none;border:0;padding:2px 0;cursor:pointer;justify-self:start}\n.gb-pr-title{display:flex;align-items:center;gap:10px}\n.gb-pr-box{padding:13px;display:grid;gap:10px}\n.gb-pr-account{display:grid;gap:9px;padding:13px}\n.gb-pr-account+.gb-pr-account{border-top:1px solid var(--bt-glass-rim,var(--bt-line))}\n.gb-pr-account-head{display:flex;align-items:flex-start;gap:8px}\n.gb-pr-default{font-size:11px;font-weight:600;color:var(--bt-accent);border:1px solid var(--bt-glass-rim,var(--bt-line));border-radius:6px;padding:1px 5px}\n.gb-pr-paths,.gb-pr-commands{display:grid;gap:6px;margin:4px 0 0}\n.gb-pr-paths code,.gb-pr-commands code,.gb-pr-path{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}\n.gb-providers details>summary{color:var(--bt-ink-2);cursor:pointer;font-size:13px;line-height:1.6}\n.gb-pr-edit{display:flex;flex-wrap:wrap;align-items:end;gap:7px}\n.gb-pr-edit label{display:grid;gap:3px;flex:1 1 160px;font-size:12px}\n.gb-pr-edit .bt-input{min-width:0;width:100%}\n.gb-pr-toggle{display:flex;gap:10px;align-items:center;padding:11px 13px}\n.gb-sandbox-create{display:grid;gap:12px}\n.gb-sandbox-create .bt-input{width:100%}\n.gb-sandbox-row{align-items:center}\n.gb-sandbox-status{flex:none;max-width:38%;font-size:12px;font-weight:600;line-height:1.4;text-align:end;color:var(--bt-ink-2)}\n.gb-sandbox-status[data-state=running]{color:var(--bt-accent)}\n.gb-sandbox-status:is([data-state=pending],[data-state=starting],[data-state=stopping],[data-state=deleting]){color:var(--bt-warn)}\n.gb-sandbox-status:is([data-state=failed],[data-state=missing]){color:var(--bt-danger)}\n.gb-pr-heading>.gb-sandbox-status{max-width:none}\n.gb-sandbox-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:6px 12px;margin:0;font-size:12px;overflow-wrap:anywhere}\n.gb-sandbox-fields dt{color:var(--bt-ink-2)}\n.gb-sandbox-fields dd{margin:0}\n.gb-pr-hint{font-size:12px;color:var(--bt-ink-2)}\n.gb-pr-count{font-weight:400;color:var(--bt-ink-2);font-size:12px}\n.gb-providers a{color:var(--bt-accent);text-decoration:underline;text-underline-offset:2px}\n.gb-pr-missing>summary{padding:5px 0}\n.gb-pr-missing[open]>summary{margin-bottom:6px}\n\n.gb-pr-more>summary{width:fit-content}\n.gb-pr-extra{display:grid;gap:9px;padding-top:7px}\n.gb-pr-account{grid-template-columns:minmax(0,1fr) auto;align-items:center}\n.gb-pr-account-head{align-items:center}\n.gb-pr-more,.gb-pr-account>.gb-pr-commands{grid-column:1/-1}\n@media(max-width:680px){\n  .gb-pr-account{grid-template-columns:minmax(0,1fr)}\n  .gb-pr-account-head{align-items:flex-start}\n}\n.gb-pr-toggle{flex-direction:row}\n.gb-pr-box>*+*,.gb-pr-toggle>*+*{border-top:0}\n\n.gb-pr-version{margin-inline-start:8px;font-weight:400}\n.gb-pr-subtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}\n.gb-pr-row-end{flex:none}\n.gb-pr-account-usage{grid-column:1/-1;display:grid;gap:7px}\n.gb-pr-usage-official,.gb-pr-usage-local{display:grid;gap:5px;padding:9px 12px;border-radius:8px;background:var(--bt-hover);font-size:12px}\n.gb-pr-usage-official strong small{font-weight:400}\n.gb-pr-usage-numbers,.gb-pr-periods{display:flex;gap:6px;align-items:center;flex-wrap:wrap}\n.gb-pr-usage-numbers{color:var(--bt-ink-2);font-variant-numeric:tabular-nums}\n.gb-pr-periods{padding:3px;border-radius:8px;background:var(--bt-hover);width:fit-content}\n.gb-pr-periods button{appearance:none;border:0;border-radius:6px;color:var(--bt-ink-2);background:transparent;cursor:pointer;padding:5px 9px;font:inherit;font-size:12px}\n.gb-pr-periods button[aria-pressed=true]{background:var(--bt-card);color:var(--bt-ink);box-shadow:var(--bt-card-shadow)}\n.gb-pr-windows,.gb-pr-window{display:grid;gap:4px}.gb-pr-windows{gap:9px}\n.gb-pr-window progress{display:block;width:100%;height:5px;border:0;border-radius:4px;overflow:hidden;appearance:none;background:var(--bt-line);accent-color:var(--bt-accent)}\n.gb-pr-window progress::-webkit-progress-bar{background:var(--bt-line)}\n.gb-pr-window progress::-webkit-progress-value{background:var(--bt-accent)}\n.gb-pr-window progress[data-limited=true]::-webkit-progress-value{background:var(--bt-danger,#b64b34)}\n.gb-pr-model-totals{list-style:none;margin:4px 0 0;padding:0}.gb-pr-model-totals li{display:flex;gap:8px;justify-content:space-between}\n.gb-pr-model-totals,.gb-pr-usage-summary{font-variant-numeric:tabular-nums}\n.gb-pr-usage-summary .gb-pr-copy{grid-template-columns:minmax(0,1fr);white-space:normal}\n.gb-pr-usage-summary .gb-pr-copy strong{overflow-wrap:anywhere}\n.gb-pr-usage-amount{display:grid;min-width:0;width:min(9rem,33%);gap:4px;text-align:end;font-size:12px;overflow-wrap:anywhere}\n.gb-pr-usage-amount progress{width:100%;height:4px;accent-color:var(--bt-accent)}\n.gb-pr-quota-compare{display:grid;grid-template-columns:minmax(90px,.35fr) minmax(0,1fr);align-items:start;gap:10px;padding:10px 12px}\n.gb-pr-quota-compare>strong{overflow-wrap:anywhere;font-size:13px;padding:8px 0}\n.gb-pr-quota-compare .gb-pr-usage-official{background:transparent}\n@media(max-width:700px){.gb-pr-quota-compare{grid-template-columns:1fr;gap:0}.gb-pr-quota-compare .gb-pr-usage-official{padding-inline:0}}\n.gb-pr-days{list-style:none;margin:6px 0;padding:0;font-variant-numeric:tabular-nums}\n.gb-pr-days li{display:grid;grid-template-columns:5ch minmax(12px,1fr) auto;align-items:center;gap:8px;font-size:12px}\n.gb-pr-days progress{width:100%;height:5px;accent-color:var(--bt-accent)}\n.gb-bot-usage{gap:16px}\n.gb-bot-usage-total{font-size:20px;font-weight:600;line-height:1.3;font-variant-numeric:tabular-nums}\n.gb-bot-usage-total .gb-pr-muted{font-size:14px;font-weight:400}\n.gb-bot-usage-all{font-size:13px}\n";
@@ -71444,13 +72117,13 @@ var hostIssues = {
   "lima-status": "Godbot could not read the current sandbox state from Lima."
 };
 function useSandboxView(client) {
-  const [view, setView] = (0, import_react112.useState)(null);
-  const [loadError, setLoadError] = (0, import_react112.useState)("");
-  const [actionError, setActionError] = (0, import_react112.useState)("");
-  const [saving, setSaving] = (0, import_react112.useState)(false);
-  const [revision, refresh] = (0, import_react112.useState)(0);
-  const submitting = (0, import_react112.useRef)(false);
-  (0, import_react112.useEffect)(() => {
+  const [view, setView] = (0, import_react115.useState)(null);
+  const [loadError, setLoadError] = (0, import_react115.useState)("");
+  const [actionError, setActionError] = (0, import_react115.useState)("");
+  const [saving, setSaving] = (0, import_react115.useState)(false);
+  const [revision, refresh] = (0, import_react115.useState)(0);
+  const submitting = (0, import_react115.useRef)(false);
+  (0, import_react115.useEffect)(() => {
     if (saving) return;
     let alive = true;
     let reading = false;
@@ -71482,7 +72155,7 @@ function useSandboxView(client) {
     };
   }, [client, revision, saving]);
   const registered = view?.accounts.map((account) => account.id).join(",");
-  (0, import_react112.useEffect)(() => {
+  (0, import_react115.useEffect)(() => {
     if (registered !== void 0) window.dispatchEvent(new Event(providerAccountsChanged));
   }, [registered]);
   async function change(action3, payload) {
@@ -71511,28 +72184,28 @@ function useSandboxView(client) {
     clearError: () => setActionError("")
   };
 }
-var button8 = (label2, onClick, props = {}) => (0, import_react112.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick, ...props }, t(label2));
-var back = (navigate) => (0, import_react112.createElement)(
+var button10 = (label2, onClick, props = {}) => (0, import_react115.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick, ...props }, t(label2));
+var back = (navigate) => (0, import_react115.createElement)(
   "button",
   { type: "button", className: "gb-pr-back", onClick: navigate },
-  (0, import_react112.createElement)(ChevronLeftIcon),
+  (0, import_react115.createElement)(ChevronLeftIcon),
   t("Back to sandboxes")
 );
 var statusLabel2 = (status) => t(states3[status.state] ?? states3.unknown);
-var badge = (status) => (0, import_react112.createElement)("span", { className: "gb-sandbox-status", "data-state": status.state }, statusLabel2(status));
+var badge = (status) => (0, import_react115.createElement)("span", { className: "gb-sandbox-status", "data-state": status.state }, statusLabel2(status));
 var providerNames = (row2, byKind) => row2.kinds.map((kind) => byKind[kind]?.name ?? kind).join(" · ");
 function SandboxCatalog({ rows: rows2, byKind, inspect }) {
-  const [query, setQuery] = (0, import_react112.useState)("");
-  const [state, setState] = (0, import_react112.useState)("");
+  const [query, setQuery] = (0, import_react115.useState)("");
+  const [state, setState] = (0, import_react115.useState)("");
   const term = query.trim().toLowerCase();
   const sandboxes = rows2.filter((row2) => (!state || row2.status.state === state) && (!term || [row2.name, row2.id, providerNames(row2, byKind), ...row2.workspaces.map((folder) => folder.hostPath)].some((value) => value.toLowerCase().includes(term))));
-  return (0, import_react112.createElement)(
+  return (0, import_react115.createElement)(
     "section",
     { className: "gb-pr-section", "aria-label": t("Sandbox instances") },
-    rows2.length ? (0, import_react112.createElement)(
+    rows2.length ? (0, import_react115.createElement)(
       "div",
       { className: "gb-pr-toolbar" },
-      (0, import_react112.createElement)("input", {
+      (0, import_react115.createElement)("input", {
         type: "search",
         className: "bt-input",
         placeholder: t("Search sandboxes"),
@@ -71540,29 +72213,29 @@ function SandboxCatalog({ rows: rows2, byKind, inspect }) {
         value: query,
         onChange: (event) => setQuery(event.target.value)
       }),
-      (0, import_react112.createElement)(
+      (0, import_react115.createElement)(
         "select",
         { className: "bt-input", value: state, "aria-label": t("Filter by state"), onChange: (event) => setState(event.target.value) },
-        (0, import_react112.createElement)("option", { value: "" }, t("All sandbox states")),
-        Object.entries(states3).map(([value, name]) => (0, import_react112.createElement)("option", { key: value, value }, t(name)))
+        (0, import_react115.createElement)("option", { value: "" }, t("All sandbox states")),
+        Object.entries(states3).map(([value, name]) => (0, import_react115.createElement)("option", { key: value, value }, t(name)))
       )
     ) : null,
-    sandboxes.length ? (0, import_react112.createElement)("ul", { className: "bt-set-card gb-pr-list" }, sandboxes.map((row2) => (0, import_react112.createElement)(
+    sandboxes.length ? (0, import_react115.createElement)("ul", { className: "bt-set-card gb-pr-list" }, sandboxes.map((row2) => (0, import_react115.createElement)(
       "li",
       { key: row2.id, "data-sandbox-id": row2.id },
-      (0, import_react112.createElement)(
+      (0, import_react115.createElement)(
         "button",
         { type: "button", className: "gb-pr-row gb-sandbox-row", onClick: () => inspect(row2.id) },
-        (0, import_react112.createElement)(
+        (0, import_react115.createElement)(
           "span",
           { className: "gb-pr-copy" },
-          (0, import_react112.createElement)("strong", null, row2.name),
-          (0, import_react112.createElement)("small", null, providerNames(row2, byKind)),
-          row2.workspaces[0] ? (0, import_react112.createElement)("small", { className: "gb-pr-subtitle", title: row2.workspaces[0].hostPath }, row2.workspaces[0].hostPath) : null
+          (0, import_react115.createElement)("strong", null, row2.name),
+          (0, import_react115.createElement)("small", null, providerNames(row2, byKind)),
+          row2.workspaces[0] ? (0, import_react115.createElement)("small", { className: "gb-pr-subtitle", title: row2.workspaces[0].hostPath }, row2.workspaces[0].hostPath) : null
         ),
         badge(row2.status)
       )
-    ))) : (0, import_react112.createElement)(
+    ))) : (0, import_react115.createElement)(
       "p",
       { className: "bt-set-card gb-pr-box gb-pr-muted" },
       t(rows2.length ? "No matching sandboxes." : "No sandboxes registered yet.")
@@ -71570,25 +72243,25 @@ function SandboxCatalog({ rows: rows2, byKind, inspect }) {
   );
 }
 function CreateSandbox({ initialKind, byKind, actions, run: run2, locked, create }) {
-  const [kind, setKind] = (0, import_react112.useState)(initialKind || "");
-  const [folder, setFolder] = (0, import_react112.useState)("");
-  const [name, setName] = (0, import_react112.useState)("");
-  const request4 = (0, import_react112.useRef)();
+  const [kind, setKind] = (0, import_react115.useState)(initialKind || "");
+  const [folder, setFolder] = (0, import_react115.useState)("");
+  const [name, setName] = (0, import_react115.useState)("");
+  const request4 = (0, import_react115.useRef)();
   const submit2 = (event) => {
     event.preventDefault();
     const key = JSON.stringify([kind, folder, name]);
     if (request4.current?.key !== key) request4.current = { key, id: crypto.randomUUID() };
     void create({ kind, folder, name, requestId: request4.current.id });
   };
-  return (0, import_react112.createElement)(
+  return (0, import_react115.createElement)(
     "form",
     { className: "bt-set-card gb-pr-box gb-sandbox-create", onSubmit: submit2 },
-    (0, import_react112.createElement)("h3", null, t("Create a sandbox")),
-    (0, import_react112.createElement)(
+    (0, import_react115.createElement)("h3", null, t("Create a sandbox")),
+    (0, import_react115.createElement)(
       "label",
       { className: "gb-pr-copy" },
       t("Sandbox name"),
-      (0, import_react112.createElement)("input", {
+      (0, import_react115.createElement)("input", {
         className: "bt-input",
         value: name,
         maxLength: 100,
@@ -71597,22 +72270,22 @@ function CreateSandbox({ initialKind, byKind, actions, run: run2, locked, create
         onChange: (event) => setName(event.target.value)
       })
     ),
-    (0, import_react112.createElement)(
+    (0, import_react115.createElement)(
       "label",
       { className: "gb-pr-copy" },
       t("Provider"),
-      (0, import_react112.createElement)(
+      (0, import_react115.createElement)(
         "select",
         { className: "bt-input", name: "sandboxProvider", value: kind, disabled: locked, onChange: (event) => setKind(event.target.value) },
-        (0, import_react112.createElement)("option", { value: "", disabled: true }, t("Choose a sandbox provider")),
-        Object.entries(byKind).map(([key, provider]) => (0, import_react112.createElement)("option", { key, value: key }, provider.name))
+        (0, import_react115.createElement)("option", { value: "", disabled: true }, t("Choose a sandbox provider")),
+        Object.entries(byKind).map(([key, provider]) => (0, import_react115.createElement)("option", { key, value: key }, provider.name))
       )
     ),
-    (0, import_react112.createElement)(
+    (0, import_react115.createElement)(
       "div",
       { className: "gb-pr-copy" },
       t("Shared project folder"),
-      (0, import_react112.createElement)(FolderMenu, {
+      (0, import_react115.createElement)(FolderMenu, {
         value: folder,
         actions,
         run: run2,
@@ -71621,10 +72294,10 @@ function CreateSandbox({ initialKind, byKind, actions, run: run2, locked, create
         disabled: locked,
         fallbackLabel: t("New sandbox workspace")
       }),
-      folder ? (0, import_react112.createElement)("small", null, t("The sandbox can read and write the selected folder.")) : null
+      folder ? (0, import_react115.createElement)("small", null, t("The sandbox can read and write the selected folder.")) : null
     ),
-    (0, import_react112.createElement)("p", { className: "gb-pr-muted" }, t("The first setup downloads Lima, Ubuntu, and the selected CLI. This can take several minutes.")),
-    (0, import_react112.createElement)("div", { className: "gb-pr-actions" }, (0, import_react112.createElement)(
+    (0, import_react115.createElement)("p", { className: "gb-pr-muted" }, t("The first setup downloads Lima, Ubuntu, and the selected CLI. This can take several minutes.")),
+    (0, import_react115.createElement)("div", { className: "gb-pr-actions" }, (0, import_react115.createElement)(
       "button",
       { type: "submit", className: "bt-send bt-soft-sm", disabled: locked || !kind },
       t("Create automatically")
@@ -71641,34 +72314,34 @@ function SandboxDetails({ row: row2, byKind, enabled, locked, openProvider, mana
     ...status.updatedAt ? [["Last sandbox operation", new Date(status.updatedAt).toLocaleString()]] : [],
     ...row2.bindings ? [["Bound Bots", String(row2.bindings)]] : []
   ];
-  return (0, import_react112.createElement)(
+  return (0, import_react115.createElement)(
     "section",
     { className: "bt-set-card gb-pr-box", "data-sandbox-id": row2.id },
-    (0, import_react112.createElement)("div", { className: "gb-pr-heading" }, (0, import_react112.createElement)("h3", null, row2.name), badge(status)),
-    message2 ? (0, import_react112.createElement)("p", {
+    (0, import_react115.createElement)("div", { className: "gb-pr-heading" }, (0, import_react115.createElement)("h3", null, row2.name), badge(status)),
+    message2 ? (0, import_react115.createElement)("p", {
       className: status.state === "failed" ? "bt-danger" : "gb-pr-muted",
       role: status.state === "failed" ? "alert" : "status"
     }, message2) : null,
-    (0, import_react112.createElement)("dl", { className: "gb-sandbox-fields" }, fields.map(([label2, value]) => (0, import_react112.createElement)(import_react112.Fragment, { key: label2 }, (0, import_react112.createElement)("dt", null, t(label2)), (0, import_react112.createElement)("dd", null, value)))),
-    row2.workspaces.map((folder) => (0, import_react112.createElement)(
+    (0, import_react115.createElement)("dl", { className: "gb-sandbox-fields" }, fields.map(([label2, value]) => (0, import_react115.createElement)(import_react115.Fragment, { key: label2 }, (0, import_react115.createElement)("dt", null, t(label2)), (0, import_react115.createElement)("dd", null, value)))),
+    row2.workspaces.map((folder) => (0, import_react115.createElement)(
       "div",
       { key: folder.hostPath, className: "gb-pr-copy" },
-      (0, import_react112.createElement)("small", null, t("Shared project folder"), " · ", t(folder.readOnly ? "Read-only folder" : "Read and write")),
-      (0, import_react112.createElement)("code", { className: "gb-pr-path" }, folder.hostPath)
+      (0, import_react115.createElement)("small", null, t("Shared project folder"), " · ", t(folder.readOnly ? "Read-only folder" : "Read and write")),
+      (0, import_react115.createElement)("code", { className: "gb-pr-path" }, folder.hostPath)
     )),
-    row2.active ? (0, import_react112.createElement)("p", { className: "gb-pr-muted" }, t("This sandbox is in use.")) : null,
-    row2.stoppedByUser ? (0, import_react112.createElement)("p", { className: "gb-pr-muted" }, t("Start this sandbox to use its accounts again.")) : null,
-    row2.attachmentPending ? (0, import_react112.createElement)("p", { className: "gb-pr-muted" }, t("Add this sandbox in the provider account list.")) : null,
-    !row2.managed ? (0, import_react112.createElement)("p", { className: "gb-pr-muted" }, t("Use the original runtime to manage this registered sandbox.")) : null,
-    (0, import_react112.createElement)(
+    row2.active ? (0, import_react115.createElement)("p", { className: "gb-pr-muted" }, t("This sandbox is in use.")) : null,
+    row2.stoppedByUser ? (0, import_react115.createElement)("p", { className: "gb-pr-muted" }, t("Start this sandbox to use its accounts again.")) : null,
+    row2.attachmentPending ? (0, import_react115.createElement)("p", { className: "gb-pr-muted" }, t("Add this sandbox in the provider account list.")) : null,
+    !row2.managed ? (0, import_react115.createElement)("p", { className: "gb-pr-muted" }, t("Use the original runtime to manage this registered sandbox.")) : null,
+    (0, import_react115.createElement)(
       "div",
       { className: "gb-pr-actions" },
-      row2.actions.map((action3) => button8(operations[action3], () => manage(action3), {
+      row2.actions.map((action3) => button10(operations[action3], () => manage(action3), {
         key: action3,
         disabled: locked,
         ...action3 === "delete" ? { className: "bt-soft bt-soft-sm bt-danger" } : {}
       })),
-      enabled && row2.registered ? row2.kinds.map((kind) => byKind[kind] && button8(
+      enabled && row2.registered ? row2.kinds.map((kind) => byKind[kind] && button10(
         row2.kinds.length === 1 ? "Open provider accounts" : byKind[kind].name,
         () => openProvider(byKind[kind].route),
         { key: kind }
@@ -71679,9 +72352,9 @@ function SandboxDetails({ row: row2, byKind, enabled, locked, openProvider, mana
 function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, initialInstance, readOnly, run: run2 }) {
   const byKind = Object.fromEntries(builtins2.filter((agent) => Object.hasOwn(sandboxProviderKinds, agent.route)).map((agent) => [sandboxProviderKinds[agent.route], agent]));
   const initialKind = sandboxProviderKinds[initialRoute];
-  const [panel, setPanel] = (0, import_react112.useState)(initialInstance ? "detail" : initialKind && !readOnly ? "create" : "list");
+  const [panel, setPanel] = (0, import_react115.useState)(initialInstance ? "detail" : initialKind && !readOnly ? "create" : "list");
   const selected = initialInstance ?? "";
-  const [confirm2, setConfirm] = (0, import_react112.useState)(false);
+  const [confirm2, setConfirm] = (0, import_react115.useState)(false);
   const { view, saving, problem: problem2, change, refresh, clearError } = useSandboxView(client);
   const row2 = view?.sandboxes.find((item) => item.id === selected);
   const locked = readOnly || saving;
@@ -71708,93 +72381,93 @@ function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, 
       open("list");
     }
   };
-  return (0, import_react112.createElement)(
+  return (0, import_react115.createElement)(
     "div",
     { className: "gb-providers", "data-godbot-sandbox-setup": true },
-    (0, import_react112.createElement)("style", null, provider_agents_default),
-    problem2 ? (0, import_react112.createElement)("div", { className: "bt-error", role: "alert" }, problem2) : null,
-    !view ? (0, import_react112.createElement)(
-      import_react112.Fragment,
+    (0, import_react115.createElement)("style", null, provider_agents_default),
+    problem2 ? (0, import_react115.createElement)("div", { className: "bt-error", role: "alert" }, problem2) : null,
+    !view ? (0, import_react115.createElement)(
+      import_react115.Fragment,
       null,
-      (0, import_react112.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("Loading sandboxes…")),
-      problem2 ? button8("Refresh", refresh) : null
-    ) : (0, import_react112.createElement)(
-      import_react112.Fragment,
+      (0, import_react115.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("Loading sandboxes…")),
+      problem2 ? button10("Refresh", refresh) : null
+    ) : (0, import_react115.createElement)(
+      import_react115.Fragment,
       null,
-      (0, import_react112.createElement)(
+      (0, import_react115.createElement)(
         "div",
         { className: "bt-set-card gb-pr-toggle" },
-        (0, import_react112.createElement)(
+        (0, import_react115.createElement)(
           "span",
           { className: "gb-pr-copy" },
-          (0, import_react112.createElement)("strong", null, label2),
-          (0, import_react112.createElement)("small", null, t("Run each isolated account in its own environment."))
+          (0, import_react115.createElement)("strong", null, label2),
+          (0, import_react115.createElement)("small", null, t("Run each isolated account in its own environment."))
         ),
-        (0, import_react112.createElement)(Switch, {
+        (0, import_react115.createElement)(Switch, {
           on: view.enabled,
           label: label2,
           disabled: locked || view.creating,
           onChange: (enabled) => change("sandbox-settings-set", { enabled })
         })
       ),
-      view.registryIssue ? (0, import_react112.createElement)("p", { className: "bt-error", role: "alert" }, t("Check the sandbox account registry on the host.")) : null,
-      view.issue && view.enabled ? (0, import_react112.createElement)(
+      view.registryIssue ? (0, import_react115.createElement)("p", { className: "bt-error", role: "alert" }, t("Check the sandbox account registry on the host.")) : null,
+      view.issue && view.enabled ? (0, import_react115.createElement)(
         "div",
         { className: "bt-set-card gb-pr-box gb-pr-muted" },
-        (0, import_react112.createElement)("p", null, t(hostIssues[view.issue] ?? hostIssues.unsupported)),
-        view.issue === "linux-tools" ? (0, import_react112.createElement)(
+        (0, import_react115.createElement)("p", null, t(hostIssues[view.issue] ?? hostIssues.unsupported)),
+        view.issue === "linux-tools" ? (0, import_react115.createElement)(
           "a",
           { href: "https://lima-vm.io/docs/config/vmtype/qemu/", target: "_blank", rel: "noreferrer" },
           t("Linux QEMU setup")
         ) : null,
-        button8("Refresh", refresh)
+        button10("Refresh", refresh)
       ) : null,
-      panel === "create" && view.enabled && view.available ? (0, import_react112.createElement)(
-        import_react112.Fragment,
+      panel === "create" && view.enabled && view.available ? (0, import_react115.createElement)(
+        import_react115.Fragment,
         null,
         back(() => open("list")),
-        (0, import_react112.createElement)(CreateSandbox, { initialKind, byKind, actions, run: run2, locked: locked || view.creating || view.registryIssue, create })
-      ) : panel === "detail" ? (0, import_react112.createElement)(
-        import_react112.Fragment,
+        (0, import_react115.createElement)(CreateSandbox, { initialKind, byKind, actions, run: run2, locked: locked || view.creating || view.registryIssue, create })
+      ) : panel === "detail" ? (0, import_react115.createElement)(
+        import_react115.Fragment,
         null,
         back(() => open("list")),
-        row2 ? (0, import_react112.createElement)(SandboxDetails, { row: row2, byKind, enabled: view.enabled, locked, openProvider, manage }) : (0, import_react112.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("This sandbox is unavailable."))
-      ) : (0, import_react112.createElement)(
-        import_react112.Fragment,
+        row2 ? (0, import_react115.createElement)(SandboxDetails, { row: row2, byKind, enabled: view.enabled, locked, openProvider, manage }) : (0, import_react115.createElement)("p", { className: "gb-pr-muted", role: "status" }, t("This sandbox is unavailable."))
+      ) : (0, import_react115.createElement)(
+        import_react115.Fragment,
         null,
-        (0, import_react112.createElement)(
+        (0, import_react115.createElement)(
           "div",
           { className: "gb-pr-heading" },
-          (0, import_react112.createElement)("h3", null, t("Sandbox instances")),
-          (0, import_react112.createElement)(
+          (0, import_react115.createElement)("h3", null, t("Sandbox instances")),
+          (0, import_react115.createElement)(
             "div",
             { className: "gb-pr-actions" },
-            button8("Refresh", refresh, { disabled: saving }),
-            view.enabled && view.available && !readOnly ? button8(
+            button10("Refresh", refresh, { disabled: saving }),
+            view.enabled && view.available && !readOnly ? button10(
               "Create a sandbox",
               () => open("create"),
               { className: "bt-send bt-soft-sm", disabled: view.creating || view.registryIssue || saving }
             ) : null
           )
         ),
-        (0, import_react112.createElement)(SandboxCatalog, { rows: view.sandboxes, byKind, inspect: (id) => open("detail", id) })
+        (0, import_react115.createElement)(SandboxCatalog, { rows: view.sandboxes, byKind, inspect: (id) => open("detail", id) })
       )
     ),
-    initialRoute ? (0, import_react112.createElement)("div", { className: "gb-pr-actions" }, button8("Back to provider accounts", () => openProvider(initialRoute))) : null,
-    confirm2 && row2 ? (0, import_react112.createElement)(
+    initialRoute ? (0, import_react115.createElement)("div", { className: "gb-pr-actions" }, button10("Back to provider accounts", () => openProvider(initialRoute))) : null,
+    confirm2 && row2 ? (0, import_react115.createElement)(
       GodbotModal,
       { title: t("Delete sandbox"), closeLabel: t("Close"), close: () => setConfirm(false) },
-      (0, import_react112.createElement)(
+      (0, import_react115.createElement)(
         "div",
         { className: "gb-pr-box" },
-        (0, import_react112.createElement)("p", null, row2.name),
-        (0, import_react112.createElement)("p", null, t("Deleting removes the virtual machine and its sign-in data. Shared project files are kept.")),
-        problem2 ? (0, import_react112.createElement)("p", { role: "alert", className: "bt-danger" }, problem2) : null,
-        (0, import_react112.createElement)(
+        (0, import_react115.createElement)("p", null, row2.name),
+        (0, import_react115.createElement)("p", null, t("Deleting removes the virtual machine and its sign-in data. Shared project files are kept.")),
+        problem2 ? (0, import_react115.createElement)("p", { role: "alert", className: "bt-danger" }, problem2) : null,
+        (0, import_react115.createElement)(
           "div",
           { className: "gb-pr-actions" },
-          button8("Cancel", () => setConfirm(false)),
-          button8("Delete sandbox", () => void manage("delete"), { disabled: locked, className: "bt-soft bt-soft-sm bt-danger" })
+          button10("Cancel", () => setConfirm(false)),
+          button10("Delete sandbox", () => void manage("delete"), { disabled: locked, className: "bt-soft bt-soft-sm bt-danger" })
         )
       )
     ) : null
@@ -71802,10 +72475,10 @@ function SandboxSetupPage({ client, builtins: builtins2, actions, initialRoute, 
 }
 
 // src/client/provider-agents.js
-var import_react114 = require("react");
+var import_react117 = require("react");
 
 // src/client/provider-agents-usage.js
-var import_react113 = require("react");
+var import_react116 = require("react");
 
 // src/client/provider-usage-model.js
 var usagePeriods = { today: "今日（UTC）", week: "近 7 天", month: "本月（UTC）" };
@@ -71916,11 +72589,11 @@ var reasonLabels = {
   expired: "上次额度读数已过期，请刷新。"
 };
 function useLocalConsumption(call3, enabled, botId) {
-  const [usage, setUsage] = (0, import_react113.useState)(null);
-  const [error, setError] = (0, import_react113.useState)("");
-  const [loading, setLoading] = (0, import_react113.useState)(false);
-  const ticket = (0, import_react113.useRef)(0);
-  const refresh = (0, import_react113.useCallback)(async (refreshHistory = false) => {
+  const [usage, setUsage] = (0, import_react116.useState)(null);
+  const [error, setError] = (0, import_react116.useState)("");
+  const [loading, setLoading] = (0, import_react116.useState)(false);
+  const ticket = (0, import_react116.useRef)(0);
+  const refresh = (0, import_react116.useCallback)(async (refreshHistory = false) => {
     const id = ++ticket.current;
     setLoading(true);
     try {
@@ -71939,7 +72612,7 @@ function useLocalConsumption(call3, enabled, botId) {
       if (id === ticket.current) setLoading(false);
     }
   }, [call3, botId]);
-  (0, import_react113.useEffect)(() => {
+  (0, import_react116.useEffect)(() => {
     if (!enabled) return;
     void refresh();
     return () => {
@@ -71949,10 +72622,10 @@ function useLocalConsumption(call3, enabled, botId) {
   return { usage, loading, error, refresh };
 }
 function PeriodSwitch({ period, setPeriod }) {
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "div",
     { role: "group", "aria-label": "用量统计周期", className: "gb-pr-periods" },
-    Object.entries(usagePeriods).map(([key, label2]) => (0, import_react113.createElement)("button", {
+    Object.entries(usagePeriods).map(([key, label2]) => (0, import_react116.createElement)("button", {
       key,
       type: "button",
       "data-usage-period": key,
@@ -71962,77 +72635,77 @@ function PeriodSwitch({ period, setPeriod }) {
   );
 }
 function Count({ totals }) {
-  if (!totals?.reports) return (0, import_react113.createElement)("span", { className: "gb-pr-muted" }, totals?.unreported ? "未报告 token 数" : "暂无记录");
-  return (0, import_react113.createElement)("span", null, usageCount(totals.tokens), " token");
+  if (!totals?.reports) return (0, import_react116.createElement)("span", { className: "gb-pr-muted" }, totals?.unreported ? "未报告 token 数" : "暂无记录");
+  return (0, import_react116.createElement)("span", null, usageCount(totals.tokens), " token");
 }
 function Coverage({ totals }) {
   if (!totals?.reports && !totals?.unreported) return null;
   const text2 = [];
   if (totals.reports) text2.push(usageCount(totals.reports) + " 条用量记录");
   if (totals.unreported) text2.push(usageCount(totals.unreported) + " 条未报告 token 数");
-  return (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, text2.join(" · "));
+  return (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, text2.join(" · "));
 }
 function Breakdown({ totals }) {
   if (!totals?.reports) return null;
-  return (0, import_react113.createElement)("div", { className: "gb-pr-usage-numbers" }, [["输入", "input"], ["输出", "output"], ["缓存读取", "cacheRead"], ["缓存写入", "cacheWrite"]].map(([label2, key]) => (0, import_react113.createElement)("span", { key }, label2 + " " + usageCount(totals[key]))));
+  return (0, import_react116.createElement)("div", { className: "gb-pr-usage-numbers" }, [["输入", "input"], ["输出", "output"], ["缓存读取", "cacheRead"], ["缓存写入", "cacheWrite"]].map(([label2, key]) => (0, import_react116.createElement)("span", { key }, label2 + " " + usageCount(totals[key]))));
 }
 function DailyHistory({ history: history2 }) {
   if (!Array.isArray(history2) || !history2.some((day) => day.reports || day.unreported)) return null;
   const peak = Math.max(1, ...history2.map((day) => day.tokens || 0));
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "details",
     null,
-    (0, import_react113.createElement)("summary", null, "近 7 个 UTC 日"),
-    (0, import_react113.createElement)("ol", { className: "gb-pr-days" }, history2.map((day) => (0, import_react113.createElement)(
+    (0, import_react116.createElement)("summary", null, "近 7 个 UTC 日"),
+    (0, import_react116.createElement)("ol", { className: "gb-pr-days" }, history2.map((day) => (0, import_react116.createElement)(
       "li",
       { key: day.date },
-      (0, import_react113.createElement)("span", null, day.date.slice(5)),
-      day.reports > 0 ? (0, import_react113.createElement)("progress", { max: peak, value: day.tokens, "aria-label": day.date + " token" }) : (0, import_react113.createElement)("span"),
-      (0, import_react113.createElement)(Count, { totals: day })
+      (0, import_react116.createElement)("span", null, day.date.slice(5)),
+      day.reports > 0 ? (0, import_react116.createElement)("progress", { max: peak, value: day.tokens, "aria-label": day.date + " token" }) : (0, import_react116.createElement)("span"),
+      (0, import_react116.createElement)(Count, { totals: day })
     )))
   );
 }
 function LocalDetail({ row: row2, period }) {
   const totals = row2?.periods?.[period];
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "div",
     { className: "gb-pr-usage-local", "data-godbot-account-usage": true },
-    (0, import_react113.createElement)("div", { className: "gb-pr-heading" }, (0, import_react113.createElement)("strong", null, "Godbot 会话用量"), (0, import_react113.createElement)(Count, { totals })),
-    (totals?.reports || totals?.unreported) > 0 && row2.attribution !== "unknown" && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, "按运行环境累计。同一环境更换登录账号后，历史记录仍计入这里。"),
-    (0, import_react113.createElement)(Coverage, { totals }),
-    (0, import_react113.createElement)(DailyHistory, { history: row2?.history }),
-    (0, import_react113.createElement)(Breakdown, { totals }),
-    row2?.models?.some((model) => model.periods?.[period]?.reports || model.periods?.[period]?.unreported) && (0, import_react113.createElement)("details", null, (0, import_react113.createElement)("summary", null, "按模型查看"), (0, import_react113.createElement)(
+    (0, import_react116.createElement)("div", { className: "gb-pr-heading" }, (0, import_react116.createElement)("strong", null, "Godbot 会话用量"), (0, import_react116.createElement)(Count, { totals })),
+    (totals?.reports || totals?.unreported) > 0 && row2.attribution !== "unknown" && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, "按运行环境累计。同一环境更换登录账号后，历史记录仍计入这里。"),
+    (0, import_react116.createElement)(Coverage, { totals }),
+    (0, import_react116.createElement)(DailyHistory, { history: row2?.history }),
+    (0, import_react116.createElement)(Breakdown, { totals }),
+    row2?.models?.some((model) => model.periods?.[period]?.reports || model.periods?.[period]?.unreported) && (0, import_react116.createElement)("details", null, (0, import_react116.createElement)("summary", null, "按模型查看"), (0, import_react116.createElement)(
       "ul",
       { className: "gb-pr-model-totals" },
-      row2.models.filter((m2) => m2.periods?.[period]?.reports || m2.periods?.[period]?.unreported).map((model) => (0, import_react113.createElement)("li", { key: model.model }, (0, import_react113.createElement)("span", null, model.model || "未标记模型"), (0, import_react113.createElement)(Count, { totals: model.periods[period] })))
+      row2.models.filter((m2) => m2.periods?.[period]?.reports || m2.periods?.[period]?.unreported).map((model) => (0, import_react116.createElement)("li", { key: model.model }, (0, import_react116.createElement)("span", null, model.model || "未标记模型"), (0, import_react116.createElement)(Count, { totals: model.periods[period] })))
     ))
   );
 }
 function QuotaWindows({ snapshot }) {
   const windows = Array.isArray(snapshot.windows) ? snapshot.windows : [];
-  return (0, import_react113.createElement)("div", { className: "gb-pr-windows" }, windows.map((window2) => {
+  return (0, import_react116.createElement)("div", { className: "gb-pr-windows" }, windows.map((window2) => {
     const percent3 = window2.disabled ? void 0 : quotaPercent(window2);
     const hasAmount = typeof window2.remainingAmount === "number" && Number.isFinite(window2.remainingAmount);
     const resets = localTime2(window2.resetsAt);
     const label2 = quotaWindowLabel(snapshot.source, window2);
-    return (0, import_react113.createElement)(
+    return (0, import_react116.createElement)(
       "div",
       { key: window2.id, className: "gb-pr-window", "data-quota-window": window2.id },
-      (0, import_react113.createElement)(
+      (0, import_react116.createElement)(
         "div",
         { className: "gb-pr-heading" },
-        (0, import_react113.createElement)("span", null, label2),
-        (0, import_react113.createElement)("strong", null, window2.disabled ? "未启用" : percent3 ? percent3.label + " " + usageCount(percent3.value) + "%" : hasAmount ? "剩余 " + usageCount(window2.remainingAmount) : "未报告比例")
+        (0, import_react116.createElement)("span", null, label2),
+        (0, import_react116.createElement)("strong", null, window2.disabled ? "未启用" : percent3 ? percent3.label + " " + usageCount(percent3.value) + "%" : hasAmount ? "剩余 " + usageCount(window2.remainingAmount) : "未报告比例")
       ),
-      percent3 && (0, import_react113.createElement)("progress", {
+      percent3 && (0, import_react116.createElement)("progress", {
         max: 100,
         value: percent3.value,
         "aria-label": label2 + " " + percent3.label,
         "data-remaining": percent3.label === "剩余" ? "true" : void 0,
         "data-limited": (percent3.label === "已用" ? percent3.value >= 90 : percent3.value <= 10) ? "true" : void 0
       }),
-      (resets || hasAmount && percent3) && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, [
+      (resets || hasAmount && percent3) && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, [
         resets && resets + " 重置",
         hasAmount && percent3 && "剩余额度 " + usageCount(window2.remainingAmount)
       ].filter(Boolean).join(" · "))
@@ -72040,12 +72713,12 @@ function QuotaWindows({ snapshot }) {
   }));
 }
 function OfficialQuota({ client, kind, id, disabled, readOnly }) {
-  const [snapshot, setSnapshot] = (0, import_react113.useState)(null);
-  const [error, setError] = (0, import_react113.useState)("");
-  const [pending, setPending] = (0, import_react113.useState)(false);
-  const [reading, setReading] = (0, import_react113.useState)(false);
-  const revision = (0, import_react113.useRef)(0);
-  const load = (0, import_react113.useCallback)(async (fresh = false) => {
+  const [snapshot, setSnapshot] = (0, import_react116.useState)(null);
+  const [error, setError] = (0, import_react116.useState)("");
+  const [pending, setPending] = (0, import_react116.useState)(false);
+  const [reading, setReading] = (0, import_react116.useState)(false);
+  const revision = (0, import_react116.useRef)(0);
+  const load = (0, import_react116.useCallback)(async (fresh = false) => {
     const req = ++revision.current;
     setPending(fresh);
     setReading(!fresh);
@@ -72064,28 +72737,28 @@ function OfficialQuota({ client, kind, id, disabled, readOnly }) {
       }
     }
   }, [client, kind, id]);
-  (0, import_react113.useEffect)(() => {
+  (0, import_react116.useEffect)(() => {
     setSnapshot(null);
     if (kind) void load();
     return () => {
       revision.current++;
     };
   }, [load, kind]);
-  if (!kind) return (0, import_react113.createElement)("div", { className: "gb-pr-usage-official gb-pr-muted" }, "官方额度 · 暂无可读取的接口");
+  if (!kind) return (0, import_react116.createElement)("div", { className: "gb-pr-usage-official gb-pr-muted" }, "官方额度 · 暂无可读取的接口");
   const state = snapshot?.status ?? "unchecked";
   const data = state === "available" || state === "stale";
   const credits = data && snapshot?.credits;
   const source = activeSources[snapshot?.source] || kindSources[kind];
   const updated = localTime2(snapshot?.updatedAt);
   const checked = localTime2(snapshot?.checkedAt);
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "section",
     { className: "gb-pr-usage-official", "data-account-quota": true, "data-quota-status": state, "aria-label": "官方额度" },
-    (0, import_react113.createElement)(
+    (0, import_react116.createElement)(
       "div",
       { className: "gb-pr-heading" },
-      (0, import_react113.createElement)("strong", null, "官方额度", source && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, " · " + source)),
-      (0, import_react113.createElement)("button", {
+      (0, import_react116.createElement)("strong", null, "官方额度", source && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, " · " + source)),
+      (0, import_react116.createElement)("button", {
         type: "button",
         className: "bt-soft bt-soft-sm",
         "data-account-action": "refresh-usage",
@@ -72093,54 +72766,54 @@ function OfficialQuota({ client, kind, id, disabled, readOnly }) {
         onClick: () => load(true)
       }, pending ? "正在同步…" : "刷新额度")
     ),
-    snapshot?.plan && data && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, snapshot.plan),
-    state !== "available" && (0, import_react113.createElement)("small", { className: "gb-pr-muted", role: "status" }, reading ? "正在读取已保存的额度…" : [quotaStates[state], reasonLabels[snapshot?.reason]].filter(Boolean).join(" · ")),
-    data && snapshot?.windows?.length > 0 && (0, import_react113.createElement)(QuotaWindows, { snapshot }),
-    credits && (0, import_react113.createElement)("span", { className: "gb-pr-muted" }, credits.unlimited ? "积分余额 · 不限量" : typeof credits.balance === "number" ? "积分余额 · " + usageCount(credits.balance) : credits.hasCredits === true ? "账号有可用积分" : credits.hasCredits === false ? "账号无可用积分" : null),
-    (updated || checked) && (0, import_react113.createElement)(
+    snapshot?.plan && data && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, snapshot.plan),
+    state !== "available" && (0, import_react116.createElement)("small", { className: "gb-pr-muted", role: "status" }, reading ? "正在读取已保存的额度…" : [quotaStates[state], reasonLabels[snapshot?.reason]].filter(Boolean).join(" · ")),
+    data && snapshot?.windows?.length > 0 && (0, import_react116.createElement)(QuotaWindows, { snapshot }),
+    credits && (0, import_react116.createElement)("span", { className: "gb-pr-muted" }, credits.unlimited ? "积分余额 · 不限量" : typeof credits.balance === "number" ? "积分余额 · " + usageCount(credits.balance) : credits.hasCredits === true ? "账号有可用积分" : credits.hasCredits === false ? "账号无可用积分" : null),
+    (updated || checked) && (0, import_react116.createElement)(
       "small",
       { className: "gb-pr-muted" },
       [updated && "上次同步 " + updated, checked && snapshot?.checkedAt !== snapshot?.updatedAt && "最近检查 " + checked].filter(Boolean).join(" · ")
     ),
-    error && (0, import_react113.createElement)("small", { className: "bt-error", role: "alert" }, error)
+    error && (0, import_react116.createElement)("small", { className: "bt-error", role: "alert" }, error)
   );
 }
 function AccountUsage({ client, route, accountId, consumption, period, disabled, readOnly, identityKey = "" }) {
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "div",
     { className: "gb-pr-account-usage" },
-    (0, import_react113.createElement)(OfficialQuota, { key: route + ":" + (accountId ?? "") + ":" + identityKey, client, kind: quotaKind(route), id: accountId, disabled, readOnly }),
-    (0, import_react113.createElement)(LocalDetail, { row: accountConsumption(consumption, accountId), period })
+    (0, import_react116.createElement)(OfficialQuota, { key: route + ":" + (accountId ?? "") + ":" + identityKey, client, kind: quotaKind(route), id: accountId, disabled, readOnly }),
+    (0, import_react116.createElement)(LocalDetail, { row: accountConsumption(consumption, accountId), period })
   );
 }
 function QuotaComparison({ rows: rows2, client, readOnly }) {
   const providers = rows2.filter((row2) => quotaKind(row2.route));
-  const [picked, setPicked] = (0, import_react113.useState)("");
+  const [picked, setPicked] = (0, import_react116.useState)("");
   const current2 = providers.find((row2) => row2.route === picked) ?? providers.find((row2) => row2.accountCount || row2.installed) ?? providers[0];
   if (!current2) return null;
   const accounts = current2.accounts?.accounts.filter((a3) => !a3.removed && (a3.local || a3.managed || a3.inUse || a3.identity?.status === "signed-in")) ?? [{ id: null, local: true, name: "本机", available: current2.installed }];
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "section",
     { className: "gb-pr-section", "data-official-quota-comparison": true },
-    (0, import_react113.createElement)(
+    (0, import_react116.createElement)(
       "div",
       { className: "gb-pr-heading" },
-      (0, import_react113.createElement)("h3", null, "账号额度"),
-      (0, import_react113.createElement)("label", null, (0, import_react113.createElement)(
+      (0, import_react116.createElement)("h3", null, "账号额度"),
+      (0, import_react116.createElement)("label", null, (0, import_react116.createElement)(
         "select",
         { name: "usageProvider", className: "bt-input", "aria-label": "额度提供商", value: current2.route, onChange: (e) => setPicked(e.target.value) },
-        providers.map((row2) => (0, import_react113.createElement)("option", { key: row2.route, value: row2.route }, row2.name))
+        providers.map((row2) => (0, import_react116.createElement)("option", { key: row2.route, value: row2.route }, row2.name))
       ))
     ),
-    (0, import_react113.createElement)("div", { className: "bt-set-card" }, accounts.map((account) => (0, import_react113.createElement)(
+    (0, import_react116.createElement)("div", { className: "bt-set-card" }, accounts.map((account) => (0, import_react116.createElement)(
       "div",
       {
         key: current2.route + ":" + account.id,
         className: "gb-pr-quota-compare",
         "data-quota-account": account.id ?? "local"
       },
-      (0, import_react113.createElement)("strong", null, account.name),
-      (0, import_react113.createElement)(OfficialQuota, {
+      (0, import_react116.createElement)("strong", null, account.name),
+      (0, import_react116.createElement)(OfficialQuota, {
         key: [account.identity?.email, account.identity?.checkedAt].join("|"),
         client,
         kind: quotaKind(current2.route),
@@ -72155,30 +72828,30 @@ function UsageOverview({ rows: rows2, usage, period, setPeriod, select: select3,
   const data = usage.usage;
   const sorted = usageProviders(data?.providers, period);
   const peak = Math.max(1, ...sorted.map((provider) => provider.periods?.[period]?.tokens ?? 0));
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "section",
     { className: "gb-pr-section", "data-provider-usage-overview": true },
-    (0, import_react113.createElement)(
+    (0, import_react116.createElement)(
       "div",
       { className: "gb-pr-heading" },
-      (0, import_react113.createElement)("h3", null, "Godbot 会话用量"),
-      (0, import_react113.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => usage.refresh(!readOnly), disabled: usage.loading }, "刷新统计")
+      (0, import_react116.createElement)("h3", null, "Godbot 会话用量"),
+      (0, import_react116.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => usage.refresh(!readOnly), disabled: usage.loading }, "刷新统计")
     ),
-    (0, import_react113.createElement)(PeriodSwitch, { period, setPeriod }),
-    usage.error && (0, import_react113.createElement)("small", { className: "bt-error", role: "alert" }, usage.error),
-    data?.historyScanning && (0, import_react113.createElement)("small", { className: "gb-pr-muted", role: "status" }, "正在读取历史会话，当前显示已收录的记录。"),
-    data?.ledgerStatus === "unavailable" && (0, import_react113.createElement)("small", { className: "gb-pr-muted", role: "status" }, "团队用量账本暂不可读，以下为当前可取得的记录。"),
-    data && (0, import_react113.createElement)(
+    (0, import_react116.createElement)(PeriodSwitch, { period, setPeriod }),
+    usage.error && (0, import_react116.createElement)("small", { className: "bt-error", role: "alert" }, usage.error),
+    data?.historyScanning && (0, import_react116.createElement)("small", { className: "gb-pr-muted", role: "status" }, "正在读取历史会话，当前显示已收录的记录。"),
+    data?.ledgerStatus === "unavailable" && (0, import_react116.createElement)("small", { className: "gb-pr-muted", role: "status" }, "团队用量账本暂不可读，以下为当前可取得的记录。"),
+    data && (0, import_react116.createElement)(
       "div",
       { className: "bt-set-card gb-pr-box" },
-      (0, import_react113.createElement)("div", { className: "gb-pr-heading" }, (0, import_react113.createElement)("strong", null, "全部本地 Agent"), (0, import_react113.createElement)(Count, { totals: data.totals?.[period] })),
-      (0, import_react113.createElement)(Breakdown, { totals: data.totals?.[period] }),
-      (0, import_react113.createElement)(Coverage, { totals: data.totals?.[period] })
+      (0, import_react116.createElement)("div", { className: "gb-pr-heading" }, (0, import_react116.createElement)("strong", null, "全部本地 Agent"), (0, import_react116.createElement)(Count, { totals: data.totals?.[period] })),
+      (0, import_react116.createElement)(Breakdown, { totals: data.totals?.[period] }),
+      (0, import_react116.createElement)(Coverage, { totals: data.totals?.[period] })
     ),
-    sorted.length ? (0, import_react113.createElement)("ul", { className: "bt-set-card gb-pr-list" }, sorted.map((provider) => {
+    sorted.length ? (0, import_react116.createElement)("ul", { className: "bt-set-card gb-pr-list" }, sorted.map((provider) => {
       const totals = provider.periods?.[period];
       const status = provider.archived ? "历史 Agent" : !provider.available ? "本机未检测到 CLI" : "";
-      return (0, import_react113.createElement)("li", { key: provider.route }, (0, import_react113.createElement)(
+      return (0, import_react116.createElement)("li", { key: provider.route }, (0, import_react116.createElement)(
         "button",
         {
           className: "gb-pr-row gb-pr-usage-summary",
@@ -72192,24 +72865,24 @@ function UsageOverview({ rows: rows2, usage, period, setPeriod, select: select3,
           },
           onClick: () => select3(provider.route)
         },
-        (0, import_react113.createElement)(AgentLogo2, { route: provider.route, name: provider.name, size: 28 }),
-        (0, import_react113.createElement)(
+        (0, import_react116.createElement)(AgentLogo2, { route: provider.route, name: provider.name, size: 28 }),
+        (0, import_react116.createElement)(
           "span",
           { className: "gb-pr-copy" },
-          (0, import_react113.createElement)("strong", null, provider.name),
-          status && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, status),
-          totals?.reports > 0 && (0, import_react113.createElement)(Coverage, { totals })
+          (0, import_react116.createElement)("strong", null, provider.name),
+          status && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, status),
+          totals?.reports > 0 && (0, import_react116.createElement)(Coverage, { totals })
         ),
-        (0, import_react113.createElement)("span", { className: "gb-pr-usage-amount" }, (0, import_react113.createElement)(Count, { totals }), totals?.tokens > 0 && (0, import_react113.createElement)("progress", { max: peak, value: totals.tokens, "aria-hidden": true })),
-        (0, import_react113.createElement)("span", { "aria-hidden": true }, "›")
+        (0, import_react116.createElement)("span", { className: "gb-pr-usage-amount" }, (0, import_react116.createElement)(Count, { totals }), totals?.tokens > 0 && (0, import_react116.createElement)("progress", { max: peak, value: totals.tokens, "aria-hidden": true })),
+        (0, import_react116.createElement)("span", { "aria-hidden": true }, "›")
       ));
-    })) : !usage.error && (0, import_react113.createElement)("p", { className: "gb-pr-muted", role: "status" }, data ? "暂无本地 Agent。" : "正在读取统计…"),
-    data?.asOf && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, "更新于 " + localTime2(data.asOf)),
-    (0, import_react113.createElement)(QuotaComparison, { rows: rows2, client, readOnly })
+    })) : !usage.error && (0, import_react116.createElement)("p", { className: "gb-pr-muted", role: "status" }, data ? "暂无本地 Agent。" : "正在读取统计…"),
+    data?.asOf && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, "更新于 " + localTime2(data.asOf)),
+    (0, import_react116.createElement)(QuotaComparison, { rows: rows2, client, readOnly })
   );
 }
 function BotAgentUsage({ client, call: call3, AgentLogo: AgentLogo2, botId, readOnly, openAll }) {
-  const [period, setPeriod] = (0, import_react113.useState)("week");
+  const [period, setPeriod] = (0, import_react116.useState)("week");
   const usage = useLocalConsumption(call3, true, botId);
   const data = usage.usage;
   const agent = data?.agent;
@@ -72217,112 +72890,112 @@ function BotAgentUsage({ client, call: call3, AgentLogo: AgentLogo2, botId, read
   const agents4 = botAgentRows(data, period);
   const models = botModelRows(data, period);
   const account = agent && accountText(agent.accountId, agent.accountName);
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "div",
     { className: "gb-providers gb-bot-usage", "data-godbot-bot-usage": botId },
-    (0, import_react113.createElement)("style", null, provider_agents_default),
-    agent ? (0, import_react113.createElement)(
+    (0, import_react116.createElement)("style", null, provider_agents_default),
+    agent ? (0, import_react116.createElement)(
       "div",
       { className: "gb-pr-title", "data-bot-agent": agent.route },
-      (0, import_react113.createElement)(AgentLogo2, { route: agent.route, name: agent.name, size: 32 }),
-      (0, import_react113.createElement)(
+      (0, import_react116.createElement)(AgentLogo2, { route: agent.route, name: agent.name, size: 32 }),
+      (0, import_react116.createElement)(
         "span",
         { className: "gb-pr-copy" },
-        (0, import_react113.createElement)("strong", null, agent.name),
-        (0, import_react113.createElement)("small", { "data-bot-agent-account": agent.accountId ?? "local" }, ["当前运行账号", account, !agent.available && "当前不可用"].filter(Boolean).join(" · "))
+        (0, import_react116.createElement)("strong", null, agent.name),
+        (0, import_react116.createElement)("small", { "data-bot-agent-account": agent.accountId ?? "local" }, ["当前运行账号", account, !agent.available && "当前不可用"].filter(Boolean).join(" · "))
       )
-    ) : data && (0, import_react113.createElement)("p", { className: "gb-pr-muted", role: "status" }, "这个 Bot 当前没有使用本地 Agent，下面是它之前用本地 Agent 的记录。"),
-    (0, import_react113.createElement)(
+    ) : data && (0, import_react116.createElement)("p", { className: "gb-pr-muted", role: "status" }, "这个 Bot 当前没有使用本地 Agent，下面是它之前用本地 Agent 的记录。"),
+    (0, import_react116.createElement)(
       "section",
       { className: "gb-pr-section", "data-bot-usage-totals": true },
-      (0, import_react113.createElement)(
+      (0, import_react116.createElement)(
         "div",
         { className: "gb-pr-heading" },
-        (0, import_react113.createElement)("h3", null, "这个 Bot 的会话用量"),
-        (0, import_react113.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", "data-usage-action": "refresh", onClick: () => usage.refresh(!readOnly), disabled: usage.loading }, "刷新统计")
+        (0, import_react116.createElement)("h3", null, "这个 Bot 的会话用量"),
+        (0, import_react116.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", "data-usage-action": "refresh", onClick: () => usage.refresh(!readOnly), disabled: usage.loading }, "刷新统计")
       ),
-      (0, import_react113.createElement)(PeriodSwitch, { period, setPeriod }),
-      usage.error && (0, import_react113.createElement)("small", { className: "bt-error", role: "alert" }, usage.error),
-      data?.historyScanning && (0, import_react113.createElement)("small", { className: "gb-pr-muted", role: "status" }, "正在读取历史会话，当前显示已收录的记录。"),
-      data?.ledgerStatus === "unavailable" && (0, import_react113.createElement)("small", { className: "gb-pr-muted", role: "status" }, "团队用量账本暂不可读，以下为当前可取得的记录。"),
-      data ? (0, import_react113.createElement)(
+      (0, import_react116.createElement)(PeriodSwitch, { period, setPeriod }),
+      usage.error && (0, import_react116.createElement)("small", { className: "bt-error", role: "alert" }, usage.error),
+      data?.historyScanning && (0, import_react116.createElement)("small", { className: "gb-pr-muted", role: "status" }, "正在读取历史会话，当前显示已收录的记录。"),
+      data?.ledgerStatus === "unavailable" && (0, import_react116.createElement)("small", { className: "gb-pr-muted", role: "status" }, "团队用量账本暂不可读，以下为当前可取得的记录。"),
+      data ? (0, import_react116.createElement)(
         "div",
         { className: "bt-set-card gb-pr-box" },
-        (0, import_react113.createElement)("div", { className: "gb-bot-usage-total", "data-bot-usage-total": period }, (0, import_react113.createElement)(Count, { totals })),
-        (0, import_react113.createElement)(Breakdown, { totals }),
-        (0, import_react113.createElement)(Coverage, { totals }),
-        agents4.length > 1 && (0, import_react113.createElement)(
+        (0, import_react116.createElement)("div", { className: "gb-bot-usage-total", "data-bot-usage-total": period }, (0, import_react116.createElement)(Count, { totals })),
+        (0, import_react116.createElement)(Breakdown, { totals }),
+        (0, import_react116.createElement)(Coverage, { totals }),
+        agents4.length > 1 && (0, import_react116.createElement)(
           "details",
           null,
-          (0, import_react113.createElement)("summary", null, "按 Agent 和账号查看"),
-          (0, import_react113.createElement)("ul", { className: "gb-pr-model-totals" }, agents4.map((row2) => (0, import_react113.createElement)(
+          (0, import_react116.createElement)("summary", null, "按 Agent 和账号查看"),
+          (0, import_react116.createElement)("ul", { className: "gb-pr-model-totals" }, agents4.map((row2) => (0, import_react116.createElement)(
             "li",
             { key: row2.key, "data-bot-usage-agent": row2.route },
-            (0, import_react113.createElement)("span", null, row2.name + " · " + row2.account),
-            (0, import_react113.createElement)(Count, { totals: row2.totals })
+            (0, import_react116.createElement)("span", null, row2.name + " · " + row2.account),
+            (0, import_react116.createElement)(Count, { totals: row2.totals })
           )))
         ),
-        models.length > 0 && (0, import_react113.createElement)(
+        models.length > 0 && (0, import_react116.createElement)(
           "details",
           null,
-          (0, import_react113.createElement)("summary", null, "按模型查看"),
-          (0, import_react113.createElement)("ul", { className: "gb-pr-model-totals" }, models.map((row2) => (0, import_react113.createElement)("li", { key: row2.key }, (0, import_react113.createElement)("span", null, row2.label), (0, import_react113.createElement)(Count, { totals: row2.totals }))))
+          (0, import_react116.createElement)("summary", null, "按模型查看"),
+          (0, import_react116.createElement)("ul", { className: "gb-pr-model-totals" }, models.map((row2) => (0, import_react116.createElement)("li", { key: row2.key }, (0, import_react116.createElement)("span", null, row2.label), (0, import_react116.createElement)(Count, { totals: row2.totals }))))
         ),
-        (0, import_react113.createElement)(DailyHistory, { history: data.history })
-      ) : !usage.error && (0, import_react113.createElement)("p", { className: "gb-pr-muted", role: "status" }, "正在读取统计…"),
-      data?.asOf && (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, "包括它的私聊、群聊和更早的会话段，不含其他 Bot。更新于 " + localTime2(data.asOf))
+        (0, import_react116.createElement)(DailyHistory, { history: data.history })
+      ) : !usage.error && (0, import_react116.createElement)("p", { className: "gb-pr-muted", role: "status" }, "正在读取统计…"),
+      data?.asOf && (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, "包括它的私聊、群聊和更早的会话段，不含其他 Bot。更新于 " + localTime2(data.asOf))
     ),
-    agent?.quotaSupported && (0, import_react113.createElement)(
+    agent?.quotaSupported && (0, import_react116.createElement)(
       "section",
       { className: "gb-pr-section", "data-bot-quota": true },
-      (0, import_react113.createElement)(OfficialQuota, { key: agent.route + ":" + (agent.accountId ?? ""), client, kind: quotaKind(agent.route), id: agent.accountId, disabled: !agent.available, readOnly }),
-      (0, import_react113.createElement)("small", { className: "gb-pr-muted" }, "额度属于" + account + "，用同一账号的其他 Bot 也会消耗。")
+      (0, import_react116.createElement)(OfficialQuota, { key: agent.route + ":" + (agent.accountId ?? ""), client, kind: quotaKind(agent.route), id: agent.accountId, disabled: !agent.available, readOnly }),
+      (0, import_react116.createElement)("small", { className: "gb-pr-muted" }, "额度属于" + account + "，用同一账号的其他 Bot 也会消耗。")
     ),
-    openAll && (0, import_react113.createElement)("button", { type: "button", className: "gb-pr-back gb-bot-usage-all", "data-usage-action": "all", onClick: openAll }, "查看全部本地 Agent 用量", (0, import_react113.createElement)("span", { "aria-hidden": true }, " ›"))
+    openAll && (0, import_react116.createElement)("button", { type: "button", className: "gb-pr-back gb-bot-usage-all", "data-usage-action": "all", onClick: openAll }, "查看全部本地 Agent 用量", (0, import_react116.createElement)("span", { "aria-hidden": true }, " ›"))
   );
 }
 function ProviderUsageSummary({ provider, period, setPeriod, usageError, history: history2 = false, accountList = [] }) {
   const totals = provider?.periods?.[period];
   if (history2) {
     const previous = (provider?.accounts ?? []).filter((row2) => (row2.attribution === "unknown" || row2.attribution === "sandbox" && !accountList.some((a3) => a3.id === row2.accountId && !a3.removed)) && (row2.periods?.[period]?.reports || row2.periods?.[period]?.unreported));
-    return previous.length ? (0, import_react113.createElement)(
+    return previous.length ? (0, import_react116.createElement)(
       "details",
       { className: "gb-pr-extra" },
-      (0, import_react113.createElement)("summary", null, "历史账号与未归属的记录"),
-      previous.map((row2) => (0, import_react113.createElement)("div", { key: row2.attribution + ":" + row2.accountId }, (0, import_react113.createElement)("strong", null, row2.attribution === "unknown" ? "未归属账号" : row2.accountId), (0, import_react113.createElement)(LocalDetail, { row: row2, period })))
+      (0, import_react116.createElement)("summary", null, "历史账号与未归属的记录"),
+      previous.map((row2) => (0, import_react116.createElement)("div", { key: row2.attribution + ":" + row2.accountId }, (0, import_react116.createElement)("strong", null, row2.attribution === "unknown" ? "未归属账号" : row2.accountId), (0, import_react116.createElement)(LocalDetail, { row: row2, period })))
     ) : null;
   }
-  return (0, import_react113.createElement)(
+  return (0, import_react116.createElement)(
     "div",
     { className: "gb-pr-section" },
-    (0, import_react113.createElement)(
+    (0, import_react116.createElement)(
       "div",
       { className: "gb-pr-heading" },
-      (0, import_react113.createElement)("h4", null, "提供商会话用量"),
-      (0, import_react113.createElement)(Count, { totals })
+      (0, import_react116.createElement)("h4", null, "提供商会话用量"),
+      (0, import_react116.createElement)(Count, { totals })
     ),
-    (0, import_react113.createElement)(PeriodSwitch, { period, setPeriod }),
-    (0, import_react113.createElement)(Breakdown, { totals }),
-    (0, import_react113.createElement)(Coverage, { totals }),
-    (0, import_react113.createElement)(DailyHistory, { history: provider?.history }),
-    usageError && (0, import_react113.createElement)("small", { className: "bt-error", role: "alert" }, usageError)
+    (0, import_react116.createElement)(PeriodSwitch, { period, setPeriod }),
+    (0, import_react116.createElement)(Breakdown, { totals }),
+    (0, import_react116.createElement)(Coverage, { totals }),
+    (0, import_react116.createElement)(DailyHistory, { history: provider?.history }),
+    usageError && (0, import_react116.createElement)("small", { className: "bt-error", role: "alert" }, usageError)
   );
 }
 
 // src/client/provider-agents.js
 var errorText = (error) => error?.message || String(error);
 function Button2({ children, ...props }) {
-  return (0, import_react114.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", ...props }, children);
+  return (0, import_react117.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", ...props }, children);
 }
 function LoginCommand({ value, opened }) {
-  const [copied, setCopied] = (0, import_react114.useState)(false);
-  const [error, setError] = (0, import_react114.useState)("");
-  return (0, import_react114.createElement)(
+  const [copied, setCopied] = (0, import_react117.useState)(false);
+  const [error, setError] = (0, import_react117.useState)("");
+  return (0, import_react117.createElement)(
     "div",
     { className: "gb-pr-commands" },
-    (0, import_react114.createElement)("span", { className: "gb-pr-hint", role: "status" }, opened ? "已打开宿主终端，请完成登录后核验身份。" : "在运行 Godbot Host 的交互终端登录"),
-    (0, import_react114.createElement)("code", { "data-account-login-command": true }, value),
-    (0, import_react114.createElement)("div", { className: "gb-pr-actions" }, (0, import_react114.createElement)(Button2, { onClick: async () => {
+    (0, import_react117.createElement)("span", { className: "gb-pr-hint", role: "status" }, opened ? "已打开宿主终端，请完成登录后核验身份。" : "在运行 Godbot Host 的交互终端登录"),
+    (0, import_react117.createElement)("code", { "data-account-login-command": true }, value),
+    (0, import_react117.createElement)("div", { className: "gb-pr-actions" }, (0, import_react117.createElement)(Button2, { onClick: async () => {
       try {
         await navigator.clipboard.writeText(value);
         setCopied(true);
@@ -72330,15 +73003,15 @@ function LoginCommand({ value, opened }) {
       } catch {
         setError("请选中上方命令并复制。");
       }
-    } }, copied ? "已复制" : "复制命令"), error && (0, import_react114.createElement)("small", { role: "status" }, error))
+    } }, copied ? "已复制" : "复制命令"), error && (0, import_react117.createElement)("small", { role: "status" }, error))
   );
 }
 function AccountRow({ account, provider, kind, change, busy, readOnly, usageProps, SignIn, route, name, refresh }) {
-  const [editing, setEditing] = (0, import_react114.useState)(false);
-  const [alias, setAlias] = (0, import_react114.useState)("");
-  const [login, setLogin] = (0, import_react114.useState)(null);
-  const [removing, setRemoving] = (0, import_react114.useState)(false);
-  const [signing, setSigning] = (0, import_react114.useState)(false);
+  const [editing, setEditing] = (0, import_react117.useState)(false);
+  const [alias, setAlias] = (0, import_react117.useState)("");
+  const [login, setLogin] = (0, import_react117.useState)(null);
+  const [removing, setRemoving] = (0, import_react117.useState)(false);
+  const [signing, setSigning] = (0, import_react117.useState)(false);
   const inPage = account.local && typeof SignIn === "function" && !!route;
   const current2 = provider.defaultAvailable !== false && account.id === provider.defaultAccountId;
   const identity2 = account.identity ?? {};
@@ -72347,26 +73020,26 @@ function AccountRow({ account, provider, kind, change, busy, readOnly, usageProp
   const caption = account.local ? "本机" : account.slotName;
   const status = signInLabels[identity2.status] ?? "尚未核验";
   const act = (verb, args) => change("provider-account-" + verb, { kind, accountId: account.id, ...args });
-  const button15 = (action3, label2, onClick, disabled) => (0, import_react114.createElement)(Button2, { "data-account-action": action3, disabled: busy || readOnly || disabled, onClick }, label2);
-  return (0, import_react114.createElement)(
+  const button15 = (action3, label2, onClick, disabled) => (0, import_react117.createElement)(Button2, { "data-account-action": action3, disabled: busy || readOnly || disabled, onClick }, label2);
+  return (0, import_react117.createElement)(
     "article",
     { className: "gb-pr-account", "data-account-id": account.id ?? "local", "data-account-default": String(current2) },
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "div",
       { className: "gb-pr-account-head" },
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)(
         "div",
         { className: "gb-pr-copy" },
-        (0, import_react114.createElement)("strong", null, account.name || caption),
-        (0, import_react114.createElement)("small", { "data-account-identity": true }, [
+        (0, import_react117.createElement)("strong", null, account.name || caption),
+        (0, import_react117.createElement)("small", { "data-account-identity": true }, [
           status,
           identity2.email && identity2.email !== account.name && identity2.email,
           account.local && !available && "本机未检测到 CLI"
         ].filter(Boolean).join(" · "))
       ),
-      current2 ? (0, import_react114.createElement)("span", { className: "gb-pr-default" }, "默认账号") : button15("default", "设为默认", () => act("default"), !available)
+      current2 ? (0, import_react117.createElement)("span", { className: "gb-pr-default" }, "默认账号") : button15("default", "设为默认", () => act("default"), !available)
     ),
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "div",
       { className: "gb-pr-actions" },
       button15("check", "核验身份", () => act("check"), !available),
@@ -72380,16 +73053,16 @@ function AccountRow({ account, provider, kind, change, busy, readOnly, usageProp
         if (answer) setLogin(answer);
       }, !available)
     ),
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "details",
       { className: "gb-pr-more" },
-      (0, import_react114.createElement)("summary", { "data-account-action": "more" }, "更多操作"),
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)("summary", { "data-account-action": "more" }, "更多操作"),
+      (0, import_react117.createElement)(
         "div",
         { className: "gb-pr-extra" },
-        !account.local && (0, import_react114.createElement)("small", { className: "gb-pr-muted" }, ["隔离环境", caption, account.id].filter(Boolean).join(" · ")),
-        checked && !Number.isNaN(checked.getTime()) && (0, import_react114.createElement)("small", { className: "gb-pr-muted" }, "上次核验 · " + checked.toLocaleString()),
-        (0, import_react114.createElement)(
+        !account.local && (0, import_react117.createElement)("small", { className: "gb-pr-muted" }, ["隔离环境", caption, account.id].filter(Boolean).join(" · ")),
+        checked && !Number.isNaN(checked.getTime()) && (0, import_react117.createElement)("small", { className: "gb-pr-muted" }, "上次核验 · " + checked.toLocaleString()),
+        (0, import_react117.createElement)(
           "div",
           { className: "gb-pr-actions" },
           button15("login-command", "查看登录命令", async () => {
@@ -72411,24 +73084,24 @@ function AccountRow({ account, provider, kind, change, busy, readOnly, usageProp
           }),
           !account.local && !removing && button15("remove", "移出账号列表", () => setRemoving(true))
         ),
-        removing && (0, import_react114.createElement)(
+        removing && (0, import_react117.createElement)(
           "div",
           { className: "gb-pr-extra" },
-          (0, import_react114.createElement)("small", { className: "gb-pr-muted" }, "从此提供商的账号列表移出。沙箱登录和已有 Bot 会话会保留。"),
-          (0, import_react114.createElement)(
+          (0, import_react117.createElement)("small", { className: "gb-pr-muted" }, "从此提供商的账号列表移出。沙箱登录和已有 Bot 会话会保留。"),
+          (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-actions" },
             button15("remove-confirm", "确认移出", () => act("remove")),
-            (0, import_react114.createElement)(Button2, { disabled: busy, onClick: () => setRemoving(false) }, "取消")
+            (0, import_react117.createElement)(Button2, { disabled: busy, onClick: () => setRemoving(false) }, "取消")
           )
         ),
-        editing && (0, import_react114.createElement)(
+        editing && (0, import_react117.createElement)(
           "form",
           { className: "gb-pr-edit", onSubmit: async (e) => {
             e.preventDefault();
             if (await act("save", { name: alias.trim() })) setEditing(false);
           } },
-          (0, import_react114.createElement)("label", null, "账号名称", (0, import_react114.createElement)("input", {
+          (0, import_react117.createElement)("label", null, "账号名称", (0, import_react117.createElement)("input", {
             className: "bt-input",
             autoFocus: true,
             name: "accountAlias",
@@ -72438,45 +73111,45 @@ function AccountRow({ account, provider, kind, change, busy, readOnly, usageProp
             disabled: busy,
             onChange: (e) => setAlias(e.target.value)
           })),
-          (0, import_react114.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", "data-account-action": "save", disabled: busy || readOnly }, "保存"),
-          (0, import_react114.createElement)(Button2, { onClick: () => setEditing(false), disabled: busy }, "取消")
+          (0, import_react117.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", "data-account-action": "save", disabled: busy || readOnly }, "保存"),
+          (0, import_react117.createElement)(Button2, { onClick: () => setEditing(false), disabled: busy }, "取消")
         ),
-        account.workspaces?.length > 0 && (0, import_react114.createElement)(
+        account.workspaces?.length > 0 && (0, import_react117.createElement)(
           "div",
           { className: "gb-pr-paths" },
-          (0, import_react114.createElement)("strong", null, "已授权目录"),
-          account.workspaces.map((folder) => (0, import_react114.createElement)(
+          (0, import_react117.createElement)("strong", null, "已授权目录"),
+          account.workspaces.map((folder) => (0, import_react117.createElement)(
             "div",
             { key: folder.hostPath },
-            (0, import_react114.createElement)("code", null, folder.hostPath),
-            (0, import_react114.createElement)("small", { className: "gb-pr-muted" }, folder.readOnly ? " · 只读" : " · 读写"),
-            (0, import_react114.createElement)("div", null, (0, import_react114.createElement)("code", { className: "gb-pr-muted" }, folder.guestPath))
+            (0, import_react117.createElement)("code", null, folder.hostPath),
+            (0, import_react117.createElement)("small", { className: "gb-pr-muted" }, folder.readOnly ? " · 只读" : " · 读写"),
+            (0, import_react117.createElement)("div", null, (0, import_react117.createElement)("code", { className: "gb-pr-muted" }, folder.guestPath))
           ))
         )
       )
     ),
-    (0, import_react114.createElement)(AccountUsage, {
+    (0, import_react117.createElement)(AccountUsage, {
       ...usageProps,
       accountId: account.id,
       disabled: !available || busy,
       readOnly,
       identityKey: [identity2.status, identity2.email, identity2.checkedAt].join("|")
     }),
-    login?.command && (0, import_react114.createElement)(LoginCommand, { key: login.command, value: login.command, opened: login.opened }),
+    login?.command && (0, import_react117.createElement)(LoginCommand, { key: login.command, value: login.command, opened: login.opened }),
     // Signed in: the account's identity, and the CLI's own status on the provider list.
-    signing && inPage && (0, import_react114.createElement)(SignIn, { route, name, onDone: () => void act("check").then(() => refresh?.()), onClose: () => setSigning(false) })
+    signing && inPage && (0, import_react117.createElement)(SignIn, { route, name, onDone: () => void act("check").then(() => refresh?.()), onClose: () => setSigning(false) })
   );
 }
 function ProviderAccounts({ row: row2, change, busy, readOnly, enabled, usageProps, SignIn, refresh, openSandboxSettings }) {
-  const [adding, setAdding] = (0, import_react114.useState)(false);
-  const [slot, setSlot] = (0, import_react114.useState)("");
-  const [alias, setAlias] = (0, import_react114.useState)("");
+  const [adding, setAdding] = (0, import_react117.useState)(false);
+  const [slot, setSlot] = (0, import_react117.useState)("");
+  const [alias, setAlias] = (0, import_react117.useState)("");
   const accounts = row2.accounts.accounts;
   const known = accounts.filter((a3) => !a3.removed && (a3.local || a3.inUse || a3.managed || a3.identity?.status === "signed-in"));
   const unadded = accounts.filter((a3) => !known.includes(a3));
   const selected = unadded.find((a3) => a3.id === slot) ?? unadded[0];
   const environments = unadded.filter((a3) => !a3.removed);
-  const render = (account) => (0, import_react114.createElement)(AccountRow, {
+  const render = (account) => (0, import_react117.createElement)(AccountRow, {
     key: account.id === null ? "host" : "slot-" + account.id,
     account,
     provider: row2.accounts,
@@ -72490,32 +73163,32 @@ function ProviderAccounts({ row: row2, change, busy, readOnly, enabled, usagePro
     name: row2.name,
     refresh
   });
-  return (0, import_react114.createElement)(
+  return (0, import_react117.createElement)(
     "section",
     { className: "gb-pr-section" },
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "div",
       { className: "gb-pr-heading" },
-      (0, import_react114.createElement)("h4", null, "运行账号"),
-      !readOnly && (0, import_react114.createElement)(Button2, { "data-agent-action": "add-account", disabled: busy || adding, onClick: () => {
+      (0, import_react117.createElement)("h4", null, "运行账号"),
+      !readOnly && (0, import_react117.createElement)(Button2, { "data-agent-action": "add-account", disabled: busy || adding, onClick: () => {
         setSlot(unadded[0]?.id ?? "");
         setAlias("");
         setAdding(true);
       } }, "添加账号")
     ),
-    adding && (0, import_react114.createElement)("div", { className: "bt-set-card gb-pr-box" }, selected ? (0, import_react114.createElement)(
+    adding && (0, import_react117.createElement)("div", { className: "bt-set-card gb-pr-box" }, selected ? (0, import_react117.createElement)(
       "form",
       { className: "gb-pr-edit", onSubmit: async (e) => {
         e.preventDefault();
         if (await change("provider-account-save", { kind: row2.kind, accountId: selected.id, name: alias.trim() })) setAdding(false);
       } },
-      (0, import_react114.createElement)("label", null, "隔离环境", (0, import_react114.createElement)("select", {
+      (0, import_react117.createElement)("label", null, "隔离环境", (0, import_react117.createElement)("select", {
         className: "bt-input",
         name: "accountSlot",
         value: selected.id,
         onChange: (e) => setSlot(e.target.value)
-      }, unadded.map((a3) => (0, import_react114.createElement)("option", { key: a3.id, value: a3.id }, a3.slotName)))),
-      (0, import_react114.createElement)("label", null, "账号名称", (0, import_react114.createElement)("input", {
+      }, unadded.map((a3) => (0, import_react117.createElement)("option", { key: a3.id, value: a3.id }, a3.slotName)))),
+      (0, import_react117.createElement)("label", null, "账号名称", (0, import_react117.createElement)("input", {
         className: "bt-input",
         name: "accountAlias",
         value: alias,
@@ -72523,126 +73196,126 @@ function ProviderAccounts({ row: row2, change, busy, readOnly, enabled, usagePro
         maxLength: 120,
         placeholder: "可选"
       })),
-      (0, import_react114.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", "data-account-action": "save", disabled: busy }, "保存"),
-      (0, import_react114.createElement)(Button2, { onClick: () => setAdding(false), disabled: busy }, "取消")
-    ) : (0, import_react114.createElement)(
-      import_react114.Fragment,
+      (0, import_react117.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", "data-account-action": "save", disabled: busy }, "保存"),
+      (0, import_react117.createElement)(Button2, { onClick: () => setAdding(false), disabled: busy }, "取消")
+    ) : (0, import_react117.createElement)(
+      import_react117.Fragment,
       null,
-      (0, import_react114.createElement)("small", { className: "gb-pr-muted", role: "status" }, enabled ? t("There is no sandbox available for {provider}. Create one in Sandbox settings.", { provider: row2.name }) : t("Enable sandbox accounts and create an environment in Sandbox settings.")),
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)("small", { className: "gb-pr-muted", role: "status" }, enabled ? t("There is no sandbox available for {provider}. Create one in Sandbox settings.", { provider: row2.name }) : t("Enable sandbox accounts and create an environment in Sandbox settings.")),
+      (0, import_react117.createElement)(
         "div",
         { className: "gb-pr-actions" },
-        openSandboxSettings && (0, import_react114.createElement)(Button2, { "data-agent-action": "sandbox-settings", onClick: () => openSandboxSettings(row2.route) }, t("Open Sandbox settings")),
-        (0, import_react114.createElement)(Button2, { onClick: () => setAdding(false) }, "关闭")
+        openSandboxSettings && (0, import_react117.createElement)(Button2, { "data-agent-action": "sandbox-settings", onClick: () => openSandboxSettings(row2.route) }, t("Open Sandbox settings")),
+        (0, import_react117.createElement)(Button2, { onClick: () => setAdding(false) }, "关闭")
       )
     )),
-    row2.accounts.defaultAvailable === false && (0, import_react114.createElement)("p", { className: "gb-pr-hint", role: "status" }, "当前默认账号已不可用，请重新选择默认账号。"),
-    (0, import_react114.createElement)("div", { className: "bt-set-card" }, known.map(render)),
-    environments.length > 0 && (0, import_react114.createElement)(
+    row2.accounts.defaultAvailable === false && (0, import_react117.createElement)("p", { className: "gb-pr-hint", role: "status" }, "当前默认账号已不可用，请重新选择默认账号。"),
+    (0, import_react117.createElement)("div", { className: "bt-set-card" }, known.map(render)),
+    environments.length > 0 && (0, import_react117.createElement)(
       "details",
       { className: "gb-pr-missing" },
-      (0, import_react114.createElement)("summary", { "data-agent-action": "show-environments" }, "可用隔离环境（" + environments.length + "）"),
-      (0, import_react114.createElement)("div", { className: "bt-set-card" }, environments.map(render))
+      (0, import_react117.createElement)("summary", { "data-agent-action": "show-environments" }, "可用隔离环境（" + environments.length + "）"),
+      (0, import_react117.createElement)("div", { className: "bt-set-card" }, environments.map(render))
     )
   );
 }
 function ProviderDetail({ row: row2, AgentLogo: AgentLogo2, AgentForm: AgentForm2, back: back2, section, change, customAction, busy, readOnly, refresh, enabled, client, consumption, period, setPeriod, usageError, SignIn, openSandboxSettings }) {
-  const [command, setCommand] = (0, import_react114.useState)("");
-  const [signing, setSigning] = (0, import_react114.useState)(false);
+  const [command, setCommand] = (0, import_react117.useState)("");
+  const [signing, setSigning] = (0, import_react117.useState)(false);
   const inPage = typeof SignIn === "function" && row2.signInMethods?.length > 0;
-  const [editing, setEditing] = (0, import_react114.useState)(false);
-  const [remove, setRemove] = (0, import_react114.useState)(false);
-  const title2 = (0, import_react114.useRef)(null);
-  (0, import_react114.useEffect)(() => {
+  const [editing, setEditing] = (0, import_react117.useState)(false);
+  const [remove, setRemove] = (0, import_react117.useState)(false);
+  const title2 = (0, import_react117.useRef)(null);
+  (0, import_react117.useEffect)(() => {
     title2.current?.focus();
   }, []);
   const backLabel = section === "usage" ? "全部用量" : "提供商列表";
-  return (0, import_react114.createElement)(
+  return (0, import_react117.createElement)(
     "section",
     { className: "gb-pr-detail", "data-provider-detail": row2.route, "aria-label": row2.name },
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "button",
       { type: "button", className: "gb-pr-back", onClick: back2, "aria-label": "返回" + backLabel },
-      (0, import_react114.createElement)(Icon, { name: "back", size: 15 }),
+      (0, import_react117.createElement)(Icon, { name: "back", size: 15 }),
       backLabel
     ),
-    (0, import_react114.createElement)(
+    (0, import_react117.createElement)(
       "div",
       { className: "gb-pr-title" },
-      (0, import_react114.createElement)(AgentLogo2, { route: row2.route, name: row2.name, size: 36 }),
-      (0, import_react114.createElement)("h3", { ref: title2, tabIndex: -1 }, row2.name)
+      (0, import_react117.createElement)(AgentLogo2, { route: row2.route, name: row2.name, size: 36 }),
+      (0, import_react117.createElement)("h3", { ref: title2, tabIndex: -1 }, row2.name)
     ),
-    (0, import_react114.createElement)(ProviderUsageSummary, { provider: consumption, period, setPeriod, usageError }),
-    !row2.archived && (0, import_react114.createElement)(
+    (0, import_react117.createElement)(ProviderUsageSummary, { provider: consumption, period, setPeriod, usageError }),
+    !row2.archived && (0, import_react117.createElement)(
       "section",
       { className: "gb-pr-section" },
-      (0, import_react114.createElement)("h4", null, row2.custom ? "自定义 ACP" : "本机 CLI"),
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)("h4", null, row2.custom ? "自定义 ACP" : "本机 CLI"),
+      (0, import_react117.createElement)(
         "div",
         { className: "bt-set-card gb-pr-box" },
-        row2.custom ? (0, import_react114.createElement)(
-          import_react114.Fragment,
+        row2.custom ? (0, import_react117.createElement)(
+          import_react117.Fragment,
           null,
-          (0, import_react114.createElement)("code", { className: "gb-pr-path" }, [row2.command, ...row2.args ?? []].join(" ")),
-          editing ? (0, import_react114.createElement)(AgentForm2, {
+          (0, import_react117.createElement)("code", { className: "gb-pr-path" }, [row2.command, ...row2.args ?? []].join(" ")),
+          editing ? (0, import_react117.createElement)(AgentForm2, {
             initial: row2,
             close: () => setEditing(false),
             submit: (payload) => customAction("local-agent-update", { id: row2.id, ...payload })
-          }) : (0, import_react114.createElement)(
+          }) : (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-actions" },
-            (0, import_react114.createElement)(Button2, { "data-agent-action": "edit-custom", disabled: busy || readOnly, onClick: () => setEditing(true) }, "编辑"),
-            (0, import_react114.createElement)(Button2, { "data-agent-action": "remove-custom", disabled: busy || readOnly, onClick: async () => {
+            (0, import_react117.createElement)(Button2, { "data-agent-action": "edit-custom", disabled: busy || readOnly, onClick: () => setEditing(true) }, "编辑"),
+            (0, import_react117.createElement)(Button2, { "data-agent-action": "remove-custom", disabled: busy || readOnly, onClick: async () => {
               if (!remove) return setRemove(true);
               if (await change("remove-custom", { id: row2.id })) back2();
             } }, remove ? "确认移除" : "移除"),
-            remove && (0, import_react114.createElement)(Button2, { onClick: () => setRemove(false) }, "取消")
+            remove && (0, import_react117.createElement)(Button2, { onClick: () => setRemove(false) }, "取消")
           )
-        ) : (0, import_react114.createElement)(
-          import_react114.Fragment,
+        ) : (0, import_react117.createElement)(
+          import_react117.Fragment,
           null,
-          (0, import_react114.createElement)(
+          (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-inline" },
-            (0, import_react114.createElement)("strong", null, row2.installed ? "已检测到" : "未检测到"),
-            row2.version && (0, import_react114.createElement)("span", { className: "gb-pr-muted" }, row2.version)
+            (0, import_react117.createElement)("strong", null, row2.installed ? "已检测到" : "未检测到"),
+            row2.version && (0, import_react117.createElement)("span", { className: "gb-pr-muted" }, row2.version)
           ),
-          (0, import_react114.createElement)("code", { className: "gb-pr-path" }, row2.path || row2.command),
-          !row2.installed && (0, import_react114.createElement)(
+          (0, import_react117.createElement)("code", { className: "gb-pr-path" }, row2.path || row2.command),
+          !row2.installed && (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-hint" },
             "安装 CLI 后刷新，即可在本机使用。 ",
-            (0, import_react114.createElement)("a", { href: installGuide(row2.kind), target: "_blank", rel: "noreferrer" }, row2.kind ? "安装指南" : "查看 ACP 安装目录")
+            (0, import_react117.createElement)("a", { href: installGuide(row2.kind), target: "_blank", rel: "noreferrer" }, row2.kind ? "安装指南" : "查看 ACP 安装目录")
           ),
-          (0, import_react114.createElement)(
+          (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-actions" },
-            (0, import_react114.createElement)(Button2, { "data-agent-action": "refresh", disabled: busy, onClick: refresh }, "刷新检测"),
-            !row2.accounts && row2.installed && row2.signIn && row2.signedIn !== true && (0, import_react114.createElement)(Button2, { "data-agent-action": "sign-in", onClick: () => {
+            (0, import_react117.createElement)(Button2, { "data-agent-action": "refresh", disabled: busy, onClick: refresh }, "刷新检测"),
+            !row2.accounts && row2.installed && row2.signIn && row2.signedIn !== true && (0, import_react117.createElement)(Button2, { "data-agent-action": "sign-in", onClick: () => {
               if (inPage) {
                 setCommand("");
                 setSigning(true);
               } else setCommand(row2.signIn);
             } }, "登录")
           ),
-          typeof row2.signedIn === "boolean" && (0, import_react114.createElement)("span", { className: "gb-pr-muted" }, row2.signedIn ? "CLI 已登录" : "CLI 未登录"),
-          command && (0, import_react114.createElement)(LoginCommand, { value: command }),
-          signing && inPage && (0, import_react114.createElement)(SignIn, { route: row2.route, name: row2.name, command: row2.signIn, onDone: () => void refresh(), onClose: () => setSigning(false) })
+          typeof row2.signedIn === "boolean" && (0, import_react117.createElement)("span", { className: "gb-pr-muted" }, row2.signedIn ? "CLI 已登录" : "CLI 未登录"),
+          command && (0, import_react117.createElement)(LoginCommand, { value: command }),
+          signing && inPage && (0, import_react117.createElement)(SignIn, { route: row2.route, name: row2.name, command: row2.signIn, onDone: () => void refresh(), onClose: () => setSigning(false) })
         )
       )
     ),
-    row2.accounts ? (0, import_react114.createElement)(ProviderAccounts, { row: row2, change, busy, readOnly, enabled, SignIn, refresh, openSandboxSettings, usageProps: { client, route: row2.route, consumption, period } }) : (0, import_react114.createElement)(AccountUsage, { client, route: row2.route, accountId: null, consumption, period, disabled: !row2.installed, readOnly }),
-    (0, import_react114.createElement)(ProviderUsageSummary, { provider: consumption, period, history: true, accountList: row2.accounts?.accounts ?? [] })
+    row2.accounts ? (0, import_react117.createElement)(ProviderAccounts, { row: row2, change, busy, readOnly, enabled, SignIn, refresh, openSandboxSettings, usageProps: { client, route: row2.route, consumption, period } }) : (0, import_react117.createElement)(AccountUsage, { client, route: row2.route, accountId: null, consumption, period, disabled: !row2.installed, readOnly }),
+    (0, import_react117.createElement)(ProviderUsageSummary, { provider: consumption, period, history: true, accountList: row2.accounts?.accounts ?? [] })
   );
 }
 function ProviderList({ rows: rows2, AgentLogo: AgentLogo2, select: select3, focusRoute }) {
-  return (0, import_react114.createElement)("ul", { className: "bt-set-card gb-pr-list" }, rows2.map((row2) => {
+  return (0, import_react117.createElement)("ul", { className: "bt-set-card gb-pr-list" }, rows2.map((row2) => {
     const accounts = row2.accounts;
     const preferred = accounts?.defaultAvailable !== false && accounts?.accounts.find((a3) => a3.id === accounts.defaultAccountId);
     const subtitle = row2.builtin ? t("Built-in agent") : preferred?.id ? "首选 · " + preferred.name : preferred?.identity?.email || row2.path || (row2.custom ? row2.command : "本机未检测到 CLI");
     const state = typeof row2.signedIn === "boolean" ? row2.signedIn ? "本机已登录" : "本机未登录" : "";
     const version = String(row2.version ?? "").replace(/\s*\([^)]*\)\s*$/u, "").trim();
-    return (0, import_react114.createElement)("li", { key: row2.route }, (0, import_react114.createElement)(
+    return (0, import_react117.createElement)("li", { key: row2.route }, (0, import_react117.createElement)(
       "button",
       {
         type: "button",
@@ -72656,39 +73329,39 @@ function ProviderList({ rows: rows2, AgentLogo: AgentLogo2, select: select3, foc
         },
         onClick: () => select3(row2.route)
       },
-      (0, import_react114.createElement)(AgentLogo2, { route: row2.route, name: row2.name, size: 30 }),
-      (0, import_react114.createElement)("span", { className: "gb-pr-copy" }, (0, import_react114.createElement)(
+      (0, import_react117.createElement)(AgentLogo2, { route: row2.route, name: row2.name, size: 30 }),
+      (0, import_react117.createElement)("span", { className: "gb-pr-copy" }, (0, import_react117.createElement)(
         "span",
         { className: "gb-pr-name" },
         row2.name,
-        version && (0, import_react114.createElement)("small", { className: "gb-pr-version" }, version)
-      ), (0, import_react114.createElement)("small", { className: "gb-pr-subtitle", title: subtitle }, subtitle)),
-      (0, import_react114.createElement)(
+        version && (0, import_react117.createElement)("small", { className: "gb-pr-version" }, version)
+      ), (0, import_react117.createElement)("small", { className: "gb-pr-subtitle", title: subtitle }, subtitle)),
+      (0, import_react117.createElement)(
         "span",
         { className: "gb-pr-row-end" },
         row2.accountCount ? row2.accountCount + " 个隔离账号" : state,
-        (0, import_react114.createElement)("span", { "aria-hidden": true }, "›")
+        (0, import_react117.createElement)("span", { "aria-hidden": true }, "›")
       )
     ));
   }));
 }
 function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLogo: AgentLogo2, AgentForm: AgentForm2, readOnly, SignIn, initialSection: section = "providers", initialRoute: route = "", onNavigate, openSandboxSettings, builtin, builtinSettings }) {
-  const [view, setView] = (0, import_react114.useState)(null);
-  const [catalog, setCatalog] = (0, import_react114.useState)(null);
-  const [adding, setAdding] = (0, import_react114.useState)(false);
-  const [query, setQuery] = (0, import_react114.useState)("");
-  const [error, setError] = (0, import_react114.useState)("");
-  const [busy, setBusy] = (0, import_react114.useState)(false);
-  const [loading, setLoading] = (0, import_react114.useState)(true);
-  const [period, setPeriod] = (0, import_react114.useState)("week");
+  const [view, setView] = (0, import_react117.useState)(null);
+  const [catalog, setCatalog] = (0, import_react117.useState)(null);
+  const [adding, setAdding] = (0, import_react117.useState)(false);
+  const [query, setQuery] = (0, import_react117.useState)("");
+  const [error, setError] = (0, import_react117.useState)("");
+  const [busy, setBusy] = (0, import_react117.useState)(false);
+  const [loading, setLoading] = (0, import_react117.useState)(true);
+  const [period, setPeriod] = (0, import_react117.useState)("week");
   const builtinOpen = Boolean(builtin && route === builtin.route);
   const localUsage = useLocalConsumption(call3, section === "usage" || Boolean(route && !builtinOpen));
-  const focusRoute = (0, import_react114.useRef)(null);
-  const builtinTitle = (0, import_react114.useRef)(null);
-  const loadId = (0, import_react114.useRef)(0);
-  const pending = (0, import_react114.useRef)(false);
-  const mounted = (0, import_react114.useRef)(false);
-  const load = (0, import_react114.useCallback)(async (scan = false) => {
+  const focusRoute = (0, import_react117.useRef)(null);
+  const builtinTitle = (0, import_react117.useRef)(null);
+  const loadId = (0, import_react117.useRef)(0);
+  const pending = (0, import_react117.useRef)(false);
+  const mounted = (0, import_react117.useRef)(false);
+  const load = (0, import_react117.useCallback)(async (scan = false) => {
     const id = ++loadId.current;
     setLoading(true);
     const [agents4, accounts] = await Promise.allSettled([call3(scan ? "local-agent-refresh" : "local-agents"), client.dispatch({ action: "provider-accounts" })]);
@@ -72698,7 +73371,7 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
     setError([agents4, accounts].filter((res) => res.status === "rejected").map((res) => errorText(res.reason)).join(" · "));
     setLoading(false);
   }, [client, call3]);
-  (0, import_react114.useEffect)(() => {
+  (0, import_react117.useEffect)(() => {
     if (builtinOpen) {
       builtinTitle.current?.focus();
       return;
@@ -72753,37 +73426,37 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
     select3("");
   };
   const refresh = () => load(true);
-  const list = (entries2) => (0, import_react114.createElement)(ProviderList, { rows: entries2, AgentLogo: AgentLogo2, select: select3, focusRoute });
-  return (0, import_react114.createElement)(
+  const list = (entries2) => (0, import_react117.createElement)(ProviderList, { rows: entries2, AgentLogo: AgentLogo2, select: select3, focusRoute });
+  return (0, import_react117.createElement)(
     "div",
     { className: "gb-providers", "data-godbot-provider-agents": true },
-    (0, import_react114.createElement)("style", null, provider_agents_default),
-    builtinOpen ? (0, import_react114.createElement)(
+    (0, import_react117.createElement)("style", null, provider_agents_default),
+    builtinOpen ? (0, import_react117.createElement)(
       "section",
       { className: "gb-pr-detail", "data-provider-detail": builtin.route, "aria-label": builtin.name },
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)(
         "button",
         { type: "button", className: "gb-pr-back", onClick: back2, "aria-label": t("Back to local agents") },
-        (0, import_react114.createElement)(Icon, { name: "back", size: 15 }),
+        (0, import_react117.createElement)(Icon, { name: "back", size: 15 }),
         t("Local agents")
       ),
-      (0, import_react114.createElement)(
+      (0, import_react117.createElement)(
         "div",
         { className: "gb-pr-title" },
-        (0, import_react114.createElement)(AgentLogo2, { route: builtin.route, name: builtin.name, size: 36 }),
-        (0, import_react114.createElement)("h3", { ref: builtinTitle, tabIndex: -1 }, builtin.name)
+        (0, import_react117.createElement)(AgentLogo2, { route: builtin.route, name: builtin.name, size: 36 }),
+        (0, import_react117.createElement)("h3", { ref: builtinTitle, tabIndex: -1 }, builtin.name)
       ),
       builtinSettings()
-    ) : (0, import_react114.createElement)(
-      import_react114.Fragment,
+    ) : (0, import_react117.createElement)(
+      import_react117.Fragment,
       null,
-      error && (0, import_react114.createElement)("div", { role: "alert", className: "bt-error" }, error, " ", (0, import_react114.createElement)(Button2, { onClick: () => load(), disabled: loading }, "重试")),
-      !current2 && (0, import_react114.createElement)(
+      error && (0, import_react117.createElement)("div", { role: "alert", className: "bt-error" }, error, " ", (0, import_react117.createElement)(Button2, { onClick: () => load(), disabled: loading }, "重试")),
+      !current2 && (0, import_react117.createElement)(
         "div",
         { className: "gb-pr-periods", role: "group", "aria-label": "本地 Agent 视图" },
-        ["providers", "usage"].map((id) => (0, import_react114.createElement)("button", { key: id, type: "button", "data-agent-action": id, "aria-pressed": section === id, onClick: () => onNavigate(id, "") }, id === "usage" ? "用量" : "提供商"))
+        ["providers", "usage"].map((id) => (0, import_react117.createElement)("button", { key: id, type: "button", "data-agent-action": id, "aria-pressed": section === id, onClick: () => onNavigate(id, "") }, id === "usage" ? "用量" : "提供商"))
       ),
-      current2 ? (0, import_react114.createElement)(ProviderDetail, {
+      current2 ? (0, import_react117.createElement)(ProviderDetail, {
         key: route,
         row: current2,
         AgentLogo: AgentLogo2,
@@ -72803,25 +73476,25 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
         setPeriod,
         usageError: localUsage.error,
         openSandboxSettings
-      }) : section === "usage" ? (0, import_react114.createElement)(UsageOverview, { rows: rows2, usage: localUsage, period, setPeriod, select: select3, client, readOnly, AgentLogo: AgentLogo2, focusRoute }) : (0, import_react114.createElement)(
-        import_react114.Fragment,
+      }) : section === "usage" ? (0, import_react117.createElement)(UsageOverview, { rows: rows2, usage: localUsage, period, setPeriod, select: select3, client, readOnly, AgentLogo: AgentLogo2, focusRoute }) : (0, import_react117.createElement)(
+        import_react117.Fragment,
         null,
-        (0, import_react114.createElement)(
+        (0, import_react117.createElement)(
           "div",
           { className: "gb-pr-heading" },
-          (0, import_react114.createElement)("h3", null, "本地 Agent"),
-          (0, import_react114.createElement)(
+          (0, import_react117.createElement)("h3", null, "本地 Agent"),
+          (0, import_react117.createElement)(
             "div",
             { className: "gb-pr-actions" },
-            (0, import_react114.createElement)(Button2, { "data-agent-action": "refresh", onClick: refresh, disabled: loading || busy }, loading ? "正在检测…" : "刷新"),
-            !readOnly && view?.available !== false && (0, import_react114.createElement)(Button2, { "data-agent-action": "add-custom", onClick: () => setAdding(true), disabled: adding || busy }, "添加自定义 Agent")
+            (0, import_react117.createElement)(Button2, { "data-agent-action": "refresh", onClick: refresh, disabled: loading || busy }, loading ? "正在检测…" : "刷新"),
+            !readOnly && view?.available !== false && (0, import_react117.createElement)(Button2, { "data-agent-action": "add-custom", onClick: () => setAdding(true), disabled: adding || busy }, "添加自定义 Agent")
           )
         ),
-        adding && (0, import_react114.createElement)("div", { className: "bt-set-card gb-pr-box" }, (0, import_react114.createElement)(AgentForm2, {
+        adding && (0, import_react117.createElement)("div", { className: "bt-set-card gb-pr-box" }, (0, import_react117.createElement)(AgentForm2, {
           close: () => setAdding(false),
           submit: (payload) => customAction("local-agent-add", payload)
         })),
-        (0, import_react114.createElement)("div", { className: "gb-pr-toolbar" }, (0, import_react114.createElement)("input", {
+        (0, import_react117.createElement)("div", { className: "gb-pr-toolbar" }, (0, import_react117.createElement)("input", {
           type: "search",
           className: "bt-input",
           placeholder: "搜索提供商",
@@ -72829,18 +73502,18 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
           value: query,
           onChange: (e) => setQuery(e.target.value)
         })),
-        !view && loading ? (0, import_react114.createElement)("p", { className: "gb-pr-muted", role: "status" }, "正在读取本机 Agent…") : (0, import_react114.createElement)(
-          import_react114.Fragment,
+        !view && loading ? (0, import_react117.createElement)("p", { className: "gb-pr-muted", role: "status" }, "正在读取本机 Agent…") : (0, import_react117.createElement)(
+          import_react117.Fragment,
           null,
-          view?.available === false && (0, import_react114.createElement)("p", { className: "gb-pr-muted" }, "当前 DSH 无法注册本地 Agent 路由。"),
+          view?.available === false && (0, import_react117.createElement)("p", { className: "gb-pr-muted" }, "当前 DSH 无法注册本地 Agent 路由。"),
           primary.length > 0 && list(primary),
-          missing.length > 0 && (filter ? list(missing) : (0, import_react114.createElement)(
+          missing.length > 0 && (filter ? list(missing) : (0, import_react117.createElement)(
             "details",
             { className: "gb-pr-missing" },
-            (0, import_react114.createElement)("summary", null, "其他内置提供商（" + missing.length + "）"),
+            (0, import_react117.createElement)("summary", null, "其他内置提供商（" + missing.length + "）"),
             list(missing)
           )),
-          !visible.length && (0, import_react114.createElement)("p", { className: "gb-pr-muted" }, "没有匹配的提供商。")
+          !visible.length && (0, import_react117.createElement)("p", { className: "gb-pr-muted" }, "没有匹配的提供商。")
         )
       )
     )
@@ -72848,13 +73521,13 @@ function ProviderAgentsPage({ client, call: call3, builtins: builtins2, AgentLog
 }
 
 // src/client/provider-agents-hook.js
-var import_react115 = require("react");
+var import_react118 = require("react");
 function useProviderChoices(wanted, call3, client) {
-  const [agents4, setAgents] = (0, import_react115.useState)([]);
-  const [known, setKnown] = (0, import_react115.useState)(false);
-  const [scanning, setScanning] = (0, import_react115.useState)(false);
-  const revision = (0, import_react115.useRef)(0);
-  const load = (0, import_react115.useCallback)(async (fresh = false) => {
+  const [agents4, setAgents] = (0, import_react118.useState)([]);
+  const [known, setKnown] = (0, import_react118.useState)(false);
+  const [scanning, setScanning] = (0, import_react118.useState)(false);
+  const revision = (0, import_react118.useRef)(0);
+  const load = (0, import_react118.useCallback)(async (fresh = false) => {
     const id = ++revision.current;
     setScanning(true);
     const [discovery, accounts] = await Promise.allSettled([
@@ -72866,7 +73539,7 @@ function useProviderChoices(wanted, call3, client) {
     setScanning(false);
     setKnown(true);
   }, [call3, client]);
-  (0, import_react115.useEffect)(() => {
+  (0, import_react118.useEffect)(() => {
     if (!wanted) return;
     const refresh = () => {
       void load();
@@ -72893,12 +73566,12 @@ var sandboxSettingsStyle = `
 `;
 
 // src/client/agent-setup.js
-var import_react116 = require("react");
+var import_react119 = require("react");
 function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, runModeNotes: runModeNotes2, avatarAfter: avatarAfter2, AgentLogo: AgentLogo2 }) {
   const { agents: agents4, known, scanning } = useLocalAgents2(true, actions);
-  const [choice2, setChoice] = (0, import_react116.useState)(""), [busy, setBusy] = (0, import_react116.useState)(false), [error, setError] = (0, import_react116.useState)("");
+  const [choice2, setChoice] = (0, import_react119.useState)(""), [busy, setBusy] = (0, import_react119.useState)(false), [error, setError] = (0, import_react119.useState)("");
   if (!known)
-    return (0, import_react116.createElement)("p", { className: "bt-model-choice-provider", role: "status" }, "正在检查本机 Agent CLI…");
+    return (0, import_react119.createElement)("p", { className: "bt-model-choice-provider", role: "status" }, "正在检查本机 Agent CLI…");
   const detected = agents4.filter(
     (agent2) => ["claude-code", "codex-cli", "antigravity"].includes(displayCli(agent2.route))
   );
@@ -72918,18 +73591,18 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
       setBusy(false);
     }
   }
-  return (0, import_react116.createElement)(
+  return (0, import_react119.createElement)(
     "section",
     { className: "bt-model-chips", "aria-label": "使用本机 Agent" },
-    (0, import_react116.createElement)(
+    (0, import_react119.createElement)(
       "div",
       { className: "bt-model-choice-group" },
-      (0, import_react116.createElement)("div", { className: "bt-model-choice-provider" }, "使用本机 Agent"),
-      (0, import_react116.createElement)(
+      (0, import_react119.createElement)("div", { className: "bt-model-choice-provider" }, "使用本机 Agent"),
+      (0, import_react119.createElement)(
         "div",
         { className: "bt-model-choice-chips" },
         detected.map(
-          (item) => (0, import_react116.createElement)(
+          (item) => (0, import_react119.createElement)(
             "button",
             {
               key: item.route,
@@ -72943,7 +73616,7 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
                 setError("");
               }
             },
-            (0, import_react116.createElement)(AgentLogo2, { route: item.route, name: item.name, size: 18 }),
+            (0, import_react119.createElement)(AgentLogo2, { route: item.route, name: item.name, size: 18 }),
             item.name,
             " · ",
             item.reason || item.accountLabel || resolveModel(item.route),
@@ -72951,33 +73624,33 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
           )
         )
       ),
-      agent && (0, import_react116.createElement)(
+      agent && (0, import_react119.createElement)(
         "div",
         { className: "bt-runmode-confirm" },
-        (0, import_react116.createElement)(
+        (0, import_react119.createElement)(
           "ul",
           { className: "bt-runmode-notes" },
-          runModeNotes2({ bot, roster, target, agent }).map((note2) => (0, import_react116.createElement)("li", { key: note2 }, note2))
+          runModeNotes2({ bot, roster, target, agent }).map((note2) => (0, import_react119.createElement)("li", { key: note2 }, note2))
         ),
-        (0, import_react116.createElement)(
+        (0, import_react119.createElement)(
           "button",
           { type: "button", className: "bt-send", disabled: busy, onClick: apply3 },
           busy ? "正在保存…" : "使用 " + agent.name
         )
       ),
-      error && (0, import_react116.createElement)("p", { role: "alert", className: "bt-model-error" }, error)
+      error && (0, import_react119.createElement)("p", { role: "alert", className: "bt-model-error" }, error)
     )
   );
 }
 
 // src/client/connector-tools.js
-var import_react117 = require("react");
+var import_react120 = require("react");
 var statusText5 = { ready: "已连接", connecting: "连接中", error: "连接失败", pending: "等待授权" };
 function ConnectorToolsPanel({ client, bot, sessionId }) {
-  const [open, setOpen] = (0, import_react117.useState)(false);
-  const [view, setView] = (0, import_react117.useState)(null);
-  const [error, setError] = (0, import_react117.useState)("");
-  (0, import_react117.useEffect)(() => {
+  const [open, setOpen] = (0, import_react120.useState)(false);
+  const [view, setView] = (0, import_react120.useState)(null);
+  const [error, setError] = (0, import_react120.useState)("");
+  (0, import_react120.useEffect)(() => {
     if (!open) return;
     let mounted = true, timer;
     const update = async () => {
@@ -73001,17 +73674,17 @@ function ConnectorToolsPanel({ client, bot, sessionId }) {
       clearTimeout(timer);
     };
   }, [client, bot.id, sessionId, open]);
-  return (0, import_react117.createElement)(
+  return (0, import_react120.createElement)(
     "details",
     { className: "bt-drawer-model", onToggle: (event) => setOpen(event.currentTarget.open) },
-    (0, import_react117.createElement)("summary", { className: "bt-section-title" }, "连接器工具"),
-    error && (0, import_react117.createElement)("p", { role: "alert", className: "gb-error" }, error),
-    open && !view && !error && (0, import_react117.createElement)("p", { role: "status" }, "正在读取工具目录…"),
-    view && (0, import_react117.createElement)(
+    (0, import_react120.createElement)("summary", { className: "bt-section-title" }, "连接器工具"),
+    error && (0, import_react120.createElement)("p", { role: "alert", className: "gb-error" }, error),
+    open && !view && !error && (0, import_react120.createElement)("p", { role: "status" }, "正在读取工具目录…"),
+    view && (0, import_react120.createElement)(
       "div",
       null,
-      (0, import_react117.createElement)("p", null, "后端 ", view.route || "等待选择模型"),
-      !view.rows.length && (0, import_react117.createElement)("p", null, "尚未连接应用。"),
+      (0, import_react120.createElement)("p", null, "后端 ", view.route || "等待选择模型"),
+      !view.rows.length && (0, import_react120.createElement)("p", null, "尚未连接应用。"),
       view.rows.map(connectorRow)
     )
   );
@@ -73019,7 +73692,7 @@ function ConnectorToolsPanel({ client, bot, sessionId }) {
 function connectorRow(row2) {
   const tools = row2.tools.map((tool) => {
     const state = tool.reason || (tool.listed ? "最近目录已列出" : "尚未在当前目录中观测到");
-    const receipt = tool.result && (0, import_react117.createElement)(
+    const receipt = tool.result && (0, import_react120.createElement)(
       "small",
       null,
       " · 最近调用",
@@ -73027,19 +73700,19 @@ function connectorRow(row2) {
       " ",
       new Date(tool.result.at).toLocaleTimeString()
     );
-    return (0, import_react117.createElement)("li", { key: tool.name }, (0, import_react117.createElement)("code", null, tool.name), " · ", state, receipt);
+    return (0, import_react120.createElement)("li", { key: tool.name }, (0, import_react120.createElement)("code", null, tool.name), " · ", state, receipt);
   });
-  return (0, import_react117.createElement)(
+  return (0, import_react120.createElement)(
     "section",
     { key: row2.id },
-    (0, import_react117.createElement)("strong", null, row2.name, " · ", !row2.enabled ? "该成员已停用" : statusText5[row2.state] ?? row2.state, row2.readOnly ? " · 只读" : ""),
-    tools.length ? (0, import_react117.createElement)("ul", null, tools) : (0, import_react117.createElement)("p", null, "暂无已挂载工具。")
+    (0, import_react120.createElement)("strong", null, row2.name, " · ", !row2.enabled ? "该成员已停用" : statusText5[row2.state] ?? row2.state, row2.readOnly ? " · 只读" : ""),
+    tools.length ? (0, import_react120.createElement)("ul", null, tools) : (0, import_react120.createElement)("p", null, "暂无已挂载工具。")
   );
 }
 
 // src/client/execution-history.js
 var import_godbot_client_primitives13 = require("@deepseek-ai/dsh-client-ui-primitives");
-var import_react118 = require("react");
+var import_react121 = require("react");
 
 // src/client/tool-call-groups.js
 var layouts = /* @__PURE__ */ new WeakMap();
@@ -73581,11 +74254,11 @@ body[data-bt-effects=off] :is(.gb-tool-group.gb-execution-button, .gb-execution-
 }
 `;
 function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded = true, running = false, live = false } = {}) {
-  const [snapshot, setSnapshot] = (0, import_react118.useState)({});
-  const [refresh, setRefresh] = (0, import_react118.useState)(0);
-  const [loading, setLoading] = (0, import_react118.useState)(false);
-  const wasRunning = (0, import_react118.useRef)(false);
-  (0, import_react118.useEffect)(() => {
+  const [snapshot, setSnapshot] = (0, import_react121.useState)({});
+  const [refresh, setRefresh] = (0, import_react121.useState)(0);
+  const [loading, setLoading] = (0, import_react121.useState)(false);
+  const wasRunning = (0, import_react121.useRef)(false);
+  (0, import_react121.useEffect)(() => {
     const settling = wasRunning.current && !running;
     wasRunning.current = running;
     if (!expanded && !running && !settling) {
@@ -73633,11 +74306,11 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
 }
 function useExecutionTools(client, botId, sessionId, turn, enabled, withTurnState = false) {
   const key = JSON.stringify([botId, sessionId, turn]);
-  const store = (0, import_react118.useMemo)(() => enabled ? executionTools(client, botId, sessionId, turn) : emptyToolStore, [client, key, enabled]);
-  return (0, import_react118.useSyncExternalStore)(store.subscribe, withTurnState ? store.readWithTurnState : store.read);
+  const store = (0, import_react121.useMemo)(() => enabled ? executionTools(client, botId, sessionId, turn) : emptyToolStore, [client, key, enabled]);
+  return (0, import_react121.useSyncExternalStore)(store.subscribe, withTurnState ? store.readWithTurnState : store.read);
 }
 function press(text2, onClick, props) {
-  return (0, import_react118.createElement)("button", { type: "button", className: "gb-execution-button", onClick, ...props }, text2);
+  return (0, import_react121.createElement)("button", { type: "button", className: "gb-execution-button", onClick, ...props }, text2);
 }
 function literal2(value) {
   if (typeof value === "string") return value;
@@ -73646,13 +74319,13 @@ function literal2(value) {
   return JSON.stringify(value, null, 2);
 }
 function Code({ value, empty: empty2, diff }) {
-  if (value == null || value === "") return (0, import_react118.createElement)("p", { className: "gb-execution-note" }, value === "" ? "空" : empty2);
+  if (value == null || value === "") return (0, import_react121.createElement)("p", { className: "gb-execution-note" }, value === "" ? "空" : empty2);
   const text2 = literal2(value);
-  if (!diff || typeof value !== "string") return (0, import_react118.createElement)("pre", { className: "gb-execution-code", tabIndex: 0 }, text2);
+  if (!diff || typeof value !== "string") return (0, import_react121.createElement)("pre", { className: "gb-execution-code", tabIndex: 0 }, text2);
   const lines = text2.split("\n");
-  return (0, import_react118.createElement)("pre", { className: "gb-execution-code", tabIndex: 0 }, lines.map((line, index) => {
+  return (0, import_react121.createElement)("pre", { className: "gb-execution-code", tabIndex: 0 }, lines.map((line, index) => {
     const kind = line.startsWith("+") && !line.startsWith("+++") ? "add" : line.startsWith("-") && !line.startsWith("---") ? "remove" : void 0;
-    return (0, import_react118.createElement)("span", { key: index, "data-diff": kind }, line, index < lines.length - 1 ? "\n" : null);
+    return (0, import_react121.createElement)("span", { key: index, "data-diff": kind }, line, index < lines.length - 1 ? "\n" : null);
   }));
 }
 function patchOf(file) {
@@ -73667,22 +74340,22 @@ function patchOf(file) {
 }
 function FileChanges({ changes }) {
   const files = Array.isArray(changes) ? changes : [changes];
-  if (!files.length) return (0, import_react118.createElement)("p", { className: "gb-execution-note" }, "无文件变更");
-  return (0, import_react118.createElement)("div", { className: "gb-execution-list" }, files.map((file, index) => {
+  if (!files.length) return (0, import_react121.createElement)("p", { className: "gb-execution-note" }, "无文件变更");
+  return (0, import_react121.createElement)("div", { className: "gb-execution-list" }, files.map((file, index) => {
     const path2 = typeof file === "object" && file ? file.path ?? file.filePath ?? file.file_path : void 0;
     const kind = file?.type ?? file?.kind?.type ?? (typeof file?.kind === "string" ? file.kind : void 0);
     const patch = patchOf(file);
     const beforeAfter = file?.oldText != null || file?.newText != null;
-    return (0, import_react118.createElement)(
+    return (0, import_react121.createElement)(
       "div",
       { key: index },
-      path2 && (0, import_react118.createElement)("p", { className: "gb-execution-meta" }, [kind, path2].filter(Boolean).join(" · ")),
-      patch != null ? (0, import_react118.createElement)(Code, { value: patch, diff: true }) : beforeAfter ? (0, import_react118.createElement)(
+      path2 && (0, import_react121.createElement)("p", { className: "gb-execution-meta" }, [kind, path2].filter(Boolean).join(" · ")),
+      patch != null ? (0, import_react121.createElement)(Code, { value: patch, diff: true }) : beforeAfter ? (0, import_react121.createElement)(
         "div",
         { className: "gb-execution-list" },
-        file.oldText != null && (0, import_react118.createElement)(TraceField, { label: "修改前" }, (0, import_react118.createElement)(Code, { value: file.oldText })),
-        file.newText != null && (0, import_react118.createElement)(TraceField, { label: "修改后" }, (0, import_react118.createElement)(Code, { value: file.newText }))
-      ) : (0, import_react118.createElement)(Code, { value: file })
+        file.oldText != null && (0, import_react121.createElement)(TraceField, { label: "修改前" }, (0, import_react121.createElement)(Code, { value: file.oldText })),
+        file.newText != null && (0, import_react121.createElement)(TraceField, { label: "修改后" }, (0, import_react121.createElement)(Code, { value: file.newText }))
+      ) : (0, import_react121.createElement)(Code, { value: file })
     );
   }));
 }
@@ -73694,62 +74367,62 @@ function targetOf(tool) {
   return Array.isArray(tool.locations) && locationText(tool.locations[0]) || tool.text || input4?.file_path || input4?.path || input4?.query?.id || tool.target;
 }
 function TraceField({ label: label2, truncated, children }) {
-  return (0, import_react118.createElement)("div", null, (0, import_react118.createElement)("h4", null, label2), children, truncated && (0, import_react118.createElement)("p", { className: "gb-execution-note" }, "记录超过保留上限，已截断。"));
+  return (0, import_react121.createElement)("div", null, (0, import_react121.createElement)("h4", null, label2), children, truncated && (0, import_react121.createElement)("p", { className: "gb-execution-note" }, "记录超过保留上限，已截断。"));
 }
 function ToolOutput({ value, truncated }) {
   if (typeof value?.stdout !== "string" && typeof value?.stderr !== "string")
-    return (0, import_react118.createElement)(TraceField, { label: "输出", truncated }, (0, import_react118.createElement)(Code, { value, empty: "未记录工具输出" }));
+    return (0, import_react121.createElement)(TraceField, { label: "输出", truncated }, (0, import_react121.createElement)(Code, { value, empty: "未记录工具输出" }));
   const { stdout, stderr, ...rest } = value;
-  return (0, import_react118.createElement)(TraceField, { label: "输出", truncated }, (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(TraceField, { label: "输出", truncated }, (0, import_react121.createElement)(
     "div",
     { className: "gb-execution-list" },
-    (0, import_react118.createElement)(TraceField, { label: "标准输出" }, (0, import_react118.createElement)(Code, { value: stdout, empty: "未记录标准输出" })),
-    (0, import_react118.createElement)(TraceField, { label: "标准错误" }, (0, import_react118.createElement)(Code, { value: stderr, empty: "未记录标准错误" })),
-    Object.keys(rest).length > 0 && (0, import_react118.createElement)(Code, { value: rest })
+    (0, import_react121.createElement)(TraceField, { label: "标准输出" }, (0, import_react121.createElement)(Code, { value: stdout, empty: "未记录标准输出" })),
+    (0, import_react121.createElement)(TraceField, { label: "标准错误" }, (0, import_react121.createElement)(Code, { value: stderr, empty: "未记录标准错误" })),
+    Object.keys(rest).length > 0 && (0, import_react121.createElement)(Code, { value: rest })
   ));
 }
 function AgentDetails({ agent, truncated, loaded }) {
   const { model, reasoningEffort, prompt } = agent ?? {};
   const agents4 = agent?.agents ?? [];
-  return (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(
     "div",
     { className: "gb-execution-agent" },
-    prompt && (0, import_react118.createElement)(
+    prompt && (0, import_react121.createElement)(
       TraceField,
       { label: t("Agent prompt") },
-      (0, import_react118.createElement)("p", { className: "gb-execution-agent-message" }, prompt)
+      (0, import_react121.createElement)("p", { className: "gb-execution-agent-message" }, prompt)
     ),
-    model && (0, import_react118.createElement)(TraceField, { label: t("Model") }, (0, import_react118.createElement)("bdi", null, model)),
-    reasoningEffort && (0, import_react118.createElement)(TraceField, { label: t("Reasoning effort") }, reasoningEffort),
-    agents4.length > 0 && (0, import_react118.createElement)(
+    model && (0, import_react121.createElement)(TraceField, { label: t("Model") }, (0, import_react121.createElement)("bdi", null, model)),
+    reasoningEffort && (0, import_react121.createElement)(TraceField, { label: t("Reasoning effort") }, reasoningEffort),
+    agents4.length > 0 && (0, import_react121.createElement)(
       TraceField,
       { label: t("Agents") },
-      (0, import_react118.createElement)("ul", { className: "gb-execution-agents" }, agents4.map(({ threadId, path: path2, status, message: message2 }) => (0, import_react118.createElement)(
+      (0, import_react121.createElement)("ul", { className: "gb-execution-agents" }, agents4.map(({ threadId, path: path2, status, message: message2 }) => (0, import_react121.createElement)(
         "li",
         { key: threadId },
-        (0, import_react118.createElement)(
+        (0, import_react121.createElement)(
           "div",
           { className: "gb-execution-agent-heading" },
-          (0, import_react118.createElement)("strong", null, (0, import_react118.createElement)("bdi", null, path2 || threadId)),
-          status && (0, import_react118.createElement)(
+          (0, import_react121.createElement)("strong", null, (0, import_react121.createElement)("bdi", null, path2 || threadId)),
+          status && (0, import_react121.createElement)(
             "span",
             { className: "gb-execution-state", "data-agent-status": status },
             Object.hasOwn(agentStatuses, status) ? t(agentStatuses[status]) : status
           )
         ),
-        path2 && (0, import_react118.createElement)("bdi", { className: "gb-execution-agent-id" }, threadId),
-        message2 && (0, import_react118.createElement)("p", { className: "gb-execution-agent-message" }, message2)
+        path2 && (0, import_react121.createElement)("bdi", { className: "gb-execution-agent-id" }, threadId),
+        message2 && (0, import_react121.createElement)("p", { className: "gb-execution-agent-message" }, message2)
       )))
     ),
-    loaded && !prompt && !model && !reasoningEffort && agents4.length === 0 && !truncated && (0, import_react118.createElement)("p", { className: "gb-execution-note" }, t("No agent details recorded")),
-    truncated && (0, import_react118.createElement)("p", { className: "gb-execution-note" }, t("Agent details were truncated"))
+    loaded && !prompt && !model && !reasoningEffort && agents4.length === 0 && !truncated && (0, import_react121.createElement)("p", { className: "gb-execution-note" }, t("No agent details recorded")),
+    truncated && (0, import_react121.createElement)("p", { className: "gb-execution-note" }, t("Agent details were truncated"))
   );
 }
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
-  const [expanded, setExpanded] = (0, import_react118.useState)(initiallyOpen);
+  const [expanded, setExpanded] = (0, import_react121.useState)(initiallyOpen);
   const { client, botId, sessionId, turn, scope, openWorkItem } = target;
   const live = running && (event.agent != null || event.status === "running" || event.status === "pending");
-  const fetchable = typeof event.id === "string" && event.id !== "";
+  const fetchable = Boolean(client) && typeof event.id === "string" && event.id !== "";
   const readDetail = visible && fetchable && expanded;
   const info = useExecution(client, botId, sessionId, {
     turn,
@@ -73781,19 +74454,19 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const output = detail.output ?? detail.outputDelta;
   const changes = detail.changes != null || /^(?:Edit|MultiEdit|Write|WriteFile|ApplyPatch|apply_patch|FileChange)$/iu.test(detail.name ?? "");
   const heading2 = [
-    (0, import_react118.createElement)("span", { key: "action", className: "gb-execution-action" }, (0, import_react118.createElement)(ProcessIcon, { kind: activityKind }), agentAction ?? processLabel(activityKind)),
-    (0, import_react118.createElement)("span", { key: "name", className: "gb-execution-name" }, detail.name || event.id || "工具"),
-    typeof toolTarget === "string" && (0, import_react118.createElement)("span", { key: "target", className: "gb-execution-meta gb-execution-target", title: toolTarget }, (0, import_react118.createElement)("bdi", null, toolTarget)),
-    (0, import_react118.createElement)(
+    (0, import_react121.createElement)("span", { key: "action", className: "gb-execution-action" }, (0, import_react121.createElement)(ProcessIcon, { kind: activityKind }), agentAction ?? processLabel(activityKind)),
+    (0, import_react121.createElement)("span", { key: "name", className: "gb-execution-name" }, detail.name || event.id || "工具"),
+    typeof toolTarget === "string" && (0, import_react121.createElement)("span", { key: "target", className: "gb-execution-meta gb-execution-target", title: toolTarget }, (0, import_react121.createElement)("bdi", null, toolTarget)),
+    (0, import_react121.createElement)(
       "span",
       { key: "trail", className: "gb-execution-trail" },
-      (0, import_react118.createElement)("span", { key: "status", className: "gb-execution-state" }, statusLabel3),
-      hasExit && (0, import_react118.createElement)("span", { key: "exit", className: "gb-execution-meta gb-execution-exit", "data-nonzero": detail.exitCode !== 0 ? "" : void 0 }, "退出码 " + detail.exitCode),
-      durationLabel && (0, import_react118.createElement)("span", { key: "duration", className: "gb-execution-meta gb-execution-duration" }, durationLabel)
+      (0, import_react121.createElement)("span", { key: "status", className: "gb-execution-state" }, statusLabel3),
+      hasExit && (0, import_react121.createElement)("span", { key: "exit", className: "gb-execution-meta gb-execution-exit", "data-nonzero": detail.exitCode !== 0 ? "" : void 0 }, "退出码 " + detail.exitCode),
+      durationLabel && (0, import_react121.createElement)("span", { key: "duration", className: "gb-execution-meta gb-execution-duration" }, durationLabel)
     )
   ];
   const attributes = { className: "gb-execution-tool", "data-status": status, "data-gb-tool-kind": activityKind ?? "tool" };
-  const row2 = !fetchable ? (0, import_react118.createElement)("div", { ...attributes, className: "gb-execution-tool gb-execution-legacy" }, heading2) : (0, import_react118.createElement)(
+  const row2 = !fetchable ? (0, import_react121.createElement)("div", { ...attributes, className: "gb-execution-tool gb-execution-legacy" }, heading2) : (0, import_react121.createElement)(
     "details",
     {
       ...attributes,
@@ -73802,26 +74475,31 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
       "data-child": detail.parentId != null ? "" : void 0,
       onToggle: (e) => setExpanded(e.currentTarget.open)
     },
-    (0, import_react118.createElement)("summary", { title: detail.name }, heading2),
-    expanded && (0, import_react118.createElement)(
+    (0, import_react121.createElement)("summary", { title: detail.name }, heading2),
+    expanded && (0, import_react121.createElement)(
       "div",
       { className: "gb-execution-body" },
-      info.loading && !info.data && (0, import_react118.createElement)("p", { role: "status", className: "gb-execution-note" }, "正在读取工具详情…"),
-      info.error && (0, import_react118.createElement)("p", { role: "alert", className: "gb-execution-error" }, "无法读取工具详情。", press("重试", info.reload)),
-      detail.cwd && (0, import_react118.createElement)(TraceField, { label: "工作目录", truncated: truncated("cwd") }, (0, import_react118.createElement)(Code, { value: detail.cwd })),
-      detail.locations != null && (0, import_react118.createElement)(
+      info.loading && !info.data && (0, import_react121.createElement)("p", { role: "status", className: "gb-execution-note" }, "正在读取工具详情…"),
+      info.error && (0, import_react121.createElement)("p", { role: "alert", className: "gb-execution-error" }, "无法读取工具详情。", press("重试", info.reload)),
+      detail.cwd && (0, import_react121.createElement)(TraceField, { label: "工作目录", truncated: truncated("cwd") }, (0, import_react121.createElement)(Code, { value: detail.cwd })),
+      detail.locations != null && (0, import_react121.createElement)(
         TraceField,
         { label: "位置", truncated: truncated("locations") },
-        (0, import_react118.createElement)(Code, { value: Array.isArray(detail.locations) ? locations.join("\n") : detail.locations })
+        (0, import_react121.createElement)(Code, { value: Array.isArray(detail.locations) ? locations.join("\n") : detail.locations })
       ),
-      agentDetails ? (0, import_react118.createElement)(AgentDetails, { agent, truncated: agent?.truncated || truncated("agent"), loaded: Boolean(info.data) }) : (0, import_react118.createElement)(TraceField, { label: "输入", truncated: truncated("input") }, (0, import_react118.createElement)(Code, { value: detail.input, empty: "未记录工具输入" })),
-      (!agentDetails || output != null) && (0, import_react118.createElement)(ToolOutput, { value: output, truncated: truncated("output") }),
-      detail.error != null && (0, import_react118.createElement)(TraceField, { label: "错误", truncated: truncated("error") }, (0, import_react118.createElement)(Code, { value: detail.error })),
-      changes && (0, import_react118.createElement)(TraceField, { label: "文件变更", truncated: truncated("changes") }, detail.changes == null ? (0, import_react118.createElement)("p", { className: "gb-execution-note" }, "未记录文件差异") : (0, import_react118.createElement)(FileChanges, { changes: detail.changes }))
+      detail.summaryOnly && (0, import_react121.createElement)(
+        "p",
+        { className: "gb-execution-note" },
+        t("Full tool input and output are available on the target computer.")
+      ),
+      !detail.summaryOnly && (agentDetails ? (0, import_react121.createElement)(AgentDetails, { agent, truncated: agent?.truncated || truncated("agent"), loaded: Boolean(info.data) }) : (0, import_react121.createElement)(TraceField, { label: "输入", truncated: truncated("input") }, (0, import_react121.createElement)(Code, { value: detail.input, empty: "未记录工具输入" }))),
+      !detail.summaryOnly && (!agentDetails || output != null) && (0, import_react121.createElement)(ToolOutput, { value: output, truncated: truncated("output") }),
+      detail.error != null && (0, import_react121.createElement)(TraceField, { label: "错误", truncated: truncated("error") }, (0, import_react121.createElement)(Code, { value: detail.error })),
+      !detail.summaryOnly && changes && (0, import_react121.createElement)(TraceField, { label: "文件变更", truncated: truncated("changes") }, detail.changes == null ? (0, import_react121.createElement)("p", { className: "gb-execution-note" }, "未记录文件差异") : (0, import_react121.createElement)(FileChanges, { changes: detail.changes }))
     )
   );
   const workItemId = event.workItemId;
-  return workItemId && openWorkItem ? (0, import_react118.createElement)(
+  return workItemId && openWorkItem ? (0, import_react121.createElement)(
     "div",
     { className: "gb-execution-work-tool" },
     row2,
@@ -73829,9 +74507,9 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   ) : row2;
 }
 function Rows({ events, target, running, transcript = false, visible = true, initialToolId }) {
-  return (0, import_react118.createElement)("div", { className: "gb-execution-list", hidden: !visible }, events.map((event, index) => {
+  return (0, import_react121.createElement)("div", { className: "gb-execution-list", hidden: !visible }, events.map((event, index) => {
     const key = event.type + ":" + (event.id ?? event.seq ?? index);
-    if (event.type === "tool") return (0, import_react118.createElement)(ToolRow, {
+    if (event.type === "tool") return (0, import_react121.createElement)(ToolRow, {
       key,
       event,
       target,
@@ -73840,38 +74518,38 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
       initiallyOpen: initialToolId !== void 0 && event.id === initialToolId
     });
     if (!transcript || !event.text) return null;
-    if (event.type === "text") return (0, import_react118.createElement)(
+    if (event.type === "text") return (0, import_react121.createElement)(
       "div",
       { key, className: "gb-execution-text" },
-      (0, import_react118.createElement)(import_godbot_client_primitives13.MarkdownText, { text: event.text, labels: markdownLabels2, variant: "compact" }),
-      event.truncatedFields?.includes("text") && (0, import_react118.createElement)("p", { className: "gb-execution-note" }, "记录超过保留上限，已截断。")
+      (0, import_react121.createElement)(import_godbot_client_primitives13.MarkdownText, { text: event.text, labels: markdownLabels2, variant: "compact" }),
+      event.truncatedFields?.includes("text") && (0, import_react121.createElement)("p", { className: "gb-execution-note" }, "记录超过保留上限，已截断。")
     );
-    if (event.type === "input") return (0, import_react118.createElement)(
+    if (event.type === "input") return (0, import_react121.createElement)(
       "details",
       { key, className: "gb-execution-tool" },
-      (0, import_react118.createElement)("summary", null, "任务输入"),
-      (0, import_react118.createElement)("div", { className: "gb-execution-body" }, (0, import_react118.createElement)(Code, { value: event.text }))
+      (0, import_react121.createElement)("summary", null, "任务输入"),
+      (0, import_react121.createElement)("div", { className: "gb-execution-body" }, (0, import_react121.createElement)(Code, { value: event.text }))
     );
-    if (event.type === "error") return (0, import_react118.createElement)("p", { key, className: "gb-execution-error", role: "alert" }, event.text);
+    if (event.type === "error") return (0, import_react121.createElement)("p", { key, className: "gb-execution-error", role: "alert" }, event.text);
     return null;
   }));
 }
 function InlineExecution({ running, events, ...target }) {
-  return processSegments(events).map((segment) => segment.type === "tools" ? (0, import_react118.createElement)(InlineToolRun, { key: segment.key, target, running, events: segment.events }) : (0, import_react118.createElement)(Rows, { key: segment.key, target, running, events: [segment.event] }));
+  return processSegments(events).map((segment) => segment.type === "tools" ? (0, import_react121.createElement)(InlineToolRun, { key: segment.key, target, running, events: segment.events }) : (0, import_react121.createElement)(Rows, { key: segment.key, target, running, events: [segment.event] }));
 }
 function InlineToolRun({ target, running, events }) {
   const { botId, sessionId, turn } = target;
-  const root = (0, import_react118.useRef)(null);
-  const disclosure = (0, import_react118.useRef)(null);
-  const [group, setGroup] = (0, import_react118.useState)(null);
-  (0, import_react118.useLayoutEffect)(() => {
+  const root = (0, import_react121.useRef)(null);
+  const disclosure = (0, import_react121.useRef)(null);
+  const [group, setGroup] = (0, import_react121.useState)(null);
+  (0, import_react121.useLayoutEffect)(() => {
     const binding = observeToolGroups(root.current, JSON.stringify([botId, sessionId, turn]), setGroup);
     disclosure.current = binding;
     return () => binding?.dispose();
   }, [botId, sessionId, turn]);
   const inProgress = running ? events.filter((event) => event.status === "running" || event.status === "pending").length : 0;
   const visible = !group || group.open === true;
-  return (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(
     "div",
     {
       ref: root,
@@ -73880,7 +74558,7 @@ function InlineToolRun({ target, running, events }) {
       "data-gb-tool-count": events.length,
       "data-gb-tool-running": inProgress
     },
-    group?.count && (0, import_react118.createElement)(
+    group?.count && (0, import_react121.createElement)(
       "button",
       {
         type: "button",
@@ -73892,68 +74570,68 @@ function InlineToolRun({ target, running, events }) {
           disclosure.current?.toggle();
         }
       },
-      (0, import_react118.createElement)(group.open ? ChevronDownIcon : ChevronRightIcon),
-      (0, import_react118.createElement)("span", null, t("{count} tool calls", { count: group.count })),
-      group.running > 0 && (0, import_react118.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: group.running }))
+      (0, import_react121.createElement)(group.open ? ChevronDownIcon : ChevronRightIcon),
+      (0, import_react121.createElement)("span", null, t("{count} tool calls", { count: group.count })),
+      group.running > 0 && (0, import_react121.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: group.running }))
     ),
-    (0, import_react118.createElement)(Rows, { events, target, running, visible })
+    (0, import_react121.createElement)(Rows, { events, target, running, visible })
   );
 }
 function ToolRun({ events, target, running, newest }) {
-  const [open, setOpen] = (0, import_react118.useState)(null);
+  const [open, setOpen] = (0, import_react121.useState)(null);
   const shown = open ?? (newest && running);
   const live = running ? runningCalls(events) : 0;
-  return (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(
     "div",
     { className: "gb-process-group" },
-    (0, import_react118.createElement)(
+    (0, import_react121.createElement)(
       "button",
       { type: "button", className: "gb-execution-button gb-tool-group", "aria-expanded": shown, onClick: () => setOpen(!shown) },
-      (0, import_react118.createElement)(shown ? ChevronDownIcon : ChevronRightIcon),
-      (0, import_react118.createElement)("span", null, t("{count} tool calls", { count: events.length })),
-      live > 0 && (0, import_react118.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: live }))
+      (0, import_react121.createElement)(shown ? ChevronDownIcon : ChevronRightIcon),
+      (0, import_react121.createElement)("span", null, t("{count} tool calls", { count: events.length })),
+      live > 0 && (0, import_react121.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: live }))
     ),
-    shown && (0, import_react118.createElement)(Rows, { events, target, running })
+    shown && (0, import_react121.createElement)(Rows, { events, target, running })
   );
 }
 function ExecutionProcess({ client, botId, sessionId, turn, running, openWorkItem }) {
   const info = useExecution(client, botId, sessionId, { turn, running, live: true });
   const data = info.data;
   if (!data) {
-    return info.error ? (0, import_react118.createElement)("p", { role: "alert", className: "gb-execution-error" }, "无法读取工作过程。", press("重试", info.reload)) : (0, import_react118.createElement)("p", { role: "status", className: "gb-execution-note" }, "正在读取工作过程…");
+    return info.error ? (0, import_react121.createElement)("p", { role: "alert", className: "gb-execution-error" }, "无法读取工作过程。", press("重试", info.reload)) : (0, import_react121.createElement)("p", { role: "status", className: "gb-execution-note" }, "正在读取工作过程…");
   }
   const live = running && data.running !== false;
   const segments = processSegments(data.events);
-  if (segments.length === 0) return (0, import_react118.createElement)("p", { className: "gb-execution-note" }, live ? "还没有调用工具。" : "这一轮没有记录到工作过程。");
+  if (segments.length === 0) return (0, import_react121.createElement)("p", { className: "gb-execution-note" }, live ? "还没有调用工具。" : "这一轮没有记录到工作过程。");
   const target = { client, botId, sessionId, turn, openWorkItem };
   const newest = segments.findLastIndex((segment) => segment.type === "tools");
-  return (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(
     "div",
     { className: "gb-execution-process", "data-running": live || void 0 },
-    segments.map((segment, index) => segment.type === "tools" ? (0, import_react118.createElement)(ToolRun, { key: segment.key, events: segment.events, target, running: live, newest: index === newest }) : (0, import_react118.createElement)(Rows, { key: segment.key, events: [segment.event], target, running: live, transcript: true }))
+    segments.map((segment, index) => segment.type === "tools" ? (0, import_react121.createElement)(ToolRun, { key: segment.key, events: segment.events, target, running: live, newest: index === newest }) : (0, import_react121.createElement)(Rows, { key: segment.key, events: [segment.event], target, running: live, transcript: true }))
   );
 }
 function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }) {
-  const running = useWork((work) => work.delegated?.[sessionId]?.turn === turn);
+  const running = useWork?.((work) => work.delegated?.[sessionId]?.turn === turn) ?? false;
   const scope = "delegated";
   const info = useExecution(client, botId, sessionId, { turn, scope, running, live: true });
   const { data } = info;
   const events = data?.events ?? [];
   const active2 = data?.running ?? running;
   const newest = (active2 ? events.findLast((item) => item.id && ["pending", "running"].includes(item.status)) : void 0) ?? events.findLast((item) => item.id && toolKind(item.name, item.target, item.activityKind) === "command") ?? events.findLast((item) => item.id);
-  const [initialToolId, setInitialToolId] = (0, import_react118.useState)();
-  (0, import_react118.useEffect)(() => {
+  const [initialToolId, setInitialToolId] = (0, import_react121.useState)();
+  (0, import_react121.useEffect)(() => {
     if (newest?.id) setInitialToolId((previous) => previous ?? newest.id);
   }, [newest?.id]);
-  return (0, import_react118.createElement)(
+  return (0, import_react121.createElement)(
     GodbotModal,
     { title: t("Tool details"), close, closeLabel: t("Close"), wide: true },
-    (0, import_react118.createElement)(
+    (0, import_react121.createElement)(
       "div",
       { className: "gb-execution-process", "data-gb-delegated-details": "", "data-running": active2 || void 0 },
-      (0, import_react118.createElement)("p", { className: "gb-execution-note", role: "status" }, active2 ? t("Running") : data ? t("This turn has ended") : t("Loading…")),
-      info.error ? (0, import_react118.createElement)("p", { role: "alert", className: "gb-execution-error" }, t("Could not load tool details"), press(t("Retry"), info.reload)) : data && events.length === 0 ? (0, import_react118.createElement)("p", { className: "gb-execution-note" }, t("No tool calls recorded")) : null,
-      (0, import_react118.createElement)(Rows, {
+      (0, import_react121.createElement)("p", { className: "gb-execution-note", role: "status" }, active2 ? t("Running") : data ? t("This turn has ended") : t("Loading…")),
+      info.error ? (0, import_react121.createElement)("p", { role: "alert", className: "gb-execution-error" }, t("Could not load tool details"), press(t("Retry"), info.reload)) : data && events.length === 0 ? (0, import_react121.createElement)("p", { className: "gb-execution-note" }, t("No tool calls recorded")) : null,
+      (0, import_react121.createElement)(Rows, {
         events: events.toReversed(),
         target: { client, botId, sessionId, turn, scope },
         running: active2,
@@ -73964,7 +74642,7 @@ function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }
 }
 
 // src/client/background-tasks.js
-var import_react119 = require("react");
+var import_react122 = require("react");
 var OUTPUT_POLL_MS = 2e3;
 var COPIED_MS2 = 1600;
 var STICK_PX2 = 24;
@@ -73994,26 +74672,26 @@ var backgroundTasksStyle = `
 .gb-background-error { margin: 0; color: var(--bt-danger); font-size: 12px; overflow-wrap: anywhere; }
 `;
 function RunningFor({ since }) {
-  const [now, setNow] = (0, import_react119.useState)(Date.now);
-  (0, import_react119.useEffect)(() => {
+  const [now, setNow] = (0, import_react122.useState)(Date.now);
+  (0, import_react122.useEffect)(() => {
     const timer = setInterval(() => setNow(Date.now()), 1e3);
     return () => clearInterval(timer);
   }, []);
   if (!Number.isFinite(since)) return null;
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     "span",
     { className: "gb-background-clock", title: new Date(since).toLocaleString() },
     t("Running for {time}", { time: elapsedLabel(Math.max(1e3, now - since)) })
   );
 }
 function CopyButton3({ text: text2, label: label2 }) {
-  const [copied, setCopied] = (0, import_react119.useState)(false);
-  (0, import_react119.useEffect)(() => {
+  const [copied, setCopied] = (0, import_react122.useState)(false);
+  (0, import_react122.useEffect)(() => {
     if (!copied) return void 0;
     const timer = setTimeout(() => setCopied(false), COPIED_MS2);
     return () => clearTimeout(timer);
   }, [copied]);
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     "button",
     { type: "button", className: "gb-background-action", onClick: () => {
       writeText(text2).then(() => setCopied(true), () => {
@@ -74023,12 +74701,12 @@ function CopyButton3({ text: text2, label: label2 }) {
   );
 }
 function TaskOutput({ actions, sessionId, task, open: initiallyOpen }) {
-  const [open, setOpen] = (0, import_react119.useState)(initiallyOpen);
-  const [reading, setReading] = (0, import_react119.useState)({});
-  const [retry, setRetry] = (0, import_react119.useState)(0);
-  const view = (0, import_react119.useRef)(null);
-  const stick = (0, import_react119.useRef)(true);
-  (0, import_react119.useEffect)(() => {
+  const [open, setOpen] = (0, import_react122.useState)(initiallyOpen);
+  const [reading, setReading] = (0, import_react122.useState)({});
+  const [retry, setRetry] = (0, import_react122.useState)(0);
+  const view = (0, import_react122.useRef)(null);
+  const stick = (0, import_react122.useRef)(true);
+  (0, import_react122.useEffect)(() => {
     if (!open) return void 0;
     let timer = 0;
     const controller = new AbortController();
@@ -74049,19 +74727,19 @@ function TaskOutput({ actions, sessionId, task, open: initiallyOpen }) {
       clearTimeout(timer);
     };
   }, [open, sessionId, task.id, retry]);
-  (0, import_react119.useLayoutEffect)(() => {
+  (0, import_react122.useLayoutEffect)(() => {
     const element = view.current;
     if (element && stick.current) element.scrollTop = element.scrollHeight;
   }, [reading.answer?.output]);
   const answer = reading.answer;
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     "details",
     { className: "gb-background-output", open, onToggle: (event) => setOpen(event.currentTarget.open) },
-    (0, import_react119.createElement)("summary", null, t("Recent output")),
-    open && (answer === void 0 && !reading.failed ? (0, import_react119.createElement)("p", { className: "gb-background-note", role: "status" }, t("Loading…")) : (0, import_react119.createElement)(
+    (0, import_react122.createElement)("summary", null, t("Recent output")),
+    open && (answer === void 0 && !reading.failed ? (0, import_react122.createElement)("p", { className: "gb-background-note", role: "status" }, t("Loading…")) : (0, import_react122.createElement)(
       "div",
       { className: "gb-background-section" },
-      answer !== void 0 && (0, import_react119.createElement)("pre", {
+      answer !== void 0 && (0, import_react122.createElement)("pre", {
         ref: view,
         className: "gb-execution-code",
         tabIndex: 0,
@@ -74071,24 +74749,24 @@ function TaskOutput({ actions, sessionId, task, open: initiallyOpen }) {
           stick.current = element.scrollHeight - element.scrollTop - element.clientHeight < STICK_PX2;
         }
       }, answer.output === "" ? t("No output yet") : answer.output),
-      answer?.truncated && (0, import_react119.createElement)(
+      answer?.truncated && (0, import_react122.createElement)(
         "p",
         { className: "gb-background-note" },
         t("Showing the last {size} of {total}", { size: outputSize(answer.shownBytes), total: outputSize(answer.totalBytes) })
       ),
-      reading.failed && (0, import_react119.createElement)(
+      reading.failed && (0, import_react122.createElement)(
         "p",
         { className: "gb-background-error", role: "alert" },
         reading.failed,
         " ",
-        (0, import_react119.createElement)("button", { type: "button", className: "gb-background-action", onClick: () => setRetry((value) => value + 1) }, t("Retry"))
+        (0, import_react122.createElement)("button", { type: "button", className: "gb-background-action", onClick: () => setRetry((value) => value + 1) }, t("Retry"))
       )
     ))
   );
 }
 function StopTask({ actions, sessionId, task }) {
-  const [phase, setPhase] = (0, import_react119.useState)("idle");
-  const [error, setError] = (0, import_react119.useState)("");
+  const [phase, setPhase] = (0, import_react122.useState)("idle");
+  const [error, setError] = (0, import_react122.useState)("");
   const stop = async () => {
     setPhase("stopping");
     setError("");
@@ -74099,95 +74777,95 @@ function StopTask({ actions, sessionId, task }) {
       setPhase("idle");
     }
   };
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     "div",
     { className: "gb-background-stop" },
-    phase === "confirm" && (0, import_react119.createElement)("p", null, t("Stopping ends the command. The Bot is told and may reply.")),
-    phase === "idle" && (0, import_react119.createElement)("button", { type: "button", className: "gb-background-action", "data-danger": "", "data-gb-background-stop": task.id, onClick: () => setPhase("confirm") }, t("Stop task")),
-    phase === "confirm" && (0, import_react119.createElement)("button", { type: "button", className: "gb-background-action", "data-danger": "", "data-gb-background-confirm": task.id, onClick: stop }, t("Confirm stop")),
-    phase === "confirm" && (0, import_react119.createElement)("button", { type: "button", className: "gb-background-action", onClick: () => setPhase("idle") }, t("Cancel")),
-    phase === "stopping" && (0, import_react119.createElement)("button", { type: "button", className: "gb-background-action", disabled: true }, t("Stopping…")),
-    error && (0, import_react119.createElement)("p", { className: "gb-background-error", role: "alert" }, error)
+    phase === "confirm" && (0, import_react122.createElement)("p", null, t("Stopping ends the command. The Bot is told and may reply.")),
+    phase === "idle" && (0, import_react122.createElement)("button", { type: "button", className: "gb-background-action", "data-danger": "", "data-gb-background-stop": task.id, onClick: () => setPhase("confirm") }, t("Stop task")),
+    phase === "confirm" && (0, import_react122.createElement)("button", { type: "button", className: "gb-background-action", "data-danger": "", "data-gb-background-confirm": task.id, onClick: stop }, t("Confirm stop")),
+    phase === "confirm" && (0, import_react122.createElement)("button", { type: "button", className: "gb-background-action", onClick: () => setPhase("idle") }, t("Cancel")),
+    phase === "stopping" && (0, import_react122.createElement)("button", { type: "button", className: "gb-background-action", disabled: true }, t("Stopping…")),
+    error && (0, import_react122.createElement)("p", { className: "gb-background-error", role: "alert" }, error)
   );
 }
 function TaskCard({ actions, sessionId, task, outputOpen, readOnly }) {
   const kind = backgroundKindLabel(task.kind, t);
   const title2 = backgroundTaskTitle(task, t);
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     "li",
     { className: "gb-background-task", "data-kind": task.kind, "data-gb-background-task": task.id },
-    (0, import_react119.createElement)(
+    (0, import_react122.createElement)(
       "div",
       { className: "gb-background-head" },
-      (0, import_react119.createElement)("span", { className: "gb-background-kind" }, kind),
-      (0, import_react119.createElement)("span", { className: "gb-background-title" }, title2),
-      task.agent && (0, import_react119.createElement)("span", { className: "gb-background-agent" }, task.agent),
-      (0, import_react119.createElement)(RunningFor, { since: task.since })
+      (0, import_react122.createElement)("span", { className: "gb-background-kind" }, kind),
+      (0, import_react122.createElement)("span", { className: "gb-background-title" }, title2),
+      task.agent && (0, import_react122.createElement)("span", { className: "gb-background-agent" }, task.agent),
+      (0, import_react122.createElement)(RunningFor, { since: task.since })
     ),
-    task.command && (0, import_react119.createElement)(
+    task.command && (0, import_react122.createElement)(
       "section",
       { className: "gb-background-section" },
-      (0, import_react119.createElement)("header", null, (0, import_react119.createElement)("h4", null, t("Command")), (0, import_react119.createElement)(CopyButton3, { text: task.command, label: t("Copy command") })),
-      (0, import_react119.createElement)("pre", { className: "gb-execution-code", tabIndex: 0, "data-gb-background-command": task.id }, task.command)
+      (0, import_react122.createElement)("header", null, (0, import_react122.createElement)("h4", null, t("Command")), (0, import_react122.createElement)(CopyButton3, { text: task.command, label: t("Copy command") })),
+      (0, import_react122.createElement)("pre", { className: "gb-execution-code", tabIndex: 0, "data-gb-background-command": task.id }, task.command)
     ),
-    task.output && (0, import_react119.createElement)(TaskOutput, { actions, sessionId, task, open: outputOpen }),
-    task.stop && !readOnly && (0, import_react119.createElement)(StopTask, { key: task.id, actions, sessionId, task })
+    task.output && (0, import_react122.createElement)(TaskOutput, { actions, sessionId, task, open: outputOpen }),
+    task.stop && !readOnly && (0, import_react122.createElement)(StopTask, { key: task.id, actions, sessionId, task })
   );
 }
 function BackgroundTasksDialog({ sessionId, useWork, readOnly, actions }) {
   const key = useWork((work) => JSON.stringify(work.background?.[sessionId] ?? []));
-  const tasks = (0, import_react119.useMemo)(() => backgroundTasks({ background: { [sessionId]: JSON.parse(key) } }, sessionId), [key, sessionId]);
+  const tasks = (0, import_react122.useMemo)(() => backgroundTasks({ background: { [sessionId]: JSON.parse(key) } }, sessionId), [key, sessionId]);
   const single = tasks.length === 1;
-  return (0, import_react119.createElement)(
+  return (0, import_react122.createElement)(
     GodbotModal,
     { title: t("Background tasks"), close: actions.closeBackgroundTasks, closeLabel: t("Close"), wide: true },
-    (0, import_react119.createElement)(
+    (0, import_react122.createElement)(
       "div",
       { className: "gb-background", "data-gb-background-tasks": sessionId },
-      (0, import_react119.createElement)("p", { className: "gb-background-note", role: "status" }, tasks.length === 0 ? t("All background tasks have ended") : t("Replies when done")),
-      tasks.length > 0 && (0, import_react119.createElement)(
+      (0, import_react122.createElement)("p", { className: "gb-background-note", role: "status" }, tasks.length === 0 ? t("All background tasks have ended") : t("Replies when done")),
+      tasks.length > 0 && (0, import_react122.createElement)(
         "ul",
         { className: "gb-background-list" },
-        tasks.map((task) => (0, import_react119.createElement)(TaskCard, { key: task.id, actions, sessionId, task, outputOpen: single, readOnly }))
+        tasks.map((task) => (0, import_react122.createElement)(TaskCard, { key: task.id, actions, sessionId, task, outputOpen: single, readOnly }))
       )
     )
   );
 }
 
 // src/client/workspace-entry.js
-var import_react120 = require("react");
+var import_react123 = require("react");
 function RuntimeStatus({ source, retry, navigation }) {
-  const state = (0, import_react120.useSyncExternalStore)(source.subscribe, source.read, source.read);
-  const titleId = (0, import_react120.useId)();
+  const state = (0, import_react123.useSyncExternalStore)(source.subscribe, source.read, source.read);
+  const titleId = (0, import_react123.useId)();
   if (!state) return null;
   const waiting2 = state.mode === "starting";
-  return (0, import_react120.createElement)(
+  return (0, import_react123.createElement)(
     "div",
     { className: "gb-theme gb-runtime", "data-godbot-runtime": state.mode },
-    (0, import_react120.createElement)(
+    (0, import_react123.createElement)(
       "dialog",
       { open: true, className: "gb-modal", "aria-labelledby": titleId, "aria-busy": waiting2 || void 0 },
-      (0, import_react120.createElement)(
+      (0, import_react123.createElement)(
         "header",
         { className: "gb-modal-head" },
-        (0, import_react120.createElement)("img", { className: "gb-runtime-mark", src: webIconUrl, alt: "" }),
-        (0, import_react120.createElement)("h2", { id: titleId }, "Godbot 团队")
+        (0, import_react123.createElement)("img", { className: "gb-runtime-mark", src: webIconUrl, alt: "" }),
+        (0, import_react123.createElement)("h2", { id: titleId }, "Godbot 团队")
       ),
-      (0, import_react120.createElement)(
+      (0, import_react123.createElement)(
         "div",
         { className: "gb-modal-body" },
-        waiting2 ? (0, import_react120.createElement)(
+        waiting2 ? (0, import_react123.createElement)(
           "p",
           { className: "gb-runtime-lead", role: "status" },
-          (0, import_react120.createElement)("span", { className: "gb-runtime-spin", "aria-hidden": true }),
+          (0, import_react123.createElement)("span", { className: "gb-runtime-spin", "aria-hidden": true }),
           "正在连接团队工作台…"
-        ) : (0, import_react120.createElement)("p", { className: "gb-runtime-lead" }, "团队工作台暂时无法打开"),
-        waiting2 ? state.message && (0, import_react120.createElement)("small", null, state.message) : (0, import_react120.createElement)("p", { className: "gb-modal-note", role: "alert" }, state.message || "没有收到 Godbot Host 的运行状态。"),
-        (0, import_react120.createElement)(
+        ) : (0, import_react123.createElement)("p", { className: "gb-runtime-lead" }, "团队工作台暂时无法打开"),
+        waiting2 ? state.message && (0, import_react123.createElement)("small", null, state.message) : (0, import_react123.createElement)("p", { className: "gb-modal-note", role: "alert" }, state.message || "没有收到 Godbot Host 的运行状态。"),
+        (0, import_react123.createElement)(
           "div",
           { className: "gb-modal-actions" },
-          (0, import_react120.createElement)("button", { type: "button", onClick: navigation.back }, "返回 dsh"),
-          !waiting2 && (0, import_react120.createElement)("button", { type: "button", className: "gb-modal-primary", onClick: retry }, "重新连接")
+          (0, import_react123.createElement)("button", { type: "button", onClick: navigation.back }, "返回 dsh"),
+          !waiting2 && (0, import_react123.createElement)("button", { type: "button", className: "gb-modal-primary", onClick: retry }, "重新连接")
         )
       )
     )
@@ -74211,7 +74889,7 @@ function openWorkspace(ctx, client, navigation, mount) {
     "shell.overlay",
     () => ctx.slots.register(
       { name: "shell.overlay", id: "godbot-runtime", order: 100 },
-      () => (0, import_react120.createElement)(RuntimeStatus, { source, navigation, retry: check })
+      () => (0, import_react123.createElement)(RuntimeStatus, { source, navigation, retry: check })
     )
   );
   async function check() {
@@ -74264,10 +74942,10 @@ function botHome(target, last) {
 }
 
 // src/client/workspace-actions.js
-var import_react131 = require("react");
+var import_react134 = require("react");
 
 // src/client/file-transfer.js
-var import_react121 = require("react");
+var import_react124 = require("react");
 
 // src/client/file-transfer.css
 var file_transfer_default = ".gb-modal:has(.gb-transfer-panel) {\n  --gb-modal-width: 43rem;\n}\n.gb-transfer-panel, .gb-transfer-settings-body, .gb-transfer-composer {\n  display: grid;\n  min-width: 0;\n  gap: 10px;\n}\n.gb-transfer-toolbar {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px 12px;\n}\n.gb-transfer-settings {\n  padding: 8px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  background: var(--bt-card);\n}\n.gb-transfer-settings[open] { grid-column: 1 / -1; }\n.gb-transfer-settings summary, .gb-transfer-receipts summary { cursor: pointer; }\n.gb-transfer-settings-body { margin-top: 10px; }\n.gb-transfer-inline-form {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: end;\n  gap: 8px;\n}\n.gb-transfer-inline-form label {\n  display: grid;\n  gap: 4px;\n  min-width: 0;\n  font-weight: 550;\n}\n.gb-transfer-panel .gb-transfer-inline-form input { width: 100%; }\n.gb-transfer-retention {\n  justify-content: start;\n  grid-template-columns: minmax(8ch, 11rem) auto;\n}\n.gb-transfer-actions, .gb-transfer-row {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 7px;\n}\n.gb-transfer-row { justify-content: space-between; }\n.gb-transfer-muted, .gb-transfer-row small {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-history {\n  display: flex;\n  flex-direction: column;\n  gap: 8px;\n  block-size: clamp(8rem, 42dvh, 26rem);\n  min-width: 0;\n  padding: 8px 4px;\n  overflow: auto;\n  overflow-anchor: none;\n  overscroll-behavior: contain;\n  scrollbar-gutter: stable;\n}\n.gb-transfer-history:focus-visible {\n  outline: 2px solid var(--bt-accent);\n  outline-offset: 2px;\n}\n.gb-transfer-list, .gb-transfer-attachments, .gb-transfer-receipts ul {\n  display: grid;\n  list-style: none;\n  padding: 0;\n  margin: 0;\n}\n.gb-transfer-list { gap: 9px; }\n.gb-transfer-item {\n  display: grid;\n  justify-self: start;\n  inline-size: fit-content;\n  max-inline-size: min(91%, 33rem);\n  min-width: 0;\n  gap: 7px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 11px;\n  background: var(--bt-card);\n  overflow-wrap: anywhere;\n}\n.gb-transfer-item[data-own] {\n  justify-self: end;\n  border-color: color-mix(in srgb, var(--bt-accent) 18%, var(--bt-line));\n  background: color-mix(in srgb, var(--bt-accent) 4%, var(--bt-card));\n}\n.gb-transfer-pending { border-style: dashed; }\n.gb-transfer-meta { font-size: 12px; }\n.gb-transfer-meta time { color: var(--bt-ink-2); margin-inline-start: auto; }\n.gb-transfer-uploaded { color: var(--bt-accent); }\n.gb-transfer-text {\n  white-space: pre-wrap;\n  overflow-wrap: anywhere;\n  user-select: text;\n}\n.gb-transfer-file {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  align-items: center;\n  gap: 10px;\n}\n.gb-transfer-file small { display: block; }\n.gb-transfer-item-footer {\n  min-width: 0;\n  gap: 5px 12px;\n}\n.gb-transfer-save {\n  display: inline-flex;\n  align-items: center;\n  padding: 5px 8px;\n  border-radius: 7px;\n  color: var(--bt-accent);\n  font-weight: 550;\n  text-decoration: none;\n}\n.gb-transfer-save:hover { background: var(--bt-hover); }\n.gb-transfer-save:focus-visible { outline: 2px solid var(--bt-accent); }\n.gb-transfer-receipts {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-transfer-receipts ul {\n  gap: 5px;\n  margin-top: 6px;\n}\n.gb-transfer-receipts li {\n  display: flex;\n  align-items: baseline;\n  justify-content: space-between;\n  gap: 8px;\n}\n.gb-transfer-receipts small { white-space: nowrap; }\n.gb-transfer-more { align-self: center; }\n.gb-transfer-composer {\n  padding: 10px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 11px;\n  background: var(--bt-card);\n}\n.gb-transfer-composer[data-dragging] {\n  border-color: var(--bt-accent);\n  background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));\n}\n.gb-transfer-targets {\n  display: flex;\n  align-items: center;\n  min-width: 0;\n  gap: 8px;\n  font-weight: 550;\n}\n.gb-transfer-panel .gb-transfer-composer textarea {\n  display: block;\n  width: 100%;\n  min-height: 3.5rem;\n  resize: vertical;\n}\n.gb-transfer-panel .gb-transfer-targets select {\n  flex: 1;\n  min-width: 0;\n  text-overflow: ellipsis;\n}\n.gb-transfer-attachments {\n  gap: 4px;\n  max-height: 8rem;\n  overflow: auto;\n}\n.gb-transfer-attachments li {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto auto;\n  align-items: center;\n  gap: 8px;\n}\n.gb-transfer-attachments li > span { overflow-wrap: anywhere; }\n.gb-transfer-drop-hint { display: inline; }\n.gb-transfer-pending progress {\n  width: 7rem;\n  accent-color: var(--bt-accent);\n}\n.gb-transfer-visually-hidden {\n  position: absolute;\n  width: 1px;\n  height: 1px;\n  overflow: hidden;\n  clip-path: inset(50%);\n  white-space: nowrap;\n}\n@media (max-width: 32rem) {\n  .gb-transfer-drop-hint { display: none; }\n  .gb-transfer-history { block-size: clamp(7rem, 35dvh, 20rem); }\n  .gb-transfer-item { max-inline-size: 97%; padding: 8px 10px; }\n  .gb-transfer-targets { flex-wrap: wrap; }\n  .gb-transfer-panel .gb-transfer-targets select { flex-basis: 100%; }\n}\n";
@@ -74326,15 +75004,15 @@ function timeLabel(milliseconds) {
   return new Intl.DateTimeFormat(dateLocale(), { dateStyle: "medium", timeStyle: "short" }).format(date);
 }
 function action(label2, onClick, props = {}) {
-  return (0, import_react121.createElement)("button", { type: "button", onClick, ...props }, label2);
+  return (0, import_react124.createElement)("button", { type: "button", onClick, ...props }, label2);
 }
 function note(text2, alert = false) {
-  return (0, import_react121.createElement)("p", { className: "gb-modal-note", role: alert ? "alert" : "status" }, text2);
+  return (0, import_react124.createElement)("p", { className: "gb-modal-note", role: alert ? "alert" : "status" }, text2);
 }
 function Copy({ value }) {
-  const [status, setStatus] = (0, import_react121.useState)("");
-  const timer = (0, import_react121.useRef)();
-  (0, import_react121.useEffect)(() => () => clearTimeout(timer.current), []);
+  const [status, setStatus] = (0, import_react124.useState)("");
+  const timer = (0, import_react124.useRef)();
+  (0, import_react124.useEffect)(() => () => clearTimeout(timer.current), []);
   async function copy2() {
     let next = "Copied";
     try {
@@ -74346,25 +75024,25 @@ function Copy({ value }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setStatus(""), 1800);
   }
-  return (0, import_react121.createElement)(
-    import_react121.Fragment,
+  return (0, import_react124.createElement)(
+    import_react124.Fragment,
     null,
     action(t(status === "Copied" ? "Copied" : "Copy"), copy2),
-    (0, import_react121.createElement)("span", { className: "gb-transfer-visually-hidden", role: "status" }, status ? t(status) : "")
+    (0, import_react124.createElement)("span", { className: "gb-transfer-visually-hidden", role: "status" }, status ? t(status) : "")
   );
 }
 function Settings({ state, busy, save }) {
-  const [retention, setRetention] = (0, import_react121.useState)(null);
+  const [retention, setRetention] = (0, import_react124.useState)(null);
   const days2 = retention === null ? state.retentionDays : Number(retention);
   const valid = Number.isSafeInteger(days2) && days2 > 0;
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     "details",
     { className: "gb-transfer-settings" },
-    (0, import_react121.createElement)("summary", null, t("Transfer settings")),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)("summary", null, t("Transfer settings")),
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-settings-body" },
-      (0, import_react121.createElement)(
+      (0, import_react124.createElement)(
         "form",
         {
           className: "gb-transfer-inline-form gb-transfer-retention",
@@ -74373,32 +75051,32 @@ function Settings({ state, busy, save }) {
             if (valid && await save(days2)) setRetention(null);
           }
         },
-        (0, import_react121.createElement)("label", null, t("Retention (days)"), (0, import_react121.createElement)("input", {
+        (0, import_react124.createElement)("label", null, t("Retention (days)"), (0, import_react124.createElement)("input", {
           type: "number",
           min: 1,
           step: 1,
           value: retention ?? state.retentionDays,
           onChange: (event) => setRetention(event.target.value)
         })),
-        (0, import_react121.createElement)("button", { type: "submit", disabled: busy || !valid || days2 === state.retentionDays }, t("Save"))
+        (0, import_react124.createElement)("button", { type: "submit", disabled: busy || !valid || days2 === state.retentionDays }, t("Save"))
       ),
-      (0, import_react121.createElement)("p", { className: "gb-transfer-muted" }, t("The retention period starts when an upload completes. Changes apply to uploads completed after you save."))
+      (0, import_react124.createElement)("p", { className: "gb-transfer-muted" }, t("The retention period starts when an upload completes. Changes apply to uploads completed after you save."))
     )
   );
 }
 function DevicePicker({ state, devices, choice: choice2, setChoice, busy }) {
-  return (0, import_react121.createElement)("label", { className: "gb-transfer-targets" }, t("Send to"), (0, import_react121.createElement)(
+  return (0, import_react124.createElement)("label", { className: "gb-transfer-targets" }, t("Send to"), (0, import_react124.createElement)(
     "select",
     {
       value: choice2,
       disabled: busy,
       onChange: (event) => setChoice(event.target.value)
     },
-    (0, import_react121.createElement)("option", { value: "" }, t("All devices")),
-    choice2 && !devices.some((device) => device.deviceId === choice2) && (0, import_react121.createElement)("option", { value: choice2, disabled: true }, t("Selected device is unavailable")),
+    (0, import_react124.createElement)("option", { value: "" }, t("All devices")),
+    choice2 && !devices.some((device) => device.deviceId === choice2) && (0, import_react124.createElement)("option", { value: choice2, disabled: true }, t("Selected device is unavailable")),
     devices.map((device) => {
       const name = deviceName(state, device.deviceId);
-      return (0, import_react121.createElement)(
+      return (0, import_react124.createElement)(
         "option",
         { key: device.deviceId, value: device.deviceId, disabled: !device.trusted },
         device.trusted ? name : t("{name} · Unavailable", { name })
@@ -74409,15 +75087,15 @@ function DevicePicker({ state, devices, choice: choice2, setChoice, busy }) {
 function Receipts({ item, state }) {
   if (!item.targets.length) return null;
   const received = item.targets.filter((id) => item.receivedBy?.[id]).length;
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     "details",
     { className: "gb-transfer-receipts" },
-    (0, import_react121.createElement)("summary", null, t("Received by {count}/{total}", { count: received, total: item.targets.length })),
-    (0, import_react121.createElement)("ul", null, item.targets.map((id) => (0, import_react121.createElement)(
+    (0, import_react124.createElement)("summary", null, t("Received by {count}/{total}", { count: received, total: item.targets.length })),
+    (0, import_react124.createElement)("ul", null, item.targets.map((id) => (0, import_react124.createElement)(
       "li",
       { key: id },
-      (0, import_react121.createElement)("span", null, deviceName(state, id)),
-      (0, import_react121.createElement)("small", null, item.receivedBy?.[id] ? t("Received") : t("Awaiting receipt"))
+      (0, import_react124.createElement)("span", null, deviceName(state, id)),
+      (0, import_react124.createElement)("small", null, item.receivedBy?.[id] ? t("Received") : t("Awaiting receipt"))
     )))
   );
 }
@@ -74429,35 +75107,35 @@ function TransferItem({ item, state, allDevices, onReceive, busy }) {
   const receiving = item.localStatus === "receiving";
   const own = item.senderId === state.deviceId;
   const delivered = item.targets.length > 0 && item.targets.every((id) => item.receivedBy?.[id]);
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     "li",
     { className: "gb-transfer-item", "data-own": own || void 0 },
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-row gb-transfer-meta" },
-      (0, import_react121.createElement)("strong", null, deviceName(state, item.senderId)),
-      own && (0, import_react121.createElement)("span", { className: "gb-transfer-uploaded" }, t(delivered ? "Received" : "Sent")),
-      committed && (0, import_react121.createElement)("time", { dateTime: new Date(item.committedAt).toISOString() }, committed)
+      (0, import_react124.createElement)("strong", null, deviceName(state, item.senderId)),
+      own && (0, import_react124.createElement)("span", { className: "gb-transfer-uploaded" }, t(delivered ? "Received" : "Sent")),
+      committed && (0, import_react124.createElement)("time", { dateTime: new Date(item.committedAt).toISOString() }, committed)
     ),
-    item.kind === "text" && typeof item.text === "string" && (0, import_react121.createElement)("p", { className: "gb-transfer-text", dir: "auto" }, item.text),
-    item.kind === "text" && receiving && (0, import_react121.createElement)("p", { className: "gb-transfer-muted", role: "status" }, t("Receiving…")),
-    item.kind === "file" && (0, import_react121.createElement)(
+    item.kind === "text" && typeof item.text === "string" && (0, import_react124.createElement)("p", { className: "gb-transfer-text", dir: "auto" }, item.text),
+    item.kind === "text" && receiving && (0, import_react124.createElement)("p", { className: "gb-transfer-muted", role: "status" }, t("Receiving…")),
+    item.kind === "file" && (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-file" },
-      (0, import_react121.createElement)(Icon, { name: "folder", size: 19 }),
-      (0, import_react121.createElement)("div", null, (0, import_react121.createElement)("strong", null, item.name || t("File")), (0, import_react121.createElement)("small", null, byteLabel(item.size)))
+      (0, import_react124.createElement)(Icon, { name: "folder", size: 19 }),
+      (0, import_react124.createElement)("div", null, (0, import_react124.createElement)("strong", null, item.name || t("File")), (0, import_react124.createElement)("small", null, byteLabel(item.size)))
     ),
     item.error && note(hostText(item.error), true),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-row gb-transfer-item-footer" },
-      (0, import_react121.createElement)("small", null, expired2 ? t("Expired") : expires ? t("Available until {time}", { time: expires }) : ""),
-      (0, import_react121.createElement)(
+      (0, import_react124.createElement)("small", null, expired2 ? t("Expired") : expires ? t("Available until {time}", { time: expires }) : ""),
+      (0, import_react124.createElement)(
         "div",
         { className: "gb-transfer-actions" },
-        item.kind === "text" && typeof item.text === "string" && (0, import_react121.createElement)(Copy, { value: item.text }),
+        item.kind === "text" && typeof item.text === "string" && (0, import_react124.createElement)(Copy, { value: item.text }),
         item.kind === "text" && item.localStatus === "error" && !expired2 && action(t("Retry"), () => onReceive(item.id), { disabled: busy }),
-        item.kind === "file" && ready && (0, import_react121.createElement)("a", {
+        item.kind === "file" && ready && (0, import_react124.createElement)("a", {
           className: "gb-transfer-save",
           href: endpoint + itemPath(item.id) + "/download",
           download: item.name || ""
@@ -74469,7 +75147,7 @@ function TransferItem({ item, state, allDevices, onReceive, busy }) {
         )
       )
     ),
-    (allDevices || item.targets.length > 1) && (0, import_react121.createElement)(Receipts, { item, state })
+    (allDevices || item.targets.length > 1) && (0, import_react124.createElement)(Receipts, { item, state })
   );
 }
 function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, cancel, progress }) {
@@ -74477,30 +75155,30 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
   const uploading = upload.status === "uploading";
   const total = Math.ceil(upload.size / chunkBytes);
   const staged = progress?.id === upload.id ? progress.nextChunk : upload.nextChunk;
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     "li",
     { className: "gb-transfer-item gb-transfer-pending", "data-own": true },
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-row" },
-      (0, import_react121.createElement)("strong", null, upload.kind === "text" ? t("Text") : upload.name || t("File")),
-      (0, import_react121.createElement)("small", null, byteLabel(upload.size))
+      (0, import_react124.createElement)("strong", null, upload.kind === "text" ? t("Text") : upload.name || t("File")),
+      (0, import_react124.createElement)("small", null, byteLabel(upload.size))
     ),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "p",
       { className: "gb-transfer-muted" },
       (upload.targets ?? []).map((id) => deviceName(state, id)).join(" · ")
     ),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-row" },
-      (0, import_react121.createElement)("small", null, t(uploading ? "Uploading…" : staging ? "Waiting to upload" : "Upload paused")),
-      staging && progress?.id === upload.id && total > 0 && (0, import_react121.createElement)("progress", {
+      (0, import_react124.createElement)("small", null, t(uploading ? "Uploading…" : staging ? "Waiting to upload" : "Upload paused")),
+      staging && progress?.id === upload.id && total > 0 && (0, import_react124.createElement)("progress", {
         max: total,
         value: staged,
         "aria-label": t("Preparing upload")
       }),
-      (0, import_react121.createElement)(
+      (0, import_react124.createElement)(
         "div",
         { className: "gb-transfer-actions" },
         staging && staged >= total && action(t("Send"), () => resume(upload), { disabled: busy }),
@@ -74510,14 +75188,14 @@ function UploadRow({ upload, state, busy, canResume, resume, reselect, retry, ca
         !uploading && action(t("Cancel"), () => cancel(upload.id), { disabled: busy })
       )
     ),
-    staging && staged < total && !canResume && upload.kind === "text" && (0, import_react121.createElement)("p", { className: "gb-transfer-muted" }, t("Enter the original text below to resume.")),
+    staging && staged < total && !canResume && upload.kind === "text" && (0, import_react124.createElement)("p", { className: "gb-transfer-muted" }, t("Enter the original text below to resume.")),
     upload.error && note(hostText(upload.error), true)
   );
 }
 function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, busy, send }) {
-  const pick2 = (0, import_react121.useRef)(null);
-  const [dragging, setDragging] = (0, import_react121.useState)(false);
-  return (0, import_react121.createElement)(
+  const pick2 = (0, import_react124.useRef)(null);
+  const [dragging, setDragging] = (0, import_react124.useState)(false);
+  return (0, import_react124.createElement)(
     "form",
     {
       className: "gb-transfer-composer",
@@ -74540,7 +75218,7 @@ function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, 
         if (!busy && canSend) addFiles(event.dataTransfer.files);
       }
     },
-    (0, import_react121.createElement)("textarea", {
+    (0, import_react124.createElement)("textarea", {
       value: text2,
       rows: 2,
       readOnly: busy || !canSend,
@@ -74561,23 +75239,23 @@ function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, 
         }
       }
     }),
-    files.length > 0 && (0, import_react121.createElement)("ul", { className: "gb-transfer-attachments" }, files.map((entry) => (0, import_react121.createElement)(
+    files.length > 0 && (0, import_react124.createElement)("ul", { className: "gb-transfer-attachments" }, files.map((entry) => (0, import_react124.createElement)(
       "li",
       { key: entry.key },
-      (0, import_react121.createElement)("span", null, entry.file.name || t("File")),
-      (0, import_react121.createElement)("small", null, byteLabel(entry.file.size)),
+      (0, import_react124.createElement)("span", null, entry.file.name || t("File")),
+      (0, import_react124.createElement)("small", null, byteLabel(entry.file.size)),
       action(t("Remove"), () => removeFile(entry.key), {
         disabled: busy,
         "aria-label": t("Remove {name}", { name: entry.file.name || t("File") })
       })
     ))),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-row" },
-      (0, import_react121.createElement)(
+      (0, import_react124.createElement)(
         "div",
         { className: "gb-transfer-actions" },
-        (0, import_react121.createElement)("input", {
+        (0, import_react124.createElement)("input", {
           ref: pick2,
           type: "file",
           multiple: true,
@@ -74588,9 +75266,9 @@ function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, 
           }
         }),
         action(t("Attach files"), () => pick2.current?.click(), { disabled: busy || !canSend }),
-        canSend && (0, import_react121.createElement)("small", { className: "gb-transfer-drop-hint" }, t("or drop them here"))
+        canSend && (0, import_react124.createElement)("small", { className: "gb-transfer-drop-hint" }, t("or drop them here"))
       ),
-      (0, import_react121.createElement)("button", {
+      (0, import_react124.createElement)("button", {
         type: "submit",
         className: "gb-modal-primary",
         disabled: busy || !canSend || !text2.trim() && files.length === 0
@@ -74599,22 +75277,22 @@ function Composer({ canSend, text: text2, setText, files, addFiles, removeFile, 
   );
 }
 function TransferWorkspace({ state, feed, refresh }) {
-  const [chosenDevice, setChosenDevice] = (0, import_react121.useState)(null);
-  const [text2, setText] = (0, import_react121.useState)("");
-  const [files, setFiles] = (0, import_react121.useState)([]);
-  const [busy, setBusy] = (0, import_react121.useState)(false);
-  const [error, setError] = (0, import_react121.useState)("");
-  const [progress, setProgress] = (0, import_react121.useState)(null);
-  const [older, setOlder] = (0, import_react121.useState)(null);
-  const operation = (0, import_react121.useRef)(null);
-  const localFiles = (0, import_react121.useRef)(/* @__PURE__ */ new Map());
-  const reselect = (0, import_react121.useRef)(null);
-  const reselectUpload = (0, import_react121.useRef)(null);
-  const fileKey = (0, import_react121.useRef)(0);
-  const history2 = (0, import_react121.useRef)(null);
-  const scrolledTarget = (0, import_react121.useRef)(null);
-  const followNewest = (0, import_react121.useRef)(true);
-  const prependHeight = (0, import_react121.useRef)(null);
+  const [chosenDevice, setChosenDevice] = (0, import_react124.useState)(null);
+  const [text2, setText] = (0, import_react124.useState)("");
+  const [files, setFiles] = (0, import_react124.useState)([]);
+  const [busy, setBusy] = (0, import_react124.useState)(false);
+  const [error, setError] = (0, import_react124.useState)("");
+  const [progress, setProgress] = (0, import_react124.useState)(null);
+  const [older, setOlder] = (0, import_react124.useState)(null);
+  const operation = (0, import_react124.useRef)(null);
+  const localFiles = (0, import_react124.useRef)(/* @__PURE__ */ new Map());
+  const reselect = (0, import_react124.useRef)(null);
+  const reselectUpload = (0, import_react124.useRef)(null);
+  const fileKey = (0, import_react124.useRef)(0);
+  const history2 = (0, import_react124.useRef)(null);
+  const scrolledTarget = (0, import_react124.useRef)(null);
+  const followNewest = (0, import_react124.useRef)(true);
+  const prependHeight = (0, import_react124.useRef)(null);
   const devices = state.devices.filter((device) => device.deviceId !== state.deviceId);
   const peers = devices.filter((device) => device.trusted);
   const firstPeer = peers[0]?.deviceId;
@@ -74626,11 +75304,11 @@ function TransferWorkspace({ state, feed, refresh }) {
   const items = [...currentItems, ...(older?.items ?? []).filter((item) => !known.has(item.id) && item.expiresAt > Date.now())].filter((item) => !targetChoice || (item.senderId === state.deviceId ? item.targets.includes(targetChoice) : item.senderId === targetChoice));
   const uploads = (feed?.uploads ?? []).filter((upload) => !targetChoice || upload.targets?.includes(targetChoice));
   const nextCursor = older ? older.nextCursor : feed?.nextCursor;
-  (0, import_react121.useEffect)(() => () => operation.current?.abort(), []);
-  (0, import_react121.useEffect)(() => {
+  (0, import_react124.useEffect)(() => () => operation.current?.abort(), []);
+  (0, import_react124.useEffect)(() => {
     if (firstPeer) setChosenDevice((current2) => current2 ?? firstPeer);
   }, [firstPeer]);
-  (0, import_react121.useLayoutEffect)(() => {
+  (0, import_react124.useLayoutEffect)(() => {
     const panel = history2.current;
     if (scrolledTarget.current !== targetChoice || followNewest.current) {
       panel.scrollTop = panel.scrollHeight;
@@ -74718,14 +75396,14 @@ function TransferWorkspace({ state, feed, refresh }) {
     reselectUpload.current = upload;
     reselect.current?.click();
   }
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     "div",
     { className: "gb-transfer-panel" },
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       { className: "gb-transfer-toolbar" },
-      (0, import_react121.createElement)(DevicePicker, { state, devices, choice: targetChoice, setChoice: setChosenDevice, busy }),
-      (0, import_react121.createElement)(Settings, {
+      (0, import_react124.createElement)(DevicePicker, { state, devices, choice: targetChoice, setChoice: setChosenDevice, busy }),
+      (0, import_react124.createElement)(Settings, {
         state,
         busy,
         save: (retentionDays) => perform((signal) => request2("/settings", { method: "PATCH", data: { retentionDays }, signal }))
@@ -74734,7 +75412,7 @@ function TransferWorkspace({ state, feed, refresh }) {
     !devices.length && note(t("Sign in to the same account on another device to send messages and files.")),
     (targetChoice && !selected || devices.length > 0 && peers.length === 0) && note(t(targetChoice ? "Selected device is unavailable" : "No account devices are available.")),
     error && note(error, true),
-    (0, import_react121.createElement)(
+    (0, import_react124.createElement)(
       "div",
       {
         ref: history2,
@@ -74754,10 +75432,10 @@ function TransferWorkspace({ state, feed, refresh }) {
       }, { reload: false }), { disabled: busy, className: "gb-transfer-more" }),
       !feed && note(t("Loading…")),
       feed && !items.length && !uploads.length && note(t("No messages yet.")),
-      (0, import_react121.createElement)(
+      (0, import_react124.createElement)(
         "ul",
         { className: "gb-transfer-list" },
-        items.reverse().map((item) => (0, import_react121.createElement)(TransferItem, {
+        items.reverse().map((item) => (0, import_react124.createElement)(TransferItem, {
           key: item.id,
           item,
           state,
@@ -74765,7 +75443,7 @@ function TransferWorkspace({ state, feed, refresh }) {
           busy,
           onReceive: (id) => void perform((signal) => request2(itemPath(id) + "/receive", { method: "POST", signal }))
         })),
-        uploads.map((upload) => (0, import_react121.createElement)(UploadRow, {
+        uploads.map((upload) => (0, import_react124.createElement)(UploadRow, {
           key: upload.id,
           upload,
           state,
@@ -74782,7 +75460,7 @@ function TransferWorkspace({ state, feed, refresh }) {
         }))
       )
     ),
-    (0, import_react121.createElement)("input", {
+    (0, import_react124.createElement)("input", {
       ref: reselect,
       type: "file",
       hidden: true,
@@ -74794,7 +75472,7 @@ function TransferWorkspace({ state, feed, refresh }) {
         if (file && upload) void perform((signal) => stage(upload, file, signal));
       }
     }),
-    (0, import_react121.createElement)(Composer, {
+    (0, import_react124.createElement)(Composer, {
       canSend: targets.length > 0,
       text: text2,
       setText,
@@ -74807,12 +75485,12 @@ function TransferWorkspace({ state, feed, refresh }) {
   );
 }
 function TransferDialog({ close }) {
-  const [state, setState] = (0, import_react121.useState)(null);
-  const [feed, setFeed] = (0, import_react121.useState)(null);
-  const [error, setError] = (0, import_react121.useState)("");
-  const lifetime = (0, import_react121.useRef)(null);
-  const sequence = (0, import_react121.useRef)(0);
-  const refresh = (0, import_react121.useCallback)(async () => {
+  const [state, setState] = (0, import_react124.useState)(null);
+  const [feed, setFeed] = (0, import_react124.useState)(null);
+  const [error, setError] = (0, import_react124.useState)("");
+  const lifetime = (0, import_react124.useRef)(null);
+  const sequence = (0, import_react124.useRef)(0);
+  const refresh = (0, import_react124.useCallback)(async () => {
     const signal = lifetime.current?.signal;
     if (!signal || signal.aborted) return;
     const version = ++sequence.current;
@@ -74840,7 +75518,7 @@ function TransferDialog({ close }) {
       setError(failure.message);
     }
   }, []);
-  (0, import_react121.useEffect)(() => {
+  (0, import_react124.useEffect)(() => {
     const controller = new AbortController();
     lifetime.current = controller;
     let timer;
@@ -74855,39 +75533,41 @@ function TransferDialog({ close }) {
     };
   }, [refresh]);
   const key = state ? state.accountId + "/" + state.deviceId : "";
-  return (0, import_react121.createElement)(
+  return (0, import_react124.createElement)(
     GodbotModal,
     { title: t("File Transfer Assistant"), close, closeLabel: t("Close") },
-    (0, import_react121.createElement)("style", null, file_transfer_default),
+    (0, import_react124.createElement)("style", null, file_transfer_default),
     error && note(error, true),
     !state && !error && note(t("Loading…")),
-    state && (0, import_react121.createElement)(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh })
+    state && (0, import_react124.createElement)(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh })
   );
 }
-function FileTransferButton({ onOpen } = {}) {
-  const [open, setOpen] = (0, import_react121.useState)(false);
+function FileTransferButton({ onOpen, disabledReason } = {}) {
+  const [open, setOpen] = (0, import_react124.useState)(false);
   const title2 = t("File Transfer Assistant");
-  return (0, import_react121.createElement)(
-    import_react121.Fragment,
+  return (0, import_react124.createElement)(
+    import_react124.Fragment,
     null,
-    (0, import_react121.createElement)("button", {
+    (0, import_react124.createElement)("button", {
       type: "button",
       className: "gb-workspace-action",
-      title: title2,
+      title: disabledReason ?? title2,
       "aria-label": title2,
+      disabled: Boolean(disabledReason),
+      "aria-description": disabledReason,
       "aria-haspopup": "dialog",
       "aria-expanded": onOpen ? void 0 : open,
       onClick: onOpen ?? (() => setOpen(true))
-    }, (0, import_react121.createElement)(Icon, { name: "transfer", size: 17 })),
-    open && (0, import_react121.createElement)(TransferDialog, { close: () => setOpen(false) })
+    }, (0, import_react124.createElement)(Icon, { name: "transfer", size: 17 })),
+    open && (0, import_react124.createElement)(TransferDialog, { close: () => setOpen(false) })
   );
 }
 
 // src/client/remote-computers.js
-var import_react127 = require("react");
+var import_react130 = require("react");
 
 // src/client/machine-confirm.js
-var import_react122 = require("react");
+var import_react125 = require("react");
 
 // src/client/machine-copy.js
 var locales = ["zh", "ja", "ko", "es", "fr", "de"];
@@ -75898,8 +76578,8 @@ function m(key, args = {}) {
 
 // src/client/machine-confirm.js
 function MachineConfirmation({ text: text2, cancel, confirm: confirm2 }) {
-  const dialog = (0, import_react122.useRef)(null);
-  (0, import_react122.useLayoutEffect)(() => {
+  const dialog = (0, import_react125.useRef)(null);
+  (0, import_react125.useLayoutEffect)(() => {
     const previous = document.activeElement;
     const node = dialog.current;
     node.showModal();
@@ -75908,7 +76588,7 @@ function MachineConfirmation({ text: text2, cancel, confirm: confirm2 }) {
       if (previous?.isConnected) previous.focus();
     };
   }, []);
-  return (0, import_react122.createElement)(
+  return (0, import_react125.createElement)(
     "dialog",
     {
       ref: dialog,
@@ -75922,14 +76602,14 @@ function MachineConfirmation({ text: text2, cancel, confirm: confirm2 }) {
         cancel();
       }
     },
-    (0, import_react122.createElement)("p", null, text2),
-    (0, import_react122.createElement)("button", { type: "button", onClick: cancel }, m("Cancel")),
-    (0, import_react122.createElement)("button", { type: "button", className: "gb-machine-primary", onClick: confirm2 }, m("Continue"))
+    (0, import_react125.createElement)("p", null, text2),
+    (0, import_react125.createElement)("button", { type: "button", onClick: cancel }, m("Cancel")),
+    (0, import_react125.createElement)("button", { type: "button", className: "gb-machine-primary", onClick: confirm2 }, m("Continue"))
   );
 }
 
 // src/client/remote-workbenches.js
-var import_react123 = require("react");
+var import_react126 = require("react");
 var import_godbot_client_primitives14 = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/remote-workbenches.css
@@ -76142,8 +76822,8 @@ var remote_workbenches_default = `.gb-workbenches {
 `;
 
 // src/client/remote-workbenches.js
-var button9 = (label2, action3, props) => (0, import_react123.createElement)("button", { type: "button", onClick: action3, ...props }, label2);
-var choice = (id, name) => (0, import_react123.createElement)("option", { key: id, value: id }, name || id);
+var button11 = (label2, action3, props) => (0, import_react126.createElement)("button", { type: "button", onClick: action3, ...props }, label2);
+var choice = (id, name) => (0, import_react126.createElement)("option", { key: id, value: id }, name || id);
 var problem = (error) => error?.message || String(error);
 async function request3(body, signal, keepalive = false) {
   const res = await fetch("/api/godbot/rpc/workbench", {
@@ -76160,8 +76840,8 @@ async function request3(body, signal, keepalive = false) {
   return reply.value;
 }
 function useRemoteRead(read, revision, interval = 0) {
-  const [result, setResult] = (0, import_react123.useState)({ value: null, error: "" });
-  (0, import_react123.useEffect)(() => {
+  const [result, setResult] = (0, import_react126.useState)({ value: null, error: "" });
+  (0, import_react126.useEffect)(() => {
     if (!read) return;
     const controller = new AbortController();
     let timer;
@@ -76183,16 +76863,16 @@ function useRemoteRead(read, revision, interval = 0) {
   return result;
 }
 function Status({ result }) {
-  if (result.error) return (0, import_react123.createElement)("p", { role: "alert", className: "gb-error" }, result.error);
-  if (result.value == null) return (0, import_react123.createElement)("p", { role: "status" }, t("Connecting…"));
+  if (result.error) return (0, import_react126.createElement)("p", { role: "alert", className: "gb-error" }, result.error);
+  if (result.value == null) return (0, import_react126.createElement)("p", { role: "status" }, t("Connecting…"));
   return null;
 }
 function WriteForm({ label: label2, submit: submit2, disabled, single = false }) {
-  const [text2, setText] = (0, import_react123.useState)("");
-  const [busy, setBusy] = (0, import_react123.useState)(false);
-  const [error, setError] = (0, import_react123.useState)("");
-  const attempt = (0, import_react123.useRef)(null);
-  const writing = (0, import_react123.useRef)(false);
+  const [text2, setText] = (0, import_react126.useState)("");
+  const [busy, setBusy] = (0, import_react126.useState)(false);
+  const [error, setError] = (0, import_react126.useState)("");
+  const attempt = (0, import_react126.useRef)(null);
+  const writing = (0, import_react126.useRef)(false);
   const onSubmit = async (e) => {
     e.preventDefault();
     if (writing.current || !text2.trim() || disabled) return;
@@ -76212,22 +76892,22 @@ function WriteForm({ label: label2, submit: submit2, disabled, single = false })
       setBusy(false);
     }
   };
-  return (0, import_react123.createElement)(
+  return (0, import_react126.createElement)(
     "form",
     { className: "gb-wb-form", onSubmit },
-    (0, import_react123.createElement)("label", null, label2, (0, import_react123.createElement)(single ? "input" : "textarea", {
+    (0, import_react126.createElement)("label", null, label2, (0, import_react126.createElement)(single ? "input" : "textarea", {
       value: text2,
       disabled: busy || disabled,
       onChange: (e) => setText(e.target.value)
     })),
-    (0, import_react123.createElement)("button", { type: "submit", disabled: busy || disabled || !text2.trim() }, label2),
-    error && (0, import_react123.createElement)("p", { role: "alert", className: "gb-error" }, error)
+    (0, import_react126.createElement)("button", { type: "submit", disabled: busy || disabled || !text2.trim() }, label2),
+    error && (0, import_react126.createElement)("p", { role: "alert", className: "gb-error" }, error)
   );
 }
 function Chat({ remote, entity, room: room2, part, writable, revision }) {
-  const [refresh, setRefresh] = (0, import_react123.useState)(0);
-  const [cursor, setCursor] = (0, import_react123.useState)(null);
-  const read = (0, import_react123.useCallback)((signal) => remote(
+  const [refresh, setRefresh] = (0, import_react126.useState)(0);
+  const [cursor, setCursor] = (0, import_react126.useState)(null);
+  const read = (0, import_react126.useCallback)((signal) => remote(
     room2 ? "room-chat" : "chat",
     room2 ? { roomId: entity.id, cursor } : { botId: entity.id, partId: part, cursor },
     signal
@@ -76235,37 +76915,37 @@ function Chat({ remote, entity, room: room2, part, writable, revision }) {
   const result = useRemoteRead(read, revision + refresh, 4e3);
   const items = (result.value?.items || []).filter((item) => typeof item.text === "string" && item.text);
   const canSend = room2 || part === entity.sessionId || entity.conversations?.some((c) => c.head === part && c.background);
-  return (0, import_react123.createElement)(
+  return (0, import_react126.createElement)(
     "section",
     { className: "gb-wb-chat-content" },
-    (0, import_react123.createElement)(Status, { result }),
-    result.value && (items.length ? (0, import_react123.createElement)("ol", { className: "gb-wb-messages" }, items.map((item, index) => (0, import_react123.createElement)(
+    (0, import_react126.createElement)(Status, { result }),
+    result.value && (items.length ? (0, import_react126.createElement)("ol", { className: "gb-wb-messages" }, items.map((item, index) => (0, import_react126.createElement)(
       "li",
       { key: item.timelineId || index, "data-user": item.kind === "user" || void 0 },
-      (0, import_react123.createElement)("strong", null, item.kind === "user" ? t("You") : item.name || entity.name),
-      (0, import_react123.createElement)("p", null, item.text)
-    ))) : (0, import_react123.createElement)("p", { className: "gb-wb-chat-empty" }, t("No messages yet."))),
-    (0, import_react123.createElement)(
+      (0, import_react126.createElement)("strong", null, item.kind === "user" ? t("You") : item.name || entity.name),
+      (0, import_react126.createElement)("p", null, item.text)
+    ))) : (0, import_react126.createElement)("p", { className: "gb-wb-chat-empty" }, t("No messages yet."))),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-wb-nav" },
-      result.value?.cursor && button9(t("Older messages"), () => setCursor(result.value.cursor)),
-      cursor && button9(t("Latest messages"), () => setCursor(null))
+      result.value?.cursor && button11(t("Older messages"), () => setCursor(result.value.cursor)),
+      cursor && button11(t("Latest messages"), () => setCursor(null))
     ),
-    !cursor && canSend && (0, import_react123.createElement)(WriteForm, { label: t("Send message"), disabled: !writable || !result.value || !!result.error, submit: async (text2, requestId2) => {
+    !cursor && canSend && (0, import_react126.createElement)(WriteForm, { label: t("Send message"), disabled: !writable || !result.value || !!result.error, submit: async (text2, requestId2) => {
       await remote("send", { sessionId: room2 ? entity.sessionId || entity.id : part, text: text2, requestId: requestId2 });
       setRefresh((n) => n + 1);
     } })
   );
 }
 function Conversations({ remote, state, writable, revision }) {
-  const [selected, setSelected] = (0, import_react123.useState)("");
-  const [session, setSession] = (0, import_react123.useState)("");
+  const [selected, setSelected] = (0, import_react126.useState)("");
+  const [session, setSession] = (0, import_react126.useState)("");
   const roster = [
     ...(state.bots || []).map((bot) => ({ key: "bot/" + bot.id, entity: bot })),
     ...(state.rooms || []).map((group) => ({ key: "room/" + group.id, entity: group, room: true }))
   ];
   const current2 = roster.find((item) => item.key === selected) || roster.find((item) => item.entity.id === state.mainBotId) || roster[0];
-  if (!current2) return (0, import_react123.createElement)("p", null, t("No Bots or group chats in this workbench."));
+  if (!current2) return (0, import_react126.createElement)("p", null, t("No Bots or group chats in this workbench."));
   const { entity, room: room2 } = current2;
   const conversations = entity.conversations || [];
   const part = conversations.some((c) => c.head === session) ? session : entity.sessionId;
@@ -76273,15 +76953,15 @@ function Conversations({ remote, state, writable, revision }) {
     setSelected(key);
     setSession("");
   };
-  const parts = !room2 && conversations.length > 0 && (0, import_react123.createElement)("label", null, t("Conversation"), (0, import_react123.createElement)("select", {
+  const parts = !room2 && conversations.length > 0 && (0, import_react126.createElement)("label", null, t("Conversation"), (0, import_react126.createElement)("select", {
     value: part,
     onChange: (e) => setSession(e.target.value)
   }, conversations.map((c) => choice(c.head, state.partTitles?.[c.head] || (c.current ? t("Current conversation") : c.head)))));
-  const chat = (0, import_react123.createElement)(Chat, { key: current2.key + "/" + part, remote, entity, room: room2, part, writable, revision });
-  return (0, import_react123.createElement)(
+  const chat = (0, import_react126.createElement)(Chat, { key: current2.key + "/" + part, remote, entity, room: room2, part, writable, revision });
+  return (0, import_react126.createElement)(
     "section",
     null,
-    (0, import_react123.createElement)("label", null, t("Bot or group chat"), (0, import_react123.createElement)("select", {
+    (0, import_react126.createElement)("label", null, t("Bot or group chat"), (0, import_react126.createElement)("select", {
       value: current2.key,
       onChange: (e) => choose(e.target.value)
     }, roster.map((item) => choice(item.key, item.entity.name)))),
@@ -76290,16 +76970,16 @@ function Conversations({ remote, state, writable, revision }) {
   );
 }
 function Discussion({ remote, id, writable, revision }) {
-  const [refresh, setRefresh] = (0, import_react123.useState)(0);
-  const read = (0, import_react123.useCallback)((signal) => remote("board-discussion", { id }, signal), [remote, id]);
+  const [refresh, setRefresh] = (0, import_react126.useState)(0);
+  const read = (0, import_react126.useCallback)((signal) => remote("board-discussion", { id }, signal), [remote, id]);
   const result = useRemoteRead(read, revision + refresh, 6e3);
-  return (0, import_react123.createElement)(
+  return (0, import_react126.createElement)(
     "section",
     null,
-    (0, import_react123.createElement)("h4", null, id),
-    (0, import_react123.createElement)(Status, { result }),
-    result.value?.entries?.map((entry) => (0, import_react123.createElement)("p", { key: entry.id }, entry.body)),
-    (0, import_react123.createElement)(WriteForm, {
+    (0, import_react126.createElement)("h4", null, id),
+    (0, import_react126.createElement)(Status, { result }),
+    result.value?.entries?.map((entry) => (0, import_react126.createElement)("p", { key: entry.id }, entry.body)),
+    (0, import_react126.createElement)(WriteForm, {
       label: t("Post comment"),
       disabled: !writable || !result.value || !!result.error,
       submit: async (body, requestId2) => {
@@ -76311,18 +76991,18 @@ function Discussion({ remote, id, writable, revision }) {
 }
 var phaseTitles = { todo: "To do", doing: "In progress", attention: "Needs attention", review: "In review", done: "Done", history: "History" };
 function Board({ remote, writable, revision }) {
-  const [refresh, setRefresh] = (0, import_react123.useState)(0);
-  const [item, setItem] = (0, import_react123.useState)("");
-  const [phase, setPhase] = (0, import_react123.useState)("");
-  const [after, setAfter] = (0, import_react123.useState)(null);
-  const read = (0, import_react123.useCallback)((signal) => remote("board-view", { limit: 30, phase, after }, signal), [remote, phase, after]);
+  const [refresh, setRefresh] = (0, import_react126.useState)(0);
+  const [item, setItem] = (0, import_react126.useState)("");
+  const [phase, setPhase] = (0, import_react126.useState)("");
+  const [after, setAfter] = (0, import_react126.useState)(null);
+  const read = (0, import_react126.useCallback)((signal) => remote("board-view", { limit: 30, phase, after }, signal), [remote, phase, after]);
   const result = useRemoteRead(read, revision + refresh, 6e3);
   const columns2 = result.value?.columns || [];
-  return (0, import_react123.createElement)(
+  return (0, import_react126.createElement)(
     "section",
     null,
-    (0, import_react123.createElement)(Status, { result }),
-    result.value && (0, import_react123.createElement)(WriteForm, {
+    (0, import_react126.createElement)(Status, { result }),
+    result.value && (0, import_react126.createElement)(WriteForm, {
       label: t("Create work item"),
       single: true,
       disabled: !writable || !!result.error,
@@ -76331,38 +77011,38 @@ function Board({ remote, writable, revision }) {
         setRefresh((n) => n + 1);
       }
     }),
-    (0, import_react123.createElement)("label", null, t("Status"), (0, import_react123.createElement)("select", { value: phase, onChange: (e) => {
+    (0, import_react126.createElement)("label", null, t("Status"), (0, import_react126.createElement)("select", { value: phase, onChange: (e) => {
       setPhase(e.target.value);
       setAfter(null);
       setItem("");
     } }, choice("", t("All")), ...["todo", "doing", "attention", "review", "done", "history"].map((value) => choice(value, t(phaseTitles[value]))))),
-    after && button9(t("First page"), () => setAfter(null)),
-    columns2.map((col) => col.items?.length > 0 && (0, import_react123.createElement)(
+    after && button11(t("First page"), () => setAfter(null)),
+    columns2.map((col) => col.items?.length > 0 && (0, import_react126.createElement)(
       "section",
       { key: col.phase },
-      (0, import_react123.createElement)("h4", null, t(phaseTitles[col.phase] || col.phase)),
-      (0, import_react123.createElement)("ul", { className: "gb-wb-cards" }, col.items.map((card) => (0, import_react123.createElement)(
+      (0, import_react126.createElement)("h4", null, t(phaseTitles[col.phase] || col.phase)),
+      (0, import_react126.createElement)("ul", { className: "gb-wb-cards" }, col.items.map((card) => (0, import_react126.createElement)(
         "li",
         { key: card.id },
-        button9(card.id + " · " + card.title, () => setItem(card.id), { "aria-pressed": item === card.id })
+        button11(card.id + " · " + card.title, () => setItem(card.id), { "aria-pressed": item === card.id })
       ))),
-      col.next && button9(t("Next page"), () => {
+      col.next && button11(t("Next page"), () => {
         setPhase(col.phase);
         setAfter({ [col.phase]: col.next });
         setItem("");
       })
     )),
-    result.value && columns2.every((col) => !col.items?.length) && (0, import_react123.createElement)("p", null, t("No work items yet.")),
-    item && (0, import_react123.createElement)(Discussion, { key: item, remote, id: item, writable, revision })
+    result.value && columns2.every((col) => !col.items?.length) && (0, import_react126.createElement)("p", null, t("No work items yet.")),
+    item && (0, import_react126.createElement)(Discussion, { key: item, remote, id: item, writable, revision })
   );
 }
 function useRemoteWorkbench(peerId, liveStatus = false) {
-  const [revision, setRevision] = (0, import_react123.useState)(0);
-  const call3 = (0, import_react123.useCallback)((endpoint2, payload, signal) => request3({ action: "call", id: peerId, endpoint: endpoint2, payload }, signal), [peerId]);
-  const read = (0, import_react123.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true } : {}, signal), [call3, liveStatus]);
+  const [revision, setRevision] = (0, import_react126.useState)(0);
+  const call3 = (0, import_react126.useCallback)((endpoint2, payload, signal) => request3({ action: "call", id: peerId, endpoint: endpoint2, payload }, signal), [peerId]);
+  const read = (0, import_react126.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true, display: true } : {}, signal), [call3, liveStatus]);
   const result = useRemoteRead(read, revision, liveStatus ? 2e3 : 1e4);
-  const refresh = (0, import_react123.useCallback)(() => setRevision((value) => value + 1), []);
-  (0, import_react123.useEffect)(() => {
+  const refresh = (0, import_react126.useCallback)(() => setRevision((value) => value + 1), []);
+  (0, import_react126.useEffect)(() => {
     if (!liveStatus) return;
     const onVisible = () => {
       if (document.visibilityState === "visible") refresh();
@@ -76380,111 +77060,111 @@ function WorkbenchChoices({ peers }) {
 }
 function Target({ peer, peers, tab, setTab, manage, local, opening, open, error, launchSessions }) {
   const { call: remote, result, revision, refresh } = useRemoteWorkbench(peer.id);
-  const heading2 = (0, import_react123.useRef)(null);
+  const heading2 = (0, import_react126.useRef)(null);
   const writable = !!result.value && !result.error && !result.value.readOnly && !opening;
   const name = peer.name || peer.id;
-  (0, import_react123.useEffect)(() => {
+  (0, import_react126.useEffect)(() => {
     heading2.current?.focus();
   }, []);
-  const conversation = result.value && (0, import_react123.createElement)(Conversations, { remote, state: result.value, writable, revision });
-  const board = result.value && (0, import_react123.createElement)(Board, { remote, writable, revision });
-  return (0, import_react123.createElement)(
+  const conversation = result.value && (0, import_react126.createElement)(Conversations, { remote, state: result.value, writable, revision });
+  const board = result.value && (0, import_react126.createElement)(Board, { remote, writable, revision });
+  return (0, import_react126.createElement)(
     "section",
     { className: "gb-wb-target" },
-    (0, import_react123.createElement)(
+    (0, import_react126.createElement)(
       "header",
       { className: "gb-wb-active" },
-      (0, import_react123.createElement)(
+      (0, import_react126.createElement)(
         "div",
         { className: "gb-wb-identity" },
-        (0, import_react123.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react123.createElement)(Icon, { name: "monitor", size: 20 })),
-        (0, import_react123.createElement)(
+        (0, import_react126.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react126.createElement)(Icon, { name: "monitor", size: 20 })),
+        (0, import_react126.createElement)(
           "div",
           null,
-          (0, import_react123.createElement)("span", { className: "gb-wb-muted" }, t("Remote workbench")),
-          (0, import_react123.createElement)("h3", { ref: heading2, tabIndex: -1 }, name),
-          (0, import_react123.createElement)("code", null, peer.fingerprint)
+          (0, import_react126.createElement)("span", { className: "gb-wb-muted" }, t("Remote workbench")),
+          (0, import_react126.createElement)("h3", { ref: heading2, tabIndex: -1 }, name),
+          (0, import_react126.createElement)("code", null, peer.fingerprint)
         )
       ),
-      (0, import_react123.createElement)(
+      (0, import_react126.createElement)(
         "p",
         { role: "status", className: "gb-wb-connection", "data-state": result.error ? "error" : result.value ? "connected" : "pending" },
         t(result.error ? "Connection unavailable" : result.value ? "Connected" : "Connecting…")
       )
     ),
-    (0, import_react123.createElement)(
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-wb-switch" },
-      peers.length > 1 && (0, import_react123.createElement)("label", null, t("Switch workbench"), (0, import_react123.createElement)("select", {
+      peers.length > 1 && (0, import_react126.createElement)("label", null, t("Switch workbench"), (0, import_react126.createElement)("select", {
         value: peer.id,
         disabled: !!opening,
         onChange: (e) => open(e.target.value)
-      }, (0, import_react123.createElement)(WorkbenchChoices, { peers }))),
-      (0, import_react123.createElement)(
+      }, (0, import_react126.createElement)(WorkbenchChoices, { peers }))),
+      (0, import_react126.createElement)(
         "div",
         { className: "gb-wb-nav" },
-        launchSessions && button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "terminal", size: 16 }), m("Terminal & desktop")), launchSessions, { disabled: !!opening }),
-        button9(t("Manage access"), manage),
-        button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "back", size: 16 }), m("This device")), local)
+        launchSessions && button11((0, import_react126.createElement)(import_react126.Fragment, null, (0, import_react126.createElement)(Icon, { name: "terminal", size: 16 }), m("Terminal & desktop")), launchSessions, { disabled: !!opening }),
+        button11(t("Manage access"), manage),
+        button11((0, import_react126.createElement)(import_react126.Fragment, null, (0, import_react126.createElement)(Icon, { name: "back", size: 16 }), m("This device")), local)
       )
     ),
-    opening && (0, import_react123.createElement)("p", { role: "status" }, t("Connecting to {name}…", { name: opening.name || opening.id })),
-    error && (0, import_react123.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error),
-    result.error && (0, import_react123.createElement)("p", { role: "alert", className: "gb-wb-notice" }, result.error),
-    result.value?.readOnly && (0, import_react123.createElement)("p", { role: "status" }, String(result.value.readOnly)),
-    (0, import_react123.createElement)(
+    opening && (0, import_react126.createElement)("p", { role: "status" }, t("Connecting to {name}…", { name: opening.name || opening.id })),
+    error && (0, import_react126.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error),
+    result.error && (0, import_react126.createElement)("p", { role: "alert", className: "gb-wb-notice" }, result.error),
+    result.value?.readOnly && (0, import_react126.createElement)("p", { role: "status" }, String(result.value.readOnly)),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-wb-target-body" },
-      (0, import_react123.createElement)(
+      (0, import_react126.createElement)(
         "nav",
         { className: "gb-wb-nav gb-wb-tabs", "aria-label": t("Remote workbench") },
-        button9(t("Conversations"), () => setTab("team"), { "aria-pressed": tab === "team" }),
-        button9(t("Work board"), () => setTab("board"), { "aria-pressed": tab === "board" }),
-        button9(t("Refresh"), refresh, { className: "gb-wb-refresh" })
+        button11(t("Conversations"), () => setTab("team"), { "aria-pressed": tab === "team" }),
+        button11(t("Work board"), () => setTab("board"), { "aria-pressed": tab === "board" }),
+        button11(t("Refresh"), refresh, { className: "gb-wb-refresh" })
       ),
       tab === "team" ? conversation : board
     )
   );
 }
 function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI, forget, confirmForget }) {
-  return (0, import_react123.createElement)(
-    import_react123.Fragment,
+  return (0, import_react126.createElement)(
+    import_react126.Fragment,
     null,
-    (0, import_react123.createElement)(Status, { result: peers }),
-    peers.error && button9(t("Refresh"), refreshPeers),
-    peers.value?.length === 0 && (0, import_react123.createElement)(
+    (0, import_react126.createElement)(Status, { result: peers }),
+    peers.error && button11(t("Refresh"), refreshPeers),
+    peers.value?.length === 0 && (0, import_react126.createElement)(
       "p",
       { className: "gb-wb-empty" },
       t(accountUI ? "No remote workbenches yet." : "No paired workbenches yet.")
     ),
-    peers.value?.length > 0 && (0, import_react123.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value.map((peer) => {
+    peers.value?.length > 0 && (0, import_react126.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value.map((peer) => {
       const name = peer.name || peer.id;
       const current2 = peer.id === activePeer?.id;
-      return (0, import_react123.createElement)(
+      return (0, import_react126.createElement)(
         "li",
         { key: peer.id, "aria-current": current2 || void 0 },
-        (0, import_react123.createElement)(
+        (0, import_react126.createElement)(
           "div",
           { className: "gb-wb-peer-row" },
-          (0, import_react123.createElement)(
+          (0, import_react126.createElement)(
             "div",
             { className: "gb-wb-identity" },
-            (0, import_react123.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react123.createElement)(Icon, { name: "monitor", size: 20 })),
-            (0, import_react123.createElement)("div", null, (0, import_react123.createElement)("strong", null, name), peer.account ? (0, import_react123.createElement)(
+            (0, import_react126.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react126.createElement)(Icon, { name: "monitor", size: 20 })),
+            (0, import_react126.createElement)("div", null, (0, import_react126.createElement)("strong", null, name), peer.account ? (0, import_react126.createElement)(
               "span",
               { className: "gb-wb-muted gb-wb-availability", "data-online": !!peer.online },
               t(peer.online ? "On your account · online" : "On your account · offline")
-            ) : (0, import_react123.createElement)("code", null, peer.fingerprint))
+            ) : (0, import_react126.createElement)("code", null, peer.fingerprint))
           ),
-          (0, import_react123.createElement)(
+          (0, import_react126.createElement)(
             "div",
             { className: "gb-wb-nav" },
-            button9(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
+            button11(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
               className: "gb-wb-peer-open gb-wb-primary",
               disabled: disabled || !current2 && peer.account && !peer.online,
               "aria-label": current2 ? void 0 : t("Open workbench: {name}", { name })
             }),
-            !peer.account && button9(t("Forget"), () => forget(peer), {
+            !peer.account && button11(t("Forget"), () => forget(peer), {
               className: "gb-wb-subtle",
               disabled,
               "aria-label": t("Forget {name}", { name })
@@ -76497,19 +77177,19 @@ function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close,
   );
 }
 function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, close, launchDesktop, launchCluster, localSessions, activePeer, goLocal }) {
-  const savedHeading = (0, import_react123.useId)();
-  const localHeading = (0, import_react123.useId)();
-  const [refresh, setRefresh] = (0, import_react123.useState)(0);
-  const [offer, setOffer] = (0, import_react123.useState)("");
-  const [review, setReview] = (0, import_react123.useState)(null);
-  const [invitation, setInvitation] = (0, import_react123.useState)(null);
-  const [busy, setBusy] = (0, import_react123.useState)(false);
-  const [error, setError] = (0, import_react123.useState)("");
-  const [copied, setCopied] = (0, import_react123.useState)(false);
-  const phone = (0, import_react123.useCallback)(async (signal) => (await call("state", { avatars: "ref" }, signal)).phone, []);
+  const savedHeading = (0, import_react126.useId)();
+  const localHeading = (0, import_react126.useId)();
+  const [refresh, setRefresh] = (0, import_react126.useState)(0);
+  const [offer, setOffer] = (0, import_react126.useState)("");
+  const [review, setReview] = (0, import_react126.useState)(null);
+  const [invitation, setInvitation] = (0, import_react126.useState)(null);
+  const [busy, setBusy] = (0, import_react126.useState)(false);
+  const [error, setError] = (0, import_react126.useState)("");
+  const [copied, setCopied] = (0, import_react126.useState)(false);
+  const phone = (0, import_react126.useCallback)(async (signal) => (await call("state", { avatars: "ref" }, signal)).phone, []);
   const inbound = useRemoteRead(phone, refresh);
-  const [confirm2, setConfirm] = (0, import_react123.useState)(null);
-  const busyRef = (0, import_react123.useRef)(false);
+  const [confirm2, setConfirm] = (0, import_react126.useState)(null);
+  const busyRef = (0, import_react126.useRef)(false);
   const run2 = async (action3) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -76524,21 +77204,21 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
       setBusy(false);
     }
   };
-  (0, import_react123.useEffect)(() => {
+  (0, import_react126.useEffect)(() => {
     if (!invitation) return;
     const timer = setTimeout(() => setInvitation(null), Math.max(0, invitation.expiresAt - Date.now()));
     return () => clearTimeout(timer);
   }, [invitation]);
   const disabled = busy || !!opening;
-  const confirmation = (peer) => confirm2?.peer.id === peer.id && (0, import_react123.createElement)(
+  const confirmation = (peer) => confirm2?.peer.id === peer.id && (0, import_react126.createElement)(
     "div",
     { className: "gb-wb-confirm" },
-    (0, import_react123.createElement)("p", null, t(confirm2.incoming ? "Revoke access for {name}?" : "Forget {name}?", { name: peer.name || peer.id })),
-    (0, import_react123.createElement)(
+    (0, import_react126.createElement)("p", null, t(confirm2.incoming ? "Revoke access for {name}?" : "Forget {name}?", { name: peer.name || peer.id })),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-wb-nav" },
-      button9(t("Cancel"), () => setConfirm(null), { disabled }),
-      button9(t("Confirm"), () => run2(async () => {
+      button11(t("Cancel"), () => setConfirm(null), { disabled }),
+      button11(t("Confirm"), () => run2(async () => {
         if (confirm2.incoming) {
           await call("phone-remove", { id: peer.id });
           setRefresh((n) => n + 1);
@@ -76560,18 +77240,18 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
   };
   const incoming = inbound.value?.phones?.filter((peer) => peer.scope === "workbench") || [];
   const accountUI = hasRelayAccountUI();
-  return (0, import_react123.createElement)(
-    import_react123.Fragment,
+  return (0, import_react126.createElement)(
+    import_react126.Fragment,
     null,
-    (error || connectionError) && (0, import_react123.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error || connectionError),
-    (0, import_react123.createElement)(
+    (error || connectionError) && (0, import_react126.createElement)("p", { role: "alert", className: "gb-wb-notice" }, error || connectionError),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-wb-home" },
-      (0, import_react123.createElement)(
+      (0, import_react126.createElement)(
         "section",
         { className: "gb-wb-saved gb-wb-surface", "aria-labelledby": savedHeading },
-        (0, import_react123.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
-        (0, import_react123.createElement)(WorkbenchPeers, {
+        (0, import_react126.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
+        (0, import_react126.createElement)(WorkbenchPeers, {
           peers,
           opening,
           open,
@@ -76583,14 +77263,14 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           forget: (peer) => setConfirm({ peer, incoming: false }),
           confirmForget: (peer) => !confirm2?.incoming && confirmation(peer)
         }),
-        (0, import_react123.createElement)(
+        (0, import_react126.createElement)(
           "details",
           { className: "gb-wb-disclosure gb-wb-pair" },
-          (0, import_react123.createElement)("summary", null, (0, import_react123.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
-          (0, import_react123.createElement)(
+          (0, import_react126.createElement)("summary", null, (0, import_react126.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
+          (0, import_react126.createElement)(
             "form",
             { onSubmit: submitOffer },
-            (0, import_react123.createElement)("label", null, t("Workbench invitation"), (0, import_react123.createElement)("input", {
+            (0, import_react126.createElement)("label", null, t("Workbench invitation"), (0, import_react126.createElement)("input", {
               type: "password",
               autoComplete: "off",
               spellCheck: false,
@@ -76601,14 +77281,14 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
                 setReview(null);
               }
             })),
-            review && (0, import_react123.createElement)(
+            review && (0, import_react126.createElement)(
               "div",
               { className: "gb-wb-review" },
-              (0, import_react123.createElement)("p", null, t("Compare this fingerprint in the remote workbench.")),
-              (0, import_react123.createElement)("strong", null, review.name || review.id),
-              (0, import_react123.createElement)("code", null, review.fingerprint)
+              (0, import_react126.createElement)("p", null, t("Compare this fingerprint in the remote workbench.")),
+              (0, import_react126.createElement)("strong", null, review.name || review.id),
+              (0, import_react126.createElement)("code", null, review.fingerprint)
             ),
-            (0, import_react123.createElement)(
+            (0, import_react126.createElement)(
               "button",
               { type: "submit", className: "gb-wb-primary", disabled: disabled || !offer.trim() },
               t(review ? "Confirm pairing" : "Check invitation")
@@ -76616,93 +77296,93 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           )
         )
       ),
-      (0, import_react123.createElement)(
+      (0, import_react126.createElement)(
         "aside",
         { className: "gb-wb-actions gb-wb-surface", "aria-labelledby": localHeading },
-        (0, import_react123.createElement)(
+        (0, import_react126.createElement)(
           "div",
           { className: "gb-wb-local" },
-          (0, import_react123.createElement)("h3", { id: localHeading }, m("This device")),
-          activePeer && button9(t("Return to workbench"), goLocal || close, { disabled })
+          (0, import_react126.createElement)("h3", { id: localHeading }, m("This device")),
+          activePeer && button11(t("Return to workbench"), goLocal || close, { disabled })
         ),
         localSessions,
-        (0, import_react123.createElement)(
+        (0, import_react126.createElement)(
           "details",
           { className: "gb-wb-disclosure" },
-          (0, import_react123.createElement)("summary", null, (0, import_react123.createElement)(Icon, { name: "sliders", size: 16 }), t("Access to this workbench")),
-          (0, import_react123.createElement)(
+          (0, import_react126.createElement)("summary", null, (0, import_react126.createElement)(Icon, { name: "sliders", size: 16 }), t("Access to this workbench")),
+          (0, import_react126.createElement)(
             "div",
             { className: "gb-wb-access" },
-            (0, import_react123.createElement)(Status, { result: inbound }),
-            (0, import_react123.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
-            inbound.value && (inbound.value.on ? button9(t("Create workbench invitation"), () => run2(async () => {
+            (0, import_react126.createElement)(Status, { result: inbound }),
+            (0, import_react126.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
+            inbound.value && (inbound.value.on ? button11(t("Create workbench invitation"), () => run2(async () => {
               const result = await call("phone-pair", { scope: "workbench" });
               setCopied(false);
               setInvitation(result.pairing);
-            }), { disabled }) : button9(t("Enable team link"), () => run2(async () => {
+            }), { disabled }) : button11(t("Enable team link"), () => run2(async () => {
               await call("phone-set", { on: true });
               setRefresh((n) => n + 1);
             }), { disabled })),
-            invitation && (0, import_react123.createElement)(
+            invitation && (0, import_react126.createElement)(
               "div",
               { className: "gb-wb-review" },
-              (0, import_react123.createElement)("label", null, t("One-time invitation"), (0, import_react123.createElement)("input", {
+              (0, import_react126.createElement)("label", null, t("One-time invitation"), (0, import_react126.createElement)("input", {
                 type: "password",
                 value: invitation.uri,
                 readOnly: true,
                 autoComplete: "off",
                 onFocus: (e) => e.target.select()
               })),
-              (0, import_react123.createElement)("code", null, invitation.fingerprint),
-              button9(copied ? t("Copied") : t("Copy"), () => run2(async () => {
+              (0, import_react126.createElement)("code", null, invitation.fingerprint),
+              button11(copied ? t("Copied") : t("Copy"), () => run2(async () => {
                 if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
                 setCopied(true);
               }), { disabled })
             ),
-            incoming.length > 0 && (0, import_react123.createElement)("ul", { className: "gb-wb-incoming-list" }, incoming.map((peer) => (0, import_react123.createElement)(
+            incoming.length > 0 && (0, import_react126.createElement)("ul", { className: "gb-wb-incoming-list" }, incoming.map((peer) => (0, import_react126.createElement)(
               "li",
               { key: peer.id },
-              (0, import_react123.createElement)(
+              (0, import_react126.createElement)(
                 "div",
                 { className: "gb-wb-peer-row" },
-                (0, import_react123.createElement)("strong", null, peer.name || peer.id),
-                button9(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { disabled })
+                (0, import_react126.createElement)("strong", null, peer.name || peer.id),
+                button11(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { disabled })
               ),
               confirm2?.incoming && confirmation(peer)
             )))
           )
         ),
-        (launchDesktop || launchCluster) && (0, import_react123.createElement)(
+        (launchDesktop || launchCluster) && (0, import_react126.createElement)(
           "div",
           { className: "gb-wb-tools" },
-          launchDesktop && button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "terminal", size: 16 }), m("Standalone devices")), launchDesktop, { disabled }),
-          launchCluster && button9((0, import_react123.createElement)(import_react123.Fragment, null, (0, import_react123.createElement)(Icon, { name: "board", size: 16 }), m("Worker cluster")), launchCluster, { disabled })
+          launchDesktop && button11((0, import_react126.createElement)(import_react126.Fragment, null, (0, import_react126.createElement)(Icon, { name: "terminal", size: 16 }), m("Standalone devices")), launchDesktop, { disabled }),
+          launchCluster && button11((0, import_react126.createElement)(import_react126.Fragment, null, (0, import_react126.createElement)(Icon, { name: "board", size: 16 }), m("Worker cluster")), launchCluster, { disabled })
         )
       ),
-      accountUI && (0, import_react123.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })
+      accountUI && (0, import_react126.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })
     )
   );
 }
 function useWorkbenchSelection(listEnabled = true, route) {
-  const [peer, setPeer] = (0, import_react123.useState)(null);
-  const [refresh, setRefresh] = (0, import_react123.useState)(0);
-  const [reconnect, setReconnect] = (0, import_react123.useState)(0);
-  const [opening, setOpening] = (0, import_react123.useState)(null);
-  const [error, setError] = (0, import_react123.useState)("");
-  const [restoreError, setRestoreError] = (0, import_react123.useState)("");
-  const pending = (0, import_react123.useRef)(null);
-  const restoring = (0, import_react123.useRef)(null);
+  const [peer, setPeer] = (0, import_react126.useState)(null);
+  const [refresh, setRefresh] = (0, import_react126.useState)(0);
+  const [reconnect, setReconnect] = (0, import_react126.useState)(0);
+  const [opening, setOpening] = (0, import_react126.useState)(null);
+  const [error, setError] = (0, import_react126.useState)("");
+  const [restoreError, setRestoreError] = (0, import_react126.useState)("");
+  const pending = (0, import_react126.useRef)(null);
+  const restoring = (0, import_react126.useRef)(null);
   const routed = !!route;
   const requestedId = route?.peerId;
   const location2 = route?.location;
-  const list = (0, import_react123.useCallback)((signal) => request3({ action: "list" }, signal), []);
+  const list = (0, import_react126.useCallback)((signal) => request3({ action: "list" }, signal), []);
   const currentPeer = !routed || peer?.id === requestedId ? peer : null;
   const activeId = currentPeer?.id;
-  const callMachine = (0, import_react123.useCallback)((method, payload, viewId) => request3({ action: "machine", id: activeId, method, payload, viewId }, void 0, method === "session.close"), [activeId]);
+  const callMachine = (0, import_react126.useCallback)((method, payload, viewId) => request3({ action: "machine", id: activeId, method, payload, viewId }, void 0, method === "session.close"), [activeId]);
   const peers = useRemoteRead(listEnabled || currentPeer || requestedId ? list : null, refresh, hasRelayAccountUI() ? 8e3 : 0);
-  (0, import_react123.useLayoutEffect)(() => () => pending.current?.abort(), []);
+  (0, import_react126.useLayoutEffect)(() => () => pending.current?.abort(), []);
   const refreshPeers = () => setRefresh((n) => n + 1);
-  const cancelOpening = (0, import_react123.useCallback)(() => {
+  const cancelOpening = (0, import_react126.useCallback)(() => {
     pending.current?.abort();
     pending.current = null;
     setOpening(null);
@@ -76738,7 +77418,7 @@ function useWorkbenchSelection(listEnabled = true, route) {
       }
     }
   };
-  (0, import_react123.useLayoutEffect)(() => {
+  (0, import_react126.useLayoutEffect)(() => {
     if (!routed) return;
     setRestoreError("");
     if (!requestedId) {
@@ -76761,7 +77441,7 @@ function useWorkbenchSelection(listEnabled = true, route) {
       restoring.current = null;
     };
   }, [routed, requestedId, peer?.id, reconnect]);
-  (0, import_react123.useLayoutEffect)(() => {
+  (0, import_react126.useLayoutEffect)(() => {
     if (routed) cancelOpening();
   }, [routed, location2, cancelOpening]);
   const paired = (target) => {
@@ -76793,21 +77473,21 @@ function useWorkbenchSelection(listEnabled = true, route) {
 }
 function WorkbenchPicker({ selection, close, onSelected, ...props }) {
   const { peers, opening, open, error, refreshPeers, paired, selectedPeer } = selection;
-  const mounted = (0, import_react123.useRef)(false);
-  (0, import_react123.useEffect)(() => {
+  const mounted = (0, import_react126.useRef)(false);
+  (0, import_react126.useEffect)(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  return (0, import_react123.createElement)(
+  return (0, import_react126.createElement)(
     GodbotModal,
     { title: m("Remote Access"), close, closeLabel: t("Close"), wide: true },
-    (0, import_react123.createElement)("style", null, remote_workbenches_default),
-    (0, import_react123.createElement)(
+    (0, import_react126.createElement)("style", null, remote_workbenches_default),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-workbenches" },
-      (0, import_react123.createElement)(Pairing, {
+      (0, import_react126.createElement)(Pairing, {
         ...props,
         peers,
         opening,
@@ -76829,21 +77509,21 @@ function WorkbenchPicker({ selection, close, onSelected, ...props }) {
 }
 function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions, localSessions }) {
   const selection = useWorkbenchSelection();
-  const [sessions, showSessions] = (0, import_react123.useState)(false);
-  const [tab, setTab] = (0, import_react123.useState)("team");
+  const [sessions, showSessions] = (0, import_react126.useState)(false);
+  const [tab, setTab] = (0, import_react126.useState)("team");
   const { selectedPeer, choices, opening, error, open, clear, callMachine } = selection;
   if (sessions && selectedPeer && renderSessions)
     return renderSessions({ workbench: selectedPeer, callWorkbench: callMachine, close, back: () => showSessions(false) });
   if (!selectedPeer)
-    return (0, import_react123.createElement)(WorkbenchPicker, { selection, close, launchDesktop, launchCluster, localSessions });
-  return (0, import_react123.createElement)(
+    return (0, import_react126.createElement)(WorkbenchPicker, { selection, close, launchDesktop, launchCluster, localSessions });
+  return (0, import_react126.createElement)(
     GodbotModal,
     { title: m("Remote Workbench"), close, closeLabel: t("Close"), wide: true },
-    (0, import_react123.createElement)("style", null, remote_workbenches_default),
-    (0, import_react123.createElement)(
+    (0, import_react126.createElement)("style", null, remote_workbenches_default),
+    (0, import_react126.createElement)(
       "div",
       { className: "gb-workbenches" },
-      (0, import_react123.createElement)(Target, {
+      (0, import_react126.createElement)(Target, {
         key: selectedPeer.id,
         peer: selectedPeer,
         peers: choices,
@@ -76861,12 +77541,12 @@ function RemoteWorkbenches({ close, launchDesktop, launchCluster, renderSessions
 }
 
 // src/client/machine-terminal.js
-var import_react124 = require("react");
+var import_react127 = require("react");
 function MachineTerminal({ rpc, onEnd, onExit }) {
-  const element = (0, import_react124.useRef)(null);
-  const terminal = (0, import_react124.useRef)(null);
-  const [scrolledBack, setScrolledBack] = (0, import_react124.useState)(false);
-  (0, import_react124.useLayoutEffect)(() => {
+  const element = (0, import_react127.useRef)(null);
+  const terminal = (0, import_react127.useRef)(null);
+  const [scrolledBack, setScrolledBack] = (0, import_react127.useState)(false);
+  (0, import_react127.useLayoutEffect)(() => {
     const node = element.current;
     const term = new Dl({
       cursorBlink: true,
@@ -76952,12 +77632,12 @@ function MachineTerminal({ rpc, onEnd, onExit }) {
       term.dispose();
     };
   }, [rpc, onEnd, onExit]);
-  return (0, import_react124.createElement)(
+  return (0, import_react127.createElement)(
     "div",
     { className: "gb-machine-term", role: "region", "aria-label": m("Remote terminal") },
-    (0, import_react124.createElement)("style", null, xterm_default),
-    (0, import_react124.createElement)("div", { ref: element, className: "gb-machine-term-box" }),
-    scrolledBack && (0, import_react124.createElement)(
+    (0, import_react127.createElement)("style", null, xterm_default),
+    (0, import_react127.createElement)("div", { ref: element, className: "gb-machine-term-box" }),
+    scrolledBack && (0, import_react127.createElement)(
       "button",
       {
         type: "button",
@@ -76973,8 +77653,8 @@ function MachineTerminal({ rpc, onEnd, onExit }) {
 }
 
 // src/client/machine-local-host.js
-var import_react125 = require("react");
-var button10 = (text2, fn2, props = {}) => (0, import_react125.createElement)("button", { type: "button", onClick: fn2, ...props }, m(text2));
+var import_react128 = require("react");
+var button12 = (text2, fn2, props = {}) => (0, import_react128.createElement)("button", { type: "button", onClick: fn2, ...props }, m(text2));
 var errors2 = {
   status: "Could not read host status.",
   enable: "Could not enable remote access. Check the relay and try again.",
@@ -76997,15 +77677,15 @@ function hostIssue(detail, fallback) {
   return fallback;
 }
 function LocalMachineHost({ client, heading: heading2 }) {
-  const [host, setHost] = (0, import_react125.useState)(null);
-  const [relay, setRelay] = (0, import_react125.useState)("");
-  const [pending, setPending] = (0, import_react125.useState)("");
-  const [error, setError] = (0, import_react125.useState)("");
-  const [expires, setExpires] = (0, import_react125.useState)(0);
-  const [copied, setCopied] = (0, import_react125.useState)(false);
-  const [confirmOff, setConfirmOff] = (0, import_react125.useState)(false);
-  const task = (0, import_react125.useRef)(0), active2 = (0, import_react125.useRef)(false), waiting2 = (0, import_react125.useRef)(false), edited = (0, import_react125.useRef)(false);
-  const secret = (0, import_react125.useRef)(null);
+  const [host, setHost] = (0, import_react128.useState)(null);
+  const [relay, setRelay] = (0, import_react128.useState)("");
+  const [pending, setPending] = (0, import_react128.useState)("");
+  const [error, setError] = (0, import_react128.useState)("");
+  const [expires, setExpires] = (0, import_react128.useState)(0);
+  const [copied, setCopied] = (0, import_react128.useState)(false);
+  const [confirmOff, setConfirmOff] = (0, import_react128.useState)(false);
+  const task = (0, import_react128.useRef)(0), active2 = (0, import_react128.useRef)(false), waiting2 = (0, import_react128.useRef)(false), edited = (0, import_react128.useRef)(false);
+  const secret = (0, import_react128.useRef)(null);
   function clearOffer() {
     secret.current = null;
     setExpires(0);
@@ -77042,7 +77722,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
       }
     }
   }
-  (0, import_react125.useEffect)(() => {
+  (0, import_react128.useEffect)(() => {
     active2.current = true;
     void request4("status");
     const hide = () => {
@@ -77057,14 +77737,14 @@ function LocalMachineHost({ client, heading: heading2 }) {
       document.removeEventListener("visibilitychange", hide);
     };
   }, [client]);
-  (0, import_react125.useEffect)(() => {
+  (0, import_react128.useEffect)(() => {
     if (!host?.headlessManage || pending || host.online && host.pendingAction !== "disable" || !host.managed) return;
     const timeout = setTimeout(() => {
       void request4("status");
     }, 2e3);
     return () => clearTimeout(timeout);
   }, [host, pending]);
-  (0, import_react125.useEffect)(() => {
+  (0, import_react128.useEffect)(() => {
     if (!expires) return;
     const timeout = setTimeout(clearOffer, Math.max(0, expires - Date.now()));
     return () => clearTimeout(timeout);
@@ -77092,27 +77772,27 @@ function LocalMachineHost({ client, heading: heading2 }) {
   const manageable = !headless || host?.headlessManage === true;
   const canEnable = manageable && !stopping && !starting && (!managed || !host.running);
   const canPair = (managed || headless && external) && !starting && !stopping && host?.online;
-  return (0, import_react125.createElement)(
+  return (0, import_react128.createElement)(
     "section",
     { className: "gb-local-host", "aria-label": m("This device") },
-    (0, import_react125.createElement)(
+    (0, import_react128.createElement)(
       "div",
       { className: "gb-machine-title" },
-      (0, import_react125.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This device")),
-      button10("Check again", () => request4("status"), { disabled: busy })
+      (0, import_react128.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This device")),
+      button12("Check again", () => request4("status"), { disabled: busy })
     ),
-    error && (0, import_react125.createElement)("p", { role: "alert", className: "gb-error" }, m(error)),
-    !host && !error && (0, import_react125.createElement)("p", { role: "status" }, m("Checking…")),
-    host && !host.supported && (0, import_react125.createElement)("p", null, m("Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.")),
-    host?.supported && (0, import_react125.createElement)(
+    error && (0, import_react128.createElement)("p", { role: "alert", className: "gb-error" }, m(error)),
+    !host && !error && (0, import_react128.createElement)("p", { role: "status" }, m("Checking…")),
+    host && !host.supported && (0, import_react128.createElement)("p", null, m("Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.")),
+    host?.supported && (0, import_react128.createElement)(
       "div",
       { className: "gb-local-host-body" },
-      (0, import_react125.createElement)(
+      (0, import_react128.createElement)(
         "div",
         { className: "gb-machine-ready" },
-        (0, import_react125.createElement)("h4", { role: "status" }, m(pending === "enable" ? "Preparing the host…" : pending === "disable" ? "Turning off remote access…" : lifecycle)),
-        (0, import_react125.createElement)("p", null, m(headless ? manageable ? "Paired devices can request terminal sessions on this computer." : "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it." : external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
-        manageable && (0, import_react125.createElement)(
+        (0, import_react128.createElement)("h4", { role: "status" }, m(pending === "enable" ? "Preparing the host…" : pending === "disable" ? "Turning off remote access…" : lifecycle)),
+        (0, import_react128.createElement)("p", null, m(headless ? manageable ? "Paired devices can request terminal sessions on this computer." : "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it." : external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
+        manageable && (0, import_react128.createElement)(
           "form",
           {
             onSubmit: (event) => {
@@ -77121,11 +77801,11 @@ function LocalMachineHost({ client, heading: heading2 }) {
                 void request4("enable", { relay: relay.trim() });
             }
           },
-          (0, import_react125.createElement)(
+          (0, import_react128.createElement)(
             "label",
             null,
             m("Relay server"),
-            (0, import_react125.createElement)("input", {
+            (0, import_react128.createElement)("input", {
               type: "url",
               value: relay,
               required: true,
@@ -77141,63 +77821,63 @@ function LocalMachineHost({ client, heading: heading2 }) {
               }
             })
           ),
-          (0, import_react125.createElement)(
+          (0, import_react128.createElement)(
             "div",
             { className: "gb-local-host-actions" },
-            canEnable && (0, import_react125.createElement)("button", {
+            canEnable && (0, import_react128.createElement)("button", {
               type: "submit",
               disabled: busy || !relay.trim(),
               className: "gb-machine-primary"
             }, m(external ? "Manage with Godbot" : managed ? "Start host" : "Enable remote access")),
-            starting && !managed && button10("Cancel request", () => request4("disable"), { disabled: busy }),
-            headless && stopping && button10("Cancel request", () => request4("cancel-disable"), { disabled: busy }),
-            managed && button10("Turn off remote access", () => setConfirmOff(true), { disabled: busy })
+            starting && !managed && button12("Cancel request", () => request4("disable"), { disabled: busy }),
+            headless && stopping && button12("Cancel request", () => request4("cancel-disable"), { disabled: busy }),
+            managed && button12("Turn off remote access", () => setConfirmOff(true), { disabled: busy })
           )
         ),
-        host.busy && (0, import_react125.createElement)("small", null, m("A remote session is active or awaiting approval.")),
-        host.updatePending && !starting && !stopping && (0, import_react125.createElement)("small", null, m("A host update is pending.")),
-        host.error && !error && (0, import_react125.createElement)("p", { role: "alert", className: "gb-error" }, m(hostIssue(host.error, "Godbot could not finish host setup.")))
+        host.busy && (0, import_react128.createElement)("small", null, m("A remote session is active or awaiting approval.")),
+        host.updatePending && !starting && !stopping && (0, import_react128.createElement)("small", null, m("A host update is pending.")),
+        host.error && !error && (0, import_react128.createElement)("p", { role: "alert", className: "gb-error" }, m(hostIssue(host.error, "Godbot could not finish host setup.")))
       ),
-      managed && !headless && (0, import_react125.createElement)(
+      managed && !headless && (0, import_react128.createElement)(
         "div",
         { className: "gb-machine-ready" },
-        (0, import_react125.createElement)(
+        (0, import_react128.createElement)(
           "div",
           { className: "gb-machine-title" },
-          (0, import_react125.createElement)("h4", null, m("Permissions")),
-          button10("Open macOS permissions", () => request4("open-permissions"), { disabled: busy || starting || !host.running || !host.installed })
+          (0, import_react128.createElement)("h4", null, m("Permissions")),
+          button12("Open macOS permissions", () => request4("open-permissions"), { disabled: busy || starting || !host.running || !host.installed })
         ),
-        (0, import_react125.createElement)(
+        (0, import_react128.createElement)(
           "dl",
           { className: "gb-machine-stats" },
-          [["Screen Recording", host.desktop], ["Accessibility", host.control]].map(([label2, available]) => (0, import_react125.createElement)(
+          [["Screen Recording", host.desktop], ["Accessibility", host.control]].map(([label2, available]) => (0, import_react128.createElement)(
             "div",
             { key: label2, className: "gb-local-host-permission" },
-            (0, import_react125.createElement)("dt", null, m(label2)),
-            (0, import_react125.createElement)("dd", null, m(!host.running ? "Not checked" : available ? "Available now" : "Unavailable now"))
+            (0, import_react128.createElement)("dt", null, m(label2)),
+            (0, import_react128.createElement)("dd", null, m(!host.running ? "Not checked" : available ? "Available now" : "Unavailable now"))
           ))
         )
       ),
-      canPair && (0, import_react125.createElement)(
+      canPair && (0, import_react128.createElement)(
         "div",
         { className: "gb-machine-ready" },
-        (0, import_react125.createElement)("h4", null, m("Pair another device")),
-        (0, import_react125.createElement)("p", null, m("On the other device, open Remote Access and paste the pairing link.")),
-        host.fingerprint && (0, import_react125.createElement)("p", null, m("Host fingerprint"), " · ", (0, import_react125.createElement)("code", null, host.fingerprint)),
-        expires ? (0, import_react125.createElement)(
+        (0, import_react128.createElement)("h4", null, m("Pair another device")),
+        (0, import_react128.createElement)("p", null, m("On the other device, open Remote Access and paste the pairing link.")),
+        host.fingerprint && (0, import_react128.createElement)("p", null, m("Host fingerprint"), " · ", (0, import_react128.createElement)("code", null, host.fingerprint)),
+        expires ? (0, import_react128.createElement)(
           "div",
           { className: "gb-local-host-actions" },
-          button10("Copy pairing link", copy2, { disabled: busy, className: "gb-machine-primary" }),
-          (0, import_react125.createElement)(
+          button12("Copy pairing link", copy2, { disabled: busy, className: "gb-machine-primary" }),
+          (0, import_react128.createElement)(
             "span",
             { role: "status" },
             copied ? m("Copied") + " · " : "",
             m("Expires at {time}", { time: new Date(expires).toLocaleTimeString() })
           )
-        ) : button10("Create pairing link", () => request4("pair"), { disabled: busy, className: "gb-machine-primary" })
+        ) : button12("Create pairing link", () => request4("pair"), { disabled: busy, className: "gb-machine-primary" })
       )
     ),
-    confirmOff && (0, import_react125.createElement)(MachineConfirmation, {
+    confirmOff && (0, import_react128.createElement)(MachineConfirmation, {
       text: m("Turn off remote access? Current sessions can finish."),
       cancel: () => setConfirmOff(false),
       confirm: () => {
@@ -77209,7 +77889,7 @@ function LocalMachineHost({ client, heading: heading2 }) {
 }
 
 // src/client/machine-desktop.js
-var import_react126 = require("react");
+var import_react129 = require("react");
 
 // src/link/workbench-desktop.ts
 var WORKBENCH_DESKTOP = "workbench-frames-v1";
@@ -77296,14 +77976,14 @@ function MachineDesktop({
   disconnect,
   permissionHint
 }) {
-  const video = (0, import_react126.useRef)(null), stage = (0, import_react126.useRef)(null), toolbar = (0, import_react126.useRef)(null), channel = (0, import_react126.useRef)(null), frames = (0, import_react126.useRef)(null), mediaPeer = (0, import_react126.useRef)(null), decoded = (0, import_react126.useRef)(false), generation = (0, import_react126.useRef)(0), allowed2 = (0, import_react126.useRef)(false);
-  const [displays, setDisplays] = (0, import_react126.useState)([]), [selected, select3] = (0, import_react126.useState)(""), [media, setMedia] = (0, import_react126.useState)("Connecting to display…");
-  const [path2, setPath] = (0, import_react126.useState)(null), [zoom, setZoom] = (0, import_react126.useState)(1), [full2, setFull] = (0, import_react126.useState)(false);
-  const [details, setDetails] = (0, import_react126.useState)(false), [text2, setText] = (0, import_react126.useState)(""), [quality, setQuality] = (0, import_react126.useState)("balanced");
-  const [image, setImage] = (0, import_react126.useState)();
+  const video = (0, import_react129.useRef)(null), stage = (0, import_react129.useRef)(null), toolbar = (0, import_react129.useRef)(null), channel = (0, import_react129.useRef)(null), frames = (0, import_react129.useRef)(null), mediaPeer = (0, import_react129.useRef)(null), decoded = (0, import_react129.useRef)(false), generation = (0, import_react129.useRef)(0), allowed2 = (0, import_react129.useRef)(false);
+  const [displays, setDisplays] = (0, import_react129.useState)([]), [selected, select3] = (0, import_react129.useState)(""), [media, setMedia] = (0, import_react129.useState)("Connecting to display…");
+  const [path2, setPath] = (0, import_react129.useState)(null), [zoom, setZoom] = (0, import_react129.useState)(1), [full2, setFull] = (0, import_react129.useState)(false);
+  const [details, setDetails] = (0, import_react129.useState)(false), [text2, setText] = (0, import_react129.useState)(""), [quality, setQuality] = (0, import_react129.useState)("balanced");
+  const [image, setImage] = (0, import_react129.useState)();
   const framed = session.desktopTransport === WORKBENCH_DESKTOP;
   allowed2.current = control;
-  (0, import_react126.useEffect)(() => {
+  (0, import_react129.useEffect)(() => {
     if (framed) return;
     let active2 = true;
     rpc("desktop.displays", {}).then(({ displays: list }) => {
@@ -77321,7 +78001,7 @@ function MachineDesktop({
       active2 = false;
     };
   }, [rpc, onEnd, framed]);
-  (0, import_react126.useEffect)(() => {
+  (0, import_react129.useEffect)(() => {
     if (!framed) return;
     const connection = connectWorkbenchDesktop(rpc, session.sessionId, (url, { width, height }) => {
       setImage(url);
@@ -77335,7 +78015,7 @@ function MachineDesktop({
     };
   }, [framed, rpc, onEnd, session.sessionId]);
   const display = displays.find((item) => item.id === selected);
-  (0, import_react126.useEffect)(() => {
+  (0, import_react129.useEffect)(() => {
     if (!display) return;
     const iceServers = session.iceServers || [];
     const hasTURN = iceServers.some((server) => [server.urls].flat().some((url) => /^turns?:/i.test(url)));
@@ -77494,8 +78174,8 @@ function MachineDesktop({
     const height = framed ? node.naturalHeight : node.videoHeight;
     if (!width || !box.width) return null;
     const scale = Math.min(box.width / width, box.height / height);
-    const w2 = width * scale, h139 = height * scale;
-    const x2 = (e.clientX - box.left - (box.width - w2) / 2) / w2, y2 = (e.clientY - box.top - (box.height - h139) / 2) / h139;
+    const w2 = width * scale, h140 = height * scale;
+    const x2 = (e.clientX - box.left - (box.width - w2) / 2) / w2, y2 = (e.clientY - box.top - (box.height - h140) / 2) / h140;
     return x2 >= 0 && x2 <= 1 && y2 >= 0 && y2 <= 1 ? { x: x2, y: y2 } : null;
   }
   function pointer(e, type, down) {
@@ -77526,7 +78206,7 @@ function MachineDesktop({
     e.stopPropagation();
     input4("key", { code: e.code, down });
   }
-  (0, import_react126.useEffect)(() => {
+  (0, import_react129.useEffect)(() => {
     const node = video.current;
     const scroll = (e) => {
       if (!control || document.activeElement !== node) return;
@@ -77550,31 +78230,31 @@ function MachineDesktop({
       window.removeEventListener("blur", blur);
     };
   }, [control, display, framed]);
-  (0, import_react126.useEffect)(() => {
+  (0, import_react129.useEffect)(() => {
     const f2 = () => setFull(document.fullscreenElement === stage.current);
     document.addEventListener("fullscreenchange", f2);
     return () => document.removeEventListener("fullscreenchange", f2);
   }, []);
-  return (0, import_react126.createElement)(
+  return (0, import_react129.createElement)(
     "section",
     { className: "gb-machine-desktop", ref: stage },
-    (0, import_react126.createElement)(
+    (0, import_react129.createElement)(
       "div",
       { className: "gb-machine-bar" },
-      full2 && (0, import_react126.createElement)("strong", null, targetName),
-      (0, import_react126.createElement)("strong", { role: "status" }, m(media)),
-      (media === "Select a screen on the Linux computer" || media === "Waiting for TURN credentials from the computer") && (0, import_react126.createElement)("button", { onClick: () => onEnd(m("Request canceled")) }, m("Cancel request")),
-      framed ? (0, import_react126.createElement)("span", null, m("Primary display")) : (0, import_react126.createElement)(
+      full2 && (0, import_react129.createElement)("strong", null, targetName),
+      (0, import_react129.createElement)("strong", { role: "status" }, m(media)),
+      (media === "Select a screen on the Linux computer" || media === "Waiting for TURN credentials from the computer") && (0, import_react129.createElement)("button", { onClick: () => onEnd(m("Request canceled")) }, m("Cancel request")),
+      framed ? (0, import_react129.createElement)("span", null, m("Primary display")) : (0, import_react129.createElement)(
         "select",
         { "aria-label": m("Display"), value: selected, onChange: (e) => select3(e.target.value) },
-        displays.map((d) => (0, import_react126.createElement)("option", { key: d.id, value: d.id }, d.name))
+        displays.map((d) => (0, import_react129.createElement)("option", { key: d.id, value: d.id }, d.name))
       ),
-      (0, import_react126.createElement)(
+      (0, import_react129.createElement)(
         "select",
         { "aria-label": m("Zoom"), value: zoom, onChange: (e) => setZoom(+e.target.value) },
-        [1, 1.5, 2].map((x2) => (0, import_react126.createElement)("option", { key: x2, value: x2 }, x2 === 1 ? m("Fit") : x2 + "×"))
+        [1, 1.5, 2].map((x2) => (0, import_react129.createElement)("option", { key: x2, value: x2 }, x2 === 1 ? m("Fit") : x2 + "×"))
       ),
-      (0, import_react126.createElement)(
+      (0, import_react129.createElement)(
         "button",
         {
           disabled: !document.fullscreenEnabled,
@@ -77586,10 +78266,10 @@ function MachineDesktop({
         full2 ? m("Exit fullscreen") : m("Fullscreen")
       )
     ),
-    (0, import_react126.createElement)(
+    (0, import_react129.createElement)(
       "div",
       { className: "gb-machine-video-window" },
-      (0, import_react126.createElement)(framed ? "img" : "video", {
+      (0, import_react129.createElement)(framed ? "img" : "video", {
         ref: video,
         ...framed ? {
           src: image,
@@ -77614,12 +78294,12 @@ function MachineDesktop({
         onBlur: () => input4("reset")
       })
     ),
-    (0, import_react126.createElement)(
+    (0, import_react129.createElement)(
       "div",
       { className: "gb-machine-bar" },
-      (0, import_react126.createElement)("strong", { role: "status" }, control ? m("You have control") : m("View only")),
-      (0, import_react126.createElement)("button", { ref: toolbar, onClick: () => setDetails(!details) }, m("Session details")),
-      (0, import_react126.createElement)(
+      (0, import_react129.createElement)("strong", { role: "status" }, control ? m("You have control") : m("View only")),
+      (0, import_react129.createElement)("button", { ref: toolbar, onClick: () => setDetails(!details) }, m("Session details")),
+      (0, import_react129.createElement)(
         "button",
         {
           className: "gb-machine-primary",
@@ -77629,22 +78309,22 @@ function MachineDesktop({
         },
         control ? m("Release control") : session.controlPending ? m("Cancel control request") : m("Request control")
       ),
-      full2 && (0, import_react126.createElement)("button", { type: "button", onClick: disconnect }, m("Disconnect"))
+      full2 && (0, import_react129.createElement)("button", { type: "button", onClick: disconnect }, m("Disconnect"))
     ),
-    !canControl && (0, import_react126.createElement)("p", null, permissionHint || m("The target has not granted OS input permission")),
-    control && (0, import_react126.createElement)("p", null, m("Click the desktop to operate it. Escape or Ctrl+Alt+Space returns to the toolbar.")),
-    session.controlReason === "INPUT_DENIED" && !control && !session.controlPending && (0, import_react126.createElement)("p", { role: "status" }, m("Control declined on the computer. You can keep viewing.")),
-    session.controlPending && (0, import_react126.createElement)(
+    !canControl && (0, import_react129.createElement)("p", null, permissionHint || m("The target has not granted OS input permission")),
+    control && (0, import_react129.createElement)("p", null, m("Click the desktop to operate it. Escape or Ctrl+Alt+Space returns to the toolbar.")),
+    session.controlReason === "INPUT_DENIED" && !control && !session.controlPending && (0, import_react129.createElement)("p", { role: "status" }, m("Control declined on the computer. You can keep viewing.")),
+    session.controlPending && (0, import_react129.createElement)(
       "p",
       { role: "status" },
       m(
         session.controlPrompt === "system" ? "Approve keyboard and pointer sharing in the system dialog on the computer" : "Waiting for input approval on the computer"
       )
     ),
-    details && (0, import_react126.createElement)(
+    details && (0, import_react129.createElement)(
       "div",
       { className: "gb-machine-details" },
-      (0, import_react126.createElement)(
+      (0, import_react129.createElement)(
         "dl",
         { className: "gb-machine-stats" },
         ...[
@@ -77659,34 +78339,34 @@ function MachineDesktop({
           const value = path2?.[label2];
           const displayValue = label2 === "Transport" && value ? m(value) : value;
           return [
-            (0, import_react126.createElement)("dt", { key: label2 }, m(label2)),
-            (0, import_react126.createElement)("dd", { key: label2 + "-value" }, displayValue || m("Not available"))
+            (0, import_react129.createElement)("dt", { key: label2 }, m(label2)),
+            (0, import_react129.createElement)("dd", { key: label2 + "-value" }, displayValue || m("Not available"))
           ];
         })
       ),
-      !framed && (0, import_react126.createElement)(
+      !framed && (0, import_react129.createElement)(
         "label",
         null,
         m("Stream quality"),
         " ",
-        (0, import_react126.createElement)(
+        (0, import_react129.createElement)(
           "select",
           { value: quality, onChange: (e) => setQuality(e.target.value) },
-          (0, import_react126.createElement)("option", { value: "balanced" }, m("Balanced")),
-          (0, import_react126.createElement)("option", { value: "low" }, m("Bandwidth saver"))
+          (0, import_react129.createElement)("option", { value: "balanced" }, m("Balanced")),
+          (0, import_react129.createElement)("option", { value: "low" }, m("Bandwidth saver"))
         )
       )
     ),
-    control && details && (0, import_react126.createElement)(
+    control && details && (0, import_react129.createElement)(
       "div",
       { className: "gb-machine-bar", role: "group", "aria-label": m("Send shortcut") },
-      (0, import_react126.createElement)("span", null, m("Send shortcut")),
+      (0, import_react129.createElement)("span", null, m("Send shortcut")),
       ...[
         ["Alt+Tab", "AltLeft", "Tab"],
         ["Ctrl+C", "ControlLeft", "KeyC"],
         ["⌘+Space", "MetaLeft", "Space"]
       ].map(
-        ([label2, modifier, code]) => (0, import_react126.createElement)(
+        ([label2, modifier, code]) => (0, import_react129.createElement)(
           "button",
           {
             key: label2,
@@ -77701,7 +78381,7 @@ function MachineDesktop({
         )
       )
     ),
-    control && (0, import_react126.createElement)(
+    control && (0, import_react129.createElement)(
       "form",
       {
         onSubmit: (e) => {
@@ -77712,14 +78392,14 @@ function MachineDesktop({
           }
         }
       },
-      (0, import_react126.createElement)("input", {
+      (0, import_react129.createElement)("input", {
         "aria-label": m("Send composed text"),
         placeholder: m("Send composed text"),
         value: text2,
         maxLength: framed ? 128 : 1024,
         onChange: (e) => setText(e.target.value)
       }),
-      (0, import_react126.createElement)("button", { className: "gb-machine-send-text", disabled: !text2 }, m("Send text"))
+      (0, import_react129.createElement)("button", { className: "gb-machine-send-text", disabled: !text2 }, m("Send text"))
     )
   );
 }
@@ -77728,7 +78408,7 @@ function MachineDesktop({
 var remote_computers_default = ".gb-modal:has(.gb-machines) {\n  width: min(1200px, 96vw);\n  max-width: 96vw;\n  color: var(--bt-ink);\n  background: var(--bt-main);\n  border: 1px solid var(--bt-line-2);\n}\n.gb-modal:has(.gb-machines) .gb-modal-body {\n  padding: 0;\n  overflow: auto;\n}\n.gb-machines {\n  --gb-machine-control-line: color-mix(in srgb, var(--bt-ink) 62%, var(--bt-card));\n  display: grid;\n  grid-template-columns: minmax(165px, 22%) minmax(0, 1fr);\n  min-height: min(64vh, 600px);\n  color: var(--bt-ink);\n  font: var(--bt-font);\n}\n.gb-machines[data-workbench] {\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: 1fr;\n}\n.gb-machines h3 {\n  font-size: clamp(21px, 2.1vw, 32px);\n  font-weight: 650;\n  line-height: 1.15;\n  margin: 0;\n}\n.gb-machines h4 {\n  font-size: 17px;\n  margin: 0 0 8px;\n}\n.gb-machines p {\n  font-size: 14px;\n  line-height: 1.5;\n}\n.gb-machines button,\n.gb-machines select {\n  min-height: 38px;\n  cursor: pointer;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 6px 12px;\n  font: inherit;\n}\n.gb-machines button:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.gb-machines button:focus-visible,\n.gb-machines select:focus-visible,\n.gb-machines input:focus-visible {\n  outline: 2px solid var(--bt-ink);\n  outline-offset: 2px;\n}\n.gb-machine-list {\n  background: var(--bt-sidebar);\n  padding: 17px 12px;\n  border-inline-end: 1px solid var(--bt-line);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  overflow: auto;\n}\n.gb-machine-wide-nav {\n  display: grid;\n  min-height: 0;\n}\n.gb-machine-compact-nav {\n  display: none;\n}\n.gb-machine-drawer {\n  position: fixed;\n  inset: auto 0 0;\n  width: min(100%, 42rem);\n  max-height: 75dvh;\n  box-sizing: border-box;\n  margin: 0 auto;\n  padding: 12px 12px max(12px, env(safe-area-inset-bottom));\n  border: 1px solid var(--bt-line-2);\n  border-radius: 16px 16px 0 0;\n  color: var(--bt-ink);\n  background: var(--bt-sidebar);\n  overflow: auto;\n}\n.gb-machine-drawer::backdrop {\n  background: #10171266;\n}\n.gb-machine-drawer .gb-machine-list {\n  border: 0;\n}\n.gb-machine-list > button span {\n  min-width: 0;\n}\n.gb-machine-list-title,\n.gb-machine-title,\n.gb-machine-bar,\n.gb-machine-buttons {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-list-title {\n  padding: 0 4px 10px;\n}\n.gb-machine-list > button {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  text-align: start;\n  background: transparent;\n  border-color: transparent;\n  overflow-wrap: anywhere;\n}\n.gb-machine-list > button.selected {\n  background: var(--bt-card);\n  border-color: var(--bt-accent);\n}\n.gb-machines small {\n  display: block;\n  color: color-mix(in srgb, var(--bt-ink) 78%, var(--bt-card));\n  margin-top: 4px;\n  font-size: 12px;\n}\n.gb-machine-work {\n  padding: clamp(14px, 2.5vw, 32px);\n  min-width: 0;\n}\n.gb-machine-empty,\n.gb-machine-form,\n.gb-machine-ready {\n  margin: 20px 0;\n  padding: clamp(15px, 2vw, 25px);\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-card);\n}\n.gb-machine-empty {\n  text-align: center;\n}\n.gb-machine-empty > .gb-icon {\n  margin: 12px auto;\n}\n.gb-machines .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n  font-weight: 620;\n  border: 1px solid transparent;\n}\n.gb-machine-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));\n  gap: 12px;\n}\n.gb-machine-cards > div {\n  display: grid;\n  align-content: start;\n  gap: 8px;\n  border: 1px solid var(--bt-line);\n  border-radius: 12px;\n  padding: 16px;\n}\n.gb-machine-cards p {\n  min-height: 40px;\n  margin: 0;\n}\n.gb-machine-cards h4 {\n  margin: 0;\n}\n.gb-machines details,\n.gb-machine-desktop,\n.gb-machine-term {\n  margin-top: 16px;\n}\n.gb-machines summary {\n  cursor: pointer;\n}\n.gb-machine-form input,\n.gb-machine-desktop input {\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 8px;\n}\n.gb-machine-confirm,\n.gb-machine-status {\n  padding: 12px;\n  border-radius: 8px;\n  background: var(--bt-bubble);\n  margin-bottom: 14px;\n  overflow-wrap: anywhere;\n}\n.gb-machine-confirm p {\n  margin-top: 0;\n}\n.gb-machine-confirm button {\n  margin-right: 8px;\n}\n.gb-machine-desktop {\n  background: #181d1b;\n  color: #f3f3f0;\n  border-radius: 12px;\n  overflow: hidden;\n}\n.gb-machine-desktop .gb-machine-bar {\n  padding: 8px 12px;\n}\n.gb-machine-desktop .gb-machine-bar button,\n.gb-machine-desktop select {\n  background: #323934;\n  color: #f3f3f0;\n  border-color: #90998f;\n}\n.gb-machine-desktop :is(button, select, input):focus-visible,\n.gb-machine-term .gb-machine-jump:focus-visible {\n  outline-color: #f2ad82;\n}\n.gb-machine-bar strong {\n  margin-inline-end: auto;\n}\n.gb-machine-video-window {\n  height: min(47vh, 540px);\n  background: #070a08;\n  overflow: auto;\n  position: relative;\n}\n.gb-machine-video-window :is(video, img) {\n  display: block;\n  object-fit: contain;\n  outline-offset: -3px;\n  touch-action: none;\n}\n.gb-machine-video-window :is(video, img):focus-visible {\n  outline: 3px solid #f2ad82;\n}\n.gb-machine-desktop:fullscreen {\n  display: flex;\n  flex-direction: column;\n  box-sizing: border-box;\n  margin: 0;\n  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)\n    env(safe-area-inset-left);\n  overflow: auto;\n}\n.gb-machine-desktop:fullscreen .gb-machine-video-window {\n  flex: 1 0 25vh;\n  min-height: 0;\n  height: auto;\n}\n.gb-machine-desktop form,\n.gb-machine-desktop > p {\n  padding: 0 12px;\n}\n.gb-machine-term {\n  position: relative;\n  background: #171c1a;\n  border-radius: 10px;\n  padding: 10px;\n}\n.gb-machine-term .gb-machine-jump {\n  position: absolute;\n  right: 22px;\n  bottom: 12px;\n}\n.gb-machine-term-box {\n  height: clamp(200px, 46vh, 540px);\n}\n.gb-machine-term-box .xterm {\n  height: 100%;\n}\n@media (max-width: 720px) {\n  .gb-machines {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto 1fr;\n  }\n  .gb-machines[data-workbench] { grid-template-rows: 1fr; }\n  .gb-machine-wide-nav {\n    display: none;\n  }\n  .gb-machine-compact-nav {\n    display: block;\n    padding: 8px 12px 0;\n  }\n  .gb-machines button,\n  .gb-machines select {\n    min-height: 44px;\n  }\n  .gb-machine-work {\n    padding: 12px;\n  }\n  .gb-machine-video-window {\n    height: 35vh;\n  }\n  .gb-machine-cards p {\n    min-height: 0;\n  }\n}\n\n.gb-machine-desktop form {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  margin-bottom: 12px;\n}\n.gb-machine-desktop form input {\n  margin: 0;\n  background: #252c27;\n  border-color: #90998f;\n  color: #f4f6ed;\n}\n.gb-machine-desktop .gb-machine-send-text {\n  color: #eee;\n  background: #323934;\n  white-space: nowrap;\n}\n.gb-machine-desktop .gb-machine-bar .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n}\n.gb-machine-desktop .gb-machine-bar > strong {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n}\n.gb-machine-desktop .gb-machine-bar > strong::before {\n  content: '';\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #84cf97;\n}\n.gb-machine-desktop > p {\n  color: #c4d0c7;\n}\n.gb-machine-desktop > p[role='status'] {\n  color: #ffd39c;\n}\n\n.gb-machine-details {\n  padding: 0 12px 12px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-details p {\n  margin: 0;\n  color: #d7e0d8;\n}\n.gb-machine-stats {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 3px 12px;\n  margin: 0;\n}\n.gb-machine-stats dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n.gb-machine-details label {\n  font-size: 13px;\n}\n\n.gb-machine-confirm {\n  max-width: min(440px, 90vw);\n  padding: 20px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 12px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 12px 40px #0003;\n  margin: auto;\n}\n.gb-machine-confirm::backdrop {\n  background: #10171266;\n}\n.gb-machine-modes {\n  display: inline-flex;\n  margin: 12px 0 0;\n  border: 1px solid var(--bt-line-2);\n  padding: 2px;\n  gap: 2px;\n  border-radius: 9px;\n}\n.gb-machine-modes button {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 0;\n  background: transparent;\n}\n.gb-machine-modes button[aria-pressed='true'] {\n  background: var(--bt-bubble);\n  font-weight: 640;\n}\n\n.gb-machine-list > .gb-local-host-nav {\n  margin-bottom: 8px;\n}\n.gb-local-host .gb-machine-ready {\n  margin: 14px 0 0;\n}\n.gb-local-host form label {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n.gb-local-host input {\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  padding: 8px;\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  background: var(--bt-main);\n  color: inherit;\n  font: inherit;\n}\n.gb-local-host input[readonly] {\n  background: var(--bt-card);\n}\n.gb-local-host-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px 14px;\n}\n.gb-local-host-permission {\n  display: contents;\n}\n.gb-local-host .gb-machine-stats {\n  margin-top: 8px;\n  gap: 6px 20px;\n}\n.gb-local-host h4 {\n  margin: 0;\n}\n";
 
 // src/client/remote-computers.js
-var button11 = (label2, fn2, options2 = {}) => (0, import_react127.createElement)("button", { type: "button", onClick: fn2, ...options2 }, label2);
+var button13 = (label2, fn2, options2 = {}) => (0, import_react130.createElement)("button", { type: "button", onClick: fn2, ...options2 }, label2);
 var message = (e) => e?.message || String(e);
 var unpaired = (reason) => /NOT_PAIRED|DEVICE_REVOKED|not paired/i.test(reason);
 function endMessage(reason) {
@@ -77755,13 +78435,13 @@ var initial = {
   confirm: null
 };
 function MachineDrawer({ children, close }) {
-  const drawer = (0, import_react127.useRef)(null);
-  (0, import_react127.useLayoutEffect)(() => {
+  const drawer = (0, import_react130.useRef)(null);
+  (0, import_react130.useLayoutEffect)(() => {
     const node = drawer.current;
     node.showModal();
     return () => node.close();
   }, []);
-  return (0, import_react127.createElement)(
+  return (0, import_react130.createElement)(
     "dialog",
     {
       ref: drawer,
@@ -77774,25 +78454,25 @@ function MachineDrawer({ children, close }) {
       }
     },
     children,
-    button11(m("Close"), close)
+    button13(m("Close"), close)
   );
 }
 function RemoteComputerSessions({ client, close, back: back2, workbench, callWorkbench, device, onDevice }) {
-  const [view, setView] = (0, import_react127.useState)(() => workbench ? { ...initial, target: workbench, busy: true } : { ...initial, thisComputer: device === "local" }), [offer, setOffer] = (0, import_react127.useState)(""), [review, setReview] = (0, import_react127.useState)(null);
-  const [viewId] = (0, import_react127.useState)(uuid2);
-  const [relayOnly, setRelayOnly] = (0, import_react127.useState)(false);
-  const [drawer, setDrawer] = (0, import_react127.useState)(false);
-  const [workbenches, setWorkbenches] = (0, import_react127.useState)(false);
-  const heading2 = (0, import_react127.useRef)(null);
-  const listRequest = (0, import_react127.useRef)(0);
-  const restoreDevice = (0, import_react127.useRef)(device && device !== "local");
-  const live = (0, import_react127.useRef)(true), current2 = (0, import_react127.useRef)(view), run2 = (0, import_react127.useRef)(0);
-  const update = (0, import_react127.useCallback)((patch) => {
+  const [view, setView] = (0, import_react130.useState)(() => workbench ? { ...initial, target: workbench, busy: true } : { ...initial, thisComputer: device === "local" }), [offer, setOffer] = (0, import_react130.useState)(""), [review, setReview] = (0, import_react130.useState)(null);
+  const [viewId] = (0, import_react130.useState)(uuid2);
+  const [relayOnly, setRelayOnly] = (0, import_react130.useState)(false);
+  const [drawer, setDrawer] = (0, import_react130.useState)(false);
+  const [workbenches, setWorkbenches] = (0, import_react130.useState)(false);
+  const heading2 = (0, import_react130.useRef)(null);
+  const listRequest = (0, import_react130.useRef)(0);
+  const restoreDevice = (0, import_react130.useRef)(device && device !== "local");
+  const live = (0, import_react130.useRef)(true), current2 = (0, import_react130.useRef)(view), run2 = (0, import_react130.useRef)(0);
+  const update = (0, import_react130.useCallback)((patch) => {
     if (!live.current) return;
     current2.current = { ...current2.current, ...patch };
     setView(current2.current);
   }, []);
-  const local = (0, import_react127.useCallback)(
+  const local = (0, import_react130.useCallback)(
     async (action3, params = {}) => {
       if (!callWorkbench) return client.machine({ viewId, action: action3, ...params });
       if (action3 === "connect") return callWorkbench("computer.hello", {}, viewId);
@@ -77802,7 +78482,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     },
     [client, viewId, callWorkbench]
   );
-  const leave = (0, import_react127.useCallback)(() => {
+  const leave = (0, import_react130.useCallback)(() => {
     if (!callWorkbench) {
       void local("leave").catch(() => {
       });
@@ -77814,13 +78494,13 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       });
     }
   }, [local, callWorkbench]);
-  const refresh = (0, import_react127.useCallback)(async () => {
+  const refresh = (0, import_react130.useCallback)(async () => {
     if (callWorkbench) return;
     const version = ++listRequest.current;
     const machines = await local("list");
     if (version === listRequest.current) update({ machines, devicesLoaded: true });
   }, [local, update, callWorkbench]);
-  (0, import_react127.useEffect)(() => {
+  (0, import_react130.useEffect)(() => {
     live.current = true;
     let active2 = true;
     let timer;
@@ -77854,7 +78534,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       leave();
     };
   }, [refresh, local, update, leave, callWorkbench]);
-  const drop = (0, import_react127.useCallback)(
+  const drop = (0, import_react130.useCallback)(
     async (status = m("Session ended"), recovery = null) => {
       ++run2.current;
       const { target, session: session2 } = current2.current;
@@ -77869,7 +78549,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     },
     [local, update]
   );
-  (0, import_react127.useEffect)(() => {
+  (0, import_react130.useEffect)(() => {
     const suspend = () => {
       if (document.hidden) {
         void drop(m("Session ended when this tab went into the background"));
@@ -77885,11 +78565,11 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     };
   }, [drop, leave, update]);
   const id = view.target?.id, sid = view.session?.sessionId;
-  const rpc = (0, import_react127.useCallback)(
+  const rpc = (0, import_react130.useCallback)(
     (method, params = {}) => local("rpc", { id, method, params: { ...params, sessionId: sid } }),
     [local, id, sid]
   );
-  const failed = (0, import_react127.useCallback)(
+  const failed = (0, import_react130.useCallback)(
     (reason) => {
       if (current2.current.session?.sessionId === sid && current2.current.session.state !== "exited") {
         const mode = current2.current.session.mode;
@@ -77899,7 +78579,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     },
     [drop, sid, update]
   );
-  const shellExited = (0, import_react127.useCallback)(
+  const shellExited = (0, import_react130.useCallback)(
     (exitCode) => {
       const session2 = current2.current.session;
       if (!session2 || session2.sessionId !== sid) return;
@@ -77910,7 +78590,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     [rpc, sid, update]
   );
   const exited = view.session?.state === "exited";
-  (0, import_react127.useEffect)(() => {
+  (0, import_react130.useEffect)(() => {
     if (!sid || exited) return;
     let active2 = true, timer;
     async function heartbeat() {
@@ -77935,7 +78615,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       clearTimeout(timer);
     };
   }, [sid, exited, rpc, failed, update]);
-  (0, import_react127.useEffect)(() => {
+  (0, import_react130.useEffect)(() => {
     if (!view.pairing) heading2.current?.focus();
   }, [id, view.pairing, view.thisComputer]);
   async function work(fn2) {
@@ -77967,7 +78647,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       await refresh();
     });
   }
-  (0, import_react127.useEffect)(() => {
+  (0, import_react130.useEffect)(() => {
     if (!restoreDevice.current || !view.devicesLoaded) return;
     restoreDevice.current = false;
     const machine2 = view.machines.find((item) => item.id === device);
@@ -78114,25 +78794,25 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   }
   const busy = view.busy, machine = view.machines.find((item) => item.id === id) || view.target, hello = view.hello, session = view.session;
   function pairing() {
-    return (0, import_react127.createElement)(
+    return (0, import_react130.createElement)(
       "section",
       { className: "gb-machine-form" },
-      (0, import_react127.createElement)("h3", null, review ? m("Trust this device?") : m("Pair a device")),
-      review ? (0, import_react127.createElement)(
-        import_react127.Fragment,
+      (0, import_react130.createElement)("h3", null, review ? m("Trust this device?") : m("Pair a device")),
+      review ? (0, import_react130.createElement)(
+        import_react130.Fragment,
         null,
-        (0, import_react127.createElement)("p", null, review.name),
-        (0, import_react127.createElement)("p", null, review.server),
-        (0, import_react127.createElement)("p", null, m("Compare this fingerprint on the computer: "), (0, import_react127.createElement)("code", null, review.fingerprint))
-      ) : (0, import_react127.createElement)(
-        import_react127.Fragment,
+        (0, import_react130.createElement)("p", null, review.name),
+        (0, import_react130.createElement)("p", null, review.server),
+        (0, import_react130.createElement)("p", null, m("Compare this fingerprint on the computer: "), (0, import_react130.createElement)("code", null, review.fingerprint))
+      ) : (0, import_react130.createElement)(
+        import_react130.Fragment,
         null,
-        (0, import_react127.createElement)("p", null, m("Create a pairing offer in Godbot Computer Host on the target, then paste it here.")),
-        (0, import_react127.createElement)(
+        (0, import_react130.createElement)("p", null, m("Create a pairing offer in Godbot Computer Host on the target, then paste it here.")),
+        (0, import_react130.createElement)(
           "label",
           null,
           m("Pairing offer"),
-          (0, import_react127.createElement)("input", {
+          (0, import_react130.createElement)("input", {
             type: "password",
             value: offer,
             onChange: (e) => setOffer(e.target.value),
@@ -78142,10 +78822,10 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
           })
         )
       ),
-      (0, import_react127.createElement)(
+      (0, import_react130.createElement)(
         "div",
         { className: "gb-machine-buttons" },
-        button11(
+        button13(
           m("Cancel"),
           () => {
             if (busy && review) return;
@@ -78156,7 +78836,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
           },
           { disabled: busy && !!review }
         ),
-        button11(
+        button13(
           review ? m("Pair device") : m("Review offer"),
           review ? pair : () => void work(async (still) => {
             const r = await local("inspect", { offer });
@@ -78169,24 +78849,24 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   }
   function machineDetails() {
     if (workbench) return null;
-    return (0, import_react127.createElement)(
+    return (0, import_react130.createElement)(
       "details",
       null,
-      (0, import_react127.createElement)("summary", null, m("Device details")),
-      (0, import_react127.createElement)("p", null, machine.server),
-      (0, import_react127.createElement)("p", null, m("Host fingerprint") + " · ", machine.fingerprint),
-      machine.lastSeen && (0, import_react127.createElement)("p", null, m("Last connected") + " · " + new Date(machine.lastSeen).toLocaleString()),
-      (0, import_react127.createElement)("p", null, machine.account === true ? t("Manage access to this device in your Godbot account.") : m("To revoke this controller, remove it from Paired controllers on the computer.")),
-      (0, import_react127.createElement)(
+      (0, import_react130.createElement)("summary", null, m("Device details")),
+      (0, import_react130.createElement)("p", null, machine.server),
+      (0, import_react130.createElement)("p", null, m("Host fingerprint") + " · ", machine.fingerprint),
+      machine.lastSeen && (0, import_react130.createElement)("p", null, m("Last connected") + " · " + new Date(machine.lastSeen).toLocaleString()),
+      (0, import_react130.createElement)("p", null, machine.account === true ? t("Manage access to this device in your Godbot account.") : m("To revoke this controller, remove it from Paired controllers on the computer.")),
+      (0, import_react130.createElement)(
         "label",
         null,
-        (0, import_react127.createElement)("input", { type: "checkbox", checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
+        (0, import_react130.createElement)("input", { type: "checkbox", checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
         " " + m("Require TURN for desktop video")
       ),
-      machine.account !== true && (0, import_react127.createElement)(
+      machine.account !== true && (0, import_react130.createElement)(
         "div",
         null,
-        button11(
+        button13(
           m("Forget device"),
           () => confirm2(m("Forget {name} on this controller?", { name: machine.name }), forget)
         )
@@ -78195,64 +78875,64 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   }
   function sessionPane() {
     if (!hello)
-      return (0, import_react127.createElement)(
+      return (0, import_react130.createElement)(
         "section",
         { className: "gb-machine-empty" },
-        (0, import_react127.createElement)(
+        (0, import_react130.createElement)(
           "p",
           null,
           busy ? m("Connecting to {name}…", { name: machine.name }) : m("Check availability to see the modes supported by this host.")
         ),
-        busy ? button11(m("Cancel"), () => {
+        busy ? button13(m("Cancel"), () => {
           void drop(m("Request canceled"));
           void local("leave").catch(() => {
           });
-        }) : !workbench && view.recovery?.unpaired && machine.account !== true ? button11(m("Pair again"), pairPage, { disabled: busy }) : view.recovery?.mode === "desktop" ? button11(m("Retry desktop"), () => start("desktop", true), { disabled: busy }) : button11(m(view.recovery ? "Reconnect" : "Check availability"), () => connect(machine), {
+        }) : !workbench && view.recovery?.unpaired && machine.account !== true ? button13(m("Pair again"), pairPage, { disabled: busy }) : view.recovery?.mode === "desktop" ? button13(m("Retry desktop"), () => start("desktop", true), { disabled: busy }) : button13(m(view.recovery ? "Reconnect" : "Check availability"), () => connect(machine), {
           disabled: busy
         }),
-        view.recovery?.reason && (0, import_react127.createElement)(
+        view.recovery?.reason && (0, import_react130.createElement)(
           "details",
           null,
-          (0, import_react127.createElement)("summary", null, m("Session details")),
-          (0, import_react127.createElement)("p", null, endMessage(view.recovery.reason))
+          (0, import_react130.createElement)("summary", null, m("Session details")),
+          (0, import_react130.createElement)("p", null, endMessage(view.recovery.reason))
         ),
         machineDetails()
       );
     if (!session)
-      return (0, import_react127.createElement)(
+      return (0, import_react130.createElement)(
         "section",
         { className: "gb-machine-ready" },
-        (0, import_react127.createElement)("h4", null, m("Available sessions")),
-        button11(m("Check again"), () => connect(machine), { disabled: busy }),
-        (0, import_react127.createElement)(
+        (0, import_react130.createElement)("h4", null, m("Available sessions")),
+        button13(m("Check again"), () => connect(machine), { disabled: busy }),
+        (0, import_react130.createElement)(
           "div",
           { className: "gb-machine-cards" },
-          (0, import_react127.createElement)(
+          (0, import_react130.createElement)(
             "div",
             null,
-            (0, import_react127.createElement)(Icon, { name: "monitor", size: 24 }),
-            (0, import_react127.createElement)("h4", null, m("Desktop")),
-            (0, import_react127.createElement)(
+            (0, import_react130.createElement)(Icon, { name: "monitor", size: 24 }),
+            (0, import_react130.createElement)("h4", null, m("Desktop")),
+            (0, import_react130.createElement)(
               "p",
               null,
               hello.desktop ? m("View the selected display. Request keyboard and pointer access during the session.") : m(hello.desktopReason || "No graphical session")
             ),
-            button11(m("View desktop"), () => start("desktop"), {
+            button13(m("View desktop"), () => start("desktop"), {
               disabled: busy || !hello.desktop,
               className: "gb-machine-primary"
             })
           ),
-          (0, import_react127.createElement)(
+          (0, import_react130.createElement)(
             "div",
             null,
-            (0, import_react127.createElement)(Icon, { name: "terminal", size: 24 }),
-            (0, import_react127.createElement)("h4", null, m("Terminal")),
-            (0, import_react127.createElement)(
+            (0, import_react130.createElement)(Icon, { name: "terminal", size: 24 }),
+            (0, import_react130.createElement)("h4", null, m("Terminal")),
+            (0, import_react130.createElement)(
               "p",
               null,
               hello.terminal ? m("Interactive shell as {account}", { account: hello.account }) : m("Terminal access is unavailable.")
             ),
-            button11(
+            button13(
               m("Open terminal"),
               () => confirm2(
                 m("Open a shell as {account} on {name}?", { account: hello.account, name: machine.name }),
@@ -78265,32 +78945,32 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
         machineDetails()
       );
     if (session.state === "pending")
-      return (0, import_react127.createElement)(
+      return (0, import_react130.createElement)(
         "section",
         { className: "gb-machine-empty", role: "status" },
-        (0, import_react127.createElement)("h4", null, m("Waiting for approval on {name}", { name: machine.name })),
-        button11(m("Cancel request"), () => void drop(m("Request canceled")))
+        (0, import_react130.createElement)("h4", null, m("Waiting for approval on {name}", { name: machine.name })),
+        button13(m("Cancel request"), () => void drop(m("Request canceled")))
       );
     if (session.mode === "terminal")
-      return (0, import_react127.createElement)(
-        import_react127.Fragment,
+      return (0, import_react130.createElement)(
+        import_react130.Fragment,
         null,
-        (0, import_react127.createElement)(
+        (0, import_react130.createElement)(
           "div",
           { className: "gb-machine-bar" },
-          (0, import_react127.createElement)("strong", null, m("Terminal")),
-          (0, import_react127.createElement)("span", null, hello.account)
+          (0, import_react130.createElement)("strong", null, m("Terminal")),
+          (0, import_react130.createElement)("span", null, hello.account)
         ),
-        (0, import_react127.createElement)(MachineTerminal, { key: sid, rpc, onEnd: failed, onExit: shellExited }),
-        exited && (0, import_react127.createElement)(
+        (0, import_react130.createElement)(MachineTerminal, { key: sid, rpc, onEnd: failed, onExit: shellExited }),
+        exited && (0, import_react130.createElement)(
           "div",
           { className: "gb-machine-bar" },
-          (0, import_react127.createElement)(
+          (0, import_react130.createElement)(
             "strong",
             { role: "status" },
             m("Shell ended · exit {code}", { code: session.exitCode ?? m("Unknown") })
           ),
-          button11(
+          button13(
             m("Open new terminal"),
             () => confirm2(
               m("Open a shell as {account} on {name}?", { account: hello.account, name: machine.name }),
@@ -78300,7 +78980,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
           )
         )
       );
-    return (0, import_react127.createElement)(MachineDesktop, {
+    return (0, import_react130.createElement)(MachineDesktop, {
       key: sid,
       rpc,
       session,
@@ -78318,21 +78998,21 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     if (session && !exited) confirm2(m("End this remote session?"), dismiss);
     else dismiss();
   };
-  const savedList = () => (0, import_react127.createElement)(
+  const savedList = () => (0, import_react130.createElement)(
     "nav",
     { className: "gb-machine-list", "aria-label": m("Saved devices") },
-    (0, import_react127.createElement)(
+    (0, import_react130.createElement)(
       "div",
       { className: "gb-machine-list-title" },
-      (0, import_react127.createElement)("strong", null, m("Remote devices")),
-      button11("+", add, { title: m("Pair device"), "aria-label": m("Pair device"), disabled: busy })
+      (0, import_react130.createElement)("strong", null, m("Remote devices")),
+      button13("+", add, { title: m("Pair device"), "aria-label": m("Pair device"), disabled: busy })
     ),
-    button11((0, import_react127.createElement)(import_react127.Fragment, null, (0, import_react127.createElement)(Icon, { name: "sliders" }), m("This device")), thisComputer, {
+    button13((0, import_react130.createElement)(import_react130.Fragment, null, (0, import_react130.createElement)(Icon, { name: "sliders" }), m("This device")), thisComputer, {
       className: view.thisComputer ? "selected gb-local-host-nav" : "gb-local-host-nav",
       "aria-current": view.thisComputer ? "page" : void 0,
       disabled: busy
     }),
-    !back2 && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button11(t("Remote workbenches"), () => {
+    !back2 && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button13(t("Remote workbenches"), () => {
       setDrawer(false);
       setWorkbenches(true);
     }, { disabled: busy || !!session && !exited }),
@@ -78341,7 +79021,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       const facts = currentHello || item;
       const modes = [facts.desktop && m("Desktop"), facts.terminal && m("Terminal")].filter(Boolean);
       const reachability = currentHello && session && !exited ? m("Connected") : item.account === true ? t(item.online ? "On your account · online" : "On your account · offline") : item.lastSeen ? m("Last connected") + " · " + new Date(item.lastSeen).toLocaleString() : m("Check availability");
-      return (0, import_react127.createElement)(
+      return (0, import_react130.createElement)(
         "button",
         {
           key: item.id,
@@ -78350,46 +79030,46 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
           disabled: busy || item.account === true && !item.online,
           onClick: () => switchMachine(item)
         },
-        (0, import_react127.createElement)(Icon, { name: "monitor" }),
-        (0, import_react127.createElement)(
+        (0, import_react130.createElement)(Icon, { name: "monitor" }),
+        (0, import_react130.createElement)(
           "span",
           null,
-          (0, import_react127.createElement)("strong", null, item.name || item.id),
-          (0, import_react127.createElement)("small", null, [item.os, ...modes].filter(Boolean).join(" · ")),
-          (0, import_react127.createElement)("small", null, reachability)
+          (0, import_react130.createElement)("strong", null, item.name || item.id),
+          (0, import_react130.createElement)("small", null, [item.os, ...modes].filter(Boolean).join(" · ")),
+          (0, import_react130.createElement)("small", null, reachability)
         )
       );
     })
   );
-  return (0, import_react127.createElement)(
+  return (0, import_react130.createElement)(
     GodbotModal,
     {
       title: m(workbench ? "Terminal & desktop" : back2 ? "Standalone devices" : "Remote Access"),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back2 && button11(m(workbench ? "Back to Remote Workbench" : "Back to Remote Access"), () => askLeave(back2), {
+      headerAside: back2 && button13(m(workbench ? "Back to Remote Workbench" : "Back to Remote Access"), () => askLeave(back2), {
         className: "gb-computer-controls-back"
       })
     },
-    (0, import_react127.createElement)("style", null, remote_computers_default),
-    workbenches && (0, import_react127.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
-    (0, import_react127.createElement)(
+    (0, import_react130.createElement)("style", null, remote_computers_default),
+    workbenches && (0, import_react130.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
+    (0, import_react130.createElement)(
       "div",
       { className: "gb-machines", "data-workbench": workbench ? "" : void 0 },
-      !workbench && (0, import_react127.createElement)("div", { className: "gb-machine-wide-nav" }, savedList()),
-      !workbench && (0, import_react127.createElement)(
+      !workbench && (0, import_react130.createElement)("div", { className: "gb-machine-wide-nav" }, savedList()),
+      !workbench && (0, import_react130.createElement)(
         "div",
         { className: "gb-machine-compact-nav" },
-        button11(m("Devices"), () => setDrawer(true), {
+        button13(m("Devices"), () => setDrawer(true), {
           "aria-expanded": drawer,
           "aria-haspopup": "dialog"
         })
       ),
-      drawer && (0, import_react127.createElement)(MachineDrawer, { close: () => setDrawer(false) }, savedList()),
-      (0, import_react127.createElement)(
+      drawer && (0, import_react130.createElement)(MachineDrawer, { close: () => setDrawer(false) }, savedList()),
+      (0, import_react130.createElement)(
         "div",
         { className: "gb-machine-work" },
-        view.confirm && (0, import_react127.createElement)(MachineConfirmation, {
+        view.confirm && (0, import_react130.createElement)(MachineConfirmation, {
           text: view.confirm.text,
           cancel: () => update({ confirm: null }),
           confirm: () => {
@@ -78398,29 +79078,29 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
             void fn2();
           }
         }),
-        view.status && (0, import_react127.createElement)("div", { className: "gb-machine-status", role: "status" }, m(view.status)),
-        view.thisComputer ? (0, import_react127.createElement)(LocalMachineHost, { client, heading: heading2 }) : view.pairing ? pairing() : !machine ? (0, import_react127.createElement)(
+        view.status && (0, import_react130.createElement)("div", { className: "gb-machine-status", role: "status" }, m(view.status)),
+        view.thisComputer ? (0, import_react130.createElement)(LocalMachineHost, { client, heading: heading2 }) : view.pairing ? pairing() : !machine ? (0, import_react130.createElement)(
           "section",
           { className: "gb-machine-empty" },
-          (0, import_react127.createElement)(Icon, { name: "monitor", size: 36 }),
-          (0, import_react127.createElement)(
+          (0, import_react130.createElement)(Icon, { name: "monitor", size: 36 }),
+          (0, import_react130.createElement)(
             "h3",
             { tabIndex: -1, ref: heading2 },
             view.machines.length ? m("Select a device") : m("Pair your first device")
           ),
-          (0, import_react127.createElement)("p", null, m("View a desktop or open a terminal on a paired Mac or Linux computer.")),
-          button11(m("Pair device"), add, { className: "gb-machine-primary" })
-        ) : (0, import_react127.createElement)(
-          import_react127.Fragment,
+          (0, import_react130.createElement)("p", null, m("View a desktop or open a terminal on a paired Mac or Linux computer.")),
+          button13(m("Pair device"), add, { className: "gb-machine-primary" })
+        ) : (0, import_react130.createElement)(
+          import_react130.Fragment,
           null,
-          (0, import_react127.createElement)(
+          (0, import_react130.createElement)(
             "div",
             { className: "gb-machine-title" },
-            (0, import_react127.createElement)(
+            (0, import_react130.createElement)(
               "div",
               null,
-              (0, import_react127.createElement)("h3", { tabIndex: -1, ref: heading2 }, machine.name || m("Computer")),
-              (0, import_react127.createElement)(
+              (0, import_react130.createElement)("h3", { tabIndex: -1, ref: heading2 }, machine.name || m("Computer")),
+              (0, import_react130.createElement)(
                 "small",
                 null,
                 [
@@ -78430,13 +79110,13 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
                 ].filter(Boolean).join(" · ")
               )
             ),
-            session && button11(exited ? m("Back to device") : m("Disconnect"), () => void drop(""))
+            session && button13(exited ? m("Back to device") : m("Disconnect"), () => void drop(""))
           ),
-          session && hello && (0, import_react127.createElement)(
+          session && hello && (0, import_react130.createElement)(
             "nav",
             { className: "gb-machine-modes", "aria-label": m("Available sessions") },
             ["desktop", "terminal"].map(
-              (mode) => (0, import_react127.createElement)(
+              (mode) => (0, import_react130.createElement)(
                 "button",
                 {
                   key: mode,
@@ -78455,7 +79135,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
                     });
                   }
                 },
-                (0, import_react127.createElement)(Icon, { name: mode === "terminal" ? "terminal" : "monitor", size: 15 }),
+                (0, import_react130.createElement)(Icon, { name: mode === "terminal" ? "terminal" : "monitor", size: 15 }),
                 m(mode === "terminal" ? "Terminal" : "Desktop")
               )
             )
@@ -78467,12 +79147,12 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   );
 }
 function RemoteComputersButton({ client }) {
-  const [open, setOpen] = (0, import_react127.useState)(false);
-  return (0, import_react127.createElement)(
-    import_react127.Fragment,
+  const [open, setOpen] = (0, import_react130.useState)(false);
+  return (0, import_react130.createElement)(
+    import_react130.Fragment,
     null,
-    button11(
-      (0, import_react127.createElement)(Icon, { name: "monitor", size: 17 }),
+    button13(
+      (0, import_react130.createElement)(Icon, { name: "monitor", size: 17 }),
       () => setOpen(true),
       {
         className: "gb-workspace-action",
@@ -78481,25 +79161,25 @@ function RemoteComputersButton({ client }) {
         "aria-haspopup": "dialog"
       }
     ),
-    open && (0, import_react127.createElement)(RemoteComputerSessions, { client, close: () => setOpen(false) })
+    open && (0, import_react130.createElement)(RemoteComputerSessions, { client, close: () => setOpen(false) })
   );
 }
 
 // src/client/workspace-inbox.js
-var import_react130 = require("react");
+var import_react133 = require("react");
 
 // src/client/controls.js
-var import_react128 = require("react");
-var button12 = (label2, action3, props = {}) => (0, import_react128.createElement)("button", { type: "button", onClick: action3, ...props }, label2);
-var field3 = (label2, input4) => (0, import_react128.createElement)("label", { className: "gb-field" }, (0, import_react128.createElement)("span", null, label2), input4);
-var option5 = (value, label2) => (0, import_react128.createElement)("option", { key: value, value }, label2);
-var badge2 = (status, label2 = statusText(status)) => (0, import_react128.createElement)("span", { className: "gb-status", "data-status": status }, label2);
+var import_react131 = require("react");
+var button14 = (label2, action3, props = {}) => (0, import_react131.createElement)("button", { type: "button", onClick: action3, ...props }, label2);
+var field3 = (label2, input4) => (0, import_react131.createElement)("label", { className: "gb-field" }, (0, import_react131.createElement)("span", null, label2), input4);
+var option5 = (value, label2) => (0, import_react131.createElement)("option", { key: value, value }, label2);
+var badge2 = (status, label2 = statusText(status)) => (0, import_react131.createElement)("span", { className: "gb-status", "data-status": status }, label2);
 var valueOf = (form, key) => String(form.get(key) ?? "").trim();
-var submit = (name, disabled) => (0, import_react128.createElement)("button", { type: "submit", className: "gb-primary", disabled }, name);
-var input3 = (name, props = {}) => (0, import_react128.createElement)("input", { name, required: true, ...props });
-var area = (name, props = {}) => (0, import_react128.createElement)("textarea", { name, required: true, rows: 2, ...props });
-var row = (...children) => (0, import_react128.createElement)("div", { className: "gb-row" }, ...children);
-var empty = (message2) => (0, import_react128.createElement)("p", { className: "gb-muted" }, message2);
+var submit = (name, disabled) => (0, import_react131.createElement)("button", { type: "submit", className: "gb-primary", disabled }, name);
+var input3 = (name, props = {}) => (0, import_react131.createElement)("input", { name, required: true, ...props });
+var area = (name, props = {}) => (0, import_react131.createElement)("textarea", { name, required: true, rows: 2, ...props });
+var row = (...children) => (0, import_react131.createElement)("div", { className: "gb-row" }, ...children);
+var empty = (message2) => (0, import_react131.createElement)("p", { className: "gb-muted" }, message2);
 var stamp4 = (value) => {
   if (value == null) return "";
   const date = new Date(value);
@@ -78525,7 +79205,7 @@ function formAction(run2, build, after) {
 }
 function QuestionForm({ item, run: run2, pending }) {
   const questions = item.questions?.length ? item.questions : [{ id: "answer", question: item.text, options: item.options }];
-  const [responses, setResponses] = (0, import_react128.useState)({});
+  const [responses, setResponses] = (0, import_react131.useState)({});
   const set = (id, patch) => setResponses((old) => ({ ...old, [id]: { ...old[id], ...patch } }));
   const answers = Object.fromEntries(
     questions.map((q3, index) => {
@@ -78540,7 +79220,7 @@ function QuestionForm({ item, run: run2, pending }) {
     if (complete)
       void run2({ action: "interaction.respond", interactionId: item.id, decision: "answer", answer: answers });
   };
-  return (0, import_react128.createElement)(
+  return (0, import_react131.createElement)(
     "form",
     { className: "gb-form", onSubmit: send },
     questions.map((q3, index) => {
@@ -78551,19 +79231,19 @@ function QuestionForm({ item, run: run2, pending }) {
         const selected = q3.multiSelect ? checked ? [...value.selected ?? [], target] : (value.selected ?? []).filter((o2) => o2 !== target) : [target];
         set(id, { selected, ...q3.multiSelect ? {} : { custom: "" } });
       };
-      return (0, import_react128.createElement)(
+      return (0, import_react131.createElement)(
         "fieldset",
         { key: id, className: "gb-question" },
-        (0, import_react128.createElement)("legend", null, q3.question ?? q3.header ?? item.text),
-        q3.detail && (0, import_react128.createElement)("small", null, textOf(q3.detail)),
-        choices.length > 0 && (0, import_react128.createElement)(
+        (0, import_react131.createElement)("legend", null, q3.question ?? q3.header ?? item.text),
+        q3.detail && (0, import_react131.createElement)("small", null, textOf(q3.detail)),
+        choices.length > 0 && (0, import_react131.createElement)(
           "div",
           { className: "gb-checks" },
           choices.map(
-            (choice2) => (0, import_react128.createElement)(
+            (choice2) => (0, import_react131.createElement)(
               "label",
               { key: choice2.value },
-              (0, import_react128.createElement)("input", {
+              (0, import_react131.createElement)("input", {
                 type: q3.multiSelect ? "checkbox" : "radio",
                 name: `choice-${id}`,
                 checked: (value.selected ?? []).includes(choice2.value),
@@ -78594,18 +79274,18 @@ function Interaction({ item, name, run: run2, pending }) {
   const choices = optionsOf(item.options);
   const question = /question|elicit|ask|input/i.test(item.type);
   const respond = (decision) => run2({ action: "interaction.respond", interactionId: item.id, decision });
-  return (0, import_react128.createElement)(
+  return (0, import_react131.createElement)(
     "article",
     { className: "gb-interaction" },
-    row((0, import_react128.createElement)("strong", null, question ? "Agent 提问" : "工具审批"), (0, import_react128.createElement)("small", null, name)),
-    !question && (0, import_react128.createElement)("div", { className: "gb-text" }, textOf(item.text)),
-    (item.details ?? item.detail) && (0, import_react128.createElement)("pre", null, textOf(item.details ?? item.detail)),
-    item.error && (0, import_react128.createElement)("div", { role: "alert", className: "gb-error" }, textOf(item.error)),
-    isPendingInteraction(item) ? question ? (0, import_react128.createElement)(QuestionForm, { item, run: run2, pending }) : row(
+    row((0, import_react131.createElement)("strong", null, question ? "Agent 提问" : "工具审批"), (0, import_react131.createElement)("small", null, name)),
+    !question && (0, import_react131.createElement)("div", { className: "gb-text" }, textOf(item.text)),
+    (item.details ?? item.detail) && (0, import_react131.createElement)("pre", null, textOf(item.details ?? item.detail)),
+    item.error && (0, import_react131.createElement)("div", { role: "alert", className: "gb-error" }, textOf(item.error)),
+    isPendingInteraction(item) ? question ? (0, import_react131.createElement)(QuestionForm, { item, run: run2, pending }) : row(
       ...choices.map(
-        (choice2) => button12(choice2.label, () => respond(choice2.value), { key: choice2.value, disabled: pending })
+        (choice2) => button14(choice2.label, () => respond(choice2.value), { key: choice2.value, disabled: pending })
       ),
-      !choices.length && button12("拒绝", () => respond("deny"), { disabled: pending })
+      !choices.length && button14("拒绝", () => respond("deny"), { disabled: pending })
     ) : badge2(item.status)
   );
 }
@@ -78619,9 +79299,9 @@ var transferable = /* @__PURE__ */ new Set([
   "failed"
 ]);
 function TaskOperations({ task, bots, run: run2, pending }) {
-  const [draft, setDraft] = (0, import_react128.useState)(null);
-  const [evidence, setEvidence] = (0, import_react128.useState)("");
-  const [ownerId, setOwnerId] = (0, import_react128.useState)("");
+  const [draft, setDraft] = (0, import_react131.useState)(null);
+  const [evidence, setEvidence] = (0, import_react131.useState)("");
+  const [ownerId, setOwnerId] = (0, import_react131.useState)("");
   const eligible = bots.filter((member) => member.id !== task.ownerId);
   const begin = (kind) => {
     setDraft({ kind, guard: taskGuard(task), evidenceRevision: task.evidenceRevision });
@@ -78643,24 +79323,24 @@ function TaskOperations({ task, bots, run: run2, pending }) {
     await run2(request4, () => setDraft((current2) => current2 === draft ? null : current2));
   };
   const report = ["assigned", "working", "awaiting-report", "reported"].includes(task.status);
-  return (0, import_react128.createElement)(
+  return (0, import_react131.createElement)(
     "div",
     { className: "gb-stack" },
     row(
-      report && button12(task.status === "reported" ? "补充证据" : "报告任务结果", () => begin("report"), {
+      report && button14(task.status === "reported" ? "补充证据" : "报告任务结果", () => begin("report"), {
         disabled: pending
       }),
-      task.status === "reported" && button12("验收任务", () => begin("review"), { disabled: pending }),
-      transferable.has(task.status) && eligible.length > 0 && button12("移交任务", () => begin("transfer"), { disabled: pending }),
-      task.status === "failed" && button12("重试任务", () => begin("retry"), { disabled: pending })
+      task.status === "reported" && button14("验收任务", () => begin("review"), { disabled: pending }),
+      transferable.has(task.status) && eligible.length > 0 && button14("移交任务", () => begin("transfer"), { disabled: pending }),
+      task.status === "failed" && button14("重试任务", () => begin("retry"), { disabled: pending })
     ),
-    draft && (0, import_react128.createElement)(
+    draft && (0, import_react131.createElement)(
       "form",
       { className: "gb-form", onSubmit: commit },
-      stale && (0, import_react128.createElement)("small", { role: "status" }, "负责人、状态或证据已经更新，请重新选择任务操作。"),
+      stale && (0, import_react131.createElement)("small", { role: "status" }, "负责人、状态或证据已经更新，请重新选择任务操作。"),
       draft.kind === "transfer" && field3(
         "新负责人",
-        (0, import_react128.createElement)(
+        (0, import_react131.createElement)(
           "select",
           {
             name: "transferOwner",
@@ -78678,7 +79358,7 @@ function TaskOperations({ task, bots, run: run2, pending }) {
       ),
       row(
         draft.kind === "review" ? ["approve", "reject"].map(
-          (value) => (0, import_react128.createElement)(
+          (value) => (0, import_react131.createElement)(
             "button",
             { type: "submit", key: value, value, disabled: pending || stale },
             value === "approve" ? "验收通过" : "退回修改"
@@ -78687,7 +79367,7 @@ function TaskOperations({ task, bots, run: run2, pending }) {
           { transfer: "确认移交", retry: "确认重试", report: "提交结果" }[draft.kind],
           pending || stale
         ),
-        button12("取消操作", () => setDraft(null))
+        button14("取消操作", () => setDraft(null))
       )
     )
   );
@@ -78695,33 +79375,33 @@ function TaskOperations({ task, bots, run: run2, pending }) {
 function Evidence({ label: label2, value }) {
   const { full: full2, summary, expandable } = evidenceSummary(value);
   if (!full2) return null;
-  if (!expandable) return (0, import_react128.createElement)("p", { className: "gb-evidence" }, (0, import_react128.createElement)("small", null, label2), " ", full2);
-  return (0, import_react128.createElement)(
+  if (!expandable) return (0, import_react131.createElement)("p", { className: "gb-evidence" }, (0, import_react131.createElement)("small", null, label2), " ", full2);
+  return (0, import_react131.createElement)(
     "details",
     { className: "gb-evidence" },
-    (0, import_react128.createElement)("summary", { title: `展开${label2}` }, (0, import_react128.createElement)("small", null, label2), " ", summary),
-    (0, import_react128.createElement)("pre", null, full2)
+    (0, import_react131.createElement)("summary", { title: `展开${label2}` }, (0, import_react131.createElement)("small", null, label2), " ", summary),
+    (0, import_react131.createElement)("pre", null, full2)
   );
 }
 function TaskBoard2({ workspace, bots, tasks, run: run2, pending, readOnly, focusTask, openBot }) {
   const taskId = focusTask?.taskId;
   const taskPresent = Boolean(taskId && tasks.some((task) => task.id === taskId));
-  (0, import_react128.useEffect)(() => {
+  (0, import_react131.useEffect)(() => {
     if (taskPresent) document.getElementById("gb-task-" + taskId)?.focus();
   }, [focusTask, taskPresent, taskId]);
   const counts2 = /* @__PURE__ */ new Map();
   for (const task of tasks) counts2.set(task.status, (counts2.get(task.status) ?? 0) + 1);
   const prerequisites = tasks.filter((task) => task.status !== "skipped");
   const totals = [...counts2].map(([status, count]) => `${statusText(status)} ${count}`).join(" · ");
-  return (0, import_react128.createElement)(
+  return (0, import_react131.createElement)(
     "section",
     { className: "gb-stack" },
-    totals && (0, import_react128.createElement)("small", null, totals),
-    (0, import_react128.createElement)(
+    totals && (0, import_react131.createElement)("small", null, totals),
+    (0, import_react131.createElement)(
       "details",
       { className: "gb-section" },
-      (0, import_react128.createElement)("summary", null, "分配任务"),
-      (0, import_react128.createElement)(
+      (0, import_react131.createElement)("summary", null, "分配任务"),
+      (0, import_react131.createElement)(
         "form",
         {
           className: "gb-form",
@@ -78737,22 +79417,22 @@ function TaskBoard2({ workspace, bots, tasks, run: run2, pending, readOnly, focu
         field3("任务名称", input3("title")),
         field3(
           "负责人",
-          (0, import_react128.createElement)(
+          (0, import_react131.createElement)(
             "select",
             { name: "ownerId", required: true },
             bots.map((bot) => option5(bot.id, bot.name))
           )
         ),
         field3("验收条件", area("criteria")),
-        prerequisites.length > 0 && (0, import_react128.createElement)(
+        prerequisites.length > 0 && (0, import_react131.createElement)(
           "div",
           { className: "gb-checks" },
-          (0, import_react128.createElement)("span", null, "依赖任务"),
+          (0, import_react131.createElement)("span", null, "依赖任务"),
           ...prerequisites.map(
-            (task) => (0, import_react128.createElement)(
+            (task) => (0, import_react131.createElement)(
               "label",
               { key: task.id },
-              (0, import_react128.createElement)("input", { name: "dependsOn", type: "checkbox", value: task.id }),
+              (0, import_react131.createElement)("input", { name: "dependsOn", type: "checkbox", value: task.id }),
               task.workflowNodeId ? task.title + " · " + task.runId.slice(0, 8) : task.title
             )
           )
@@ -78763,55 +79443,55 @@ function TaskBoard2({ workspace, bots, tasks, run: run2, pending, readOnly, focu
     !tasks.length && empty("尚未分配任务。"),
     tasks.map((task) => {
       const owner = bots.find((bot) => bot.id === task.ownerId);
-      return (0, import_react128.createElement)(
+      return (0, import_react131.createElement)(
         "article",
         { className: "gb-card", key: task.id, id: "gb-task-" + task.id, tabIndex: -1 },
-        row((0, import_react128.createElement)("h3", null, task.title), badge2(task.status)),
-        (0, import_react128.createElement)(
+        row((0, import_react131.createElement)("h3", null, task.title), badge2(task.status)),
+        (0, import_react131.createElement)(
           "small",
           null,
           "负责人 · ",
-          owner ? button12(owner.name, () => openBot(owner), { title: "打开负责 Bot 的当前会话" }) : "Bot 已不可访问",
+          owner ? button14(owner.name, () => openBot(owner), { title: "打开负责 Bot 的当前会话" }) : "Bot 已不可访问",
           task.workflowNodeId && " · 工作流运行 " + task.runId.slice(0, 8)
         ),
-        (0, import_react128.createElement)("p", { className: "gb-text" }, `验收条件 · ${textOf(task.criteria) || "—"}`),
-        task.dependsOn?.length > 0 && (0, import_react128.createElement)(
+        (0, import_react131.createElement)("p", { className: "gb-text" }, `验收条件 · ${textOf(task.criteria) || "—"}`),
+        task.dependsOn?.length > 0 && (0, import_react131.createElement)(
           "p",
           null,
           `依赖 · ${task.dependsOn.map((id) => tasks.find((item) => item.id === id)?.title ?? id).join("、")}`
         ),
-        task.evidence && (0, import_react128.createElement)(Evidence, { label: "证据", value: task.evidence }),
-        task.review && textOf(task.review).trim() !== textOf(task.evidence).trim() && (0, import_react128.createElement)(Evidence, { label: "验收意见", value: task.review }),
-        task.failure && (0, import_react128.createElement)(
+        task.evidence && (0, import_react131.createElement)(Evidence, { label: "证据", value: task.evidence }),
+        task.review && textOf(task.review).trim() !== textOf(task.evidence).trim() && (0, import_react131.createElement)(Evidence, { label: "验收意见", value: task.review }),
+        task.failure && (0, import_react131.createElement)(
           "p",
           { className: "gb-text" },
           `失败 · ${[task.failure.kind, task.failure.reason && hostText(task.failure.reason)].filter(Boolean).join(" · ") || textOf(task.failure)}`
         ),
-        task.blockedBy?.length > 0 && (0, import_react128.createElement)(
+        task.blockedBy?.length > 0 && (0, import_react131.createElement)(
           "p",
           null,
           `阻塞 · ${[task.blockedBy].flat().map((id) => tasks.find((row2) => row2.id === id)?.title ?? id).join("、")}`
         ),
-        task.pendingOwnerId && (0, import_react128.createElement)(
+        task.pendingOwnerId && (0, import_react131.createElement)(
           "p",
           null,
           `等待移交 · ${bots.find((row2) => row2.id === task.pendingOwnerId)?.name ?? task.pendingOwnerId}`
         ),
-        !readOnly && (0, import_react128.createElement)(TaskOperations, { task, bots, run: run2, pending })
+        !readOnly && (0, import_react131.createElement)(TaskOperations, { task, bots, run: run2, pending })
       );
     })
   );
 }
 
 // src/client/team-templates.js
-var import_react129 = require("react");
+var import_react132 = require("react");
 function TeamTemplates({ client, rooms }) {
-  const [roomId, setRoom] = (0, import_react129.useState)("");
-  const [draft, setDraft] = (0, import_react129.useState)(null);
-  const [feedback, setFeedback] = (0, import_react129.useState)("");
-  const [error, setError] = (0, import_react129.useState)("");
-  const [busy, setBusy] = (0, import_react129.useState)(false);
-  const [plans, setPlans] = (0, import_react129.useState)([]);
+  const [roomId, setRoom] = (0, import_react132.useState)("");
+  const [draft, setDraft] = (0, import_react132.useState)(null);
+  const [feedback, setFeedback] = (0, import_react132.useState)("");
+  const [error, setError] = (0, import_react132.useState)("");
+  const [busy, setBusy] = (0, import_react132.useState)(false);
+  const [plans, setPlans] = (0, import_react132.useState)([]);
   const call3 = (name, fields) => client.dispatch({ action: "team-workspace.template" + name, ...fields });
   const perform = async (fn2) => {
     setBusy(true);
@@ -78851,36 +79531,36 @@ function TeamTemplates({ client, rooms }) {
     setDraft(null);
     setPlans(await call3("Plans"));
   }
-  return (0, import_react129.createElement)(
+  return (0, import_react132.createElement)(
     "details",
     { className: "gb-inbox-section", onToggle: (e) => {
       if (e.currentTarget.open) void perform(async () => setPlans(await call3("Plans")));
     } },
-    (0, import_react129.createElement)("summary", null, "团队模板"),
-    (0, import_react129.createElement)(
+    (0, import_react132.createElement)("summary", null, "团队模板"),
+    (0, import_react132.createElement)(
       "div",
       { className: "gb-inbox-section-body" },
-      (0, import_react129.createElement)(
+      (0, import_react132.createElement)(
         "div",
         { className: "gb-modal-actions gb-template-export" },
-        (0, import_react129.createElement)(
+        (0, import_react132.createElement)(
           "label",
           { className: "gb-field" },
-          (0, import_react129.createElement)("span", null, "导出范围"),
-          (0, import_react129.createElement)(
+          (0, import_react132.createElement)("span", null, "导出范围"),
+          (0, import_react132.createElement)(
             "select",
             { value: roomId, onChange: (e) => setRoom(e.target.value) },
-            (0, import_react129.createElement)("option", { value: "" }, "所有公开成员和群"),
-            rooms.map((r) => (0, import_react129.createElement)("option", { key: r.id, value: r.id }, r.name))
+            (0, import_react132.createElement)("option", { value: "" }, "所有公开成员和群"),
+            rooms.map((r) => (0, import_react132.createElement)("option", { key: r.id, value: r.id }, r.name))
           )
         ),
-        (0, import_react129.createElement)("button", { type: "button", disabled: busy, onClick: () => perform(download3) }, "导出模板")
+        (0, import_react132.createElement)("button", { type: "button", disabled: busy, onClick: () => perform(download3) }, "导出模板")
       ),
-      (0, import_react129.createElement)(
+      (0, import_react132.createElement)(
         "label",
         { className: "gb-field" },
-        (0, import_react129.createElement)("span", null, "导入团队模板"),
-        (0, import_react129.createElement)("input", {
+        (0, import_react132.createElement)("span", null, "导入团队模板"),
+        (0, import_react132.createElement)("input", {
           type: "file",
           accept: ".json",
           disabled: busy,
@@ -78891,31 +79571,31 @@ function TeamTemplates({ client, rooms }) {
           }
         })
       ),
-      draft && (0, import_react129.createElement)(
+      draft && (0, import_react132.createElement)(
         "section",
         { className: "gb-template-preview", "aria-label": "团队模板预览" },
-        (0, import_react129.createElement)("p", null, "新成员 · " + draft.data.bots.map((b2) => b2.name).join("、")),
-        (0, import_react129.createElement)("p", null, "群组 · " + (draft.data.rooms.map((r) => r.name).join("、") || "无")),
-        draft.data.bots.filter((b2) => b2.skills.length).map((b2) => (0, import_react129.createElement)("p", { key: b2.ref }, b2.name + " 的技能清单 · " + b2.skills.join("、"))),
-        draft.data.plans.map((p, i) => (0, import_react129.createElement)("p", { key: i }, "暂停计划 · " + p.title)),
-        draft.data.workflows?.map((flow, i) => (0, import_react129.createElement)(
+        (0, import_react132.createElement)("p", null, "新成员 · " + draft.data.bots.map((b2) => b2.name).join("、")),
+        (0, import_react132.createElement)("p", null, "群组 · " + (draft.data.rooms.map((r) => r.name).join("、") || "无")),
+        draft.data.bots.filter((b2) => b2.skills.length).map((b2) => (0, import_react132.createElement)("p", { key: b2.ref }, b2.name + " 的技能清单 · " + b2.skills.join("、"))),
+        draft.data.plans.map((p, i) => (0, import_react132.createElement)("p", { key: i }, "暂停计划 · " + p.title)),
+        draft.data.workflows?.map((flow, i) => (0, import_react132.createElement)(
           "p",
           { key: "flow-" + i },
           "工作流 · " + flow.name + "（" + flow.nodes.length + " 个节点）"
         )),
-        (0, import_react129.createElement)("button", { type: "button", className: "gb-modal-primary", disabled: busy, onClick: () => perform(install) }, "确认导入模板")
+        (0, import_react132.createElement)("button", { type: "button", className: "gb-modal-primary", disabled: busy, onClick: () => perform(install) }, "确认导入模板")
       ),
-      plans.map((p) => (0, import_react129.createElement)(
+      plans.map((p) => (0, import_react132.createElement)(
         "div",
         { key: p.id, className: "gb-modal-actions gb-template-plan" },
-        (0, import_react129.createElement)("span", null, p.title + " · " + ({ paused: "已暂停", enabling: "待核对", enabled: "已启用" }[p.status] ?? p.status)),
-        p.status === "paused" && (0, import_react129.createElement)("button", { type: "button", disabled: busy, onClick: () => perform(async () => {
+        (0, import_react132.createElement)("span", null, p.title + " · " + ({ paused: "已暂停", enabling: "待核对", enabled: "已启用" }[p.status] ?? p.status)),
+        p.status === "paused" && (0, import_react132.createElement)("button", { type: "button", disabled: busy, onClick: () => perform(async () => {
           await call3("Enable", { id: p.id });
           setPlans(await call3("Plans"));
         }) }, "启用计划")
       )),
-      feedback && (0, import_react129.createElement)("p", { className: "gb-modal-note", role: "status" }, feedback),
-      error && (0, import_react129.createElement)("p", { className: "gb-modal-note", role: "alert" }, error)
+      feedback && (0, import_react132.createElement)("p", { className: "gb-modal-note", role: "status" }, feedback),
+      error && (0, import_react132.createElement)("p", { className: "gb-modal-note", role: "alert" }, error)
     )
   );
 }
@@ -78923,13 +79603,13 @@ function TeamTemplates({ client, rooms }) {
 // src/client/workspace-inbox.js
 var title = "工作台收件箱";
 function Inbox({ client, close, onWork }) {
-  const mounted = (0, import_react130.useRef)(false);
-  const version = (0, import_react130.useRef)(0);
-  const [state, setState] = (0, import_react130.useState)(null);
-  const [error, setError] = (0, import_react130.useState)("");
-  const [loadError, setLoadError] = (0, import_react130.useState)("");
-  const [busy, setBusy] = (0, import_react130.useState)(false);
-  const reload = (0, import_react130.useCallback)(async () => {
+  const mounted = (0, import_react133.useRef)(false);
+  const version = (0, import_react133.useRef)(0);
+  const [state, setState] = (0, import_react133.useState)(null);
+  const [error, setError] = (0, import_react133.useState)("");
+  const [loadError, setLoadError] = (0, import_react133.useState)("");
+  const [busy, setBusy] = (0, import_react133.useState)(false);
+  const reload = (0, import_react133.useCallback)(async () => {
     const id = ++version.current;
     try {
       const data = await client.dispatch({ action: "team-workspace.inbox" });
@@ -78941,7 +79621,7 @@ function Inbox({ client, close, onWork }) {
       if (mounted.current && version.current === id) setLoadError(e.message);
     }
   }, [client]);
-  (0, import_react130.useEffect)(() => {
+  (0, import_react133.useEffect)(() => {
     mounted.current = true;
     let stopped = false;
     let timer;
@@ -78968,51 +79648,51 @@ function Inbox({ client, close, onWork }) {
     await reload();
     if (mounted.current) setBusy(false);
   }
-  return (0, import_react130.createElement)(
+  return (0, import_react133.createElement)(
     GodbotModal,
     { title, close },
-    (error || loadError) && (0, import_react130.createElement)("p", { className: "gb-modal-note", role: "alert" }, error || loadError),
-    !state && !loadError && (0, import_react130.createElement)("p", { className: "gb-modal-note", role: "status" }, "正在读取…"),
-    onWork && (0, import_react130.createElement)("button", { type: "button", className: "bt-soft", onClick: onWork }, "查看需要我处理的工作项"),
-    state?.rows.length === 0 && (0, import_react130.createElement)(
+    (error || loadError) && (0, import_react133.createElement)("p", { className: "gb-modal-note", role: "alert" }, error || loadError),
+    !state && !loadError && (0, import_react133.createElement)("p", { className: "gb-modal-note", role: "status" }, "正在读取…"),
+    onWork && (0, import_react133.createElement)("button", { type: "button", className: "bt-soft", onClick: onWork }, "查看需要我处理的工作项"),
+    state?.rows.length === 0 && (0, import_react133.createElement)(
       "p",
       { className: "gb-modal-note" },
-      (0, import_react130.createElement)(Icon, { name: "task", size: 17 }),
+      (0, import_react133.createElement)(Icon, { name: "task", size: 17 }),
       "当前没有待处理的审批或提问。"
     ),
-    state?.rows.map((item) => (0, import_react130.createElement)(Interaction, {
+    state?.rows.map((item) => (0, import_react133.createElement)(Interaction, {
       key: item.source + "/" + item.id,
       item,
       name: [item.team, item.label].filter(Boolean).join(" · "),
       pending: busy,
       run: (input4) => submit2({ action: "team-workspace.answer", source: item.source, sessionId: item.sessionId, id: item.id, decision: input4.decision, answer: input4.answer })
     })),
-    state && (0, import_react130.createElement)(TeamTemplates, { client, rooms: state.rooms }),
-    state?.rooms.length > 0 && (0, import_react130.createElement)(
+    state && (0, import_react133.createElement)(TeamTemplates, { client, rooms: state.rooms }),
+    state?.rooms.length > 0 && (0, import_react133.createElement)(
       "details",
       { className: "gb-inbox-section" },
-      (0, import_react130.createElement)("summary", null, "群聊自动分派"),
-      (0, import_react130.createElement)(
+      (0, import_react133.createElement)("summary", null, "群聊自动分派"),
+      (0, import_react133.createElement)(
         "div",
         { className: "gb-inbox-section-body" },
-        (0, import_react130.createElement)("p", { className: "gb-muted" }, "使用团队的 DSH 模型为普通消息选择一名成员。点名优先，判断不明确时交给管理员。"),
-        state.rooms.map((room2) => (0, import_react130.createElement)(
+        (0, import_react133.createElement)("p", { className: "gb-muted" }, "使用团队的 DSH 模型为普通消息选择一名成员。点名优先，判断不明确时交给管理员。"),
+        state.rooms.map((room2) => (0, import_react133.createElement)(
           "label",
           { key: room2.id, className: "gb-inbox-routing" },
-          (0, import_react130.createElement)("input", { type: "checkbox", checked: room2.enabled, disabled: busy, onChange: (e) => submit2({ action: "team-workspace.routing", roomId: room2.id, enabled: e.target.checked }) }),
+          (0, import_react133.createElement)("input", { type: "checkbox", checked: room2.enabled, disabled: busy, onChange: (e) => submit2({ action: "team-workspace.routing", roomId: room2.id, enabled: e.target.checked }) }),
           room2.name
         ))
       )
     )
   );
 }
-function WorkspaceInbox({ client, onWork, onOpen }) {
-  const [open, setOpen] = (0, import_react130.useState)(false);
-  return (0, import_react130.createElement)(
-    import_react130.Fragment,
+function WorkspaceInbox({ client, onWork, onOpen, disabledReason }) {
+  const [open, setOpen] = (0, import_react133.useState)(false);
+  return (0, import_react133.createElement)(
+    import_react133.Fragment,
     null,
-    (0, import_react130.createElement)("button", { type: "button", className: "gb-workspace-action", title, "aria-label": title, "aria-haspopup": "dialog", onClick: onOpen ?? (() => setOpen(true)) }, (0, import_react130.createElement)(Icon, { name: "inbox", size: 17 })),
-    open && (0, import_react130.createElement)(Inbox, { client, close: () => setOpen(false), onWork: onWork && (() => {
+    (0, import_react133.createElement)("button", { type: "button", className: "gb-workspace-action", title: disabledReason ?? title, "aria-label": title, disabled: Boolean(disabledReason), "aria-description": disabledReason, "aria-haspopup": "dialog", onClick: onOpen ?? (() => setOpen(true)) }, (0, import_react133.createElement)(Icon, { name: "inbox", size: 17 })),
+    open && (0, import_react133.createElement)(Inbox, { client, close: () => setOpen(false), onWork: onWork && (() => {
       setOpen(false);
       onWork();
     }) })
@@ -79024,7 +79704,7 @@ var workspace_actions_default = ".gb-workspace-actions {\n  display: flex;\n  al
 
 // src/client/workspace-actions.js
 function WorkspaceActionDock({ wide = true, computerControls, children }) {
-  return (0, import_react131.createElement)(
+  return (0, import_react134.createElement)(
     "nav",
     {
       className: "gb-workspace-actions",
@@ -79032,54 +79712,56 @@ function WorkspaceActionDock({ wide = true, computerControls, children }) {
       "data-rail": !wide || void 0,
       "data-computer-controls": computerControls ? "" : void 0
     },
-    (0, import_react131.createElement)("style", null, workspace_actions_default),
+    (0, import_react134.createElement)("style", null, workspace_actions_default),
     children
   );
 }
 function WorkBoardShortcut({ onClick, active: active2 }) {
   const label2 = t("Work board");
-  return (0, import_react131.createElement)("button", {
+  return (0, import_react134.createElement)("button", {
     type: "button",
     className: "gb-workspace-action",
     title: label2,
     "aria-label": label2,
     "aria-pressed": active2,
     onClick
-  }, (0, import_react131.createElement)(Icon, { name: "board", size: 17 }));
+  }, (0, import_react134.createElement)(Icon, { name: "board", size: 17 }));
 }
-function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onInbox, onTransfer, onWorkBoard, onWork }) {
+function WorkspaceActions({ wide, client, computerButton, onAutomation, onBack, onInbox, onTransfer, onWorkBoard, onWork, boardActive, disabledReason }) {
   const automation = t("Automation");
-  return (0, import_react131.createElement)(
+  return (0, import_react134.createElement)(
     WorkspaceActionDock,
     { wide: !!wide, computerControls: !!computerButton },
     computerButton?.({ client, wide }),
-    (0, import_react131.createElement)("button", {
+    (0, import_react134.createElement)("button", {
       type: "button",
       className: "gb-workspace-action gb-automation-shortcut",
-      title: automation,
+      title: disabledReason ?? automation,
+      disabled: Boolean(disabledReason),
+      "aria-description": disabledReason,
       "aria-label": automation,
       "aria-haspopup": "dialog",
       onClick: onAutomation
-    }, (0, import_react131.createElement)(Icon, { name: "clock", size: 17 })),
-    !computerButton && (0, import_react131.createElement)(RemoteComputersButton, { client }),
-    (0, import_react131.createElement)(WorkspaceInbox, { client, onWork, onOpen: onInbox }),
-    hasRelayAccountUI() && (0, import_react131.createElement)(FileTransferButton, { onOpen: onTransfer }),
-    onWorkBoard ? (0, import_react131.createElement)(WorkBoardShortcut, { onClick: onWorkBoard }) : null,
-    onBack ? (0, import_react131.createElement)("button", {
+    }, (0, import_react134.createElement)(Icon, { name: "clock", size: 17 })),
+    !computerButton && (0, import_react134.createElement)(RemoteComputersButton, { client }),
+    (0, import_react134.createElement)(WorkspaceInbox, { client, onWork, onOpen: onInbox, disabledReason }),
+    hasRelayAccountUI() && (0, import_react134.createElement)(FileTransferButton, { onOpen: onTransfer, disabledReason }),
+    onWorkBoard ? (0, import_react134.createElement)(WorkBoardShortcut, { onClick: onWorkBoard, active: boardActive }) : null,
+    onBack ? (0, import_react134.createElement)("button", {
       type: "button",
       className: "gb-workspace-action",
       title: "返回 dsh",
       "aria-label": "返回 dsh",
       onClick: onBack
-    }, (0, import_react131.createElement)(Icon, { name: "back", size: 17 })) : null
+    }, (0, import_react134.createElement)(Icon, { name: "back", size: 17 })) : null
   );
 }
 
 // src/client/task-settings.js
-var import_react137 = require("react");
+var import_react140 = require("react");
 
 // src/client/usage-limits.js
-var import_react132 = require("react");
+var import_react135 = require("react");
 var limits = {
   dailyTokens: "每日 token",
   monthlyTokens: "每月 token",
@@ -79087,10 +79769,10 @@ var limits = {
   monthlyUsd: "每月估算美元"
 };
 function UsageLimits({ client, bots, models }) {
-  const [subject, setSubject] = (0, import_react132.useState)("profile");
-  const [state, setState] = (0, import_react132.useState)(null);
-  const [error, setError] = (0, import_react132.useState)("");
-  const [busy, setBusy] = (0, import_react132.useState)(false);
+  const [subject, setSubject] = (0, import_react135.useState)("profile");
+  const [state, setState] = (0, import_react135.useState)(null);
+  const [error, setError] = (0, import_react135.useState)("");
+  const [busy, setBusy] = (0, import_react135.useState)(false);
   async function load(id, settings2) {
     setBusy(true);
     setError("");
@@ -79108,14 +79790,14 @@ function UsageLimits({ client, bots, models }) {
       setBusy(false);
     }
   }
-  (0, import_react132.useEffect)(() => {
+  (0, import_react135.useEffect)(() => {
     void load("profile");
   }, [client]);
   const s15 = state?.settings;
-  return (0, import_react132.createElement)(
+  return (0, import_react135.createElement)(
     "div",
     { className: "gb-card" },
-    (0, import_react132.createElement)(
+    (0, import_react135.createElement)(
       "form",
       {
         className: "gb-form",
@@ -79126,21 +79808,21 @@ function UsageLimits({ client, bots, models }) {
       },
       field3(
         "适用范围",
-        (0, import_react132.createElement)(
+        (0, import_react135.createElement)(
           "select",
           {
             name: "subject",
             defaultValue: subject,
             required: true
           },
-          (0, import_react132.createElement)("option", { value: "profile" }, "整个 profile"),
-          bots.map((bot) => (0, import_react132.createElement)("option", { key: bot.id, value: bot.id }, bot.name))
+          (0, import_react135.createElement)("option", { value: "profile" }, "整个 profile"),
+          bots.map((bot) => (0, import_react135.createElement)("option", { key: bot.id, value: bot.id }, bot.name))
         )
       ),
-      (0, import_react132.createElement)("button", { disabled: busy }, "查看用量与设置")
+      (0, import_react135.createElement)("button", { disabled: busy }, "查看用量与设置")
     ),
-    error && (0, import_react132.createElement)("p", { role: "alert", className: "gb-error" }, error),
-    s15 && (0, import_react132.createElement)(
+    error && (0, import_react135.createElement)("p", { role: "alert", className: "gb-error" }, error),
+    s15 && (0, import_react135.createElement)(
       "form",
       {
         key: state.subject + "-" + JSON.stringify(s15),
@@ -79160,30 +79842,30 @@ function UsageLimits({ client, bots, models }) {
           }
         }
       },
-      (0, import_react132.createElement)(
+      (0, import_react135.createElement)(
         "p",
         null,
         "UTC 今日 " + state.daily.tokens + " token · 本月 " + state.monthly.tokens + " token · 已定价部分约 $" + state.monthly.estimatedUsd.toFixed(4)
       ),
-      (0, import_react132.createElement)(
+      (0, import_react135.createElement)(
         "p",
         null,
         "本月未定价 " + state.monthly.unpricedCalls + " 次，未报告用量 " + state.monthly.unreported + " 轮。"
       ),
-      ...(state.deferred ?? []).map((item) => (0, import_react132.createElement)("p", { key: item.id }, item.status === "unknown" ? "投递结果待核对 · " + item.sessionId : "已暂缓 · " + item.sessionId + " · " + item.limit + " · " + new Date(item.resetsAt).toLocaleString())),
+      ...(state.deferred ?? []).map((item) => (0, import_react135.createElement)("p", { key: item.id }, item.status === "unknown" ? "投递结果待核对 · " + item.sessionId : "已暂缓 · " + item.sessionId + " · " + item.limit + " · " + new Date(item.resetsAt).toLocaleString())),
       ...(state.fallback ?? []).map(
-        (hold) => (0, import_react132.createElement)(
+        (hold) => (0, import_react135.createElement)(
           "p",
           { key: hold.from },
           hold.active ? hold.from + " 额度已用尽，正在使用 " + hold.backup + "。下次尝试原模型 " + new Date(hold.until).toLocaleString() : hold.recoveredAt ? "已恢复 " + hold.from + " · " + new Date(hold.recoveredAt).toLocaleString() : "等待下一次调用核对 " + hold.from
         )
       ),
       ...Object.entries(limits).map(
-        ([key, label2]) => (0, import_react132.createElement)(
+        ([key, label2]) => (0, import_react135.createElement)(
           "label",
           { key, className: "gb-field" },
           label2,
-          (0, import_react132.createElement)("input", {
+          (0, import_react135.createElement)("input", {
             name: key,
             type: "number",
             min: 0,
@@ -79195,44 +79877,44 @@ function UsageLimits({ client, bots, models }) {
       ),
       field3(
         "达到上限时暂停",
-        (0, import_react132.createElement)(
+        (0, import_react135.createElement)(
           "select",
           { name: "stops", defaultValue: s15.stops ?? "unattended" },
-          (0, import_react132.createElement)("option", { value: "unattended" }, "无人值守的新任务"),
-          (0, import_react132.createElement)("option", { value: "all" }, "所有新任务")
+          (0, import_react135.createElement)("option", { value: "unattended" }, "无人值守的新任务"),
+          (0, import_react135.createElement)("option", { value: "all" }, "所有新任务")
         )
       ),
       subject === "profile" ? field3(
         "模型估价（每百万 token 美元）",
-        (0, import_react132.createElement)("textarea", {
+        (0, import_react135.createElement)("textarea", {
           name: "rates",
           defaultValue: JSON.stringify(s15.rates ?? {}, null, 2),
           placeholder: '{"provider/model":{"input":1,"output":2}}'
         })
       ) : field3(
         "确认模型额度耗尽时使用",
-        (0, import_react132.createElement)(
+        (0, import_react135.createElement)(
           "select",
           { name: "backup", defaultValue: s15.backup ? s15.backup.provider + "/" + s15.backup.model : "" },
-          (0, import_react132.createElement)("option", { value: "" }, "等待原模型恢复"),
+          (0, import_react135.createElement)("option", { value: "" }, "等待原模型恢复"),
           ...models.filter((m2) => !m2.provider.startsWith("local-")).map((m2) => {
             const ref = m2.provider + "/" + m2.model;
-            return (0, import_react132.createElement)("option", { key: ref, value: ref }, ref);
+            return (0, import_react135.createElement)("option", { key: ref, value: ref }, ref);
           })
         )
       ),
-      (0, import_react132.createElement)("button", { disabled: busy }, "保存用量策略")
+      (0, import_react135.createElement)("button", { disabled: busy }, "保存用量策略")
     )
   );
 }
 
 // src/client/automation-access.js
-var import_react133 = require("react");
+var import_react136 = require("react");
 function AutomationAccess({ client, team }) {
-  const [list, setList] = (0, import_react133.useState)(null);
-  const [issued, setIssued] = (0, import_react133.useState)(null);
-  const [error, setError] = (0, import_react133.useState)("");
-  const [pending, setPending] = (0, import_react133.useState)(false);
+  const [list, setList] = (0, import_react136.useState)(null);
+  const [issued, setIssued] = (0, import_react136.useState)(null);
+  const [error, setError] = (0, import_react136.useState)("");
+  const [pending, setPending] = (0, import_react136.useState)(false);
   const call3 = (action3, args = {}) => client.dispatch({ action: "automation." + action3, teamId: team.id, ...args });
   const refresh = async () => setList(await call3("list"));
   const act = async (name, args) => {
@@ -79249,7 +79931,7 @@ function AutomationAccess({ client, team }) {
       setPending(false);
     }
   };
-  const form = (name, makeArgs, ...children) => (0, import_react133.createElement)(
+  const form = (name, makeArgs, ...children) => (0, import_react136.createElement)(
     "form",
     {
       className: "gb-form",
@@ -79260,7 +79942,7 @@ function AutomationAccess({ client, team }) {
     },
     ...children
   );
-  return (0, import_react133.createElement)(
+  return (0, import_react136.createElement)(
     "details",
     {
       className: "gb-card",
@@ -79269,9 +79951,9 @@ function AutomationAccess({ client, team }) {
         else setIssued(null);
       }
     },
-    (0, import_react133.createElement)("summary", null, "CI 凭据"),
-    (error || list?.listenError) && (0, import_react133.createElement)("p", { role: "alert", className: "gb-error" }, error || list.listenError),
-    list?.url && (0, import_react133.createElement)("p", null, "GODBOT_URL ", (0, import_react133.createElement)("code", null, list.url)),
+    (0, import_react136.createElement)("summary", null, "CI 凭据"),
+    (error || list?.listenError) && (0, import_react136.createElement)("p", { role: "alert", className: "gb-error" }, error || list.listenError),
+    list?.url && (0, import_react136.createElement)("p", null, "GODBOT_URL ", (0, import_react136.createElement)("code", null, list.url)),
     form(
       "grant",
       (fields) => ({
@@ -79279,15 +79961,15 @@ function AutomationAccess({ client, team }) {
         scopes: fields.getAll("scope"),
         targetId: fields.get("targetId")
       }),
-      field3("凭据名称", (0, import_react133.createElement)("input", { name: "name", required: true })),
+      field3("凭据名称", (0, import_react136.createElement)("input", { name: "name", required: true })),
       field3(
         "凭据执行目标",
-        (0, import_react133.createElement)(
+        (0, import_react136.createElement)(
           "select",
           { name: "targetId" },
-          (0, import_react133.createElement)("option", { value: "" }, "工作区任务和工作流"),
+          (0, import_react136.createElement)("option", { value: "" }, "工作区任务和工作流"),
           ...(list?.targets ?? []).map(
-            (t2) => (0, import_react133.createElement)(
+            (t2) => (0, import_react136.createElement)(
               "option",
               { key: t2.id, value: t2.id },
               (t2.id.startsWith("room/") ? "群聊 · " : "Bot · ") + t2.name
@@ -79301,30 +79983,30 @@ function AutomationAccess({ client, team }) {
           ["inspect", "查看与等待"],
           ["export", "导出证据"]
         ].map(
-          ([scope, label2]) => (0, import_react133.createElement)(
+          ([scope, label2]) => (0, import_react136.createElement)(
             "label",
             { key: scope },
-            (0, import_react133.createElement)("input", { type: "checkbox", name: "scope", value: scope, defaultChecked: true }),
+            (0, import_react136.createElement)("input", { type: "checkbox", name: "scope", value: scope, defaultChecked: true }),
             label2
           )
         )
       ),
-      (0, import_react133.createElement)("button", { type: "submit", disabled: pending }, "签发凭据")
+      (0, import_react136.createElement)("button", { type: "submit", disabled: pending }, "签发凭据")
     ),
     ...(list?.grants ?? []).filter((g) => !g.revoked).map(
-      (g) => (0, import_react133.createElement)(
+      (g) => (0, import_react136.createElement)(
         "div",
         { key: g.id, className: "gb-row" },
-        (0, import_react133.createElement)("span", null, g.label + " · " + g.scopes.join(", ")),
-        button12("撤销", () => void act("revoke", { id: g.id }), { disabled: pending })
+        (0, import_react136.createElement)("span", null, g.label + " · " + g.scopes.join(", ")),
+        button14("撤销", () => void act("revoke", { id: g.id }), { disabled: pending })
       )
     ),
     ...(list?.reviews ?? []).map(
-      (review) => (0, import_react133.createElement)(
+      (review) => (0, import_react136.createElement)(
         "section",
         { key: review.taskId },
-        (0, import_react133.createElement)("h4", null, review.title + " · " + review.targetId + " · R" + review.revision),
-        (0, import_react133.createElement)("pre", null, review.evidence),
+        (0, import_react136.createElement)("h4", null, review.title + " · " + review.targetId + " · R" + review.revision),
+        (0, import_react136.createElement)("pre", null, review.evidence),
         form(
           "fullReview",
           (fields) => ({
@@ -79335,39 +80017,39 @@ function AutomationAccess({ client, team }) {
           }),
           field3(
             "处理决定",
-            (0, import_react133.createElement)(
+            (0, import_react136.createElement)(
               "select",
               { name: "decision" },
-              (0, import_react133.createElement)("option", { value: "accept" }, "验收本项结果"),
-              (0, import_react133.createElement)("option", { value: "rework" }, "退回并重新执行整次任务")
+              (0, import_react136.createElement)("option", { value: "accept" }, "验收本项结果"),
+              (0, import_react136.createElement)("option", { value: "rework" }, "退回并重新执行整次任务")
             )
           ),
-          field3("验收意见", (0, import_react133.createElement)("input", { name: "evidence", required: true })),
-          (0, import_react133.createElement)("button", { type: "submit", disabled: pending }, "提交验收")
+          field3("验收意见", (0, import_react136.createElement)("input", { name: "evidence", required: true })),
+          (0, import_react136.createElement)("button", { type: "submit", disabled: pending }, "提交验收")
         )
       )
     ),
-    button12("刷新 CI 状态", () => void refresh().catch((cause) => setError(cause.message))),
-    issued && (0, import_react133.createElement)(
+    button14("刷新 CI 状态", () => void refresh().catch((cause) => setError(cause.message))),
+    issued && (0, import_react136.createElement)(
       "div",
       { role: "status" },
-      (0, import_react133.createElement)(
+      (0, import_react136.createElement)(
         "p",
         null,
         "将以下凭据保存到 GODBOT_TOKEN_FILE。仅显示一次。"
       ),
-      (0, import_react133.createElement)("code", null, issued.url),
-      (0, import_react133.createElement)("pre", { "data-sensitive": true }, issued.token),
-      button12("已保存", () => setIssued(null))
+      (0, import_react136.createElement)("code", null, issued.url),
+      (0, import_react136.createElement)("pre", { "data-sensitive": true }, issued.token),
+      button14("已保存", () => setIssued(null))
     )
   );
 }
 
 // src/client/workflows.js
-var import_react135 = require("react");
+var import_react138 = require("react");
 
 // src/client/workflow-files.js
-var import_react134 = require("react");
+var import_react137 = require("react");
 
 // src/team/workflow-graph.js
 function required(value, label2) {
@@ -79470,15 +80152,15 @@ function download2(flow, bots) {
   setTimeout(() => URL.revokeObjectURL(url), 1e3);
 }
 function WorkflowFiles({ teamId, bots, workflow, client, onImported }) {
-  const [preview, setPreview] = (0, import_react134.useState)(null);
-  const [index, setIndex] = (0, import_react134.useState)(0);
-  const [mapping, setMapping] = (0, import_react134.useState)(/* @__PURE__ */ new Map());
-  const [error, setError] = (0, import_react134.useState)("");
-  const [busy, setBusy] = (0, import_react134.useState)(false);
-  const sequence = (0, import_react134.useRef)(0);
-  const sending = (0, import_react134.useRef)(false);
-  const lastRequest = (0, import_react134.useRef)(null);
-  (0, import_react134.useEffect)(() => () => {
+  const [preview, setPreview] = (0, import_react137.useState)(null);
+  const [index, setIndex] = (0, import_react137.useState)(0);
+  const [mapping, setMapping] = (0, import_react137.useState)(/* @__PURE__ */ new Map());
+  const [error, setError] = (0, import_react137.useState)("");
+  const [busy, setBusy] = (0, import_react137.useState)(false);
+  const sequence = (0, import_react137.useRef)(0);
+  const sending = (0, import_react137.useRef)(false);
+  const lastRequest = (0, import_react137.useRef)(null);
+  (0, import_react137.useEffect)(() => () => {
     sequence.current++;
   }, [teamId]);
   const selected = preview?.workflows[index];
@@ -79522,17 +80204,17 @@ function WorkflowFiles({ teamId, bots, workflow, client, onImported }) {
       if (seq === sequence.current) setBusy(false);
     }
   }
-  return (0, import_react134.createElement)(
+  return (0, import_react137.createElement)(
     "div",
     { className: "gb-stack" },
-    row(workflow && button12("导出工作流模板", () => {
+    row(workflow && button14("导出工作流模板", () => {
       try {
         download2(workflow, bots);
         setError("");
       } catch (cause) {
         setError(cause.message);
       }
-    }), (0, import_react134.createElement)("label", { className: "gb-workflow-file" }, "导入工作流模板", (0, import_react134.createElement)("input", {
+    }), (0, import_react137.createElement)("label", { className: "gb-workflow-file" }, "导入工作流模板", (0, import_react137.createElement)("input", {
       type: "file",
       accept: ".json,application/json",
       disabled: busy,
@@ -79542,34 +80224,34 @@ function WorkflowFiles({ teamId, bots, workflow, client, onImported }) {
         void open(file);
       }
     }))),
-    selected && (0, import_react134.createElement)(
+    selected && (0, import_react137.createElement)(
       "section",
       { className: "gb-card gb-form", "aria-label": "工作流模板预览" },
-      (0, import_react134.createElement)("h3", null, "导入工作流"),
-      preview.workflows.length > 1 ? field3("选择模板中的工作流", (0, import_react134.createElement)(
+      (0, import_react137.createElement)("h3", null, "导入工作流"),
+      preview.workflows.length > 1 ? field3("选择模板中的工作流", (0, import_react137.createElement)(
         "select",
         { value: index, disabled: busy, onChange: (e) => setIndex(Number(e.target.value)) },
         preview.workflows.map((flow, i) => option5(String(i), flow.name))
-      )) : (0, import_react134.createElement)("strong", null, selected.name),
-      (0, import_react134.createElement)("p", null, selected.nodes.length + " 个节点 · " + selected.edges.length + " 条连线"),
-      required2.map((bot) => (0, import_react134.createElement)(
+      )) : (0, import_react137.createElement)("strong", null, selected.name),
+      (0, import_react137.createElement)("p", null, selected.nodes.length + " 个节点 · " + selected.edges.length + " 条连线"),
+      required2.map((bot) => (0, import_react137.createElement)(
         "label",
         { key: bot.ref, className: "gb-field" },
-        (0, import_react134.createElement)("span", null, bot.name + " 对应的 Bot"),
-        (0, import_react134.createElement)("select", { value: mapping.get(bot.ref) ?? "", disabled: busy, onChange: (e) => {
+        (0, import_react137.createElement)("span", null, bot.name + " 对应的 Bot"),
+        (0, import_react137.createElement)("select", { value: mapping.get(bot.ref) ?? "", disabled: busy, onChange: (e) => {
           const id = e.target.value;
           setMapping((previous) => new Map(previous).set(bot.ref, id));
         } }, option5("", "选择负责 Bot"), bots.map((member) => option5(member.id, member.name)))
       )),
       row(
-        button12("保存导入的工作流", save, { className: "gb-primary", disabled: busy || required2.some((bot) => !mapping.get(bot.ref)) }),
-        button12("取消导入", () => {
+        button14("保存导入的工作流", save, { className: "gb-primary", disabled: busy || required2.some((bot) => !mapping.get(bot.ref)) }),
+        button14("取消导入", () => {
           setPreview(null);
           setError("");
         }, { disabled: busy })
       )
     ),
-    error && (0, import_react134.createElement)("p", { role: "alert", className: "gb-error" }, error)
+    error && (0, import_react137.createElement)("p", { role: "alert", className: "gb-error" }, error)
   );
 }
 
@@ -79635,32 +80317,32 @@ function validateEdge(nodes, edges, edge) {
   return "";
 }
 function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled, execution }) {
-  const { positions, lanes, width, height } = (0, import_react135.useMemo)(() => layoutGraph(nodes, edges), [nodes, edges]);
-  const marker = "gb-arrow-" + (0, import_react135.useId)().replace(/[^a-zA-Z0-9_-]/g, "");
+  const { positions, lanes, width, height } = (0, import_react138.useMemo)(() => layoutGraph(nodes, edges), [nodes, edges]);
+  const marker = "gb-arrow-" + (0, import_react138.useId)().replace(/[^a-zA-Z0-9_-]/g, "");
   if (!nodes.length) return empty("添加第一个节点，指定负责 Bot和验收标准。");
-  return (0, import_react135.createElement)(
+  return (0, import_react138.createElement)(
     "div",
     { className: "gb-flow-scroll", role: "group", "aria-label": execution ? "本次运行的节点图" : "工作流节点图", tabIndex: 0 },
-    (0, import_react135.createElement)(
+    (0, import_react138.createElement)(
       "div",
       { className: "gb-flow-canvas", style: { width, height } },
-      (0, import_react135.createElement)(
+      (0, import_react138.createElement)(
         "svg",
         { className: "gb-flow-wires", width, height, "aria-hidden": true },
-        (0, import_react135.createElement)("defs", null, (0, import_react135.createElement)(
+        (0, import_react138.createElement)("defs", null, (0, import_react138.createElement)(
           "marker",
           { id: marker, markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: "auto" },
-          (0, import_react135.createElement)("path", { d: "M0,0 L8,4 L0,8 z", fill: "var(--bt-ink-2)" })
+          (0, import_react138.createElement)("path", { d: "M0,0 L8,4 L0,8 z", fill: "var(--bt-ink-2)" })
         )),
         edges.map((edge, i) => {
           const start = positions.get(edge.from), end = positions.get(edge.to);
           const sx = start.x + nodeWidth, sy = start.y + nodeHeight / 2, ex = end.x - 3, ey = end.y + nodeHeight / 2;
           const lane = lanes.get(edge);
           const d = lane === void 0 ? `M ${sx} ${sy} C ${sx + columnGap / 2} ${sy}, ${ex - columnGap / 2} ${ey}, ${ex} ${ey}` : `M ${sx} ${sy} H ${sx + 12} V ${lane} H ${ex - 12} V ${ey} H ${ex}`;
-          return (0, import_react135.createElement)(
+          return (0, import_react138.createElement)(
             "g",
             { key: edge.from + "/" + edge.to },
-            (0, import_react135.createElement)("path", {
+            (0, import_react138.createElement)("path", {
               d,
               fill: "none",
               stroke: "var(--bt-ink-2)",
@@ -79668,7 +80350,7 @@ function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled
               strokeDasharray: edge.when === "accepted" ? void 0 : "5 4",
               markerEnd: "url(#" + marker + ")"
             }),
-            (0, import_react135.createElement)(
+            (0, import_react138.createElement)(
               "path",
               {
                 d,
@@ -79681,7 +80363,7 @@ function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled
                   if (!disabled) onEdge?.(i);
                 }
               },
-              (0, import_react135.createElement)("title", null, edgeTypes[edge.when] + (edge.value ? " · " + edge.value : ""))
+              (0, import_react138.createElement)("title", null, edgeTypes[edge.when] + (edge.value ? " · " + edge.value : ""))
             )
           );
         })
@@ -79691,12 +80373,12 @@ function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled
         const result = execution?.get(node.id);
         const title2 = node.title || "未命名节点";
         const subtitle = execution ? states4[result?.status] || statusText(result?.status) : bots.find((m2) => m2.id === node.ownerId)?.name ?? "待指定负责人";
-        return button12(
-          (0, import_react135.createElement)(
+        return button14(
+          (0, import_react138.createElement)(
             "span",
             null,
-            (0, import_react135.createElement)("strong", null, title2),
-            (0, import_react135.createElement)("small", null, subtitle)
+            (0, import_react138.createElement)("strong", null, title2),
+            (0, import_react138.createElement)("small", null, subtitle)
           ),
           () => onNode(node.id),
           {
@@ -79718,43 +80400,43 @@ function History2({ runs, workflow, tasks, onTask, activeId, onSelect }) {
   const selected = items.find((r) => r.id === activeId) ?? items[0];
   const available = new Set(tasks.map((task) => task.id));
   const execution = new Map(selected?.nodes.map((n) => [n.nodeId, { status: n.status, taskId: available.has(n.taskId) ? n.taskId : null }]));
-  return (0, import_react135.createElement)(
+  return (0, import_react138.createElement)(
     "section",
     { className: "gb-stack gb-flow-history", "aria-label": "工作流运行记录" },
-    (0, import_react135.createElement)("h3", null, "运行记录"),
-    !items.length ? empty("这个工作流还没有运行记录。") : (0, import_react135.createElement)(
-      import_react135.Fragment,
+    (0, import_react138.createElement)("h3", null, "运行记录"),
+    !items.length ? empty("这个工作流还没有运行记录。") : (0, import_react138.createElement)(
+      import_react138.Fragment,
       null,
-      field3("选择运行记录", (0, import_react135.createElement)(
+      field3("选择运行记录", (0, import_react138.createElement)(
         "select",
         { value: selected.id, onChange: (e) => onSelect(e.target.value) },
         items.map((r) => option5(r.id, (stamp4(r.createdAt) || r.id.slice(0, 8)) + " · v" + r.workflowRevision + " · " + (states4[r.status] || statusText(r.status))))
       )),
-      (0, import_react135.createElement)(
+      (0, import_react138.createElement)(
         "div",
         { key: "details", className: "gb-stack" },
-        row(badge2(selected.status, states4[selected.status] || statusText(selected.status)), (0, import_react135.createElement)("small", null, selected.id)),
-        selected.definition && (0, import_react135.createElement)(
+        row(badge2(selected.status, states4[selected.status] || statusText(selected.status)), (0, import_react138.createElement)("small", null, selected.id)),
+        selected.definition && (0, import_react138.createElement)(
           "details",
           { className: "gb-flow-run-graph" },
-          (0, import_react135.createElement)("summary", null, "本次运行的流程图"),
-          (0, import_react135.createElement)("small", null, selected.name + " · v" + selected.workflowRevision),
-          (0, import_react135.createElement)(Graph, {
+          (0, import_react138.createElement)("summary", null, "本次运行的流程图"),
+          (0, import_react138.createElement)("small", null, selected.name + " · v" + selected.workflowRevision),
+          (0, import_react138.createElement)(Graph, {
             nodes: selected.definition.nodes,
             edges: selected.definition.edges,
             execution,
             onNode: (id) => onTask(execution.get(id).taskId)
           })
         ),
-        (0, import_react135.createElement)("ul", { className: "gb-flow-run-nodes" }, selected.nodes.map((n) => {
+        (0, import_react138.createElement)("ul", { className: "gb-flow-run-nodes" }, selected.nodes.map((n) => {
           const task = tasks.find((t2) => t2.id === n.taskId);
           const title2 = n.title || task?.title || workflow.nodes.find((def) => def.id === n.nodeId)?.title || n.nodeId;
-          return (0, import_react135.createElement)(
+          return (0, import_react138.createElement)(
             "li",
             { key: n.nodeId },
-            (0, import_react135.createElement)("span", null, title2),
+            (0, import_react138.createElement)("span", null, title2),
             badge2(n.status, states4[n.status] || statusText(n.status)),
-            n.taskId && button12("查看任务", () => onTask(n.taskId), { "aria-label": "查看任务 " + title2, disabled: !task })
+            n.taskId && button14("查看任务", () => onTask(n.taskId), { "aria-label": "查看任务 " + title2, disabled: !task })
           );
         }))
       )
@@ -79762,38 +80444,38 @@ function History2({ runs, workflow, tasks, onTask, activeId, onSelect }) {
   );
 }
 function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, focusWorkflowId, focusRunId, onLocate }) {
-  const [data, setData] = (0, import_react135.useState)(null);
-  const [draft, setDraft] = (0, import_react135.useState)(null);
-  const [editing, setEditing] = (0, import_react135.useState)(false);
-  const [nodeId, setNodeId] = (0, import_react135.useState)("");
-  const [edge, setEdge] = (0, import_react135.useState)(freshEdge);
-  const [editEdge, setEditEdge] = (0, import_react135.useState)(null);
-  const [picking, setPicking] = (0, import_react135.useState)("");
-  const [pendingChoice, setPendingChoice] = (0, import_react135.useState)(null);
-  const [busy, setBusy] = (0, import_react135.useState)(false);
-  const [error, setError] = (0, import_react135.useState)("");
-  const [loadError, setLoadError] = (0, import_react135.useState)("");
-  const [notice, setNotice] = (0, import_react135.useState)("");
-  const [activeRun, setActiveRun] = (0, import_react135.useState)(focusRunId ?? "");
-  const [epoch, reload] = (0, import_react135.useState)(0);
-  const [ledger] = (0, import_react135.useState)(() => {
+  const [data, setData] = (0, import_react138.useState)(null);
+  const [draft, setDraft] = (0, import_react138.useState)(null);
+  const [editing, setEditing] = (0, import_react138.useState)(false);
+  const [nodeId, setNodeId] = (0, import_react138.useState)("");
+  const [edge, setEdge] = (0, import_react138.useState)(freshEdge);
+  const [editEdge, setEditEdge] = (0, import_react138.useState)(null);
+  const [picking, setPicking] = (0, import_react138.useState)("");
+  const [pendingChoice, setPendingChoice] = (0, import_react138.useState)(null);
+  const [busy, setBusy] = (0, import_react138.useState)(false);
+  const [error, setError] = (0, import_react138.useState)("");
+  const [loadError, setLoadError] = (0, import_react138.useState)("");
+  const [notice, setNotice] = (0, import_react138.useState)("");
+  const [activeRun, setActiveRun] = (0, import_react138.useState)(focusRunId ?? "");
+  const [epoch, reload] = (0, import_react138.useState)(0);
+  const [ledger] = (0, import_react138.useState)(() => {
     try {
       return pendingRequests(window.sessionStorage);
     } catch {
       return pendingRequests();
     }
   });
-  const mounted = (0, import_react135.useRef)(false), pending = (0, import_react135.useRef)(false);
-  const listVersion = (0, import_react135.useRef)(0);
-  const unsaved = (0, import_react135.useRef)(false);
+  const mounted = (0, import_react138.useRef)(false), pending = (0, import_react138.useRef)(false);
+  const listVersion = (0, import_react138.useRef)(0);
+  const unsaved = (0, import_react138.useRef)(false);
   const teamId = workspace.id;
-  (0, import_react135.useEffect)(() => {
+  (0, import_react138.useEffect)(() => {
     mounted.current = true;
     return () => {
       mounted.current = false;
     };
   }, []);
-  (0, import_react135.useEffect)(() => {
+  (0, import_react138.useEffect)(() => {
     let live = true, timer;
     async function load() {
       const version = listVersion.current;
@@ -79969,121 +80651,121 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
     setError("");
     setPicking("");
   }
-  return (0, import_react135.createElement)(
+  return (0, import_react138.createElement)(
     "section",
     { className: "gb-section gb-stack gb-workflows", "aria-label": "工作流" },
-    (0, import_react135.createElement)("style", null, workflows_default),
-    (0, import_react135.createElement)(
+    (0, import_react138.createElement)("style", null, workflows_default),
+    (0, import_react138.createElement)(
       "div",
       { className: "gb-sectionhead" },
-      (0, import_react135.createElement)("h2", null, "工作流"),
+      (0, import_react138.createElement)("h2", null, "工作流"),
       row(
-        button12("新建工作流", () => choose(""), { disabled: blocked || !data || !bots.length }),
-        current2?.id && button12("运行工作流", start, {
+        button14("新建工作流", () => choose(""), { disabled: blocked || !data || !bots.length }),
+        current2?.id && button14("运行工作流", start, {
           className: "gb-primary",
           disabled: blocked || editing || !!edge.from || !!edge.to
         })
       )
     ),
-    (0, import_react135.createElement)(
+    (0, import_react138.createElement)(
       "fieldset",
       { className: "gb-flow-files", disabled: blocked },
-      (0, import_react135.createElement)(WorkflowFiles, { teamId, bots, workflow: data?.workflows.find((w2) => w2.id === current2?.id), client, onImported: imported })
+      (0, import_react138.createElement)(WorkflowFiles, { teamId, bots, workflow: data?.workflows.find((w2) => w2.id === current2?.id), client, onImported: imported })
     ),
-    loadError && (0, import_react135.createElement)("div", { className: "gb-alert", role: "alert" }, loadError, " ", button12("重新加载", reloadData)),
+    loadError && (0, import_react138.createElement)("div", { className: "gb-alert", role: "alert" }, loadError, " ", button14("重新加载", reloadData)),
     !data && !loadError && empty("正在读取工作流…"),
     data && !current2 && empty(bots.length ? "还没有保存的工作流。" : "在 Bot 设置中创建 Bot 后即可分配工作流节点。"),
-    data?.workflows.length > 0 && field3("选择工作流", (0, import_react135.createElement)(
+    data?.workflows.length > 0 && field3("选择工作流", (0, import_react138.createElement)(
       "select",
       { value: current2?.id || "", disabled: busy, onChange: (e) => choose(e.target.value) },
       !current2?.id && option5("", "新工作流"),
       data.workflows.map((w2) => option5(w2.id, w2.name))
     )),
-    pendingChoice && (0, import_react135.createElement)(
+    pendingChoice && (0, import_react138.createElement)(
       "div",
       { className: "gb-alert", role: "alert" },
       "放弃未保存的更改？",
-      row(button12("放弃更改", () => open(pendingChoice.id)), button12("继续编辑", () => setPendingChoice(null)))
+      row(button14("放弃更改", () => open(pendingChoice.id)), button14("继续编辑", () => setPendingChoice(null)))
     ),
-    current2 && (0, import_react135.createElement)(
+    current2 && (0, import_react138.createElement)(
       "div",
       { className: "gb-stack" },
-      field3("工作流名称", (0, import_react135.createElement)("input", { ...inputs, value: current2.name, onChange: (e) => update({ name: e.target.value }) })),
-      (0, import_react135.createElement)("div", { className: "gb-sectionhead" }, (0, import_react135.createElement)("h3", null, "节点与连线"), button12("添加节点", addNode, { disabled: blocked || !bots.length })),
-      picking && row((0, import_react135.createElement)("p", { role: "status" }, "请选择连线的终点节点。"), button12("取消选择", resetLink)),
-      (0, import_react135.createElement)(Graph, { nodes: current2.nodes, edges: current2.edges, selected: node?.id, bots, picking, onNode: pickNode, onEdge: selectEdge, disabled: busy }),
-      node && (0, import_react135.createElement)(
+      field3("工作流名称", (0, import_react138.createElement)("input", { ...inputs, value: current2.name, onChange: (e) => update({ name: e.target.value }) })),
+      (0, import_react138.createElement)("div", { className: "gb-sectionhead" }, (0, import_react138.createElement)("h3", null, "节点与连线"), button14("添加节点", addNode, { disabled: blocked || !bots.length })),
+      picking && row((0, import_react138.createElement)("p", { role: "status" }, "请选择连线的终点节点。"), button14("取消选择", resetLink)),
+      (0, import_react138.createElement)(Graph, { nodes: current2.nodes, edges: current2.edges, selected: node?.id, bots, picking, onNode: pickNode, onEdge: selectEdge, disabled: busy }),
+      node && (0, import_react138.createElement)(
         "div",
         { className: "gb-flow-panel" },
-        field3("节点名称", (0, import_react135.createElement)("input", { ...inputs, value: node.title, onChange: (e) => changeNode({ title: e.target.value }) })),
-        field3("负责人", (0, import_react135.createElement)(
+        field3("节点名称", (0, import_react138.createElement)("input", { ...inputs, value: node.title, onChange: (e) => changeNode({ title: e.target.value }) })),
+        field3("负责人", (0, import_react138.createElement)(
           "select",
           { ...inputs, value: node.ownerId, onChange: (e) => changeNode({ ownerId: e.target.value }) },
           bots.map((m2) => option5(m2.id, m2.name))
         )),
-        field3("验收标准", (0, import_react135.createElement)("textarea", { ...inputs, value: node.criteria, rows: 2, onChange: (e) => changeNode({ criteria: e.target.value }) })),
-        field3("汇合条件", (0, import_react135.createElement)(
+        field3("验收标准", (0, import_react138.createElement)("textarea", { ...inputs, value: node.criteria, rows: 2, onChange: (e) => changeNode({ criteria: e.target.value }) })),
+        field3("汇合条件", (0, import_react138.createElement)(
           "select",
           { ...inputs, value: node.join ?? "all", onChange: (e) => changeNode({ join: e.target.value }) },
           Object.entries(joinTypes).map(([key, label2]) => option5(key, label2))
         )),
         row(
-          button12("从此节点连线", () => {
+          button14("从此节点连线", () => {
             if (!editing) update({});
             resetLink();
             setPicking(node.id);
             setEdge({ ...freshEdge(), from: node.id });
           }, { disabled: blocked || current2.nodes.length < 2 }),
-          button12("删除节点", removeNode, { disabled: blocked, className: "gb-danger" })
+          button14("删除节点", removeNode, { disabled: blocked, className: "gb-danger" })
         )
       ),
-      current2.nodes.length > 1 && (0, import_react135.createElement)(
+      current2.nodes.length > 1 && (0, import_react138.createElement)(
         "div",
         { className: "gb-stack gb-flow-links" },
-        (0, import_react135.createElement)("h3", null, "连线"),
-        current2.edges.length > 0 && (0, import_react135.createElement)("ul", { className: "gb-flow-edge-list" }, current2.edges.map((e, i) => {
+        (0, import_react138.createElement)("h3", null, "连线"),
+        current2.edges.length > 0 && (0, import_react138.createElement)("ul", { className: "gb-flow-edge-list" }, current2.edges.map((e, i) => {
           const name = (id) => current2.nodes.find((n) => n.id === id)?.title || "未命名节点";
-          return (0, import_react135.createElement)("li", { key: e.from + "/" + e.to }, button12(
+          return (0, import_react138.createElement)("li", { key: e.from + "/" + e.to }, button14(
             name(e.from) + " → " + name(e.to) + " · " + edgeTypes[e.when] + (e.value ? " " + e.value : ""),
             () => selectEdge(i),
             { disabled: blocked, "aria-pressed": editEdge === i }
           ));
         })),
-        (0, import_react135.createElement)(
+        (0, import_react138.createElement)(
           "div",
           { className: "gb-flow-panel" },
-          field3("起点", (0, import_react135.createElement)("select", { ...inputs, value: edge.from, onChange: (e) => chooseLinkEnd("from", e.target.value) }, nodeOptions())),
-          field3("终点", (0, import_react135.createElement)("select", { ...inputs, value: edge.to, onChange: (e) => chooseLinkEnd("to", e.target.value) }, nodeOptions())),
-          field3("连线条件", (0, import_react135.createElement)(
+          field3("起点", (0, import_react138.createElement)("select", { ...inputs, value: edge.from, onChange: (e) => chooseLinkEnd("from", e.target.value) }, nodeOptions())),
+          field3("终点", (0, import_react138.createElement)("select", { ...inputs, value: edge.to, onChange: (e) => chooseLinkEnd("to", e.target.value) }, nodeOptions())),
+          field3("连线条件", (0, import_react138.createElement)(
             "select",
             { ...inputs, value: edge.when, onChange: (e) => chooseLinkEnd("when", e.target.value) },
             Object.entries(edgeTypes).map(([key, label2]) => option5(key, label2))
           )),
-          edge.when !== "accepted" && field3("匹配文本", (0, import_react135.createElement)("input", { ...inputs, value: edge.value, onChange: (e) => chooseLinkEnd("value", e.target.value) })),
+          edge.when !== "accepted" && field3("匹配文本", (0, import_react138.createElement)("input", { ...inputs, value: edge.value, onChange: (e) => chooseLinkEnd("value", e.target.value) })),
           row(
-            button12(editEdge === null ? "添加连线" : "更新连线", applyLink, { disabled: blocked || !edge.from || !edge.to }),
-            editEdge !== null && button12("删除连线", () => {
+            button14(editEdge === null ? "添加连线" : "更新连线", applyLink, { disabled: blocked || !edge.from || !edge.to }),
+            editEdge !== null && button14("删除连线", () => {
               update({ edges: current2.edges.filter((_3, i) => i !== editEdge) });
               resetLink();
             }, { disabled: blocked }),
-            (editEdge !== null || edge.from || edge.to) && button12("取消连线编辑", resetLink, { disabled: busy })
+            (editEdge !== null || edge.from || edge.to) && button14("取消连线编辑", resetLink, { disabled: busy })
           )
         )
       ),
-      stale && (0, import_react135.createElement)("div", { className: "gb-alert", role: "alert" }, "工作流已被更新。", button12("载入最新版本", () => choose(saved.id))),
-      error && (0, import_react135.createElement)("p", { className: "gb-alert", role: "alert" }, error),
-      notice && (0, import_react135.createElement)("p", { role: "status" }, notice),
+      stale && (0, import_react138.createElement)("div", { className: "gb-alert", role: "alert" }, "工作流已被更新。", button14("载入最新版本", () => choose(saved.id))),
+      error && (0, import_react138.createElement)("p", { className: "gb-alert", role: "alert" }, error),
+      notice && (0, import_react138.createElement)("p", { role: "status" }, notice),
       editing && row(
-        button12("保存工作流", save, { className: "gb-primary", disabled: blocked || stale }),
-        current2.id && button12("撤销更改", () => open(current2.id), { disabled: busy })
+        button14("保存工作流", save, { className: "gb-primary", disabled: blocked || stale }),
+        current2.id && button14("撤销更改", () => open(current2.id), { disabled: busy })
       ),
-      current2.id && !editing && (0, import_react135.createElement)(
+      current2.id && !editing && (0, import_react138.createElement)(
         "details",
         null,
-        (0, import_react135.createElement)("summary", null, "从 CI 运行 · v" + current2.revision),
-        (0, import_react135.createElement)("code", { className: "gb-flow-command" }, "godbot run --workflow " + current2.id + " --revision " + current2.revision + " --wait")
+        (0, import_react138.createElement)("summary", null, "从 CI 运行 · v" + current2.revision),
+        (0, import_react138.createElement)("code", { className: "gb-flow-command" }, "godbot run --workflow " + current2.id + " --revision " + current2.revision + " --wait")
       ),
-      current2.id && (0, import_react135.createElement)(History2, {
+      current2.id && (0, import_react138.createElement)(History2, {
         key: current2.id,
         runs: data?.runs ?? [],
         workflow: current2,
@@ -80100,13 +80782,13 @@ function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, 
 }
 
 // src/client/people-access.js
-var import_react136 = require("react");
+var import_react139 = require("react");
 var roleLabels = { none: "未共享", view: "查看", chat: "聊天和上传", manage: "管理与审批" };
 function PeopleAccess({ team, client }) {
-  const [view, setView] = (0, import_react136.useState)(null);
-  const [invitation, setInvitation] = (0, import_react136.useState)("");
-  const [error, setError] = (0, import_react136.useState)("");
-  const [pending, setPending] = (0, import_react136.useState)(false);
+  const [view, setView] = (0, import_react139.useState)(null);
+  const [invitation, setInvitation] = (0, import_react139.useState)("");
+  const [error, setError] = (0, import_react139.useState)("");
+  const [pending, setPending] = (0, import_react139.useState)(false);
   const call3 = (verb, fields = {}) => client.dispatch({ action: "automation.people." + verb, teamId: team.id, ...fields });
   async function refresh() {
     setView(await call3("list"));
@@ -80125,7 +80807,7 @@ function PeopleAccess({ team, client }) {
       setPending(false);
     }
   }
-  const permissions = (person) => (0, import_react136.createElement)(
+  const permissions = (person) => (0, import_react139.createElement)(
     "form",
     { key: person.id + JSON.stringify(person.permissions), className: "gb-form", onSubmit: (event) => {
       event.preventDefault();
@@ -80133,68 +80815,68 @@ function PeopleAccess({ team, client }) {
       const choices = [...fields].filter(([key, role]) => key !== "oidcEmail" && role !== "none");
       void submit2("permissions", { id: person.id, revision: person.revision ?? 0, permissions: Object.fromEntries(choices), ...view.sso ? { oidcEmail: fields.get("oidcEmail") } : {} });
     } },
-    (0, import_react136.createElement)("h4", null, person.name),
+    (0, import_react139.createElement)("h4", null, person.name),
     ...view.resources.map((resource) => field3(
       resource.name + " · " + { native: "原生", bot: "Bot", room: "群" }[resource.kind],
-      (0, import_react136.createElement)(
+      (0, import_react139.createElement)(
         "select",
         { name: resource.id, defaultValue: person.permissions[resource.id] || "none" },
-        ...Object.entries(roleLabels).map(([role, label2]) => (0, import_react136.createElement)("option", { key: role, value: role }, label2))
+        ...Object.entries(roleLabels).map(([role, label2]) => (0, import_react139.createElement)("option", { key: role, value: role }, label2))
       )
     )),
-    (0, import_react136.createElement)("button", { type: "submit", disabled: pending }, "保存权限"),
-    view.sso && field3("组织账号邮箱", (0, import_react136.createElement)("input", { type: "email", name: "oidcEmail", defaultValue: person.oidcEmail ?? "" })),
-    button12("生成新设备邀请", () => void submit2("invite", { id: person.id }), { disabled: pending }),
-    button12("撤销该用户", () => void submit2("revoke", { id: person.id }), { disabled: pending })
+    (0, import_react139.createElement)("button", { type: "submit", disabled: pending }, "保存权限"),
+    view.sso && field3("组织账号邮箱", (0, import_react139.createElement)("input", { type: "email", name: "oidcEmail", defaultValue: person.oidcEmail ?? "" })),
+    button14("生成新设备邀请", () => void submit2("invite", { id: person.id }), { disabled: pending }),
+    button14("撤销该用户", () => void submit2("revoke", { id: person.id }), { disabled: pending })
   );
-  return (0, import_react136.createElement)(
+  return (0, import_react139.createElement)(
     "details",
     { className: "gb-card", onToggle: (e) => {
       if (e.currentTarget.open) void refresh().catch((cause) => setError(cause.message));
       else setInvitation("");
     } },
-    (0, import_react136.createElement)("summary", null, "多人共享与审计"),
-    (0, import_react136.createElement)("p", null, "按人选择可见会话。共享后，该会话已有的消息、任务证据和附件也可读取。"),
-    error && (0, import_react136.createElement)("p", { role: "alert", className: "gb-error" }, error),
-    (0, import_react136.createElement)(
+    (0, import_react139.createElement)("summary", null, "多人共享与审计"),
+    (0, import_react139.createElement)("p", null, "按人选择可见会话。共享后，该会话已有的消息、任务证据和附件也可读取。"),
+    error && (0, import_react139.createElement)("p", { role: "alert", className: "gb-error" }, error),
+    (0, import_react139.createElement)(
       "form",
       { className: "gb-form", onSubmit: (e) => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         void submit2("invite", { name: form.get("name"), email: form.get("email") });
       } },
-      field3("用户名称", (0, import_react136.createElement)("input", { name: "name", required: true, maxLength: 100 })),
-      view?.sso && field3("组织账号邮箱", (0, import_react136.createElement)("input", { name: "email", type: "email", placeholder: "可选" })),
-      (0, import_react136.createElement)("button", { type: "submit", disabled: pending }, "创建个人邀请")
+      field3("用户名称", (0, import_react139.createElement)("input", { name: "name", required: true, maxLength: 100 })),
+      view?.sso && field3("组织账号邮箱", (0, import_react139.createElement)("input", { name: "email", type: "email", placeholder: "可选" })),
+      (0, import_react139.createElement)("button", { type: "submit", disabled: pending }, "创建个人邀请")
     ),
-    invitation && (0, import_react136.createElement)("div", { role: "status", "data-sensitive": true }, (0, import_react136.createElement)("p", null, "个人邀请可用一次，15 分钟内有效。"), (0, import_react136.createElement)("code", null, invitation)),
+    invitation && (0, import_react139.createElement)("div", { role: "status", "data-sensitive": true }, (0, import_react139.createElement)("p", null, "个人邀请可用一次，15 分钟内有效。"), (0, import_react139.createElement)("code", null, invitation)),
     ...(view?.people ?? []).filter((person) => !person.revoked).map(permissions),
-    !!view?.audit.length && (0, import_react136.createElement)(
+    !!view?.audit.length && (0, import_react139.createElement)(
       "details",
       null,
-      (0, import_react136.createElement)("summary", null, "操作记录"),
-      (0, import_react136.createElement)("ul", null, ...view.audit.map((entry) => (0, import_react136.createElement)("li", { key: entry.id }, entry.createdAt + " · " + (view.people.find((p) => p.id === entry.actor)?.name ?? entry.actor) + " · " + entry.action + (entry.resource ? " · " + entry.resource : ""))))
+      (0, import_react139.createElement)("summary", null, "操作记录"),
+      (0, import_react139.createElement)("ul", null, ...view.audit.map((entry) => (0, import_react139.createElement)("li", { key: entry.id }, entry.createdAt + " · " + (view.people.find((p) => p.id === entry.actor)?.name ?? entry.actor) + " · " + entry.action + (entry.resource ? " · " + entry.resource : ""))))
     )
   );
 }
 
 // src/client/task-settings.js
 function useTaskSettings(client) {
-  const [data, setData] = (0, import_react137.useState)(null);
-  const [offline, setOffline] = (0, import_react137.useState)("");
-  const [error, setError] = (0, import_react137.useState)(null);
-  const [ledger] = (0, import_react137.useState)(() => {
+  const [data, setData] = (0, import_react140.useState)(null);
+  const [offline, setOffline] = (0, import_react140.useState)("");
+  const [error, setError] = (0, import_react140.useState)(null);
+  const [ledger] = (0, import_react140.useState)(() => {
     try {
       return pendingRequests(window.sessionStorage);
     } catch {
       return pendingRequests();
     }
   });
-  const [busy, setBusy] = (0, import_react137.useState)([]);
-  const generation = (0, import_react137.useRef)(0);
-  const pending = (0, import_react137.useRef)(/* @__PURE__ */ new Set());
-  const mounted = (0, import_react137.useRef)(false);
-  const refresh = (0, import_react137.useCallback)(async () => {
+  const [busy, setBusy] = (0, import_react140.useState)([]);
+  const generation = (0, import_react140.useRef)(0);
+  const pending = (0, import_react140.useRef)(/* @__PURE__ */ new Set());
+  const mounted = (0, import_react140.useRef)(false);
+  const refresh = (0, import_react140.useCallback)(async () => {
     const token = ++generation.current;
     try {
       const view = await client.dispatch({ action: "team-workspace.management" });
@@ -80208,7 +80890,7 @@ function useTaskSettings(client) {
       if (mounted.current && token === generation.current) setOffline(cause.message || String(cause));
     }
   }, [client]);
-  (0, import_react137.useEffect)(() => {
+  (0, import_react140.useEffect)(() => {
     mounted.current = true;
     let timer;
     let stopped = false;
@@ -80272,28 +80954,28 @@ function TaskSettings({ client, actions, page, focus, readOnly: rosterReadOnly }
     actions.closeSettings();
     actions.openSession(bot.id);
   }
-  return (0, import_react137.createElement)(
+  return (0, import_react140.createElement)(
     "div",
     { className: "gb-task-settings gb-stack" },
-    (0, import_react137.createElement)(
+    (0, import_react140.createElement)(
       "div",
       { className: "gb-row gb-task-toolbar" },
-      page === "tasks" && (0, import_react137.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => actions.openWorkBoard(focus?.taskId ? { taskId: focus.taskId } : {}) }, "打开工作看板"),
-      (0, import_react137.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: refresh }, "刷新"),
-      page === "tasks" && !readOnly && (0, import_react137.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", onClick: () => actions.openSettings("automation", { kind: "workflow" }) }, "安排工作流")
+      page === "tasks" && (0, import_react140.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => actions.openWorkBoard(focus?.taskId ? { taskId: focus.taskId } : {}) }, "打开工作看板"),
+      (0, import_react140.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: refresh }, "刷新"),
+      page === "tasks" && !readOnly && (0, import_react140.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", onClick: () => actions.openSettings("automation", { kind: "workflow" }) }, "安排工作流")
     ),
-    offline && (0, import_react137.createElement)("div", { className: "gb-alert", role: "status" }, "连接中断，正在重试 · " + offline),
-    error && (0, import_react137.createElement)(
+    offline && (0, import_react140.createElement)("div", { className: "gb-alert", role: "status" }, "连接中断，正在重试 · " + offline),
+    error && (0, import_react140.createElement)(
       "div",
       { className: "gb-alert", role: "alert" },
-      (0, import_react137.createElement)("span", null, error.message),
-      row(button12("重试原请求", error.retry), button12("关闭", clearError))
+      (0, import_react140.createElement)("span", null, error.message),
+      row(button14("重试原请求", error.retry), button14("关闭", clearError))
     ),
-    !workspace ? empty("正在读取 Bot 团队…") : page === "limits" ? !readOnly && (0, import_react137.createElement)(UsageLimits, { client, bots, models: data.dshModels ?? [] }) : (0, import_react137.createElement)(
+    !workspace ? empty("正在读取 Bot 团队…") : page === "limits" ? !readOnly && (0, import_react140.createElement)(UsageLimits, { client, bots, models: data.dshModels ?? [] }) : (0, import_react140.createElement)(
       "div",
       { className: "gb-stack" },
-      (0, import_react137.createElement)(TaskBoard2, { workspace, bots, tasks: data.tasks, run: run2, pending, readOnly, focusTask: focus, openBot }),
-      (0, import_react137.createElement)(Workflows, {
+      (0, import_react140.createElement)(TaskBoard2, { workspace, bots, tasks: data.tasks, run: run2, pending, readOnly, focusTask: focus, openBot }),
+      (0, import_react140.createElement)(Workflows, {
         key: JSON.stringify([focus?.workflowId, focus?.workflowRunId]),
         workspace,
         bots,
@@ -80308,512 +80990,9 @@ function TaskSettings({ client, actions, page, focus, readOnly: rosterReadOnly }
           settingsPageHash("tasks", { workflowId, workflowRunId })
         )
       }),
-      !readOnly && (0, import_react137.createElement)(AutomationAccess, { client, team: workspace }),
-      !readOnly && (0, import_react137.createElement)(PeopleAccess, { client, team: workspace })
+      !readOnly && (0, import_react140.createElement)(AutomationAccess, { client, team: workspace }),
+      !readOnly && (0, import_react140.createElement)(PeopleAccess, { client, team: workspace })
     )
-  );
-}
-
-// src/client/browser-viewer.js
-var import_react139 = require("react");
-
-// src/client/browser-teaching.js
-var import_react138 = require("react");
-function button13(label2, onClick, disabled) {
-  return (0, import_react138.createElement)("button", { type: "button", onClick, disabled }, label2);
-}
-function describe(step) {
-  const actions = { click: "点击", navigate: "打开", fill: "输入", key: "按键", scroll: "滚动" };
-  return [
-    actions[step.action],
-    step.origin,
-    step.element && (step.field ?? step.element) + (step.index ? " #" + step.index : ""),
-    step.direction === "up" ? "向上" : step.direction === "down" ? "向下" : step.key,
-    step.destination && "→ " + step.destination
-  ].filter(Boolean).join(" · ");
-}
-function BrowserTeachingPanel({ call: call3, lease, canRecord, recording }) {
-  const [goal, setGoal] = (0, import_react138.useState)("");
-  const [records, setRecords] = (0, import_react138.useState)([]);
-  const [working, setWorking] = (0, import_react138.useState)(false);
-  const [notice, setNotice] = (0, import_react138.useState)("");
-  const [error, setError] = (0, import_react138.useState)("");
-  (0, import_react138.useEffect)(() => {
-    let disposed = false;
-    call3("teaching.list").then(
-      (value) => {
-        if (!disposed) setRecords(value.records);
-      },
-      (failure) => {
-        if (!disposed) setError(failure.message);
-      }
-    );
-    return () => {
-      disposed = true;
-    };
-  }, [call3, recording?.id]);
-  const perform = async (action3, values, success) => {
-    setWorking(true);
-    setError("");
-    setNotice("");
-    try {
-      const result = await call3("teaching." + action3, values);
-      setNotice(success?.(result) ?? "");
-      if (action3 === "stop" || action3 === "remove") setRecords((await call3("teaching.list")).records);
-    } catch (failure) {
-      setError(failure.message);
-    } finally {
-      setWorking(false);
-    }
-  };
-  return (0, import_react138.createElement)(
-    "details",
-    { className: "gb-browser-teaching" },
-    (0, import_react138.createElement)("summary", null, recording ? "正在录制示范 · " + recording.count + " 步" : "浏览器示范"),
-    (0, import_react138.createElement)("p", { className: "gb-modal-note" }, "接管网页后录制操作。示范仅保存网页来源和步骤，用于生成待审核的 Skill。"),
-    error && (0, import_react138.createElement)("p", { role: "alert", className: "gb-error" }, error),
-    notice && (0, import_react138.createElement)("p", { role: "status" }, notice),
-    recording ? button13("结束录制", () => perform("stop", { lease }, (result) => result ? "已保存 " + result.steps.length + " 个步骤" : "这次没有录到操作"), working || !canRecord) : (0, import_react138.createElement)(
-      "div",
-      { className: "gb-modal-actions" },
-      (0, import_react138.createElement)("input", { "aria-label": "示范目标", placeholder: "例如核对一条待审核记录", value: goal, maxLength: 400, onChange: (event) => setGoal(event.target.value) }),
-      button13("开始录制", () => perform("start", { lease, goal }), !goal.trim() || !canRecord || working)
-    ),
-    ...records.slice().reverse().map((record) => (0, import_react138.createElement)(
-      "details",
-      { key: record.id, className: "gb-browser-demonstration" },
-      (0, import_react138.createElement)("summary", null, record.goal + " · " + record.steps.length + " 步"),
-      (0, import_react138.createElement)("ol", null, ...record.steps.map((step, index) => (0, import_react138.createElement)("li", { key: index }, describe(step)))),
-      (0, import_react138.createElement)(
-        "div",
-        { className: "gb-modal-actions" },
-        button13("整理成 Skill 提案", () => perform(
-          "draft",
-          { id: record.id },
-          (result) => result.existing ? "这段示范已有提案，可回 Bot 私聊查看" : "Skill 提案已送到 Bot 私聊等待审核"
-        ), working),
-        button13("删除示范", () => perform("remove", { id: record.id }), working)
-      )
-    ))
-  );
-}
-
-// src/client/browser-viewer.css
-var browser_viewer_default = ".gb-browser-viewer {\n  display: grid;\n  gap: 12px;\n  min-width: 0;\n}\n.gb-browser-title {\n  flex: 1 1 160px;\n  min-width: 0;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n  color: var(--bt-ink-2);\n  font-size: 13px;\n}\n.gb-browser-status {\n  display: inline-block;\n  padding: 3px 8px;\n  border-radius: 8px;\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n  font-size: 12px;\n}\n.gb-browser-frame {\n  display: block;\n  width: 100%;\n  height: auto;\n  border-radius: 8px;\n  background: var(--bt-main);\n}\n.gb-browser-frame[data-controllable] { cursor: crosshair; }\n.gb-browser-frame:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }\n.gb-browser-inputs {\n  display: grid;\n  grid-template-columns: minmax(0, 1fr) auto;\n  align-items: center;\n  gap: 8px;\n}\n\n.gb-browser-teaching {\n  margin-top: 12px;\n  padding: 10px 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 8px;\n}\n\n.gb-browser-teaching summary {\n  cursor: pointer;\n}\n\n.gb-browser-demonstration {\n  margin-top: 8px;\n}\n\n.gb-browser-demonstration ol {\n  max-height: 180px;\n  overflow: auto;\n  overflow-wrap: anywhere;\n}\n\n.gb-browser-drawer-pane {\n  display: flex;\n  flex-direction: column;\n  gap: 12px;\n  padding: 4px 0;\n}\n.gb-browser-section {\n  display: flex;\n  flex-direction: column;\n  gap: 10px;\n  border: 0.5px solid var(--bt-line);\n  border-radius: 10px;\n  padding: 12px;\n  background: var(--bt-card);\n}\n.gb-browser-row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 10px;\n}\n.gb-browser-row-head {\n  border-bottom: 0.5px solid var(--bt-line);\n  padding-bottom: 8px;\n}\n.gb-browser-label {\n  font-size: 13px;\n  font-weight: 500;\n  color: var(--bt-ink);\n}\n.gb-browser-status-tag {\n  display: inline-flex;\n  align-items: center;\n  padding: 2px 8px;\n  border-radius: 12px;\n  font-size: 12px;\n}\n.gb-browser-status-tag.gb-status-open {\n  background: color-mix(in srgb, var(--bt-green, #10b981) 15%, transparent);\n  color: var(--bt-green, #10b981);\n  font-weight: 500;\n}\n.gb-browser-status-tag.gb-status-closed {\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n}\n.gb-browser-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  align-items: center;\n}\n.gb-browser-frame-wrap {\n  position: relative;\n  width: 100%;\n  border-radius: 8px;\n  overflow: hidden;\n  border: 0.5px solid var(--bt-line);\n  background: var(--bt-main);\n}\n.gb-browser-url-bar {\n  display: flex;\n  align-items: center;\n  padding: 4px 8px;\n  border-radius: 6px;\n  background: var(--bt-hover);\n  font-size: 12px;\n  color: var(--bt-ink-2);\n}\n";
-
-// src/client/browser-viewer.js
-var surfaceNames = { ego: "Ego Browser", local: "服务器浏览器", container: "独立容器", cloud: "云端容器" };
-var egoProfileNotice = "The Bot will use the sign-ins from the current Ego Browser profile.";
-var egoExternalNotice = "This page is being controlled in Ego Browser. Return control there to resume here.";
-var button14 = (label2, onClick, disabled = false, primary = false) => (0, import_react139.createElement)("button", { type: "button", className: primary ? "gb-modal-primary" : void 0, onClick, disabled }, label2);
-var remoteKeys = /* @__PURE__ */ new Set(["Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"]);
-function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
-  const ownLease = (0, import_react139.useRef)();
-  const lease = sharedLease ?? ownLease;
-  const alive = (0, import_react139.useRef)(false);
-  const [available, setAvailable] = (0, import_react139.useState)([]);
-  const [target, setTarget] = (0, import_react139.useState)("local");
-  const [open, setOpen] = (0, import_react139.useState)(false);
-  const [busy, setBusy] = (0, import_react139.useState)(false);
-  const [frame, setFrame] = (0, import_react139.useState)();
-  const [surface, setSurface] = (0, import_react139.useState)("browser");
-  const [input4, setInput] = (0, import_react139.useState)("");
-  const [address, setAddress] = (0, import_react139.useState)("");
-  const [error, setError] = (0, import_react139.useState)("");
-  const call3 = (0, import_react139.useCallback)((action3, values) => client.dispatch({ action: "browser." + action3, botId: bot.id, sessionId, ...values }), [client, bot.id, sessionId]);
-  (0, import_react139.useEffect)(() => {
-    alive.current = true;
-    call3("status").then((value) => {
-      if (!alive.current) return;
-      setAvailable(value.targets);
-      setTarget(value.target);
-      setOpen(value.open);
-    }, (e) => {
-      if (alive.current) setError(e.message);
-    });
-    return () => {
-      alive.current = false;
-      if (!sharedLease && lease.current) void call3("release", { lease: lease.current }).catch(() => {
-      });
-      if (!sharedLease) lease.current = void 0;
-    };
-  }, [call3, lease, sharedLease]);
-  (0, import_react139.useEffect)(() => {
-    if (!open) return;
-    let stop = false, timer;
-    async function poll() {
-      try {
-        const sentLease = lease.current;
-        const value = await call3("frame", { lease: sentLease, surface });
-        if (!stop) {
-          setFrame(value);
-          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
-        }
-      } catch (e) {
-        if (!stop && !e.message.includes("页面正在切换")) {
-          setError(e.message);
-          setFrame(void 0);
-          setOpen(false);
-          lease.current = void 0;
-          return;
-        }
-      }
-      if (!stop) timer = setTimeout(poll, 550);
-    }
-    void poll();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [open, call3, surface]);
-  const perform = async (work) => {
-    setBusy(true);
-    setError("");
-    try {
-      await work();
-    } catch (e) {
-      if (alive.current) setError(e.message);
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  };
-  const controllable = frame?.control === "mine" && lease.current && !busy;
-  const send = (data, afterSend) => perform(async () => {
-    await call3("input", { lease: lease.current, frameId: frame.frameId, surface: frame.surface, ...data });
-    afterSend?.();
-  });
-  const openEnvironment = () => perform(async () => {
-    await call3("open", { target });
-    setSurface("browser");
-    if (alive.current) setOpen(true);
-  });
-  const closeEnvironment = () => perform(async () => {
-    await call3("close", { lease: lease.current });
-    lease.current = void 0;
-    setOpen(false);
-    setFrame(void 0);
-  });
-  const takeControl = () => perform(async () => {
-    const value = await call3("take");
-    lease.current = value.lease;
-  });
-  const releaseControl = () => perform(async () => {
-    await call3("release", { lease: lease.current });
-    lease.current = void 0;
-  });
-  const state = {
-    mine: "你正在控制",
-    other: "另一个页面正在控制",
-    pending: "等待当前 Bot 操作结束",
-    handoff: "Bot 请求你接手",
-    agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
-  };
-  const frameTitle = frame?.title || frame?.url;
-  const externalControl = frame?.control === "external";
-  return (0, import_react139.createElement)(
-    GodbotModal,
-    {
-      title: `${bot.name} 的${open && target === "ego" ? " Ego Browser" : "网页浏览器"}`,
-      close,
-      closeLabel: "关闭面板",
-      wide: true,
-      headerAside: frame && !externalControl && (0, import_react139.createElement)("span", { className: "gb-browser-status", role: "status" }, state[frame.control])
-    },
-    (0, import_react139.createElement)("style", null, browser_viewer_default),
-    error && (0, import_react139.createElement)("p", { className: "gb-modal-note", role: "alert" }, error),
-    !open && (0, import_react139.createElement)(
-      "div",
-      { className: "gb-modal-actions" },
-      (0, import_react139.createElement)("select", {
-        "aria-label": "浏览器执行环境",
-        value: target,
-        disabled: busy || !available.length,
-        onChange: (e) => setTarget(e.target.value)
-      }, available.map((value) => (0, import_react139.createElement)("option", { key: value, value }, surfaceNames[value] ?? value))),
-      button14("打开执行环境", openEnvironment, busy || !available.length, true)
-    ),
-    !open && target === "ego" && (0, import_react139.createElement)("p", { className: "gb-modal-note" }, t(egoProfileNotice)),
-    open && (0, import_react139.createElement)(
-      "div",
-      { className: "gb-browser-viewer" },
-      externalControl && (0, import_react139.createElement)("p", { className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
-      (0, import_react139.createElement)(
-        "div",
-        { className: "gb-modal-actions" },
-        !externalControl && (0, import_react139.createElement)("span", { className: "gb-browser-title", title: frameTitle }, frameTitle || "正在读取画面"),
-        ["container", "cloud"].includes(target) && (0, import_react139.createElement)("select", {
-          "aria-label": "远程视图",
-          value: surface,
-          onChange(e) {
-            setFrame(void 0);
-            setSurface(e.target.value);
-          }
-        }, (0, import_react139.createElement)("option", { value: "browser" }, "网页"), (0, import_react139.createElement)("option", { value: "desktop" }, "完整桌面")),
-        !externalControl && (lease.current ? button14("交还给 Bot", releaseControl, busy) : button14("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
-        button14("关闭执行环境", closeEnvironment, busy || externalControl || frame?.control === "other")
-      ),
-      frame?.data && (0, import_react139.createElement)("img", {
-        src: "data:image/jpeg;base64," + frame.data,
-        alt: frame.surface === "desktop" ? "实时桌面画面" : "实时浏览器画面",
-        draggable: false,
-        className: "gb-browser-frame",
-        "data-controllable": controllable ? "" : void 0,
-        tabIndex: controllable ? 0 : -1,
-        onClick(e) {
-          if (!controllable) return;
-          const rect = e.currentTarget.getBoundingClientRect();
-          e.currentTarget.focus();
-          void send({ kind: "click", x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height });
-        },
-        onKeyDown(e) {
-          if (!controllable || e.ctrlKey || e.metaKey || e.altKey || !remoteKeys.has(e.key)) return;
-          e.preventDefault();
-          void send({ kind: "key", key: e.key });
-        },
-        onWheel(e) {
-          if (controllable) void send({ kind: "scroll", delta: Math.max(-1200, Math.min(1200, e.deltaY)) });
-        }
-      }),
-      frame?.control === "mine" && (0, import_react139.createElement)(
-        "div",
-        { className: "gb-browser-inputs" },
-        frame.surface === "browser" && (0, import_react139.createElement)("input", {
-          type: "url",
-          "aria-label": "网页地址",
-          placeholder: "https://",
-          value: address,
-          onChange: (e) => setAddress(e.target.value)
-        }),
-        frame.surface === "browser" && button14("打开地址", () => send({ kind: "navigate", url: address }), !controllable || !address),
-        (0, import_react139.createElement)("input", {
-          type: "password",
-          autoComplete: "off",
-          "aria-label": "输入到当前网页的内容",
-          value: input4,
-          onChange: (e) => setInput(e.target.value)
-        }),
-        button14("输入到网页", () => send({ kind: "text", text: input4 }, () => setInput("")), !controllable || !input4)
-      )
-    ),
-    (0, import_react139.createElement)(BrowserTeachingPanel, { call: call3, lease: lease.current, canRecord: Boolean(controllable && frame.surface === "browser"), recording: frame?.recording })
-  );
-}
-function WebBrowserButton({ client, bot, sessionId }) {
-  const [shown, setShown] = (0, import_react139.useState)(false);
-  return (0, import_react139.createElement)(
-    import_react139.Fragment,
-    null,
-    (0, import_react139.createElement)("button", { type: "button", className: "bt-icon-btn bt-head-search", "aria-label": "打开网页浏览器", title: "打开网页浏览器", onClick: () => setShown(true) }, (0, import_react139.createElement)(Icon, { name: "globe", size: 17 })),
-    shown && (0, import_react139.createElement)(BrowserPanel2, { client, bot, sessionId, close: () => setShown(false) })
-  );
-}
-function BrowserDrawerPane({ client, bot, sessionId, roster, actions }) {
-  const lease = (0, import_react139.useRef)();
-  const alive = (0, import_react139.useRef)(false);
-  const [available, setAvailable] = (0, import_react139.useState)([]);
-  const [target, setTarget] = (0, import_react139.useState)("local");
-  const [open, setOpen] = (0, import_react139.useState)(false);
-  const [busy, setBusy] = (0, import_react139.useState)(false);
-  const [frame, setFrame] = (0, import_react139.useState)();
-  const [surface, setSurface] = (0, import_react139.useState)("browser");
-  const [input4, setInput] = (0, import_react139.useState)("");
-  const [address, setAddress] = (0, import_react139.useState)("");
-  const [error, setError] = (0, import_react139.useState)("");
-  const [modalOpen, setModalOpen] = (0, import_react139.useState)(false);
-  const call3 = (0, import_react139.useCallback)((action3, values) => client.dispatch({ action: "browser." + action3, botId: bot.id, sessionId, ...values }), [client, bot.id, sessionId]);
-  (0, import_react139.useEffect)(() => {
-    alive.current = true;
-    call3("status").then((value) => {
-      if (!alive.current) return;
-      setAvailable(value.targets ?? ["local"]);
-      setTarget(value.target ?? "local");
-      setOpen(Boolean(value.open));
-    }, (e) => {
-      if (alive.current) setError(e.message);
-    });
-    return () => {
-      alive.current = false;
-      if (lease.current) void call3("release", { lease: lease.current }).catch(() => {
-      });
-      lease.current = void 0;
-    };
-  }, [call3]);
-  (0, import_react139.useEffect)(() => {
-    if (!open) return;
-    let stop = false, timer;
-    async function poll() {
-      try {
-        const sentLease = lease.current;
-        const value = await call3("frame", { lease: sentLease, surface });
-        if (!stop) {
-          setFrame(value);
-          if (value.control === "external" || lease.current === sentLease && value.control !== "mine" && value.control !== "pending") lease.current = void 0;
-        }
-      } catch (e) {
-        if (!stop && !e.message?.includes("页面正在切换")) {
-          setError(e.message);
-          setFrame(void 0);
-          setOpen(false);
-          lease.current = void 0;
-          return;
-        }
-      }
-      if (!stop) timer = setTimeout(poll, 600);
-    }
-    void poll();
-    return () => {
-      stop = true;
-      clearTimeout(timer);
-    };
-  }, [open, call3, surface]);
-  const perform = async (work) => {
-    setBusy(true);
-    setError("");
-    try {
-      await work();
-    } catch (e) {
-      if (alive.current) setError(e.message);
-    } finally {
-      if (alive.current) setBusy(false);
-    }
-  };
-  const controllable = frame?.control === "mine" && lease.current && !busy;
-  const send = (data, afterSend) => perform(async () => {
-    await call3("input", { lease: lease.current, frameId: frame?.frameId, surface: frame?.surface, ...data });
-    afterSend?.();
-  });
-  const openEnvironment = () => perform(async () => {
-    await call3("open", { target });
-    if (alive.current) setOpen(true);
-  });
-  const closeEnvironment = () => perform(async () => {
-    await call3("close", { lease: lease.current });
-    lease.current = void 0;
-    setOpen(false);
-    setFrame(void 0);
-  });
-  const takeControl = () => perform(async () => {
-    const value = await call3("take");
-    lease.current = value.lease;
-  });
-  const releaseControl = () => perform(async () => {
-    await call3("release", { lease: lease.current });
-    lease.current = void 0;
-  });
-  const state = {
-    mine: "你正在控制",
-    other: "另一个页面正在控制",
-    pending: "等待当前 Bot 操作结束",
-    handoff: "Bot 请求你接手",
-    agent: frame?.expired ? "接管已过期，Bot 可继续" : "Bot 可操作"
-  };
-  const frameTitle = frame?.title || frame?.url;
-  const externalControl = frame?.control === "external";
-  return (0, import_react139.createElement)(
-    "div",
-    { className: "gb-browser-drawer-pane" },
-    (0, import_react139.createElement)("style", null, browser_viewer_default),
-    error && (0, import_react139.createElement)("p", { className: "gb-modal-note", role: "alert" }, error),
-    (0, import_react139.createElement)(
-      "div",
-      { className: "gb-browser-section" },
-      (0, import_react139.createElement)(
-        "div",
-        { className: "gb-browser-row gb-browser-row-head" },
-        (0, import_react139.createElement)("span", { className: "gb-browser-label" }, open && target === "ego" ? surfaceNames.ego : "浏览器执行环境"),
-        !externalControl && (0, import_react139.createElement)(
-          "span",
-          { className: `gb-browser-status-tag ${open ? "gb-status-open" : "gb-status-closed"}` },
-          open ? frame ? state[frame.control] ?? "运行中" : "正在运行" : "未开启"
-        )
-      ),
-      !open ? [
-        (0, import_react139.createElement)(
-          "div",
-          { key: "env-pick", className: "gb-browser-row" },
-          (0, import_react139.createElement)("span", { className: "gb-browser-label" }, "环境目标"),
-          (0, import_react139.createElement)("select", {
-            className: "bt-select",
-            "aria-label": "浏览器执行环境",
-            value: target,
-            disabled: busy || !available.length,
-            onChange: (e) => setTarget(e.target.value)
-          }, (available.length ? available : ["local"]).map((value) => (0, import_react139.createElement)("option", { key: value, value }, surfaceNames[value] ?? value)))
-        ),
-        (0, import_react139.createElement)(
-          "div",
-          { key: "actions", className: "gb-browser-actions" },
-          button14("打开执行环境", openEnvironment, busy || !available.length, true)
-        ),
-        (0, import_react139.createElement)(
-          "p",
-          { key: "desc", className: "bt-browser-note", style: { margin: 0 } },
-          target === "ego" ? t(egoProfileNotice) : `${bot.name} 专属浏览器使用独立 Cookie 和登录状态。开启后 Bot 可自主浏览网页与截图，遇到登录或验证码时可随时接管。`
-        )
-      ] : [
-        externalControl && (0, import_react139.createElement)("p", { key: "ego-control", className: "gb-modal-note", role: "status" }, t(egoExternalNotice)),
-        (0, import_react139.createElement)(
-          "div",
-          { key: "live-actions", className: "gb-browser-actions" },
-          !externalControl && (lease.current ? button14("交还给 Bot", releaseControl, busy) : button14("接管网页", takeControl, busy || !frame || frame.control === "other", true)),
-          button14("放大窗口", () => setModalOpen(true), busy),
-          button14("关闭环境", closeEnvironment, busy || externalControl || frame?.control === "other")
-        ),
-        frameTitle ? (0, import_react139.createElement)(
-          "div",
-          { key: "title", className: "gb-browser-url-bar" },
-          (0, import_react139.createElement)("span", { className: "gb-browser-title", title: frame.url }, frameTitle)
-        ) : null,
-        frame?.data ? (0, import_react139.createElement)(
-          "div",
-          { key: "screen", className: "gb-browser-frame-wrap" },
-          (0, import_react139.createElement)("img", {
-            src: "data:image/jpeg;base64," + frame.data,
-            alt: "实时浏览器画面",
-            draggable: false,
-            className: "gb-browser-frame",
-            "data-controllable": controllable ? "" : void 0,
-            tabIndex: controllable ? 0 : -1,
-            onClick(e) {
-              if (!controllable) return;
-              const rect = e.currentTarget.getBoundingClientRect();
-              e.currentTarget.focus();
-              void send({ kind: "click", x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height });
-            },
-            onKeyDown(e) {
-              if (!controllable || e.ctrlKey || e.metaKey || e.altKey || !remoteKeys.has(e.key)) return;
-              e.preventDefault();
-              void send({ kind: "key", key: e.key });
-            },
-            onWheel(e) {
-              if (controllable) void send({ kind: "scroll", delta: Math.max(-1200, Math.min(1200, e.deltaY)) });
-            }
-          })
-        ) : null,
-        controllable ? (0, import_react139.createElement)(
-          "div",
-          { key: "inputs", className: "gb-browser-inputs" },
-          (0, import_react139.createElement)("input", {
-            type: "url",
-            "aria-label": "网页地址",
-            placeholder: "https://",
-            value: address,
-            onChange: (e) => setAddress(e.target.value)
-          }),
-          button14("打开", () => send({ kind: "navigate", url: address }), !controllable || !address),
-          (0, import_react139.createElement)("input", {
-            type: "password",
-            autoComplete: "off",
-            "aria-label": "输入到当前网页的内容",
-            value: input4,
-            onChange: (e) => setInput(e.target.value)
-          }),
-          button14("输入", () => send({ kind: "text", text: input4 }, () => setInput("")), !controllable || !input4)
-        ) : null,
-        (0, import_react139.createElement)(BrowserTeachingPanel, { key: "teaching", call: call3, lease: lease.current, canRecord: Boolean(controllable && frame?.surface === "browser"), recording: frame?.recording })
-      ]
-    ),
-    modalOpen ? (0, import_react139.createElement)(BrowserPanel2, { client, bot, sessionId, sharedLease: lease, close: () => setModalOpen(false) }) : null
   );
 }
 
@@ -81249,7 +81428,7 @@ function bindTeamSlashSource(controller, source, sessionId) {
 }
 
 // src/client/automation-setup.js
-var import_react140 = require("react");
+var import_react141 = require("react");
 var import_react_dom16 = require("react-dom");
 var statuses2 = { scheduled: "Active", active: "Active", overdue: "Overdue", paused: "Paused", finished: "Finished" };
 var runStatuses = {
@@ -81271,7 +81450,7 @@ var notices = {
   resume: "Automation resumed",
   delete: "Automation deleted"
 };
-var action2 = (label2, onClick, props = {}) => (0, import_react140.createElement)("button", {
+var action2 = (label2, onClick, props = {}) => (0, import_react141.createElement)("button", {
   type: "button",
   className: "bt-soft bt-soft-sm",
   onClick,
@@ -81281,12 +81460,12 @@ var itemKey = (item) => item.source + "/" + item.id;
 var identity = ({ source, id, sessionId, updatedAt, revision }) => ({ source, id, sessionId, updatedAt, revision });
 var isScheduled = (item) => item.trigger.kind === "schedule";
 function RunHistory({ client, item, actions, onNavigate }) {
-  const [data, setData] = (0, import_react140.useState)(null);
-  const [error, setError] = (0, import_react140.useState)("");
-  const [loading, setLoading] = (0, import_react140.useState)(false);
-  const sequence = (0, import_react140.useRef)(0);
-  const paging = (0, import_react140.useRef)(false);
-  const read = (0, import_react140.useCallback)(async (before) => {
+  const [data, setData] = (0, import_react141.useState)(null);
+  const [error, setError] = (0, import_react141.useState)("");
+  const [loading, setLoading] = (0, import_react141.useState)(false);
+  const sequence = (0, import_react141.useRef)(0);
+  const paging = (0, import_react141.useRef)(false);
+  const read = (0, import_react141.useCallback)(async (before) => {
     paging.current = Boolean(before);
     const token = ++sequence.current;
     setLoading(true);
@@ -81300,7 +81479,7 @@ function RunHistory({ client, item, actions, onNavigate }) {
       if (sequence.current === token) setLoading(false);
     }
   }, [client, item.source, item.id, item.sessionId]);
-  (0, import_react140.useEffect)(() => {
+  (0, import_react141.useEffect)(() => {
     void read();
     const timer = setInterval(() => {
       if (!paging.current && !document.hidden) void read();
@@ -81316,78 +81495,78 @@ function RunHistory({ client, item, actions, onNavigate }) {
     actions.closeSettings();
     actions.openSession(id);
   };
-  return (0, import_react140.createElement)(
+  return (0, import_react141.createElement)(
     "section",
     { className: "gb-auto-history", "aria-label": t("Run history") },
-    (0, import_react140.createElement)("div", { className: "gb-auto-toolbar" }, (0, import_react140.createElement)("h4", null, t("Run history")), action2("Refresh", () => read(), { disabled: loading })),
-    !data && loading && (0, import_react140.createElement)("p", { role: "status" }, t("Loading…")),
-    error && (0, import_react140.createElement)("p", { role: "alert", className: "gb-auto-error" }, error),
-    data?.items.length === 0 && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("No runs yet.")),
-    data?.items.length > 0 && (0, import_react140.createElement)("ol", null, data.items.map((record) => (0, import_react140.createElement)(
+    (0, import_react141.createElement)("div", { className: "gb-auto-toolbar" }, (0, import_react141.createElement)("h4", null, t("Run history")), action2("Refresh", () => read(), { disabled: loading })),
+    !data && loading && (0, import_react141.createElement)("p", { role: "status" }, t("Loading…")),
+    error && (0, import_react141.createElement)("p", { role: "alert", className: "gb-auto-error" }, error),
+    data?.items.length === 0 && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("No runs yet.")),
+    data?.items.length > 0 && (0, import_react141.createElement)("ol", null, data.items.map((record) => (0, import_react141.createElement)(
       "li",
       { key: record.id },
-      (0, import_react140.createElement)(
+      (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-actions" },
-        (0, import_react140.createElement)("time", null, formatDate(record.at)),
-        record.trigger && (0, import_react140.createElement)("span", null, t(record.trigger === "manual" ? "Manual run" : "Scheduled run")),
-        (0, import_react140.createElement)("strong", null, t(runStatuses[record.state] ?? record.state)),
-        record.workflowRevision && (0, import_react140.createElement)("span", null, "v" + record.workflowRevision),
+        (0, import_react141.createElement)("time", null, formatDate(record.at)),
+        record.trigger && (0, import_react141.createElement)("span", null, t(record.trigger === "manual" ? "Manual run" : "Scheduled run")),
+        (0, import_react141.createElement)("strong", null, t(runStatuses[record.state] ?? record.state)),
+        record.workflowRevision && (0, import_react141.createElement)("span", null, "v" + record.workflowRevision),
         record.sessionId ? action2("Open conversation", () => openChat(record.sessionId)) : record.workflowId && record.runId ? action2("Open workflow run", () => actions.openSettings("tasks", { workflowId: record.workflowId, workflowRunId: record.runId })) : record.rootTaskId ? action2("Open task", () => showTask(record.rootTaskId)) : null
       ),
-      record.nodes?.length > 0 && (0, import_react140.createElement)(
+      record.nodes?.length > 0 && (0, import_react141.createElement)(
         "details",
         null,
-        (0, import_react140.createElement)("summary", null, t("Workflow tasks")),
-        record.nodes.map((node) => (0, import_react140.createElement)(
+        (0, import_react141.createElement)("summary", null, t("Workflow tasks")),
+        record.nodes.map((node) => (0, import_react141.createElement)(
           "div",
           { className: "gb-auto-actions", key: node.nodeId },
-          (0, import_react140.createElement)("span", null, node.title + " · " + node.status),
+          (0, import_react141.createElement)("span", null, node.title + " · " + node.status),
           action2("Open task", () => showTask(node.taskId), { "aria-label": t("Open task") + " " + node.title })
         ))
       ),
-      record.prompt && (0, import_react140.createElement)("p", { className: "gb-auto-text" }, record.prompt),
-      record.reason && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, record.reason)
+      record.prompt && (0, import_react141.createElement)("p", { className: "gb-auto-text" }, record.prompt),
+      record.reason && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, record.reason)
     ))),
     data?.nextBefore && action2("Older runs", () => read(data.nextBefore), { disabled: loading }),
-    data && !data.nextBefore && data.earlierRecordsUnavailable && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t(data.earlierRecordsPruned ? "Older runs expired." : "The host has no older delivery records."))
+    data && !data.nextBefore && data.earlierRecordsUnavailable && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t(data.earlierRecordsPruned ? "Older runs expired." : "The host has no older delivery records."))
   );
 }
 function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate, history: history2, setHistory }) {
-  const [confirm2, setConfirm] = (0, import_react140.useState)(false);
+  const [confirm2, setConfirm] = (0, import_react141.useState)(false);
   const paused = item.status === "paused";
   const scheduled = isScheduled(item);
   const cooling = Date.parse(item.deliveryFloorEndsAt) > Date.now();
   const trigger = triggerText(item.trigger);
-  return (0, import_react140.createElement)(
+  return (0, import_react141.createElement)(
     "article",
     { "aria-label": item.title },
-    (0, import_react140.createElement)(
+    (0, import_react141.createElement)(
       "button",
       { type: "button", className: "gb-auto-row", onClick: onToggle, "aria-expanded": expanded },
-      (0, import_react140.createElement)("span", { className: "gb-auto-icon", "aria-hidden": true }, (0, import_react140.createElement)(ClockIcon)),
-      (0, import_react140.createElement)(
+      (0, import_react141.createElement)("span", { className: "gb-auto-icon", "aria-hidden": true }, (0, import_react141.createElement)(ClockIcon)),
+      (0, import_react141.createElement)(
         "span",
         { className: "gb-auto-row-main" },
-        (0, import_react140.createElement)("strong", null, item.title),
-        (0, import_react140.createElement)("span", { className: "bt-set-hint" }, (name ? [t(targetLabels[item.target.kind]), name, trigger] : [trigger]).filter(Boolean).join(" · "))
+        (0, import_react141.createElement)("strong", null, item.title),
+        (0, import_react141.createElement)("span", { className: "bt-set-hint" }, (name ? [t(targetLabels[item.target.kind]), name, trigger] : [trigger]).filter(Boolean).join(" · "))
       ),
-      (0, import_react140.createElement)("span", { className: "gb-auto-state", "data-state": item.status }, t(statuses2[item.status] ?? "Finished")),
-      item.nextAt != null ? (0, import_react140.createElement)("time", { className: "gb-auto-next", title: t("Next run") }, t("Next: {time}", { time: formatDate(item.nextAt) })) : null,
-      (0, import_react140.createElement)("span", { className: "gb-auto-chevron", "aria-hidden": true }, (0, import_react140.createElement)(ChevronRightIcon))
+      (0, import_react141.createElement)("span", { className: "gb-auto-state", "data-state": item.status }, t(statuses2[item.status] ?? "Finished")),
+      item.nextAt != null ? (0, import_react141.createElement)("time", { className: "gb-auto-next", title: t("Next run") }, t("Next: {time}", { time: formatDate(item.nextAt) })) : null,
+      (0, import_react141.createElement)("span", { className: "gb-auto-chevron", "aria-hidden": true }, (0, import_react141.createElement)(ChevronRightIcon))
     ),
-    expanded && (0, import_react140.createElement)(
+    expanded && (0, import_react141.createElement)(
       "div",
       { className: "gb-auto-detail" },
-      item.instructions && (0, import_react140.createElement)("p", { className: "gb-auto-text" }, item.instructions),
-      item.trigger.url && (0, import_react140.createElement)("code", { className: "gb-auto-text" }, item.trigger.url),
-      item.checkOnly && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("Check and report only")),
-      item.issue && (0, import_react140.createElement)("p", { className: "gb-auto-error", role: "status" }, item.issue),
-      item.lastChecked && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("Last checked {time}", { time: formatDate(item.lastChecked) })),
-      item.lastRunId && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("Latest run") + " · ", (0, import_react140.createElement)("code", null, item.lastRunId)),
-      item.executionActive && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("A delivery is queued or running.")),
-      !item.executionActive && cooling && (0, import_react140.createElement)("p", { className: "bt-set-hint" }, t("Available again {time}", { time: formatDate(item.deliveryFloorEndsAt) })),
-      (0, import_react140.createElement)(
+      item.instructions && (0, import_react141.createElement)("p", { className: "gb-auto-text" }, item.instructions),
+      item.trigger.url && (0, import_react141.createElement)("code", { className: "gb-auto-text" }, item.trigger.url),
+      item.checkOnly && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("Check and report only")),
+      item.issue && (0, import_react141.createElement)("p", { className: "gb-auto-error", role: "status" }, item.issue),
+      item.lastChecked && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("Last checked {time}", { time: formatDate(item.lastChecked) })),
+      item.lastRunId && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("Latest run") + " · ", (0, import_react141.createElement)("code", null, item.lastRunId)),
+      item.executionActive && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("A delivery is queued or running.")),
+      !item.executionActive && cooling && (0, import_react141.createElement)("p", { className: "bt-set-hint" }, t("Available again {time}", { time: formatDate(item.deliveryFloorEndsAt) })),
+      (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-actions" },
         scheduled && !readOnly && action2("Edit", onEdit, { disabled: busy }),
@@ -81400,34 +81579,34 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         scheduled && action2("Run history", () => setHistory(!history2), { "aria-expanded": history2 }),
         scheduled && !readOnly && action2("Delete", () => setConfirm(true), { disabled: busy || confirm2, className: "bt-soft bt-soft-sm bt-danger" })
       ),
-      confirm2 && !readOnly && (0, import_react140.createElement)(
+      confirm2 && !readOnly && (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-actions" },
-        (0, import_react140.createElement)("span", null, t(item.source === "message" ? "Delete this automation and its delivery history?" : "Delete this automation? Assigned tasks stay on the task board.")),
+        (0, import_react141.createElement)("span", null, t(item.source === "message" ? "Delete this automation and its delivery history?" : "Delete this automation? Assigned tasks stay on the task board.")),
         action2("Cancel", () => setConfirm(false), { disabled: busy }),
         action2("Confirm deletion", () => onChange("delete"), { disabled: busy, className: "bt-soft bt-soft-sm bt-danger" })
       ),
-      scheduled && history2 && (0, import_react140.createElement)(RunHistory, { key: latestRun, client, item, actions, onNavigate })
+      scheduled && history2 && (0, import_react141.createElement)(RunHistory, { key: latestRun, client, item, actions, onNavigate })
     )
   );
 }
 function AutomationSetupPage({ client, roster, actions, initial: initial2, conversation, panel, open, close }) {
-  const [view, setView] = (0, import_react140.useState)(null);
-  const [filter, setFilter] = (0, import_react140.useState)(() => Object.hasOwn(filterLabels, initial2?.tab) ? initial2.tab : "all");
-  const [targetFilter, setTargetFilter] = (0, import_react140.useState)(initial2?.scope ?? "");
-  const [editor, setEditor] = (0, import_react140.useState)(initial2?.kind ? {} : null);
-  const [expanded, setExpanded] = (0, import_react140.useState)(initial2?.item ?? null);
-  const [history2, setHistory] = (0, import_react140.useState)(initial2?.history === "1");
-  const [runVersion, setRunVersion] = (0, import_react140.useState)(0);
-  const [loadError, setLoadError] = (0, import_react140.useState)("");
-  const [error, setError] = (0, import_react140.useState)("");
-  const [notice, setNotice] = (0, import_react140.useState)("");
-  const [issued, setIssued] = (0, import_react140.useState)(null);
-  const [busy, setBusy] = (0, import_react140.useState)(false);
-  const inFlight = (0, import_react140.useRef)(false);
-  const sequence = (0, import_react140.useRef)(0);
-  const mounted = (0, import_react140.useRef)(false);
-  const [ledger] = (0, import_react140.useState)(() => {
+  const [view, setView] = (0, import_react141.useState)(null);
+  const [filter, setFilter] = (0, import_react141.useState)(() => Object.hasOwn(filterLabels, initial2?.tab) ? initial2.tab : "all");
+  const [targetFilter, setTargetFilter] = (0, import_react141.useState)(initial2?.scope ?? "");
+  const [editor, setEditor] = (0, import_react141.useState)(initial2?.kind ? {} : null);
+  const [expanded, setExpanded] = (0, import_react141.useState)(initial2?.item ?? null);
+  const [history2, setHistory] = (0, import_react141.useState)(initial2?.history === "1");
+  const [runVersion, setRunVersion] = (0, import_react141.useState)(0);
+  const [loadError, setLoadError] = (0, import_react141.useState)("");
+  const [error, setError] = (0, import_react141.useState)("");
+  const [notice, setNotice] = (0, import_react141.useState)("");
+  const [issued, setIssued] = (0, import_react141.useState)(null);
+  const [busy, setBusy] = (0, import_react141.useState)(false);
+  const inFlight = (0, import_react141.useRef)(false);
+  const sequence = (0, import_react141.useRef)(0);
+  const mounted = (0, import_react141.useRef)(false);
+  const [ledger] = (0, import_react141.useState)(() => {
     try {
       return pendingRequests(window.sessionStorage);
     } catch {
@@ -81436,7 +81615,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
   });
   const conversationId = conversation?.id;
   const sessionId = conversation?.sessionId;
-  const reload = (0, import_react140.useCallback)(async () => {
+  const reload = (0, import_react141.useCallback)(async () => {
     const token = ++sequence.current;
     try {
       const next = await client.dispatch({
@@ -81452,7 +81631,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
     }
   }, [client, conversationId, sessionId]);
   const pollDelay2 = conversation && !panel ? 2e4 : 7e3;
-  (0, import_react140.useEffect)(() => {
+  (0, import_react141.useEffect)(() => {
     mounted.current = true;
     let stopped = false;
     let timer;
@@ -81474,7 +81653,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
       document.removeEventListener("visibilitychange", visible);
     };
   }, [reload, pollDelay2]);
-  (0, import_react140.useEffect)(() => {
+  (0, import_react141.useEffect)(() => {
     if (panel) {
       setError("");
       setNotice("");
@@ -81550,7 +81729,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
     setEditor(value);
   }
   const summary = rows2?.find((item) => item.status !== "finished") ?? rows2?.[0];
-  const chip = conversation ? (0, import_react140.createElement)(
+  const chip = conversation ? (0, import_react141.createElement)(
     "button",
     {
       type: "button",
@@ -81561,26 +81740,26 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
       title: summary?.title ?? t("Conversation schedules"),
       onClick: open
     },
-    (0, import_react140.createElement)(ClockIcon, { size: 14 }),
-    (0, import_react140.createElement)("span", null, summary?.title ?? t("Scheduled task")),
-    rows2?.length > 1 ? (0, import_react140.createElement)("small", null, "+" + (rows2.length - 1)) : null
+    (0, import_react141.createElement)(ClockIcon, { size: 14 }),
+    (0, import_react141.createElement)("span", null, summary?.title ?? t("Scheduled task")),
+    rows2?.length > 1 ? (0, import_react141.createElement)("small", null, "+" + (rows2.length - 1)) : null
   ) : null;
   if (conversation && !panel) return chip;
-  const content = (0, import_react140.createElement)(
+  const content = (0, import_react141.createElement)(
     "section",
     { className: "gb-automation", "aria-label": t("Automation") },
-    loadError && (0, import_react140.createElement)("div", { className: "gb-auto-actions", role: "alert" }, (0, import_react140.createElement)("span", { className: "gb-auto-error" }, loadError), action2("Retry", reload)),
-    error && (0, import_react140.createElement)("p", { role: "alert", className: "gb-auto-error" }, error),
-    notice && (0, import_react140.createElement)("p", { role: "status", className: "bt-set-hint" }, notice),
-    issued && (0, import_react140.createElement)(
+    loadError && (0, import_react141.createElement)("div", { className: "gb-auto-actions", role: "alert" }, (0, import_react141.createElement)("span", { className: "gb-auto-error" }, loadError), action2("Retry", reload)),
+    error && (0, import_react141.createElement)("p", { role: "alert", className: "gb-auto-error" }, error),
+    notice && (0, import_react141.createElement)("p", { role: "status", className: "bt-set-hint" }, notice),
+    issued && (0, import_react141.createElement)(
       "section",
       { className: "gb-auto-issued bt-set-card", "aria-label": "Webhook" },
-      (0, import_react140.createElement)("strong", null, t("Save the Webhook signing secret now.")),
-      (0, import_react140.createElement)("code", { className: "gb-auto-text" }, issued.url),
-      (0, import_react140.createElement)("code", { className: "gb-auto-text", "data-sensitive": true }, issued.secret),
+      (0, import_react141.createElement)("strong", null, t("Save the Webhook signing secret now.")),
+      (0, import_react141.createElement)("code", { className: "gb-auto-text" }, issued.url),
+      (0, import_react141.createElement)("code", { className: "gb-auto-text", "data-sensitive": true }, issued.secret),
       action2("Done", () => setIssued(null))
     ),
-    !view ? !loadError && (0, import_react140.createElement)("p", { role: "status" }, t("Loading…")) : editor && !readOnly ? (0, import_react140.createElement)(AutomationEditor, {
+    !view ? !loadError && (0, import_react141.createElement)("p", { role: "status" }, t("Loading…")) : editor && !readOnly ? (0, import_react141.createElement)(AutomationEditor, {
       key: editor.item ? itemKey(editor.item) : "new",
       item: editor.item,
       initial: { kind: initial2?.kind ?? (filter === "all" ? void 0 : filter), id: initial2?.id ?? targetFilter },
@@ -81593,16 +81772,16 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
       onCancel: () => showEditor(null),
       openPlugins,
       openWorkflows: () => actions.openSettings("tasks")
-    }) : (0, import_react140.createElement)(
+    }) : (0, import_react141.createElement)(
       "div",
       { className: "gb-auto-list-view" },
-      (0, import_react140.createElement)(
+      (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-toolbar" },
-        !conversation && (0, import_react140.createElement)(
+        !conversation && (0, import_react141.createElement)(
           "div",
           { className: "gb-auto-filters", role: "group", "aria-label": t("Filter automations") },
-          Object.entries(filterLabels).map(([key, label2]) => (0, import_react140.createElement)("button", {
+          Object.entries(filterLabels).map(([key, label2]) => (0, import_react141.createElement)("button", {
             key,
             type: "button",
             "aria-pressed": filter === key,
@@ -81615,33 +81794,33 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
             }
           }, t(label2)))
         ),
-        !readOnly && (!conversation || view.available) && (0, import_react140.createElement)(
+        !readOnly && (!conversation || view.available) && (0, import_react141.createElement)(
           "button",
           { type: "button", className: "bt-send bt-soft-sm gb-auto-new", onClick: () => showEditor({}) },
-          (0, import_react140.createElement)(PlusIcon),
+          (0, import_react141.createElement)(PlusIcon),
           t("New automation")
         )
       ),
-      targetFilter && (0, import_react140.createElement)(
+      targetFilter && (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-actions" },
-        (0, import_react140.createElement)("span", { className: "bt-set-hint" }, labels5.get(targetFilter) ?? targetFilter),
+        (0, import_react141.createElement)("span", { className: "bt-set-hint" }, labels5.get(targetFilter) ?? targetFilter),
         action2("Clear target filter", () => {
           setTargetFilter("");
           locate({ scope: "" });
         })
       ),
-      !view.available && (filter === "all" || filter === "message") && (0, import_react140.createElement)(
+      !view.available && (filter === "all" || filter === "message") && (0, import_react141.createElement)(
         "div",
         { className: "gb-auto-actions" },
-        (0, import_react140.createElement)("span", { className: "bt-set-hint" }, t("Switch on Automation tasks on the Plugins page in Settings.")),
+        (0, import_react141.createElement)("span", { className: "bt-set-hint" }, t("Switch on Automation tasks on the Plugins page in Settings.")),
         action2("Open Plugins", openPlugins)
       ),
-      rows2.length ? (0, import_react140.createElement)("div", { className: "bt-set-card gb-auto-list" }, rows2.map((item) => {
+      rows2.length ? (0, import_react141.createElement)("div", { className: "bt-set-card gb-auto-list" }, rows2.map((item) => {
         const key = itemKey(item);
         const target = item.target;
         const name = target.kind === "workflow" ? (target.name ?? view.workflows.find((flow) => flow.id === target.id)?.name ?? target.id) + " · v" + target.revision : labels5.get(target.id) ?? target.id;
-        return (0, import_react140.createElement)(AutomationRow, {
+        return (0, import_react141.createElement)(AutomationRow, {
           key,
           item,
           name: conversation ? null : name,
@@ -81666,14 +81845,14 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
           },
           onChange: (op) => mutate(op, item)
         });
-      })) : (0, import_react140.createElement)("div", { className: "bt-set-card gb-auto-empty" }, (0, import_react140.createElement)(ClockIcon), (0, import_react140.createElement)(
+      })) : (0, import_react141.createElement)("div", { className: "bt-set-card gb-auto-empty" }, (0, import_react141.createElement)(ClockIcon), (0, import_react141.createElement)(
         "p",
         null,
         t(conversation ? "No scheduled tasks in this conversation." : filter === "all" && !targetFilter ? "No automations yet." : "No matching automations.")
       ))
     )
   );
-  return conversation ? (0, import_react140.createElement)(import_react140.Fragment, null, chip, (0, import_react_dom16.createPortal)((0, import_react140.createElement)(GodbotModal, {
+  return conversation ? (0, import_react141.createElement)(import_react141.Fragment, null, chip, (0, import_react_dom16.createPortal)((0, import_react141.createElement)(GodbotModal, {
     title: t("Conversation schedules"),
     close,
     closeLabel: t("Close")
@@ -81684,7 +81863,7 @@ function AutomationSetupPage({ client, roster, actions, initial: initial2, conve
 var automation_default = ".gb-automation, .gb-auto-list-view, .gb-auto-editor, .gb-auto-fields, .gb-auto-detail, .gb-auto-history, .gb-auto-issued {\n  display: grid;\n  align-content: start;\n  gap: 14px;\n  min-width: 0;\n}\n.gb-automation { font-size: 13px; line-height: 1.45; }\n.gb-automation :is(h3, h4, p) { margin: 0; }\n.gb-automation :is(h3, h4, strong, code, .gb-auto-error) { overflow-wrap: anywhere; }\n.gb-auto-toolbar, .gb-auto-actions, .gb-auto-filters {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n.gb-auto-toolbar { justify-content: space-between; }\n.gb-auto-filters { gap: 3px; }\n.gb-auto-filters button {\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n  padding: 6px 9px;\n  font: inherit;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n}\n.gb-auto-filters button:hover { background: var(--bt-hover); }\n.gb-auto-filters button[aria-pressed=true] { background: var(--bt-active); color: var(--bt-ink); font-weight: 600; }\n.gb-auto-new { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-new svg, .gb-auto-chevron svg { width: 14px; height: 14px; }\n.gb-auto-list { overflow: hidden; }\n.gb-auto-row {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr) auto auto auto;\n  gap: 11px;\n  align-items: center;\n  width: 100%;\n  border: 0;\n  background: transparent;\n  padding: 12px 14px;\n  font: inherit;\n  color: var(--bt-ink);\n  text-align: left;\n  cursor: pointer;\n}\n.gb-auto-row:hover, .gb-auto-row[aria-expanded=true] { background: var(--bt-hover); }\n.gb-auto-row:focus-visible { outline-offset: -3px; }\n.gb-auto-row-main { display: grid; gap: 3px; min-width: 0; }\n.gb-auto-row-main .bt-set-hint, .gb-auto-text { overflow-wrap: anywhere; white-space: pre-wrap; }\n.gb-auto-icon {\n  display: grid;\n  place-items: center;\n  width: 30px;\n  height: 30px;\n  border-radius: 8px;\n  background: var(--bt-hover);\n  color: var(--bt-ink-2);\n}\n.gb-auto-icon svg { width: 16px; height: 16px; }\n.gb-auto-state, .gb-auto-next { font-size: 12px; color: var(--bt-ink-2); }\n.gb-auto-state { white-space: nowrap; }\n.gb-auto-state[data-state=overdue], .gb-auto-error { color: var(--bt-danger); }\n.gb-auto-next { text-align: right; font-variant-numeric: tabular-nums; }\n.gb-auto-chevron { grid-column: -2; color: var(--bt-ink-3); line-height: 0; }\n.gb-auto-row[aria-expanded=true] .gb-auto-chevron { transform: rotate(90deg); }\n.gb-auto-detail { padding: 13px 14px 15px; border-top: 1px solid var(--bt-line); }\n.gb-auto-history { gap: 9px; border-top: 1px solid var(--bt-line); padding-top: 10px; }\n.gb-auto-history ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }\n.gb-auto-history li { display: grid; gap: 6px; min-width: 0; }\n.gb-auto-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; color: var(--bt-ink-2); text-align: center; }\n.gb-auto-empty svg { width: 22px; height: 22px; color: var(--bt-ink-3); }\n.gb-auto-editor, .gb-auto-issued { padding: 15px; }\n.gb-auto-editor > *, .gb-auto-issued > *, .gb-auto-empty > * { border-top: 0; }\n.gb-auto-editor h3 { font-size: 15px; }\n.gb-auto-fields, .gb-auto-days { border: 0; margin: 0; padding: 0; }\n.gb-auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }\n.gb-auto-field { display: grid; gap: 5px; min-width: 0; }\n.gb-auto-field > span, .gb-auto-days legend { color: var(--bt-ink-2); }\n.gb-auto-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }\n.gb-auto-days { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 12px; min-width: 0; }\n.gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 5px; }\n.gb-auto-footer { justify-content: flex-end; }\n.gb-auto-issued button { justify-self: start; }\n.gb-auto-chat-chip {\n  display: inline-flex;\n  flex: 0 1 auto;\n  align-items: center;\n  gap: 6px;\n  height: 28px;\n  max-width: min(240px, 28vw);\n  margin-inline: 6px 0;\n  padding: 0 9px;\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-hover);\n  color: var(--bt-ink-2);\n  font: inherit;\n  font-size: 12px;\n  cursor: pointer;\n}\n.gb-auto-chat-chip:hover, .gb-auto-chat-chip[aria-expanded=true] {\n  color: var(--bt-ink);\n  border-color: var(--bt-line-2);\n}\n.gb-auto-chat-chip > :is(svg, small) { flex: none; }\n.gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n@media (max-width: 680px) {\n  .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }\n  .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }\n  .gb-auto-next { grid-row: 2; grid-column: 2 / 4; text-align: left; }\n  .gb-auto-chevron { grid-row: 1; }\n}\n";
 
 // src/client/platform-settings.js
-var import_react141 = require("react");
+var import_react142 = require("react");
 var sourceLabels = {
   person: "人工",
   schedule: "日程",
@@ -81698,25 +81877,25 @@ var sourceLabels = {
   unattended: "无人值守",
   any: "全部来源"
 };
-var DefaultSection = ({ title: title2, action: action3 = null, className = "", children }) => (0, import_react141.createElement)(
+var DefaultSection = ({ title: title2, action: action3 = null, className = "", children }) => (0, import_react142.createElement)(
   "section",
   { className: `bt-set-section ${className}`.trim() },
-  action3 ? (0, import_react141.createElement)("div", { className: "bt-la-sec-head" }, (0, import_react141.createElement)("h3", null, title2), action3) : title2 ? (0, import_react141.createElement)("h3", null, title2) : null,
-  (0, import_react141.createElement)("div", { className: "bt-set-card" }, children)
+  action3 ? (0, import_react142.createElement)("div", { className: "bt-la-sec-head" }, (0, import_react142.createElement)("h3", null, title2), action3) : title2 ? (0, import_react142.createElement)("h3", null, title2) : null,
+  (0, import_react142.createElement)("div", { className: "bt-set-card" }, children)
 );
-var DefaultRow = ({ label: label2, hint, children, className = "" }) => (0, import_react141.createElement)(
+var DefaultRow = ({ label: label2, hint, children, className = "" }) => (0, import_react142.createElement)(
   "div",
   { className: `bt-set-row ${className}`.trim() },
-  (0, import_react141.createElement)("div", { className: "bt-set-copy" }, (0, import_react141.createElement)("span", null, label2), hint ? (0, import_react141.createElement)("span", { className: "bt-set-hint" }, hint) : null),
-  children ? (0, import_react141.createElement)("div", { className: "bt-set-control" }, children) : null
+  (0, import_react142.createElement)("div", { className: "bt-set-copy" }, (0, import_react142.createElement)("span", null, label2), hint ? (0, import_react142.createElement)("span", { className: "bt-set-hint" }, hint) : null),
+  children ? (0, import_react142.createElement)("div", { className: "bt-set-control" }, children) : null
 );
 function useSettingsData(client, prefix, initial2 = "list") {
-  const [data, setData] = (0, import_react141.useState)();
-  const [busy, setBusy] = (0, import_react141.useState)(false);
-  const [error, setError] = (0, import_react141.useState)("");
-  const writing = (0, import_react141.useRef)(false);
-  const send = (0, import_react141.useCallback)((verb, fields) => client.dispatch({ action: prefix + "." + verb, ...fields }), [client, prefix]);
-  (0, import_react141.useEffect)(() => {
+  const [data, setData] = (0, import_react142.useState)();
+  const [busy, setBusy] = (0, import_react142.useState)(false);
+  const [error, setError] = (0, import_react142.useState)("");
+  const writing = (0, import_react142.useRef)(false);
+  const send = (0, import_react142.useCallback)((verb, fields) => client.dispatch({ action: prefix + "." + verb, ...fields }), [client, prefix]);
+  (0, import_react142.useEffect)(() => {
     let disposed = false;
     send(initial2).then((value) => {
       if (!disposed) setData(value);
@@ -81760,9 +81939,9 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
   const Section3 = CustomSection ?? DefaultSection;
   const Row4 = CustomRow ?? DefaultRow;
   const { data, busy, error, setError, perform } = useSettingsData(client, "components");
-  const [name, setName] = (0, import_react141.useState)("");
-  const [definition, setDefinition] = (0, import_react141.useState)(() => toJson(componentExample));
-  const [preview, setPreview] = (0, import_react141.useState)();
+  const [name, setName] = (0, import_react142.useState)("");
+  const [definition, setDefinition] = (0, import_react142.useState)(() => toJson(componentExample));
+  const [preview, setPreview] = (0, import_react142.useState)();
   const selected = data?.components.find((component) => component.name === name);
   const locked = Boolean(roster.readOnly) || busy || !data;
   function definitionRequest(verb) {
@@ -81774,17 +81953,17 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
       setError("组件定义须为有效 JSON");
     }
   }
-  return (0, import_react141.createElement)(
+  return (0, import_react142.createElement)(
     "div",
     { className: "bt-settings-form" },
-    error && (0, import_react141.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
-    data && (0, import_react141.createElement)(
+    error && (0, import_react142.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
+    data && (0, import_react142.createElement)(
       Section3,
       { title: "业务组件" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Row4,
         { label: "选择组件", hint: "选择已有组件修改，或创建新组件" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "select",
           {
             className: "bt-select",
@@ -81797,12 +81976,12 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
               setPreview(void 0);
             }
           },
-          (0, import_react141.createElement)("option", { value: "" }, "新建组件"),
-          ...data.components.map((item) => (0, import_react141.createElement)("option", { key: item.name, value: item.name }, item.name + (item.published ? " · v" + item.published.version : " · 草稿")))
+          (0, import_react142.createElement)("option", { value: "" }, "新建组件"),
+          ...data.components.map((item) => (0, import_react142.createElement)("option", { key: item.name, value: item.name }, item.name + (item.published ? " · v" + item.published.version : " · 草稿")))
         )
       )
     ),
-    (0, import_react141.createElement)(
+    (0, import_react142.createElement)(
       "form",
       {
         className: "bt-automation-form",
@@ -81811,13 +81990,13 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
           definitionRequest("save");
         }
       },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Section3,
         { title: selected ? "编辑组件定义" : "新建组件定义" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "组件名称", hint: "小写字母开头，支持小写字母、数字与连字符" },
-          (0, import_react141.createElement)("input", {
+          (0, import_react142.createElement)("input", {
             className: "bt-input",
             "aria-label": "组件名称",
             value: name,
@@ -81827,16 +82006,16 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
             maxLength: 40
           })
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "div",
           { className: "bt-set-row bt-set-paste" },
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             "div",
             { className: "bt-set-copy" },
-            (0, import_react141.createElement)("span", null, "组件定义"),
-            (0, import_react141.createElement)("span", { className: "bt-set-hint" }, "JSON 格式的组件视图与参数定义")
+            (0, import_react142.createElement)("span", null, "组件定义"),
+            (0, import_react142.createElement)("span", { className: "bt-set-hint" }, "JSON 格式的组件视图与参数定义")
           ),
-          (0, import_react141.createElement)("textarea", {
+          (0, import_react142.createElement)("textarea", {
             rows: 12,
             className: "bt-input bt-input-area",
             "aria-label": "组件定义",
@@ -81848,38 +82027,38 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
             spellCheck: false
           })
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "div",
           { className: "bt-automation-form-foot" },
-          (0, import_react141.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: locked, onClick: () => definitionRequest("preview") }, "预览定义"),
-          (0, import_react141.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", disabled: locked }, "保存草稿")
+          (0, import_react142.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: locked, onClick: () => definitionRequest("preview") }, "预览定义"),
+          (0, import_react142.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm", disabled: locked }, "保存草稿")
         ),
-        preview && (0, import_react141.createElement)(
+        preview && (0, import_react142.createElement)(
           "div",
           { style: { padding: "12px 16px", borderTop: "0.5px solid var(--bt-line)" } },
-          (0, import_react141.createElement)(ViewCard, { title: preview.title, view: preview.view, busy: true })
+          (0, import_react142.createElement)(ViewCard, { title: preview.title, view: preview.view, busy: true })
         )
       )
     ),
-    selected && (0, import_react141.createElement)(
+    selected && (0, import_react142.createElement)(
       Section3,
       { title: "发布与授权" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Row4,
         { label: "发布状态", hint: "只有已发布的组件版本可在会话或工作流中被渲染" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "span",
           { role: "status", className: "bt-set-hint", style: { fontWeight: 600 } },
           selected.published ? "已发布 v" + selected.published.version : "草稿待发布"
         )
       ),
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         "div",
         { className: "bt-automation-form-foot" },
-        (0, import_react141.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", disabled: locked, onClick: () => perform("publish", { name }) }, "发布已保存草稿"),
-        selected.published && (0, import_react141.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm bt-danger", disabled: locked, onClick: () => perform("unpublish", { name }) }, "下架组件")
+        (0, import_react142.createElement)("button", { type: "button", className: "bt-send bt-soft-sm", disabled: locked, onClick: () => perform("publish", { name }) }, "发布已保存草稿"),
+        selected.published && (0, import_react142.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm bt-danger", disabled: locked, onClick: () => perform("unpublish", { name }) }, "下架组件")
       ),
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         "form",
         {
           key: toJson([name, selected.bots, selected.allowedFunctions]),
@@ -81890,41 +82069,41 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
             void perform("grants", { name, bots: input4.getAll("bot"), functions: input4.getAll("function") });
           }
         },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "fieldset",
           { disabled: locked, style: { border: 0, padding: 0, margin: 0, display: "contents" } },
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "允许使用的 Bot", hint: "勾选允许调用此组件渲染卡片的 Bot" },
-            (0, import_react141.createElement)(
+            (0, import_react142.createElement)(
               "div",
               { className: "bt-browser-action-list" },
-              roster.bots.map((bot) => (0, import_react141.createElement)(
+              roster.bots.map((bot) => (0, import_react142.createElement)(
                 "label",
                 { key: bot.id, className: "bt-browser-action-choice" },
-                (0, import_react141.createElement)("input", { type: "checkbox", name: "bot", value: bot.id, defaultChecked: selected.bots.includes(bot.id) }),
+                (0, import_react142.createElement)("input", { type: "checkbox", name: "bot", value: bot.id, defaultChecked: selected.bots.includes(bot.id) }),
                 bot.name
               ))
             )
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "数据函数授权", hint: "允许此组件执行插槽替换的数据函数" },
-            (0, import_react141.createElement)(
+            (0, import_react142.createElement)(
               "div",
               { className: "bt-browser-action-list" },
-              data.functions.map((item) => (0, import_react141.createElement)(
+              data.functions.map((item) => (0, import_react142.createElement)(
                 "label",
                 { key: item.id, className: "bt-browser-action-choice" },
-                (0, import_react141.createElement)("input", { type: "checkbox", name: "function", value: item.id, defaultChecked: selected.allowedFunctions.includes(item.id) }),
+                (0, import_react142.createElement)("input", { type: "checkbox", name: "function", value: item.id, defaultChecked: selected.allowedFunctions.includes(item.id) }),
                 item.title + " · " + Object.keys(item.slots).map((key) => "{{" + key + "}}").join("、")
               ))
             )
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             "div",
             { className: "bt-automation-form-foot" },
-            (0, import_react141.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, "保存授权")
+            (0, import_react142.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, "保存授权")
           )
         )
       )
@@ -81934,18 +82113,18 @@ function ComponentSettings({ client, roster, Section: CustomSection, Row: Custom
 var blankRule = { name: "", origin: "unattended", tool: "changes", effect: "ask", enabled: true };
 var decisionNames = { allow: "继续现有权限检查", ask: "需要批准", deny: "拒绝" };
 function sourceSelect(name, allowed2, initial2, ariaLabel) {
-  return (0, import_react141.createElement)(
+  return (0, import_react142.createElement)(
     "select",
     { name, className: "bt-select", "aria-label": ariaLabel, defaultValue: initial2 },
-    ...allowed2.map((value) => (0, import_react141.createElement)("option", { key: value, value }, sourceLabels[value] ?? (value || "全部来源")))
+    ...allowed2.map((value) => (0, import_react142.createElement)("option", { key: value, value }, sourceLabels[value] ?? (value || "全部来源")))
   );
 }
 function botSelect(bots, name, initial2, empty2, ariaLabel) {
-  return (0, import_react141.createElement)(
+  return (0, import_react142.createElement)(
     "select",
     { name, className: "bt-select", "aria-label": ariaLabel, defaultValue: initial2 ?? "" },
-    (0, import_react141.createElement)("option", { value: "" }, empty2),
-    ...bots.map((bot) => (0, import_react141.createElement)("option", { key: bot.id, value: bot.id }, bot.name))
+    (0, import_react142.createElement)("option", { value: "" }, empty2),
+    ...bots.map((bot) => (0, import_react142.createElement)("option", { key: bot.id, value: bot.id }, bot.name))
   );
 }
 function downloadAudit(data) {
@@ -81960,23 +82139,23 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
   const Section3 = CustomSection ?? DefaultSection;
   const Row4 = CustomRow ?? DefaultRow;
   const { data, error, busy, perform } = useSettingsData(client, "governance", "view");
-  const [selected, setSelected] = (0, import_react141.useState)();
-  const [preview, setPreview] = (0, import_react141.useState)();
-  const [filter, setFilter] = (0, import_react141.useState)({});
+  const [selected, setSelected] = (0, import_react142.useState)();
+  const [preview, setPreview] = (0, import_react142.useState)();
+  const [filter, setFilter] = (0, import_react142.useState)({});
   const current2 = data?.rules.find((rule) => rule.id === selected) ?? blankRule;
   const origins = data?.origins ?? [];
   const locked = Boolean(roster.readOnly) || busy || !data;
-  return (0, import_react141.createElement)(
+  return (0, import_react142.createElement)(
     "div",
     { className: "bt-settings-form" },
-    error && (0, import_react141.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
-    data && (0, import_react141.createElement)(
+    error && (0, import_react142.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
+    data && (0, import_react142.createElement)(
       Section3,
       { title: "执行策略规则" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Row4,
         { label: "选择规则", hint: "选择已有规则修改或创建新规则" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "select",
           {
             className: "bt-select",
@@ -81984,12 +82163,12 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
             value: selected ?? "",
             onChange: (event) => setSelected(event.target.value || void 0)
           },
-          (0, import_react141.createElement)("option", { value: "" }, "新建规则"),
-          ...data.rules.map((rule) => (0, import_react141.createElement)("option", { key: rule.id, value: rule.id }, rule.name + (rule.enabled ? "" : " · 已停用")))
+          (0, import_react142.createElement)("option", { value: "" }, "新建规则"),
+          ...data.rules.map((rule) => (0, import_react142.createElement)("option", { key: rule.id, value: rule.id }, rule.name + (rule.enabled ? "" : " · 已停用")))
         )
       )
     ),
-    (0, import_react141.createElement)(
+    (0, import_react142.createElement)(
       "form",
       {
         key: toJson(current2),
@@ -82000,16 +82179,16 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
           void perform("save", { id: selected, rule: { ...Object.fromEntries(supplied), enabled: supplied.has("enabled") } });
         }
       },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Section3,
         { title: selected ? "编辑规则" : "新建规则" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "fieldset",
           { disabled: locked, style: { border: 0, padding: 0, margin: 0, display: "contents" } },
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "规则名称", hint: "便于识别该拦截或放行策略的名称" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "name",
               className: "bt-input",
               "aria-label": "规则名称",
@@ -82018,20 +82197,20 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
               maxLength: 100
             })
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "发起来源", hint: "限制触发调用的来源环境" },
             sourceSelect("origin", ["any", "unattended", ...origins], current2.origin, "发起来源")
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "应用于 Bot", hint: "限制此规则生效的特定 Bot，留空应用于全部 Bot" },
             botSelect(roster.bots, "botId", current2.botId, "全部 Bot", "应用于 Bot")
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "工具", hint: "匹配的工具名称，例如 remember、changes 或 *" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "tool",
               className: "bt-input",
               "aria-label": "工具",
@@ -82040,10 +82219,10 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
               required: true
             })
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "目标", hint: "匹配调用的目标，如网址或对象标识（可选）" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "target",
               className: "bt-input",
               "aria-label": "目标",
@@ -82051,10 +82230,10 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
               placeholder: "可选，例如 https://example.com"
             })
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "决定", hint: "命中规则时的执行动作" },
-            (0, import_react141.createElement)(
+            (0, import_react142.createElement)(
               "select",
               {
                 name: "effect",
@@ -82062,25 +82241,25 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
                 "aria-label": "决定",
                 defaultValue: current2.effect
               },
-              (0, import_react141.createElement)("option", { value: "ask" }, "要求批准"),
-              (0, import_react141.createElement)("option", { value: "deny" }, "禁止")
+              (0, import_react142.createElement)("option", { value: "ask" }, "要求批准"),
+              (0, import_react142.createElement)("option", { value: "deny" }, "禁止")
             )
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "规则状态", hint: "启用或停用此条规则" },
-            (0, import_react141.createElement)(
+            (0, import_react142.createElement)(
               "label",
               { className: "bt-browser-action-choice" },
-              (0, import_react141.createElement)("input", { type: "checkbox", name: "enabled", defaultChecked: current2.enabled }),
+              (0, import_react142.createElement)("input", { type: "checkbox", name: "enabled", defaultChecked: current2.enabled }),
               "启用"
             )
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             "div",
             { className: "bt-automation-form-foot" },
-            (0, import_react141.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, "保存规则"),
-            selected && (0, import_react141.createElement)("button", {
+            (0, import_react142.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, "保存规则"),
+            selected && (0, import_react142.createElement)("button", {
               type: "button",
               className: "bt-soft bt-soft-sm bt-danger",
               onClick: () => perform("remove", { id: selected }, (value, update) => {
@@ -82092,7 +82271,7 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
         )
       )
     ),
-    (0, import_react141.createElement)(
+    (0, import_react142.createElement)(
       "form",
       {
         className: "bt-automation-form",
@@ -82101,34 +82280,34 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
           void perform("preview", Object.fromEntries(new FormData(event.currentTarget)), setPreview);
         }
       },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Section3,
         { title: "预览规则结果" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "发起来源" },
           sourceSelect("origin", origins, "schedule", "预览发起来源")
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "Bot" },
           botSelect(roster.bots, "botId", "", "请选择 Bot", "预览 Bot")
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "工具名称" },
-          (0, import_react141.createElement)("input", { name: "tool", className: "bt-input", "aria-label": "工具名称", defaultValue: "browser_click", required: true })
+          (0, import_react142.createElement)("input", { name: "tool", className: "bt-input", "aria-label": "工具名称", defaultValue: "browser_click", required: true })
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "目标" },
-          (0, import_react141.createElement)("input", { name: "target", className: "bt-input", "aria-label": "预览目标", placeholder: "可选" })
+          (0, import_react142.createElement)("input", { name: "target", className: "bt-input", "aria-label": "预览目标", placeholder: "可选" })
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "div",
           { className: "bt-automation-form-foot" },
-          (0, import_react141.createElement)("button", { type: "submit", className: "bt-soft bt-soft-sm", disabled: busy || !data }, "查看匹配"),
-          preview && (0, import_react141.createElement)(
+          (0, import_react142.createElement)("button", { type: "submit", className: "bt-soft bt-soft-sm", disabled: busy || !data }, "查看匹配"),
+          preview && (0, import_react142.createElement)(
             "p",
             { role: "status", className: "bt-set-hint", style: { fontWeight: 600 } },
             decisionNames[preview.decision] + (preview.reason ? " · " + preview.reason : "")
@@ -82136,10 +82315,10 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
         )
       )
     ),
-    (0, import_react141.createElement)(
+    (0, import_react142.createElement)(
       Section3,
       { title: "执行审计" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         "form",
         {
           className: "bt-automation-form",
@@ -82150,42 +82329,42 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
             void perform("view", next);
           }
         },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "来源" },
           sourceSelect("origin", ["", "unattended", ...origins], "", "审计来源")
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "决定" },
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             "select",
             { name: "decision", className: "bt-select", "aria-label": "审计决定" },
-            (0, import_react141.createElement)("option", { value: "" }, "全部决定"),
-            ...Object.entries(decisionNames).map(([value, label2]) => (0, import_react141.createElement)("option", { key: value, value }, label2))
+            (0, import_react142.createElement)("option", { value: "" }, "全部决定"),
+            ...Object.entries(decisionNames).map(([value, label2]) => (0, import_react142.createElement)("option", { key: value, value }, label2))
           )
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           Row4,
           { label: "Bot" },
           botSelect(roster.bots, "botId", "", "全部 Bot", "审计 Bot")
         ),
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "div",
           { className: "bt-automation-form-foot" },
-          (0, import_react141.createElement)("button", { type: "submit", className: "bt-soft bt-soft-sm", disabled: busy }, "筛选和刷新"),
-          (0, import_react141.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: busy, onClick: () => perform("export", filter, downloadAudit) }, "导出审计 JSON")
+          (0, import_react142.createElement)("button", { type: "submit", className: "bt-soft bt-soft-sm", disabled: busy }, "筛选和刷新"),
+          (0, import_react142.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: busy, onClick: () => perform("export", filter, downloadAudit) }, "导出审计 JSON")
         )
       ),
-      (data?.audit ?? []).length > 0 ? (0, import_react141.createElement)(
+      (data?.audit ?? []).length > 0 ? (0, import_react142.createElement)(
         "div",
         { style: { padding: "8px 16px", display: "grid", gap: "8px", borderTop: "0.5px solid var(--bt-line)" } },
-        data.audit.map((entry) => (0, import_react141.createElement)(
+        data.audit.map((entry) => (0, import_react142.createElement)(
           "p",
           { key: entry.id, className: "bt-set-hint", style: { margin: 0, fontSize: "12px" } },
           stamp4(entry.time) + " · " + (roster.byId[entry.botId]?.name ?? entry.botId) + " · " + (sourceLabels[entry.origin.kind] ?? entry.origin.kind) + " · " + entry.name + " · " + (entry.effect ?? decisionNames[entry.decision]) + (entry.reason ? " · " + entry.reason : "")
         ))
-      ) : (0, import_react141.createElement)("p", { className: "bt-set-hint", style: { padding: "12px 16px", margin: 0 } }, "暂无审计记录")
+      ) : (0, import_react142.createElement)("p", { className: "bt-set-hint", style: { padding: "12px 16px", margin: 0 } }, "暂无审计记录")
     )
   );
 }
@@ -82193,20 +82372,20 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
   const Section3 = CustomSection ?? DefaultSection;
   const Row4 = CustomRow ?? DefaultRow;
   const { data, busy, error, perform } = useSettingsData(client, "remote-agents");
-  const [selected, setSelected] = (0, import_react141.useState)("");
+  const [selected, setSelected] = (0, import_react142.useState)("");
   const item = data?.agents.find((agent) => agent.id === selected);
   const locked = Boolean(roster.readOnly) || busy || !data;
-  return (0, import_react141.createElement)(
+  return (0, import_react142.createElement)(
     "div",
     { className: "bt-settings-form" },
-    error && (0, import_react141.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
-    data && (0, import_react141.createElement)(
+    error && (0, import_react142.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
+    data && (0, import_react142.createElement)(
       Section3,
       { title: "远程 Agent 列表" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Row4,
         { label: "选择 Agent", hint: "选择已有 Agent 进行配置，或注册新 Agent" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "select",
           {
             className: "bt-select",
@@ -82214,12 +82393,12 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
             value: selected,
             onChange: (event) => setSelected(event.target.value)
           },
-          (0, import_react141.createElement)("option", { value: "" }, "注册远程 Agent"),
-          ...data.agents.map((agent) => (0, import_react141.createElement)("option", { key: agent.id, value: agent.id }, agent.name))
+          (0, import_react142.createElement)("option", { value: "" }, "注册远程 Agent"),
+          ...data.agents.map((agent) => (0, import_react142.createElement)("option", { key: agent.id, value: agent.id }, agent.name))
         )
       )
     ),
-    (0, import_react141.createElement)(
+    (0, import_react142.createElement)(
       "form",
       {
         key: toJson(item),
@@ -82242,16 +82421,16 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
           });
         }
       },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Section3,
         { title: item ? "编辑远程 Agent" : "注册远程 Agent" },
-        (0, import_react141.createElement)(
+        (0, import_react142.createElement)(
           "fieldset",
           { disabled: locked, style: { border: 0, padding: 0, margin: 0, display: "contents" } },
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "名称", hint: "设置该远程 Agent 在团队中展示的名称" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "name",
               className: "bt-input",
               "aria-label": "名称",
@@ -82260,10 +82439,10 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
               maxLength: 100
             })
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "AG-UI 运行地址", hint: "兼容 AG-UI 协议的服务端点 URL" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "endpoint",
               type: "url",
               className: "bt-input",
@@ -82273,10 +82452,10 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
               placeholder: "https://agent.example.com/ag-ui"
             })
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             Row4,
             { label: "Bearer 凭据", hint: item?.usesToken ? "已配置凭据，留空则保留" : "访问该端点所需的 Authorization Bearer Token（可选）" },
-            (0, import_react141.createElement)("input", {
+            (0, import_react142.createElement)("input", {
               name: "token",
               type: "password",
               className: "bt-input",
@@ -82285,21 +82464,21 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
               placeholder: item?.usesToken ? "已配置，留空保留" : "可选"
             })
           ),
-          item?.usesToken && (0, import_react141.createElement)(
+          item?.usesToken && (0, import_react142.createElement)(
             Row4,
             { label: "清除凭据", hint: "保存时清除已有凭据" },
-            (0, import_react141.createElement)(
+            (0, import_react142.createElement)(
               "label",
               { className: "bt-browser-action-choice" },
-              (0, import_react141.createElement)("input", { name: "clear", type: "checkbox" }),
+              (0, import_react142.createElement)("input", { name: "clear", type: "checkbox" }),
               "清除已有凭据"
             )
           ),
-          (0, import_react141.createElement)(
+          (0, import_react142.createElement)(
             "div",
             { className: "bt-automation-form-foot" },
-            (0, import_react141.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, item ? "保存" : "注册"),
-            item && (0, import_react141.createElement)("button", {
+            (0, import_react142.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, item ? "保存" : "注册"),
+            item && (0, import_react142.createElement)("button", {
               type: "button",
               className: "bt-soft bt-soft-sm bt-danger",
               onClick: () => perform("remove", { id: item.id }, (value, update) => {
@@ -82311,13 +82490,13 @@ function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, 
         )
       )
     ),
-    item && (0, import_react141.createElement)(
+    item && (0, import_react142.createElement)(
       Section3,
       { title: "使用引导" },
-      (0, import_react141.createElement)(
+      (0, import_react142.createElement)(
         Row4,
         { label: "在 Bot 中启用", hint: `在 Bot 的模型设置中选择「${item.name}」` },
-        (0, import_react141.createElement)("button", {
+        (0, import_react142.createElement)("button", {
           type: "button",
           className: "bt-soft bt-soft-sm",
           onClick: () => actions.openSettings("bots")
@@ -82386,12 +82565,8 @@ var TEAM_CONTROLS_CSS = `
   padding-inline: 12px;
   box-sizing: border-box;
   container-type: inline-size;
-}
-/* A phone-width column keeps the avatar, the model and the tools; a name cut
-   to a letter or two says less than the avatar does. */
-@container (max-width: 480px) {
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill { flex: none; padding-inline: 4px; }
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill > .bt-pill-name { display: none; }
+  height: auto;
+  min-height: 40px;
 }
 /* One floating glass bar at the top-right: the conversation (name, then the
    Bot's model) and its tools, split by a hairline. Segments are flat inside it. */
@@ -82494,9 +82669,6 @@ var TEAM_CONTROLS_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@container (max-width: 640px) {
-  .gb-chat-title { display: none; }
-}
 .gb-chat-heading > .bt-pill:hover,
 .gb-chat-heading > .bt-pill[aria-expanded=true],
 button.gb-bot-model:hover { background: var(--bt-hover); }
@@ -82547,8 +82719,8 @@ button.gb-bot-model:focus-visible,
 `;
 function useNativeTerminalActive(client, target, running, known) {
   const { botId, sessionId } = target ?? {};
-  const [activePart, setActivePart] = (0, import_react142.useState)();
-  (0, import_react142.useEffect)(() => {
+  const [activePart, setActivePart] = (0, import_react143.useState)();
+  (0, import_react143.useEffect)(() => {
     if (!botId || !sessionId || known) return;
     let timer, mounted = true, busy = false;
     async function update() {
@@ -82577,20 +82749,6 @@ function useNativeTerminalActive(client, target, running, known) {
   if (known) return target != null && known[sessionId] === true;
   return target != null && activePart === sessionId;
 }
-function NativeAgentButton({ target, active: active2, actions }) {
-  const { sessionId, agent } = target;
-  const title2 = agent === "local-claude-code" ? "打开原生会话并信任此 Bot 的工作目录" : void 0;
-  return (0, import_react142.createElement)(PanelMenu, {
-    className: "gb-native-button",
-    "aria-label": "原生 Agent",
-    active: active2,
-    title: active2 ? "原生 Agent 控制中，聊天消息等待交还" : "原生 Agent",
-    items: [
-      { key: "terminal", icon: TerminalIcon, label: "原生终端", title: title2, onPick: () => actions.showDetails(sessionId, nativeTabs.terminal) },
-      { key: "conversation", icon: ChatsIcon, label: "原生对话", title: title2, onPick: () => actions.showDetails(sessionId, nativeTabs.conversation) }
-    ]
-  }, (0, import_react142.createElement)(TerminalIcon));
-}
 function readLast() {
   try {
     return sessionStorage.getItem(lastSessionKey);
@@ -82615,7 +82773,11 @@ function TeamCommandReport({ ctx, client, report, text: text2, bot, sessionId })
   const loadSession = botId && part && Number.isInteger(seq) ? () => client.claudeReportSession({ botId, sessionId: part, seq, messageId }) : void 0;
   const isCurrentClaude = bot && (bot.sessionId ?? bot.id) === sessionId && (bot.model ?? bot.appliedModel)?.split("/")[0] === "local-claude-code";
   const loadStats = isCurrentClaude ? () => client.claudeStats({ botId, sessionId }) : void 0;
-  return (0, import_react142.createElement)(NativeCommandReport, { ...report, text: text2, loadStats, sessionUsage: current2, loadSession, receiptKey });
+  return (0, import_react143.createElement)(NativeCommandReport, { ...report, text: text2, loadStats, sessionUsage: current2, loadSession, receiptKey });
+}
+function installTeamControlStyles() {
+  const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automation_default, "team-controls");
+  return () => style.remove();
 }
 function mountTeamSurface(ctx, client, navigation, target) {
   return openWorkspace(ctx, client, navigation, (ready) => mountProduct(ctx, client, navigation, target, ready));
@@ -82637,34 +82799,25 @@ function mountProduct(ctx, client, navigation, target, ready) {
     back: navigation.back,
     turnReport,
     earlierReports,
-    renderReport: (report, text2, bot, sessionId) => (0, import_react142.createElement)(TeamCommandReport, { ctx, client, report, text: text2, bot, sessionId }),
-    computerButton(bot, id, state, actions, useComputer) {
-      return bot && !state.readOnly && state.computer?.enabled === true && (bot.sessionId ?? bot.id) === id ? (0, import_react142.createElement)(ComputerHeaderButton, { key: "computer:" + bot.id, bot, sessionId: id, roster: state, actions, useComputer }) : null;
-    },
-    browserButton(bot, id, state) {
-      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id ? (0, import_react142.createElement)(WebBrowserButton, { key: "web-browser-" + bot.id, client, bot, sessionId: id }) : null;
-    },
+    renderReport: (report, text2, bot, sessionId) => (0, import_react143.createElement)(TeamCommandReport, { ctx, client, report, text: text2, bot, sessionId }),
+    ...conversationToolBindings(client),
     browserDrawerPane(bot, id, state, actions) {
-      return (0, import_react142.createElement)(BrowserDrawerPane, { client, bot, sessionId: id, roster: state, actions });
+      return (0, import_react143.createElement)(BrowserDrawerPane, { client, bot, sessionId: id, roster: state, actions });
     },
     useNativeTerminalActive: (bot, id, state, running) => useNativeTerminalActive(client, botNativeTarget(bot, id, state), running, state?.nativeTerminals),
-    nativeButton(bot, id, state, actions, terminalActive) {
-      const target2 = botNativeTarget(bot, id, state);
-      return target2 && (0, import_react142.createElement)(NativeAgentButton, { key: "native:" + id, target: target2, active: terminalActive, actions });
-    },
     nativePane(bot, id, state, close, mode, actions, workItemId) {
       const target2 = botNativeTarget(bot, id, state);
-      return target2 ? (0, import_react142.createElement)(TerminalPanel, {
+      return target2 ? (0, import_react143.createElement)(TerminalPanel, {
         client,
         target: { ...target2, workItemId },
         close,
         mode,
         onModeChange: (next) => actions.showDetails(id, nativeTabs[next], workItemId),
         openWork: (id2) => actions.openWorkBoard({ id: id2 })
-      }) : (0, import_react142.createElement)("p", { role: "status" }, "请选择当前 Bot 的 CLI 会话。");
+      }) : (0, import_react143.createElement)("p", { role: "status" }, "请选择当前 Bot 的 CLI 会话。");
     },
     useExecutionTools: (botId, sessionId, turn, enabled) => useExecutionTools(client, botId, sessionId, turn, enabled),
-    inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => (0, import_react142.createElement)(InlineExecution, {
+    inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => (0, import_react143.createElement)(InlineExecution, {
       key,
       client,
       botId,
@@ -82675,7 +82828,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       openWorkItem
     }),
     // One turn of a group member's work, for the group's member work panel.
-    memberProcess: ({ key, botId, sessionId, turn, running, openWorkItem }) => (0, import_react142.createElement)(ExecutionProcess, {
+    memberProcess: ({ key, botId, sessionId, turn, running, openWorkItem }) => (0, import_react143.createElement)(ExecutionProcess, {
       key,
       client,
       botId,
@@ -82684,7 +82837,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       running,
       openWorkItem
     }),
-    delegatedTools: (ref, useWork, close) => (0, import_react142.createElement)(DelegatedToolsDialog, {
+    delegatedTools: (ref, useWork, close) => (0, import_react143.createElement)(DelegatedToolsDialog, {
       key: JSON.stringify([ref.sessionId, ref.turn]),
       client,
       ...ref,
@@ -82692,14 +82845,14 @@ function mountProduct(ctx, client, navigation, target, ready) {
       close
     }),
     // One chat part's background tasks, opened from its status line.
-    backgroundTasks: (ref, useWork, actions, readOnly) => (0, import_react142.createElement)(BackgroundTasksDialog, {
+    backgroundTasks: (ref, useWork, actions, readOnly) => (0, import_react143.createElement)(BackgroundTasksDialog, {
       key: ref.sessionId,
       sessionId: ref.sessionId,
       useWork,
       readOnly,
       actions
     }),
-    providerAgents: ({ readOnly, ...props }) => (0, import_react142.createElement)(ProviderAgentsPage, {
+    providerAgents: ({ readOnly, ...props }) => (0, import_react143.createElement)(ProviderAgentsPage, {
       client,
       call,
       builtins,
@@ -82710,15 +82863,15 @@ function mountProduct(ctx, client, navigation, target, ready) {
       ...props
     }),
     // One Bot's own local agent usage, for its conversation header.
-    botAgentUsage: (props) => (0, import_react142.createElement)(BotAgentUsage, { client, call, AgentLogo, ...props }),
-    sandboxSettings: (props) => (0, import_react142.createElement)(SandboxSetupPage, { client, builtins, ...props }),
-    taskSettings: (page, focus, actions, readOnly) => (0, import_react142.createElement)(TaskSettings, { client, actions, page, focus, readOnly }),
+    botAgentUsage: (props) => (0, import_react143.createElement)(BotAgentUsage, { client, call, AgentLogo, ...props }),
+    sandboxSettings: (props) => (0, import_react143.createElement)(SandboxSetupPage, { client, builtins, ...props }),
+    taskSettings: (page, focus, actions, readOnly) => (0, import_react143.createElement)(TaskSettings, { client, actions, page, focus, readOnly }),
     automations: () => client.dispatch({ action: "automation.setup.view" }),
-    conversationSchedules: (props) => (0, import_react142.createElement)(AutomationSetupPage, { client, ...props }),
+    conversationSchedules: (props) => (0, import_react143.createElement)(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster2, actions, initial2, ui3 = {}) {
-      if (page === "automation") return (0, import_react142.createElement)(AutomationSetupPage, { key: JSON.stringify(initial2), client, roster: roster2, actions, initial: initial2 });
+      if (page === "automation") return (0, import_react143.createElement)(AutomationSetupPage, { key: JSON.stringify(initial2), client, roster: roster2, actions, initial: initial2 });
       const pages = { components: ComponentSettings, governance: GovernanceSettings, "remote-agents": RemoteAgentSettings };
-      return (0, import_react142.createElement)("div", { className: "gb-platform" }, (0, import_react142.createElement)(pages[page], { client, roster: roster2, actions, initial: initial2, ...ui3 }));
+      return (0, import_react143.createElement)("div", { className: "gb-platform" }, (0, import_react143.createElement)(pages[page], { client, roster: roster2, actions, initial: initial2, ...ui3 }));
     },
     useProviderChoices: (wanted, call3) => useProviderChoices(wanted, call3, client),
     async changeProvider(bot, agent, target2, actions, avatarAfter2) {
@@ -82751,7 +82904,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       if (roster2.readOnly) return null;
       const route = (bot.appliedModel ?? bot.model ?? "").split("/")[0];
       const kind = bot.sandboxKind ?? { "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[route];
-      return (0, import_react142.createElement)(SandboxBinding, {
+      return (0, import_react143.createElement)(SandboxBinding, {
         key: "sandbox-" + bot.id,
         client,
         subject: bot,
@@ -82760,8 +82913,8 @@ function mountProduct(ctx, client, navigation, target, ready) {
         onSave: (patch) => actions.afterSandboxBinding(client.dispatch({ action: "sandbox-bot-bind", botId: bot.id, ...patch }))
       });
     },
-    connectorTools: (bot) => (0, import_react142.createElement)(ConnectorToolsPanel, { key: "connector-tools-" + bot.id, client, bot, sessionId: bot.sessionId ?? bot.id }),
-    startCli: (props) => (0, import_react142.createElement)(AgentSetup, { ...props, key: props.bot.id }),
+    connectorTools: (bot) => (0, import_react143.createElement)(ConnectorToolsPanel, { key: "connector-tools-" + bot.id, client, bot, sessionId: bot.sessionId ?? bot.id }),
+    startCli: (props) => (0, import_react143.createElement)(AgentSetup, { ...props, key: props.bot.id }),
     installSlash(triggers, roster2, actions, controllerOf) {
       const source = teamSlashSource(roster2, actions, client, {
         goalFace: () => ({
@@ -82784,7 +82937,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     },
     navigation(wide, latest, actions) {
       roster = latest;
-      return (0, import_react142.createElement)(WorkspaceActions, {
+      return (0, import_react143.createElement)(WorkspaceActions, {
         client,
         wide,
         computerButton: navigation.computerButton,
@@ -82803,10 +82956,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       if (!active2) return;
       try {
         apply(child, teamControls);
-        child.effect(() => {
-          const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automation_default, "team-controls");
-          return () => style.remove();
-        }, "Godbot team styles");
+        child.effect(installTeamControlStyles, "Godbot team styles");
         ready();
       } catch (error) {
         ready(error);
@@ -82872,7 +83022,7 @@ function installSidebarLoadingStyle(document2) {
 // src/client/index.js
 var inject2 = ["slots", "layout", "connection", "sessions", "uiWorkspace"];
 function icon2({ size = 18 }) {
-  return (0, import_react143.createElement)("img", {
+  return (0, import_react144.createElement)("img", {
     src: webIconUrl,
     alt: "",
     width: size,

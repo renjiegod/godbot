@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { ConversationTools } from '../../src/client/team-ui/header.js'
+import { conversationToolBindings } from '../../src/client/conversation-tools.js'
 import { SHELL_CSS } from '../../src/client/team-ui/styles.js'
 import { RemoteTeamSidebar } from '../../src/client/team-ui/sidebar.js'
 import { WorkBoardShortcut, WorkspaceActionDock, WorkspaceActions } from '../../src/client/workspace-actions.js'
@@ -73,4 +75,21 @@ test('RemoteTeamSidebar renders the scoped roster with the shared tiles, rows, a
   assert.match(html, /class="bt-row"[^>]+data-bot-id="worker"/)
   assert.match(html, /class="bt-row"[^>]+aria-current="page"[^>]+data-room-id="room"/)
   assert.match(html, /class="bt-side-dock"><nav class="gb-workspace-actions"/)
+})
+
+test('paired conversations use the standard toolbar order and bind only permitted actions', () => {
+  const bot = { id: 'b', name: 'Builder', model: 'local-codex-cli/default', engine: 'local-codex-cli', nativeAgent: 'local-codex-cli',
+    conversations: [{ id: 'b', head: 'b', parts: ['b'] }, { id: 'older', head: 'older', parts: ['older'] }] }
+  const props = { bot, sessionId: 'b', engine: bot.engine, roster: { computer: { enabled: true } }, useSessions: select => select({ byId: {} }) }
+  const reason = 'Available directly on the target computer.'
+  const render = (disabledReason, device) => renderToStaticMarkup(React.createElement(ConversationTools, {
+    ...props, disabledReason, device, actions: { godbot: conversationToolBindings(null, disabledReason) },
+  }))
+  const labels = html => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1])
+  const local = render()
+  const paired = render(reason, React.createElement('button', { 'aria-label': 'Target desktop' }))
+  assert.equal(labels(local).length, 6)
+  assert.deepEqual(labels(paired), [...labels(local), 'Target desktop'])
+  assert.doesNotMatch(local, / disabled=""/)
+  assert.equal((paired.match(/ disabled=""/g) ?? []).length, 5, 'session switch and target desktop remain usable')
 })

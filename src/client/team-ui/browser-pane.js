@@ -83,7 +83,7 @@ const tabLabel = page => page.title || shortAddress(page.url) || t('New tab')
 // The `···` popover anchored to its button. `items` holds {key, icon, label,
 // onPick} and {sep:true} entries; Escape or a click outside closes it. The
 // callers hide the button when the list is empty.
-export function PanelMenu({ items, className, 'aria-label': label, title = label, active, children }) {
+export function PanelMenu({ items, className, 'aria-label': label, title = label, active, children, disabledReason }) {
   const [open, setOpen] = useState(false)
   const [shown, leaving] = useLinger(open, 120)
   const wrap = useRef(null)
@@ -104,7 +104,7 @@ export function PanelMenu({ items, className, 'aria-label': label, title = label
   if (items.length === 0) return null
   return h('span', { className: 'bt-pmenu', ref: wrap },
     h('button', {
-      ref: button, type: 'button', className, 'aria-label': label, title, 'data-active': active || undefined,
+      ref: button, type: 'button', className, 'aria-label': label, title: disabledReason ?? title, disabled: !!disabledReason, 'aria-description': disabledReason, 'data-active': active || undefined,
       'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setOpen(value => !value),
     }, children ?? h(DotsIcon)),
     shown ? h('div', { className: 'bt-pmenu-pop', role: 'menu', 'data-leaving': leaving || undefined },

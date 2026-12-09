@@ -303,7 +303,7 @@ export function SettledComputerHandoff({ handoff }) {
 }
 
 // ---- The indicator: who is on the computer, with a Stop for each. ----
-export function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer }) {
+export function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer, disabledReason }) {
   if (!bot || roster?.computer?.enabled !== true) return null
   const live = useComputer?.(map => map) ?? {}
   const entry = live.bots?.[bot.id] ?? { state: 'idle' }
@@ -319,8 +319,7 @@ export function ComputerHeaderButton({ bot, sessionId, roster, actions, useCompu
   return h('button', {
     type: 'button',
     className: `bt-icon-btn bt-head-search gb-computer-btn${isOperating ? ' bt-active' : ''}`,
-    'aria-label': title,
-    title,
+    'aria-label': title, title: disabledReason ?? title, disabled: !!disabledReason, 'aria-description': disabledReason,
     onClick: () => actions.showDetails(sessionId, 'computer'),
   },
     h(Icon, { name: 'monitor', size: 17 }),

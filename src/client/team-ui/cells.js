@@ -992,7 +992,7 @@ function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers
 }
 
 export function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
-  if (!botId || !Number.isSafeInteger(turn)) return null
+  if (!botId || !Number.isSafeInteger(turn) || !actions?.openDelegatedTools) return null
   return h('button', { type: 'button', className: 'bt-delegated-tools', 'aria-haspopup': 'dialog',
     'data-gb-delegated-turn': turn, onClick: () => actions.openDelegatedTools({ botId, sessionId, turn }) },
   t('View tool details'))

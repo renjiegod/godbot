@@ -466,7 +466,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
   const { client, botId, sessionId, turn, scope, openWorkItem } = target
   const live = running && (event.agent != null || event.status === 'running' || event.status === 'pending')
-  const fetchable = typeof event.id === 'string' && event.id !== ''
+  const fetchable = Boolean(client) && typeof event.id === 'string' && event.id !== ''
   const readDetail = visible && fetchable && expanded
   const info = useExecution(client, botId, sessionId, { turn, toolId: event.id, scope, expanded: readDetail,
     running: readDetail && live, live: readDetail && event.agent != null })
@@ -520,12 +520,14 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     detail.cwd && h(TraceField, { label: '工作目录', truncated: truncated('cwd') }, h(Code, { value: detail.cwd })),
     detail.locations != null && h(TraceField, { label: '位置', truncated: truncated('locations') },
       h(Code, { value: Array.isArray(detail.locations) ? locations.join('\n') : detail.locations })),
-    agentDetails
+    detail.summaryOnly && h('p', { className: 'gb-execution-note' },
+      t('Full tool input and output are available on the target computer.')),
+    !detail.summaryOnly && (agentDetails
       ? h(AgentDetails, { agent, truncated: agent?.truncated || truncated('agent'), loaded: Boolean(info.data) })
-      : h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' })),
-    (!agentDetails || output != null) && h(ToolOutput, { value: output, truncated: truncated('output') }),
+      : h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' }))),
+    !detail.summaryOnly && (!agentDetails || output != null) && h(ToolOutput, { value: output, truncated: truncated('output') }),
     detail.error != null && h(TraceField, { label: '错误', truncated: truncated('error') }, h(Code, { value: detail.error })),
-    changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
+    !detail.summaryOnly && changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
       ? h('p', { className: 'gb-execution-note' }, '未记录文件差异')
       : h(FileChanges, { changes: detail.changes }))))
   const workItemId = event.workItemId
@@ -620,7 +622,7 @@ export function ExecutionProcess({ client, botId, sessionId, turn, running, open
 }
 
 export function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }) {
-  const running = useWork(work => work.delegated?.[sessionId]?.turn === turn)
+  const running = useWork?.(work => work.delegated?.[sessionId]?.turn === turn) ?? false
   const scope = 'delegated'
   const info = useExecution(client, botId, sessionId, { turn, scope, running, live: true })
   const { data } = info

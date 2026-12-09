@@ -4,13 +4,13 @@ import { earlierReports, reportSessionUsage, turnReport } from './team-report.js
 import { NativeCommandReport } from './native-command-report.js'
 import { TerminalPanel } from './terminal-panel.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
-import { PanelMenu } from './team-ui/browser-pane.js'
+import { conversationToolBindings } from './conversation-tools.js'
 import { AgentLogo } from './team-ui/agent-cards.js'
 import { AgentForm } from './team-ui/agent-form.js'
 import { LocalSignInPanel } from './team-ui/local-sign-in.js'
 import { call } from './team-ui/api.js'
 import { ENGINES } from '../shared/local-agent-engines.js'
-import { ChatsIcon, GoalIcon, TerminalIcon } from './team-ui/icons.js'
+import { GoalIcon } from './team-ui/icons.js'
 import { language, t } from './team-ui/i18n.js'
 import { installStyles } from './team-ui/styles.js'
 import { SandboxBinding } from './sandbox-settings.js'
@@ -28,8 +28,7 @@ import { botHome } from './session-links.js'
 import { Icon } from './chat-ui.js'
 import { WorkspaceActions } from './workspace-actions.js'
 import { TaskSettings } from './task-settings.js'
-import { WebBrowserButton, BrowserDrawerPane } from './browser-viewer.js'
-import { ComputerHeaderButton } from './team-ui/computer.js'
+import { BrowserDrawerPane } from './browser-viewer.js'
 import { mainSession, sessionSelection } from './navigation.js'
 import { bindTeamSlashSource, teamSlashSource } from './team-slash.js'
 import { AutomationSetupPage } from './automation-setup.js'
@@ -94,12 +93,8 @@ export const TEAM_CONTROLS_CSS = `
   padding-inline: 12px;
   box-sizing: border-box;
   container-type: inline-size;
-}
-/* A phone-width column keeps the avatar, the model and the tools; a name cut
-   to a letter or two says less than the avatar does. */
-@container (max-width: 480px) {
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill { flex: none; padding-inline: 4px; }
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill > .bt-pill-name { display: none; }
+  height: auto;
+  min-height: 40px;
 }
 /* One floating glass bar at the top-right: the conversation (name, then the
    Bot's model) and its tools, split by a hairline. Segments are flat inside it. */
@@ -202,9 +197,6 @@ export const TEAM_CONTROLS_CSS = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@container (max-width: 640px) {
-  .gb-chat-title { display: none; }
-}
 .gb-chat-heading > .bt-pill:hover,
 .gb-chat-heading > .bt-pill[aria-expanded=true],
 button.gb-bot-model:hover { background: var(--bt-hover); }
@@ -283,17 +275,6 @@ function useNativeTerminalActive(client, target, running, known) {
   return target != null && activePart === sessionId
 }
 
-function NativeAgentButton({ target, active, actions }) {
-  const { sessionId, agent } = target
-  const title = agent === 'local-claude-code' ? '打开原生会话并信任此 Bot 的工作目录' : undefined
-  return h(PanelMenu, { className: 'gb-native-button', 'aria-label': '原生 Agent', active,
-    title: active ? '原生 Agent 控制中，聊天消息等待交还' : '原生 Agent',
-    items: [
-      { key: 'terminal', icon: TerminalIcon, label: '原生终端', title, onPick: () => actions.showDetails(sessionId, nativeTabs.terminal) },
-      { key: 'conversation', icon: ChatsIcon, label: '原生对话', title, onPick: () => actions.showDetails(sessionId, nativeTabs.conversation) },
-    ] }, h(TerminalIcon))
-}
-
 function readLast() {
   try {
     return sessionStorage.getItem(lastSessionKey)
@@ -327,6 +308,11 @@ function TeamCommandReport({ ctx, client, report, text, bot, sessionId }) {
 
 /** Mount the team UI in its own Cordis lifetime. Outside this route its
  * slots, styles, keyboard handlers, dialogs, and background polls are withdrawn. */
+export function installTeamControlStyles() {
+  const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
+  return () => style.remove()
+}
+
 export function mountTeamSurface(ctx, client, navigation, target) {
   return openWorkspace(ctx, client, navigation, (ready) => mountProduct(ctx, client, navigation, target, ready))
 }
@@ -348,23 +334,12 @@ function mountProduct(ctx, client, navigation, target, ready) {
     back: navigation.back,
     turnReport, earlierReports,
     renderReport: (report, text, bot, sessionId) => h(TeamCommandReport, { ctx, client, report, text, bot, sessionId }),
-    computerButton(bot, id, state, actions, useComputer) {
-      return bot && !state.readOnly && state.computer?.enabled === true && (bot.sessionId ?? bot.id) === id
-        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, roster: state, actions, useComputer }) : null
-    },
-    browserButton(bot, id, state) {
-      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id
-        ? h(WebBrowserButton, { key: 'web-browser-' + bot.id, client, bot, sessionId: id }) : null
-    },
+    ...conversationToolBindings(client),
     browserDrawerPane(bot, id, state, actions) {
       return h(BrowserDrawerPane, { client, bot, sessionId: id, roster: state, actions })
     },
     useNativeTerminalActive: (bot, id, state, running) =>
       useNativeTerminalActive(client, botNativeTarget(bot, id, state), running, state?.nativeTerminals),
-    nativeButton(bot, id, state, actions, terminalActive) {
-      const target = botNativeTarget(bot, id, state)
-      return target && h(NativeAgentButton, { key: 'native:' + id, target, active: terminalActive, actions })
-    },
     nativePane(bot, id, state, close, mode, actions, workItemId) {
       const target = botNativeTarget(bot, id, state)
       return target ? h(TerminalPanel, { client, target: { ...target, workItemId }, close, mode,
@@ -473,10 +448,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       if (!active) return
       try {
         applyBot(child, teamControls)
-        child.effect(() => {
-          const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
-          return () => style.remove()
-        }, 'Godbot team styles')
+        child.effect(installTeamControlStyles, 'Godbot team styles')
         ready()
       } catch (error) {
         ready(error)

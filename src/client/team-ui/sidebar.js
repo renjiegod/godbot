@@ -502,6 +502,22 @@ function SidebarCollapse({ onToggle, expanded }) {
   return h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': label, 'aria-expanded': expanded, title: label, onClick: onToggle }, h(SidebarIcon))
 }
 
+function SidebarToolbar({ onNewSection, onSearch, onNew, onToggle, expanded, disabledReason }) {
+  const tool = (label, Icon, action) => h('button', {
+    type: 'button', className: 'bt-round', 'aria-label': label, title: action ? label : disabledReason,
+    disabled: !action, 'aria-description': action ? undefined : disabledReason, onClick: action,
+  }, h(Icon))
+  return h('div', { className: 'bt-side-top' }, h(SidebarBrand),
+    tool(t('New section'), FolderIcon, onNewSection),
+    tool(t('Search'), SearchIcon, onSearch), tool(t('New…'), PlusIcon, onNew),
+    onToggle && h(SidebarCollapse, { onToggle, expanded }))
+}
+
+export function SidebarFooter({ wide, leading, settings, plugins, railNew }) {
+  return h('div', { className: wide ? 'bt-leftcol-foot' : 'bt-leftcol-foot bt-leftcol-foot-rail' },
+    wide ? leading : railNew, wide && plugins, settings, !wide && plugins, !wide && leading)
+}
+
 // The top-left switch hides the whole column and brings it back. Under a
 // Windows title bar it takes the shell's own place in the title band; elsewhere
 // it shows only while the column is hidden, since the column's own top row
@@ -860,12 +876,8 @@ export function TeamSidebar(props) {
     return () => document.removeEventListener('keydown', onKey, true)
   }, [])
   const top = wideContent
-    ? h('div', { className: 'bt-side-top' },
-        h(SidebarBrand),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New section'), title: t('New section'), onClick: createNewSection }, h(FolderIcon)),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Search'), title: t('Search'), onClick: () => actions.openPalette() }, h(SearchIcon)),
-        h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-        h(SidebarCollapse, { onToggle }))
+    ? h(SidebarToolbar, { onNewSection: createNewSection, onSearch: () => actions.openPalette(),
+        onNew: () => actions.openNewChat('new'), onToggle })
     : h('div', { className: 'bt-rail-top' },
         h(UpdateNotice, { useUpdate: props.useUpdate, actions, dismissedUpdate, dismissUpdate }),
         h(SidebarCollapse, { onToggle }),
@@ -882,13 +894,9 @@ export function TeamSidebar(props) {
         referrerPolicy: 'no-referrer', draggable: false, onError: () => setBrokenAvatar(avatarURL),
       })
     : h(AccountIcon))
-  const foot = h('div', { className: wideContent ? 'bt-leftcol-foot' : 'bt-leftcol-foot bt-leftcol-foot-rail' },
-    wideContent ? accountButton
-      : h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
-    wideContent && h(PluginsButton, { actions }),
-    h(AccountLauncher, { seat: false, actions, settingsOpen }),
-    !wideContent && h(PluginsButton, { actions }),
-    !wideContent && accountButton)
+  const foot = h(SidebarFooter, { wide: wideContent, leading: accountButton,
+    railNew: h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
+    plugins: h(PluginsButton, { actions }), settings: h(AccountLauncher, { seat: false, actions, settingsOpen }) })
   const dock = actions.godbot?.navigation?.(wideContent, roster, actions)
   const content = h('div', { className: wideContent ? 'bt-side' : 'bt-side bt-rail', onKeyDown: typeToSearch },
     top,
@@ -960,7 +968,7 @@ function RemoteSection({ section, entries, roster, wide, selected, toggle, worki
     h(SectionBody, { collapsed }, content))
 }
 
-export function RemoteTeamSidebar({ state, selected, onSelect, dock, status, onToggle, wide = true }) {
+export function RemoteTeamSidebar({ state, selected, onSelect, dock, footer, status, onToggle, onSearch, disabledReason, wide = true }) {
   const bots = state?.bots ?? []
   const rooms = state?.rooms ?? []
   const main = bots.find(bot => bot.id === state?.mainBotId)
@@ -990,9 +998,9 @@ export function RemoteTeamSidebar({ state, selected, onSelect, dock, status, onT
   const botEntry = (bot, isMain = false) => {
     const key = `bot/${bot.id}`
     const { ownTurn, groups, background, working } = botWork.get(bot.id)
-    const preview = ownTurn ? h(Shimmer, null, t('Working'))
+    const preview = ownTurn ? doingLine({})
       : groups.length > 0 ? workLine(groups[0].name, null, groups.length - 1)
-        : background > 0 ? h(Shimmer, null, t('{count} running in the background', { count: background })) : null
+        : background > 0 ? h(Shimmer, null, t('{count} running in the background', { count: background })) : bot.preview
     return h(BotSidebarEntry, {
       key, bot, main: isMain, tile: isMain, wide, active: selected === key, preview,
       pinned: bot.pinned === true && !isMain,
@@ -1014,13 +1022,13 @@ export function RemoteTeamSidebar({ state, selected, onSelect, dock, status, onT
       key, kind, id: item.id, name: item.name, wide, active: selected === key, pinned: item.pinned === true,
       label: [item.name, item.pinned ? t('Pinned') : '', activeMembers.length > 0 ? t('Working') : ''].filter(Boolean).join(', '),
       avatar: h(RoomAvatar, { room: { ...item, members: item.members ?? [] }, roster, size: wide ? 36 : 44 }),
-      preview: first ? workLine(first.name, null, activeMembers.length - 1) : null,
+      preview: first ? workLine(first.name, null, activeMembers.length - 1) : item.preview,
       indicator: !wide && activeMembers.length > 0 ? h(SidebarDot, { status: 'working' }) : null,
       onSelect: () => onSelect(key),
     })
   }
   return h('div', { className: wide ? 'bt-side gb-wb-sidebar' : 'bt-side bt-rail gb-wb-sidebar' },
-    wide ? h('div', { className: 'bt-side-top' }, h(SidebarBrand), onToggle ? h(SidebarCollapse, { onToggle, expanded: true }) : null)
+    wide ? h(SidebarToolbar, { onToggle, onSearch, disabledReason, expanded: true })
       : onToggle ? h('div', { className: 'bt-rail-top' }, h(SidebarCollapse, { onToggle, expanded: false })) : null,
     h('div', { className: 'bt-list', role: 'region', 'aria-label': t('Bot list') },
       status,
@@ -1031,7 +1039,7 @@ export function RemoteTeamSidebar({ state, selected, onSelect, dock, status, onT
         entries: entries.filter(entry => entry.item.sectionId === section.id),
         toggle: () => setSectionView(view => foldSection(view, section.id, !section.collapsed)),
       }))),
-    dock ? h('div', { className: 'bt-side-dock' }, dock) : null)
+    dock ? h('div', { className: 'bt-side-dock' }, dock) : null, footer)
 }
 
 // The wide sidebar shows the notes next to the update status. The rail shows
