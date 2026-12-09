@@ -1340,6 +1340,34 @@
       "behavior": "Other delegated-tool cases continue to exercise their single Shell tool transition.",
       "dataFormat": "Production payloads are unchanged.",
       "goTask": "Run the paired-session and delegated-tool cases in the strict Go suite."
+    },
+    {
+      "delta": "2794462671beb65935cff0639b042033c1d4d765e6a2782df5ce3288a8b5f6db",
+      "contract": "The roster subscribes to the same host feed and state fields.",
+      "behavior": "Send and reconnect wake the roster directly. Local session metadata projects once per roster change.",
+      "dataFormat": "The host state payload and per-session metadata are preserved.",
+      "goTask": "GB-434 checks session switching and live refresh in the standalone Web shell."
+    },
+    {
+      "delta": "c18278443fcb40fe6de9e19ba66d92fdeff0c282aa1ac2fe66c920cef47c9ae9",
+      "contract": "The link codecs retain byte encoding and the existing strict and lenient decode paths.",
+      "behavior": "Voice requests, photo previews, native browser views and review timers follow their owners' lifetimes.",
+      "dataFormat": "The frames, attachments and persisted drafts retain their existing formats.",
+      "goTask": "GB-434 tests canceled view creation, photo ownership and frame decoding after errors."
+    },
+    {
+      "delta": "41728ecfae640c62aa977a718b57739e84099ca283bac75ba7fa9fa69b049ae0",
+      "contract": "The Web chat uses the host's existing history pages and row IDs.",
+      "behavior": "Tail refresh preserves earlier pages and their cursor. Expanding a message retains its state when other rows arrive.",
+      "dataFormat": "Pagination cursors and stored messages retain their existing formats.",
+      "goTask": "GB-434 verifies live group history, session switches and stable message rows in Chrome."
+    },
+    {
+      "delta": "d4202c3aeb0d4d4124f87dd1756524c94d10d14c7f961d0e0d5aedc82028894f",
+      "contract": "The generated Web and TypeScript link bundles match their reviewed sources.",
+      "behavior": "The rebuilt assets deliver the GB-434 fixes on the v1.1.60 source baseline.",
+      "dataFormat": "The build refreshes asset bytes and the build fingerprint.",
+      "goTask": "Verify the rebuilt Web assets and shared link before preparing the signed Go release."
     }
   ]
 }
