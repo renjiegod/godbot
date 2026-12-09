@@ -186,6 +186,10 @@ func main() {
 	extraMainMsgs := []map[string]any{}
 	liveToolStatus := ""
 	replyStatus := ""
+	streamStage := ""
+	const streamPrefix = "Streaming answer with [the reference](https://example.com/stream"
+	const streamOverlap = streamPrefix + "-guide). More text with [a second reference](https://example.com/second"
+	const streamDelta = "-guide)."
 
 	statePayload := func() map[string]any {
 		emptyObjs := map[string]any{}
@@ -475,6 +479,7 @@ func main() {
 			appended := append([]map[string]any{}, extraMainMsgs...)
 			status := liveToolStatus
 			reply := replyStatus
+			stream := streamStage
 			liveMu.Unlock()
 			items := []map[string]any{
 				{"kind": "user", "timelineId": "m-u10", "seq": 10, "turn": 2, "text": "Step 1: Verify cookie session security", "time": 1733001600000},
@@ -502,6 +507,26 @@ func main() {
 			if reply == "failed" {
 				items = append(items, map[string]any{"kind": "turn-status", "timelineId": "m-reply-timeout", "seq": 30,
 					"turn": 4, "status": "failed", "code": "TIMEOUT", "time": 1733003000000})
+			}
+			if stream != "" {
+				text := streamPrefix
+				if stream != "joined" {
+					text = streamOverlap
+				}
+				if stream == "continued" || stream == "saved" {
+					text += streamDelta
+				}
+				comment := map[string]any{"kind": "bot", "timelineId": `["part-main-2",5,"text",1,0]`, "turn": 5,
+					"time": 1733003300000, "text": "Earlier commentary in the same turn."}
+				answer := map[string]any{"kind": "bot", "timelineId": `["part-main-2",5,"text",1,2]`, "turn": 5,
+					"time": 1733003300000, "text": text}
+				if stream == "saved" {
+					comment["seq"], answer["seq"] = 32, 32
+					answer["text"] = text + " Reply saved."
+				} else {
+					comment["live"], answer["live"] = true, true
+				}
+				items = append(items, comment, answer)
 			}
 			replyOK(w, map[string]any{
 				"sessionId": "part-main-2",
@@ -633,6 +658,47 @@ func main() {
 		liveMu.Unlock()
 		hub.broadcast("live", map[string]any{})
 		hub.broadcast("chat-timeline", map[string]any{"sessionId": "part-main-2"})
+		replyOK(w, true)
+	}))
+
+	mux.HandleFunc("POST /__test/stream-reply", withSession(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Stage string `json:"stage"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Invalid JSON")
+			return
+		}
+		switch body.Stage {
+		case "joined", "continued", "overlap", "saved":
+		default:
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected a streaming fixture stage")
+			return
+		}
+		liveMu.Lock()
+		streamStage = body.Stage
+		liveMu.Unlock()
+		frame := map[string]any{"sessionId": "part-main-2", "botId": "bot-main", "attemptId": "part-main-2:5"}
+		switch body.Stage {
+		case "continued":
+			// The viewer joined after the stream began. Its first SSE text continues an
+			// existing Markdown link, while the chat API has the whole block so far.
+			frame["text"] = streamDelta
+			hub.broadcast("stream", frame)
+		case "overlap":
+			// A fresh subscriber can receive the answer text again without the earlier
+			// commentary the chat snapshot already carries for this attempt.
+			frame["text"] = streamOverlap
+			hub.broadcast("stream", frame)
+		case "saved":
+			frame["phase"] = "end"
+			hub.broadcast("stream", frame)
+			// Legacy events can carry several blocks from the same ledger record.
+			for _, text := range []string{"Earlier commentary in the same turn.", streamOverlap + streamDelta + " Reply saved."} {
+				hub.broadcast("message", map[string]any{"sessionId": "part-main-2", "botId": "bot-main",
+					"item": map[string]any{"kind": "bot", "seq": 32, "turn": 5, "time": 1733003300000, "text": text}})
+			}
+		}
 		replyOK(w, true)
 	}))
 

@@ -281,6 +281,55 @@ async function main() {
     await page.locator('[data-reply-wait]').waitFor({ state: 'hidden' })
     await setReplyStatus('')
 
+    const setStreamStage = stage => page.evaluate(async stage => {
+      const res = await fetch('/__test/stream-reply', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ stage }),
+      })
+      if (!res.ok) throw new Error(`Streaming fixture update failed: ${res.status}`)
+    }, stage)
+    await setStreamStage('joined')
+    // A fresh browser view sees the live chat snapshot and misses the SSE start.
+    await Promise.all([
+      page.waitForResponse(res => new URL(res.url()).pathname === '/api/godbot/team/feed' && res.ok()),
+      page.reload(),
+    ])
+    const chat = page.locator('[data-chat-flow]')
+    const commentary = chat.getByText('Earlier commentary in the same turn.', { exact: true })
+    const answer = chat.locator('.bt-bubble').filter({ hasText: 'Streaming answer with' })
+    const link = answer.getByRole('link', { name: 'the reference', exact: true })
+    const secondLink = answer.getByRole('link', { name: 'a second reference', exact: true })
+    const liveMarkdown = answer.locator('.gb-markdown[data-streaming]')
+    await commentary.waitFor()
+    await answer.waitFor()
+    assert.equal(await link.count(), 0, 'the Markdown link starts incomplete')
+
+    await setStreamStage('overlap')
+    await link.waitFor({ timeout: 5000 })
+    assert.equal(await link.getAttribute('href'), 'https://example.com/stream-guide')
+    assert.equal(await commentary.count(), 1)
+    assert.equal(await answer.count(), 1, 'the overlapping fragment must not create a second answer')
+    assert.equal(await liveMarkdown.count(), 1)
+    assert.equal(await secondLink.count(), 0, 'the second link is still incomplete')
+
+    await setStreamStage('continued')
+    await secondLink.waitFor({ timeout: 5000 })
+    assert.equal(await secondLink.getAttribute('href'), 'https://example.com/second-guide')
+    assert.equal(await chat.locator('.gb-sv-streaming').count(), 0, 'the delta must render in the same reply')
+    assert.equal(await commentary.count(), 1)
+    assert.equal(await answer.count(), 1)
+    assert.equal(await link.count(), 1)
+    assert.equal(await liveMarkdown.count(), 1)
+
+    await setStreamStage('saved')
+    await answer.filter({ hasText: 'Reply saved.' }).waitFor()
+    assert.equal(await liveMarkdown.count(), 0)
+    assert.equal(await link.count(), 1)
+    assert.equal(await secondLink.count(), 1)
+    assert.equal(await commentary.count(), 1)
+    assert.equal(await answer.count(), 1)
+
     // Desktop light screenshot
     await page.screenshot({ path: path.join(screenshotDir, 'desktop-light.png') })
 
@@ -323,8 +372,7 @@ async function main() {
     await assertScheme('light', '#fbfcfd', 'rgb(251, 252, 253)')
     await page.getByLabel('界面语言').selectOption('zh')
     await page.reload()
-    await page.locator('.gb-sv-root').waitFor({ state: 'visible' })
-    await page.getByRole('button', { name: /Settings|设置/ }).first().click()
+    await schemeSelect.waitFor({ state: 'visible' })
     assert.equal(await schemeSelect.inputValue(), 'light')
     await assertScheme('light', '#fbfcfd', 'rgb(251, 252, 253)')
 
@@ -378,6 +426,7 @@ async function main() {
         'sse-live-message-push',
         'sse-live-tool-count-and-settlement',
         'sse-reply-wait-retry-and-timeout',
+        'sse-stream-reconciles-with-chat-markdown-and-saved-reply',
         'group-room-chat-view',
         'settings-build-identity-theme-and-locale',
         'mobile-390x844-layout',
