@@ -1,0 +1,26 @@
+.gb-transfer-image-menu:popover-open {
+  position: fixed;
+  inset: auto;
+  display: grid;
+  min-inline-size: 9rem;
+  max-inline-size: 100vw;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--bt-line-2);
+  border-radius: 9px;
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  box-shadow: 0 5px 18px rgb(0 0 0 / 18%);
+}
+.gb-transfer-image-menu button {
+  display: block;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.gb-transfer-image-menu button:is(:hover, :focus-visible) { background: var(--bt-hover); }

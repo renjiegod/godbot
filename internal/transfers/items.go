@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -30,6 +32,7 @@ type card struct {
 	MIME        string           `json:"mime,omitempty"`
 	Text        string           `json:"text,omitempty"`
 	Error       string           `json:"error,omitempty"`
+	Previewable bool             `json:"previewable,omitempty"`
 	LocalStatus string           `json:"localStatus,omitempty"`
 }
 
@@ -132,6 +135,7 @@ func (p *profile) itemCard(item relayItem) card {
 		return view
 	}
 	view.Kind, view.Name, view.MIME = meta.Kind, meta.Name, meta.MIME
+	view.Previewable = previewCandidate(meta)
 	p.mu.Lock()
 	cached := p.cached(item, meta)
 	if cached.Complete {
@@ -143,7 +147,7 @@ func (p *profile) itemCard(item relayItem) card {
 		view.LocalStatus = "receiving"
 	} else if cached.Error != "" {
 		view.LocalStatus, view.Error = "error", cached.Error
-	} else if meta.Kind == "text" {
+	} else if meta.Kind == "text" || view.Previewable {
 		p.launchReceive(item, meta, key)
 		view.LocalStatus = "receiving"
 	}
@@ -217,6 +221,16 @@ func (p *profile) launchReceive(item relayItem, meta metadata, key []byte) {
 			row.Error = ""
 			if err := saveJSON(p.receiptPath(item.ID), row); err != nil {
 				return
+			}
+			// A page of history can start many image receipts at once. Leave
+			// bandwidth available for text and keep account changes cancellable.
+			if previewCandidate(meta) {
+				select {
+				case p.imageDownloads <- struct{}{}:
+					defer func() { <-p.imageDownloads }()
+				case <-p.ctx.Done():
+					return
+				}
 			}
 			if err := p.download(item, meta, key); err != nil {
 				if p.ctx.Err() == nil {
@@ -321,7 +335,56 @@ func verifyFile(ctx context.Context, path string, length int64, digest string) e
 	return nil
 }
 
-func (p *profile) serveDownload(w http.ResponseWriter, r *http.Request, id string) error {
+// A name or a declared MIME type can trigger receipt. Only the verified
+// content's own signature determines the MIME type of an inline response.
+func previewCandidate(meta metadata) bool {
+	if meta.Kind != "file" {
+		return false
+	}
+	declared, _, _ := mime.ParseMediaType(meta.MIME)
+	if rasterType(declared) {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(meta.Name)) {
+	case ".png", ".apng", ".jpeg", ".jpg", ".jfif", ".gif", ".webp", ".bmp", ".ico", ".avif":
+		return true
+	}
+	return false
+}
+
+func rasterType(mediaType string) bool {
+	switch mediaType {
+	case "image/png", "image/apng", "image/jpeg", "image/gif", "image/webp", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon", "image/avif":
+		return true
+	}
+	return false
+}
+
+func inlineType(file *os.File) (string, error) {
+	var head [512]byte
+	n, err := file.ReadAt(head[:], 0)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", err
+	}
+	mediaType := http.DetectContentType(head[:n])
+	// DetectContentType does not recognize the AV1 image file brands.
+	if n >= 16 && string(head[4:8]) == "ftyp" {
+		end := min(n, int(binary.BigEndian.Uint32(head[:4])))
+		for offset := 8; offset+4 <= end; offset += 4 {
+			// Bytes 12–15 encode a minor version, not a brand.
+			brand := string(head[offset : offset+4])
+			if offset != 12 && (brand == "avif" || brand == "avis") {
+				return "image/avif", nil
+			}
+		}
+	}
+	if !rasterType(mediaType) {
+		return "", errMissing
+	}
+	return mediaType, nil
+}
+
+func (p *profile) serveFile(w http.ResponseWriter, r *http.Request, id string, preview bool) error {
 	item, meta, _, err := p.item(r.Context(), id)
 	if err != nil {
 		return err
@@ -335,8 +398,18 @@ func (p *profile) serveDownload(w http.ResponseWriter, r *http.Request, id strin
 	}
 	defer file.Close()
 	name := filename(meta.Name)
-	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
-	w.Header().Set("Content-Type", "application/octet-stream")
+	disposition, mediaType := "attachment", "application/octet-stream"
+	if preview {
+		mediaType, err = inlineType(file)
+		if err != nil {
+			return err
+		}
+		disposition = "inline"
+		w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'")
+	}
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType(disposition, map[string]string{"filename": name}))
+	w.Header().Set("Content-Type", mediaType)
 	http.ServeContent(w, r, name, time.UnixMilli(item.CommittedAt), file)
 	return nil
 }

@@ -1,43 +1,59 @@
 .gb-modal:has(.gb-transfer-panel) {
-  --gb-modal-width: 43rem;
+  --gb-modal-width: 51rem;
+  --transfer-canvas: var(--bt-sidebar, var(--bt-hover));
+  --transfer-outgoing: #80dfac;
+  --transfer-outgoing-ink: #112d20;
 }
-.gb-transfer-panel, .gb-transfer-settings-body, .gb-transfer-composer {
-  display: grid;
+body[data-ds-dark-theme] .gb-modal:has(.gb-transfer-panel) { --transfer-outgoing: #44c78c; }
+.gb-modal:has(.gb-transfer-panel) .gb-modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+}
+.gb-transfer-panel {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  gap: 10px;
+  min-height: 0;
+  height: min(42rem, 76dvh);
+  background: var(--transfer-canvas);
 }
 .gb-transfer-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-}
-.gb-transfer-settings {
-  padding: 8px 12px;
-  border: 1px solid var(--bt-line);
-  border-radius: 10px;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px var(--gb-modal-gutter);
+  border-bottom: 1px solid var(--bt-line);
   background: var(--bt-card);
 }
-.gb-transfer-settings[open] { grid-column: 1 / -1; }
-.gb-transfer-settings summary, .gb-transfer-receipts summary { cursor: pointer; }
-.gb-transfer-settings-body { margin-top: 10px; }
+.gb-transfer-settings summary, .gb-transfer-details summary {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  list-style: none;
+  color: var(--bt-ink-2);
+  cursor: pointer;
+}
+.gb-transfer-settings summary::-webkit-details-marker, .gb-transfer-details summary::-webkit-details-marker { display: none; }
+.gb-transfer-settings summary:hover, .gb-transfer-details summary:hover { background: var(--bt-hover); }
+.gb-transfer-toolbar:has(.gb-transfer-settings[open]) { position: relative; }
+.gb-transfer-settings[open] { flex: 0 0 100%; }
+.gb-transfer-settings[open] summary { position: absolute; top: 6px; right: var(--gb-modal-gutter); }
+.gb-transfer-settings-body { display: grid; gap: 8px; padding: 4px 0; }
 .gb-transfer-inline-form {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(8ch, 11rem) auto;
   align-items: end;
+  justify-content: start;
   gap: 8px;
 }
-.gb-transfer-inline-form label {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  font-weight: 550;
-}
+.gb-transfer-inline-form label { display: grid; gap: 4px; min-width: 0; }
 .gb-transfer-panel .gb-transfer-inline-form input { width: 100%; }
-.gb-transfer-retention {
-  justify-content: start;
-  grid-template-columns: minmax(8ch, 11rem) auto;
-}
 .gb-transfer-actions, .gb-transfer-row {
   display: flex;
   align-items: center;
@@ -45,155 +61,187 @@
   gap: 7px;
 }
 .gb-transfer-row { justify-content: space-between; }
-.gb-transfer-muted, .gb-transfer-row small {
+.gb-transfer-muted, .gb-transfer-row small, .gb-transfer-file small {
   color: var(--bt-ink-2);
   font-size: 12px;
 }
 .gb-transfer-history {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  block-size: clamp(8rem, 42dvh, 26rem);
-  min-width: 0;
-  padding: 8px 4px;
+  flex: 1 1 auto;
+  min-height: 6rem;
+  padding: 1rem var(--gb-modal-gutter);
   overflow: auto;
   overflow-anchor: none;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
-.gb-transfer-history:focus-visible {
-  outline: 2px solid var(--bt-accent);
-  outline-offset: 2px;
-}
+.gb-transfer-history:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: -2px; }
+.gb-transfer-history > .gb-modal-note { justify-content: center; border: 0; background: transparent; }
 .gb-transfer-list, .gb-transfer-attachments, .gb-transfer-receipts ul {
   display: grid;
   list-style: none;
   padding: 0;
   margin: 0;
 }
-.gb-transfer-list { gap: 9px; }
-.gb-transfer-item {
-  display: grid;
-  justify-self: start;
-  inline-size: fit-content;
-  max-inline-size: min(91%, 33rem);
-  min-width: 0;
-  gap: 7px;
-  padding: 10px 12px;
-  border: 1px solid var(--bt-line);
-  border-radius: 11px;
-  background: var(--bt-card);
-  overflow-wrap: anywhere;
-}
-.gb-transfer-item[data-own] {
-  justify-self: end;
-  border-color: color-mix(in srgb, var(--bt-accent) 18%, var(--bt-line));
-  background: color-mix(in srgb, var(--bt-accent) 4%, var(--bt-card));
-}
-.gb-transfer-pending { border-style: dashed; }
-.gb-transfer-meta { font-size: 12px; }
-.gb-transfer-meta time { color: var(--bt-ink-2); margin-inline-start: auto; }
-.gb-transfer-uploaded { color: var(--bt-accent); }
-.gb-transfer-text {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-.gb-transfer-file {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-}
-.gb-transfer-file small { display: block; }
-.gb-transfer-item-footer {
-  min-width: 0;
-  gap: 5px 12px;
-}
-.gb-transfer-save {
-  display: inline-flex;
-  align-items: center;
-  padding: 5px 8px;
-  border-radius: 7px;
-  color: var(--bt-accent);
-  font-weight: 550;
-  text-decoration: none;
-}
-.gb-transfer-save:hover { background: var(--bt-hover); }
-.gb-transfer-save:focus-visible { outline: 2px solid var(--bt-accent); }
-.gb-transfer-receipts {
+.gb-transfer-list { gap: 14px; }
+.gb-transfer-item { min-width: 0; overflow-wrap: anywhere; }
+.gb-transfer-time {
+  display: block;
+  margin: 9px 0 18px;
   color: var(--bt-ink-2);
   font-size: 12px;
+  text-align: center;
 }
-.gb-transfer-receipts ul {
-  gap: 5px;
-  margin-top: 6px;
+.gb-transfer-message { display: flex; align-items: start; gap: 10px; }
+.gb-transfer-item[data-own] .gb-transfer-message { flex-direction: row-reverse; }
+.gb-transfer-avatar, .gb-transfer-file-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
 }
-.gb-transfer-receipts li {
+.gb-transfer-avatar {
+  width: 32px;
+  height: 32px;
+  background: var(--bt-accent-soft);
+  color: var(--bt-accent);
+  font-weight: 650;
+}
+.gb-transfer-item[data-own] .gb-transfer-avatar {
+  color: #38674d;
+  background: #d5e8dc;
+}
+.gb-transfer-content {
+  position: relative;
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
+  flex-direction: column;
+  align-items: start;
+  min-width: 0;
+  max-width: min(75%, 34rem);
+  gap: 4px;
 }
-.gb-transfer-receipts small { white-space: nowrap; }
-.gb-transfer-more { align-self: center; }
-.gb-transfer-composer {
-  padding: 10px;
-  border: 1px solid var(--bt-line-2);
-  border-radius: 11px;
+.gb-transfer-item[data-own] .gb-transfer-content { align-items: end; }
+.gb-transfer-sender { font-size: 12px; color: var(--bt-ink-2); }
+.gb-transfer-text, .gb-transfer-file, .gb-transfer-pending {
+  position: relative;
+  padding: 9px 13px;
+  border-radius: 8px;
   background: var(--bt-card);
 }
-.gb-transfer-composer[data-dragging] {
-  border-color: var(--bt-accent);
-  background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));
+.gb-transfer-text {
+  max-width: 100%;
+  white-space: pre-wrap;
+  user-select: text;
+  text-align: start;
+  font-size: 15px;
+  line-height: 1.55;
 }
-.gb-transfer-targets {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  gap: 8px;
-  font-weight: 550;
+.gb-transfer-item[data-own] .gb-transfer-text {
+  background: var(--transfer-outgoing);
+  color: var(--transfer-outgoing-ink);
 }
+.gb-transfer-text::before, .gb-transfer-file::before {
+  position: absolute;
+  content: '';
+  top: 12px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  transform: rotate(45deg);
+  background: inherit;
+}
+.gb-transfer-item[data-own] :is(.gb-transfer-text, .gb-transfer-file)::before { left: auto; right: -4px; }
+.gb-transfer-image {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 19rem);
+  max-height: min(40dvh, 20rem);
+  border-radius: 7px;
+  object-fit: contain;
+}
+.gb-transfer-file { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 10px; align-items: center; }
+.gb-transfer-file-icon { width: 34px; height: 38px; color: var(--bt-accent); background: var(--bt-accent-soft); }
+.gb-transfer-file small { display: block; }
+.gb-transfer-file > :is(button, a) { grid-column: 2; justify-self: start; }
+.gb-transfer-save { color: var(--bt-accent); font-weight: 550; }
+.gb-transfer-details { font-size: 12px; color: var(--bt-ink-2); }
+.gb-transfer-details summary { width: 24px; height: 24px; }
+.gb-transfer-details:not([open]) { position: absolute; top: 4px; left: calc(100% + 4px); }
+.gb-transfer-item[data-own] .gb-transfer-details:not([open]) { left: auto; right: calc(100% + 4px); }
+.gb-transfer-item[data-own] .gb-transfer-details[open] > summary { margin-inline-start: auto; }
+@media (hover: hover) {
+  .gb-transfer-details:not([open]) { opacity: 0; }
+  .gb-transfer-message:hover .gb-transfer-details, .gb-transfer-message:focus-within .gb-transfer-details { opacity: 1; }
+}
+.gb-transfer-meta {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--bt-line);
+  border-radius: 8px;
+  background: var(--bt-card);
+}
+.gb-transfer-meta > button { justify-self: start; }
+.gb-transfer-receipts summary { cursor: pointer; }
+.gb-transfer-receipts ul { gap: 5px; margin-top: 6px; }
+.gb-transfer-receipts li { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.gb-transfer-receipts small { white-space: nowrap; }
+.gb-transfer-history > .gb-transfer-more { display: block; margin: 0 auto 12px; }
+.gb-transfer-pending {
+  display: grid;
+  gap: 6px;
+  justify-self: end;
+  max-width: min(85%, 30rem);
+  margin-inline-end: 42px;
+  border: 1px dashed var(--bt-line-2);
+}
+.gb-transfer-pending progress { width: 7rem; accent-color: var(--bt-accent); }
+.gb-transfer-composer {
+  display: grid;
+  flex: none;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--bt-line-2);
+  border-radius: 10px;
+  background: var(--bt-card);
+}
+.gb-transfer-composer:focus-within { border-color: var(--bt-accent); }
+.gb-transfer-composer[data-dragging] { outline: 2px dashed var(--bt-accent); outline-offset: -2px; }
+.gb-transfer-targets { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 42px); gap: 8px; font-size: 13px; }
+.gb-transfer-panel .gb-transfer-targets select { min-width: 0; max-width: 18rem; text-overflow: ellipsis; }
 .gb-transfer-panel .gb-transfer-composer textarea {
   display: block;
   width: 100%;
   min-height: 3.5rem;
-  resize: vertical;
+  padding: 3px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  resize: none;
 }
-.gb-transfer-panel .gb-transfer-targets select {
-  flex: 1;
-  min-width: 0;
-  text-overflow: ellipsis;
-}
-.gb-transfer-attachments {
-  gap: 4px;
-  max-height: 8rem;
-  overflow: auto;
-}
-.gb-transfer-attachments li {
+.gb-transfer-panel .gb-transfer-composer textarea:focus { outline: none; box-shadow: none; }
+.gb-transfer-panel .gb-transfer-attach {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
+  place-items: center;
+  width: 34px;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--bt-ink-2);
 }
+.gb-transfer-panel .gb-transfer-attach:hover { background: var(--bt-hover); color: var(--bt-ink); }
+.gb-transfer-composer .gb-modal-primary { min-width: 4.5rem; }
+.gb-transfer-attachments { gap: 4px; max-height: 6rem; overflow: auto; }
+.gb-transfer-attachments li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px; }
 .gb-transfer-attachments li > span { overflow-wrap: anywhere; }
-.gb-transfer-drop-hint { display: inline; }
-.gb-transfer-pending progress {
-  width: 7rem;
-  accent-color: var(--bt-accent);
-}
-.gb-transfer-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
+.gb-transfer-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 32rem) {
-  .gb-transfer-drop-hint { display: none; }
-  .gb-transfer-history { block-size: clamp(7rem, 35dvh, 20rem); }
-  .gb-transfer-item { max-inline-size: 97%; padding: 8px 10px; }
-  .gb-transfer-targets { flex-wrap: wrap; }
-  .gb-transfer-panel .gb-transfer-targets select { flex-basis: 100%; }
+  .gb-modal:has(.gb-transfer-panel) { --gb-modal-gutter: 8px; }
+  .gb-transfer-content { max-width: calc(100% - 68px); }
+  .gb-transfer-history { scrollbar-gutter: auto; }
+  .gb-transfer-panel .gb-transfer-targets select { max-width: 100%; }
 }
