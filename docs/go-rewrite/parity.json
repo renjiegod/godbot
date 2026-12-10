@@ -1410,6 +1410,13 @@
       "behavior": "The Go host advertises native model and reasoning choices, validates each pick, and applies it before dispatch. Restoring a default follows the CLI configuration.",
       "dataFormat": "Both clients use the existing model, effort and modelOptions fields. ACP session records retain applied option IDs for restoring defaults after restart.",
       "goTask": "GB-464 verifies Web setup and restart, paired Android creation and settings, and native model controls in Antigravity, OpenCode, Codex and Claude Code."
+    },
+    {
+      "delta": "02f70156b42015edbd0cda697292aaa990ec9bfea499919d00a5815386f7e46b",
+      "contract": "The shared local Agent picker offers the Cursor CLI model catalog and DeepSeek Harness via ACP.",
+      "behavior": "The Go host reads agent-specific model and reasoning capabilities, applies the selected settings before a turn, and resumes compatible native conversations.",
+      "dataFormat": "Both clients use existing model and modelOptions fields. Cursor accepts previously saved variant IDs, and DSH stores its creation preset in the native session record.",
+      "goTask": "GB-466 verifies native catalogs, model settings, session isolation and paired Web and Android setting readback."
     }
   ]
 }
