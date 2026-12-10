@@ -228,6 +228,9 @@ func (p *remoteBotMail) send(ctx context.Context, call agent.ToolCall, args turn
 	} else if exists {
 		return agent.TextResult(info), nil
 	}
+	if strings.TrimSpace(args.Conversation) == bot {
+		return botMessageError(errors.New("The conversation field contains the recipient's Bot ID. Omit conversation for default routing, or use the conversation ID from a delivery receipt for this Bot."))
+	}
 	lookup, cancel := context.WithTimeout(ctx, 8*time.Second)
 	remote, target, err := p.resolveTarget(lookup, machine, bot)
 	cancel()

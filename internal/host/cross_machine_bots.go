@@ -265,13 +265,13 @@ func (r *Runtime) listBotsWithMachines(ctx context.Context, call agent.ToolCall)
 	if len(entries) == 0 {
 		return local, nil
 	}
+	remote := "Remote bots (use the complete address as message_bot.to and omit conversation for default routing):\n" + strings.Join(entries, "\n")
 	if args.Bot != "" {
 		if _, exists := (teamView{r}).FindBot(args.Bot); !exists {
-			return agent.TextResult(strings.Join(entries, "\n")), nil
+			return agent.TextResult(remote), nil
 		}
 	}
-	text := local.Content[0].Text + "\n\nRemote bots (use the complete address as message_bot.to):\n" + strings.Join(entries, "\n")
-	return agent.TextResult(text), nil
+	return agent.TextResult(local.Content[0].Text + "\n\n" + remote), nil
 }
 
 func safeBotLabel(s string) string {
