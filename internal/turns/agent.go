@@ -17,11 +17,13 @@ import (
 )
 
 type agent struct {
-	id       string
-	nextTurn []Message
-	nextStep []Message
-	lastTurn int64
-	rpcIDs   map[string]bool // prompt request ids the log has seen (SEM-TURN-013)
+	id            string
+	nextTurn      []Message
+	nextStep      []Message
+	lastTurn      int64
+	inputReceipts map[string]ChatInputReceipt // prompt request ids the log has seen (SEM-TURN-013)
+	activeInputs  []string                    // inputs admitted into the current turn
+	partInputs    map[string]bool             // migrated message IDs recorded in this part
 
 	// The running phase. turn and step are the current numbers; cause is the first
 	// abort cause; wakeRequested is a wake latched behind an aborted turn.
@@ -106,7 +108,7 @@ func (e *Engine) agentLocked(ctx context.Context, id string) (*agent, error) {
 
 // loadAgent reads the durable inbox without opening, repairing or caching it.
 func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
-	a := &agent{id: id, rpcIDs: map[string]bool{}}
+	a := &agent{id: id}
 	var replayErr error
 	replay := func(event session.Event) {
 		if replayErr != nil {
@@ -127,12 +129,17 @@ func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
 				replayErr = fmt.Errorf("invalid persisted inbox splice at session seq %d", event.Seq)
 				return
 			}
+			if data.Outcome == "canceled" {
+				a.noteDiscardedInputs((*list)[data.Start:data.Start+data.RemovedCount], data.Inserted, event.Time)
+			}
 			*list = slices.Concat((*list)[:data.Start], data.Inserted, (*list)[data.Start+data.RemovedCount:])
 			for _, m := range data.Inserted {
-				a.noteRPC(m)
+				a.noteChatInput(m, event.Time, false)
 			}
 		case session.TypeUserMessage:
-			a.noteRPC(userMessageOf(event))
+			a.noteChatInput(userMessageOf(event), event.Time, true)
+		case session.TypeAssistantMessage:
+			a.noteChatOutput(event.Time)
 		case session.TypeTurnStart:
 			if turn, ok := turnNumber(event); ok {
 				a.lastTurn = turn
@@ -141,6 +148,7 @@ func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
 		case session.TypeTurnEnd:
 			reason := turnEndOf(event).Reason
 			a.lastEnd = &reason
+			a.endChatInputs(reason, event.Time)
 		}
 	}
 	if db, ok := e.cfg.Log.(*session.DB); ok {
@@ -160,12 +168,6 @@ func (e *Engine) loadAgent(ctx context.Context, id string) (*agent, error) {
 		return nil, replayErr
 	}
 	return a, nil
-}
-
-func (a *agent) noteRPC(m Message) {
-	if s := sourceOf(m); s.Kind == KindUser && s.RPCID != "" {
-		a.rpcIDs[s.RPCID] = true
-	}
 }
 
 // spliceLocked applies one inbox mutation and records it (ReactLoopInbox.mutate).
@@ -203,7 +205,8 @@ func (e *Engine) spliceLocked(a *agent, target Target, start, deleteCount int, i
 	} else {
 		a.nextTurn = candidate
 	}
-	if _, err := e.appendLocked(background, a.id, session.Draft{Type: session.TypeInboxSpliced, Data: data}); err != nil {
+	events, err := e.appendLocked(background, a.id, session.Draft{Type: session.TypeInboxSpliced, Data: data})
+	if err != nil {
 		if target == NextStep {
 			a.nextStep = list
 		} else {
@@ -212,6 +215,7 @@ func (e *Engine) spliceLocked(a *agent, target Target, start, deleteCount int, i
 		return nil, err
 	}
 	if discard {
+		a.noteDiscardedInputs(removed, inserted, events[0].Time)
 		for _, m := range removed {
 			e.noticeLocked(Notice{SessionID: a.id, Kind: "discarded", Message: &m})
 			e.onDiscarded(a.id, m)

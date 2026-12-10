@@ -56,6 +56,9 @@ func TestWorkbenchSessionGatewayScopesOperations(t *testing.T) {
 		{"file-text", `{"sessionId":"room-old","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-old","attachmentId":"attachment"}`},
 		{"file-text", `{"sessionId":"room-member","attachmentId":"attachment"}`, ""},
 		{"file-text", `{"sessionId":"room-part","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-part","attachmentId":"attachment"}`},
+		{"chat-input-status", `{"sessionId":"old","requestId":"request-1","extra":"hidden"}`, `{"sessionId":"old","requestId":"request-1"}`},
+		{"chat-input-status", `{"sessionId":"room-member","requestId":"request-1"}`, ""},
+		{"chat-input-status", `{"sessionId":"old","requestId":"invalid req"}`, ""},
 		{"automation-view", `{}`, ""},
 		{"automation-view", `{"conversation":{"id":"bot","sessionId":"part"},"id":"other"}`, `{"conversation":{"id":"bot","sessionId":"part"}}`},
 		{"automation-create", `{"conversation":{"id":"bot","sessionId":"part"},"target":{"kind":"task","id":"bot"},"trigger":{"kind":"github"}}`, ""},
@@ -261,7 +264,9 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 			Endpoint: "state", Payload: json.RawMessage(`{"liveStatus":true,"display":true,"controls":true}`),
 		})))
 		for _, surface := range []object{hello, view} {
-			if slices.Contains(stringsOf(surface["capabilities"]), workbenchSessionCapability) == readOnly {
+			caps := stringsOf(surface["capabilities"])
+			if slices.Contains(caps, workbenchSessionCapability) == readOnly ||
+				slices.Contains(caps, workbenchChatInputCapability) == readOnly {
 				t.Fatalf("unexpected negotiation for read-only = %v: %+v", readOnly, surface)
 			}
 		}
@@ -293,5 +298,37 @@ func TestWorkbenchSendWithImagesRequiresSessionCapability(t *testing.T) {
 		if got != tc.want {
 			t.Fatalf("capability for %s = %q, want %q", tc.input, got, tc.want)
 		}
+	}
+}
+
+func TestWorkbenchSendRetryOnHistoricalPart(t *testing.T) {
+	state := workbenchSessionFixture(t)
+	for _, tc := range []struct{ status, fault string }{
+		{"unknown", "bot/not-found"},
+		{"completed", ""},
+	} {
+		t.Run(tc.status, func(t *testing.T) {
+			call := func(ctx context.Context, caller Caller, req Request) Reply {
+				switch req.Endpoint {
+				case "state":
+					return Success(state)
+				case "chat-input-status":
+					if caller != PhoneOwner || !WorkbenchSession(ctx) || string(req.Payload) != `{"requestId":"retry","sessionId":"old"}` {
+						t.Fatalf("invalid receipt query: %+v", req)
+					}
+					return Success(object{"requestId": "retry", "sessionId": "part", "status": tc.status})
+				default:
+					t.Fatalf("historical send reached %s", req.Endpoint)
+					return Reply{}
+				}
+			}
+			reply := ServeWorkbench(t.Context(), call, Request{Endpoint: "send",
+				Payload: json.RawMessage(`{"sessionId":"old","requestId":"retry","text":"the same input"}`)})
+			if tc.fault != "" {
+				fault(t, reply, tc.fault)
+			} else if ack := value(t, reply); ack != true {
+				t.Fatalf("receipt replay returned %v", ack)
+			}
+		})
 	}
 }

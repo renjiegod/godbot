@@ -446,6 +446,16 @@ func (d *DB) Visit(ctx context.Context, sessionID string, from int64, visit func
 	return visitEvents(ctx, tx, sessionID, visit, "SELECT seq, line FROM session_events WHERE session_id = ? AND seq >= ? ORDER BY seq", sessionID, from)
 }
 
+// MayContainChatInput probes the indexed input event types before a detached
+// part is replayed. The receipt replay verifies exact request identity.
+func (d *DB) MayContainChatInput(ctx context.Context, sessionID, requestID string) (bool, error) {
+	var found bool
+	err := d.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM session_events INDEXED BY session_events_type
+		WHERE type IN ('agent/inbox/spliced', 'user/message') AND session_id = ? AND instr(line, ?) > 0)`,
+		sessionID, requestID).Scan(&found)
+	return found, err
+}
+
 // Open readies a session for a new turn: when its last turn has no turn/end it
 // appends the closers Repair computes, in one batch, and returns them
 // (SEM-LOG-007). Only the events from the last turn/start on are read.

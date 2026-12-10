@@ -9,6 +9,7 @@ import { createRemoteWorkItem } from '../remote-work-item.mjs'
 import { startRelay } from '../phone-relay.mjs'
 import { greeted, idle, lastUser, replied, send } from './g2.mjs'
 import { verifyPairedSessionOperations } from './workbench-session-operations.mjs'
+import { verifyPairedRollover } from './workbench-rollover.mjs'
 
 const before = 'Codex fixture progress before the command.'
 const during = 'Codex fixture progress while the command runs.'
@@ -25,8 +26,10 @@ export default async function remoteComputerChecks(context) {
 export async function pairedWorkbench({ makeHost, candidate, scratch, reportDir, note }) {
   const [owner, controller] = await Promise.all([makeHost(), makeHost()])
   const fixture = new URL('../../external/fixtures/fake-codex.mjs', import.meta.url)
+  const codexLog = join(owner.workspace, 'paired-codex.jsonl')
   await writeFile(join(owner.bin, 'codex'), `#!/usr/bin/env node
 process.env.GODBOT_E2E_GATE_DIR = ${JSON.stringify(owner.workspace)}
+process.argv.push('--record', ${JSON.stringify(codexLog)})
 if (process.argv.includes('--version')) console.log('codex-cli 0.172.0 fixture')
 else if (process.argv.includes('status')) console.log('Logged in using ChatGPT')
 else await import(${JSON.stringify(fixture.href)})
@@ -228,8 +231,9 @@ else await import(${JSON.stringify(fixture.href)})
     await verifySharedMenus({ owner, controller, remote, firstSession, worker })
     note('paired-workbench-navigation', { sessionMenu: true, targetBoard: true, localReturn: true })
     await verifyPairedSessionOperations({ owner, controller, remote, sender, worker, note })
+    await verifyPairedRollover({ owner, controller, remote, relay, codexLog, note })
   } finally {
-    await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish']
+    await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish', 'paired-rollover-release']
       .map(flag => writeFile(join(owner.workspace, flag), '')))
     await relay.close()
   }

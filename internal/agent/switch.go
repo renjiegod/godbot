@@ -21,20 +21,30 @@ import (
 // overflow, folder, manual, engine or cutoff.
 func (c *custodian) startSwitch(ctx context.Context, id string, j *job) {
 	if c.agentOwnsContext(id) {
+		if len(j.carry) > 0 {
+			c.scheduleHeld()
+		}
 		return
 	}
 	place, ok := c.place(id)
 	if !ok {
+		if len(j.carry) > 0 {
+			c.scheduleHeld()
+		}
 		return
 	}
 	c.mu.Lock()
-	if c.switches[id] != nil {
+	if active := c.switches[id]; active != nil {
+		active.carry = append(active.carry, j.carry...)
+		c.noteUserWaitingLocked(active, j.carry)
 		c.mu.Unlock()
 		return
 	}
 	j.place = place
 	j.hard = j.hard || j.overflow || j.folder || j.manual || j.engine || j.cutoff
 	j.forwarded = map[string]bool{}
+	j.startedAt = c.now()
+	c.noteUserWaitingLocked(j, j.carry)
 	c.switches[id] = j
 	c.mu.Unlock()
 	c.x.background(func() { c.runSwitch(context.WithoutCancel(ctx), id, j) })
@@ -47,6 +57,7 @@ func (c *custodian) runSwitch(ctx context.Context, id string, j *job) {
 	if err == nil {
 		err = c.x.engine.WaitIdle(ctx, id)
 	}
+	j.idleWaitMs = max(0, c.now()-j.startedAt)
 	if err == nil && !c.agentOwnsContext(id) {
 		err = c.moveOn(ctx, id, j)
 	}
@@ -72,11 +83,21 @@ func (c *custodian) settle(ctx context.Context, id string, j *job) {
 		delete(c.notes, id)
 		delete(c.folderAt, id)
 		delete(c.engineAt, id)
+		late := legacyInputs(j.carry)
+		j.carry = nil
 		c.mu.Unlock()
+		if len(late) > 0 {
+			c.restore(ctx, id, late)
+			j.kept = true
+		}
+		j.kept = j.kept || len(c.x.engine.HeldPartInputs(id)) > 0
 		if !j.kept {
 			if err := p.Mark(id, nil); err != nil {
 				c.x.warn("godbot: the switch mark of %s stays: %s", id, err)
 			}
+		}
+		if j.kept {
+			c.scheduleHeld()
 		}
 		return
 	}
@@ -113,11 +134,21 @@ func (c *custodian) settle(ctx context.Context, id string, j *job) {
 	if target == "" {
 		target = id
 	}
-	if err := c.forward(ctx, j, back, target); err != nil {
+	var err error
+	if target == id {
+		err = c.x.engine.RestorePartInputs(ctx, id)
+		c.restore(ctx, id, legacyInputs(back))
+		if err == nil {
+			c.wake(ctx, id)
+		}
+	} else {
+		err = c.forward(ctx, j, back, id, target)
+	}
+	if err != nil {
 		j.kept = true
-		c.restore(ctx, id, back)
+		c.restore(ctx, id, legacyInputs(back))
 		c.x.warn("godbot: input for %s was not handed on: %s", id, err)
-		c.wake(ctx, id)
+		c.scheduleHeld()
 		return
 	}
 	place, _ := c.place(id)
@@ -126,6 +157,58 @@ func (c *custodian) settle(ctx context.Context, id string, j *job) {
 			c.x.warn("godbot: the switch mark of %s stays: %s", id, err)
 		}
 	}
+}
+
+var errWaitingHandoffBudget = errors.New("a waiting message reached the handoff note time limit")
+
+// A user can arrive after a background note starts. Only the first one starts
+// the short budget, so later requests never extend the time already spent waiting.
+func (c *custodian) noteUserWaitingLocked(j *job, messages []turns.Message) {
+	if !j.userWaiting && slices.ContainsFunc(messages, func(message turns.Message) bool {
+		return decodeSource(message).Kind == turns.KindUser
+	}) {
+		j.userWaiting = true
+		c.armNoteBudgetLocked(j)
+	}
+}
+
+func (c *custodian) armNoteBudgetLocked(j *job) {
+	if !j.userWaiting || j.noteCancel == nil || j.noteTimer != nil || !j.hard || moveCause(j) != "size" {
+		return
+	}
+	cancel := j.noteCancel
+	j.noteTimer = c.x.cfg.AfterFunc(c.x.cfg.WaitingHandoffTimeout, func() { cancel(errWaitingHandoffBudget) })
+}
+
+func (c *custodian) handoffNote(ctx context.Context, id string, j *job, log []session.Event) (*noteResult, error) {
+	held := c.x.engine.HeldPartInputs(id)
+	nextStep, nextTurn, _ := c.x.engine.Pending(ctx, id)
+	bounded, stop := context.WithTimeout(ctx, noteTimeout)
+	defer stop()
+	noteCtx, cancel := context.WithCancelCause(bounded)
+	defer cancel(nil)
+	started := c.now()
+	c.mu.Lock()
+	c.noteUserWaitingLocked(j, held)
+	c.noteUserWaitingLocked(j, nextStep)
+	c.noteUserWaitingLocked(j, nextTurn)
+	j.noteCancel = cancel
+	c.armNoteBudgetLocked(j)
+	c.mu.Unlock()
+	note, err := c.writeNote(noteCtx, id, log, j.folder)
+	c.mu.Lock()
+	if j.noteTimer != nil {
+		j.noteTimer.Stop()
+		j.noteTimer = nil
+	}
+	j.noteCancel = nil
+	j.noteMs = max(0, c.now()-started)
+	j.noteBudgetExpired = errors.Is(context.Cause(noteCtx), errWaitingHandoffBudget)
+	c.mu.Unlock()
+	if j.noteBudgetExpired {
+		return nil, errWaitingHandoffBudget
+	}
+	return note, err
 }
 
 func sourceMap(s turns.Source) map[string]any {
@@ -202,9 +285,7 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 		_, local = readContext(id)
 	}
 	if !j.engine && !j.overflow && !j.cutoff && j.failed == "" && !j.manual && !whole && place.BotID != "" {
-		noteCtx, cancel := context.WithTimeout(ctx, noteTimeout)
-		written, failure = c.writeNote(noteCtx, id, log, j.folder)
-		cancel()
+		written, failure = c.handoffNote(ctx, id, j, log)
 	}
 	if written == nil && !j.hard && !j.engine && !local {
 		c.mu.Lock()
@@ -262,31 +343,7 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 		_ = p.Archive(ctx, fresh)
 		return nil
 	}
-	if err := p.Move(ctx, id, fresh, segment); err != nil {
-		_ = p.Archive(ctx, fresh)
-		return err
-	}
-	c.mu.Lock()
-	if j.failed != "" {
-		c.rescued[fresh] = "carried"
-		if j.bare {
-			c.rescued[fresh] = "bare"
-		}
-	}
-	c.mu.Unlock()
-	j.moved = true
-	note := "written"
-	if written == nil {
-		note = segment.Fallback
-	}
-	c.noteContext(id, "The conversation moved on to a fresh part", map[string]any{"to": fresh, "part": number + 1, "cause": moveCause(j),
-		"forced": j.hard, "note": note, "used": tokens})
 	resume := j.resume || j.overflow
-	nextStep, nextTurn, err := x.engine.Pending(ctx, id)
-	if err != nil {
-		return err
-	}
-	held := append(slices.Clone(nextStep), nextTurn...)
 	folder := ""
 	if folders, ok := c.folders(); ok {
 		if cwd := folders.Cwd(fresh); cwd != "" && cwd != folders.Cwd(id) {
@@ -297,30 +354,67 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 	if engines, ok := c.engines(); ok && j.engine && place.BotID != "" {
 		engine = engines.BotEngine(place.BotID)
 	}
+	var openingTokens int
+	var opening turns.Message
+	if !j.manual || resume {
+		text := c.handoffPackage(packageArgs{place: place, segment: segment, lines: *carried, number: number + 1, resume: resume,
+			overflow: j.overflow, cutoff: j.cutoff, failed: j.failed, bare: j.bare, folder: folder, manual: j.manual, engine: engine})
+		opening = turns.Message{ID: x.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(c.handoffSource(j, resume))}
+		openingTokens = EstimateTokens(text)
+	}
+	c.mu.Lock()
+	if openingTokens > 0 {
+		c.fresh[fresh] = openingTokens
+	}
+	if j.failed != "" {
+		c.rescued[fresh] = "carried"
+		if j.bare {
+			c.rescued[fresh] = "bare"
+		}
+	}
+	c.mu.Unlock()
+	if err := p.Move(ctx, id, fresh, segment); err != nil {
+		c.mu.Lock()
+		delete(c.fresh, fresh)
+		delete(c.rescued, fresh)
+		c.mu.Unlock()
+		_ = p.Archive(ctx, fresh)
+		return err
+	}
+	j.moved = true
+	note := "written"
+	if written == nil {
+		note = segment.Fallback
+	}
+	c.noteContext(id, "The conversation moved on to a fresh part", map[string]any{
+		"to": fresh, "part": number + 1, "cause": moveCause(j), "forced": j.hard, "note": note, "used": tokens,
+		"idleWaitMs": j.idleWaitMs, "noteMs": j.noteMs, "moveMs": max(0, c.now()-j.startedAt), "noteBudgetExpired": j.noteBudgetExpired,
+	})
+	nextStep, nextTurn, err := x.engine.Pending(ctx, id)
+	if err != nil {
+		j.kept = true
+		return err
+	}
+	held := append(slices.Clone(nextStep), nextTurn...)
 	c.mu.Lock()
 	carry := j.carry
 	j.carry = nil
 	c.mu.Unlock()
-	if !j.manual || resume {
-		text := c.handoffPackage(packageArgs{place: place, segment: segment, lines: *carried, number: number + 1, resume: resume,
-			overflow: j.overflow, cutoff: j.cutoff, failed: j.failed, bare: j.bare, folder: folder, manual: j.manual, engine: engine})
-		c.mu.Lock()
-		c.fresh[fresh] = EstimateTokens(text)
-		c.mu.Unlock()
-		opening := turns.Message{ID: x.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(c.handoffSource(j, resume))}
+	if opening.ID != "" {
 		if err := x.engine.Followup(ctx, fresh, opening); err != nil {
 			j.kept = true
-			c.restore(ctx, id, carry)
+			c.restore(ctx, id, legacyInputs(carry))
 			return err
 		}
 	}
-	if err := c.forward(ctx, j, append(slices.Clone(carry), held...), fresh); err != nil {
+	inputs := uniqueInputs(carry, x.engine.HeldPartInputs(id), held)
+	if err := c.forward(ctx, j, inputs, id, fresh); err != nil {
 		j.kept = true
 		c.mu.Lock()
 		late := j.carry
 		j.carry = nil
 		c.mu.Unlock()
-		c.restore(ctx, id, append(carry, late...))
+		c.restore(ctx, id, legacyInputs(append(carry, late...)))
 		return err
 	}
 	for _, m := range held {
@@ -337,9 +431,9 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 			break
 		}
 		_, target := p.Thread(id)
-		if err := c.forward(ctx, j, late, target); err != nil {
+		if err := c.forward(ctx, j, late, id, target); err != nil {
 			j.kept = true
-			c.restore(ctx, id, late)
+			c.restore(ctx, id, legacyInputs(late))
 			return err
 		}
 	}
@@ -657,7 +751,7 @@ func inboxTarget(m turns.Message) turns.Target {
 // stays behind, a message whose exchange already waits there is skipped, and
 // each goes as a copy — user, Bot and card replies as followups, the rest
 // injected.
-func (c *custodian) forward(ctx context.Context, j *job, messages []turns.Message, target string) error {
+func (c *custodian) forward(ctx context.Context, j *job, messages []turns.Message, from, target string) error {
 	if target == "" || len(messages) == 0 {
 		return nil
 	}
@@ -675,6 +769,15 @@ func (c *custodian) forward(ctx context.Context, j *job, messages []turns.Messag
 		if j != nil && j.forwarded[m.ID] {
 			continue
 		}
+		if m.ID != "" && source.Kind == turns.KindUser {
+			if err := x.engine.ForwardPartInput(ctx, from, target, m); err != nil {
+				return err
+			}
+			if j != nil {
+				j.forwarded[m.ID] = true
+			}
+			continue
+		}
 		if source.ExchangeID != "" && slices.ContainsFunc(pending, func(q turns.Message) bool { return decodeSource(q).ExchangeID == source.ExchangeID }) {
 			continue
 		}
@@ -688,13 +791,32 @@ func (c *custodian) forward(ctx context.Context, j *job, messages []turns.Messag
 			return err
 		}
 		if j != nil {
-			c.mu.Lock()
 			j.forwarded[m.ID] = true
-			c.mu.Unlock()
 		}
 		pending = append(pending, copied)
 	}
 	return nil
+}
+
+func uniqueInputs(lists ...[]turns.Message) []turns.Message {
+	var out []turns.Message
+	seen := map[string]bool{}
+	for _, list := range lists {
+		for _, message := range list {
+			if message.ID == "" || !seen[message.ID] {
+				out = append(out, message)
+				seen[message.ID] = true
+			}
+		}
+	}
+	return out
+}
+
+// The part recovery journal owns user messages with durable IDs.
+func legacyInputs(messages []turns.Message) []turns.Message {
+	return slices.DeleteFunc(slices.Clone(messages), func(message turns.Message) bool {
+		return message.ID != "" && decodeSource(message).Kind == turns.KindUser
+	})
 }
 
 // restore puts input a switch could not hand on back into the part's inbox, in
@@ -719,23 +841,10 @@ func (c *custodian) restore(ctx context.Context, id string, messages []turns.Mes
 	}
 }
 
-// wake re-sends what waits in a part, the first message with the wake, so a
-// stopped turn goes on without waiting for the next input (parts.js wake).
+// wake starts input that waits after a stopped turn or a failed switch.
 func (c *custodian) wake(ctx context.Context, id string) {
-	x := c.x
-	nextStep, nextTurn, err := x.engine.Pending(ctx, id)
-	if err != nil {
-		x.warn("godbot: part %s could not be woken: %s", id, err)
-		return
-	}
-	pending := append(slices.Clone(nextStep), nextTurn...)
-	for _, m := range pending {
-		_, _ = x.engine.Remove(ctx, id, m.ID)
-	}
-	for i, m := range pending {
-		if err := x.engine.Send(ctx, id, m, inboxTarget(m), i == 0); err != nil {
-			x.warn("godbot: part %s could not be woken: %s", id, err)
-		}
+	if err := c.x.engine.WakePart(ctx, id); err != nil {
+		c.x.warn("godbot: part %s could not be woken: %s", id, err)
 	}
 }
 
@@ -744,12 +853,20 @@ func (c *custodian) start() {
 	if c.parts() == nil {
 		return
 	}
+	c.scheduleHeld()
+}
+
+func (c *custodian) scheduleHeld() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.heldTimer != nil {
-		c.heldTimer.Stop()
+	if c.heldTimer == nil {
+		c.heldTimer = c.x.cfg.AfterFunc(c.x.cfg.HeldBackDelay, func() {
+			c.mu.Lock()
+			c.heldTimer = nil
+			c.mu.Unlock()
+			c.handOnHeld(context.Background())
+		})
 	}
-	c.heldTimer = c.x.cfg.AfterFunc(c.x.cfg.HeldBackDelay, func() { c.handOnHeld(context.Background()) })
 }
 
 // handOnHeld is parts.js handOnHeld: input an earlier part still holds goes to
@@ -758,6 +875,12 @@ func (c *custodian) start() {
 func (c *custodian) handOnHeld(ctx context.Context) {
 	p := c.parts()
 	marks := p.Switching()
+	for _, id := range c.x.engine.PartInputSessions() {
+		if _, marked := marks[id]; !marked {
+			place, _ := p.Place(id)
+			marks[id] = place
+		}
+	}
 	ids := make([]string, 0, len(marks))
 	for id := range marks {
 		ids = append(ids, id)
@@ -770,15 +893,18 @@ func (c *custodian) handOnHeld(ctx context.Context) {
 		nextStep, nextTurn, err := c.x.engine.Pending(ctx, id)
 		if err != nil {
 			c.x.warn("godbot: input kept in part %s was not handed on: %s", id, err)
+			c.scheduleHeld()
 			continue
 		}
-		held := append(slices.Clone(nextStep), nextTurn...)
+		claimed := c.x.engine.HeldPartInputs(id)
+		held := uniqueInputs(claimed, nextStep, nextTurn)
 		_, target := p.Thread(id)
 		place := marks[id]
 		switch {
 		case target != "" && target != id:
-			if err := c.forward(ctx, nil, held, target); err != nil {
+			if err := c.forward(ctx, nil, held, id, target); err != nil {
 				c.x.warn("godbot: input kept in part %s was not handed on: %s", id, err)
+				c.scheduleHeld()
 				continue
 			}
 			for _, m := range held {
@@ -791,10 +917,16 @@ func (c *custodian) handOnHeld(ctx context.Context) {
 			c.startSwitch(ctx, id, &job{engine: true})
 			continue
 		default:
+			if err := c.x.engine.RestorePartInputs(ctx, id); err != nil {
+				c.x.warn("godbot: input kept in part %s could not be put back: %s", id, err)
+				c.scheduleHeld()
+				continue
+			}
 			c.wake(ctx, id)
 		}
 		if err := p.Mark(id, nil); err != nil {
 			c.x.warn("godbot: the switch mark of %s stays: %s", id, err)
+			c.scheduleHeld()
 		}
 	}
 }

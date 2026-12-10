@@ -286,7 +286,9 @@ export function queueProjection(state) {
 // transcript preview stays until chat shows it or an active turn confirms a queue.
 export function settleSubmissions(pending, { queue = [], items = [], turnRunning = true } = {}) {
   const queued = new Set(queue.flatMap(row => (row?.source?.rpcId ? [row.source.rpcId] : [])))
+  const displayed = new Set(items.filter(item => item?.kind === 'user' && item.requestId).map(item => item.requestId))
   return pending.filter((entry) => {
+    if (entry.trackDelivery) return entry.delivery !== 'completed' || !(entry.inTranscript || displayed.has(entry.requestId))
     if (!entry.sent) return true
     if (queued.has(entry.requestId) && (entry.placement === 'queued' || turnRunning)) return false
     const shown = items.some(item => {

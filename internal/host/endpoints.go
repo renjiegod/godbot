@@ -56,6 +56,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	switch endpoint {
 	case "bot-directory":
 		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
+	case "chat-input-status":
+		if caller != team.PhoneOwner || !team.WorkbenchSession(ctx) {
+			return team.Failure("bot/forbidden", "This receipt is available to the paired workbench."), true
+		}
+		receipt, err := r.workbenchChatInput(ctx, str(body["sessionId"]), str(body["requestId"]))
+		return reply(receipt, err), true
 	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel", "host-restart":
 		return r.update(ctx, caller, endpoint, body)
 	case "computer-system-status":
@@ -592,6 +598,36 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if (text == "" && len(ids) == 0) || !ok {
 		return invalid("Nothing to send")
 	}
+	requestID := str(body["requestId"])
+	if requestID == "" {
+		requestID = r.cfg.NewID()
+	}
+	var sessionID string
+	if team.WorkbenchSession(ctx) {
+		r.workbenchSendMu.Lock()
+		defer r.workbenchSendMu.Unlock()
+		scope := r.workbenchInputScope(ref)
+		if scope.head == "" {
+			return refusal{"bot/not-found", "The selected conversation is no longer available."}
+		}
+		status, err := r.engine.ChatInput(ctx, scope.parts, requestID)
+		if err != nil {
+			return err
+		}
+		if status.Status != "unknown" {
+			return nil
+		}
+		if !scope.open {
+			return refusal{"bot/not-found", "The selected conversation is no longer active on this computer."}
+		}
+		sessionID = scope.head
+	} else {
+		var err error
+		sessionID, err = r.target(ref)
+		if err != nil {
+			return err
+		}
+	}
 	r.mu.Lock()
 	images := make([]stagedImage, 0, len(ids))
 	missing := false
@@ -603,10 +639,6 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	r.mu.Unlock()
 	if missing {
 		return refusal{"bot/stale", "A photo did not arrive. Send it again."}
-	}
-	sessionID, err := r.target(ref)
-	if err != nil {
-		return err
 	}
 	if err := r.ensureSession(ctx, sessionID); err != nil {
 		return err
@@ -627,10 +659,6 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	}
 	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom {
 		content = r.routeRoomMessage(ctx, owner.RoomID, content)
-	}
-	requestID := str(body["requestId"])
-	if requestID == "" {
-		requestID = r.cfg.NewID()
 	}
 	var principal json.RawMessage
 	caller := team.RPCCaller(ctx)

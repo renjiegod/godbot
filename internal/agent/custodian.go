@@ -240,23 +240,30 @@ type failures struct {
 
 // job is one switch in progress.
 type job struct {
-	place     Place
-	carry     []turns.Message
-	info      *turns.Source
-	joined    []turns.Joined
-	resume    bool
-	overflow  bool
-	failed    string
-	bare      bool
-	folder    bool
-	engine    bool
-	hard      bool
-	manual    bool
-	cutoff    bool
-	moved     bool
-	kept      bool
-	noteFail  bool
-	forwarded map[string]bool
+	place             Place
+	carry             []turns.Message
+	info              *turns.Source
+	joined            []turns.Joined
+	resume            bool
+	overflow          bool
+	failed            string
+	bare              bool
+	folder            bool
+	engine            bool
+	hard              bool
+	manual            bool
+	cutoff            bool
+	moved             bool
+	kept              bool
+	noteFail          bool
+	forwarded         map[string]bool
+	userWaiting       bool
+	noteCancel        context.CancelCauseFunc
+	noteTimer         turns.Timer
+	startedAt         int64
+	idleWaitMs        int64
+	noteMs            int64
+	noteBudgetExpired bool
 }
 
 type custodian struct {
@@ -513,8 +520,12 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 			}
 		}
 		_, target := c.parts().Thread(id)
-		if err := c.forward(ctx, nil, handed, target); err != nil {
-			c.x.warn("godbot: input for %s was not handed on: %s", id, err)
+		if target == "" {
+			return turns.PreStepDecision{}, errors.New("the conversation has no current part")
+		}
+		if err := c.forward(ctx, nil, handed, id, target); err != nil {
+			c.scheduleHeld()
+			return turns.PreStepDecision{}, err
 		}
 		return c.takeOver(step), nil
 	}
@@ -535,7 +546,19 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	}
 	c.mu.Lock()
 	if j := c.switches[id]; j != nil {
+		c.mu.Unlock()
+		if err := c.x.engine.HoldPartInputs(id, step.Messages); err != nil {
+			c.restore(ctx, id, step.Messages)
+			return turns.PreStepDecision{}, err
+		}
+		c.mu.Lock()
+		if c.switches[id] != j {
+			c.mu.Unlock()
+			c.scheduleHeld()
+			return c.takeOver(step), nil
+		}
 		j.carry = append(j.carry, step.Messages...)
+		c.noteUserWaitingLocked(j, step.Messages)
 		c.mu.Unlock()
 		return c.takeOver(step), nil
 	}
@@ -555,7 +578,7 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 		return turns.PreStepDecision{}, nil
 	}
 	if c.folderMove(id, step.Number > 1) != "" {
-		return c.switchBeforeStep(ctx, step, &job{folder: true}), nil
+		return c.switchBeforeStep(ctx, step, &job{folder: true})
 	}
 	if place.BotID == "" {
 		return turns.PreStepDecision{}, nil
@@ -571,7 +594,7 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	}
 	if c.differentEngine(place, selection, history.Events) {
 		if c.engineSwitchReady(id) {
-			return c.switchBeforeStep(ctx, step, &job{engine: true}), nil
+			return c.switchBeforeStep(ctx, step, &job{engine: true})
 		}
 		return c.holdStep(ctx, step), nil
 	}
@@ -587,7 +610,7 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 	if !c.canMakeRoom(ctx, id, step.Messages) {
 		return turns.PreStepDecision{}, nil
 	}
-	return c.switchBeforeStep(ctx, step, &job{hard: true}), nil
+	return c.switchBeforeStep(ctx, step, &job{hard: true})
 }
 
 // pressure is dsh's pre-step pass for a session outside the team; a failure is
@@ -599,13 +622,18 @@ func (c *custodian) pressure(ctx context.Context, step *turns.Step) {
 }
 
 // switchBeforeStep starts a switch that takes the step's input along.
-func (c *custodian) switchBeforeStep(ctx context.Context, step *turns.Step, j *job) turns.PreStepDecision {
+func (c *custodian) switchBeforeStep(ctx context.Context, step *turns.Step, j *job) (turns.PreStepDecision, error) {
+	if err := c.x.engine.HoldPartInputs(step.SessionID, step.Messages); err != nil {
+		c.restore(ctx, step.SessionID, step.Messages)
+		return turns.PreStepDecision{}, err
+	}
 	decision := c.takeOver(step)
 	c.mu.Lock()
 	if running := c.switches[step.SessionID]; running != nil {
 		running.carry = append(running.carry, step.Messages...)
+		c.noteUserWaitingLocked(running, step.Messages)
 		c.mu.Unlock()
-		return decision
+		return decision, nil
 	}
 	c.mu.Unlock()
 	turn := c.x.engine.TakeOverTurn(step.SessionID)
@@ -616,7 +644,7 @@ func (c *custodian) switchBeforeStep(ctx context.Context, step *turns.Step, j *j
 		j.info, j.joined = turn.Info, turn.Joined
 	}
 	c.startSwitch(ctx, step.SessionID, j)
-	return decision
+	return decision, nil
 }
 
 // holdStep keeps a part that cannot follow its Bot's engine yet from taking a

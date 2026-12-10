@@ -83,6 +83,8 @@ type Source struct {
 	// handoff packages (parts.js)
 	Handoff bool `json:"handoff,omitempty"`
 	Resume  bool `json:"resume,omitempty"`
+	// PartInput marks a durable transfer in the destination part's log.
+	PartInput bool `json:"partInput,omitempty"`
 	// subagent-settled, tool-jobs
 	Summary    string `json:"summary,omitempty"`
 	StopReason string `json:"stopReason,omitempty"`

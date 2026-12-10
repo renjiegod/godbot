@@ -323,10 +323,13 @@ type Engine struct {
 	updateDraining   bool
 
 	agents map[string]*agent
-	live   map[string]*liveEntry
-	steer  map[string]*steerTrack
-	origin governance
-	works  map[string]*Work
+	// Receipts replayed on demand for detached parts. Attaching the part uses
+	// the live agent instead and any subsequent append invalidates this entry.
+	chatInputHistory map[string]map[string]ChatInputReceipt
+	live             map[string]*liveEntry
+	steer            map[string]*steerTrack
+	origin           governance
+	works            map[string]*Work
 	// turnWorks is each session's running or last turn with its tool count
 	// (TurnWork), read without mu.
 	turnWorks sync.Map

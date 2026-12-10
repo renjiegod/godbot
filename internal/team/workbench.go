@@ -17,6 +17,7 @@ type workbenchStateContextKey struct{}
 type workbenchTimelineContextKey struct{}
 
 const workbenchTimelineCapability = "workbench-timeline-v1"
+const workbenchChatInputCapability = "workbench-chat-input-status-v1"
 
 // WorkbenchRequestCapability includes permissions negotiated by a request's
 // selected features, as well as the endpoint's minimum capability.
@@ -34,15 +35,19 @@ var workbenchCapabilities = map[string]string{
 	"workbench-avatar": "state",
 	"hello":            "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
 	"workbench-execution": workbenchTimelineCapability,
+	"chat-input-status":   workbenchChatInputCapability,
 	"send":                "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
 
 func WorkbenchCapability(endpoint string) string {
+	if capability := workbenchCapabilities[endpoint]; capability != "" {
+		return capability
+	}
 	if _, ok := workbenchSessionFields[endpoint]; ok {
 		return workbenchSessionCapability
 	}
-	return workbenchCapabilities[endpoint]
+	return ""
 }
 
 // WithHelloCapability advertises a capability available only on this transport.
@@ -110,7 +115,22 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		if !state.OK || state.Value == nil {
 			return state
 		}
-		if !workbenchChatTarget(obj(*state.Value), str(fields["sessionId"])) {
+		view := obj(*state.Value)
+		part := str(fields["sessionId"])
+		ctx = context.WithValue(ctx, workbenchSessionContextKey{}, true)
+		if !workbenchChatTarget(view, part) {
+			// An ACK can be lost just as its part becomes historical. Prove
+			// that the request already exists without giving that part a new
+			// send capability.
+			if workbenchVisiblePart(view, part) && !workbenchReadOnly(view) {
+				payload, _ := json.Marshal(selectKeys(fields, "sessionId", "requestId"))
+				status := call(ctx, PhoneOwner, Request{Endpoint: "chat-input-status", Payload: payload})
+				if status.OK && status.Value != nil {
+					if name := str(obj(*status.Value)["status"]); name != "" && name != "unknown" {
+						return Success(true)
+					}
+				}
+			}
 			return Failure("bot/not-found", "The selected conversation is no longer active on this computer.")
 		}
 	case "board-action":
@@ -143,6 +163,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		reply := WithHelloCapability(Success(hello), workbenchTimelineCapability)
 		if !workbenchReadOnly(hello) {
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
+			reply = WithHelloCapability(reply, workbenchChatInputCapability)
 		}
 		return reply
 	case "state":

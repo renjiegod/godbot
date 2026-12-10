@@ -1375,6 +1375,13 @@
       "behavior": "OpenCode validates its own model variants, retains explicit effort across turns and replays the chat when returning to the CLI's automatic level.",
       "dataFormat": "Bot settings retain the existing effort field. The Go native session record optionally stores its last explicit OpenCode variant.",
       "goTask": "GB-438 verifies Web creation, two-way Android settings, and provider requests after effort changes and host restart with OpenCode 1.19.6."
+    },
+    {
+      "delta": "8d2d4a65b3e94d9e603c0dfb7d126cf70b766e7355ddfc8dfc3a82ff06fa7769",
+      "contract": "Go paired workbenches negotiate chat-input-status. Send keeps its boolean receipt and explicit history URLs keep their part.",
+      "behavior": "Active remote conversations follow their new part. The composer recovers the original receipt after a lost acknowledgment, and waiting inputs survive an interrupted rollover.",
+      "dataFormat": "Optional partInputs journal entries preserve the original request ID and the committed transfer destination. Earlier records remain readable.",
+      "goTask": "GB-440 verifies automatic rollover, relay reconnect, repeated send, durable input transfer, and the waiting-user handoff budget."
     }
   ]
 }

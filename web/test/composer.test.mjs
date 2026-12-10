@@ -485,6 +485,49 @@ test('a first send shows startup status, while a later send waits for the active
   assert.doesNotMatch(waiting, /Message accepted\. Starting/)
 })
 
+test('a paired send with a lost acknowledgement is reconciled across parts by request ID', async () => {
+  const props = writableProps()
+  const render = () => renderToStaticMarkup(h(WritableComposer, props))
+  const originalPart = props.target.sessionId
+  const controller = new AbortController()
+  const check = async (status) => {
+    await props.live.refreshInputStatuses(async (input) => {
+      assert.deepEqual(input, { sessionId: originalPart, requestId: 'send-1' })
+      if (status === 'offline') throw new Error('unreachable')
+      return { status, requestId: input.requestId, sessionId: 'new-head' }
+    }, controller.signal)
+  }
+  const current = () => props.live.store.getSnapshot().pendingSubmissions[0]
+  const retry = () => assert.fail('The receipt check never sends again')
+  props.live.addPending({ requestId: 'send-1', sessionId: originalPart, text: 'Hello', placement: 'transcript', trackDelivery: true, sent: false })
+  props.live.markUncertain('send-1', retry)
+  assert.match(render(), /data-delivery-status="checking"/)
+  await check('offline')
+  assert.match(render(), /data-delivery-status="reconnecting"/)
+  await check('unknown')
+  assert.match(render(), /Retry delivery/)
+  await check('moving')
+  assert.match(render(), /data-delivery-status="moving"/)
+  assert.equal(current().sent, true)
+  assert.equal(current().retry, undefined)
+  assert.doesNotMatch(render(), /Retry delivery/)
+
+  props.live.setPart('new-head')
+  assert.equal(props.live.store.getSnapshot().sessionId, 'new-head')
+  await check('running')
+  assert.match(render(), /data-delivery-status="running"/)
+  props.live.settle([{ kind: 'user', requestId: 'another-send', text: 'Hello' }])
+  assert.ok(current())
+  const displayed = [{ kind: 'user', requestId: 'send-1', text: 'Hello' }]
+  props.live.settle(displayed)
+  assert.equal(current().inTranscript, true)
+  assert.match(render(), /data-delivery-status="running"/)
+  await check('completed')
+  props.live.settle(displayed)
+  assert.equal(current(), undefined)
+  assert.doesNotMatch(render(), /data-delivery-status/)
+})
+
 test('WritableComposer carries the team\'s + and the conversation schedules chip', () => {
   const asked = []
   const props = writableProps()

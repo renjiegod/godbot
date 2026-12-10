@@ -28,6 +28,7 @@ var workbenchSessionFields = map[string][]string{
 	"local-agent-models":      {"route"},
 	"bot-directory":           {"sessionId"},
 	"workbench-session-state": {"sessionId"},
+	"chat-input-status":       {"sessionId", "requestId"},
 	"chat-queue-update":       {"sessionId", "itemId", "action"},
 	"chat-queue-steer":        {"sessionId", "itemId"},
 	"stage-image":             {"mediaType", "data"},
@@ -145,6 +146,8 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 		valid = workbenchChatTarget(state, part)
 	case "file-text":
 		valid = workbenchVisiblePart(state, part)
+	case "chat-input-status":
+		valid = sendRequestID.MatchString(str(fields["requestId"])) && workbenchVisiblePart(state, part)
 	case "automation-view", "automation-create", "automation-change", "automation-history":
 		valid = validateWorkbenchAutomation(endpoint, fields, state)
 	case "exchange", "exchange-text":
@@ -206,7 +209,7 @@ func workbenchApprovalPart(state object, part string) bool {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}

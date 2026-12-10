@@ -54,22 +54,26 @@ func (e *Engine) drain() {
 // observers.
 func (e *Engine) dispatch(id string, event session.Event) {
 	owner := e.owner(id)
+	delete(e.chatInputHistory, id)
 	if a := e.agents[id]; a != nil {
 		switch event.Type {
 		case session.TypeUserMessage:
-			a.noteRPC(userMessageOf(event))
+			a.noteChatInput(userMessageOf(event), event.Time, true)
 		case session.TypeInboxSpliced:
 			var splice spliceData
 			if json.Unmarshal(event.Data, &splice) == nil {
 				for _, m := range splice.Inserted {
-					a.noteRPC(m)
+					a.noteChatInput(m, event.Time, false)
 				}
 			}
 		case session.TypeTurnStart:
 			a.lastEnd = nil
+		case session.TypeAssistantMessage:
+			a.noteChatOutput(event.Time)
 		case session.TypeTurnEnd:
 			reason := turnEndOf(event).Reason
 			a.lastEnd = &reason
+			a.endChatInputs(reason, event.Time)
 		}
 	}
 	entry := e.live[id]
@@ -132,7 +136,7 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 	if err != nil {
 		return err
 	}
-	if req.RequestID != "" && a.rpcIDs[req.RequestID] {
+	if _, seen := a.inputReceipts[req.RequestID]; seen {
 		return nil
 	}
 	if !hasContent(req.Content) {
