@@ -1494,6 +1494,13 @@
       "behavior": "The viewed conversation refreshes tool and reply status without subscribing to unrelated conversation activity.",
       "dataFormat": "The combined Web assets consume the optional tool status without a new storage format.",
       "goTask": "GB-480 verifies tool start, completion, refresh, and approval handling alongside GB-475 event-driven refresh."
+    },
+    {
+      "delta": "3f82c8f17f912aaa5cafd6f28ebec880546eeaa2d0468e59d2430f57ace42531",
+      "contract": "ACP test fixtures cover login-required responses, session close, and Antigravity choices with opaque option IDs.",
+      "behavior": "The Go host isolates restore replay, recovers stopped ACP sessions when close is supported, and presents Antigravity single-choice questions through its existing question interface.",
+      "dataFormat": "The JavaScript changes are limited to test fixtures. The Go host preserves the existing persisted session and question formats.",
+      "goTask": "GB-483 exercises ACP login, replay, stop recovery, and question responses with fixture and recorded agent traffic."
     }
   ]
 }
