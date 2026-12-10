@@ -1,5 +1,6 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
+import { memo } from './react-compat.js'
 import * as ui from '#godbot-client-primitives'
 import { imPlatform } from '../../shared/im-platforms.js'
 import { mentionSpans } from '../../team/mentions.js'
@@ -191,7 +192,7 @@ function HostContent({ data, prepared, shown, folded, control, loadImage, render
 }
 
 // A sent message, or one that joined a running turn ("steering").
-export function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageImages, openFile, openSkill, loadImage, renderFactorySlot }) {
+export const UserMessageCell = memo(function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageImages, openFile, openSkill, loadImage, renderFactorySlot }) {
   const roster = useRoster(value => value)
   const data = node.data ?? {}
   const prepared = projects ? undefined : hostContent(data.content, data)
@@ -225,7 +226,7 @@ export function UserMessageCell({ node, sessionId, useRoster, actions, renderMes
         : h(HostContent, { ...fold, prepared, loadImage, renderFactorySlot }),
       conversation ? ((stamp || copy) && h('div', { className: 'bt-umeta' }, stamp, copy)) : stamp),
     conversation ? null : copy)
-}
+})
 
 export const USER_MESSAGE_CSS = `
 .bt-umsg{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-start;gap:4px}

@@ -348,7 +348,7 @@ export function useAnchoredMenu() {
   const [shownPlace, leaving] = useLinger(place, MENU_EXIT_MS)
   const button = useRef(null)
   const menu = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(place !== null)
   const close = () => { setAnchor(null); setPlace(null) }
   useEffect(() => {
     if (place === null) return undefined

@@ -1,10 +1,22 @@
 import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { callRpc, checkSession, createFeedClient, installReadOnlyNavigationBridge } from './transport/http-client.js'
+import { callRpc, createFeedClient, installReadOnlyNavigationBridge } from './transport/http-client.js'
 import { createStandaloneContext } from './shell/cordis-shim.js'
-import { applyColorScheme, createAppBaseHooks, readColorSchemePref, AppShell } from './shell/AppShell.js'
+import { applyColorScheme, readColorSchemePref } from './shell/color-scheme.js'
 import { LoginView } from './shell/LoginView.js'
 import { setHostVersion } from './platform.js'
+import { PageLoadingTransition } from '../../src/client/team-ui/loading-transition.js'
+
+let appShellModulePromise = null
+function loadAppShellModule() {
+  if (!appShellModulePromise) {
+    appShellModulePromise = import('./shell/AppShell.js').catch((err) => {
+      appShellModulePromise = null
+      throw err
+    })
+  }
+  return appShellModulePromise
+}
 
 const INITIAL_AUTH_ERRORS = {
   invalid_token: '一次性登录令牌无效或已过期，请从 godbot serve 终端重新获取。',
@@ -64,11 +76,12 @@ function StandaloneRoot() {
     cleanupRuntime()
     setState({ phase: 'loading', error: '' })
     try {
-      const authenticated = await checkSession()
-      if (!authenticated) {
-        setState({ phase: 'login', error: readInitialLoginError() })
-        return
-      }
+      // Avoid a sequential session-check waterfall: /api/godbot/snapshot enforces
+      // session authentication and returns 401 (bot/forbidden) when unauthenticated.
+      // On non-login paths, preload AppShell in parallel with the snapshot request.
+      const shellWarm = typeof window !== 'undefined' && window.location.pathname !== '/login'
+        ? loadAppShellModule().catch(() => null)
+        : null
       const snapRes = await callRpc('godbot/snapshot', { args: {} })
       if (!snapRes?.ok) {
         if (snapRes?.error?.code === 'bot/forbidden') {
@@ -78,6 +91,7 @@ function StandaloneRoot() {
         throw new Error(snapRes?.error?.message || 'Unable to load host snapshot')
       }
 
+      const shellModule = (await shellWarm) || (await loadAppShellModule())
       const snapshot = snapRes.value ?? {}
       const rawMode = snapshot?.workspaceRuntime?.rawMode ?? snapshot?.workspaceRuntime?.mode ?? 'standalone'
       const hostIdentity = {
@@ -99,7 +113,7 @@ function StandaloneRoot() {
       feedRef.current = feed
       const connection = createStandaloneConnection(feed)
       const ctx = createStandaloneContext({ connection, feed, initialSnapshot: snapshot })
-      const baseHooks = createAppBaseHooks(ctx)
+      const baseHooks = shellModule.createAppBaseHooks(ctx)
 
       navBridgeRef.current = installReadOnlyNavigationBridge(
         () => true,
@@ -112,6 +126,7 @@ function StandaloneRoot() {
 
       setState({
         phase: 'ready',
+        AppShell: shellModule.AppShell,
         ctx,
         feed,
         snapshot,
@@ -146,8 +161,11 @@ function StandaloneRoot() {
   }, [activeContext])
 
   if (state.phase === 'loading') {
-    return h('div', { className: 'gb-login-screen' },
-      h('div', { className: 'gb-sv-empty', role: 'status' }, '正在连接 Godbot…'))
+    return h(PageLoadingTransition, {
+      variant: 'boot',
+      title: 'Godbot',
+      label: '正在连接 Godbot…',
+    })
   }
   if (state.phase === 'login') {
     return h(LoginView, {
@@ -163,7 +181,7 @@ function StandaloneRoot() {
         h('button', { type: 'button', className: 'gb-login-submit', style: { marginTop: 14, width: '100%' }, onClick: () => { void boot() } }, '重试连接')))
   }
 
-  return h(AppShell, {
+  return h(state.AppShell, {
     ctx: state.ctx,
     feed: state.feed,
     snapshot: state.snapshot,

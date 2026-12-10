@@ -1,5 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { reserveWindow } from '../../../src/client/team-ui/open-window.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { webIconUrl } from '../platform.js'
 import { accountLogin, redeemLoginToken } from '../transport/http-client.js'
 
@@ -174,7 +175,8 @@ export function LoginView({ onAuthenticated, initialError = '' }) {
           h('p', { className: 'gb-login-sub' }, '登录工作台'))),
       initialError && h('div', { className: 'gb-login-error', role: 'alert' }, initialError),
       error && h('div', { className: 'gb-login-error', role: 'alert' }, error),
-      account === null && !error && h('p', { className: 'gb-login-desc', role: 'status' }, '正在检查账号登录…'),
+      account === null && !error && h('div', { className: 'gb-login-desc' },
+        h(PageLoadingTransition, { variant: 'inline', label: '正在检查账号登录…' })),
       account?.provider === '' && account.canLink && h('p', { className: 'gb-login-desc' },
         '首次设置请在宿主电脑运行 ', h('code', null, 'godbot open'), '，然后在远程访问中关联 Godbot 账号。'),
       account?.provider === 'password' && h(PasswordLogin, { onAuthenticated }),

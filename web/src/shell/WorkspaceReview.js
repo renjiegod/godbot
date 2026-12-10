@@ -1,5 +1,6 @@
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { t } from '../../../src/client/team-ui/i18n.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { callTeam } from '../transport/http-client.js'
 
 const dialogStyle = {
@@ -59,14 +60,14 @@ export function WorkspaceReview({ state }) {
     h('strong', { id: 'gb-workspace-review-title' }, t('Review these changes')),
     h('button', { type: 'button', onClick: () => state.set(null) }, t('Close'))),
   unavailable ? h('p', { role: 'status' }, t('These changes are no longer available'))
-    : files.length === 0 ? h('p', { role: 'status' }, t('Loading…'))
+    : files.length === 0 ? h(PageLoadingTransition, { variant: 'panel', label: t('Loading…') })
       : h('div', { style: fileListStyle }, files.map((file, i) => h('button', {
         key: i, type: 'button', 'aria-pressed': i === index, onClick: () => setIndex(i),
         style: { textAlign: 'start', overflowWrap: 'anywhere' },
       }, `${file.display ?? file.path}  +${file.added} −${file.deleted}`))),
   files.length === 0 ? null
     : diff?.error ? h('p', { role: 'status' }, t('These changes are no longer available'))
-      : !comparison ? h('p', { role: 'status' }, t('Loading…'))
+      : !comparison ? h(PageLoadingTransition, { variant: 'inline', label: t('Loading…') })
         : comparison.kind === 'binary' ? h('p', { role: 'status' }, t('Binary file'))
           : comparison.kind === 'oversized' ? h('p', { role: 'status' }, t('This file is too large to preview'))
             : lines === null || lines.length === 0 ? h('p', { role: 'status' }, t('No text differences to display'))

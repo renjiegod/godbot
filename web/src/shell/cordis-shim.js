@@ -21,8 +21,16 @@ function createObservable(initial) {
 // A selector is read again when the store changes and on every render: an inline
 // selector can close over other state (another store's value), and an answer cached
 // for the store's snapshot alone would keep that state from before.
+// Cache one hook function per store so SlotEntry / buildSlotProps keep stable hook
+// references across re-renders instead of defeating React.memo downstream.
+const storeHookCache = new WeakMap()
+
 export function createStoreHook(store) {
-  return function useStore(selector = value => value, equals = Object.is) {
+  if (store && (typeof store === 'object' || typeof store === 'function')) {
+    const cached = storeHookCache.get(store)
+    if (cached) return cached
+  }
+  const useStore = function useStore(selector = value => value, equals = Object.is) {
     const cache = useRef({ has: false, snap: undefined, selector: undefined, out: undefined })
     const getSnapshot = () => {
       const snap = store.getSnapshot()
@@ -40,6 +48,10 @@ export function createStoreHook(store) {
     }
     return useSyncExternalStore(store.subscribe, getSnapshot, getSnapshot)
   }
+  if (store && (typeof store === 'object' || typeof store === 'function')) {
+    storeHookCache.set(store, useStore)
+  }
+  return useStore
 }
 
 function capitalize(word) {
@@ -188,7 +200,9 @@ export function createSlotRenderer(slots, baseHooks) {
   }
 }
 
-export function SlotOutlet({ slots, name, baseHooks, props = {}, options = {} }) {
+const EMPTY_OBJECT = Object.freeze({})
+
+export function SlotOutlet({ slots, name, baseHooks, props = EMPTY_OBJECT, options = EMPTY_OBJECT }) {
   const version = useSyncExternalStore(
     listener => slots.subscribe(name, listener),
     () => slots.getVersion(name),
@@ -381,7 +395,36 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       const currentMain = Object.values(prev.byId).find(row => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? null
       const ids = []
       const seenIds = new Set()
+      let byIdChanged = false
+      let statusAdded = false
       const nextById = { ...prev.byId }
+
+      const upsert = (sid, title, displayTitle, updatedAt, createdAt) => {
+        const isMain = sid === currentMain
+        const old = nextById[sid]
+        if (
+          old &&
+          old.id === sid &&
+          old.title === title &&
+          old.displayTitle === displayTitle &&
+          old.updatedAt === updatedAt &&
+          old.createdAt === createdAt &&
+          ((old.retainedBy?.mainView ?? 0) > 0) === isMain
+        ) {
+          return
+        }
+        byIdChanged = true
+        nextById[sid] = {
+          ...(old ?? {}),
+          id: sid,
+          title,
+          displayTitle,
+          updatedAt,
+          createdAt,
+          retainedBy: isMain ? { mainView: 1 } : {},
+        }
+      }
+
       for (const bot of bots) {
         const current = bot.sessionId || bot.id
         const convIds = (bot.conversations ?? []).flatMap(c => [c.id, c.head, ...(c.parts ?? [])])
@@ -393,16 +436,10 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
             ids.push(sid)
           }
           const old = nextById[sid] ?? {}
-          nextById[sid] = {
-            ...old,
-            id: sid,
-            title: old.title ?? '',
-            displayTitle: old.displayTitle ?? '',
-            updatedAt: Number(activity?.[sid]) > 0 ? Number(activity[sid]) : old.updatedAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
-            createdAt: old.createdAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0),
-            retainedBy: sid === currentMain ? { mainView: 1 } : {},
-          }
-          if (!statusMap.has(sid)) statusMap.set(sid, { running: false })
+          const updatedAt = Number(activity?.[sid]) > 0 ? Number(activity[sid]) : old.updatedAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0)
+          const createdAt = old.createdAt || (typeof bot.createdAt === 'number' ? bot.createdAt : 0)
+          upsert(sid, old.title ?? '', old.displayTitle ?? '', updatedAt, createdAt)
+          if (!statusMap.has(sid)) { statusMap.set(sid, { running: false }); statusAdded = true }
         }
       }
       for (const room of rooms) {
@@ -414,16 +451,10 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
             ids.push(sid)
           }
           const old = nextById[sid] ?? {}
-          nextById[sid] = {
-            ...old,
-            id: sid,
-            title: old.title ?? '',
-            displayTitle: old.displayTitle ?? '',
-            updatedAt: old.updatedAt || (typeof room.lastAt === 'number' ? room.lastAt : typeof room.createdAt === 'number' ? room.createdAt : 0),
-            createdAt: old.createdAt || (typeof room.createdAt === 'number' ? room.createdAt : 0),
-            retainedBy: sid === currentMain ? { mainView: 1 } : {},
-          }
-          if (!statusMap.has(sid)) statusMap.set(sid, { running: false })
+          const updatedAt = old.updatedAt || (typeof room.lastAt === 'number' ? room.lastAt : typeof room.createdAt === 'number' ? room.createdAt : 0)
+          const createdAt = old.createdAt || (typeof room.createdAt === 'number' ? room.createdAt : 0)
+          upsert(sid, old.title ?? '', old.displayTitle ?? '', updatedAt, createdAt)
+          if (!statusMap.has(sid)) { statusMap.set(sid, { running: false }); statusAdded = true }
         }
       }
       for (const agent of agents) {
@@ -433,17 +464,17 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
           ids.push(sid)
           const old = nextById[sid] ?? {}
           const title = titles[sid] ?? old.title ?? ''
-          nextById[sid] = {
-            ...old, id: sid, title, displayTitle: title,
-            updatedAt: Number(activity[sid]) || old.updatedAt || 0,
-            createdAt: old.createdAt || 0,
-            retainedBy: sid === currentMain ? { mainView: 1 } : {},
-          }
-          if (!statusMap.has(sid)) statusMap.set(sid, { running: false })
+          upsert(sid, title, title, Number(activity[sid]) || old.updatedAt || 0, old.createdAt || 0)
+          if (!statusMap.has(sid)) { statusMap.set(sid, { running: false }); statusAdded = true }
         }
       }
-      sessionsState.set({ ...prev, ids, byId: nextById })
-      sessionStatusState.set(new Map(statusMap))
+      const idsChanged = ids.length !== prev.ids.length || ids.some((sid, idx) => prev.ids[idx] !== sid)
+      if (idsChanged || byIdChanged) {
+        sessionsState.set({ ...prev, ids: idsChanged ? ids : prev.ids, byId: byIdChanged ? nextById : prev.byId })
+      }
+      if (statusAdded) {
+        sessionStatusState.set(new Map(statusMap))
+      }
     },
     // Whether a turn runs in each part, the shell's session status the activity row
     // reads: the host's work.turns, as DSH's own status reports a running session.
@@ -466,14 +497,17 @@ export function createStandaloneContext({ connection, feed, initialSnapshot }) {
       sessionStatusState.set(new Map(statusMap))
     },
     updateSessionMeta(id, patch) {
-      if (!id) return
+      if (!id || !patch) return
       const prev = sessionsState.getSnapshot()
-      const old = prev.byId[id] ?? { id, updatedAt: 0, createdAt: 0, retainedBy: {} }
-      const nextIds = prev.ids.includes(id) ? prev.ids : [...prev.ids, id]
+      const old = prev.byId[id]
+      const hasId = prev.ids.includes(id)
+      if (old && hasId && Object.entries(patch).every(([key, value]) => Object.is(old[key], value))) return
+      const base = old ?? { id, updatedAt: 0, createdAt: 0, retainedBy: {} }
+      const nextIds = hasId ? prev.ids : [...prev.ids, id]
       sessionsState.set({
         ...prev,
         ids: nextIds,
-        byId: { ...prev.byId, [id]: { ...old, ...patch } },
+        byId: { ...prev.byId, [id]: { ...base, ...patch } },
       })
     },
     async refresh() { return undefined },

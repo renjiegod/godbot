@@ -1,6 +1,7 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { desktopBridge } from './desktop-bridge.js'
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo } from './react-compat.js'
 import { createPortal } from 'react-dom'
 import { GodbotModal } from '../modal.js'
 import { hasRelayAccountUI, RelayAccountPanel, useGitHubAccountAvatar } from '../relay-account.js'
@@ -106,7 +107,7 @@ const waitingFor = (roster, waits) => {
   return names.length === 0 ? '' : t('Waiting for {names}', { names: names.join(t(' and ')) })
 }
 
-function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useActivity, useWork, wide, marked, onDragStart }) {
+const BotRow = memo(function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useActivity, useWork, wide, marked, onDragStart }) {
   const id = bot.id
   const part = currentPart(bot)
   const preview = useSessions(list => previewOf(list, part, roster.exchangeTurns[part]))
@@ -149,9 +150,9 @@ function BotRow({ bot, roster, actions, useSessions, useSessionStatus, useSessio
     indicator: wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
       : !wide && !active && (alert || unread) ? h('span', { className: `bt-dot${alert ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null,
   })
-}
+})
 
-function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart }) {
+const RoomRow = memo(function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSessionRetainInfo, useWork, wide, marked, onDragStart }) {
   const id = room.id
   // The group's own Session is a chain of parts; the row shows the current one.
   const sessionId = room.sessionId ?? id
@@ -176,7 +177,7 @@ function RoomRow({ room, roster, actions, useSessions, useSessionStatus, useSess
       : wide && unread && !active ? h('span', { className: 'bt-unread', 'aria-hidden': true })
         : !wide && !active && (approval || unread) ? h('span', { className: `bt-dot${approval ? ' bt-dot-wait' : ''}`, 'aria-hidden': true }) : null,
   })
-}
+})
 
 const agentSessionTitle = session => (session.title === '' ? t('New session') : session.title)
 
@@ -229,7 +230,7 @@ function AgentSessionRow({ session, agent, actions, renaming, index }) {
 
 // The DSH Agent row: a plain dsh Session list lives in the Bot workspace, so it
 // sits among the Bots with the workspace mark.
-function AgentRow({ agent, actions, useSessions, useSessionStatus, useUi, wide, marked, onDragStart }) {
+const AgentRow = memo(function AgentRow({ agent, actions, useSessions, useSessionStatus, useUi, wide, marked, onDragStart }) {
   const info = useSessions(list => JSON.stringify(agent.sessions.map((id) => {
     const row = list.byId[id]
     return {
@@ -285,7 +286,7 @@ function AgentRow({ agent, actions, useSessions, useSessionStatus, useUi, wide, 
           key: session.id, session, agent, actions, index: index + 1,
           renaming: renaming === session.id,
         })))) : null)
-}
+})
 
 function renderSidebarEntry(entry, rowProps, markedUnread, onDragStart) {
   return entry.kind === 'bot'
@@ -321,7 +322,7 @@ function SectionBody({ collapsed, children }) {
   }, h('div', { className: 'bt-sec-body-in' }, children))
 }
 
-function SectionBlock({ section, entries, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
+const SectionBlock = memo(function SectionBlock({ section, entries, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
   const { roster, actions, useSessions, useSessionStatus, useWork, wide } = rowProps
   const input = useRef(null)
   useLayoutEffect(() => {
@@ -350,9 +351,9 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
     map.get(id)?.running === true ? 1 : 0,
     map.get(id)?.completionUnread === true || map.get(id)?.pendingInteraction !== undefined ? 1 : 0,
   ])))
+  const botIds = useMemo(() => new Set(entries.filter(e => e.kind === 'bot').map(e => e.item.id)), [entries])
+  const roomIds = useMemo(() => new Set(entries.filter(e => e.kind === 'room').map(e => e.item.id)), [entries])
   const workBits = useWork ? useWork(work => {
-    const botIds = new Set(entries.filter(e => e.kind === 'bot').map(e => e.item.id))
-    const roomIds = new Set(entries.filter(e => e.kind === 'room').map(e => e.item.id))
     const approval = (work.approvals ?? []).some(a => botIds.has(a.botId) || roomIds.has(a.roomId))
     const roomWorking = Object.entries(work.rooms ?? {}).some(([rId, list]) => (
       (roomIds.has(rId) && list.some(e => e.botId !== undefined)) || list.some(e => botIds.has(e.botId))
@@ -458,7 +459,7 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
           }, h(MemoryIcon)))),
   h(SectionBody, { collapsed: section.collapsed },
     entries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread, onDragStart))))
-}
+})
 
 function useListGlide(listRef, layout, key) {
   const tops = useRef({ layout, map: new Map() })
@@ -629,16 +630,16 @@ export function TeamSidebar(props) {
   useReportReady(roster.ready)
   const [dragId, setDragId] = useState(null)
   const [dropTarget, setDropTarget] = useState(null)
-  const onDragStart = (event, id) => {
+  const onDragStart = useCallback((event, id) => {
     setDragId(id)
     event.dataTransfer?.setData?.('text/plain', id)
     if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
-  }
-  const onDragOverSec = (event, secId) => {
+  }, [])
+  const onDragOverSec = useCallback((event, secId) => {
     if (!dragId) return
     event.preventDefault()
-    if (dropTarget !== secId) setDropTarget(secId)
-  }
+    setDropTarget(prev => (prev === secId ? prev : secId))
+  }, [dragId])
   const onDropSec = (event, secId) => {
     event.preventDefault()
     const id = dragId
@@ -847,7 +848,11 @@ export function TeamSidebar(props) {
     openAgentSession: id => navigate(actions.openAgentSession, id),
     newAgentSession: id => navigate(actions.newAgentSession, id),
   })
-  const rowProps = { roster, actions: rowActions, useSessions, useUi, useSessionStatus: props.useSessionStatus, useSessionRetainInfo: props.useSessionRetainInfo, useActivity: props.useActivity, useWork: props.useWork, wide: wideContent }
+  const rowProps = useMemo(() => ({
+    roster, actions: rowActions, useSessions, useUi,
+    useSessionStatus: props.useSessionStatus, useSessionRetainInfo: props.useSessionRetainInfo,
+    useActivity: props.useActivity, useWork: props.useWork, wide: wideContent,
+  }), [roster, rowActions, useSessions, useUi, props.useSessionStatus, props.useSessionRetainInfo, props.useActivity, props.useWork, wideContent])
   // Typing while the sidebar has focus starts a search.
   const typeToSearch = (event) => {
     if (event.defaultPrevented || event.key.length !== 1 || event.key === ' ' || event.metaKey || event.ctrlKey || event.altKey || event.nativeEvent.isComposing) return
@@ -1083,7 +1088,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const restartError = update?.restartError ?? (update?.restart?.error ? hostText(update.restart.error) : '')
   // Hooks first: an update that turns visible after the sidebar mounted would
   // otherwise add hooks on a later render and crash the slot.
-  const tick = useViewport()
+  const tick = useViewport(open)
   useLayoutEffect(() => {
     if (!open) return
     const anchor = wide ? button.current?.closest('.bt-update-banner') : button.current
