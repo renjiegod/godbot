@@ -298,8 +298,14 @@ export function createFeedClient({ onUnauthorized } = {}) {
     es.onerror = () => {
       if (source !== es) return
       setState('disconnected')
+      // HTTP errors such as a proxy's 503 close EventSource permanently.
+      // Network errors leave it reconnecting on its own.
+      if (es.readyState === EventSource.CLOSED) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = setTimeout(connect, 3000)
+      }
       void checkSession().then((ok) => {
-        if (!ok && typeof onUnauthorized === 'function') {
+        if (source === es && !ok && typeof onUnauthorized === 'function') {
           close()
           onUnauthorized()
         }
