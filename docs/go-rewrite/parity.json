@@ -1487,6 +1487,13 @@
       "behavior": "The standalone Web shows the running tool and elapsed time while native tools run, including after reload. Shared client translations supply the status label.",
       "dataFormat": "The optional live field adds a tool name, start time and an authorized display label. Stored formats are unchanged.",
       "goTask": "Expose the active tool independently of saved conversation timeline rows."
+    },
+    {
+      "delta": "0d082e894a8bca1814d978838bd5329a8d42fce581f57ad53feb367481e48360",
+      "contract": "Local and paired Web conversations use the existing live work projection to show active tools and reply status.",
+      "behavior": "The viewed conversation refreshes tool and reply status without subscribing to unrelated conversation activity.",
+      "dataFormat": "The combined Web assets consume the optional tool status without a new storage format.",
+      "goTask": "GB-480 verifies tool start, completion, refresh, and approval handling alongside GB-475 event-driven refresh."
     }
   ]
 }
