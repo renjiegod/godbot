@@ -6,7 +6,7 @@
 
 <p><strong>在自己的电脑上运行 AI 编程团队。</strong></p>
 
-<p>在同一个工作台使用 Claude Code、Codex、Antigravity 和 Godbot 内置 Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
+<p>在同一个工作台使用 Claude Code、Codex、Antigravity、Cursor CLI、DeepSeek Harness 和 Godbot 内置 Agent。用私聊或群聊沟通，在工作看板派工，验收时从卡片打开 Bot 的执行会话和交付证据。</p>
 
 <p><strong><a href="#快速开始">快速开始</a></strong> · <a href="docs/user-guide.zh-CN.md">使用指南</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
 
@@ -50,7 +50,9 @@ Linux 新安装默认用 Godbot 自己的后台进程，无需 systemd。主机�
 
 ### 发第一条消息
 
-在 **GodBot** 的聊天顶部选择模型。在 **设置 → 本地 Agent → Godbot** 配置内置 Agent 的模型服务商。从侧栏创建 Bot 时可选择 Agent 和工作文件夹，选择 Godbot 后也可以直接在表单中配置服务商。使用 Claude Code、Codex、Antigravity 或 OpenCode 时，在运行 Godbot 的同一系统账号下安装并登录对应的 CLI。OpenCode 的模型选择器会列出用户配置中可用的模型，选择 **CLI 默认** 可使用 OpenCode 为当前工作文件夹配置的默认模型。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+在 **GodBot** 的聊天顶部选择模型。在 **设置 → 本地 Agent → Godbot** 配置内置 Agent 的模型服务商。从侧栏创建 Bot 时可选择 Agent 和工作文件夹，选择 Godbot 后也可以直接在表单中配置服务商。在运行 Godbot 的系统账号下安装并登录本地 CLI。模型选择器会显示该 CLI 提供的模型、思考档位和附加选项。选择 **CLI 默认** 可沿用 CLI 的配置。[在 Godbot 中登录 CLI](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+
+使用 Cursor 时，先通过 `cursor-agent login` 或 `agent login` 登录，再选择 **Cursor CLI**。使用 DSH 时，安装带 ACP profile 的 `dsh` 并配置模型服务商，再选择 **DeepSeek Harness**。Godbot 会通过 `dsh --profile acp` 启动该 Bot 的 Agent。
 
 把 Bot 的工作文件夹指向一个项目，试着问「这个项目用什么命令跑测试？请指出定义该命令的文件。」
 

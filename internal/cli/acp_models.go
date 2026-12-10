@@ -29,6 +29,7 @@ func (e *Engine) listACPModels(ctx context.Context, cwd string) ([]Model, error)
 		probe.Launch.Env["OPENCODE_DB"] = ":memory:"
 	}
 	a := newACPProto(probe, cwd)
+	a.dshCatalog = e.Def.Route() == DSHRoute
 	defer a.close(context.Background(), false)
 	p, listed, err := a.openCatalog(ctx)
 	if err != nil {
@@ -43,8 +44,8 @@ func (e *Engine) listACPModels(ctx context.Context, cwd string) ([]Model, error)
 		applyAntigravityVariantEfforts(listed, models)
 		e.probeAntigravityModelSettings(ctx, cwd, listed.modelID(), models)
 	}
-	if openCode {
-		listACPModelSettings(ctx, p, listed, models)
+	if openCode || a.dshCatalog {
+		a.listACPModelSettings(ctx, p, listed, models)
 	}
 	if len(current.Efforts) > 0 || len(current.Options) > 0 {
 		models = append([]Model{current}, models...)
@@ -249,7 +250,7 @@ func (e *Engine) probeAntigravityModelSettings(ctx context.Context, cwd, current
 		}
 	}
 	applyACPModelCatalogSettings(listed, discovered)
-	listACPModelSettings(ctx, p, listed, discovered)
+	a.listACPModelSettings(ctx, p, listed, discovered)
 	for _, model := range discovered {
 		if model.ID == current {
 			continue
@@ -279,7 +280,7 @@ func compatibleACPEfforts(account, probe []Effort) bool {
 
 // Used only with a disposable CLI profile. Model switches read their options
 // without sending a conversation prompt.
-func listACPModelSettings(ctx context.Context, p *peer, listed acpSessionInfo, models []Model) {
+func (a *acpProto) listACPModelSettings(ctx context.Context, p *peer, listed acpSessionInfo, models []Model) {
 	option := configOptionOf(listed.ConfigOptions, "model")
 	if option == nil || listed.SessionID == "" {
 		return
@@ -300,7 +301,7 @@ func listACPModelSettings(ctx context.Context, p *peer, listed acpSessionInfo, m
 		}
 		reply := decode[acpSessionInfo](raw)
 		if reply.modelID() == models[i].ID {
-			setACPModelSettings(&models[i], reply.ConfigOptions)
+			setACPModelSettings(&models[i], a.modelConfigOptions(reply.ConfigOptions))
 		}
 	}
 }

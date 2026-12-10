@@ -91,6 +91,7 @@ type Record struct {
 	Model            string           `json:"model,omitempty"`
 	Effort           string           `json:"effort,omitempty"` // the explicit ACP thought level applied to this session
 	ACPOptions       []string         `json:"acpOptions,omitempty"`
+	Preset           Preset           `json:"preset,omitempty"` // creation preset for DSH's persistent native session
 	PromptHash       string           `json:"promptHash,omitempty"`
 	AccountProfileID string           `json:"accountProfileId,omitempty"`
 	SandboxBinding   *sandbox.Binding `json:"sandboxBinding,omitempty"`
@@ -259,7 +260,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	if !ok {
 		return coded(CodeMissing, "unknown local agent route "+turn.Route)
 	}
-	if strict && (def.Kind != KindACP || turn.BeforeACPPrompt == nil || len(turn.Options) > 0) {
+	if strict && (!def.SupportsStrictRouting() || turn.BeforeACPPrompt == nil || len(turn.Options) > 0) {
 		return coded(CodeError, "strict ACP requires a qualified agent, a dispatch hook and supported model options")
 	}
 	if strict {
@@ -271,9 +272,13 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
-		if strict {
+		if strict || turn.Route == CursorRoute {
+			// Cursor's CLI applies model controls across sessions in its
+			// process. Each Godbot chat owns its own engine and preferences.
 			prior := r.get(turn.SessionID)
-			if prior != nil && prior.acpProfileKey == turn.ACPProfileKey {
+			if prior != nil && prior.engine != nil && prior.def.Route() == turn.Route &&
+				prior.acpProfileKey == turn.ACPProfileKey &&
+				engineKey(turn.Route, prior.engine.Launch.Account) == engineKey(turn.Route, turn.Account) {
 				engine = prior.engine
 			} else {
 				engine, err = r.newEngine(def, turn.Account)
@@ -425,12 +430,13 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	resume := lv.record.NativeID
 	strict := turn.ACPProfileKey != ""
 	restoreDefault := lv.def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
+	dshPresetChanged := turn.Route == DSHRoute && lv.record.Preset != turn.Preset
 	lv.mu.Unlock()
 	newSession := false
 	if session == nil {
 		// ACP agents can retain native selections when resuming. A fresh session
 		// starts at the CLI's defaults and receives the chat history.
-		if restoreDefault {
+		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
 		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
@@ -497,6 +503,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 			lv.record.PromptHash = ""
 		}
 		lv.record.Cwd, lv.record.Model = turn.Cwd, turn.Model
+		if turn.Route == DSHRoute {
+			lv.record.Preset = turn.Preset
+		}
 		if turn.Sandbox != nil {
 			binding := turn.Sandbox.Binding
 			lv.record.AccountProfileID, lv.record.SandboxBinding = turn.Sandbox.Account.ID, &binding
@@ -1393,7 +1402,7 @@ func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) e
 	if err := r.closeSession(ctx, lv, detail, code); err != nil {
 		return err
 	}
-	if lv.acpProfileKey != "" && lv.engine != nil {
+	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute) && lv.engine != nil {
 		if err := lv.engine.proto.close(ctx, true); err != nil {
 			return err
 		}

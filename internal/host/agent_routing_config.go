@@ -136,7 +136,9 @@ func customAgentDefinitions(st *teamState) []cli.CustomAgent {
 func canRouteAgent(st *teamState, ref string) (cli.Definition, bool) {
 	route, model := splitRef(ref)
 	def, found := cli.Lookup(route, customAgentDefinitions(st))
-	return def, found && def.Kind == cli.KindACP && model != ""
+	// DSH saves its permission preset with the session and has no ACP mode
+	// control for strict automatic routing to verify at dispatch.
+	return def, found && def.SupportsStrictRouting() && model != ""
 }
 
 func saveRoutingConfig(st *teamState, bot object, config *agentRoutingConfig) error {

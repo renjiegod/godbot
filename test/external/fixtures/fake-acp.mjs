@@ -24,6 +24,7 @@
 // and refuses any other, as it does.
 // `--load-modes` advertises the session's mode after a restore, for strict ACP.
 // `--opencode-efforts` exposes OpenCode's per-model ACP reasoning variants.
+// `--cursor-catalog` exposes Cursor's parameterized ACP model catalog.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -36,8 +37,9 @@ const cursorModes = process.argv.includes('--cursor-modes')
 const agyModes = process.argv.includes('--agy-modes')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
-const opencodeEfforts = process.argv.includes('--opencode-efforts')
-const modelControls = process.argv.includes('--model-controls')
+const cursorCatalog = process.argv.includes('--cursor-catalog')
+const opencodeEfforts = cursorCatalog || process.argv.includes('--opencode-efforts')
+const modelControls = cursorCatalog || process.argv.includes('--model-controls')
 const kiroControls = process.argv.includes('--kiro-model-controls')
 const legacyModels = process.argv.includes('--legacy-models')
 const loadThoughtLevel = process.argv.includes('--load-thought-level')
@@ -75,6 +77,10 @@ const openCodeOptions = session => {
   return [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: session.model,
       options: Object.entries(openCodeModels).map(([value, { name }]) => ({ value, name })) },
+    ...(cursorCatalog && efforts.length > 0 ? [
+      { id: 'thinking', category: 'thought_level', type: 'select', name: 'Thinking', currentValue: session.thinking ?? 'false',
+        options: [{ value: 'false', name: 'Off' }, { value: 'true', name: 'On' }] },
+    ] : []),
     ...(efforts.length === 0 ? [] : [
       { id: kiroControls ? 'effortLevel' : 'effort', ...(kiroControls ? {} : { category: 'thought_level' }),
         type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
@@ -83,7 +89,9 @@ const openCodeOptions = session => {
           : [...efforts, 'default'].map(value => ({ value, name: value === 'research_mode' ? 'Research Mode' : value })) },
     ]),
     ...(modelControls ? [
-      { id: 'fast', category: 'speed', type: 'boolean', name: 'Fast', currentValue: session.fast ?? false },
+      cursorCatalog ? { id: 'fast', category: 'model_config', type: 'select', name: 'Fast', currentValue: session.fast ?? 'false',
+        options: [{ value: 'false', name: 'Off' }, { value: 'true', name: 'Fast' }] }
+        : { id: 'fast', category: 'speed', type: 'boolean', name: 'Fast', currentValue: session.fast ?? false },
       { id: 'detail', category: 'model_config', type: 'select', name: 'Detail', currentValue: session.detail ?? 'expanded',
         options: [{ value: '', name: 'Minimal' }, { value: 'expanded', name: 'Expanded' }] },
     ] : []),
@@ -244,7 +252,8 @@ async function runPrompt(session, prompt, requestId) {
   if (text.includes('show-state')) {
     const model = legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''
     const options = modelControls ? `; fast: ${session.fast ?? false}; detail: ${JSON.stringify(session.detail ?? 'expanded')}` : ''
-    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}`)
+    const thinking = cursorCatalog ? `; thinking: ${session.thinking ?? 'false'}` : ''
+    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}${thinking}`)
     return
   }
   if (text.includes('show-mode')) { finish(`mode: ${session.mode}; refused: ${refusedModes}`); return }
@@ -401,6 +410,10 @@ process.stdin.on('data', (chunk) => {
       case 'initialize': {
         initCount += 1
         if (failFirstInit && initCount === 1) { fail(id, 'init boom'); break }
+        if (cursorCatalog && params.clientCapabilities?._meta?.parameterizedModelPicker !== true) {
+          fail(id, 'parameterized model picker capability required')
+          break
+        }
         const mcpCapabilities = noHttpMcp ? { http: false, sse: false } : omitMcpCaps ? undefined : { http: true, sse: false }
         const agentCapabilities = {
           ...(mcpCapabilities === undefined ? {} : { mcpCapabilities }),
@@ -409,6 +422,15 @@ process.stdin.on('data', (chunk) => {
           sessionCapabilities: { close: {} },
         }
         reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [] })
+        break
+      }
+      case 'cursor/list_available_models': {
+        if (!cursorCatalog) { fail(id, 'model catalog method not supported'); break }
+        const models = Object.entries(openCodeModels).map(([value, { name, efforts }]) => ({
+          value, name,
+          configOptions: openCodeOptions({ model: value, thoughtLevel: efforts[0] }).filter(({ id }) => id !== 'model' && id !== 'mode'),
+        }))
+        reply(id, { models })
         break
       }
       case 'session/new': {
@@ -493,7 +515,9 @@ process.stdin.on('data', (chunk) => {
             session.model = value
           } else if (configId === (kiroControls ? 'effortLevel' : 'effort') && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
             session.thoughtLevel = value
-          } else if (modelControls && configId === 'fast' && typeof value === 'boolean') {
+          } else if (cursorCatalog && configId === 'thinking' && ['true', 'false'].includes(value)) {
+            session.thinking = value
+          } else if (modelControls && configId === 'fast' && (cursorCatalog ? ['true', 'false'].includes(value) : typeof value === 'boolean')) {
             session.fast = value
           } else if (modelControls && configId === 'detail' && ['', 'expanded'].includes(value)) {
             session.detail = value

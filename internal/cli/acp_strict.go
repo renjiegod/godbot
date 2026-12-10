@@ -40,7 +40,7 @@ func strictACPMode(def Definition, preset Preset, modes []string) string {
 	return ACPMode(preset, modes, def.Modes)
 }
 
-func (s *acpSession) configureStrict(ctx context.Context, o OpenOptions) error {
+func (s *acpSession) configureStrict(ctx context.Context, o OpenOptions, explicitModel bool) error {
 	a := s.proto
 	a.mu.Lock()
 	mode := strictACPMode(a.engine.Def, o.Preset, s.modes)
@@ -50,7 +50,7 @@ func (s *acpSession) configureStrict(ctx context.Context, o OpenOptions) error {
 	}
 	type choice struct{ category, value string }
 	options := []choice{{"mode", mode}}
-	if o.Model != "" && o.Model != "default" {
+	if o.Model != "" && (o.Model != "default" || explicitModel) {
 		options = append(options, choice{"model", o.Model})
 	}
 	if o.Effort != "" {
@@ -130,6 +130,7 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 		}
 		confirmed := (*acpConfigOption)(nil)
 		if json.Unmarshal(raw, &reply) == nil {
+			reply.ConfigOptions = a.modelConfigOptions(reply.ConfigOptions)
 			confirmed = configOptionOf(reply.ConfigOptions, category)
 		}
 		if category == "thought_level" && reply.ConfigOptions == nil && s.awaitConfigOption(ctx, option.ID, value) {

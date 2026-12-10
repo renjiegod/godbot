@@ -6,7 +6,7 @@ import "strings"
 // remains displayable while its executable is absent or a driver is offline.
 var nativeNames = map[string]string{
 	"local-devin-cli": "Devin CLI", "local-claude-code": "Claude Code", "local-codex-cli": "Codex CLI",
-	"local-cursor-cli": "Cursor CLI", "local-copilot-cli": "GitHub Copilot", "local-gemini-cli": "Gemini CLI",
+	"local-cursor-cli": "Cursor CLI", "local-dsh": "DeepSeek Harness", "local-copilot-cli": "GitHub Copilot", "local-gemini-cli": "Gemini CLI",
 	"local-antigravity": "Antigravity", "local-opencode": "OpenCode", "local-cline": "Cline", "local-kilo": "Kilo CLI",
 	"local-goose": "Goose", "local-grok-cli": "Grok CLI", "local-kimi-cli": "Kimi CLI", "local-qwen-code": "Qwen Code",
 	"local-codebuddy": "CodeBuddy Code", "local-qoder": "Qoder CLI", "local-minimax-code": "MiniMax Code",

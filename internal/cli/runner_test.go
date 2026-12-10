@@ -653,3 +653,57 @@ func TestRunnerRestoresNativeCodexModelAndEffort(t *testing.T) {
 		t.Fatal("restoring the native settings reopened the conversation")
 	}
 }
+
+func TestRunnerKeepsCursorProcessesSeparateForChatsInOneFolder(t *testing.T) {
+	h := newRunner(t, map[string]Launch{CursorRoute: fakeLaunch(t, "fake-acp.mjs", "--legacy-models", "--cursor-modes")}, nil)
+	cwd := t.TempDir()
+	for _, pick := range []struct{ id, model string }{{"cursor-a", "legacy-std"}, {"cursor-b", "legacy-fast"}} {
+		turn := Turn{
+			SessionID: pick.id, TurnID: "first", Route: CursorRoute, Model: pick.model, Cwd: cwd, Preset: WorkspaceWrite,
+			Messages: []llm.Message{msg("m1", llm.RoleUser, "show-state")},
+		}
+		h.run(turn)
+		if got := turnText(h.recorder(pick.id), "first"); !strings.Contains(got, "model: "+pick.model) {
+			t.Fatalf("chat %s applied %q", pick.id, got)
+		}
+	}
+	first, second := h.session("cursor-a"), h.session("cursor-b")
+	if first == nil || second == nil || first.engine == second.engine {
+		t.Fatal("Cursor chats in the same folder must have separate CLI processes")
+	}
+}
+
+func TestRunnerRecreatesDSHSessionWhenCreationPresetChanges(t *testing.T) {
+	launches := map[string]Launch{DSHRoute: fakeLaunch(t, "fake-dsh-acp.mjs")}
+	h := newRunner(t, launches, nil)
+	turn := Turn{
+		SessionID: "dsh-preset", TurnID: "first", Route: DSHRoute, Cwd: t.TempDir(),
+		Model: dshReasoner, Effort: "high", Preset: DangerFullAccess,
+		Messages: []llm.Message{msg("m1", llm.RoleUser, "show-state")},
+	}
+	h.run(turn)
+	previous := h.lastRecord(turn.SessionID)
+	mustEqual(t, "persisted creation preset", previous.Preset, DangerFullAccess)
+	h.Close(context.Background(), turn.SessionID, TextSessionClosed)
+
+	resumed := newRunner(t, launches, nil)
+	turn.Record, turn.TurnID = previous, "second"
+	turn.Messages = append(turn.Messages, msg("a1", llm.RoleAssistant, "ok"), msg("m2", llm.RoleUser, "show-state"))
+	resumed.run(turn)
+	previous = resumed.lastRecord(turn.SessionID)
+	mustEqual(t, "same preset resumed native session", previous.NativeID, turn.Record.NativeID)
+	resumed.Close(context.Background(), turn.SessionID, TextSessionClosed)
+
+	restricted := newRunner(t, launches, nil)
+	turn.Record, turn.TurnID, turn.Preset = previous, "third", ReadOnly
+	turn.Messages = append(turn.Messages, msg("a2", llm.RoleAssistant, "ok"), msg("m3", llm.RoleUser, "show-state"))
+	restricted.run(turn)
+	current := restricted.lastRecord(turn.SessionID)
+	if current.NativeID == "" || current.NativeID == previous.NativeID {
+		t.Fatal("the previous session must be replaced when its DSH preset changes")
+	}
+	mustEqual(t, "new creation preset", current.Preset, ReadOnly)
+	if got := turnText(restricted.recorder(turn.SessionID), turn.TurnID); !strings.Contains(got, `"preset":"read-only"`) {
+		t.Fatalf("DSH used the wrong creation policy: %s", got)
+	}
+}

@@ -243,7 +243,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	if record != nil && str(record["route"]) == route {
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
-			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), PromptHash: str(record["promptHash"])}
+			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), Preset: cli.Preset(str(record["preset"])), PromptHash: str(record["promptHash"])}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -291,6 +291,9 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 		}
 		if len(record.ACPOptions) > 0 {
 			entry["acpOptions"] = record.ACPOptions
+		}
+		if record.Preset != "" {
+			entry["preset"] = string(record.Preset)
 		}
 		if record.PromptHash != "" {
 			entry["promptHash"] = record.PromptHash

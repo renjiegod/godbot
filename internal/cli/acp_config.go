@@ -10,6 +10,13 @@ import (
 	"time"
 )
 
+func (a *acpProto) modelConfigOptions(options []acpConfigOption) []acpConfigOption {
+	if a.engine.Def.Route() == CursorRoute {
+		cursorModelConfigOptions(options)
+	}
+	return options
+}
+
 func (o acpConfigOption) category() string {
 	category := firstNonEmpty(o.Category, o.ID)
 	switch category {
@@ -195,7 +202,7 @@ func (s *acpSession) configureModelOption(ctx context.Context, id string, value 
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if reply.ConfigOptions != nil {
-		s.configOptions = reply.ConfigOptions
+		s.configOptions = a.modelConfigOptions(reply.ConfigOptions)
 	}
 	if current := acpConfigByID(s.configOptions, id); current == nil || !current.matches(value) {
 		return coded(CodeModel, fmt.Sprintf("the ACP agent did not confirm the selected %s option", id))

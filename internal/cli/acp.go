@@ -28,12 +28,14 @@ var (
 	acpTimeoutError = regexp.MustCompile(`(?i)timed out|timeout`)
 )
 
-// acpProto is one ACP agent process, which multiplexes sessions. A CLI that pins
-// its shell commands to its process cwd (CwdPerProcess) runs one per folder: the
-// engine then holds a worker per folder.
+// acpProto is one ACP agent process, which multiplexes sessions. Engines whose
+// CLI binds execution policy at startup keep workers for those settings.
 type acpProto struct {
-	engine *Engine
-	cwd    string // the process's folder, for a per-folder worker
+	engine        *Engine
+	cwd           string // the process's folder, for a per-folder worker
+	dshPreset     Preset
+	dshCatalog    bool
+	cursorCatalog bool
 
 	mu       sync.Mutex
 	proc     *process
@@ -51,6 +53,7 @@ type acpCaps struct {
 	close   bool
 	image   bool
 	load    bool
+	resume  bool
 	version int
 }
 
@@ -100,7 +103,24 @@ func (a *acpProto) ensure(ctx context.Context) (*peer, error) {
 
 func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 	name := a.engine.Def.Name
-	proc, err := a.engine.startACP(a.cwd)
+	clientCapabilities := map[string]any{
+		"fs":       map[string]any{"readTextFile": false, "writeTextFile": false},
+		"terminal": false,
+		// session.compaction asks for compaction_update notices.
+		"session": map[string]any{"compaction": map[string]any{}},
+	}
+	var proc *process
+	var cleanup func()
+	var err error
+	switch a.engine.Def.Route() {
+	case CursorRoute:
+		clientCapabilities["_meta"] = map[string]any{"parameterizedModelPicker": true}
+		proc, cleanup, err = a.engine.startCursorACP(a.cwd, a.cursorCatalog)
+	case DSHRoute:
+		proc, err = a.startDSHACP()
+	default:
+		proc, err = a.engine.startACP(a.cwd)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -113,16 +133,17 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 	go func() {
 		proc.lines(p.handleLine)
 		<-proc.done
+		if cleanup != nil {
+			cleanup()
+		}
 		a.gone(proc, p, coded(CodeExit, proc.exitText(name)))
 	}()
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	reply, err := p.request(ctx, "initialize", map[string]any{
-		"protocolVersion": 1,
-		// session.compaction asks for compaction_update notices.
-		"clientCapabilities": map[string]any{"fs": map[string]any{"readTextFile": false, "writeTextFile": false}, "terminal": false,
-			"session": map[string]any{"compaction": map[string]any{}}},
-		"clientInfo": map[string]any{"name": "godbot", "version": "1"},
+		"protocolVersion":    1,
+		"clientCapabilities": clientCapabilities,
+		"clientInfo":         map[string]any{"name": "godbot", "version": "1"},
 	}, 30*time.Second)
 	a.mu.Lock()
 	replaced := a.proc != proc
@@ -149,7 +170,8 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 				SSE  bool  `json:"sse"`
 			} `json:"mcpCapabilities"`
 			SessionCapabilities *struct {
-				Close json.RawMessage `json:"close"`
+				Close  json.RawMessage `json:"close"`
+				Resume json.RawMessage `json:"resume"`
 			} `json:"sessionCapabilities"`
 			PromptCapabilities *struct {
 				Image bool `json:"image"`
@@ -166,8 +188,9 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 			caps.mcp = "http"
 		}
 	}
-	if s := init.AgentCapabilities.SessionCapabilities; s != nil && len(s.Close) > 0 && string(s.Close) != "null" {
-		caps.close = true
+	if s := init.AgentCapabilities.SessionCapabilities; s != nil {
+		caps.close = len(s.Close) > 0 && string(s.Close) != "null"
+		caps.resume = len(s.Resume) > 0 && string(s.Resume) != "null"
 	}
 	if pc := init.AgentCapabilities.PromptCapabilities; pc != nil {
 		caps.image = pc.Image
@@ -291,7 +314,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		s.mode = decode[string](params.Update["currentModeId"])
 	case kind == "config_option_update":
 		if options := params.Update["configOptions"]; options != nil {
-			s.configOptions = decode[[]acpConfigOption](options)
+			s.configOptions = a.modelConfigOptions(decode[[]acpConfigOption](options))
 			if s.configChanged != nil {
 				close(s.configChanged)
 				s.configChanged = nil
@@ -543,12 +566,21 @@ func (a *acpProto) mcpLadder(m *MCP, strict bool) []string {
 }
 
 func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent)) (native, error) {
-	if a.engine.Def.CwdPerProcess && a.cwd == "" {
+	dsh := a.engine.Def.Route() == DSHRoute
+	if (a.engine.Def.CwdPerProcess || dsh) && a.cwd == "" {
+		key := o.Cwd
+		if dsh {
+			if o.Preset == "" {
+				o.Preset = WorkspaceWrite
+			}
+			key += "\x00" + string(o.Preset)
+		}
 		a.mu.Lock()
-		worker := a.workers[o.Cwd]
+		worker := a.workers[key]
 		if worker == nil {
 			worker = newACPProto(a.engine, o.Cwd)
-			a.workers[o.Cwd] = worker
+			worker.dshPreset = o.Preset
+			a.workers[key] = worker
 		}
 		a.mu.Unlock()
 		return worker.open(ctx, o, push)
@@ -564,7 +596,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		if caps.version != 1 {
 			return nil, coded(CodeError, "the agent did not negotiate ACP protocol version 1")
 		}
-		if o.ResumeID != "" && !caps.load {
+		if o.ResumeID != "" && !caps.load && !caps.resume {
 			return nil, coded(CodeError, "the agent cannot load the bound ACP session")
 		}
 		if len(a.mcpLadder(o.MCP, true)) == 0 {
@@ -598,7 +630,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	a.mu.Lock()
 	s.sessionID = firstNonEmpty(listed.SessionID, s.sessionID)
-	s.configOptions = listed.ConfigOptions
+	s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
 	if listed.Modes != nil {
 		s.mode = listed.Modes.CurrentModeID
 		for _, m := range listed.Modes.AvailableModes {
@@ -616,26 +648,42 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		}
 	}
 	a.mu.Unlock()
+	var cursorParams map[string]string
+	if a.engine.Def.Route() == CursorRoute {
+		o.Model, cursorParams = s.cursorVariant(o.Model)
+	}
 	if o.StrictACP {
-		if err := s.configureStrict(ctx, o); err != nil {
+		if err := s.configureStrict(ctx, o, cursorParams != nil); err != nil {
+			_ = s.release(ctx, false)
+			return nil, err
+		}
+		if err := s.configureCursorVariant(ctx, cursorParams, o.Effort); err != nil {
 			_ = s.release(ctx, false)
 			return nil, err
 		}
 		return s, nil
 	}
-	// The preset maps to a mode only once the agent has listed its own.
-	if o.Preset != "" {
+	// DSH uses its launch policy. Other agents map the preset to an ACP mode.
+	if o.Preset != "" && !dsh {
 		if mode := ACPMode(o.Preset, s.modes, a.engine.Def.Modes); mode != "" {
 			_ = s.setOption(ctx, "mode", mode)
 		}
 	}
 	// A model the agent does not take fails the open: going on would answer with a
 	// model the user did not pick.
-	if o.Model != "" && o.Model != "default" {
-		if err := s.setOption(ctx, "model", o.Model); err != nil {
+	if o.Model != "" && (o.Model != "default" || cursorParams != nil) {
+		setModel := s.setOption
+		if a.engine.Def.Route() == CursorRoute {
+			setModel = s.confirmStrictOption
+		}
+		if err := setModel(ctx, "model", o.Model); err != nil {
 			_ = s.release(ctx, false)
 			return nil, coded(CodeModel, fmt.Sprintf("%s did not switch to the model %s: %v. Pick another model in the Bot's settings.", a.engine.Def.Name, o.Model, err))
 		}
+	}
+	if err := s.configureCursorVariant(ctx, cursorParams, o.Effort); err != nil {
+		_ = s.release(ctx, false)
+		return nil, err
 	}
 	if err := s.applyEffort(ctx, o.Effort); err != nil {
 		_ = s.release(ctx, false)
@@ -668,9 +716,15 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 // load resumes a session over the same transport ladder; a session the agent no
 // longer has becomes a new one, which the Runner replays the conversation into.
 func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
+	a.mu.Lock()
+	method := "session/load"
+	if a.caps.resume && !a.caps.load {
+		method = "session/resume"
+	}
+	a.mu.Unlock()
 	var last error
 	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP) {
-		reply, err := p.request(ctx, "session/load", map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode), "sessionId": o.ResumeID}, 30*time.Second)
+		reply, err := p.request(ctx, method, map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode), "sessionId": o.ResumeID}, 30*time.Second)
 		if err == nil {
 			if o.MCP != nil {
 				a.mu.Lock()
@@ -684,7 +738,7 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 				SessionID string `json:"sessionId"`
 			}
 			if json.Unmarshal(reply, &listed) == nil && listed.SessionID == "" {
-				// session/load answers without the id; the session is the one asked for.
+				// Resume replies may omit the id: the session is the one asked for.
 				var fields map[string]json.RawMessage
 				if json.Unmarshal(reply, &fields) != nil || fields == nil {
 					fields = map[string]json.RawMessage{}
@@ -768,7 +822,7 @@ func (s *acpSession) setOption(ctx context.Context, category, value string) erro
 		}
 		if json.Unmarshal(reply, &listed) == nil && listed.ConfigOptions != nil {
 			a.mu.Lock()
-			s.configOptions = listed.ConfigOptions
+			s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
 			a.mu.Unlock()
 			if category == "model" && option != nil && option.accepts(value) {
 				if selected := configOptionOf(listed.ConfigOptions, "model"); selected != nil && !selected.matches(value) {

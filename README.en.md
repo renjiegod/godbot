@@ -6,7 +6,7 @@
 
 <p><strong>A local workbench for your coding agents.</strong></p>
 
-<p>Use Claude Code, Codex, Antigravity, and Godbot’s built-in agent side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
+<p>Use Claude Code, Codex, Antigravity, Cursor CLI, DeepSeek Harness, and Godbot’s built-in agent side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
 
 <p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
@@ -50,7 +50,9 @@ Over SSH, follow the printed tunnel command on the computer with your browser. R
 
 ### Send your first message
 
-Choose a model at the top of the **GodBot** chat. Set up the built-in agent’s API providers in **Settings → Local agents → Godbot**. When creating a Bot from the sidebar, pick an agent and a working folder. If you pick Godbot, you can also configure its providers directly in the form. For Claude Code, Codex, Antigravity, or OpenCode, install and sign in to the CLI under the same OS user that runs Godbot. OpenCode’s model picker shows models available in its user configuration. Choose **CLI default** to use OpenCode’s configured default for the working folder. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+Choose a model at the top of the **GodBot** chat. Set up the built-in agent’s API providers in **Settings → Local agents → Godbot**. When creating a Bot from the sidebar, pick an agent and a working folder. If you pick Godbot, you can also configure its providers directly in the form. Install and sign in to each local CLI under the OS user that runs Godbot. The picker shows the models, reasoning levels, and options available from that CLI. Choose **CLI default** to follow its configuration. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+
+For Cursor, choose **Cursor CLI** after signing in with `cursor-agent login` or `agent login`. For DSH, install a `dsh` version with the ACP profile, configure its model provider, then choose **DeepSeek Harness**. Godbot starts `dsh --profile acp` for that Bot.
 
 Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
 

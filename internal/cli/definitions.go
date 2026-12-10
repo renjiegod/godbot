@@ -81,7 +81,14 @@ func (d Definition) Route() string {
 const (
 	RoutePrefix  = "local-"
 	CustomPrefix = RoutePrefix + "acp-"
+	DSHRoute     = RoutePrefix + "dsh"
+	CursorRoute  = RoutePrefix + "cursor-cli"
 )
+
+// SupportsStrictRouting reports which protocols can verify a permission mode before dispatch.
+func (d Definition) SupportsStrictRouting() bool {
+	return d.Kind == KindACP && d.Route() != DSHRoute
+}
 
 var builtin = []Definition{
 	{ID: "devin-cli", Name: "Devin CLI", Kind: KindACP, Command: "devin", Args: []string{"acp"}, SignIn: "devin auth login", SignedIn: &SignedInCheck{Args: []string{"auth", "status"}}},
@@ -91,7 +98,8 @@ var builtin = []Definition{
 	{ID: "codex-cli", Name: "Codex CLI", Kind: KindCodex, Command: "codex", Args: []string{"app-server", "--listen", "stdio://"}, SignIn: "codex login --device-auth",
 		SignedIn: &SignedInCheck{Args: []string{"login", "status"}},
 		Login:    []LoginMethod{{ID: "device", Args: []string{"login", "--device-auth"}, Code: true}, {ID: "browser", Args: []string{"login"}, Paste: "callback"}}},
-	{ID: "cursor-cli", Name: "Cursor CLI", Kind: KindACP, Command: "cursor-agent", Args: []string{"acp"}, SignIn: "cursor-agent login", SignedIn: &SignedInCheck{Args: []string{"status"}}},
+	{ID: "cursor-cli", Name: "Cursor CLI", Kind: KindACP, Command: "cursor-agent", Commands: []string{"cursor-agent", "agent"}, Args: []string{"acp"}, SignIn: "cursor-agent login", SignedIn: &SignedInCheck{Args: []string{"status"}}, CwdPerProcess: true},
+	{ID: "dsh", Name: "DeepSeek Harness", Kind: KindACP, Command: "dsh", Args: []string{"--profile", "acp"}, SignIn: "dsh tui"},
 	{ID: "copilot-cli", Name: "GitHub Copilot", Kind: KindACP, Command: "copilot", Args: []string{"--acp"}, SignIn: "copilot"},
 	{ID: "gemini-cli", Name: "Gemini CLI", Kind: KindACP, Command: "gemini", Args: []string{"--acp"}, SignIn: "gemini", SignedIn: &SignedInCheck{File: []string{".gemini", "oauth_creds.json"}}},
 	{ID: "antigravity", Name: "Antigravity", Kind: KindACP, Command: "agy", Args: []string{"acp"}, SignIn: "agy acp --login", CwdPerProcess: true,
@@ -123,8 +131,7 @@ func init() {
 	}
 }
 
-// Builtin returns the built-in definitions in display order: Claude Code, Codex and
-// the 22 ACP agents.
+// Builtin returns the built-in native CLI definitions in display order.
 func Builtin() []Definition {
 	out := make([]Definition, len(builtin))
 	for i, def := range builtin {
