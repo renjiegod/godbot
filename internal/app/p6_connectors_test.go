@@ -173,7 +173,7 @@ func (h *g2Host) ticketReply(botID, marker string) string {
 }
 
 // TestP6Connectors runs a model-routed Bot against an MCP connector on the
-// writable host: connector-add mounts it, its tools join the Bot's list (71
+// writable host: connector-add mounts it, its tools join the Bot's list (72
 // plus the connector's and the three resource tools), a read reaches the server
 // once, a write asks first (the GODBOT_TEST approval policy) and runs only when
 // allowed, the read-only switch and the per-Bot switch hold, connector.tools
@@ -181,6 +181,7 @@ func (h *g2Host) ticketReply(botID, marker string) string {
 // is a secret in the vault that never reaches the Bot, and removing it takes its
 // tools away.
 func TestP6Connectors(t *testing.T) {
+	const baseBotToolCount = 72
 	t.Setenv("GODBOT_TEST", "1")
 	userHome := t.TempDir()
 	t.Setenv("HOME", userHome)
@@ -218,8 +219,8 @@ func TestP6Connectors(t *testing.T) {
 			t.Fatalf("the Bot was not offered %s: %v", name, names)
 		}
 	}
-	if len(names) != 72+3+3 {
-		t.Fatalf("%d tools, want 78 (72 built-in, three connector, three resource tools)", len(names))
+	if want := baseBotToolCount + 3 + 3; len(names) != want {
+		t.Fatalf("%d tools, want %d (built-in, three connector, three resource tools)", len(names), want)
 	}
 	part := h.part(lead.id)
 	var tools struct {
@@ -377,7 +378,7 @@ func TestP6Connectors(t *testing.T) {
 		t.Fatalf("after removal %q", got)
 	}
 	last := fakemessages.Matching(h.model.Calls(), inputHas("TICKET read r4"))
-	if n := len(last[0].ToolNames()); n != 71 {
-		t.Fatalf("%d tools after removal, want 71", n)
+	if n := len(last[0].ToolNames()); n != baseBotToolCount {
+		t.Fatalf("%d tools after removal, want %d", n, baseBotToolCount)
 	}
 }
