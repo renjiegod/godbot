@@ -116,6 +116,7 @@ type Phone struct {
 	accountTap       *feedTap
 	workbenchMachine WorkbenchMachine
 	workbenchBots    WorkbenchBots
+	workbenchWaits   map[string]int
 }
 
 // NewPhone builds the phone link; Serve starts it.
@@ -476,10 +477,7 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		if json.Unmarshal(params, &req) != nil {
 			return team.Failure("bot/invalid", "Invalid workbench request"), nil
 		}
-		p.mu.Lock()
-		host := p.team
-		p.mu.Unlock()
-		reply := p.advertiseWorkbenchMachine(req.Endpoint, team.ServeWorkbench(ctx, host.Call, req))
+		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request.TunnelID))
 		return p.advertiseWorkbenchBots(req.Endpoint, reply), nil
 	}
 	switch method {

@@ -79,6 +79,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	liveStatus := req.Endpoint == "state" && yes(fields["liveStatus"])
 	display := liveStatus && yes(fields["display"])
 	controls := display && yes(fields["controls"])
+	syncRequest := obj(fields["sync"])
 	if req.Endpoint == "workbench-avatar" {
 		return workbenchAvatar(ctx, call, fields)
 	}
@@ -102,6 +103,10 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor", "threadHead", "full")
 		} else {
 			fields = selectKeys(fields, "botId", "roomId", "partId", "cursor")
+			syncRequest = nil
+		}
+		if fields["cursor"] != nil {
+			syncRequest = nil
 		}
 	case "workbench-execution":
 		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
@@ -161,6 +166,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		})
 		hello["scope"] = WorkbenchScope
 		reply := WithHelloCapability(Success(hello), workbenchTimelineCapability)
+		reply = WithHelloCapability(reply, workbenchSyncCapability)
 		if !workbenchReadOnly(hello) {
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
@@ -175,7 +181,17 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		if controls && !workbenchReadOnly(state) {
 			addWorkbenchControls(view, state)
 		}
+		if display {
+			view["capabilities"] = append(stringsOf(view["capabilities"]), workbenchSyncCapability)
+		}
+		if syncRequest != nil {
+			return workbenchSyncReply(view, syncRequest, false)
+		}
 		return Success(view)
+	case "chat", "room-chat":
+		if view := obj(*result.Value); syncRequest != nil && yes(view["timeline"]) {
+			return workbenchSyncReply(view, syncRequest, true)
+		}
 	}
 	return result
 }

@@ -10,6 +10,7 @@ import { startRelay } from '../phone-relay.mjs'
 import { greeted, idle, lastUser, replied, send } from './g2.mjs'
 import { verifyPairedSessionOperations } from './workbench-session-operations.mjs'
 import { verifyPairedRollover } from './workbench-rollover.mjs'
+import { verifyPairedSync } from './workbench-sync.mjs'
 
 const before = 'Codex fixture progress before the command.'
 const during = 'Codex fixture progress while the command runs.'
@@ -232,6 +233,7 @@ else await import(${JSON.stringify(fixture.href)})
     note('paired-workbench-navigation', { sessionMenu: true, targetBoard: true, localReturn: true })
     await verifyPairedSessionOperations({ owner, controller, remote, sender, worker, note })
     await verifyPairedRollover({ owner, controller, remote, relay, codexLog, note })
+    await verifyPairedSync({ owner, controller, remote, note })
   } finally {
     await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish', 'paired-rollover-release']
       .map(flag => writeFile(join(owner.workspace, flag), '')))
