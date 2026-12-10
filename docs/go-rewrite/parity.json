@@ -1403,6 +1403,13 @@
       "behavior": "The Go host preserves the original bytes, provides readable paths to CLI agents, and includes document parts with current input for compatible AG-UI agents.",
       "dataFormat": "Chat history uses existing mobile file references. Messages accept up to eight attachments and documents up to 1,450,000 bytes.",
       "goTask": "GB-461 verifies mixed clipboard content, byte-for-byte history readback across paired hosts, isolated CLI cleanup, and AG-UI document delivery."
+    },
+    {
+      "delta": "800761ec7dc52efe44780d766e59b59f5c0f9ac075a6845227ddabeca7901e4d",
+      "contract": "Web onboarding, Bot creation and engine switching use the same model, thinking level and model option controls as Bot settings.",
+      "behavior": "The Go host advertises native model and reasoning choices, validates each pick, and applies it before dispatch. Restoring a default follows the CLI configuration.",
+      "dataFormat": "Both clients use the existing model, effort and modelOptions fields. ACP session records retain applied option IDs for restoring defaults after restart.",
+      "goTask": "GB-464 verifies Web setup and restart, paired Android creation and settings, and native model controls in Antigravity, OpenCode, Codex and Claude Code."
     }
   ]
 }
