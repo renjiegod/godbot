@@ -1424,6 +1424,13 @@
       "behavior": "The Go host displays and applies the two choices independently and resolves older bracketed model IDs with or without parameters.",
       "dataFormat": "The named level remains in effort and the switch uses modelOptions.thinking with its native choice ID.",
       "goTask": "GB-466 verifies the two controls together and retains compatibility with older Cursor picks."
+    },
+    {
+      "delta": "e3deebaa4211561acef329b5cdd33d1c01c6635aec8258a8d62a40c7cbb07256",
+      "contract": "The release suite checks the provider usage inventory for each host runtime.",
+      "behavior": "E15 expects the Go host to list DeepSeek Harness alongside the shared local Agent providers.",
+      "dataFormat": "The provider route remains local-dsh in the existing usage response.",
+      "goTask": "GB-467 verifies the Go provider inventory on the signed release candidate."
     }
   ]
 }
