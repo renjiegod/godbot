@@ -43,6 +43,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const [reading, readModels] = useAgentModels(actions)
   const local = mode === 'local'
   const chosen = local ? agentModel : model || (standaloneHost ? startModel(roster) : '')
+  const canPickEffort = !local || routeOf(chosen) === 'local-opencode'
   useEscape(onBack)
   // Inside Settings the form opens below other sections, so it scrolls itself into view.
   useEffect(() => { if (inline) frame.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [])
@@ -62,7 +63,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     setError('')
     setBusy(true)
     try {
-      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: local ? undefined : effort, brief, ownLook, sectionId: start?.sectionId })
+      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: canPickEffort ? effort : undefined, brief, ownLook, sectionId: start?.sectionId })
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd
       const bot = await actions.createBot(payload)
       onCreated(bot)
@@ -78,12 +79,15 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   }
   const pickAgent = (agent) => {
     if (agent.route === BUILTIN_AGENT.route) {
+      if (local) setEffort(undefined)
       setMode('model')
       return
     }
+    const next = `${agent.route}/default`
+    if (next !== chosen) setEffort(undefined)
     setMode('local')
     setProviderSetup(false)
-    setAgentModel(`${agent.route}/default`)
+    setAgentModel(next)
     readModels(agent.route)
   }
   const worn = local && chosen !== '' && !ownLook ? agentAvatar(routeOf(chosen))?.image : undefined
@@ -124,7 +128,16 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
       h(CliList, { ...localAgents, includeBuiltin: standaloneHost, selected: local ? routeOf(chosen) : BUILTIN_AGENT.route, onPick: pickAgent, actions })) : null,
     !local || chosen !== '' ? h('div', { className: 'bt-field' },
       h('span', { className: 'bt-field-label' }, t('Model'), local && reading ? h(ReadingModels) : null),
-      h(ModelMenu, { bot: { id: 'new-bot', name: finalName, model: chosen || undefined, effort: local ? undefined : effort }, roster, actions: modelActions, wide: true, onPick: (ref) => { if (local) { setAgentModel(ref); return } setModel(ref); setEffort(undefined) }, onPickEffort: picked => setEffort(picked ?? null) }),
+      h(ModelMenu, {
+        bot: { id: 'new-bot', name: finalName, model: chosen || undefined, effort: canPickEffort ? effort : undefined },
+        roster, actions: modelActions, wide: true,
+        onPick: (ref) => {
+          if (ref !== chosen) setEffort(undefined)
+          if (local) setAgentModel(ref)
+          else setModel(ref)
+        },
+        onPickEffort: picked => setEffort(picked ?? null),
+      }),
       inlineProviders ? h('div', { className: 'bt-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': providerSetup, onClick: () => setProviderSetup(value => !value) }, t('Configure providers'))) : null,
       h('span', { className: 'bt-note' }, chosen

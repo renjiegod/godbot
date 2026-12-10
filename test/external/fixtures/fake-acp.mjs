@@ -23,6 +23,7 @@
 // `--cursor-modes` lists the modes cursor-agent 2026.11.05 does (agent, plan, ask)
 // and refuses any other, as it does.
 // `--load-modes` advertises the session's mode after a restore, for strict ACP.
+// `--opencode-efforts` exposes OpenCode's per-model ACP reasoning variants.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -35,12 +36,15 @@ const cursorModes = process.argv.includes('--cursor-modes')
 const agyModes = process.argv.includes('--agy-modes')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
+const opencodeEfforts = process.argv.includes('--opencode-efforts')
 const legacyModels = process.argv.includes('--legacy-models')
 const loadThoughtLevel = process.argv.includes('--load-thought-level')
 const loadModes = process.argv.includes('--load-modes')
 const modelResetsThought = process.argv.includes('--model-resets-thought')
 const preserveThoughtOnModel = process.argv.includes('--preserve-thought-on-model')
-const stateFile = process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
+const stateFile = opencodeEfforts && process.env.OPENCODE_DB === ':memory:'
+  ? undefined
+  : process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
 const promptLog = process.argv.find(arg => arg.startsWith('--prompt-log='))?.slice('--prompt-log='.length)
 const disconnectOn = process.argv.find(arg => arg.startsWith('--disconnect-on='))?.slice('--disconnect-on='.length)
 const omitMcpCaps = process.argv.includes('--omit-mcp-caps')
@@ -58,6 +62,24 @@ const MODES = agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorMod
 const modeOption = session => ({
   id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
 })
+const openCodeModels = {
+  'fixture/team/default': { name: 'Fixture Default', efforts: ['low', 'high'] },
+  'fixture/team/alternate:fast': { name: 'Fixture Alternate', efforts: ['medium', 'research_mode'] },
+  'fixture/plain': { name: 'Fixture Plain', efforts: [] },
+}
+const openCodeDefaultModel = 'fixture/team/default'
+const openCodeOptions = session => {
+  const efforts = openCodeModels[session.model].efforts
+  return [
+    { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: session.model,
+      options: Object.entries(openCodeModels).map(([value, { name }]) => ({ value, name })) },
+    ...(efforts.length === 0 ? [] : [
+      { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
+        options: [...efforts, 'default'].map(value => ({ value, name: value === 'research_mode' ? 'Research Mode' : value })) },
+    ]),
+    modeOption(session),
+  ]
+}
 let refusedModes = 0
 const sessions = new Map()
 let nextId = 0
@@ -209,7 +231,7 @@ async function runPrompt(session, prompt, requestId) {
   }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
-  if (text.includes('show-state')) { finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${legacyModels ? `; model: ${session.model ?? 'default'}` : ''}`); return }
+  if (text.includes('show-state')) { finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''}`); return }
   if (text.includes('show-mode')) { finish(`mode: ${session.mode}; refused: ${refusedModes}`); return }
   if (text.includes('raw-shell-receipts')) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'nonzero-shell', kind: 'execute', status: 'in_progress',
@@ -385,6 +407,10 @@ process.stdin.on('data', (chunk) => {
         }
         const defaultThought = String(params.cwd ?? '').includes('low-ws') ? 'low' : 'medium'
         const session = { id: uuidSessions ? randomUUID() : `acp-${++nextId}`, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        if (opencodeEfforts) {
+          session.model = openCodeDefaultModel
+          session.thoughtLevel = openCodeModels[session.model].efforts[0]
+        }
         if (server !== undefined) {
           session.mcp = server.command !== undefined
             ? { command: server.command, args: server.args ?? [], env: server.env }
@@ -394,6 +420,7 @@ process.stdin.on('data', (chunk) => {
         saveSaved()
         // Devin lists its commands before it answers session/new.
         update(session.id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'status', description: 'Show status' }, ...(listsCompact ? [{ name: 'compact', description: 'Force conversation compaction' }] : [])] })
+        if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
         const configOptions = [
           ...(legacyModels ? [] : [{ id: 'model', category: 'model', name: 'Model', currentValue:session.model, options: [{ id: 'fake-large', name: 'Fake Large' }, { id: 'fake-small', name: 'Fake Small' }] }]),
           ...(thoughtLevels ? [{ id: 'thought_level', category: 'thought_level', name: 'Thinking Level', currentValue: defaultThought, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }] : []),
@@ -425,6 +452,7 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         let session = sessions.get(params.sessionId)
+        if (opencodeEfforts && session === undefined) { fail(id, 'session not found'); break }
         // Bare on purpose: some agents list no modes on load (cursor-agent does).
         if (session === undefined) { session = { id: params.sessionId, mcp: undefined, mode: MODES[0], thoughtLevel: 'medium', ...(legacyModels ? { model: 'legacy-std' } : {}) }; sessions.set(session.id, session) }
         if (server !== undefined) {
@@ -433,6 +461,7 @@ process.stdin.on('data', (chunk) => {
             : { url: server.url, token: (server.headers ?? []).find(header => header.name === 'Authorization')?.value?.replace('Bearer ', '') }
         }
         saveSaved()
+        if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
         const configOptions = []
         if (loadModes) configOptions.push(modeOption(session))
         if (loadThoughtLevel) configOptions.push({ id: 'thought_level', category: 'thought_level', name: 'Thinking Level',
@@ -441,6 +470,26 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'session/set_config_option':
+        if (opencodeEfforts) {
+          const session = sessions.get(params.sessionId)
+          const { configId, value } = params
+          if (configId === 'model' && Object.hasOwn(openCodeModels, value)) {
+            if (session.model !== value) session.thoughtLevel = openCodeModels[value].efforts[0]
+            session.model = value
+          } else if (configId === 'effort' && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
+            session.thoughtLevel = value
+          } else if (configId === 'mode' && MODES.includes(value)) {
+            session.mode = value
+          } else {
+            fail(id, `unknown ${configId} ${value}`)
+            break
+          }
+          saveSaved()
+          const configOptions = openCodeOptions(session)
+          if (configId === 'model') update(session.id, { sessionUpdate: 'config_option_update', configOptions })
+          reply(id, { configOptions })
+          break
+        }
         if (params.configId === 'model' && (legacyModels || !['fake-large', 'fake-small'].includes(params.value))) fail(id, `unknown model ${params.value}`)
         else if (params.configId === 'mode' && !MODES.includes(params.value)) { refusedModes++; fail(id, 'Invalid params') }
         else if (params.configId === 'thought_level' && !['low', 'medium', 'high', 'xhigh'].includes(params.value)) fail(id, `unknown thought_level ${params.value}`)

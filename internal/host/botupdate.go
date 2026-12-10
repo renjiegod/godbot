@@ -116,6 +116,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 		effort = &level
 	}
+	if effort == nil && modelRef != nil && *modelRef != current && str(bot["effort"]) != "" &&
+		(engineOf(current) == cli.OpenCodeRoute || engineOf(effortRef) == cli.OpenCodeRoute) {
+		if _, err := r.resolveEffort(ctx, effortRef, str(bot["effort"])); err != nil {
+			level := ""
+			effort = &level
+		}
+	}
 	var options map[string]any
 	clearOptions := false
 	if value, ok := body["modelOptions"]; ok {
@@ -285,13 +292,6 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			}
 			slices.Sort(permissionParts)
 		}
-		if modelChanged && str(live["appliedModel"]) != "" {
-			if level := str(live["effort"]); level != "" {
-				live["appliedEffort"] = level
-			} else {
-				delete(live, "appliedEffort")
-			}
-		}
 		if routing != nil {
 			for part, owner := range st.idx.owners {
 				if !routeOwned(owner) || owner.BotID != id {
@@ -322,6 +322,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		if modelChanged || options != nil || clearOptions {
 			if model := str(live["model"]); model != "" && str(live["appliedModel"]) == "" {
 				live["appliedModel"] = model
+			}
+		}
+		if modelChanged && str(live["appliedModel"]) != "" {
+			if level := str(live["effort"]); level != "" {
+				live["appliedEffort"] = level
+			} else {
+				delete(live, "appliedEffort")
 			}
 		}
 		st.touchEntity("bots", id)
@@ -472,6 +479,9 @@ func privacyPaths(path string) []string {
 // level of the model has.
 func (r *Runtime) resolveEffort(ctx context.Context, ref, wanted string) (string, error) {
 	provider, model := splitRef(ref)
+	if provider == cli.OpenCodeRoute && model != "default" {
+		r.local.probeModels(ctx, provider)
+	}
 	route, err := routes{r}.Resolve(ctx, provider, model)
 	if err != nil {
 		return "", err
@@ -484,6 +494,9 @@ func (r *Runtime) resolveEffort(ctx context.Context, ref, wanted string) (string
 	var named []string
 	var names []string
 	for _, level := range efforts {
+		if level.ID == wanted {
+			return level.ID, nil
+		}
 		label := firstString(level.Name, level.ID)
 		names = append(names, label)
 		if normalize(level.ID) == key || normalize(label) == key {

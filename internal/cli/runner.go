@@ -82,6 +82,7 @@ type Record struct {
 	Handed           string           `json:"handed,omitempty"` // the last message the CLI has read
 	Cwd              string           `json:"cwd,omitempty"`
 	Model            string           `json:"model,omitempty"`
+	Effort           string           `json:"effort,omitempty"` // the explicit OpenCode variant applied to this session
 	PromptHash       string           `json:"promptHash,omitempty"`
 	AccountProfileID string           `json:"accountProfileId,omitempty"`
 	SandboxBinding   *sandbox.Binding `json:"sandboxBinding,omitempty"`
@@ -308,7 +309,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	// A different preset or folder reopens the native session (resumed) while no
 	// turn runs in it; a different model switches the live session where the CLI
 	// can (Claude Code set_model, Codex thread/settings/update), else reopens it.
-	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd)
+	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || openCodeRestoreDefault(turn, lv.record))
 	var retune interface {
 		retune(context.Context, string) error
 	}
@@ -375,14 +376,14 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Lock()
 	session := lv.session
 	resume := lv.record.NativeID
-	previousModel := lv.record.Model
+	restoreDefault := openCodeRestoreDefault(turn, lv.record)
 	lv.mu.Unlock()
 	newSession := false
 	strict := turn.ACPProfileKey != ""
 	if session == nil {
-		// OpenCode restores the last prompt's model on load. Start a fresh
-		// native session and replay the chat when returning to its CLI default.
-		if !strict && turn.Route == openCodeRoute && (turn.Model == "" || turn.Model == "default") && previousModel != "" && previousModel != "default" {
+		// OpenCode loads the last prompt's model and variant. A fresh session
+		// picks the CLI's current defaults, then receives the chat history.
+		if restoreDefault {
 			resume = ""
 		}
 		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
@@ -453,6 +454,12 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		session = opened
 	}
 
+	if agent, ok := nativeOf[*acpSession](session); ok && turn.Route == OpenCodeRoute && !strict {
+		// Check an effort changed on a live session before marking input as read.
+		if err := agent.applyEffort(ctx, turn.Effort); err != nil {
+			return err
+		}
+	}
 	lv.mu.Lock()
 	record := lv.record
 	lv.mu.Unlock()
@@ -510,6 +517,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	}
 	lv.mu.Lock()
 	lv.handedBefore = lv.record.Handed
+	if turn.Route == OpenCodeRoute && !strict {
+		lv.record.Effort = turn.Effort
+	}
 	if n := len(turn.Messages); n > 0 {
 		lv.record.Handed = turn.Messages[n-1].ID
 	}

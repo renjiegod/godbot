@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"maps"
 	"path/filepath"
+	"time"
 )
 
-const openCodeRoute = "local-opencode"
+// OpenCodeRoute is the registered route for the OpenCode ACP agent.
+const OpenCodeRoute = "local-opencode"
 
 // Like DS-Bot's ACP catalog probe, open an unprompted session to read the
 // models OpenCode actually offers. Use a disposable database so the probe
@@ -37,7 +39,34 @@ func (e *Engine) listOpenCodeModels(ctx context.Context, cwd string) ([]Model, e
 	if err := json.Unmarshal(raw, &listed); err != nil {
 		return nil, err
 	}
-	return openCodeModels(listed), nil
+	models := openCodeModels(listed)
+	modelOption := configOptionOf(listed.ConfigOptions, "model")
+	if modelOption == nil || listed.SessionID == "" {
+		return models, nil
+	}
+	current := decode[string](modelOption.CurrentValue)
+	for i := range models {
+		if models[i].ID == current {
+			models[i].Efforts = openCodeEfforts(listed.ConfigOptions)
+			continue
+		}
+		// ACP lists thought levels for the selected model only. Change models
+		// in the disposable session, without sending any prompts.
+		raw, err := p.request(ctx, "session/set_config_option", map[string]any{
+			"sessionId": listed.SessionID, "configId": modelOption.ID, "value": models[i].ID,
+		}, 5*time.Second)
+		if err != nil {
+			if DeliveryUnknown(err) {
+				return nil, err
+			}
+			continue
+		}
+		options := decode[acpSessionInfo](raw).ConfigOptions
+		if selected := configOptionOf(options, "model"); selected != nil && decode[string](selected.CurrentValue) == models[i].ID {
+			models[i].Efforts = openCodeEfforts(options)
+		}
+	}
+	return models, context.Cause(ctx)
 }
 
 func openCodeModels(listed acpSessionInfo) []Model {
@@ -61,4 +90,32 @@ func openCodeModels(listed acpSessionInfo) []Model {
 		}
 	}
 	return models
+}
+
+func openCodeEfforts(options []acpConfigOption) []Effort {
+	// An empty list records that the CLI confirmed this model has no variants.
+	efforts := []Effort{}
+	option := configOptionOf(options, "thought_level")
+	if option == nil {
+		return efforts
+	}
+	seen := map[string]bool{"": true, "default": true}
+	for _, choice := range option.Options {
+		id := firstNonEmpty(choice.ID, choice.Value)
+		if !seen[id] {
+			seen[id] = true
+			efforts = append(efforts, Effort{ID: id, Name: firstNonEmpty(choice.Name, id), Description: clipText(choice.Description, 240)})
+		}
+	}
+	return efforts
+}
+
+func openCodeRestoreDefault(turn Turn, previous Record) bool {
+	if turn.Route != OpenCodeRoute || turn.ACPProfileKey != "" {
+		return false
+	}
+	useCLIModel := turn.Model == "" || turn.Model == "default"
+	hadExplicitModel := previous.Model != "" && previous.Model != "default"
+	clearedEffort := turn.Model == previous.Model && previous.Effort != "" && turn.Effort == ""
+	return (useCLIModel && hadExplicitModel) || clearedEffort
 }
