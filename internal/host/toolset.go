@@ -170,6 +170,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.groupTodoTool(ctx, call)
 	case "message_bot":
 		return t.r.messageBot(ctx, call)
+	case "attach_bot_reply":
+		return t.r.attachBotReply(ctx, call)
 	case "remember":
 		return t.r.memory.remember(ctx, call)
 	case "forget":

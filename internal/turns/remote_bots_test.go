@@ -2,8 +2,14 @@ package turns
 
 import (
 	"context"
+	"encoding/json"
+	"reflect"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 func remoteTestRequest() RemoteBotRequest {
@@ -20,7 +26,7 @@ func TestRemoteBotAdmissionReplyAndRestart(t *testing.T) {
 		t.Fatalf("admission %#v %v", first, err)
 	}
 	replay, err := h.e.ReceiveRemoteBot(ctx, "account:verified-peer", req)
-	if err != nil || replay != first || len(h.rows()) != 1 {
+	if err != nil || !reflect.DeepEqual(replay, first) || len(h.rows()) != 1 {
 		t.Fatalf("idempotent admission %#v %v", replay, err)
 	}
 	conflict := req
@@ -50,7 +56,7 @@ func TestRemoteBotAdmissionReplyAndRestart(t *testing.T) {
 	h.restartWith(env)
 	h.start()
 	again, err := h.e.ReceiveRemoteBot(ctx, "account:verified-peer", req)
-	if err != nil || again != got || len(h.rows()) != 1 {
+	if err != nil || !reflect.DeepEqual(again, got) || len(h.rows()) != 1 {
 		t.Fatalf("restart lost receipt: %#v %v", again, err)
 	}
 }
@@ -59,6 +65,7 @@ func TestRemoteBotConversationOwnershipAndUserAudience(t *testing.T) {
 	h, _, env, _, b := inboxPair(t)
 	req := remoteTestRequest()
 	req.ReplyToUser = true
+	req.AcceptsReplyFiles = true
 	call := func(peer string, body RemoteBotRequest) RemoteBotReceipt {
 		t.Helper()
 		row, err := h.e.ReceiveRemoteBot(t.Context(), peer, body)
@@ -68,7 +75,11 @@ func TestRemoteBotConversationOwnershipAndUserAudience(t *testing.T) {
 		return row
 	}
 	one := call("peer-1", req)
-	h.exec.script(one.Conversation, streamSay("shown only on the receiving workbench"))
+	h.exec.script(one.Conversation, streamThen(func(_ context.Context, step *Step) {
+		if _, _, err := h.e.RemoteBotReplyTarget(step.SessionID, step.Turn); err == nil {
+			t.Error("a user-visible reply exposed the original sender as a file destination")
+		}
+	}, "shown only on the receiving workbench"))
 	h.pump()
 	h.settle()
 	visible, err := h.e.RemoteBotStatus("peer-1", req.ID)
@@ -229,4 +240,117 @@ func TestLocalHandoffWaitsForRemoteBotReply(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].text, "nine scanners") || len(h.works()) != 0 {
 		t.Fatalf("incomplete return to local parent: %+v, %+v", got, h.works())
 	}
+}
+
+func TestRemoteBotAttachmentsFollowDurableRequest(t *testing.T) {
+	h, store, env, a, _ := inboxPair(t)
+	ctx := t.Context()
+	const peer = "account:realm:device"
+	req := remoteTestRequest()
+	req.AcceptsReplyFiles = true
+	req.AttachmentIDs = []string{"request-file"}
+	input := session.FileRef{AttachmentID: "sha256:" + strings.Repeat("a", 64), Name: "input.csv", Bytes: 123}
+	if _, err := h.e.ReceiveRemoteBot(ctx, peer, req); err == nil || len(h.rows()) != 0 {
+		t.Fatalf("admitted a request with missing files: %v", err)
+	}
+	first, err := h.e.ReceiveRemoteBotFiles(ctx, peer, req, []session.FileRef{input})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqChanged := req
+	reqChanged.AttachmentIDs = []string{"different-file"}
+	if _, _, err := h.e.KnownRemoteBotRequest(peer, reqChanged); err == nil {
+		t.Fatal("changed attachment replay accepted")
+	}
+	if _, found, err := h.e.KnownRemoteBotRequest(peer, req); err != nil || !found {
+		t.Fatalf("admitted request requires another download: found=%v %v", found, err)
+	}
+	h.e.Close()
+	h.restartWith(env)
+	var finishedTurn int64
+	replyIDs := []string{"result-file"}
+	h.exec.script(first.Conversation, streamThen(func(ctx context.Context, step *Step) {
+		finishedTurn = step.Turn
+		if got := remoteTestFile(modelInput(ctx, step)); got != input {
+			t.Errorf("recovered turn did not read the input attachment: %+v", got)
+		}
+		gotPeer, id, err := h.e.RemoteBotReplyTarget(step.SessionID, step.Turn)
+		if err != nil || gotPeer != peer || id != req.ID {
+			t.Errorf("active request reply target = %q/%q %v", gotPeer, id, err)
+		}
+		if _, _, err := h.e.RemoteBotReplyTarget(step.SessionID, step.Turn-1); err == nil {
+			t.Error("stale turn could attach a file")
+		}
+		if err := h.e.SetRemoteBotReplyAttachments(step.SessionID, step.Turn, "different-request", replyIDs); err == nil {
+			t.Error("active turn could attach to a different request")
+		}
+		store.failing(FieldInbox)
+		if err := h.e.SetRemoteBotReplyAttachments(step.SessionID, step.Turn, req.ID, []string{"not-persisted"}); err == nil {
+			t.Error("unpersisted files reported success")
+		}
+		store.healthy()
+		if err := h.e.SetRemoteBotReplyAttachments(step.SessionID, step.Turn, req.ID, replyIDs); err != nil {
+			t.Error(err)
+		}
+		if err := h.e.SetRemoteBotReplyAttachments(step.SessionID, step.Turn, req.ID, replyIDs); err != nil {
+			t.Errorf("same files could not be retried: %v", err)
+		}
+		if err := h.e.SetRemoteBotReplyAttachments(step.SessionID, step.Turn, req.ID, []string{"different-files"}); err == nil {
+			t.Error("another attachment selection overwrote the durable reply")
+		}
+		receipt, err := h.e.RemoteBotStatus(peer, req.ID)
+		if err != nil || len(receipt.AttachmentIDs) != 0 {
+			t.Errorf("reply files visible before completion: %+v %v", receipt, err)
+		}
+	}, "processed"))
+	h.start()
+	h.pump()
+	h.settle()
+	if _, _, err := h.e.RemoteBotReplyTarget(first.Conversation, finishedTurn); err == nil {
+		t.Fatal("completed turn could attach a file")
+	}
+	h.e.Close()
+	h.restartWith(env)
+	h.start()
+	receipt, found, err := h.e.KnownRemoteBotRequest(peer, req)
+	if err != nil || !found || receipt.Reply != "processed" || !slices.Equal(receipt.AttachmentIDs, replyIDs) {
+		t.Fatalf("restart lost the terminal reply files: %+v %v", receipt, err)
+	}
+
+	const job, target = "cross-machine-out/attachment", "remote-target"
+	if err := h.e.OpenRemoteBotWork(job, "A", a, target); err != nil {
+		t.Fatal(err)
+	}
+	output := session.FileRef{AttachmentID: "sha256:" + strings.Repeat("b", 64), Name: "output.csv", Bytes: 321}
+	for range 2 {
+		if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", receipt.Reply, []session.FileRef{output}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", receipt.Reply, []session.FileRef{input}); err == nil {
+		t.Fatal("a replay could replace the admitted result file")
+	}
+	h.exec.script(a, streamThen(func(ctx context.Context, step *Step) {
+		if got := remoteTestFile(modelInput(ctx, step)); got != output {
+			t.Errorf("the originating Bot did not read the result attachment: %+v", got)
+		}
+	}, "received"))
+	h.pump()
+	h.settle()
+	if delivered := relays(h.events(a), "reply"); len(delivered) != 1 {
+		t.Fatalf("reply files were not delivered exactly once: %+v", delivered)
+	}
+}
+
+func remoteTestFile(messages []llm.Message) session.FileRef {
+	for _, message := range messages {
+		for _, block := range message.Content {
+			if block.Type == llm.BlockFile {
+				var ref session.FileRef
+				_ = json.Unmarshal(block.Attachment, &ref)
+				return ref
+			}
+		}
+	}
+	return session.FileRef{}
 }

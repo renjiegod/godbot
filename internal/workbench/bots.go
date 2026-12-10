@@ -23,7 +23,8 @@ type BotMachine struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
 	// Grant binds a queued delivery to the original local sender enrollment.
-	Grant string `json:"-"`
+	Grant           string `json:"-"`
+	AccountDeviceID string `json:"-"`
 }
 
 // ErrBotGrantUnavailable is a removed enrollment or an incompatible grant.
@@ -40,10 +41,10 @@ func (c *Controller) BotMachines(ctx context.Context) ([]BotMachine, error) {
 	}
 	machines := make([]BotMachine, 0)
 	seen := make(map[string]bool)
-	add := func(id, name, grant string) {
-		if !seen[id] {
-			machines = append(machines, BotMachine{ID: id, Name: name, Grant: grant})
-			seen[id] = true
+	add := func(machine BotMachine) {
+		if !seen[machine.ID] {
+			machines = append(machines, machine)
+			seen[machine.ID] = true
 		}
 	}
 	root, err := os.OpenRoot(c.dir)
@@ -54,7 +55,7 @@ func (c *Controller) BotMachines(ctx context.Context) ([]BotMachine, error) {
 			return nil, listErr
 		}
 		for _, row := range saved {
-			add(row.ID, row.Name, "pair:"+row.Identity.DeviceID)
+			add(BotMachine{ID: row.ID, Name: row.Name, Grant: "pair:" + row.Identity.DeviceID})
 		}
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -65,7 +66,7 @@ func (c *Controller) BotMachines(ctx context.Context) ([]BotMachine, error) {
 		session := c.Account()
 		targets, lookupErr = session.Targets(ctx, relayaccount.TeamHost)
 		for _, t := range targets {
-			add(t.DeviceID, t.Name, accountBotGrant(session))
+			add(BotMachine{ID: t.DeviceID, Name: t.Name, Grant: AccountBotGrant(session), AccountDeviceID: t.AccountDeviceID})
 		}
 	}
 	sort.Slice(machines, func(i, j int) bool {
@@ -87,6 +88,9 @@ func (c *Controller) CallBots(ctx context.Context, machine BotMachine, action st
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	if machine.AccountDeviceID != "" {
+		return c.callAccountBots(ctx, machine, req)
+	}
 	if _, err := os.Lstat(filepath.Join(c.dir, machineID+".json")); err == nil {
 		// manage reloads the saved enrollment under its dial lock; a concurrent
 		// forget closes its link. This action cannot fall back to account access.
@@ -104,7 +108,7 @@ func (c *Controller) CallBots(ctx context.Context, machine BotMachine, action st
 	return c.callAccountBots(ctx, machine, req)
 }
 
-func accountBotGrant(s relayaccount.Session) string {
+func AccountBotGrant(s relayaccount.Session) string {
 	sum := sha256.Sum256([]byte(s.Server + "\x00" + s.AccountID + "\x00" + s.AccountKey + "\x00" + s.DeviceID))
 	return "account:" + hex.EncodeToString(sum[:])
 }
@@ -124,7 +128,7 @@ func (c *Controller) callAccountBots(ctx context.Context, machine BotMachine, re
 		return nil, fmt.Errorf("%w: no signed-in account workbench is available", ErrBotGrantUnavailable)
 	}
 	session := c.Account()
-	if machine.Grant != "" && machine.Grant != accountBotGrant(session) {
+	if machine.Grant != "" && machine.Grant != AccountBotGrant(session) {
 		return nil, ErrBotGrantUnavailable
 	}
 	if session.Token == "" {
@@ -136,7 +140,7 @@ func (c *Controller) callAccountBots(ctx context.Context, machine BotMachine, re
 		return nil, err
 	}
 	for _, remote := range remotes {
-		if remote.DeviceID != machineID {
+		if remote.DeviceID != machineID || machine.AccountDeviceID != "" && remote.AccountDeviceID != machine.AccountDeviceID {
 			continue
 		}
 		if !remote.Online {

@@ -6,7 +6,6 @@ package session
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/binary"
@@ -16,6 +15,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -95,13 +95,24 @@ var digestID = regexp.MustCompile(`^sha256:([a-f0-9]{64})$`)
 // SaveFile stores a file verbatim and returns its reference (file-store.ts
 // saveFileVerbatim).
 func (a *Attachments) SaveFile(ctx context.Context, data []byte, name string) (FileRef, error) {
-	sum := digest(data)
-	ref := FileRef{AttachmentID: "sha256:" + sum, Name: FileLeafName(name), Bytes: int64(len(data))}
-	object := path.Join("file-objects", sum[:2], sum)
-	if err := a.publish(ctx, object, data, sum); err != nil {
+	return a.SaveFileStream(ctx, bytes.NewReader(data), name, int64(len(data)))
+}
+
+// SaveFileStream stores exactly size bytes under the normal file attachment
+// layout. The source need not implement seek and stays open for the caller.
+func (a *Attachments) SaveFileStream(ctx context.Context, src io.Reader, name string, size int64) (FileRef, error) {
+	temp, sum, err := a.stage(ctx, src, size)
+	if err != nil {
 		return FileRef{}, err
 	}
-	if err := a.alias(ctx, object, path.Join("files", sum[:2], sum, ref.Name), sum, int64(len(data))); err != nil {
+	defer os.Remove(temp)
+	ref := FileRef{AttachmentID: "sha256:" + sum, Name: FileLeafName(name), Bytes: size}
+	object := path.Join("file-objects", sum[:2], sum)
+	if err := a.publish(ctx, temp, object, sum, size); err != nil {
+		return FileRef{}, err
+	}
+	alias := path.Join("files", sum[:2], sum, ref.Name)
+	if err := a.publish(ctx, filepath.Join(a.dir, filepath.FromSlash(object)), alias, sum, size); err != nil {
 		return FileRef{}, err
 	}
 	return ref, nil
@@ -147,10 +158,15 @@ func (a *Attachments) SaveImage(ctx context.Context, data []byte, mediaType, nam
 		int64(size.Width)*int64(size.Height) > MaxImagePixels {
 		return ImageRef{}, attachmentError("image dimensions exceed the configured limits")
 	}
-	sum := digest(data)
+	length := int64(len(data))
+	temp, sum, err := a.stage(ctx, bytes.NewReader(data), length)
+	if err != nil {
+		return ImageRef{}, err
+	}
+	defer os.Remove(temp)
 	ref := ImageRef{AttachmentID: "sha256:" + sum, MediaType: mediaType, Width: size.Width, Height: size.Height,
-		Bytes: int64(len(data)), Name: imageDisplayName(name)}
-	if err := a.publish(ctx, path.Join("objects", sum[:2], sum), data, sum); err != nil {
+		Bytes: length, Name: imageDisplayName(name)}
+	if err := a.publish(ctx, temp, path.Join("objects", sum[:2], sum), sum, length); err != nil {
 		return ImageRef{}, err
 	}
 	return ref, nil
@@ -202,76 +218,126 @@ func digest(data []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// publish writes an immutable object at rel (relative to files/): staged, synced,
-// linked into place; an existing object must hold the same bytes.
-func (a *Attachments) publish(ctx context.Context, rel string, data []byte, sum string) error {
-	target := filepath.Join(a.dir, filepath.FromSlash(rel))
-	if err := durableDir(filepath.Dir(target)); err != nil {
-		return err
+func (a *Attachments) stage(ctx context.Context, src io.Reader, size int64) (string, string, error) {
+	if src == nil || size < 0 {
+		return "", "", attachmentError("file attachment size or source is invalid")
+	}
+	if err := ctx.Err(); err != nil {
+		return "", "", err
 	}
 	staging := filepath.Join(a.dir, ".staging")
 	if err := os.MkdirAll(staging, 0o700); err != nil {
-		return err
+		return "", "", err
 	}
-	var name [12]byte
-	_, _ = rand.Read(name[:])
-	temp := filepath.Join(staging, hex.EncodeToString(name[:]))
-	file, err := os.OpenFile(temp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	file, err := os.CreateTemp(staging, "attachment-")
 	if err != nil {
-		return err
+		return "", "", err
 	}
-	defer os.Remove(temp)
-	if _, err := file.Write(data); err != nil {
-		file.Close()
-		return err
+	ready := false
+	defer func() {
+		if !ready {
+			file.Close()
+			os.Remove(file.Name())
+		}
+	}()
+	hash := sha256.New()
+	if err := copyAttachment(ctx, io.MultiWriter(file, hash), src, size); err != nil {
+		return "", "", err
+	}
+	if err := file.Chmod(0o400); err != nil {
+		return "", "", err
 	}
 	if err := file.Sync(); err != nil {
-		file.Close()
-		return err
+		return "", "", err
 	}
 	if err := file.Close(); err != nil {
-		return err
+		return "", "", err
 	}
-	if err := os.Link(temp, target); err != nil {
-		if !errors.Is(err, fs.ErrExist) {
-			return err
-		}
-		existing, err := os.ReadFile(target)
-		if err != nil || digest(existing) != sum {
-			return attachmentError("stored attachment failed integrity verification")
-		}
-	}
-	if err := os.Chmod(target, 0o400); err != nil {
-		return err
-	}
-	if err := syncDir(filepath.Dir(target)); err != nil {
-		return err
-	}
-	return a.record(ctx, rel, sum, int64(len(data)))
+	ready = true
+	return file.Name(), hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-// alias links another name to an existing object.
-func (a *Attachments) alias(ctx context.Context, objectRel, rel, sum string, size int64) error {
+// publish links a staged object or an existing immutable object into place. An
+// existing destination is reused only after verifying its length and digest.
+func (a *Attachments) publish(ctx context.Context, source, rel, sum string, size int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	target := filepath.Join(a.dir, filepath.FromSlash(rel))
 	if err := durableDir(filepath.Dir(target)); err != nil {
 		return err
 	}
-	if err := os.Link(filepath.Join(a.dir, filepath.FromSlash(objectRel)), target); err != nil {
+	if err := os.Link(source, target); err != nil {
 		if !errors.Is(err, fs.ErrExist) {
 			return err
 		}
-		existing, err := os.ReadFile(target)
-		if err != nil || digest(existing) != sum {
-			return attachmentError("stored attachment failed integrity verification")
+		if err := verifyPublished(ctx, target, sum, size); err != nil {
+			return err
 		}
-	}
-	if err := os.Chmod(target, 0o400); err != nil {
-		return err
 	}
 	if err := syncDir(filepath.Dir(target)); err != nil {
 		return err
 	}
 	return a.record(ctx, rel, sum, size)
+}
+
+func verifyPublished(ctx context.Context, target, sum string, size int64) error {
+	corrupt := attachmentError("stored attachment failed integrity verification")
+	info, err := os.Lstat(target)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != size {
+		return corrupt
+	}
+	file, err := os.Open(target)
+	if err != nil {
+		return corrupt
+	}
+	defer file.Close()
+	current, err := file.Stat()
+	if err != nil || !os.SameFile(info, current) {
+		return corrupt
+	}
+	hash := sha256.New()
+	if err := copyAttachment(ctx, hash, file, size); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return corrupt
+	}
+	if hex.EncodeToString(hash.Sum(nil)) != sum {
+		return corrupt
+	}
+	return file.Chmod(0o400)
+}
+
+type attachmentReader struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r attachmentReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.Read(p)
+}
+
+func copyAttachment(ctx context.Context, dst io.Writer, src io.Reader, size int64) error {
+	reader := attachmentReader{ctx, src}
+	n, err := io.Copy(dst, io.LimitReader(reader, size))
+	if err != nil {
+		return err
+	}
+	if n != size {
+		return attachmentError("file attachment length does not match its declared size")
+	}
+	var extra [1]byte
+	if _, err := io.ReadFull(reader, extra[:]); err != io.EOF {
+		if err != nil {
+			return err
+		}
+		return attachmentError("file attachment length does not match its declared size")
+	}
+	return ctx.Err()
 }
 
 func (a *Attachments) record(ctx context.Context, rel, sum string, size int64) error {

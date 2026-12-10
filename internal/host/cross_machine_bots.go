@@ -39,6 +39,7 @@ type directoryBot struct {
 	SectionID   string `json:"sectionId"`
 	SectionName string `json:"sectionName"`
 	Target      string `json:"target,omitempty"`
+	Attachments bool   `json:"attachments,omitempty"`
 }
 
 type machineBots struct {
@@ -102,7 +103,7 @@ func (r *Runtime) visibleRemoteBots() []directoryBot {
 			}
 			id, section := str(row["id"]), str(row["sectionId"])
 			if validBotID(id) {
-				bots = append(bots, directoryBot{ID: id, Name: str(row["name"]), SectionID: section, SectionName: sections[section]})
+				bots = append(bots, directoryBot{ID: id, Name: str(row["name"]), SectionID: section, SectionName: sections[section], Attachments: !sandboxBound(row)})
 			}
 		}
 	})
@@ -115,31 +116,49 @@ func (r *Runtime) incomingBotCall(ctx context.Context, peer link.Request, action
 	}
 	switch action {
 	case "directory":
-		return map[string]any{"bots": r.visibleRemoteBots()}, nil
-	case "deliver":
+		bots := r.visibleRemoteBots()
+		if _, _, err := r.remoteFilePeer(peer.BotSenderID()); err != nil {
+			for i := range bots {
+				bots[i].Attachments = false
+			}
+		}
+		return map[string]any{"bots": bots}, nil
+	case "deliver", "deliver-files":
 		var req turns.RemoteBotRequest
 		if json.Unmarshal(payload, &req) != nil || !validBotID(req.FromBotID) || !validBotID(req.BotID) {
 			return nil, &link.CallError{Code: "INVALID_PARAMS", Message: "Invalid remote bot message."}
 		}
-		if !slices.ContainsFunc(r.visibleRemoteBots(), func(bot directoryBot) bool { return bot.ID == req.BotID }) {
+		bots := r.visibleRemoteBots()
+		index := slices.IndexFunc(bots, func(bot directoryBot) bool { return bot.ID == req.BotID })
+		if index == -1 {
 			return nil, &link.CallError{Code: "BOT_UNAVAILABLE", Message: "This bot is no longer available for cross-machine messages."}
 		}
-		got, err := r.engine.ReceiveRemoteBot(ctx, peer.BotSenderID(), req)
+		got, err := r.receiveRemoteBot(ctx, peer.BotSenderID(), action, req, bots[index].Attachments)
 		if err != nil {
+			var fault *link.CallError
+			if errors.As(err, &fault) {
+				return nil, fault
+			}
 			var refusal turns.ErrRefused
 			if errors.Is(err, turns.ErrRemoteBotUnavailable) || errors.As(err, &refusal) || errors.Is(err, turns.ErrInboxReadOnly) {
 				return nil, &link.CallError{Code: "BOT_MESSAGE_REFUSED", Message: err.Error()}
 			}
 			return nil, &link.CallError{Code: "HOST_ERROR", Message: "The remote host could not persist the bot message."}
 		}
+		if err := r.prepareRemoteBotReceipt(peer.BotSenderID(), action, got); err != nil {
+			return nil, remoteFileFault(err)
+		}
 		return got, nil
-	case "status":
+	case "status", "status-files":
 		var req struct {
 			ID string `json:"id"`
 		}
 		if json.Unmarshal(payload, &req) == nil && req.ID != "" {
 			got, err := r.engine.RemoteBotStatus(peer.BotSenderID(), req.ID)
 			if err == nil {
+				if err := r.prepareRemoteBotReceipt(peer.BotSenderID(), action, got); err != nil {
+					return nil, remoteFileFault(err)
+				}
 				return got, nil
 			}
 			if !errors.Is(err, turns.ErrRemoteBotUnavailable) {
