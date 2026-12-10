@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
+import { ChatRows, DelegatedToolsButton, Elapsed, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
 import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
@@ -206,7 +206,7 @@ const TranscriptSegments = memo(function TranscriptSegments({
 
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
-  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, tailSync, tailWake,
+  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, liveWork, tailSync, tailWake,
   composerCall, composerRpc, composerScope, composerCanAttachFiles, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
@@ -218,7 +218,6 @@ export function SessionView({
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const hasActivity = Boolean(activity || delegated)
   const updateSessionMeta = actions.godbot?.updateSessionMeta
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
@@ -241,21 +240,19 @@ export function SessionView({
   const workSliceKey = useSyncExternalStore(
     workStore?.subscribe ?? noSubscribe,
     () => {
-      const work = workStore?.getSnapshot() ?? NO_WORK
+      const work = liveWork === undefined ? workStore?.getSnapshot() ?? NO_WORK : liveWork ?? NO_WORK
       const runningFlag = writeTarget ? isRunning(roster, work, writeTarget) : false
       const delTurn = work.delegated?.[target?.sessionId]?.turn ?? ''
-      const waits = []
-      if (target?.kind === 'room') {
-        for (const entry of work.rooms?.[target.roomId] ?? []) {
-          const status = work.replyWaits?.[entry.sessionId]
-          if (status === 'waiting' || status === 'retrying') {
-            waits.push([entry.sessionId, roster.byId[entry.botId]?.name ?? '', status])
-          }
-        }
-      } else if (target?.sessionId) {
-        const status = work.replyWaits?.[target.sessionId]
-        if (status === 'waiting' || status === 'retrying') {
-          waits.push([target.sessionId, '', status])
+      const parts = target?.kind === 'room'
+        ? work.rooms?.[target.roomId] ?? []
+        : [{ sessionId: target?.sessionId }]
+      const liveStatuses = []
+      for (const { sessionId, botId, activeTool, replyWait } of parts) {
+        if (!sessionId) continue
+        const tool = activeTool ?? work.activeTools?.[sessionId]
+        const reply = replyWait ?? work.replyWaits?.[sessionId]
+        if (tool || reply === 'waiting' || reply === 'retrying') {
+          liveStatuses.push({ id: sessionId, name: roster.byId[botId]?.name, tool, reply })
         }
       }
       const turns = {}
@@ -263,23 +260,17 @@ export function SessionView({
         const turn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
         if (Number.isSafeInteger(turn)) turns[part] = turn
       }
-      return JSON.stringify([runningFlag, delTurn, waits, turns])
+      return JSON.stringify([runningFlag, delTurn, liveStatuses, turns])
     },
     () => '[false,"",[],{}]',
   )
-  const [running, delegatedTurnRaw, waitingForReplyRaw, activeTurnsByPart] = useMemo(
+  const [running, delegatedTurnRaw, liveStatuses, activeTurnsByPart] = useMemo(
     () => JSON.parse(workSliceKey),
     [workSliceKey],
   )
   const delegatedTurn = typeof delegatedTurnRaw === 'number' ? delegatedTurnRaw : undefined
-  const waitingForReply = useMemo(
-    () => waitingForReplyRaw.map(([sessionId, name, status]) => ({ sessionId, name: name || undefined, status })),
-    [waitingForReplyRaw],
-  )
-  const replyWaitKey = useMemo(
-    () => waitingForReply.map(entry => `${entry.sessionId}:${entry.status}`).join(','),
-    [waitingForReply],
-  )
+  const hasActiveTool = liveStatuses.some(({ tool }) => Boolean(tool))
+  const hasActivity = Boolean(activity || delegated || hasActiveTool)
   const conversationDraft = writeTarget?.kind === 'bot'
     ? conversationOfPart(roster.byId?.[writeTarget.botId], writeTarget.sessionId)?.id ?? writeTarget.sessionId
     : writeTarget?.roomId ?? writeTarget?.sessionId
@@ -536,7 +527,7 @@ export function SessionView({
     if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, pending.length, replyWaitKey, hasActivity, loadingMore])
+  }, [items, pending.length, liveStatuses, hasActivity, loadingMore])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -724,12 +715,20 @@ export function SessionView({
           openWork,
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
-        waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
-          name ? h('strong', null, name) : null,
-          t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
-        h('div', { 'data-chat-activity': '' }, !error && (delegated ? h(DelegatedProgress, {
+        liveStatuses.flatMap(({ id, name, tool, reply }) => [
+          tool ? h('div', { key: `${id}:tool`, className: 'gb-sv-turnstatus gb-sv-active-tool', role: 'status', 'data-active-tool': tool.name },
+            name ? h('strong', null, name) : null,
+            t('Waiting for {tool} to finish', { tool: tool.name }),
+            tool.summary ? h('span', null, tool.summary) : null,
+            h(Elapsed, { at: tool.since, 'aria-hidden': true })) : null,
+          reply === 'retrying' || (reply === 'waiting' && !tool)
+            ? h('div', { key: `${id}:reply`, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': reply },
+              name ? h('strong', null, name) : null,
+              t(reply === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.')) : null,
+        ]),
+        h('div', { 'data-chat-activity': '', 'data-tool-status': hasActiveTool ? '' : undefined }, !error && (delegated ? h(DelegatedProgress, {
           delegated, botId: target.botId, sessionId: target.sessionId, actions, readOnly: roster.readOnly,
-        }) : activity)))),
+        }) : hasActiveTool ? null : activity)))),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },

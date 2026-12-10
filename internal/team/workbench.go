@@ -182,11 +182,12 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		return reply
 	case "state":
 		state := obj(*result.Value)
-		view := workbenchState(state, liveStatus)
+		fullControls := controls && !workbenchReadOnly(state)
+		view := workbenchState(state, liveStatus, fullControls)
 		if display {
 			addWorkbenchDisplay(view, state)
 		}
-		if controls && !workbenchReadOnly(state) {
+		if fullControls {
 			addWorkbenchControls(view, state)
 		}
 		if display {
@@ -207,7 +208,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 var workbenchSectionID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,160}$`)
 var workbenchHexColor = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
 
-func workbenchState(state object, liveStatus bool) object {
+func workbenchState(state object, liveStatus, fullControls bool) object {
 	view := selectKeys(state, "readOnly", "mainBotId", "partTitles", "revision")
 	sectionIDs := map[string]bool{}
 	if liveStatus {
@@ -265,7 +266,7 @@ func workbenchState(state object, liveStatus bool) object {
 		view[collection] = rows
 	}
 	if liveStatus {
-		addWorkbenchLiveStatus(view, state)
+		addWorkbenchLiveStatus(view, state, fullControls)
 	}
 	return view
 }
@@ -288,16 +289,56 @@ func addWorkbenchBotDisplay(row, bot, partActivity object) {
 	row["sortAt"] = max(lastActive, number(bot["createdAt"]))
 }
 
+var activeToolName = regexp.MustCompile(`^[\p{L}\p{N}][\p{L}\p{M}\p{N}_:.\-]{0,95}$`)
+var activeToolSummary = regexp.MustCompile(`^[\p{L}\p{M}\p{N} .,_()'’-]{1,120}$`)
+
+// ActiveToolStatus is the bounded display metadata shared with paired clients.
+// Summaries are explicit provider labels. Arguments and tool output do not belong here.
+func ActiveToolStatus(name, summary string, since int64, redact func(string) string) map[string]any {
+	short := strings.TrimPrefix(strings.TrimPrefix(name, "mcp__godbot__"), "mcp_godbot_")
+	if since <= 0 || name == "" || interactiveTool(short) || short == "approve_agent_action" {
+		return nil
+	}
+	if !activeToolName.MatchString(name) || cleanDiagnosticText(name, redact, "") != name {
+		name = "tool"
+	}
+	row := map[string]any{"name": name, "since": since}
+	if activeToolSummary.MatchString(summary) && cleanDiagnosticText(summary, redact, "") == summary {
+		row["summary"] = summary
+	}
+	return row
+}
+
 // Workbench viewers only receive activity for sessions already exposed in their
-// roster. Counts, timestamps and activity categories render the work indicators
-// without disclosing task details, tool arguments or approval data.
-func addWorkbenchLiveStatus(view, state object) {
+// roster. A restricted viewer sees tool names and timing only. Full controls
+// also include the host-filtered summary for an active tool.
+func addWorkbenchLiveStatus(view, state object, fullControls bool) {
 	stateWork := obj(state["work"])
 	stateRunning := obj(state["partsRunning"])
 	stateActivity := obj(state["activity"])
 	stateTurns := obj(stateWork["turns"])
 	stateBackground := obj(stateWork["background"])
+	stateTools := obj(stateWork["activeTools"])
+	stateWaits := obj(stateWork["replyWaits"])
 	activity, running, turns, background, rooms := object{}, object{}, object{}, object{}, object{}
+	activeTools, replyWaits := object{}, object{}
+	partStatus := func(id string) (object, string) {
+		tool := obj(stateTools[id])
+		if str(tool["name"]) != "" && number(tool["since"]) > 0 {
+			fields := []string{"name", "since"}
+			if fullControls {
+				fields = append(fields, "summary")
+			}
+			tool = selectKeys(tool, fields...)
+		} else {
+			tool = nil
+		}
+		wait := str(stateWaits[id])
+		if wait != "waiting" && wait != "retrying" {
+			wait = ""
+		}
+		return tool, wait
+	}
 	for _, bot := range objects(view["bots"]) {
 		if id := str(bot["id"]); id != "" {
 			switch kind := str(stateActivity[id]); kind {
@@ -311,6 +352,13 @@ func addWorkbenchLiveStatus(view, state object) {
 			}
 			if since := number(stateTurns[id]); since > 0 {
 				turns[id] = since
+				tool, wait := partStatus(id)
+				if tool != nil {
+					activeTools[id] = tool
+				}
+				if wait != "" {
+					replyWaits[id] = wait
+				}
 			}
 			// Runtime.Live holds native tasks in a concrete slice. The count is
 			// all this grant exposes, so the task records need no conversion.
@@ -328,7 +376,15 @@ func addWorkbenchLiveStatus(view, state object) {
 		roomMembers := stringsOf(room["members"])
 		for _, member := range workbenchRoomActivity(stateWork["rooms"], id) {
 			if botID := str(member["botId"]); slices.Contains(roomMembers, botID) {
-				members = append(members, object{"botId": botID, "since": number(member["since"])})
+				row := object{"botId": botID, "since": number(member["since"])}
+				tool, wait := partStatus(str(member["sessionId"]))
+				if tool != nil {
+					row["activeTool"] = tool
+				}
+				if wait != "" {
+					row["replyWait"] = wait
+				}
+				members = append(members, row)
 			}
 		}
 		if len(members) > 0 {
@@ -337,7 +393,14 @@ func addWorkbenchLiveStatus(view, state object) {
 	}
 	view["activity"] = activity
 	view["partsRunning"] = running
-	view["work"] = object{"turns": turns, "background": background, "rooms": rooms}
+	work := object{"turns": turns, "background": background, "rooms": rooms}
+	if len(activeTools) > 0 {
+		work["activeTools"] = activeTools
+	}
+	if len(replyWaits) > 0 {
+		work["replyWaits"] = replyWaits
+	}
+	view["work"] = work
 }
 
 func workbenchRoomActivity(activity any, roomID string) []object {

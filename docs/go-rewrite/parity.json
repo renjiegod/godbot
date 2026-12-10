@@ -1480,6 +1480,13 @@
       "behavior": "The rebuilt Web clients combine same-account remote access, lazy loading, and SSE team sync.",
       "dataFormat": "The Go host preserves existing team and account settings while storing the optional unattended realm.",
       "goTask": "GB-479 qualifies the final integrated Web and Go host release."
+    },
+    {
+      "delta": "e41d2708bd3965f217028e04380592f63f374856b9e67c6edc618b4e4842253e",
+      "contract": "The Go host live work response includes active tool status by conversation part.",
+      "behavior": "The standalone Web shows the running tool and elapsed time while native tools run, including after reload. Shared client translations supply the status label.",
+      "dataFormat": "The optional live field adds a tool name, start time and an authorized display label. Stored formats are unchanged.",
+      "goTask": "Expose the active tool independently of saved conversation timeline rows."
     }
   ]
 }

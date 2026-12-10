@@ -90,6 +90,7 @@ type ToolEvent struct {
 	ID        string          `json:"id,omitempty"`
 	Name      string          `json:"name"`
 	Title     string          `json:"title,omitempty"`
+	Summary   string          `json:"-"`      // provider-supplied display label for the live status
 	Status    string          `json:"status"` // running, completed, failed, interrupted, pending, updated
 	Input     json.RawMessage `json:"input,omitempty"`
 	Output    json.RawMessage `json:"output,omitempty"`

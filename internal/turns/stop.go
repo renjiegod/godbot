@@ -668,7 +668,9 @@ type TurnView struct {
 	ToolCount int
 	SteeredAt int64
 	// Tool is the tool the turn runs now (a local agent CLI's own included).
-	Tool string
+	Tool        string
+	ToolSummary string
+	ToolSince   int64
 }
 
 // Turn returns a session's running turn.
@@ -683,7 +685,9 @@ func (e *Engine) turnLocked(sessionID string) (TurnView, bool) {
 	if entry == nil || !entry.hasTurn {
 		return TurnView{}, false
 	}
-	view := TurnView{Turn: entry.turn, Since: entry.since, ToolCount: entry.toolCount, SteeredAt: entry.steeredAt, Tool: entry.runningTool()}
+	tool := entry.runningTool()
+	view := TurnView{Turn: entry.turn, Since: entry.since, ToolCount: entry.toolCount, SteeredAt: entry.steeredAt,
+		Tool: tool.name, ToolSummary: tool.summary, ToolSince: tool.since}
 	if entry.turn == RecoveredTurn {
 		view.Turn = 0
 	}
@@ -722,7 +726,7 @@ func (e *Engine) Delegated(sessionID string) (DelegatedTurn, bool) {
 		return DelegatedTurn{}, false
 	}
 	view := DelegatedTurn{Turn: entry.turn, Since: entry.since, Count: entry.toolCount, FromID: info.SenderSessionID, CanInspect: inspect,
-		LastActivityAt: max(entry.since, entry.lastToolAt), Tool: entry.runningTool()}
+		LastActivityAt: max(entry.since, entry.lastToolAt), Tool: entry.runningTool().name}
 	if row := e.inbox.rows[info.ExchangeID]; row != nil && row.Progress != nil {
 		progress := *row.Progress
 		view.Progress = &progress

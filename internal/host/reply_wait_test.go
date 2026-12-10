@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/store"
 )
@@ -52,6 +53,44 @@ func TestReplyWaitFollowsProgressAndRetry(t *testing.T) {
 	want("")
 	send("retry", nil)
 	want("")
+}
+
+func TestLiveToolRemainsVisibleAfterLaterNativeCallCompletes(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	const part = "active-tool-part"
+	if err := r.change(t.Context(), func(st *teamState) error {
+		st.objectField("bots")["tool-bot"] = object{"id": "tool-bot", "name": "Tool Bot", "sessionId": part}
+		st.touchEntity("bots", "tool-bot")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	r.engine.AdoptRunning(part, nil)
+	read := func() object { return obj(obj(obj(r.Live()["work"])["activeTools"])[part]) }
+	// Native tool receipts have no session timeline anchors while the reply is open.
+	deploy := cli.ToolEvent{ID: "deploy", Name: "run_command", Status: "running", Summary: "Deploy to HK",
+		Input: []byte(`{"CommandLine":"private argument"}`)}
+	r.history.native(part, 1, deploy)
+	first := read()
+	since, _ := integer(first["since"])
+	if first["name"] != deploy.Name || first["summary"] != deploy.Summary || since <= 0 || len(first) != 3 {
+		t.Fatalf("unexpected active tool: %#v", first)
+	}
+	status := cli.ToolEvent{ID: "check", Name: "manage_task", Status: "running"}
+	r.history.native(part, 1, status)
+	if got := read(); got["name"] != status.Name {
+		t.Fatalf("active tool while status runs: %#v", got)
+	}
+	status.Status = "completed"
+	r.history.native(part, 1, status)
+	if got := read(); got["name"] != deploy.Name || got["since"] != first["since"] || got["summary"] != deploy.Summary {
+		t.Fatalf("pending tool after status completed: %#v", got)
+	}
+	deploy.Status = "completed"
+	r.history.native(part, 1, deploy)
+	if got := read(); got != nil {
+		t.Fatalf("settled tool remained active: %#v", got)
+	}
 }
 
 func TestHostLoadsConfiguredRetryPolicies(t *testing.T) {

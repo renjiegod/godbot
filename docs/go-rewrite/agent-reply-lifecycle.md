@@ -1,13 +1,13 @@
 # Agent reply lifecycle
 
-The Go host owns reply status for every Agent route. Web and Android read the same per-session status in `work.replyWaits` and the same saved outcome in the chat timeline.
+The Go host owns reply status for every Agent route. Web and Android read the same per-session status in `work.replyWaits`, the current tool in `work.activeTools`, and the saved outcome in the chat timeline.
 
 ## Behavior
 
 - Start monitoring when the host opens a reply, including the first reply and later replies after a tool result. Preserve one session and turn identity through streaming, retries, and completion.
 - Use text, reasoning, and tool activity to update the progress clock. Treat keepalives and accounting as connection metadata. Use retry notifications for the recovery status. Give a new response phase its own progress clock.
-- After two minutes without reply progress, show “The reply is taking longer than usual.” A reported retry immediately shows “Retrying the reply…” through backoff and the next attempt. Clear the notice when progress resumes, the step finishes, or the turn ends. Reloading the chat gets the current notice from the host.
-- Keep tool, approval, and question states available during a wait. Suspend the native idle cutoff while a tool is running or approval is pending. Resume the cutoff when that operation settles.
+- After two minutes without reply progress, show “The reply is taking longer than usual.” A reported retry immediately shows “Retrying the reply…” through backoff and the next attempt. Clear the notice when progress resumes, the step finishes, or the turn ends. Reloading the chat gets the current notice from the host. When a tool is still active, its pending status explains the wait.
+- Name the tool still active and show the time since it started, even when a later status check is already complete. Display a short, safe provider summary when available. This status comes from the running turn, so it is visible before a tool gets a row in the chat timeline and clears when the tool or turn ends. Keep approvals, questions, and retry notices available during the wait. Suspend the native idle cutoff while a tool is running or approval is pending. Resume the cutoff when that operation settles.
 - Use the host's turn outcome for success, cancellation, interruption, and failure. A timeout saves a failed outcome with code `TIMEOUT`. Finish it once, even when the Agent replies to the host's cancellation. Leave completed tool receipts and saved messages available.
 - Preserve the configured retry and failover policies and the user's Stop action. A status notice updates the view. For a disconnected remote run, retain the run ID and mark the remote result as unknown.
 

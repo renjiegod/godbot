@@ -271,6 +271,7 @@ var init_ja = __esm({
   "src/client/team-ui/locales/ja.js"() {
     JA = {
       "The agent took too long to respond.": "エージェントの応答がタイムアウトしました。",
+      "Waiting for {tool} to finish": "{tool} の完了を待っています",
       "The reply is taking longer than usual.": "応答に通常より時間がかかっています。",
       "Retrying the reply…": "応答を再試行しています…",
       "A new reply is waiting": "新しい返信があります",
@@ -2809,6 +2810,7 @@ var init_ko = __esm({
   "src/client/team-ui/locales/ko.js"() {
     KO = {
       "The agent took too long to respond.": "에이전트 응답 시간이 초과되었습니다.",
+      "Waiting for {tool} to finish": "{tool} 완료 대기 중",
       "The reply is taking longer than usual.": "응답이 평소보다 오래 걸리고 있습니다.",
       "Retrying the reply…": "응답을 다시 시도하는 중…",
       "A new reply is waiting": "새 답변이 도착했습니다",
@@ -5392,6 +5394,7 @@ var init_es = __esm({
   "src/client/team-ui/locales/es.js"() {
     ES = {
       "The agent took too long to respond.": "El agente tardó demasiado en responder.",
+      "Waiting for {tool} to finish": "Esperando a que termine {tool}",
       "The reply is taking longer than usual.": "La respuesta está tardando más de lo habitual.",
       "Retrying the reply…": "Reintentando la respuesta…",
       "A new reply is waiting": "Tienes una nueva respuesta",
@@ -7975,6 +7978,7 @@ var init_fr = __esm({
   "src/client/team-ui/locales/fr.js"() {
     FR = {
       "The agent took too long to respond.": "L’agent a mis trop de temps à répondre.",
+      "Waiting for {tool} to finish": "En attente de la fin de {tool}",
       "The reply is taking longer than usual.": "La réponse prend plus de temps que d’habitude.",
       "Retrying the reply…": "Nouvelle tentative de réponse…",
       "A new reply is waiting": "Une nouvelle réponse vous attend",
@@ -10513,6 +10517,7 @@ var init_de = __esm({
   "src/client/team-ui/locales/de.js"() {
     DE = {
       "The agent took too long to respond.": "Der Agent hat zu lange für eine Antwort gebraucht.",
+      "Waiting for {tool} to finish": "Warten auf den Abschluss von {tool}",
       "The reply is taking longer than usual.": "Die Antwort dauert länger als üblich.",
       "Retrying the reply…": "Die Antwort wird erneut versucht…",
       "A new reply is waiting": "Eine neue Antwort wartet auf dich",
@@ -14253,6 +14258,7 @@ var init_i18n = __esm({
       "The DeepSeek account sign-in has expired.": "DeepSeek 账号的登录失效了。",
       "Could not reach the model service.": "连不上模型服务。",
       "The agent took too long to respond.": "Agent 回复超时。",
+      "Waiting for {tool} to finish": "等待 {tool} 完成",
       "The reply is taking longer than usual.": "回复时间比平时更长。",
       "Retrying the reply…": "正在重试回复…",
       "Too many requests. Wait a moment, then try again.": "请求太频繁，稍等一会儿再试。",

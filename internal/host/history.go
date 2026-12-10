@@ -198,11 +198,12 @@ func (h *execHistory) native(sessionID string, turn int64, tool cli.ToolEvent) {
 			return
 		}
 	} else if h.r.engine != nil {
-		trace := turns.NativeTrace{ID: tool.ID, Name: nativeToolName(tool), Status: tool.Status}
+		trace := turns.NativeTrace{ID: tool.ID, Name: nativeToolName(tool), Status: tool.Status, Summary: tool.Summary}
 		if len(tool.Input) > 0 {
 			trace.Args = string(tool.Input)
 		}
 		h.r.engine.TraceNativeTool(sessionID, trace)
+		h.r.liveChanged()
 	}
 	row := historyRow{"type": "tool", "id": tool.ID}
 	if name := nativeToolName(tool); name != "" && name != "result" {

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 type sseHub struct {
@@ -185,6 +186,7 @@ func main() {
 	var liveMu sync.Mutex
 	extraMainMsgs := []map[string]any{}
 	liveToolStatus := ""
+	var unanchoredToolSince int64
 	replyStatus := ""
 	streamStage := ""
 	const streamPrefix = "Streaming answer with [the reference](https://example.com/stream"
@@ -194,16 +196,19 @@ func main() {
 	statePayload := func() map[string]any {
 		emptyObjs := map[string]any{}
 		partsRunning, turns := map[string]any{}, map[string]any{}
-		replyWaits := map[string]string{}
+		replyWaits, activeTools := map[string]string{}, map[string]any{}
 		liveMu.Lock()
-		if liveToolStatus == "running" || replyStatus == "waiting" || replyStatus == "retrying" {
+		if unanchoredToolSince > 0 || liveToolStatus == "running" || replyStatus == "waiting" || replyStatus == "retrying" {
 			partsRunning["part-main-2"] = true
 			turns["part-main-2"] = map[string]any{"turn": 3}
 		}
 		if replyStatus == "waiting" || replyStatus == "retrying" {
 			replyWaits["part-main-2"] = replyStatus
 		}
-		liveKey := "e2e:" + liveToolStatus + ":" + replyStatus
+		if unanchoredToolSince > 0 {
+			activeTools["part-main-2"] = map[string]any{"name": "run_command", "summary": "Deploy to HK", "since": unanchoredToolSince}
+		}
+		liveKey := fmt.Sprintf("e2e:%s:%s:%d", liveToolStatus, replyStatus, unanchoredToolSince)
 		liveMu.Unlock()
 		return map[string]any{
 			"revision":            7,
@@ -266,15 +271,16 @@ func main() {
 			"btwCards":           map[string]any{},
 			"sideChats":          map[string]any{},
 			"work": map[string]any{
-				"approvals":  []any{},
-				"background": map[string]any{},
-				"bots":       map[string]any{},
-				"delegated":  map[string]any{},
-				"replyWaits": replyWaits,
-				"rooms":      map[string]any{},
-				"steered":    map[string]any{},
-				"turns":      turns,
-				"waiting":    map[string]any{},
+				"activeTools": activeTools,
+				"approvals":   []any{},
+				"background":  map[string]any{},
+				"bots":        map[string]any{},
+				"delegated":   map[string]any{},
+				"replyWaits":  replyWaits,
+				"rooms":       map[string]any{},
+				"steered":     map[string]any{},
+				"turns":       turns,
+				"waiting":     map[string]any{},
 			},
 			"bots": []map[string]any{
 				{
@@ -642,6 +648,24 @@ func main() {
 		liveToolStatus = body.Status
 		liveMu.Unlock()
 		hub.broadcast("chat-timeline", map[string]any{"sessionId": "part-main-2"})
+		replyOK(w, true)
+	}))
+
+	mux.HandleFunc("POST /__test/active-tool", withSession(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Active bool `json:"active"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected active tool state")
+			return
+		}
+		liveMu.Lock()
+		unanchoredToolSince = 0
+		if body.Active {
+			unanchoredToolSince = time.Now().Add(-70 * time.Minute).UnixMilli()
+		}
+		liveMu.Unlock()
+		hub.broadcast("live", map[string]any{})
 		replyOK(w, true)
 	}))
 
