@@ -138,7 +138,7 @@ func (e *Engine) listCursorModels(ctx context.Context, cwd string) ([]Model, err
 		}
 		seen[entry.Value] = true
 		model := Model{ID: entry.Value, Name: firstNonEmpty(entry.Name, entry.Value)}
-		setACPModelSettings(&model, entry.Options)
+		setACPModelSettings(&model, a.modelConfigOptions(entry.Options))
 		models = append(models, model)
 	}
 	raw, err = a.newSession(ctx, p, OpenOptions{Cwd: cwd})
@@ -156,10 +156,11 @@ func (e *Engine) listCursorModels(ctx context.Context, cwd string) ([]Model, err
 		return nil, err
 	}
 	defer a.closeCatalog(ctx, p, listed.SessionID)
+	listed.ConfigOptions = a.modelConfigOptions(listed.ConfigOptions)
 	if len(models) == 0 {
 		models = acpModels(listed)
 		applyACPModelCatalogSettings(listed, models)
-		listACPModelSettings(ctx, p, listed, models)
+		a.listACPModelSettings(ctx, p, listed, models)
 	} else {
 		current := listed.modelID()
 		for i := range models {
@@ -177,6 +178,22 @@ func (e *Engine) listCursorModels(ctx context.Context, cwd string) ([]Model, err
 	return models, nil
 }
 
+// Cursor labels both the independent On/Off Thinking control and the named
+// effort selector thought_level on some families. Keep both controls distinct.
+func cursorModelConfigOptions(options []acpConfigOption) {
+	thinking := acpConfigByID(options, "thinking")
+	if thinking == nil || thinking.Type != "select" || thinking.category() != "thought_level" ||
+		len(thinking.choices()) != 2 || !thinking.accepts("false") || !thinking.accepts("true") {
+		return
+	}
+	for _, option := range options {
+		if option.ID != thinking.ID && option.Type == "select" && option.category() == "thought_level" {
+			thinking.Category = "model_config"
+			return
+		}
+	}
+}
+
 // The legacy picker stored a single native variant id. When the agent now
 // advertises the family and separate controls, restore that exact combination.
 func (s *acpSession) cursorVariant(model string) (string, map[string]string) {
@@ -191,7 +208,11 @@ func (s *acpSession) cursorVariant(model string) (string, map[string]string) {
 		return model, nil
 	}
 	params := map[string]string{}
-	for pair := range strings.SplitSeq(strings.TrimSuffix(suffix, "]"), ",") {
+	body := strings.TrimSuffix(suffix, "]")
+	if body == "" {
+		return family, params
+	}
+	for pair := range strings.SplitSeq(body, ",") {
 		id, value, ok := strings.Cut(pair, "=")
 		if !ok || id == "" || value == "" || params[id] != "" {
 			return model, nil

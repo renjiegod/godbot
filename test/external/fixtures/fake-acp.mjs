@@ -77,6 +77,10 @@ const openCodeOptions = session => {
   return [
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: session.model,
       options: Object.entries(openCodeModels).map(([value, { name }]) => ({ value, name })) },
+    ...(cursorCatalog && efforts.length > 0 ? [
+      { id: 'thinking', category: 'thought_level', type: 'select', name: 'Thinking', currentValue: session.thinking ?? 'false',
+        options: [{ value: 'false', name: 'Off' }, { value: 'true', name: 'On' }] },
+    ] : []),
     ...(efforts.length === 0 ? [] : [
       { id: kiroControls ? 'effortLevel' : 'effort', ...(kiroControls ? {} : { category: 'thought_level' }),
         type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
@@ -248,7 +252,8 @@ async function runPrompt(session, prompt, requestId) {
   if (text.includes('show-state')) {
     const model = legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''
     const options = modelControls ? `; fast: ${session.fast ?? false}; detail: ${JSON.stringify(session.detail ?? 'expanded')}` : ''
-    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}`)
+    const thinking = cursorCatalog ? `; thinking: ${session.thinking ?? 'false'}` : ''
+    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}${thinking}`)
     return
   }
   if (text.includes('show-mode')) { finish(`mode: ${session.mode}; refused: ${refusedModes}`); return }
@@ -510,6 +515,8 @@ process.stdin.on('data', (chunk) => {
             session.model = value
           } else if (configId === (kiroControls ? 'effortLevel' : 'effort') && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
             session.thoughtLevel = value
+          } else if (cursorCatalog && configId === 'thinking' && ['true', 'false'].includes(value)) {
+            session.thinking = value
           } else if (modelControls && configId === 'fast' && (cursorCatalog ? ['true', 'false'].includes(value) : typeof value === 'boolean')) {
             session.fast = value
           } else if (modelControls && configId === 'detail' && ['', 'expanded'].includes(value)) {

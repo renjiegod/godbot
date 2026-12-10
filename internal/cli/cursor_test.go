@@ -32,9 +32,9 @@ func TestCursorReadsAndAppliesNativeModelControls(t *testing.T) {
 		t.Fatalf("missing Cursor model: %+v", models)
 	}
 	model := models[index]
-	picks := NativeOptions(model.Options, map[string]any{"fast": "true"})
-	if model.DefaultEffort != "medium" || picks["fast"] != "true" {
-		t.Fatalf("Cursor controls = %+v; native fast setting = %+v", model, picks)
+	picks := NativeOptions(model.Options, map[string]any{"fast": "true", "thinking": "true"})
+	if model.DefaultEffort != "medium" || picks["fast"] != "true" || picks["thinking"] != "true" {
+		t.Fatalf("Cursor controls = %+v; native settings = %+v", model, picks)
 	}
 	h := newRunner(t, map[string]Launch{CursorRoute: launch}, nil)
 	turn := Turn{
@@ -43,13 +43,20 @@ func TestCursorReadsAndAppliesNativeModelControls(t *testing.T) {
 		Messages: []llm.Message{msg("user", llm.RoleUser, "show-state")},
 	}
 	mustEqual(t, "completed turn", h.run(turn).Status, "completed")
-	if got := turnText(h.recorder("cursor"), "first"); !strings.Contains(got, "effort: research_mode; model: fixture/team/alternate:fast; fast: true") {
+	if got := turnText(h.recorder("cursor"), "first"); !strings.Contains(got, "effort: research_mode; model: fixture/team/alternate:fast; fast: true") ||
+		!strings.Contains(got, "thinking: true") {
 		t.Fatalf("native Cursor settings = %q", got)
 	}
-	turn.SessionID, turn.TurnID, turn.Model = "cursor-legacy", "legacy", modelID+"[fast=true,effort=research_mode]"
+	turn.SessionID, turn.TurnID, turn.Model = "cursor-legacy", "legacy", modelID+"[fast=true,thinking=true,effort=research_mode]"
 	turn.Effort, turn.Options = "", nil
 	mustEqual(t, "completed legacy turn", h.run(turn).Status, "completed")
-	if got := turnText(h.recorder("cursor-legacy"), "legacy"); !strings.Contains(got, "effort: research_mode; model: fixture/team/alternate:fast; fast: true") {
+	if got := turnText(h.recorder("cursor-legacy"), "legacy"); !strings.Contains(got, "effort: research_mode; model: fixture/team/alternate:fast; fast: true") ||
+		!strings.Contains(got, "thinking: true") {
 		t.Fatalf("native Cursor legacy settings = %q", got)
+	}
+	turn.SessionID, turn.TurnID, turn.Model = "cursor-plain", "plain", "fixture/plain[]"
+	mustEqual(t, "completed legacy turn without parameters", h.run(turn).Status, "completed")
+	if got := turnText(h.recorder("cursor-plain"), "plain"); !strings.Contains(got, "model: fixture/plain") {
+		t.Fatalf("native Cursor model from legacy ID = %q", got)
 	}
 }

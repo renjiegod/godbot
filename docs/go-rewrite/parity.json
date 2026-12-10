@@ -1417,6 +1417,13 @@
       "behavior": "The Go host reads agent-specific model and reasoning capabilities, applies the selected settings before a turn, and resumes compatible native conversations.",
       "dataFormat": "Both clients use existing model and modelOptions fields. Cursor accepts previously saved variant IDs, and DSH stores its creation preset in the native session record.",
       "goTask": "GB-466 verifies native catalogs, model settings, session isolation and paired Web and Android setting readback."
+    },
+    {
+      "delta": "b321dacec47665a2c6b0bd688913f281fb7961a86c1afb1d393afbba92dc92d5",
+      "contract": "Cursor models can offer a Thinking switch alongside separately named reasoning levels.",
+      "behavior": "The Go host displays and applies the two choices independently and resolves older bracketed model IDs with or without parameters.",
+      "dataFormat": "The named level remains in effort and the switch uses modelOptions.thinking with its native choice ID.",
+      "goTask": "GB-466 verifies the two controls together and retains compatibility with older Cursor picks."
     }
   ]
 }

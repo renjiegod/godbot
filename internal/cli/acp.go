@@ -314,7 +314,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		s.mode = decode[string](params.Update["currentModeId"])
 	case kind == "config_option_update":
 		if options := params.Update["configOptions"]; options != nil {
-			s.configOptions = decode[[]acpConfigOption](options)
+			s.configOptions = a.modelConfigOptions(decode[[]acpConfigOption](options))
 			if s.configChanged != nil {
 				close(s.configChanged)
 				s.configChanged = nil
@@ -630,7 +630,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	a.mu.Lock()
 	s.sessionID = firstNonEmpty(listed.SessionID, s.sessionID)
-	s.configOptions = listed.ConfigOptions
+	s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
 	if listed.Modes != nil {
 		s.mode = listed.Modes.CurrentModeID
 		for _, m := range listed.Modes.AvailableModes {
@@ -653,7 +653,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		o.Model, cursorParams = s.cursorVariant(o.Model)
 	}
 	if o.StrictACP {
-		if err := s.configureStrict(ctx, o); err != nil {
+		if err := s.configureStrict(ctx, o, cursorParams != nil); err != nil {
 			_ = s.release(ctx, false)
 			return nil, err
 		}
@@ -671,7 +671,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	// A model the agent does not take fails the open: going on would answer with a
 	// model the user did not pick.
-	if o.Model != "" && o.Model != "default" {
+	if o.Model != "" && (o.Model != "default" || cursorParams != nil) {
 		setModel := s.setOption
 		if a.engine.Def.Route() == CursorRoute {
 			setModel = s.confirmStrictOption
@@ -822,7 +822,7 @@ func (s *acpSession) setOption(ctx context.Context, category, value string) erro
 		}
 		if json.Unmarshal(reply, &listed) == nil && listed.ConfigOptions != nil {
 			a.mu.Lock()
-			s.configOptions = listed.ConfigOptions
+			s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
 			a.mu.Unlock()
 			if category == "model" && option != nil && option.accepts(value) {
 				if selected := configOptionOf(listed.ConfigOptions, "model"); selected != nil && !selected.matches(value) {
