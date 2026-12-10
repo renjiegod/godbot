@@ -155,8 +155,12 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 		return nil
 	}
 	source := Source{Kind: KindUser, RPCID: req.RequestID, Principal: req.Principal, ClientTimeZone: req.ClientTimeZone, OwnerInput: req.OwnerInput}
+	var wake func()
+	if req.Mode == ModeSteer && req.ExpectedTurn > 0 && req.OwnerInput {
+		wake, source.ChatSteer = e.chatSteerLocked(a, req.ExpectedTurn)
+	}
 	message := Message{ID: e.cfg.NewID(), Role: llm.RoleUser, Content: slices.Clone(req.Content), Source: mustJSON(source)}
-	if req.Mode == ModeSteer {
+	if req.Mode == ModeSteer && (req.ExpectedTurn == 0 || source.ChatSteer) {
 		err = e.steerLocked(a, message)
 	} else {
 		err = e.followupLocked(a, message)
@@ -164,7 +168,28 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 	if err != nil {
 		return remoteError(CodeAgentBusy, "prompt rejected", map[string]string{"reason": err.Error()})
 	}
+	if wake != nil {
+		wake()
+	}
 	return nil
+}
+
+func (e *Engine) chatSteerLocked(a *agent, turn int64) (func(), bool) {
+	if a == nil || turn <= 0 || !a.running || a.cause != nil || a.turn != turn || a.step == 0 ||
+		e.closed || e.updateDraining || e.readOnly() {
+		return nil, false
+	}
+	owner := e.owner(a.id)
+	origin := e.origin.active[a.id]
+	if owner.Kind != PrivateChat || origin == nil || origin.Kind != "person" || origin.ReadOnly || origin.Unattended ||
+		e.queuesSteering(a.id) ||
+		e.hooks.Switching(owner.BotID) || e.hooks.WaitsForApproval(a.id) {
+		return nil, false
+	}
+	if executor, ok := e.cfg.Executor.(ChatSteerer); ok {
+		return executor.ChatSteer(a.id, turn)
+	}
+	return nil, false
 }
 
 // promptRejected writes a team session's rejection reason to the diagnostics and

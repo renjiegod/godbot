@@ -1101,6 +1101,22 @@ func (r *Runner) Pending(sessionID string) []Request {
 // refusal (ErrSteerRefused) leaves the input undelivered: it belongs to a later
 // turn (SEM-INBOX-005). A user message never answers a pending request.
 func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) error {
+	return r.steer(ctx, sessionID, "", input)
+}
+
+func (r *Runner) canSteerTurn(sessionID, turnID string) bool {
+	lv := r.get(sessionID)
+	if lv == nil {
+		return false
+	}
+	lv.mu.Lock()
+	session := lv.session
+	ready := lv.turn == turnID && !lv.muted && !lv.ownTurn && len(lv.pending) == 0
+	lv.mu.Unlock()
+	return ready && session != nil && session.canSteerTurn(turnID)
+}
+
+func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, input []Input) error {
 	lv := r.get(sessionID)
 	if lv == nil {
 		return ErrTurnEnded
@@ -1110,7 +1126,7 @@ func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) err
 	}
 	lv.mu.Lock()
 	turnID, session := lv.turn, lv.session
-	if turnID == "" || session == nil {
+	if turnID == "" || session == nil || (expectedTurn != "" && turnID != expectedTurn) {
 		lv.mu.Unlock()
 		return ErrTurnEnded
 	}

@@ -252,24 +252,37 @@ export function enterSends(event, prefs) {
     !event.isComposing && event.keyCode !== 229 && sendsOnEnter(prefs)
 }
 
-// What a submitted draft does: nothing, a side question, or a message. A message sent
-// while a turn runs waits in the queue; otherwise it starts the next turn.
-export function submission(draft, { sessionId, running, allowSide = true }) {
+export function enterQueues(event) {
+  return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+    !event.getModifierState?.('AltGraph') && !event.isComposing && event.keyCode !== 229 && !event.repeat
+}
+
+export function draftCanSteer(draft, { running, steerTurn }) {
+  return running && Number.isSafeInteger(steerTurn) && steerTurn > 0 && !draftEmpty(draft) &&
+    (draft.attachments?.length ?? 0) === 0 && !/^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(draft.text.trimStart())
+}
+
+// A steer follows the turn that was visible when the user sent the draft.
+export function submission(draft, { sessionId, running, steerTurn, mode, allowSide = true }) {
   const text = String(draft?.text ?? '').replace(/\s+$/u, '')
   const attachments = draft?.attachments ?? []
   if (text.trim() === '' && attachments.length === 0) return { kind: 'empty' }
   const side = allowSide && parseSideLine(text)
   if (side) return { kind: 'side', sessionId, args: side.args, attachments }
-  return { kind: 'send', sessionId, text, attachments, placement: running ? 'queued' : 'transcript' }
+  const steer = mode !== 'queue' && draftCanSteer({ text, attachments }, { running, steerTurn })
+  return { kind: 'send', sessionId, text, attachments, placement: running && !steer ? 'queued' : 'transcript',
+    ...(steer ? { mode: 'steer', expectedTurn: steerTurn } : mode === 'queue' ? { mode } : {}) }
 }
 
 // The `send` payload once attachments are staged. The request id makes a retried send
 // count once (SEM-REQ-006).
-export function sendPayload({ sessionId, text, requestId }, imageIds = [], fileIds = []) {
+export function sendPayload({ sessionId, text, requestId, mode, expectedTurn }, imageIds = [], fileIds = []) {
   return {
     sessionId,
     text,
     requestId,
+    ...(mode ? { mode } : {}),
+    ...(mode === 'steer' ? { expectedTurn } : {}),
     ...(imageIds.length > 0 ? { images: imageIds } : {}),
     ...(fileIds.length > 0 ? { files: fileIds } : {}),
   }
@@ -292,7 +305,7 @@ export function settleSubmissions(pending, { queue = [], items = [], turnRunning
   return pending.filter((entry) => {
     if (entry.trackDelivery) return entry.delivery !== 'completed' || !(entry.inTranscript || displayed.has(entry.requestId))
     if (!entry.sent) return true
-    if (queued.has(entry.requestId) && (entry.placement === 'queued' || turnRunning)) return false
+    if (queued.has(entry.requestId) && (entry.placement === 'queued' || entry.mode === 'steer' || turnRunning)) return false
     const shown = items.some(item => {
       if (item?.kind !== 'user') return false
       if (item.requestId) return item.requestId === entry.requestId

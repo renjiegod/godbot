@@ -20,8 +20,9 @@ import (
 )
 
 var (
-	_ team.Writer            = (*Runtime)(nil)
-	_ team.ConversationClock = (*Runtime)(nil)
+	_                team.Writer            = (*Runtime)(nil)
+	_                team.ConversationClock = (*Runtime)(nil)
+	slashChatCommand                        = regexp.MustCompile(`^/[\pL\pN_:-]+(?:[\s\pZ]|$)`)
 )
 
 // refusal is an error with the team channel code it answers with
@@ -633,11 +634,25 @@ func (r *Runtime) target(ref string) (string, error) {
 	return out, nil
 }
 
-// send is the team channel's send: a user message queued for a Bot's chat
+// send is the team channel's send: a user message for a Bot's chat
 // (core/channel.js send and sendUser). The request id was checked by the channel
 // (SEM-REQ-006).
 func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	text := strings.TrimSpace(str(body["text"]))
+	mode := turns.ModeQueue
+	if raw := body["mode"]; raw != nil {
+		mode = turns.Mode(str(raw))
+		if mode != turns.ModeQueue && mode != turns.ModeSteer {
+			return invalid("Send mode must be queue or steer.")
+		}
+	}
+	var expectedTurn int64
+	if raw := body["expectedTurn"]; raw != nil {
+		var ok bool
+		if expectedTurn, ok = integer(raw); !ok || expectedTurn <= 0 {
+			return invalid("The expected turn must be a positive integer.")
+		}
+	}
 	var imageIDs []string
 	if list, ok := body["images"].([]any); ok {
 		for _, id := range list {
@@ -753,7 +768,12 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: turns.ModeQueue,
+	// The composer targets a top-level turn of the part it displayed. If that
+	// part rolled over, a turn with the same number in the new part is unrelated.
+	if !caller.IsOwner() || expectedTurn == 0 || ref != sessionID || len(imageIDs)+len(fileIDs) != 0 || slashChatCommand.MatchString(text) {
+		mode = turns.ModeQueue
+	}
+	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: mode, ExpectedTurn: expectedTurn,
 		Content: content, Principal: principal, OwnerInput: caller.IsOwner()}); err != nil {
 		return err
 	}

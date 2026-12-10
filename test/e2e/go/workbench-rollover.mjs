@@ -58,7 +58,7 @@ export async function verifyPairedRollover({ owner, controller, remote, relay, c
   try {
     const composer = oldChat.locator('[data-composer-card]')
     await composer.getByRole('textbox').fill(text)
-    const button = composer.getByRole('button', { name: /^(Send message|发送消息)$/u, exact: true })
+    const button = composer.getByRole('button', { name: /^(Queue message|排队发送|Send message|发送消息)$/u, exact: true })
     try {
       const lostSend = page.waitForEvent('requestfailed', { predicate: isSend })
       const [posted] = await Promise.all([lostSend, button.click()])
