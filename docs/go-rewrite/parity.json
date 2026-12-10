@@ -1368,6 +1368,13 @@
       "behavior": "The rebuilt assets deliver the GB-434 fixes on the v1.1.60 source baseline.",
       "dataFormat": "The build refreshes asset bytes and the build fingerprint.",
       "goTask": "Verify the rebuilt Web assets and shared link before preparing the signed Go release."
+    },
+    {
+      "delta": "47bb4d3b585bb787f14aca21ff59f810f44cbf231e8e38c5911d7c2b4c1ba168",
+      "contract": "Web and Android use the host's per-model reasoning catalog and the existing Bot effort setting.",
+      "behavior": "OpenCode validates its own model variants, retains explicit effort across turns and replays the chat when returning to the CLI's automatic level.",
+      "dataFormat": "Bot settings retain the existing effort field. The Go native session record optionally stores its last explicit OpenCode variant.",
+      "goTask": "GB-438 verifies Web creation, two-way Android settings, and provider requests after effort changes and host restart with OpenCode 1.19.6."
     }
   ]
 }
