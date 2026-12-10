@@ -69,7 +69,10 @@ else {
   assert.deepEqual((await read()).providers,[])
   const custom = await host.bot('local-agent-add', { name: 'Fixture ACP', command: join(host.bin, 'opencode') })
   const all = await host.bot('local-agent-usage')
-  assert.deepEqual(all.providers.map(agent => agent.route).sort(), [...Object.keys(ENGINES), custom.route].sort())
+  const providers = [...Object.keys(ENGINES), custom.route]
+  // DSH is a built-in local Agent in the Go host.
+  if (candidate.kind === 'go') providers.push('local-dsh')
+  assert.deepEqual(all.providers.map(agent => agent.route).sort(), providers.sort())
   assert.equal(all.totals.today.reports, 0)
   await owner('sandbox-settings-set',{enabled:true})
   await owner('provider-account-save',{kind:'antigravity',accountId:'test-alpha',name:'Metered guest'})
