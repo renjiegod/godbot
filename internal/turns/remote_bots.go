@@ -11,41 +11,47 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 // RemoteBotRequest carries an authenticated workbench's bot message. The
 // authenticated peer is supplied by the transport and is never a wire field.
 type RemoteBotRequest struct {
-	ID              string `json:"id"`
-	BotID           string `json:"botId"`
-	FromBotID       string `json:"fromBotId"`
-	FromName        string `json:"fromName"`
-	FromMachine     string `json:"fromMachine"`
-	Message         string `json:"message"`
-	Title           string `json:"title"`
-	Thread          string `json:"thread"`
-	Conversation    string `json:"conversation"`
-	NewConversation bool   `json:"newConversation"`
-	ReplyToUser     bool   `json:"replyToUser"`
+	ID                string   `json:"id"`
+	BotID             string   `json:"botId"`
+	FromBotID         string   `json:"fromBotId"`
+	FromName          string   `json:"fromName"`
+	FromMachine       string   `json:"fromMachine"`
+	Message           string   `json:"message"`
+	Title             string   `json:"title"`
+	Thread            string   `json:"thread"`
+	Conversation      string   `json:"conversation"`
+	NewConversation   bool     `json:"newConversation"`
+	ReplyToUser       bool     `json:"replyToUser"`
+	AttachmentIDs     []string `json:"attachmentIds,omitempty"`
+	AcceptsReplyFiles bool     `json:"acceptsReplyFiles,omitempty"`
 }
 
 type RemoteBotReceipt struct {
-	ID           string `json:"id"`
-	State        string `json:"state"`
-	BotName      string `json:"botName"`
-	Conversation string `json:"conversation"`
-	Reply        string `json:"reply,omitempty"`
+	ID            string   `json:"id"`
+	State         string   `json:"state"`
+	BotName       string   `json:"botName"`
+	Conversation  string   `json:"conversation"`
+	Reply         string   `json:"reply,omitempty"`
+	AttachmentIDs []string `json:"attachmentIds,omitempty"`
 }
 
 // remoteInbox stays on the durable inbox row. Retrying reads that same row,
 // including the terminal reply, without reading another bot's transcript.
 type remoteInbox struct {
-	ID          string `json:"id"`
-	Peer        string `json:"peer,omitempty"`
-	FromBotID   string `json:"fromBotId"`
-	Thread      string `json:"thread,omitempty"`
-	Fingerprint string `json:"fingerprint"`
-	Reply       string `json:"reply,omitempty"`
+	ID                string   `json:"id"`
+	Peer              string   `json:"peer,omitempty"`
+	FromBotID         string   `json:"fromBotId"`
+	Thread            string   `json:"thread,omitempty"`
+	Fingerprint       string   `json:"fingerprint"`
+	Reply             string   `json:"reply,omitempty"`
+	AcceptsReplyFiles bool     `json:"acceptsReplyFiles,omitempty"`
+	ReplyAttachments  []string `json:"replyAttachments,omitempty"`
 }
 
 func remoteDigest(value any) string {
@@ -87,6 +93,7 @@ func (e *Engine) remoteReceipt(row *InboxRow) (RemoteBotReceipt, error) {
 	receipt := RemoteBotReceipt{ID: row.Remote.ID, State: row.State, BotName: bot.Name, Conversation: row.Conversation}
 	if row.State == RowReplied && row.Args.Audience != "user" {
 		receipt.Reply = row.Remote.Reply
+		receipt.AttachmentIDs = slices.Clone(row.Remote.ReplyAttachments)
 	}
 	return receipt, nil
 }
@@ -101,30 +108,66 @@ func (e *Engine) RemoteBotStatus(peer, id string) (RemoteBotReceipt, error) {
 	return e.remoteReceipt(row)
 }
 
+// KnownRemoteBotRequest checks a replay before the host tries to fetch its files.
+func (e *Engine) KnownRemoteBotRequest(peer string, req RemoteBotRequest) (RemoteBotReceipt, bool, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, err := e.validateRemoteBotRequest(peer, req); err != nil {
+		return RemoteBotReceipt{}, false, err
+	}
+	return e.knownRemoteBotRequest(peer, remoteExchange(peer, req.ID), remoteDigest(req))
+}
+
+func (e *Engine) validateRemoteBotRequest(peer string, req RemoteBotRequest) (Bot, error) {
+	if !e.inboxOn() || !e.inboxWritable() {
+		return Bot{}, ErrInboxReadOnly
+	}
+	if peer == "" || req.ID == "" || req.BotID == "" || req.FromBotID == "" ||
+		strings.TrimSpace(req.Message) == "" || req.Thread == "" || req.NewConversation && req.Conversation != "" {
+		return Bot{}, ErrRefused{Text: "invalid cross-machine bot request"}
+	}
+	bot, ok := e.botOf(req.BotID)
+	if !ok || bot.Private {
+		return Bot{}, ErrRemoteBotUnavailable
+	}
+	return bot, nil
+}
+
+func (e *Engine) knownRemoteBotRequest(peer, id, digest string) (RemoteBotReceipt, bool, error) {
+	row := e.inbox.rows[id]
+	if row == nil {
+		return RemoteBotReceipt{}, false, nil
+	}
+	if row.Remote == nil || row.Args.Role != "request" || row.Remote.Peer != peer || row.Remote.Fingerprint != digest {
+		return RemoteBotReceipt{}, true, ErrRefused{Text: "this cross-machine message ID already names a different request"}
+	}
+	receipt, err := e.remoteReceipt(row)
+	return receipt, true, err
+}
+
 func (e *Engine) ReceiveRemoteBot(ctx context.Context, peer string, req RemoteBotRequest) (RemoteBotReceipt, error) {
+	return e.ReceiveRemoteBotFiles(ctx, peer, req, nil)
+}
+
+// ReceiveRemoteBotFiles admits a request after its authenticated transfer
+// references have been imported as local session attachments by the host.
+func (e *Engine) ReceiveRemoteBotFiles(ctx context.Context, peer string, req RemoteBotRequest, files []session.FileRef) (RemoteBotReceipt, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err := ctx.Err(); err != nil {
 		return RemoteBotReceipt{}, err
 	}
-	if !e.inboxOn() || !e.inboxWritable() {
-		return RemoteBotReceipt{}, ErrInboxReadOnly
-	}
-	if peer == "" || req.ID == "" || req.BotID == "" || req.FromBotID == "" ||
-		strings.TrimSpace(req.Message) == "" || req.Thread == "" || req.NewConversation && req.Conversation != "" {
-		return RemoteBotReceipt{}, ErrRefused{Text: "invalid cross-machine bot request"}
-	}
-	bot, ok := e.botOf(req.BotID)
-	if !ok || bot.Private {
-		return RemoteBotReceipt{}, ErrRemoteBotUnavailable
+	bot, err := e.validateRemoteBotRequest(peer, req)
+	if err != nil {
+		return RemoteBotReceipt{}, err
 	}
 	id := remoteExchange(peer, req.ID)
 	digest := remoteDigest(req)
-	if row := e.inbox.rows[id]; row != nil {
-		if row.Remote == nil || row.Remote.Peer != peer || row.Remote.Fingerprint != digest {
-			return RemoteBotReceipt{}, ErrRefused{Text: "this cross-machine message ID already names a different request"}
-		}
-		return e.remoteReceipt(row)
+	if receipt, found, err := e.knownRemoteBotRequest(peer, id, digest); found {
+		return receipt, err
+	}
+	if len(files) != len(req.AttachmentIDs) {
+		return RemoteBotReceipt{}, ErrRefused{Text: "cross-machine bot attachments are incomplete"}
 	}
 	label := remoteLabel(req.FromName)
 	if label == "" {
@@ -145,9 +188,9 @@ func (e *Engine) ReceiveRemoteBot(ctx context.Context, peer string, req RemoteBo
 		return RemoteBotReceipt{}, errors.New("the remote conversation could not be opened")
 	}
 	actor := "remote-bot/" + remoteDigest([]string{peer, req.FromBotID})
-	delivery := Delivery{From: actor, FromName: label, To: bot.ID, SessionID: part, Text: body.Text, Files: body.Files, Length: body.Length,
+	delivery := Delivery{From: actor, FromName: label, To: bot.ID, SessionID: part, Text: body.Text, Files: appendRemoteFiles(body.Files, files), Length: body.Length,
 		Title: remoteLabel(req.Title), Role: "request", ExchangeID: id, Initiator: remoteOrigin(actor), OpensConversation: created}
-	opt := EnqueueOptions{remote: &remoteInbox{ID: req.ID, Peer: peer, FromBotID: req.FromBotID, Thread: req.Thread, Fingerprint: digest}}
+	opt := EnqueueOptions{remote: &remoteInbox{ID: req.ID, Peer: peer, FromBotID: req.FromBotID, Thread: req.Thread, Fingerprint: digest, AcceptsReplyFiles: req.AcceptsReplyFiles}}
 	if body.Length != 0 {
 		opt.FullText = req.Message
 	}
@@ -162,6 +205,73 @@ func (e *Engine) ReceiveRemoteBot(ctx context.Context, peer string, req RemoteBo
 		return RemoteBotReceipt{}, err
 	}
 	return e.remoteReceipt(row)
+}
+
+func appendRemoteFiles(blockFiles []json.RawMessage, files []session.FileRef) []json.RawMessage {
+	for _, file := range files {
+		blockFiles = append(blockFiles, mustJSON(file))
+	}
+	return blockFiles
+}
+
+// RemoteBotReplyTarget gives the authenticated peer for the current inbound
+// request. A local child turn or an old turn in the same conversation cannot
+// use that request as a file destination.
+func (e *Engine) RemoteBotReplyTarget(sessionID string, turn int64) (peer, requestID string, err error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	row, err := e.remoteBotReplyRow(sessionID, turn)
+	if err != nil {
+		return "", "", err
+	}
+	return row.Remote.Peer, row.Remote.ID, nil
+}
+
+func (e *Engine) remoteBotReplyRow(sessionID string, turn int64) (*InboxRow, error) {
+	entry := e.live[sessionID]
+	origin := e.origin.current(sessionID)
+	if entry == nil || !entry.hasTurn || entry.turn != turn || entry.switched || entry.info == nil ||
+		entry.info.Role != "request" || !origin.RemoteBot || origin.ReadOnly {
+		return nil, ErrRefused{Text: "reply files require an active remote bot request"}
+	}
+	row := e.inbox.rows[entry.info.ExchangeID]
+	if row == nil || row.Remote == nil || row.Remote.Peer == "" || row.Args.Role != "request" ||
+		!e.currentRow(row) || !e.rowActive(row, sessionID, turn) || row.State != RowAccepted ||
+		row.Args.To != e.selfOf(sessionID) {
+		return nil, ErrRefused{Text: "reply files require an active remote bot request"}
+	}
+	if row.Args.Audience == "user" || !row.Remote.AcceptsReplyFiles {
+		return nil, ErrRefused{Text: "the sender of this request cannot receive reply files"}
+	}
+	return row, nil
+}
+
+// SetRemoteBotReplyAttachments records the selected transfer IDs under the
+// request before its reply can be returned. A repeated call with the same
+// selection is harmless.
+func (e *Engine) SetRemoteBotReplyAttachments(sessionID string, turn int64, requestID string, ids []string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	row, err := e.remoteBotReplyRow(sessionID, turn)
+	if err != nil {
+		return err
+	}
+	if row.Remote.ID != requestID || len(ids) == 0 {
+		return ErrRefused{Text: "reply files do not belong to this remote bot request"}
+	}
+	if len(row.Remote.ReplyAttachments) != 0 {
+		if slices.Equal(row.Remote.ReplyAttachments, ids) {
+			return e.save(true)
+		}
+		return ErrRefused{Text: "files are already attached to this remote bot reply"}
+	}
+	row.Remote.ReplyAttachments = slices.Clone(ids)
+	e.touch(FieldInbox, row.ID)
+	if err := e.save(true); err != nil {
+		row.Remote.ReplyAttachments = nil
+		return err
+	}
+	return nil
 }
 
 func (e *Engine) remotePart(ctx context.Context, peer string, req RemoteBotRequest, id string) (string, bool, error) {
@@ -265,6 +375,11 @@ func (e *Engine) DropRemoteBotWork(id string) error {
 // RemoteBotReply is only called for a locally recorded outbox entry. Admission
 // of the reply and release of any parent wait are a single durable state change.
 func (e *Engine) RemoteBotReply(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, text string) error {
+	return e.RemoteBotReplyFiles(ctx, id, senderBotID, senderSessionID, remoteTarget, remoteName, text, nil)
+}
+
+// RemoteBotReplyFiles admits the terminal result with any imported files.
+func (e *Engine) RemoteBotReplyFiles(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, text string, files []session.FileRef) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -277,7 +392,11 @@ func (e *Engine) RemoteBotReply(ctx context.Context, id, senderBotID, senderSess
 		return errors.New("invalid cross-machine reply")
 	}
 	replyID := "remote-reply/" + id
-	digest := remoteDigest([]string{id, senderBotID, senderSessionID, remoteTarget, text})
+	fields := []string{id, senderBotID, senderSessionID, remoteTarget, text}
+	digest := remoteDigest(fields)
+	if len(files) != 0 {
+		digest = remoteDigest([]any{fields, files})
+	}
 	if row := e.inbox.rows[replyID]; row != nil {
 		if row.Remote == nil || row.Remote.Fingerprint != digest {
 			return errors.New("this message already has a different reply")
@@ -311,7 +430,7 @@ func (e *Engine) RemoteBotReply(ctx context.Context, id, senderBotID, senderSess
 		return errors.New("the reply exceeds this host's inline and attachment capacity")
 	}
 	args := Delivery{From: remoteTarget, FromName: name, To: senderBotID, SessionID: head, Role: "reply", ReplyTo: id,
-		ExchangeID: replyID, Text: body.Text, Files: body.Files, Length: body.Length, Initiator: remoteOrigin(remoteTarget)}
+		ExchangeID: replyID, Text: body.Text, Files: appendRemoteFiles(body.Files, files), Length: body.Length, Initiator: remoteOrigin(remoteTarget)}
 	if work := e.works[id]; work != nil {
 		args.Work = work.Parent
 	} else if e.abandoned[id] != nil {

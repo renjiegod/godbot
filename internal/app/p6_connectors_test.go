@@ -213,13 +213,13 @@ func TestP6Connectors(t *testing.T) {
 	}
 	toolCalls := fakemessages.Matching(h.model.Calls(), inputHas("TICKET read r1"))
 	names := toolCalls[0].ToolNames()
-	for _, name := range []string{"mcp__tickets__read", "mcp__tickets__write", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
+	for _, name := range []string{"attach_bot_reply", "mcp__tickets__read", "mcp__tickets__write", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
 		if !slices.Contains(names, name) {
 			t.Fatalf("the Bot was not offered %s: %v", name, names)
 		}
 	}
-	if len(names) != 71+3+3 {
-		t.Fatalf("%d tools, want 77 (71, three connector tools, three resource tools)", len(names))
+	if len(names) != 72+3+3 {
+		t.Fatalf("%d tools, want 78 (72 built-in, three connector, three resource tools)", len(names))
 	}
 	part := h.part(lead.id)
 	var tools struct {

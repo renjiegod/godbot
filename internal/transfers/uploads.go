@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/google/uuid"
@@ -40,8 +41,12 @@ type uploadView struct {
 
 type uploadJob struct {
 	uploadView
-	Key  []byte   `json:"key,omitempty"`
-	Init itemInit `json:"init"`
+	Key          []byte   `json:"key,omitempty"`
+	Init         itemInit `json:"init"`
+	BotSHA256    string   `json:"botSha256,omitempty"`
+	BotStagedAt  int64    `json:"botStagedAt,omitempty"`
+	BotExpiresAt int64    `json:"botExpiresAt,omitempty"`
+	BotRejected  bool     `json:"botRejected,omitempty"`
 }
 
 func (p *profile) uploadDir(id string) string  { return filepath.Join(p.dir, "outbox", id) }
@@ -82,12 +87,8 @@ func (p *profile) newUpload(ctx context.Context, req uploadRequest) (uploadView,
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	for _, id := range req.Targets {
-		if !validID(id) || id == p.session.DeviceID || !slices.ContainsFunc(state.Devices, func(d device) bool {
-			return d.ID == id && d.publicKeys.valid() && p.identity.Pins[id] == d.publicKeys
-		}) {
-			return uploadView{}, errDeviceUnavailable
-		}
+	if err := p.requireUploadTargets(state, req.Targets); err != nil {
+		return uploadView{}, err
 	}
 	job := uploadJob{uploadView: uploadView{uploadRequest: req, ID: uuid.NewString(), Status: "staging"}}
 	dir := p.uploadDir(job.ID)
@@ -105,6 +106,18 @@ func (p *profile) newUpload(ctx context.Context, req uploadRequest) (uploadView,
 	return job.uploadView, saveJSON(p.uploadPath(job.ID), job)
 }
 
+// requireUploadTargets is called with p.mu held.
+func (p *profile) requireUploadTargets(state relayState, targets []string) error {
+	for _, id := range targets {
+		if !validID(id) || id == p.session.DeviceID || !slices.ContainsFunc(state.Devices, func(d device) bool {
+			return d.ID == id && d.publicKeys.valid() && p.identity.Pins[id] == d.publicKeys
+		}) {
+			return errDeviceUnavailable
+		}
+	}
+	return nil
+}
+
 func (p *profile) stage(id string, index int64, body io.Reader) (uploadView, error) {
 	data, err := io.ReadAll(io.LimitReader(body, chunkSize+1))
 	if err != nil {
@@ -116,7 +129,7 @@ func (p *profile) stage(id string, index int64, body io.Reader) (uploadView, err
 	if err != nil {
 		return uploadView{}, err
 	}
-	if job.Status != "staging" || index < 0 || index >= chunks(job.Size) || index > job.NextChunk || p.outgoing[id] {
+	if job.BotSHA256 != "" || job.Status != "staging" || index < 0 || index >= chunks(job.Size) || index > job.NextChunk || p.outgoing[id] {
 		return job.uploadView, errSequence
 	}
 	if int64(len(data)) != chunkLength(job.Size, index) {
@@ -151,21 +164,27 @@ func (p *profile) startUpload(id string, retry bool) (uploadView, error) {
 	if err != nil {
 		return uploadView{}, err
 	}
-	if p.outgoing[id] {
-		return job.uploadView, nil
+	if job.BotSHA256 != "" {
+		return uploadView{}, errMissing
 	}
-	if job.Status == "committed" {
-		return job.uploadView, nil
+	err = p.startUploadJob(&job, retry)
+	return job.uploadView, err
+}
+
+// startUploadJob is called with p.mu held.
+func (p *profile) startUploadJob(job *uploadJob, retry bool) error {
+	if p.outgoing[job.ID] || job.Status == "committed" {
+		return nil
 	}
 	if job.NextChunk != chunks(job.Size) || retry && job.Status == "staging" {
-		return job.uploadView, errSequence
+		return errSequence
 	}
-	job.Status, job.Error = "uploading", ""
-	if err := saveJSON(p.uploadPath(id), job); err != nil {
-		return job.uploadView, err
+	job.Status, job.Error, job.BotRejected = "uploading", "", false
+	if err := saveJSON(p.uploadPath(job.ID), job); err != nil {
+		return err
 	}
-	p.launchUpload(job)
-	return job.uploadView, nil
+	p.launchUpload(*job)
+	return nil
 }
 
 // launchUpload is called while the profile lock is held.
@@ -181,11 +200,24 @@ func (p *profile) launchUpload(job uploadJob) {
 		delete(p.outgoing, job.ID)
 		if err == nil {
 			job.Status = "committed"
-			_ = saveJSON(p.uploadPath(job.ID), job)
-			_ = os.RemoveAll(p.uploadDir(job.ID))
+			if job.BotSHA256 != "" {
+				job.Init, job.Key = itemInit{}, nil
+				if saveJSON(p.uploadPath(job.ID), job) == nil {
+					_ = os.Remove(filepath.Join(p.uploadDir(job.ID), "content"))
+				}
+			} else {
+				_ = saveJSON(p.uploadPath(job.ID), job)
+				_ = os.RemoveAll(p.uploadDir(job.ID))
+			}
 		} else if p.ctx.Err() == nil {
 			job.Status, job.Error = "error", userError(err)
-			_ = saveJSON(p.uploadPath(job.ID), job)
+			job.BotRejected = job.BotSHA256 != "" && rejectedBotFile(err)
+			if job.BotRejected {
+				job.Init, job.Key = itemInit{}, nil
+			}
+			if saveJSON(p.uploadPath(job.ID), job) == nil && job.BotRejected {
+				_ = os.Remove(filepath.Join(p.uploadDir(job.ID), "content"))
+			}
 		}
 	})
 }
@@ -215,7 +247,7 @@ func (p *profile) send(job *uploadJob) error {
 		return errCorrupt
 	}
 	if item.CommittedAt > 0 {
-		return nil
+		return p.recordBotCommit(job, item)
 	}
 	box, err := aead(job.Key)
 	if err != nil {
@@ -241,7 +273,23 @@ func (p *profile) send(job *uploadJob) error {
 			return readErr
 		}
 	}
-	return relayJSON(p.ctx, p.session, http.MethodPost, job.ID+"/commit", "", nil, &item)
+	if err := relayJSON(p.ctx, p.session, http.MethodPost, job.ID+"/commit", "", nil, &item); err != nil {
+		return err
+	}
+	return p.recordBotCommit(job, item)
+}
+
+func (p *profile) recordBotCommit(job *uploadJob, item relayItem) error {
+	if job.BotSHA256 == "" {
+		return nil
+	}
+	if item.ID != job.ID || item.SenderID != p.session.DeviceID || !slices.Equal(item.Targets, job.Targets) ||
+		item.Size != job.Size || item.Meta != job.Init.Meta || item.Signature != job.Init.Signature ||
+		item.CommittedAt <= 0 || item.ExpiresAt <= time.Now().UnixMilli() {
+		return errCorrupt
+	}
+	job.BotExpiresAt = item.ExpiresAt
+	return nil
 }
 
 func (p *profile) prepare(job *uploadJob, f *os.File) error {
@@ -253,9 +301,13 @@ func (p *profile) prepare(job *uploadJob, f *os.File) error {
 	if length != job.Size {
 		return errCorrupt
 	}
+	digest := hex.EncodeToString(sum.Sum(nil))
+	if job.BotSHA256 != "" && job.BotSHA256 != digest {
+		return errCorrupt
+	}
 	key := make([]byte, 32)
 	rand.Read(key)
-	meta, err := sealMetadata(key, job.ID, metadata{job.Kind, job.Name, job.MIME, hex.EncodeToString(sum.Sum(nil))})
+	meta, err := sealMetadata(key, job.ID, metadata{job.Kind, job.Name, job.MIME, digest})
 	if err != nil {
 		return err
 	}
@@ -287,7 +339,7 @@ func (p *profile) prepare(job *uploadJob, f *os.File) error {
 func (p *profile) cancelUpload(ctx context.Context, id string) error {
 	p.mu.Lock()
 	job, err := p.loadUpload(id)
-	if err != nil || p.outgoing[id] {
+	if err != nil || job.BotSHA256 != "" || p.outgoing[id] {
 		p.mu.Unlock()
 		if err != nil {
 			return err

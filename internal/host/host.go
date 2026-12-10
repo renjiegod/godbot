@@ -277,6 +277,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 			r.relayAccount = account
 			r.computers.Account, r.workbenches.Account = account.Session, account.Session
 			r.applyRelayAccount(account.Session())
+			r.fileTransfers = transfers.New(r.ctx, r.home.Dir, account.Session)
 		}
 	}
 	r.db = session.NewStore(cfg.Home, session.WithClock(cfg.Now))

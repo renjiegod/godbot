@@ -74,6 +74,12 @@ func Catalog() *Schemas {
 				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
 			case "message_bot":
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
+				tool.Parameters = bytes.Replace(tool.Parameters, []byte(`"work_intent":`), []byte(`"attachments": {
+					"type": "array",
+					"items": { "type": "string" },
+					"maxItems": 8,
+					"description": "Workspace paths to files explicitly requested for a remote Bot on the same relay account. Up to 256 MiB total."
+				}, "work_intent":`), 1)
 			case "work_link":
 				// Review follow-ups are an extension of the frozen DSH catalog.
 				tool.Description = "Attach a work item you own in this chat scope. Pick up a planned item or one awaiting your update. To revise your pending review at the workspace owner's explicit request in the original direct conversation, set revise to true and pass evidence_revision from work_context."
@@ -101,6 +107,20 @@ func Catalog() *Schemas {
 				}`)
 			}
 		}
+		s.Team = append(s.Team, Schema{
+			Name:        "attach_bot_reply",
+			Description: "Attach explicitly requested workspace files to the reply to an active remote Bot request. Use one call with all result files, then finish with your normal reply. The files go to the original requesting Bot on the same relay account.",
+			Parameters: json.RawMessage(`{
+				"type": "object",
+				"properties": {
+					"attachments": {
+						"type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 8,
+						"description": "Paths inside your workspace. Up to 256 MiB total."
+					}
+				},
+				"required": ["attachments"]
+			}`),
+		})
 		schemas = &s
 		byName = map[string]Schema{}
 		for _, group := range [][]Schema{s.Dsh, s.Team, s.Browser, s.LocalAgent, s.MCPResources} {

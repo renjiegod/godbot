@@ -6,7 +6,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,6 +84,12 @@ type Session struct {
 	Provider   string                 `json:"provider,omitempty"`
 	Server     string                 `json:"server"`
 	Links      map[string]Credentials `json:"links,omitempty"`
+}
+
+// Realm identifies the authenticated account independently of a device login.
+func (s Session) Realm() string {
+	digest := sha256.Sum256([]byte(s.Server + "\x00" + s.AccountID + "\x00" + s.AccountKey))
+	return hex.EncodeToString(digest[:])
 }
 
 type Manager struct {
@@ -509,7 +517,8 @@ func (m *Manager) Logout(ctx context.Context) error {
 
 type Target struct {
 	Link
-	Name string
+	Name            string
+	AccountDeviceID string
 }
 
 func (s Session) Targets(ctx context.Context, kind string) ([]Target, error) {
@@ -524,7 +533,7 @@ func (s Session) Targets(ctx context.Context, kind string) ([]Target, error) {
 		}
 		for _, link := range device.Links {
 			if link.Kind == kind && link.Role == "host" {
-				targets = append(targets, Target{Link: link, Name: device.Name})
+				targets = append(targets, Target{Link: link, Name: device.Name, AccountDeviceID: device.ID})
 			}
 		}
 	}
