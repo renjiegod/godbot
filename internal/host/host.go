@@ -187,13 +187,14 @@ type Runtime struct {
 	sched   *schedule.Scheduler
 	creates setupCreates
 
-	mu      sync.Mutex
-	st      *teamState
-	catalog *llm.Catalog
-	keysMu  sync.Mutex
-	present map[string]bool // KeyPresent's answers
-	staged  map[string]stagedAttachment
-	running map[string]string // the tool each session runs now, for activity
+	mu              sync.Mutex
+	st              *teamState
+	catalog         *llm.Catalog
+	keysMu          sync.Mutex
+	present         map[string]bool // KeyPresent's answers
+	staged          map[string]stagedAttachment
+	running         map[string]string                // the tool each session runs now, for activity
+	nativeQuestions map[string]*nativeQuestionWaiter // live ACP questions, guarded by mu
 
 	feed feedState
 	// conversations moves when the conversation lists may read differently
@@ -392,6 +393,9 @@ func (r *Runtime) Start(ctx context.Context) error {
 	}
 	if err := r.recoverSideChats(ctx); err != nil {
 		return err
+	}
+	if err := r.recoverNativeQuestions(ctx); err != nil {
+		return fmt.Errorf("clear expired native questions: %w", err)
 	}
 	if err := r.migrateAgentRouting(ctx); err != nil {
 		return fmt.Errorf("prepare Agent routing migration: %w", err)

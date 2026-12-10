@@ -190,7 +190,7 @@ func (s *acpSession) configureModelOption(ctx context.Context, id string, value 
 		"sessionId": session, "configId": id, "value": value,
 	}, 15*time.Second)
 	if err != nil {
-		return fmt.Errorf("the ACP agent refused the selected %s option: %w", id, err)
+		return fmt.Errorf("the ACP agent refused the selected %s option: %w", id, mapACPError(err))
 	}
 	var reply acpSessionInfo
 	if err := json.Unmarshal(raw, &reply); err != nil {
