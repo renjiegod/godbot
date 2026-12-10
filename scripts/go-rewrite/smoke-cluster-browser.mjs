@@ -28,17 +28,21 @@ async function assertDialogFits(dialog, message) {
 
 async function expectActiveWorkbench(page, picker) {
   const remote = workspace(page)
-  await remote.waitFor()
   await picker.waitFor({ state: 'hidden' })
+  // The lazy workspace can suspend again while the selected conversation loads.
+  await page.waitForFunction(() => {
+    const frame = document.querySelector('[data-godbot-remote-workbench]')
+    const center = frame?.querySelector(':scope > main.gb_centerCol')
+    const sidebar = document.querySelector('.bt-leftcol')
+    if (!center || !sidebar) return false
+    const centerBox = center.getBoundingClientRect()
+    const sidebarBox = sidebar.getBoundingClientRect()
+    return centerBox.width > 0 && sidebarBox.width > 0 && centerBox.left >= sidebarBox.right - 1
+  }, null, { timeout: 15000 })
   assert.ok(await remote.evaluate(element =>
     element.matches('.gb_frame') && !element.closest('dialog, [role="dialog"]') &&
     element.querySelector(':scope > main.gb_centerCol > header.gb_header') !== null),
   'the remote workbench must use the shared standalone frame outside any dialog')
-  assert.ok(await remote.evaluate(element => {
-    const sidebar = document.querySelector('.bt-leftcol')
-    const center = element.querySelector('.gb_centerCol')
-    return sidebar && center.getBoundingClientRect().left >= sidebar.getBoundingClientRect().right - 1
-  }), 'the shared center column must not sit underneath the sidebar')
   return remote
 }
 
