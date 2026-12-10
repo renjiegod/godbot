@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { m } from './machine-copy.js'
@@ -6,6 +6,7 @@ import { call as localTeam } from './team-ui/api.js'
 import { writeClipboard } from '#godbot-client-primitives'
 import { t } from './team-ui/i18n.js'
 import { hasRelayAccountUI, RelayAccountPanel } from './relay-account.js'
+import { createWorkbenchSyncReader, observeWorkbench, workbenchSyncCapability } from './workbench-sync.js'
 import style from './remote-workbenches.css'
 
 const button = (label, action, props) => h('button', { type: 'button', onClick: action, ...props }, label)
@@ -172,16 +173,40 @@ export function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = useState(0)
   const call = useCallback((endpoint, payload, signal) =>
     request({ action: 'call', id: peerId, endpoint, payload }, signal), [peerId])
-  const read = useCallback(signal => call('state', liveStatus ? { liveStatus: true, display: true, controls: true } : {}, signal), [call, liveStatus])
-  const result = useRemoteRead(read, revision, liveStatus ? 2000 : 10000)
-  const refresh = useCallback(() => setRevision(value => value + 1), [])
+  const read = useCallback(signal => call('state', {}, signal), [call])
+  const legacy = useRemoteRead(liveStatus ? null : read, revision, 10000)
+  const [live, setLive] = useState({ value: null, error: '' })
+  const observer = useRef(null)
+  const reader = useMemo(() => createWorkbenchSyncReader({
+    supported: value => value?.capabilities?.includes(workbenchSyncCapability) === true,
+  }), [call])
+  const refresh = useCallback(() => {
+    setRevision(value => value + 1)
+    observer.current?.refresh()
+  }, [])
   useEffect(() => {
-    if (!liveStatus) return
-    const onVisible = () => { if (document.visibilityState === 'visible') refresh() }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [liveStatus, refresh])
-  return { call, result, revision, refresh }
+    if (!liveStatus) return undefined
+    const readState = (sync, signal) => call('state', {
+      liveStatus: true, display: true, controls: true, ...(sync ? { sync } : {}),
+    }, signal)
+    const loop = observeWorkbench(async (signal, wait) => {
+      try {
+        const value = await reader.read(readState, { signal, wait })
+        if (!signal.aborted) setLive(prev => prev.value === value && !prev.error ? prev : { value, error: '' })
+      } catch (error) {
+        if (!signal.aborted) setLive(prev => ({ ...prev, error: problem(error) }))
+      }
+    }, () => reader.delay(2000), reconnect => {
+      if (reconnect) reader.reset()
+      setRevision(value => value + 1)
+    })
+    observer.current = loop
+    return () => {
+      loop.close()
+      observer.current = null
+    }
+  }, [call, reader, liveStatus])
+  return { call, result: liveStatus ? live : legacy, revision, refresh }
 }
 
 export function WorkbenchChoices({ peers }) {

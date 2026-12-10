@@ -1,5 +1,6 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
+import { workbenchSyncCapability } from '../../../src/client/workbench-sync.js'
 import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-board-routes.js'
 import { workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
 import { ActivityRow } from '../../../src/client/team-ui/activity-row.js'
@@ -71,6 +72,8 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const state = result.value
   const full = state?.capabilities?.includes('workbench-session-v1') === true && !state.readOnly
   const connectionError = selection.error || result.error
+  const syncEnabled = state?.capabilities?.includes(workbenchSyncCapability) === true
+  const syncEpoch = connectionError ? null : state?.liveKey?.split(':', 1)[0]
   const canOperate = full && !connectionError && !selection.opening
   const [savedPrefs] = useState(readPreferences)
   const prefs = state?.prefs ?? savedPrefs
@@ -184,10 +187,6 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])
   useEffect(() => { setPanel(null) }, [route])
-  useEffect(() => {
-    window.addEventListener('online', refresh)
-    return () => window.removeEventListener('online', refresh)
-  }, [refresh])
 
   const docked = wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
@@ -234,6 +233,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
       })
         : target ? h(PairedSessionView, {
           key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
+          syncEnabled, syncEpoch, tailWake: revision,
           paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,

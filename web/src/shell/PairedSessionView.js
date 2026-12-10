@@ -1,6 +1,7 @@
 import { createElement as h, Fragment, useCallback, useMemo, useState } from 'react'
 import { DelegatedToolsDialog } from '../../../src/client/execution-history.js'
 import { ExchangeDialog } from '../../../src/client/team-ui/exchange.js'
+import { createWorkbenchSyncReader } from '../../../src/client/workbench-sync.js'
 import { SessionView } from './SessionView.js'
 import { loadWorkbenchExchange, loadWorkbenchExecution } from './workbench-timeline.js'
 
@@ -8,7 +9,7 @@ import { loadWorkbenchExchange, loadWorkbenchExecution } from './workbench-timel
 // A timeline-capable target projects the rows for SessionView itself.
 const legacyKinds = new Set(['user', 'bot', 'post', 'event', 'divider', 'turn-status'])
 
-export async function readPairedPage(call, target, cursor, full = false) {
+export async function readPairedPage(call, target, cursor, full = false, { reader, signal, wait } = {}) {
   const room = target.kind === 'room'
   const endpoint = room ? 'room-chat' : 'chat'
   const payload = { ...(room ? { roomId: target.roomId } : { botId: target.botId }), timeline: true, ...(full ? { full: true } : {}) }
@@ -17,13 +18,18 @@ export async function readPairedPage(call, target, cursor, full = false) {
   // Older room-chat replies do not identify the chosen head. Pin the request itself.
   if (room || head !== target.activePartId) payload.partId = head
   if (cursor) payload.cursor = cursor
-  let page = await call(endpoint, payload)
+  const fetchPage = (sync, signal) => call(endpoint, sync ? { ...payload, sync } : payload, signal)
+  let page = !cursor && reader ? await reader.read(fetchPage, { signal, wait }) : await fetchPage(undefined, signal)
   if (!payload.partId && page.sessionId !== head) {
     // An older Bot host can ignore threadHead and follow a concurrent session switch.
     // The part selector is supported by those hosts. Discard the unrelated reply.
-    page = await call(endpoint, { ...payload, partId: head })
+    reader?.reset()
+    page = await call(endpoint, { ...payload, partId: head }, signal)
   }
-  if (page.sessionId && page.sessionId !== head) throw new Error('This conversation moved or closed. Reopen it and try again.')
+  if (page.sessionId && page.sessionId !== head) {
+    reader?.reset()
+    throw new Error('This conversation moved or closed. Reopen it and try again.')
+  }
   if (page.timeline === true) return page
   const items = (page.items ?? []).filter(item => legacyKinds.has(item.kind))
     .map(({ file, whole, changes, work, nativeReport, delegatedTools, ...row }) => row)
@@ -41,12 +47,15 @@ export function pairedExecutionClient(call, full = false) {
   }
 }
 
-export function PairedSessionView({ call, actions, full, paneLeft, ...props }) {
+export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, syncEpoch, ...props }) {
   const [details, setDetails] = useState(null)
   const [exchange, setExchange] = useState(null)
-  const sessionId = props.sessionTarget.sessionId
+  const { sessionId, kind, roomId, botId } = props.sessionTarget
+  const syncReader = useMemo(() => syncEnabled ? createWorkbenchSyncReader({ chat: true }) : null,
+    [call, full, syncEnabled, syncEpoch, kind, sessionId, roomId, botId])
   const client = useMemo(() => pairedExecutionClient(call, full), [call, full])
-  const readPage = useCallback((target, cursor) => readPairedPage(call, target, cursor, full), [call, full])
+  const readPage = useCallback((target, cursor, { signal, wait } = {}) =>
+    readPairedPage(call, target, cursor, full, { reader: syncReader, signal, wait }), [call, full, syncReader])
   const sessionActions = useMemo(() => ({
     ...actions,
     openDelegatedTools: setDetails,
@@ -58,7 +67,7 @@ export function PairedSessionView({ call, actions, full, paneLeft, ...props }) {
     } : {}),
   }), [actions, call, full, sessionId])
   return h(Fragment, null,
-    h(SessionView, { ...props, actions: sessionActions, client, readPage }),
+    h(SessionView, { ...props, actions: sessionActions, client, readPage, tailSync: syncReader }),
     details && h(DelegatedToolsDialog, { ...details, client, close: () => setDetails(null) }),
     exchange && h(ExchangeDialog, { pair: exchange, paneLeft, roster: props.roster, actions: sessionActions }))
 }

@@ -16,6 +16,14 @@ Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`
 `roundTripMs`。宿主时间记录入队、进入执行、首个持久助手事件和结束，单位为毫秒。
 `send` 继续返回布尔确认，同一会话内使用原请求 ID 重试时复用已有回执。
 
+Go 配对工作台通过 `workbench-sync-v1` 协商状态和聊天增量。同一条加密 RPC 的 `state`、`chat` 和
+`room-chat` 可附带 `sync`。首次读取用空对象建立快照，后续带上快照的 `token`。聊天可附带已持有的
+行指纹 `rows`。无变化时仅返回 `sync.token` 和 `sync.unchanged`。聊天增量的 `sync.rows` 给出完整
+行序，`sync.changed` 将返回的 `items` 映射到新行序中的位置。向前翻历史仍读取完整分页。
+可见页面可用 `sync.wait` 等待变化，宿主在最多 10 秒的等待内合并事件并重新读取配对授权范围内的视图。
+正常等待到期且视图无变化时带上 `sync.waited`，供控制端直接发起下一次等待。
+无有效快照时重新读取完整数据。旧端按原格式读取和轮询。
+
 | 文件 | 内容 | 来源 |
 | --- | --- | --- |
 | `team-channel.json` | 团队通道 `POST /api/godbot/team` 的 212 个端点：只读宿主是否放行、可走的通道、调用方；错误码；各通道拒绝的端点 | `channel.js#handle`、`computer/index.js#computerEndpoint`、`remote.js#TeamRemote.call`、`phone.js#callBot` |
