@@ -625,6 +625,7 @@ func projectUser(data object) object {
 		if len(refs) > 0 {
 			out["imageRefs"] = refs
 		}
+		addUserFileRefs(out, data["content"])
 		if src := source["via"]; src != nil {
 			out["via"] = src
 		}
@@ -675,6 +676,18 @@ func projectUser(data object) object {
 		return item
 	}
 	return nil
+}
+
+func addUserFileRefs(item object, content any) {
+	var files []object
+	for _, block := range objects(content) {
+		if ref := obj(block["attachment"]); str(block["type"]) == "file" && ref != nil {
+			files = append(files, selectKeys(ref, "attachmentId", "name", "bytes"))
+		}
+	}
+	if len(files) > 0 {
+		item["files"] = files
+	}
 }
 
 // turnOutcome normalizes a turn/end reason as the turn engine does

@@ -257,8 +257,8 @@ func digest8(id string) string {
 	return id
 }
 
-// fileHandleText is dsh-llm fileHandleText.
-func fileHandleText(ref session.FileRef, path string) string {
+// FileHandleText gives an executor the location of the saved, read-only file.
+func FileHandleText(ref session.FileRef, path string) string {
 	identity := fmt.Sprintf("File %s (%d bytes, sha256:%s)", quoted(ref.Name), ref.Bytes, digest8(ref.AttachmentID))
 	if path == "" {
 		return "[" + identity + " was uploaded, but the current execution environment cannot access a readable path. Report that limitation if its contents are needed; do not claim to have read it.]"
@@ -318,20 +318,24 @@ func requestImageHandleText(ref session.ImageRef, width, height int, path string
 // text on every route, offloaded images their placeholder, and images on a model
 // that takes text only a text placeholder.
 func (x *Executor) project(messages []llm.Message, acceptsImages bool) []llm.Message {
+	return x.projectAttachments(messages, acceptsImages, false)
+}
+
+func (x *Executor) projectAttachments(messages []llm.Message, acceptsImages, preserveFiles bool) []llm.Message {
 	out := make([]llm.Message, 0, len(messages))
 	for _, m := range messages {
 		changed := false
 		content := make([]llm.Block, 0, len(m.Content))
 		for _, block := range m.Content {
 			switch {
-			case block.Type == llm.BlockFile:
+			case block.Type == llm.BlockFile && !preserveFiles:
 				var ref session.FileRef
 				_ = json.Unmarshal(block.Attachment, &ref)
 				path := ""
 				if x.cfg.Files != nil {
 					path = x.cfg.Files.FilePath(ref)
 				}
-				content = append(content, llm.Text(fileHandleText(ref, path)))
+				content = append(content, llm.Text(FileHandleText(ref, path)))
 				changed = true
 			case block.Type == llm.BlockImage && block.Offloaded:
 				var ref session.ImageRef

@@ -88,7 +88,7 @@ func TestReadOnlyHostRefusesWrites(t *testing.T) {
 	}()
 	h.login(stdout)
 	for _, endpoint := range []string{"send", "stop-chat", "answer-question", "set-prefs", "set-main", "set-flags", "section-save",
-		"provider-key", "provider-add", "provider-models-save", "provider-remove", "stage-image", "create-bot"} {
+		"provider-key", "provider-add", "provider-models-save", "provider-remove", "stage-image", "stage-file", "create-bot"} {
 		if r := h.try(endpoint, map[string]any{"sessionId": lead.id, "text": "hi", "botId": lead.id, "id": lead.id}); r.OK || r.Error.Code != "bot/read-only" {
 			t.Errorf("%s answered %+v", endpoint, r)
 		}

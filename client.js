@@ -13764,6 +13764,9 @@ var ZH = {
   "Download attachment": "下载附件",
   "Remove attachment": "移除附件",
   "Could not read the attachment.": "无法读取附件。",
+  "Files can be up to 1.45 MB each.": "每个文件最大 1.45 MB。",
+  "A message can have up to {count} attachments.": "每条消息最多可添加 {count} 个附件。",
+  "Update Godbot on the remote computer to attach files.": "请更新远程电脑上的 Godbot 以添加文件附件。",
   "Attach up to five files totaling 2 MB.": "最多附加 5 个文件，总大小不超过 2 MB。",
   "Upgrade the paired host to use work item discussions.": "请升级配对宿主以使用工作项讨论。",
   "Reload latest comment": "加载最新版本",
@@ -41650,7 +41653,7 @@ function BotMention({ node, raw, interactive, sessionId, useRoster, actions }) {
   const mark2 = (0, import_react39.createElement)(BotMark, { bot, size: 16 });
   return interactive ? (0, import_react39.createElement)("button", { type: "button", className: "bt-umention", title: `@${bot.name}`, onClick: () => actions.openSession(bot.id) }, mark2, node.data.label) : (0, import_react39.createElement)("span", { className: "bt-umention", "data-static": "", title: `@${bot.name}` }, mark2, node.data.label);
 }
-function Attachments({ attachments, renderMessageImages }) {
+function MessageAttachments({ attachments, renderMessageImages }) {
   const compact3 = attachments.length > 1;
   return (0, import_react39.createElement)("div", { className: "bt-uattach" }, attachments.map((block, index) => {
     if (block.type === "image") {
@@ -41687,7 +41690,7 @@ function ProjectedContent({ data, text: text2, shown, folded, control, roster, s
   return (0, import_react39.createElement)(
     import_react39.Fragment,
     null,
-    attachments.length > 0 ? (0, import_react39.createElement)(Attachments, { attachments, renderMessageImages }) : null,
+    attachments.length > 0 ? (0, import_react39.createElement)(MessageAttachments, { attachments, renderMessageImages }) : null,
     text2 !== "" || rest.length > 0 ? (0, import_react39.createElement)(
       "div",
       { className: "bt-ubody", title: clock2(data.time), "data-folded": folded || void 0, "data-text-interaction-source": text2 !== "" ? "" : void 0, onClick },
@@ -42521,13 +42524,14 @@ function EarlierUser({ row: row2, actions }) {
   return (0, import_react41.createElement)(
     "div",
     { className: "bt-urow" },
-    (0, import_react41.createElement)(
+    row2.files?.length ? (0, import_react41.createElement)(MessageAttachments, { attachments: row2.files.map((attachment) => ({ type: "file", attachment })) }) : null,
+    body || code !== void 0 || row2.images ? (0, import_react41.createElement)(
       "div",
       { className: "bt-ububble", "data-folded": folded || void 0, "data-text-interaction-source": body || code !== void 0 ? "" : void 0 },
       control ? (0, import_react41.createElement)("div", { className: "bt-fold-body" }, area2) : area2,
       control,
       row2.images ? (0, import_react41.createElement)("span", { className: "bt-uimages", "data-text-interaction-exclude": "" }, row2.images === 1 ? t("1 image") : t("{count} images", { count: row2.images })) : null
-    ),
+    ) : null,
     row2.via ? (0, import_react41.createElement)("div", { className: "bt-utime" }, (0, import_react41.createElement)(ViaTag, { via: row2.via }), Number.isFinite(row2.time) ? messageClock(row2.time) : null) : null
   );
 }

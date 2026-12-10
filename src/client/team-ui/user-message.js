@@ -127,7 +127,7 @@ export function BotMention({ node, raw, interactive, sessionId, useRoster, actio
     : h('span', { className: 'bt-umention', 'data-static': '', title: `@${bot.name}` }, mark, node.data.label)
 }
 
-function Attachments({ attachments, renderMessageImages }) {
+export function MessageAttachments({ attachments, renderMessageImages }) {
   const compact = attachments.length > 1
   return h('div', { className: 'bt-uattach' }, attachments.map((block, index) => {
     if (block.type === 'image') {
@@ -162,7 +162,7 @@ function ProjectedContent({ data, text, shown, folded, control, roster, sessionI
   const references = openFile && openSkill ? { openFile, openSkill } : undefined
   const body = h(UserText, { text: shown, bots: mentionableBots(roster, sessionId), referenceLabels, skillNames: data.skillNames ?? [], references, actions })
   return h(Fragment, null,
-    attachments.length > 0 ? h(Attachments, { attachments, renderMessageImages }) : null,
+    attachments.length > 0 ? h(MessageAttachments, { attachments, renderMessageImages }) : null,
     text !== '' || rest.length > 0 ? h('div', { className: 'bt-ubody', title: clock(data.time), 'data-folded': folded || undefined, 'data-text-interaction-source': text !== '' ? '' : undefined, onClick },
       control ? h('div', { className: 'bt-fold-body' }, body) : body,
       control,

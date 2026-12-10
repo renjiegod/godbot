@@ -76,6 +76,7 @@ func roomInput(event object, partID string) object {
 		if len(refs) > 0 {
 			item["images"], item["imageRefs"] = len(refs), refs
 		}
+		addUserFileRefs(item, data["content"])
 	case "schedule":
 		item["kind"], item["event"], item["text"] = "event", "schedule", roomReminder(text)
 		if id := source["workItemId"]; id != nil {

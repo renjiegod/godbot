@@ -16,8 +16,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/sandbox"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -70,6 +72,10 @@ type RunnerConfig struct {
 	OnRecord func(sessionID string, record Record)
 	// ResolveImage loads an image block's bytes for the CLI.
 	ResolveImage func(ctx context.Context, attachment json.RawMessage) (llm.Image, error)
+	// ResolveFile gives the local CLI a handle to a read-only file attachment.
+	ResolveFile func(session.FileRef) (string, error)
+	// ReadFile verifies an attachment before it is handed to a sandbox guest.
+	ReadFile func(session.FileRef) ([]byte, error)
 	// OnDiagnostic receives the protocols' notable moments.
 	OnDiagnostic func(sessionID, text string, fields map[string]any)
 	toolOutcomes bool
@@ -477,23 +483,27 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 	}
 	fresh := record.Handed == "" || at == -1
+	resolve := func(ctx context.Context, block llm.Block) Input {
+		if block.Type == llm.BlockFile {
+			return r.resolveFile(ctx, block.Attachment, session.engine.Launch.guest)
+		}
+		resolved := r.resolveImage(ctx, block)
+		if strict && resolved.Type != "image" {
+			return Input{Type: "image"}
+		}
+		return resolved
+	}
 	var blocks []Input
 	if strict {
-		blocks = renderDelta(ctx, turn.ACPInput, func(ctx context.Context, block llm.Block) Input {
-			resolved := r.resolveImage(ctx, block)
-			if resolved.Type != "image" {
-				return Input{Type: "image"}
-			}
-			return resolved
-		})
+		blocks = renderDelta(ctx, turn.ACPInput, resolve)
 	} else if fresh {
 		head := ""
 		if lv.def.Kind == KindACP && newSession {
 			head = turn.Instructions
 		}
-		blocks = renderReplay(ctx, turn.Messages, head, r.resolveImage)
+		blocks = renderReplay(ctx, turn.Messages, head, resolve)
 	} else {
-		blocks = renderDelta(ctx, turn.Messages[at+1:], r.resolveImage)
+		blocks = renderDelta(ctx, turn.Messages[at+1:], resolve)
 	}
 	switch {
 	case turn.Instructions == "":
@@ -677,6 +687,25 @@ func (r *Runner) resolveImage(ctx context.Context, block llm.Block) Input {
 		return TextInput("[image unavailable]")
 	}
 	return Input{Type: "image", MediaType: image.MediaType, Data: encodeBase64(image.Data)}
+}
+
+func (r *Runner) resolveFile(ctx context.Context, attachment json.RawMessage, guest *sandbox.Execution) Input {
+	var ref session.FileRef
+	if json.Unmarshal(attachment, &ref) != nil {
+		return TextInput("[file unavailable]")
+	}
+	path := ""
+	switch {
+	case guest != nil:
+		if r.cfg.ReadFile != nil && ref.Bytes >= 0 && ref.Bytes <= sandbox.MaxGuestAttachmentBytes {
+			if data, err := r.cfg.ReadFile(ref); err == nil {
+				path, _ = guest.StageAttachment(ctx, ref, data)
+			}
+		}
+	case r.cfg.ResolveFile != nil:
+		path, _ = r.cfg.ResolveFile(ref)
+	}
+	return TextInput(agent.FileHandleText(ref, path))
 }
 
 // armTurnLimits starts the stall and timeout clocks of a turn. Callers hold lv.mu.

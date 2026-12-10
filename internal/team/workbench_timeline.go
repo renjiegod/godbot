@@ -162,6 +162,17 @@ func workbenchChatRow(item object, part string, full bool, publicText func(strin
 				copyWorkbenchValue(row, item, key, publicText)
 			}
 			addWorkbenchMessageRefs(row, item, part)
+			var files []object
+			for _, file := range objects(item["files"]) {
+				if ref := workbenchFileRef(file, part); ref != nil {
+					ref["name"] = publicText(str(file["name"]))
+					ref["bytes"] = number(file["bytes"])
+					files = append(files, ref)
+				}
+			}
+			if len(files) > 0 {
+				row["files"] = files
+			}
 		}
 	case "answer", "closed", "view":
 		if !full {

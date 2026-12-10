@@ -56,6 +56,8 @@ func TestWorkbenchSessionGatewayScopesOperations(t *testing.T) {
 		{"file-text", `{"sessionId":"room-old","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-old","attachmentId":"attachment"}`},
 		{"file-text", `{"sessionId":"room-member","attachmentId":"attachment"}`, ""},
 		{"file-text", `{"sessionId":"room-part","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-part","attachmentId":"attachment"}`},
+		{"stage-file", `{"name":"readme.txt","data":"","path":"/arbitrary"}`, `{"name":"readme.txt","data":""}`},
+		{"stage-file", `{"name":"readme.txt","data":"AAAA"}`, `{"name":"readme.txt","data":"AAAA"}`},
 		{"chat-input-status", `{"sessionId":"old","requestId":"request-1","extra":"hidden"}`, `{"sessionId":"old","requestId":"request-1"}`},
 		{"chat-input-status", `{"sessionId":"room-member","requestId":"request-1"}`, ""},
 		{"chat-input-status", `{"sessionId":"old","requestId":"invalid req"}`, ""},
@@ -266,7 +268,8 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 		for _, surface := range []object{hello, view} {
 			caps := stringsOf(surface["capabilities"])
 			if slices.Contains(caps, workbenchSessionCapability) == readOnly ||
-				slices.Contains(caps, workbenchChatInputCapability) == readOnly {
+				slices.Contains(caps, workbenchChatInputCapability) == readOnly ||
+				slices.Contains(caps, workbenchChatFilesCapability) == readOnly {
 				t.Fatalf("unexpected negotiation for read-only = %v: %+v", readOnly, surface)
 			}
 		}
@@ -289,15 +292,36 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 	}
 }
 
-func TestWorkbenchSendWithImagesRequiresSessionCapability(t *testing.T) {
+func TestWorkbenchSendUsesAttachmentCapability(t *testing.T) {
 	for _, tc := range []struct{ input, want string }{
 		{`{"sessionId":"part","text":"text"}`, "send"},
 		{`{"sessionId":"part","images":["image"]}`, workbenchSessionCapability},
+		{`{"sessionId":"part","files":["file"]}`, workbenchChatFilesCapability},
+		{`{"sessionId":"part","images":["image"],"files":["file"]}`, workbenchChatFilesCapability},
 	} {
 		got := WorkbenchRequestCapability(Request{Endpoint: "send", Payload: json.RawMessage(tc.input)})
 		if got != tc.want {
 			t.Fatalf("capability for %s = %q, want %q", tc.input, got, tc.want)
 		}
+	}
+}
+
+func TestWorkbenchSendForwardsFileIDs(t *testing.T) {
+	state := workbenchSessionFixture(t)
+	call := func(ctx context.Context, caller Caller, req Request) Reply {
+		if req.Endpoint == "state" {
+			return Success(state)
+		}
+		const want = `{"files":["file"],"requestId":"send-file","sessionId":"part"}`
+		if req.Endpoint != "send" || caller != PhoneOwner || !WorkbenchSession(ctx) || string(req.Payload) != want {
+			t.Fatalf("unexpected workbench request: %s %s", req.Endpoint, req.Payload)
+		}
+		return Success(true)
+	}
+	reply := ServeWorkbench(t.Context(), call, Request{Endpoint: "send", Payload: json.RawMessage(
+		`{"files":["file"],"requestId":"send-file","sessionId":"part","path":"/arbitrary"}`)})
+	if !reply.OK {
+		t.Fatalf("could not send a file through the workbench: %+v", reply.Error)
 	}
 }
 

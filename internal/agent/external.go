@@ -24,6 +24,8 @@ type External struct {
 	// Provider, Model and Effort name the route in the request header and the
 	// message source (a local agent route such as local-codex-cli).
 	Provider, Model, Effort string
+	// PreserveFiles leaves file references for an external wire encoder.
+	PreserveFiles bool
 	// Open opens the step's response over the conversation as a model would read
 	// it: the model view of the session, ending with this step's input.
 	Open func(ctx context.Context, messages []llm.Message) (llm.Stream, error)
@@ -66,7 +68,7 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	if err != nil {
 		return 0, err
 	}
-	messages := x.project(view, true)
+	messages := x.projectAttachments(view, true, ext.PreserveFiles)
 	req := llm.Request{Provider: ext.Provider, Model: ext.Model, ReasoningEffort: ext.Effort, Messages: messages,
 		System: x.renderSystemPrompt(sid, true), Tools: schemas, SessionID: sid, ResolveImage: x.resolveImage}
 	a, failure, err := x.attempt(ctx, step, req, func(ctx context.Context) (llm.Stream, error) {

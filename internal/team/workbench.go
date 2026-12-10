@@ -18,14 +18,20 @@ type workbenchTimelineContextKey struct{}
 
 const workbenchTimelineCapability = "workbench-timeline-v1"
 const workbenchChatInputCapability = "workbench-chat-input-status-v1"
+const workbenchChatFilesCapability = "workbench-chat-files-v1"
 
 // WorkbenchRequestCapability includes permissions negotiated by a request's
 // selected features, as well as the endpoint's minimum capability.
 func WorkbenchRequestCapability(req Request) string {
 	if req.Endpoint == "send" {
 		var fields object
-		if json.Unmarshal(req.Payload, &fields) == nil && len(array(fields["images"])) != 0 {
-			return workbenchSessionCapability
+		if json.Unmarshal(req.Payload, &fields) == nil {
+			if len(array(fields["files"])) != 0 {
+				return workbenchChatFilesCapability
+			}
+			if len(array(fields["images"])) != 0 {
+				return workbenchSessionCapability
+			}
 		}
 	}
 	return WorkbenchCapability(req.Endpoint)
@@ -36,6 +42,7 @@ var workbenchCapabilities = map[string]string{
 	"hello":            "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
 	"workbench-execution": workbenchTimelineCapability,
 	"chat-input-status":   workbenchChatInputCapability,
+	"stage-file":          workbenchChatFilesCapability,
 	"send":                "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
@@ -112,7 +119,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
 		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before", "full")
 	case "send":
-		fields = selectKeys(fields, "sessionId", "text", "requestId", "images")
+		fields = selectKeys(fields, "sessionId", "text", "requestId", "images", "files")
 		if !sendRequestID.MatchString(str(fields["requestId"])) {
 			return Failure("bot/invalid", "Sending requires a request ID.")
 		}
@@ -170,6 +177,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		if !workbenchReadOnly(hello) {
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
+			reply = WithHelloCapability(reply, workbenchChatFilesCapability)
 		}
 		return reply
 	case "state":

@@ -32,6 +32,7 @@ var workbenchSessionFields = map[string][]string{
 	"chat-queue-update":       {"sessionId", "itemId", "action"},
 	"chat-queue-steer":        {"sessionId", "itemId"},
 	"stage-image":             {"mediaType", "data"},
+	"stage-file":              {"name", "data"},
 	"file-text":               {"sessionId", "attachmentId"},
 	"automation-view":         {"conversation"},
 	"automation-create":       {"conversation", "target", "trigger", "title", "instructions", "requestId", "checkOnly"},
@@ -138,7 +139,7 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 	case "local-agent-models":
 		route := str(fields["route"])
 		valid = strings.HasPrefix(route, "local-") && sendRequestID.MatchString(route)
-	case "stage-image":
+	case "stage-image", "stage-file":
 		// Same maximum as the shared Web composer, encoded as base64.
 		valid = len(str(fields["data"])) <= 1_933_336
 	case "bot-directory", "workbench-session-state", "chat-queue-update", "chat-queue-steer",
@@ -209,7 +210,7 @@ func workbenchApprovalPart(state object, part string) bool {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}

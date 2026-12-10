@@ -78,6 +78,8 @@ func newLocalAgents(r *Runtime) *localAgents {
 				}
 				return llm.Image{MediaType: ref.MediaType, Data: data}, nil
 			},
+			ResolveFile: r.files.FilePath,
+			ReadFile:    r.files.ReadFile,
 			OnDiagnostic: func(sessionID, text string, fields map[string]any) {
 				if r.cfg.Diag != nil {
 					r.cfg.Diag.Note(turns.Diagnostic{Level: "info", Source: "local-agent", Text: text, SessionID: sessionID, Fields: fields})

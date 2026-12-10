@@ -50,13 +50,13 @@ func latestContext(messages []llm.Message) string {
 	return ""
 }
 
-type imageResolver func(context.Context, llm.Block) Input
+type attachmentResolver func(context.Context, llm.Block) Input
 
 func encodeBase64(data []byte) string { return base64.StdEncoding.EncodeToString(data) }
 
-// blocksOfMessage renders a message as text and images; maxText < 0 keeps all of
+// blocksOfMessage renders a message and its attachments; maxText < 0 keeps all of
 // its text.
-func blocksOfMessage(ctx context.Context, m llm.Message, maxText int, resolve imageResolver) []Input {
+func blocksOfMessage(ctx context.Context, m llm.Message, maxText int, resolve attachmentResolver) []Input {
 	var out []Input
 	var text []string
 	left := maxText
@@ -78,9 +78,11 @@ func blocksOfMessage(ctx context.Context, m llm.Message, maxText int, resolve im
 				left = max(0, left-len([]rune(piece)))
 			}
 			text = append(text, piece)
-		case llm.BlockImage:
+		case llm.BlockImage, llm.BlockFile:
 			flush()
-			out = append(out, resolve(ctx, block))
+			if resolve != nil {
+				out = append(out, resolve(ctx, block))
+			}
 		}
 	}
 	flush()
@@ -123,7 +125,7 @@ func conversation(messages []llm.Message) []llm.Message {
 
 // renderDelta is what follows the last message the CLI read: the latest runtime
 // context, then the user's messages.
-func renderDelta(ctx context.Context, messages []llm.Message, resolve imageResolver) []Input {
+func renderDelta(ctx context.Context, messages []llm.Message, resolve attachmentResolver) []Input {
 	messages = conversation(messages)
 	var parts []Input
 	var contextText []string
@@ -150,7 +152,7 @@ func renderDelta(ctx context.Context, messages []llm.Message, resolve imageResol
 // the CLI has no other place for them, the latest runtime context, then the recent
 // messages, oldest first, at most ReplayMessages or about ReplayBytes of them. The
 // latest input and a handoff note always come whole.
-func renderReplay(ctx context.Context, messages []llm.Message, instructions string, resolve imageResolver) []Input {
+func renderReplay(ctx context.Context, messages []llm.Message, instructions string, resolve attachmentResolver) []Input {
 	messages = conversation(messages)
 	contextText := latestContext(messages)
 	var body []llm.Message

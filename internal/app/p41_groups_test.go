@@ -195,8 +195,14 @@ func TestP41GroupRounds(t *testing.T) {
 		t.Fatal("a second group took the same name")
 	}
 
-	h.call("send", map[string]any{"sessionId": room.ID, "text": "plain-question for the group"}, nil)
+	staged := stageChatFile(t, h, "group-plan.txt", "Group plan")
+	h.call("send", map[string]any{"sessionId": room.ID, "text": "plain-question for the group", "files": []string{staged}}, nil)
 	until(t, "the admin answers a plain message", func() bool { return hasRow(h.groupRows(room.ID), lead.id, "Lead answers the plain question.") })
+	if !slices.ContainsFunc(h.model.Calls(), func(call fakemessages.Call) bool {
+		return strings.Contains(call.LastUserInput(), "group-plan.txt") && strings.Contains(call.LastUserInput(), "verbatim read-only copy")
+	}) {
+		t.Fatal("the group admin did not receive the file")
+	}
 	if hasRow(h.groupRows(room.ID), worker.id, "") {
 		t.Fatal("the worker answered a plain message in an admin group")
 	}

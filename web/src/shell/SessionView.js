@@ -118,7 +118,10 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
   if (rows.length === 0) return null
   return h('div', { className: 'gb-sv-pending', 'data-pending-sends': rows.length },
     h(ChatRows, {
-      items: rows.map(entry => ({ kind: 'user', requestId: entry.requestId, text: entry.text, time: entry.at, pending: true })),
+      items: rows.map(entry => ({
+        kind: 'user', requestId: entry.requestId, text: entry.text, time: entry.at, pending: true,
+        files: (entry.attachments ?? []).filter(attachment => attachment.type === 'file').map(attachment => attachment.value),
+      })),
       sessionId,
       roster,
       actions,
@@ -129,7 +132,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
   readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, tailSync, tailWake,
-  composerCall, composerRpc, composerScope, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
+  composerCall, composerRpc, composerScope, composerCanAttachFiles, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
@@ -670,6 +673,7 @@ export function SessionView({
           live,
           onSending, onSent,
           call: composerCall,
+          canAttachFiles: composerCanAttachFiles,
           trackDelivery: Boolean(readInputStatus),
           connectionError: composerConnectionError || Boolean(composerCall && error),
           disabled: composerDisabled || (composerCall && Boolean(loadingInitial || error)),

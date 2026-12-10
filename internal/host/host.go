@@ -192,7 +192,7 @@ type Runtime struct {
 	catalog *llm.Catalog
 	keysMu  sync.Mutex
 	present map[string]bool // KeyPresent's answers
-	staged  map[string]stagedImage
+	staged  map[string]stagedAttachment
 	running map[string]string // the tool each session runs now, for activity
 
 	feed feedState
@@ -255,7 +255,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load the team: %w", err)
 	}
-	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedImage{}, running: map[string]string{}, changes: newChangeReviews()}
+	r := &Runtime{cfg: cfg, home: cfg.Home, st: st, staged: map[string]stagedAttachment{}, running: map[string]string{}, changes: newChangeReviews()}
 	r.ctx, r.cancel = context.WithCancel(context.Background())
 	r.telegramIM = newTelegramWorkers(r)
 	r.weixinLogin.active = make(map[string]*weixinLogin)

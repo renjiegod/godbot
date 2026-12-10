@@ -20,7 +20,7 @@ import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, Workb
 import { useWorkbenchRoster } from './workbench-display.js'
 import { useWorkbenchSession } from './workbench-session.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
-import { isRunning } from './composer-model.js'
+import { isRunning, WORKBENCH_CHAT_FILES } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
 import { parseWorkbenchChat, workbenchChatHash, workbenchChatTarget, workbenchConversationOf } from './workbench-location.js'
@@ -238,6 +238,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,
             composerCall: call, composerRpc, composerScope: peer.id,
+            composerCanAttachFiles: state.capabilities.includes(WORKBENCH_CHAT_FILES),
             composerDisabled: Boolean(connectionError || selection.opening),
             composerConnectionError: Boolean(connectionError),
             readInputStatus: receipts ? readInputStatus : undefined,

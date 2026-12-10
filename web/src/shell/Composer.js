@@ -17,12 +17,13 @@ import {
   acceptsImage,
   approvalsFor,
   bytesToBase64,
+  clipboardFiles,
   draftEmpty,
   enterSends,
   goalInvocation,
   goalNote,
   goalSurface,
-  MAX_DRAFT_IMAGES,
+  MAX_DRAFT_ATTACHMENTS,
   MAX_STAGE_BYTES,
   mentionGroups,
   mentionPattern,
@@ -372,6 +373,7 @@ async function preparePhoto(file) {
   }
   const bytes = new Uint8Array(await blob.arrayBuffer())
   return {
+    type: 'image',
     key: newRequestId(),
     name: file.name || 'image',
     mediaType,
@@ -382,6 +384,23 @@ async function preparePhoto(file) {
 }
 
 const photoPreview = photo => ({ ...photo, previewUrl: URL.createObjectURL(photo.blob) })
+const withPreview = attachment => attachment.type === 'image' ? photoPreview(attachment) : attachment
+
+function prepareFile(file) {
+  if (file.size > MAX_STAGE_BYTES) throw new Error(t('Files can be up to 1.45 MB each.'))
+  return { type: 'file', key: newRequestId(), name: file.name, bytes: file.size, file }
+}
+
+function DraftAttachment({ attachment, remove }) {
+  const photo = attachment.type === 'image'
+  const label = photo ? t('Remove photo') : t('Remove {name}', { name: attachment.name })
+  return h('div', { className: photo ? 'gb-cmp-tile' : 'gb-cmp-file', title: attachment.name },
+    photo ? h('img', { src: attachment.previewUrl, alt: attachment.name }) : h('span', null, attachment.name),
+    h('button', {
+      type: 'button', className: photo ? 'gb-cmp-tile-x' : 'gb-cmp-file-x', 'aria-label': label, title: label,
+      onMouseDown: keepFocus, onClick: () => remove(attachment.key),
+    }, h(CloseIcon)))
+}
 
 // --- docks above the card ------------------------------------------------------------------
 
@@ -414,7 +433,7 @@ function MenuRow({ id, row, active, onPick, onHover }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, disabled = false, connectionError, trackDelivery = false }) {
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, canAttachFiles = true, disabled = false, connectionError, trackDelivery = false }) {
   const sessionId = target.sessionId
   const localCommands = call === callTeam
   const boxRef = useRef(null)
@@ -442,6 +461,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
   const [stopping, setStopping] = useState(false)
   const [note, setNote] = useState('')
+  const [preparing, setPreparing] = useState(0)
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
@@ -556,26 +576,36 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     setMenu(null)
   }
 
-  const addPhotos = async (files) => {
+  const addAttachments = async (files) => {
     if (disabled) return
     const list = [...(files ?? [])]
     if (list.length === 0) return
-    const room = MAX_DRAFT_IMAGES - drafts.get(draftId).images.length
-    if (room <= 0) { setNote(`一条消息最多附 ${MAX_DRAFT_IMAGES} 张照片。`); return }
-    for (const file of list.slice(0, room)) {
-      try {
-        const photo = await preparePhoto(file)
-        const images = drafts.get(draftId).images
-        if (images.length >= MAX_DRAFT_IMAGES) { setNote(`一条消息最多附 ${MAX_DRAFT_IMAGES} 张照片。`); return }
-        drafts.set(draftId, { images: [...images, photoPreview(photo)] })
-      } catch (error) {
-        setNote(hostText(error?.message ?? 'This is not a photo Godbot can send'))
+    const full = () => drafts.get(draftId).attachments.length >= MAX_DRAFT_ATTACHMENTS
+    const limit = () => setNote(t('A message can have up to {count} attachments.', { count: MAX_DRAFT_ATTACHMENTS }))
+    setPreparing(count => count + 1)
+    try {
+      for (const file of list) {
+        if (full()) { limit(); return }
+        try {
+          const photo = acceptsImage(file)
+          if (!photo && !canAttachFiles) {
+            setNote(t('Update Godbot on the remote computer to attach files.'))
+            continue
+          }
+          const attachment = photo ? await preparePhoto(file) : prepareFile(file)
+          if (full()) { limit(); return }
+          drafts.set(draftId, previous => ({ attachments: [...previous.attachments, withPreview(attachment)] }))
+        } catch (error) {
+          setNote(hostText(error?.message ?? 'Could not read the attachment.'))
+        }
       }
+    } finally {
+      setPreparing(count => count - 1)
     }
   }
 
-  const removePhoto = (key) => {
-    drafts.set(draftId, prev => ({ images: prev.images.filter(image => image.key !== key) }))
+  const removeAttachment = key => {
+    drafts.set(draftId, prev => ({ attachments: prev.attachments.filter(attachment => attachment.key !== key) }))
   }
 
   const steerSession = useMemo(() => ({
@@ -602,7 +632,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       setNote(goalNote(input, goal))
     } catch (error) {
       if (draftEmpty(drafts.get(draftId))) {
-        drafts.set(draftId, { text: current.text, images: current.images })
+        drafts.set(draftId, current)
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'goal')
@@ -611,31 +641,39 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }
   }
 
-  const send = async ({ requestId, text, images }, current) => {
+  const send = async ({ requestId, text, attachments }, current) => {
     setBusy(true)
     let sending = false
     try {
-      const ids = []
-      for (const image of images) {
-        const staged = await call('stage-image', { mediaType: image.mediaType, data: image.data })
-        ids.push(staged.id)
+      const imageIds = []
+      const fileIds = []
+      for (const attachment of attachments) {
+        if (attachment.type === 'image') {
+          const { mediaType, data } = attachment
+          const staged = await call('stage-image', { mediaType, data })
+          imageIds.push(staged.id)
+        } else {
+          const data = bytesToBase64(new Uint8Array(await attachment.file.arrayBuffer()))
+          const staged = await call('stage-file', { name: attachment.name, data })
+          fileIds.push(staged.id)
+        }
       }
       sending = true
-      await call('send', sendPayload({ sessionId: live.store.getSnapshot().sessionId, text, requestId }, ids))
+      await call('send', sendPayload({ sessionId: live.store.getSnapshot().sessionId, text, requestId }, imageIds, fileIds))
       if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
       live.markSent(requestId)
       onSent?.()
     } catch (error) {
       if (trackDelivery && sending && sendResultUncertain(error)) {
         if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
-        live.markUncertain(requestId, () => send({ requestId, text, images }, current))
+        live.markUncertain(requestId, () => send({ requestId, text, attachments }, current))
         onSent?.()
         return
       }
       live.dropPending(requestId)
-      // The words and photos come back unless the user already started another draft.
+      // Restore the draft unless the user already started another one.
       if (draftEmpty(drafts.get(draftId))) {
-        drafts.set(draftId, { text: current.text, images: current.images.map(photoPreview) })
+        drafts.set(draftId, { text: current.text, attachments: current.attachments.map(withPreview) })
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'send')
@@ -645,7 +683,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const submit = async () => {
-    if (disabled) return
+    if (disabled || preparing) return
     if (busyRef.current) {
       queuedRef.current = true
       return
@@ -653,7 +691,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const current = drafts.get(draftId)
     if (localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
       const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
-      if (typed !== null && current.images.length === 0) {
+      if (typed !== null && current.attachments.length === 0) {
         await runGoal(typed, current)
         return
       }
@@ -676,7 +714,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       return
     }
-    const signature = JSON.stringify([draftId, plan.text, plan.images.map(image => image.key)])
+    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key)])
     if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
     const { requestId } = sendAttempt.current
     const entry = {
@@ -688,14 +726,16 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       at: Date.now(),
       sent: false,
       // The pending projection owns its URLs. Clearing or restoring a draft cannot invalidate it.
-      attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: URL.createObjectURL(image.blob) } })),
+      attachments: plan.attachments.map(attachment => attachment.type === 'image'
+        ? { type: 'image', value: { previewUrl: URL.createObjectURL(attachment.blob) } }
+        : { type: 'file', value: { attachmentId: attachment.key, name: attachment.name, bytes: attachment.bytes } }),
     }
     onSending?.()
     live.addPending(entry)
     drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setMenu(null)
-    await send({ requestId, text: plan.text, images: plan.images }, current)
+    await send({ requestId, text: plan.text, attachments: plan.attachments }, current)
   }
 
   submitRef.current = submit
@@ -745,8 +785,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       return
     }
     event.preventDefault()
+    if (preparing) return
     const current = drafts.get(draftId)
-    const input = { phase: 'plain', draft: current.text, attachmentIds: current.images.map(image => image.key), queue: queue?.['next-turn'] ?? [] }
+    const input = { phase: 'plain', draft: current.text, attachmentIds: current.attachments.map(attachment => attachment.key), queue: queue?.['next-turn'] ?? [] }
     if (waitingForTurn && enterSteers(event, input)) {
       void steer()
       return
@@ -755,10 +796,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const onPaste = (event) => {
-    const files = [...(event.clipboardData?.files ?? [])].filter(acceptsImage)
+    if (disabled || event.defaultPrevented) return
+    const files = clipboardFiles(event.clipboardData)
     if (files.length > 0) {
       event.preventDefault()
-      void addPhotos(files)
+      void addAttachments(files)
       return
     }
     const text = event.clipboardData?.getData('text/plain')
@@ -775,7 +817,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const files = [...(event.dataTransfer?.files ?? [])]
     if (files.length === 0) return
     event.preventDefault()
-    void addPhotos(files)
+    void addAttachments(files)
   }
 
   const empty = draftEmpty(draft)
@@ -831,14 +873,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       h('strong', null, group.machine), group.section ? ' · ' + group.section : null),
     group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption))) : rows.map(renderOption),
     menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote) : null) : null,
-    draft.images.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
+    draft.attachments.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
       h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
-        draft.images.map(image => h('div', { key: image.key, className: 'gb-cmp-tile', title: image.name },
-          h('img', { src: image.previewUrl, alt: image.name }),
-          h('button', {
-            type: 'button', className: 'gb-cmp-tile-x', 'aria-label': t('Remove photo'), title: t('Remove photo'),
-            onMouseDown: keepFocus, onClick: () => removePhoto(image.key),
-          }, h(CloseIcon)))))) : null,
+        draft.attachments.map(attachment => h(DraftAttachment, { key: attachment.key, attachment, remove: removeAttachment })))) : null,
     command ? h('div', { className: 'gb-cmp-commandline' },
       h('span', { className: 'gb-cmp-command', 'data-composer-command': command },
         '/' + command,
@@ -883,11 +920,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           disabled, onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),
         }, h(PaperclipIcon)),
         h('input', {
-          ref: fileRef, type: 'file', accept: [...STAGED_TYPES].join(','), multiple: true, hidden: true,
-          onChange: (event) => { void addPhotos(event.target.files); event.target.value = '' },
+          ref: fileRef, type: 'file', accept: canAttachFiles ? undefined : [...STAGED_TYPES].join(','), multiple: true, hidden: true,
+          onChange: (event) => { void addAttachments(event.target.files); event.target.value = '' },
         }),
         note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
-          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
+          : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))
+            : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
             title: sendStatus }, sendStatus) : null,
         retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
           onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
@@ -896,7 +934,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
           'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
         }, h(StopIcon)) : null,
-        !running || !empty ? h(SendButton, { disabled: disabled || empty || busy, onSend: submit }) : null))))
+        !running || !empty ? h(SendButton, { disabled: disabled || empty || busy || preparing > 0, onSend: submit }) : null))))
 }
 
 function ComposerCard({ running, children, ...props }) {
