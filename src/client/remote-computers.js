@@ -1,15 +1,18 @@
 import { Fragment, createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense } from './team-ui/react-compat.js'
 import { GodbotModal } from './modal.js'
 import { Icon } from './chat-ui.js'
 import { MachineConfirmation } from './machine-confirm.js'
 import { RemoteWorkbenches } from './remote-workbenches.js'
 import { hasRelayAccountUI } from './relay-account.js'
 import { t } from './team-ui/i18n.js'
-import { MachineTerminal } from './machine-terminal.js'
+import { PageLoadingTransition } from './team-ui/loading-transition.js'
 import { LocalMachineHost } from './machine-local-host.js'
 import { MachineDesktop } from './machine-desktop.js'
 import { m } from './machine-copy.js'
 import style from './remote-computers.css'
+
+const LazyMachineTerminal = lazy(() => import('./lazy-terminals.js').then(mod => ({ default: mod.MachineTerminal })))
 
 const button = (label, fn, options = {}) => h('button', { type: 'button', onClick: fn, ...options }, label)
 const message = (e) => e?.message || String(e)
@@ -585,7 +588,8 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
           h('strong', null, m('Terminal')),
           h('span', null, hello.account),
         ),
-        h(MachineTerminal, { key: sid, rpc, onEnd: failed, onExit: shellExited }),
+        h(Suspense, { fallback: h(PageLoadingTransition, { variant: 'panel', label: t('Loading…') }) },
+          h(LazyMachineTerminal, { key: sid, rpc, onEnd: failed, onExit: shellExited })),
         exited &&
           h(
             'div',

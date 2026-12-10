@@ -4,6 +4,7 @@
  */
 
 @import './cluster-panel.css';
+@import '../../../src/client/team-ui/loading-transition.css';
 
 :root {
   color-scheme: light;
@@ -349,6 +350,20 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+/* Skip layout and paint work for off-screen settled chat messages on long threads.
+ * Streaming replies remain uncontained so live layout and scroll pinning stay exact. */
+.gb-sv-column > .bt-astack:not(:has(.gb-markdown[data-streaming])),
+.gb-sv-column > .bt-urow,
+.gb-sv-column > .bt-umsg,
+.gb-sv-column > .bt-group-msg {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 76px;
+}
+
+.bt-side .bt-row {
+  contain: layout style;
 }
 
 .gb-sv-column > .gb-execution-inline > .gb-execution-list,

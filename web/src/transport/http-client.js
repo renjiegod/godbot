@@ -242,7 +242,7 @@ export function installReadOnlyNavigationBridge(isReadOnly, onSelectPart) {
 }
 
 const FEED_TOPICS = [
-  'hello', 'revision', 'live', 'message', 'stream',
+  'hello', 'revision', 'live', 'update', 'message', 'stream',
   'chat-timeline', 'notice', 'room', 'work-board', 'work-board-discussion', 'turn-end',
 ]
 

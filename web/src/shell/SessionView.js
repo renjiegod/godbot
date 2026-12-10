@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
@@ -7,6 +7,7 @@ import { conversationOfPart } from '../../../src/client/team-ui/bot-sessions.js'
 import { FailureCell } from '../../../src/client/team-ui/turn-error.js'
 import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../src/client/execution-history.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
 import { observeWorkbench } from '../../../src/client/workbench-sync.js'
@@ -18,6 +19,7 @@ import {
   mergePolledHistory,
   paginateRequestFor,
   prependHistory,
+  reconcileHistoryItems,
   resolveSessionTarget,
   sessionPageCursor,
   splitRenderSegments,
@@ -54,7 +56,7 @@ function statusLabel(item) {
   }
 }
 
-function TurnOutcome({ item, client, botId, sessionId }) {
+const TurnOutcome = memo(function TurnOutcome({ item, client, botId, sessionId }) {
   const [open, setOpen] = useState(false)
   const outcome = item.status === 'interrupted' || item.status === 'stopped'
   const attempt = outcome && item.status === 'interrupted' && client && botId &&
@@ -71,7 +73,7 @@ function TurnOutcome({ item, client, botId, sessionId }) {
     attempt ? h('details', { className: 'gb-turn-attempt', onToggle: event => setOpen(event.currentTarget.open) },
       h('summary', null, t('Work before the interruption')),
       open ? h(ExecutionProcess, { client, botId, sessionId, turn: item.turn, running: false }) : null) : null)
-}
+})
 
 function loadChatPage(target, cursor, options) {
   const req = paginateRequestFor({ target, cursor, ...options })
@@ -80,40 +82,45 @@ function loadChatPage(target, cursor, options) {
 
 // A trace row is anchored by the chat timeline. Its lightweight receipt can
 // enrich that row without changing its place among the Bot's messages.
-function InlineTools({ client, items, botId, sessionId, openWork, running, writable, roster, actions }) {
+const InlineTools = memo(function InlineTools({ client, items, botId, sessionId, openWork, running, writable, roster, actions }) {
   const turn = items[0]?.turn
   const owner = items[0]?.botId ?? botId
   const part = items[0]?.sessionId ?? sessionId
   const { events: receipts, running: turnRunning } = useExecutionTools(
     client, owner, part, turn, Boolean(client && owner && part && Number.isSafeInteger(turn)), true,
   )
-  const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
-  const target = { client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined }
-  const groups = []
-  for (const item of items) {
-    const source = { type: 'tool', id: item.toolId, seq: item.timelineId ?? item.seq, name: item.name, text: item.text,
-      status: item.status, workItemId: item.workItemId, activityKind: item.activityKind, agent: item.agent }
-    const receipt = receiptById.get(item.toolId)
-    const event = receipt ? { ...source, ...receipt, seq: source.seq } : source
-    const peer = item.botTarget?.replace(/^@/, '')
-    const other = peer && actions?.openExchange && (roster.byId[peer]
-      ?? roster.bots.find(bot => bot.name.toLowerCase() === peer.toLowerCase()))
-    if (other) {
-      groups.push({ message: { kind: 'event', role: event.status === 'failed' ? 'message-failed' : 'messaged', botId: other.id } })
-    } else if (groups.at(-1)?.events) groups.at(-1).events.push(event)
-    else groups.push({ events: [event] })
-  }
+  const target = useMemo(() => ({
+    client, botId: owner, sessionId: part, turn, openWorkItem: openWork, scope: writable ? 'inline' : undefined,
+  }), [client, owner, part, turn, openWork, writable])
+  const groups = useMemo(() => {
+    const receiptById = new Map(receipts.map(receipt => [receipt.id, receipt]))
+    const out = []
+    for (const item of items) {
+      const source = { type: 'tool', id: item.toolId, seq: item.timelineId ?? item.seq, name: item.name, text: item.text,
+        status: item.status, workItemId: item.workItemId, activityKind: item.activityKind, agent: item.agent }
+      const receipt = receiptById.get(item.toolId)
+      const event = receipt ? { ...source, ...receipt, seq: source.seq } : source
+      const peer = item.botTarget?.replace(/^@/, '')
+      const other = peer && actions?.openExchange && (roster.byId[peer]
+        ?? roster.bots.find(bot => bot.name.toLowerCase() === peer.toLowerCase()))
+      if (other) {
+        out.push({ message: { kind: 'event', role: event.status === 'failed' ? 'message-failed' : 'messaged', botId: other.id } })
+      } else if (out.at(-1)?.events) out.at(-1).events.push(event)
+      else out.push({ events: [event] })
+    }
+    return out
+  }, [receipts, items, actions, roster])
   return h(Fragment, null, groups.map((group, index) => group.message
     ? h(ChatRows, { key: `exchange-${index}`, items: [group.message], sessionId: owner, roster, actions })
     : h(InlineExecution, {
       key: group.events[0].id ?? group.events[0].seq ?? index,
       events: group.events, ...target, running: turnRunning ?? running,
     })))
-}
+})
 
 // Messages this window sent that the chat does not show yet; a queued one sits in the
 // queue dock instead.
-function PendingRows({ pending, sessionId, roster, actions, useUi }) {
+const PendingRows = memo(function PendingRows({ pending, sessionId, roster, actions, useUi }) {
   const rows = pending.filter(entry => entry.placement === 'transcript' && !entry.inTranscript && entry.delivery !== 'failed')
   if (rows.length === 0) return null
   return h('div', { className: 'gb-sv-pending', 'data-pending-sends': rows.length },
@@ -127,7 +134,75 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
       actions,
       useUi,
     }))
-}
+})
+
+// Memoized transcript segments isolate settled messages from scroll-pin toggles,
+// composer typing, pending sends, and unrelated Bot work updates.
+const TranscriptSegments = memo(function TranscriptSegments({
+  segments, target, client, writable, showReasoning, roster, actions, useUi, useRoster,
+  composerCall, turnClock, delegatedTurn, activeTurnsByPart, openWork,
+}) {
+  return h(Fragment, null, segments.flatMap((seg, idx) => {
+    const anchorKey = chatItemKey(seg.items?.[0] ?? seg.item) ?? idx
+    if (seg.kind === 'tools') {
+      const part = seg.items[0]?.sessionId ?? target.sessionId
+      const activeTurn = (part === target.sessionId ? delegatedTurn : undefined) ?? activeTurnsByPart[part]
+      return h(InlineTools, {
+        key: `tools-${anchorKey}`,
+        client,
+        items: seg.items,
+        running: Number.isSafeInteger(activeTurn) && activeTurn === seg.items[0]?.turn,
+        writable,
+        roster,
+        actions,
+        botId: target.botId,
+        sessionId: target.sessionId,
+        openWork,
+      })
+    }
+    if (seg.kind === 'turn-status') {
+      const it = seg.item
+      // A failed turn of a Bot's chat shows what the user can do about it (the
+      // repair card the DSH shell draws, turn-error.js): sign a local agent in,
+      // set a key, retry.
+      if (it.status === 'failed' && it.code && target.kind === 'bot' && useRoster && !composerCall) {
+        return h('div', { key: `ts-${anchorKey}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
+          h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster,
+            useTurnClock: turnClock, actions }))
+      }
+      return h(TurnOutcome, { key: `ts-${anchorKey}`, item: it, client,
+        botId: target.botId, sessionId: target.sessionId })
+    }
+    if (seg.kind === 'turn-completion') {
+      const it = seg.item
+      return usesConversationLayout(roster, target.botId)
+        ? h('div', { key: it.timelineId, className: 'gb-turn-duration' },
+          t('Completed in {duration}', { duration: elapsedLabel(Math.max(1000, it.durationMs)) }))
+        : null
+    }
+    if (seg.kind === 'reasoning') {
+      const it = seg.item
+      return showReasoning ? h(ThinkingRow, { key: it.timelineId, viewKey: it.timelineId, text: it.text, preview: true, live: it.live }) : null
+    }
+    const props = {
+      items: seg.items, sessionId: target.sessionId, roster, actions, useUi, fallbackPrefix: `std-${anchorKey}:`,
+    }
+    // Sibling rows keep their keys when a page changes the first row of a segment.
+    if (target.kind === 'room') return renderRoomRows({ ...props, useRoster })
+    const rows = renderChatRows({ ...props, clock: true })
+    // A private request another Bot had this chat run keeps its reply hidden; the
+    // profile owner opens the tool calls it ran (the DSH shell's turn cell).
+    if (!roster.readOnly) {
+      for (const [index, item] of seg.items.entries()) {
+        if (item.kind === 'event' && item.delegatedTools) {
+          rows.push(h('div', { key: `delegated-${chatItemKey(item) ?? `${anchorKey}:${index}`}`, className: 'gb-turn-duration' },
+            h(DelegatedToolsButton, { actions, ...item.delegatedTools })))
+        }
+      }
+    }
+    return rows
+  }))
+})
 
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
@@ -147,23 +222,64 @@ export function SessionView({
   const updateSessionMeta = actions.godbot?.updateSessionMeta
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
-  const work = useSyncExternalStore(
-    workStore?.subscribe ?? noSubscribe,
-    () => workStore?.getSnapshot() ?? NO_WORK,
-    () => workStore?.getSnapshot() ?? NO_WORK,
-  )
-  const replyWaits = target?.kind === 'room'
-    ? (work.rooms?.[target.roomId] ?? []).map(({ sessionId, botId }) => ({ sessionId, name: roster.byId[botId]?.name }))
-    : [{ sessionId: target?.sessionId }]
-  const waitingForReply = replyWaits.flatMap(({ sessionId, name }) => {
-    const status = work.replyWaits?.[sessionId]
-    if (status !== 'waiting' && status !== 'retrying') return []
-    return [{ sessionId, name, status }]
-  })
   const mode = composerMode(roster, target)
   const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
   const writable = !renderComposer && mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
   const writeTarget = useMemo(() => (writable ? composerTarget(target) : null), [writable, target?.kind, target?.sessionId, target?.botId, target?.roomId])
+  const segments = useMemo(() => splitRenderSegments(joinWorkbenchText(items)), [items])
+  const toolParts = useMemo(() => {
+    const parts = new Set()
+    if (target?.sessionId) parts.add(target.sessionId)
+    for (const seg of segments) {
+      if (seg.kind === 'tools' && seg.items[0]?.sessionId) parts.add(seg.items[0].sessionId)
+    }
+    return [...parts]
+  }, [segments, target?.sessionId])
+
+  // Subscribe only to the slice of workStore that affects the viewed conversation
+  // so background turns in other Bots/rooms do not re-render this transcript.
+  const workSliceKey = useSyncExternalStore(
+    workStore?.subscribe ?? noSubscribe,
+    () => {
+      const work = workStore?.getSnapshot() ?? NO_WORK
+      const runningFlag = writeTarget ? isRunning(roster, work, writeTarget) : false
+      const delTurn = work.delegated?.[target?.sessionId]?.turn ?? ''
+      const waits = []
+      if (target?.kind === 'room') {
+        for (const entry of work.rooms?.[target.roomId] ?? []) {
+          const status = work.replyWaits?.[entry.sessionId]
+          if (status === 'waiting' || status === 'retrying') {
+            waits.push([entry.sessionId, roster.byId[entry.botId]?.name ?? '', status])
+          }
+        }
+      } else if (target?.sessionId) {
+        const status = work.replyWaits?.[target.sessionId]
+        if (status === 'waiting' || status === 'retrying') {
+          waits.push([target.sessionId, '', status])
+        }
+      }
+      const turns = {}
+      for (const part of toolParts) {
+        const turn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
+        if (Number.isSafeInteger(turn)) turns[part] = turn
+      }
+      return JSON.stringify([runningFlag, delTurn, waits, turns])
+    },
+    () => '[false,"",[],{}]',
+  )
+  const [running, delegatedTurnRaw, waitingForReplyRaw, activeTurnsByPart] = useMemo(
+    () => JSON.parse(workSliceKey),
+    [workSliceKey],
+  )
+  const delegatedTurn = typeof delegatedTurnRaw === 'number' ? delegatedTurnRaw : undefined
+  const waitingForReply = useMemo(
+    () => waitingForReplyRaw.map(([sessionId, name, status]) => ({ sessionId, name: name || undefined, status })),
+    [waitingForReplyRaw],
+  )
+  const replyWaitKey = useMemo(
+    () => waitingForReply.map(entry => `${entry.sessionId}:${entry.status}`).join(','),
+    [waitingForReply],
+  )
   const conversationDraft = writeTarget?.kind === 'bot'
     ? conversationOfPart(roster.byId?.[writeTarget.botId], writeTarget.sessionId)?.id ?? writeTarget.sessionId
     : writeTarget?.roomId ?? writeTarget?.sessionId
@@ -197,7 +313,6 @@ export function SessionView({
     () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
     () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
   )
-  const running = writeTarget ? isRunning(roster, work, writeTarget) : false
   const queueRevision = composerRpc && `${refresh}:${running}`
   const pendingRemote = Boolean(composerScope && pending.some(entry => !entry.inTranscript && entry.delivery !== 'failed' && entry.delivery !== 'queued'))
   const tailInterval = pendingRemote ? Math.min(pollInterval, 750) : pollInterval
@@ -246,16 +361,18 @@ export function SessionView({
       const browsingHistory = silent && paging.requested
       const incoming = historyRows(res, cur.sessionId)
       setItems((prev) => {
-        if (browsingHistory) return mergePolledHistory(prev, incoming)
-        if (silent && cur.kind === 'bot') {
+        let next = incoming
+        if (browsingHistory) {
+          next = mergePolledHistory(prev, incoming)
+        } else if (silent && cur.kind === 'bot') {
           // Keep displayed rows that fall outside an advancing Bot tail.
           const firstIncSeq = incoming[0]?.seq
           if (typeof firstIncSeq === 'number') {
             const older = prev.filter(it => typeof it?.seq === 'number' && it.seq < firstIncSeq)
-            if (older.length > 0) return [...older, ...incoming]
+            if (older.length > 0) next = [...older, ...incoming]
           }
         }
-        return incoming
+        return silent ? reconcileHistoryItems(prev, next) : next
       })
       const nextCursor = sessionPageCursor(cur, res)
       if (!browsingHistory) setCursor(nextCursor)
@@ -281,7 +398,6 @@ export function SessionView({
     }
   }, [updateSessionMeta, writable, showReasoning, readPage, pollErrors])
 
-  const delegatedTurn = work.delegated?.[target?.sessionId]?.turn
   useEffect(() => {
     if (tailSync || !writable || !Number.isSafeInteger(delegatedTurn)) return undefined
     let reading = false
@@ -420,7 +536,7 @@ export function SessionView({
     if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, pending.length, work.replyWaits, hasActivity, loadingMore])
+  }, [items, pending.length, replyWaitKey, hasActivity, loadingMore])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -465,9 +581,14 @@ export function SessionView({
       clearTimeout(queueTimer)
       queueTimer = setTimeout(() => { void liveRef.current?.refresh() }, 150)
     }
+    let seenHello = feed.state?.getSnapshot?.() === 'connected'
     const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live', 'turn-end'], (payload, topic) => {
       const cur = targetRef.current
       if (!cur) return
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
       if (topic === 'live') {
         scheduleQueueRefresh()
         return
@@ -519,7 +640,10 @@ export function SessionView({
     el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
   }
 
-  const segments = useMemo(() => splitRenderSegments(joinWorkbenchText(items)), [items])
+  const openWork = useMemo(
+    () => (actions?.openWorkBoard ? id => actions.openWorkBoard({ id }) : undefined),
+    [actions],
+  )
   // The turns this chat holds, as the repair card's turn clock reads them: a card a
   // later turn moved past settles.
   const turnClock = useMemo(() => {
@@ -531,7 +655,12 @@ export function SessionView({
     return selector => selector(state)
   }, [items, target?.sessionId])
   if (!roster?.ready) {
-    return h('div', { className: 'gb-sv-empty', role: 'status' }, '正在加载团队状态…')
+    return h(PageLoadingTransition, {
+      variant: 'boot',
+      contained: true,
+      title: 'Godbot',
+      label: '正在加载团队状态…',
+    })
   }
   if (!target) {
     return h('div', { className: 'gb-sv-empty' }, '请从左侧选择 Bot 或群聊以查看会话历史。')
@@ -560,11 +689,11 @@ export function SessionView({
       onScroll,
     },
     h('div', { className: 'gb_scrollBody gb-sv-scrollbody' },
-      h('div', { className: 'gb_column gb-sv-column', 'data-chat-flow': '', 'data-slot': 'conversation.chat.flow' },
+      h('div', { className: `gb_column gb-sv-column${!loadingInitial && displayItemsCount > 0 ? ' gb-lt-reveal' : ''}`, 'data-chat-flow': '', 'data-slot': 'conversation.chat.flow' },
         h('div', { ref: topSentinelRef, className: 'bt-earlier-top' },
-          loadingMore ? h('span', { className: 'bt-muted', role: 'status' }, t('Loading earlier messages…'))
+          loadingMore ? h(PageLoadingTransition, { variant: 'inline', label: t('Loading earlier messages…') })
             : cursor ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: loadEarlier }, t('Load earlier')) : null),
-        loadingInitial ? h('div', { className: 'gb-sv-status', role: 'status' }, '正在读取会话内容…') : null,
+        loadingInitial ? h(PageLoadingTransition, { variant: 'chat', label: '正在读取会话内容…', delayMs: 90 }) : null,
         error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, error,
           curRetryButton(target, () => {
             if (tailObserver.current) tailObserver.current.refresh()
@@ -578,66 +707,21 @@ export function SessionView({
         !loadingInitial && !error && !hasActivity && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
           ? h('div', { className: 'gb-sv-empty-chat', role: 'status' }, '此会话暂无可显示的聊天记录。')
           : null,
-        segments.flatMap((seg, idx) => {
-          const anchorKey = chatItemKey(seg.items?.[0] ?? seg.item) ?? idx
-          if (seg.kind === 'tools') {
-            const part = seg.items[0]?.sessionId ?? target.sessionId
-            const activeTurn = (part === target.sessionId ? delegated?.turn : undefined)
-              ?? work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
-            return h(InlineTools, {
-              key: `tools-${anchorKey}`,
-              client,
-              items: seg.items,
-              running: Number.isSafeInteger(activeTurn) && activeTurn === seg.items[0]?.turn,
-              writable,
-              roster,
-              actions,
-              botId: target.botId,
-              sessionId: target.sessionId,
-              openWork: actions?.openWorkBoard ? id => actions.openWorkBoard({ id }) : undefined,
-            })
-          }
-          if (seg.kind === 'turn-status') {
-            const it = seg.item
-            // A failed turn of a Bot's chat shows what the user can do about it (the
-            // repair card the DSH shell draws, turn-error.js): sign a local agent in,
-            // set a key, retry.
-            if (it.status === 'failed' && it.code && target.kind === 'bot' && hooks.useRoster && !composerCall) {
-              return h('div', { key: `ts-${anchorKey}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
-                h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster: hooks.useRoster,
-                  useTurnClock: turnClock, actions }))
-            }
-            return h(TurnOutcome, { key: `ts-${anchorKey}`, item: it, client,
-              botId: target.botId, sessionId: target.sessionId })
-          }
-          if (seg.kind === 'turn-completion') {
-            const it = seg.item
-            return usesConversationLayout(roster, target.botId)
-              ? h('div', { key: it.timelineId, className: 'gb-turn-duration' },
-                t('Completed in {duration}', { duration: elapsedLabel(Math.max(1000, it.durationMs)) }))
-              : null
-          }
-          if (seg.kind === 'reasoning') {
-            const it = seg.item
-            return showReasoning ? h(ThinkingRow, { key: it.timelineId, viewKey: it.timelineId, text: it.text, preview: true, live: it.live }) : null
-          }
-          const props = {
-            items: seg.items, sessionId: target.sessionId, roster, actions, useUi, fallbackPrefix: `std-${anchorKey}:`,
-          }
-          // Sibling rows keep their keys when a page changes the first row of a segment.
-          if (target.kind === 'room') return renderRoomRows({ ...props, useRoster: hooks.useRoster })
-          const rows = renderChatRows({ ...props, clock: true })
-          // A private request another Bot had this chat run keeps its reply hidden; the
-          // profile owner opens the tool calls it ran (the DSH shell's turn cell).
-          if (!roster.readOnly) {
-            for (const [index, item] of seg.items.entries()) {
-              if (item.kind === 'event' && item.delegatedTools) {
-                rows.push(h('div', { key: `delegated-${chatItemKey(item) ?? `${anchorKey}:${index}`}`, className: 'gb-turn-duration' },
-                  h(DelegatedToolsButton, { actions, ...item.delegatedTools })))
-              }
-            }
-          }
-          return rows
+        h(TranscriptSegments, {
+          segments,
+          target,
+          client,
+          writable,
+          showReasoning,
+          roster,
+          actions,
+          useUi,
+          useRoster: hooks.useRoster,
+          composerCall,
+          turnClock,
+          delegatedTurn: delegated?.turn,
+          activeTurnsByPart,
+          openWork,
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
         waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },

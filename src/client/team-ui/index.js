@@ -82,6 +82,7 @@ import { installMotionRest } from './motion-rest.js'
 import { agentSessionToReuse, singleFlight } from './agent-new.js'
 import { TextSelectionAction, ANNOTATION_CSS } from './text-annotation.js'
 import conversationLayoutCss from './conversation-layout.css'
+import loadingTransitionCss from './loading-transition.css'
 import { revealConversationProcess } from './process-activity.js'
 import { createDraftHolds } from './draft-hold.js'
 
@@ -112,6 +113,7 @@ const SHELL_SHEETS = [
   [COPY_ID_CSS, 'copy-id'],
   [SIDE_CSS, 'side'],
   [BROWSER_CSS, 'browser'],
+  [loadingTransitionCss, 'loading-transition'],
 ]
 
 const CONVERSATION_SHEETS = [
@@ -243,6 +245,21 @@ export function apply(ctx, godbot) {
   let pulls = 0
   let applied = 0
   const mainView = () => Object.values(ctx.sessions.list.getSnapshot().byId ?? {}).find(session => (session?.retainedBy?.mainView ?? 0) > 0)?.id
+  // Cached serialized signatures for live roster fields so unchanged polls avoid
+  // double-serializing current.* on every 1.5s refresh.
+  const liveFieldKeys = new Map()
+  const LIVE_FIELDS = [
+    ['partsRunning', {}], ['agentRoutes', {}], ['botGoalWaits', {}], ['nativeTerminals', null],
+    ['newSessions', {}], ['emptyParts', {}], ['partTitles', {}], ['partActivity', {}],
+    ['secretStore', {}], ['secrets', []], ['connectors', []], ['capabilityStatuses', {}],
+    ['phone', null], ['learning', {}], ['learningSettled', {}], ['btwCards', {}],
+    ['sideChats', {}], ['imStatus', {}], ['imVia', {}],
+  ]
+  const resetLiveFieldKeys = (snapshot) => {
+    for (const [field, fallback] of LIVE_FIELDS) {
+      liveFieldKeys.set(field, JSON.stringify(snapshot?.[field] ?? fallback))
+    }
+  }
   const pull = async () => {
     const order = ++pulls
     const known = roster.getSnapshot()
@@ -270,27 +287,15 @@ export function apply(ctx, godbot) {
     const current = roster.getSnapshot()
     // Connector, capability and phone states change without a new revision.
     const live = {}
-    if (value.partsRunning !== undefined && JSON.stringify(value.partsRunning) !== JSON.stringify(current.partsRunning ?? {})) live.partsRunning = value.partsRunning
-    if (value.agentRoutes !== undefined && JSON.stringify(value.agentRoutes) !== JSON.stringify(current.agentRoutes ?? {})) live.agentRoutes = value.agentRoutes
-    if (value.botGoalWaits !== undefined && JSON.stringify(value.botGoalWaits) !== JSON.stringify(current.botGoalWaits ?? {})) live.botGoalWaits = value.botGoalWaits
-    if (value.nativeTerminals !== undefined && JSON.stringify(value.nativeTerminals) !== JSON.stringify(current.nativeTerminals ?? null)) live.nativeTerminals = value.nativeTerminals
-    if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
-    if (value.emptyParts !== undefined && JSON.stringify(value.emptyParts) !== JSON.stringify(current.emptyParts ?? {})) live.emptyParts = value.emptyParts
-    if (value.partTitles !== undefined && JSON.stringify(value.partTitles) !== JSON.stringify(current.partTitles ?? {})) live.partTitles = value.partTitles
-    // Each part's last activity, read once the host has gone through the chats: a shell
-    // with no session list of its own orders the sidebar by it.
-    if (value.partActivity !== undefined && JSON.stringify(value.partActivity) !== JSON.stringify(current.partActivity ?? {})) live.partActivity = value.partActivity
-    if (value.secretStore !== undefined && JSON.stringify(value.secretStore) !== JSON.stringify(current.secretStore ?? {})) live.secretStore = value.secretStore
-    if (value.secrets !== undefined && JSON.stringify(value.secrets) !== JSON.stringify(current.secrets ?? [])) live.secrets = value.secrets
-    if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) live.connectors = value.connectors
-    if (value.capabilityStatuses !== undefined && JSON.stringify(value.capabilityStatuses) !== JSON.stringify(current.capabilityStatuses ?? {})) live.capabilityStatuses = value.capabilityStatuses
-    if (value.phone !== undefined && JSON.stringify(value.phone) !== JSON.stringify(current.phone ?? null)) live.phone = value.phone
-    if (value.learning !== undefined && JSON.stringify(value.learning) !== JSON.stringify(current.learning ?? {})) live.learning = value.learning
-    if (value.learningSettled !== undefined && JSON.stringify(value.learningSettled) !== JSON.stringify(current.learningSettled ?? {})) live.learningSettled = value.learningSettled
-    if (value.btwCards !== undefined && JSON.stringify(value.btwCards) !== JSON.stringify(current.btwCards ?? {})) live.btwCards = value.btwCards
-    if (value.sideChats !== undefined && JSON.stringify(value.sideChats) !== JSON.stringify(current.sideChats ?? {})) live.sideChats = value.sideChats
-    if (value.imStatus !== undefined && JSON.stringify(value.imStatus) !== JSON.stringify(current.imStatus ?? {})) live.imStatus = value.imStatus
-    if (value.imVia !== undefined && JSON.stringify(value.imVia) !== JSON.stringify(current.imVia ?? {})) live.imVia = value.imVia
+    for (const [field, fallback] of LIVE_FIELDS) {
+      if (value[field] === undefined) continue
+      const nextJson = JSON.stringify(value[field])
+      const prevJson = liveFieldKeys.get(field) ?? JSON.stringify(current[field] ?? fallback)
+      if (nextJson !== prevJson) {
+        liveFieldKeys.set(field, nextJson)
+        live[field] = value[field]
+      }
+    }
     // The read-only notice goes once this host takes the team over from a dsh that
     // closed, without a reload: the window holds the answer's live fields until then.
     if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) {
@@ -305,7 +310,9 @@ export function apply(ctx, godbot) {
     }
     // On a browser with no visit record yet, everything already there counts as seen.
     if (Object.keys(seenAt).length === 0) leaveVisits([...value.bots, ...value.rooms].map(entry => entry.id))
-    roster.set(indexRoster(value))
+    const indexed = indexRoster(value)
+    resetLiveFieldKeys(indexed)
+    roster.set(indexed)
     try {
       const ids = (value.agents ?? []).flatMap(agent => agent.sessions ?? [])
       localStorage.setItem(STORAGE.agentSessions, JSON.stringify(ids))
@@ -329,26 +336,38 @@ export function apply(ctx, godbot) {
 
   let wakeRoster = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     let stopped = false
     let running = false
     let again = false
     let timer
     let misses = 0
-    // While the host keeps answering that nothing changed, asking every 1.5 s only makes
-    // the renderer serialise requests and compare answers (#1462). The wait stretches to
-    // POLL_MAX_MS and snaps back on the first change, a wake, or any action's own pull.
     let unchanged = 0
+    const scheduleDisconnectedFallback = () => {
+      clearTimeout(timer)
+      timer = undefined
+      if (stopped) return
+      timer = setTimeout(loop, document.hidden ? 30_000 : 10_000)
+    }
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (running || stopped) return
       running = true
       again = false
+      let failed = false
       try {
         unchanged = await pull() ? 0 : unchanged + 1
         misses = 0
         // A late-arriving API clears the failure the misses reported.
         ui.set(state => (state.bootFailed ? { ...state, bootFailed: false } : state))
       } catch (error) {
+        failed = true
         if (!stopped) {
           console.warn('[Godbot] state', error)
           // Only a missing Bot API counts toward a failed start: while the
@@ -360,22 +379,59 @@ export function apply(ctx, godbot) {
           }
         }
       } finally { running = false }
-      if (!stopped) timer = setTimeout(loop, again ? 0 : pollDelay(document.hidden ? 10000 : 1500, unchanged))
+      if (stopped) return
+      if (again) {
+        timer = setTimeout(loop, 0)
+        return
+      }
+      // On the standalone Go host, SSE (`revision`, `live`, `hello`) drives state refreshes:
+      // zero idle polling while the feed is connected or connecting. Only fall back to a slow
+      // retry timer if SSE disconnects or the initial pull failed before ready.
+      if (feed) {
+        if (isSseDisconnected() || (failed && !roster.getSnapshot().ready)) {
+          scheduleDisconnectedFallback()
+        }
+        return
+      }
+      timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
     }
-    const wake = () => {
-      if (document.hidden) return
+    const wake = (allowHidden = false) => {
+      if (!allowHidden && document.hidden) return
       unchanged = 0
       if (running) again = true
       else void loop()
     }
-    wakeRoster = wake
-    document.addEventListener('visibilitychange', wake)
+    const onVisible = () => {
+      if (document.hidden) return
+      if (!isSseConnected()) wake(false)
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['revision', 'live', 'hello'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        if (roster.getSnapshot().ready || running) return
+      }
+      wake(true)
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (stopped) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) scheduleDisconnectedFallback()
+      } else {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    })
+    wakeRoster = () => wake(true)
+    document.addEventListener('visibilitychange', onVisible)
     void loop()
     return () => {
       stopped = true
       wakeRoster = () => {}
       clearTimeout(timer)
-      document.removeEventListener('visibilitychange', wake)
+      offFeed?.()
+      offFeedState?.()
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, 'godbot: roster poll')
 
@@ -397,6 +453,12 @@ export function apply(ctx, godbot) {
   }
   let wakeUpdate = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     const lifetime = new AbortController()
     let running = false
     let again = false
@@ -404,6 +466,7 @@ export function apply(ctx, godbot) {
     let reconnectBy = 0
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (lifetime.signal.aborted) return
       if (running) { again = true; return }
       running = true
@@ -431,17 +494,57 @@ export function apply(ctx, godbot) {
       } finally {
         running = false
         if (!lifetime.signal.aborted) {
-          const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
-          const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
-          const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
-          timer = setTimeout(loop, again ? 0 : delay)
+          if (again) {
+            timer = setTimeout(loop, 0)
+          } else {
+            const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
+            const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+            if (feed) {
+              // Event-driven via SSE `update` and reconnect `hello`: poll only while actively
+              // restarting/downloading or if the SSE connection is currently down.
+              if (restart?.phase) {
+                timer = setTimeout(loop, 1000)
+              } else if (moving) {
+                timer = setTimeout(loop, 5000)
+              } else if (isSseDisconnected()) {
+                timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+              }
+            } else {
+              const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
+              timer = setTimeout(loop, delay)
+            }
+          }
         }
       }
     }
-    // Coming back to the tab asks again only when the last answer is a minute old: the
-    // clock already reads every 15 s while the window shows.
     let checkedAt = 0
-    const wake = () => { if (!document.hidden && Date.now() - checkedAt > 60_000) void loop() }
+    const wake = () => {
+      if (document.hidden) return
+      if (!isSseConnected() && Date.now() - checkedAt > 60_000) void loop()
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['update', 'hello'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
+      void loop()
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (lifetime.signal.aborted) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) {
+          timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+        }
+      } else {
+        const { phase, checking, dsh, restart } = update.getSnapshot()
+        const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+        if (!restart?.phase && !moving) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+      }
+    })
     wakeUpdate = loop
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('online', wake)
@@ -450,6 +553,8 @@ export function apply(ctx, godbot) {
       lifetime.abort()
       clearTimeout(timer)
       wakeUpdate = () => {}
+      offFeed?.()
+      offFeedState?.()
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('online', wake)
     }

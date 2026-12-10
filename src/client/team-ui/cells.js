@@ -1,6 +1,7 @@
 import { readComponentReceipt } from '../../shared/component-receipt.js'
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo } from './react-compat.js'
 import { createPortal } from 'react-dom'
 import { MarkdownText, writeClipboard } from '#godbot-client-primitives'
 import { inkText } from './inks.js'
@@ -44,28 +45,61 @@ export { clockLabel }
 // Chat cells
 
 const NO_FOLD = { chars: Infinity, lines: Infinity }
+const EMPTY_PICKED = Object.freeze([])
+
+function sameStringList(a, b) {
+  if (a === b) return true
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function sameBubblesProps(prev, next) {
+  return prev.nativeReport === next.nativeReport
+    && sameStringList(prev.texts, next.texts)
+    && prev.roster === next.roster
+    && prev.selfId === next.selfId
+    && prev.actions === next.actions
+    && prev.streaming === next.streaming
+    && prev.sessionId === next.sessionId
+    && prev.msgKey === next.msgKey
+    && prev.useUi === next.useUi
+    && prev.lead === next.lead
+    && prev.mentions === next.mentions
+    && prev.fold === next.fold
+    && prev.whole === next.whole
+    && prev.time === next.time
+    && prev.textInteractionSource === next.textInteractionSource
+    && prev.processBefore === next.processBefore
+    && prev.variant === next.variant
+}
 
 // `lead` (a sender avatar in group chats) sits beside the last bubble, in the same
 // row, so it lines up with the bubble whether or not reactions hang below it.
 // `fold`: past what a bubble folds (fold.js); `whole`: the last text is only the start
 // of its message (see useFold). `time` marks the bubbles' message below them; a caller
 // whose own head already shows one (the flat speaker line, the group name row) leaves it unset.
-export function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact' }) {
-  const onClick = (event) => {
+export const Bubbles = memo(function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact' }) {
+  const onClick = useCallback((event) => {
     const target = mentionTarget(event)
     if (target === null) return
     event.preventDefault()
     event.stopPropagation()
     actions.openSession(target)
-  }
-  const cleaned = nativeReport ? (processBefore?.size ? texts : [texts.join('\n\n')]) : texts.map(stripToolCallTags).filter(text => text.trim() !== '')
+  }, [actions])
+  const cleaned = useMemo(
+    () => (nativeReport ? (processBefore?.size ? texts : [texts.join('\n\n')]) : texts.map(stripToolCallTags).filter(text => text.trim() !== '')),
+    [nativeReport, processBefore?.size, texts],
+  )
   const reactions = useUi ? useUi(state => (msgKey ? state.reactions?.[msgKey] ?? null : null)) : null
   const rows = cleaned.flatMap((text, index) => {
     const last = index === cleaned.length - 1
     return [...(processBefore?.get(index) ?? []), h(Bubble, {
       key: index, text, index, roster, selfId, actions, sessionId, msgKey, mentions, nativeReport, variant,
       fold: nativeReport ? NO_FOLD : fold, textInteractionSource,
-      picked: msgKey ? reactions?.[index] ?? [] : [],
+      picked: msgKey ? reactions?.[index] ?? EMPTY_PICKED : EMPTY_PICKED,
       live: streaming && last,
       lead: lead && last ? lead : null,
       whole: last ? whole : undefined,
@@ -74,7 +108,7 @@ export function Bubbles({ nativeReport, texts, roster, selfId, actions, streamin
   rows.push(...(processBefore?.get(cleaned.length) ?? []))
   return h('div', { className: 'bt-astack', 'data-lead': lead ? '' : undefined, onClickCapture: onClick }, rows,
     Number.isFinite(time) ? h('div', { className: 'bt-utime', title: clockLabel(time) }, messageClock(time)) : null)
-}
+}, sameBubblesProps)
 
 // A folded message's last code block shows only its start; Godbot draws its own
 // copy control for it, bound to the whole block. DSH's and the app's copy
@@ -108,11 +142,15 @@ const foldArea = (body, code, codeHead, actions) => (code === undefined ? body
     h('pre', { className: 'bt-fold-pre' }, h('code', null, codeHead)),
     h(FoldCodeCopy, { code, actions })))
 
-function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
+const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
   const { shown, folded, control, code, codeHead } = useFold(text, { limit: fold, whole, live })
   const key = msgKey ? `${msgKey}:${index}` : undefined
+  const linkedText = useMemo(
+    () => (nativeReport || shown === '' ? '' : linkMentions(shown, roster.bots, selfId)),
+    [nativeReport, shown, roster.bots, selfId],
+  )
   const body = nativeReport ? actions.godbot.renderReport(nativeReport, text, roster.byId[selfId], sessionId)
-    : shown === '' ? null : h(MarkdownText, { text: linkMentions(shown, roster.bots, selfId), streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
+    : shown === '' ? null : h(MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
   const row = useRef(null)
   // Touch has no hover: a tap on the bubble opens its tools, a tap elsewhere
   // closes them. Interactive targets keep their own meaning.
@@ -135,7 +173,7 @@ function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId,
     picked.length ? h('div', { className: 'bt-reacts' }, picked.map(emoji => h('button', {
       key: emoji, type: 'button', className: 'bt-react', 'aria-label': t('Remove reaction {emoji}', { emoji }), onClick: () => actions.toggleReaction(msgKey, index, emoji),
     }, emoji))) : null)
-}
+})
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 // Half the reaction strip: six 32px buttons at 2px gaps plus its own padding and
@@ -167,7 +205,7 @@ function MessageTools({ text, name, sessionId, react, actions, open: tapped }) {
   const [copied, setCopied] = useState(false)
   const tools = useRef(null)
   const pop = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(panel !== null)
   const close = () => setPanel(null)
   useDismiss(panel !== null, close, [tools, pop])
   const open = (kind, event) => { if (panel?.kind === kind) { close(); return } setPanel({ kind, node: event.currentTarget }) }
@@ -226,7 +264,7 @@ function useThinkingMs({ sessionId, turn, settledSteps, skip }) {
 // A live turn's row moves to the step that reasons now, so whether the reader opened it
 // and where they scrolled is kept per turn (`viewKey`), not per row.
 const rowViews = new Map()
-export function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource, preview }) {
+export const ThinkingRow = memo(function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource, preview }) {
   const box = useRef(null)
   const view = useRef(rowViews.get(viewKey))
   const atEnd = useRef(view.current?.atEnd ?? true)
@@ -263,7 +301,7 @@ export function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource
       live && at !== undefined ? h(Elapsed, { at, className: 'bt-think-time' }) : null,
       !live && ms !== undefined ? h('span', { className: 'bt-think-time' }, `· ${elapsedLabel(Math.max(1000, ms))}`) : null),
     h('div', { ref: box, className: 'bt-think-text', role: 'region', 'aria-label': title, tabIndex: 0, 'data-fade': fade, 'data-text-interaction-source': textInteractionSource && !live ? '' : undefined, onScroll: measure }, text))
-}
+})
 
 function appendProcess(rows, index, element) {
   const at = rows.get(index)
@@ -408,7 +446,7 @@ function delegatedInOwnChat(roster, sessionId, triggers, contexts) {
     && !source.handoff && !source.roomId && !source.senderRoomId
 }
 
-function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
+const EventLine = memo(function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
   if (whole && onOpen && bots.length === 1) {
     return h('div', { className: 'bt-event' },
       h('button', { type: 'button', className: 'bt-event-whole', title: bots[0].name, onClick: () => onOpen?.(bots[0]) },
@@ -423,7 +461,7 @@ function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
       h(BotMark, { bot, size: 16 }), bot.name))
   })
   return h('div', { className: 'bt-event' }, parts)
-}
+})
 
 // The flat layout's head over a Bot's reply in its own chat: avatar, name, time.
 function SpeakerHead({ bot, time }) {
@@ -482,7 +520,7 @@ export function claimLines(claims) {
   return lines
 }
 
-export function GroupMessage({ bot, text, texts = [text], room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
+export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [text], room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -512,7 +550,7 @@ export function GroupMessage({ bot, text, texts = [text], room, sessionId, roste
     h(Bubbles, { texts, roster, selfId: bot.id, actions, sessionId: quoteSession, msgKey, useUi, lead: flat ? null : lead, whole, textInteractionSource: true }),
     changes === undefined ? null : h(ChangesCard, { changes, actions }),
     claimLines(claims).map(line => h('div', { key: line.kind + line.text, className: `bt-claim bt-claim-${line.kind}`, role: 'status', title: line.detail ?? undefined }, line.text)))
-}
+})
 
 // A centered event line that names a group chat and opens it.
 function GroupEvent({ prefix, room, name, roster, actions }) {
@@ -590,13 +628,13 @@ function MemoryEvent({ sessionId, scope, tool, result, failed, code, roster, act
 // Where a part begins. `start`: a session of its own, a New session the user started;
 // else the conversation goes on in a fresh part with a handoff note, its earlier
 // messages above the line.
-function PartLine({ time, start = false, fresh = false }) {
+const PartLine = memo(function PartLine({ time, start = false, fresh = false }) {
   const when = Number.isFinite(time) ? dayLabel(time) : undefined
   return h('div', { className: 'bt-part-line', role: 'separator', 'data-fresh': fresh || undefined, title: start ? undefined : t('The conversation goes on in a fresh session with a handoff note. The messages above stay here.') },
     h('span', null, start
       ? (when ? t('New session · {time}', { time: when }) : t('New session'))
       : (when ? t('Context handed over · {time}', { time: when }) : t('Context handed over'))))
-}
+})
 
 const scrollParent = (node) => {
   for (let at = node.parentElement; at; at = at.parentElement) {
@@ -605,7 +643,7 @@ const scrollParent = (node) => {
   return null
 }
 
-function EarlierUser({ row, actions }) {
+const EarlierUser = memo(function EarlierUser({ row, actions }) {
   const { shown, folded, control, code, codeHead } = useFold(row.text ?? '')
   const body = row.text && shown !== '' ? h(MarkdownText, { text: shown, labels: mdLabels(), variant: 'compact' }) : null
   const area = foldArea(body, code, codeHead, actions)
@@ -616,7 +654,7 @@ function EarlierUser({ row, actions }) {
       control,
       row.images ? h('span', { className: 'bt-uimages', 'data-text-interaction-exclude': '' }, row.images === 1 ? t('1 image') : t('{count} images', { count: row.images })) : null) : null,
     row.via ? h('div', { className: 'bt-utime' }, h(ViaTag, { via: row.via }), Number.isFinite(row.time) ? messageClock(row.time) : null) : null)
-}
+})
 
 // The earlier parts of a session, above its current part as one conversation: parts a
 // long conversation moved on to by itself, in a Bot's own chat or a group's. Pages load

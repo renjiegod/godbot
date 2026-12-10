@@ -514,11 +514,24 @@ test('MarkdownText sanitizes dangerous links and primitive helpers format values
   assert.equal(projectUserText('hello world'), 'hello world')
 })
 
-test('buildStandaloneWeb produces embeddable index.html and static assets', async () => {
+test('buildStandaloneWeb produces embeddable index.html, boot splash, and split static assets', async () => {
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'godbot-web-build-'))
   try {
     const res = await buildStandaloneWeb({ targetOutDir: tmp })
-    assert.equal(res.files.length, 5)
+    const paths = new Set(res.files.map(file => file.path))
+    assert.ok(res.files.length > 5, 'expected split chunks in addition to core assets')
+    for (const required of [
+      'index.html',
+      'assets/app.js',
+      'assets/app.css',
+      'assets/godbot-icon-936d999aa57c.svg',
+      'assets/godbot-icon-9a45db225bb5.png',
+    ]) {
+      assert.equal(paths.has(required), true, `missing ${required}`)
+    }
+    assert.equal(res.files.some(file => file.path.startsWith('assets/chunks/') && file.path.endsWith('.js')), true)
+    const appEntry = res.files.find(file => file.path === 'assets/app.js')
+    assert.ok(appEntry.bytes < 600 * 1024, `entry bundle should stay compact, got ${appEntry.bytes} bytes`)
     for (const file of res.files) {
       assert.ok(file.bytes > 0, `${file.path} should be non-empty`)
       assert.equal(existsSync(path.join(tmp, file.path)), true)
@@ -527,6 +540,8 @@ test('buildStandaloneWeb produces embeddable index.html and static assets', asyn
     assert.equal(indexHtml.includes('./assets/app.js'), true)
     assert.equal(indexHtml.includes('./assets/app.css'), true)
     assert.equal(indexHtml.includes('godbot-icon-936d999aa57c.svg'), true)
+    assert.equal(indexHtml.includes('data-loading-transition="boot"'), true)
+    assert.equal(indexHtml.includes('data-gb-boot-theme'), true)
   } finally {
     rmSync(tmp, { recursive: true, force: true })
   }

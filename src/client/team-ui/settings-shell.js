@@ -8,12 +8,13 @@
 // the onboarding coordinator, the Settings shortcut, the Host release prompt, the
 // configuration-file action and the code work view switch.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense } from './react-compat.js'
 import { createPortal } from 'react-dom'
 import {
   Button, ConnectionIndicator, Tooltip,
   IconDownloadOutlineRegular, IconLoadingOutlineRegular,
 } from '#godbot-client-primitives'
-import { SettingsDialog } from './settings.js'
+import { PageLoadingTransition } from './loading-transition.js'
 import { Switch } from './bot-settings.js'
 import { NotificationsRow } from './notifications.js'
 import { GearIcon } from './icons.js'
@@ -21,6 +22,8 @@ import { useLinger } from './motion.js'
 import { t } from './i18n.js'
 import { freePriority } from './surface.js'
 import { GodbotModal } from '../modal.js'
+
+const LazySettingsDialog = lazy(() => import('./settings.js').then(mod => ({ default: mod.SettingsDialog })))
 
 // The child slots of the seat, as ui-settings declares their types.
 export const SETTINGS_CHILDREN = {
@@ -285,10 +288,12 @@ export function SettingsShell(props) {
         onReconnect: reconnect,
       }),
       wide ? h(DesktopUpdatePill, { view: update, hidden: indicator !== undefined && !installing, onOpen: openDesktopUpdate }) : null),
-    kept ? createPortal(h(SettingsDialog, {
+    kept ? createPortal(h(Suspense, {
+      fallback: h(PageLoadingTransition, { variant: 'panel', overlay: true, label: t('Loading…') }),
+    }, h(LazySettingsDialog, {
       page: kept.page, id: kept.id, roster, actions, useUpdate, leaving,
       dsh: { sections, items, renderSlot },
-    }), document.body) : null,
+    })), document.body) : null,
     step !== undefined ? renderSlot('settings.onboarding', {
       stepId: step.id, explicit: requested !== undefined, complete: () => complete(step.id),
       openSection: (id) => { finishOnboarding(); actions.openSettings(...settingsPlace(id)) },

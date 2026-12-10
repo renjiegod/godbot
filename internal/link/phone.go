@@ -68,6 +68,8 @@ type PhoneOptions struct {
 	// TestReceipt observes only the business outcome of an authenticated bot
 	// RPC. It does not get the request, response body or phone identity.
 	TestReceipt func(endpoint string, ok bool, code string)
+	// OnChange fires whenever phone link status, pairing, or connected devices change.
+	OnChange func()
 }
 
 const (
@@ -330,12 +332,17 @@ func (p *Phone) reconcile(ctx context.Context) {
 		URL: p.serverURL(), Identity: identity, AccessToken: str(p.data["accessToken"]), Name: &hostname,
 		Admits: func(deviceID, key string) bool { return p.registryOf().Admits(deviceID, key) },
 		Authorize: func(deviceID, key string, hello linkproto.HandshakeHello) bool {
-			return p.registryOf().Authorize(deviceID, key, hello)
+			ok := p.registryOf().Authorize(deviceID, key, hello)
+			if ok && hello.PairingCode != nil && *hello.PairingCode != "" {
+				p.notifyChange()
+			}
+			return ok
 		},
 		Handle:       p.handle,
 		FeedAllowed:  func(id string) bool { scope, ok := p.registryOf().peerScope(id); return ok && scope == "" },
 		Push:         p.data["push"] != false,
-		OnReadyCount: func(int) { p.readyCount(created) }, OnTunnelClosed: p.workbenchMachineDisconnected,
+		OnStatus:     func(Status) { p.notifyChange() },
+		OnReadyCount: func(int) { p.readyCount(created); p.notifyChange() }, OnTunnelClosed: p.workbenchMachineDisconnected,
 		RetryMin: p.opts.RetryMin, RetryMax: p.opts.RetryMax,
 		HTTPClient: p.opts.HTTPClient, Logger: p.log,
 	})
@@ -349,6 +356,12 @@ func (p *Phone) reconcile(ctx context.Context) {
 		base = context.Background()
 	}
 	created.Start(base)
+}
+
+func (p *Phone) notifyChange() {
+	if p.opts.OnChange != nil {
+		p.opts.OnChange()
+	}
 }
 
 func (p *Phone) registryOf() *Registry {
@@ -825,7 +838,9 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 	default:
 		return nil, invalid("Unknown endpoint " + endpoint)
 	}
-	return p.View(), nil
+	view := p.View()
+	p.notifyChange()
+	return view, nil
 }
 
 // RelayAddress checks a relay address as phone-set does: ws:// or wss://, and a bare
