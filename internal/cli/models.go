@@ -162,7 +162,7 @@ func listCodexModels(ctx context.Context, p *peer) ([]codexModel, error) {
 			return entries, nil
 		}
 		if seen[page.NextCursor] {
-			return nil, errors.New("Codex repeated a model catalog cursor")
+			return nil, errors.New("the Codex app-server repeated a model catalog cursor")
 		}
 		seen[page.NextCursor] = true
 		params["cursor"] = page.NextCursor
