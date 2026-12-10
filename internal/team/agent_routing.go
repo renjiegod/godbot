@@ -38,7 +38,7 @@ func (v *readView) markRoutingModels(catalog []object) {
 	}
 	for _, row := range catalog {
 		delete(row, "agentRoutingEligible")
-		if definition, ok := cli.Lookup(str(row["provider"]), custom); ok && definition.Kind == cli.KindACP {
+		if definition, ok := cli.Lookup(str(row["provider"]), custom); ok && definition.SupportsStrictRouting() {
 			row["agentRoutingEligible"] = true
 		}
 	}

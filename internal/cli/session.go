@@ -283,7 +283,9 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 		TeamTools: o.MCP != nil,
 	}
 	if a, ok := n.(*acpSession); ok {
-		s.caps.Resume = a.proto.caps.load
+		a.proto.mu.Lock()
+		s.caps.Resume = a.proto.caps.load || a.proto.caps.resume
+		a.proto.mu.Unlock()
 		s.caps.TeamTools = o.MCP != nil && a.proto.mcpMode() != "none"
 	}
 	pumpCtx, stop := context.WithCancel(context.Background())

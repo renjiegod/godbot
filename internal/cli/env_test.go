@@ -81,8 +81,8 @@ func TestDefinitions(t *testing.T) {
 			t.Fatalf("definition %+v", def)
 		}
 	}
-	mustEqual(t, "ACP agents", acp, 22)
-	mustEqual(t, "all", len(defs), 24)
+	mustEqual(t, "ACP agents", acp, 23)
+	mustEqual(t, "all", len(defs), 25)
 	defs[0].Args = append(defs[0].Args, "changed")
 	if got, _ := Lookup(defs[0].Route(), nil); len(got.Args) != 1 {
 		t.Fatal("Builtin handed out the shared definition")

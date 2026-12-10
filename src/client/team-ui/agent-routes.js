@@ -20,6 +20,7 @@ export const AGENT_BADGES = {
   'claude-code': ['CC', 'tangerine'],
   'codex-cli': ['CX', 'green'],
   'cursor-cli': ['CU', 'magenta'],
+  'dsh': ['DS', 'sky'],
   'copilot-cli': ['GH', 'graphite'],
   'gemini-cli': ['GM', 'yellow'],
   'antigravity': ['AG', 'sky'],

@@ -29,6 +29,7 @@ func (e *Engine) listACPModels(ctx context.Context, cwd string) ([]Model, error)
 		probe.Launch.Env["OPENCODE_DB"] = ":memory:"
 	}
 	a := newACPProto(probe, cwd)
+	a.dshCatalog = e.Def.Route() == DSHRoute
 	defer a.close(context.Background(), false)
 	p, listed, err := a.openCatalog(ctx)
 	if err != nil {
@@ -43,7 +44,7 @@ func (e *Engine) listACPModels(ctx context.Context, cwd string) ([]Model, error)
 		applyAntigravityVariantEfforts(listed, models)
 		e.probeAntigravityModelSettings(ctx, cwd, listed.modelID(), models)
 	}
-	if openCode {
+	if openCode || a.dshCatalog {
 		listACPModelSettings(ctx, p, listed, models)
 	}
 	if len(current.Efforts) > 0 || len(current.Options) > 0 {

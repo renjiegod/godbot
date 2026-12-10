@@ -11,7 +11,8 @@ func TestAgentRoutingProjection(t *testing.T) {
 		`INSERT INTO entities(kind,id,position,data) VALUES
 			('bots','lead',0,'{"id":"lead","sessionId":"part","model":"local-codex-cli/default",
 				"agentRouting":{"mode":"auto","revision":3,"profiles":[{"id":"open","name":"OpenCode","model":"local-opencode/local-model"}],
-					"rules":[],"defaultCandidates":["open"]}}')`,
+					"rules":[],"defaultCandidates":["open"]}}'),
+			('bots','dsh',1,'{"id":"dsh","model":"local-dsh/default"}')`,
 		`INSERT INTO records(collection,id,data) VALUES ('agent-routes','part',
 			'{"sessionId":"part","profileId":"open","name":"OpenCode","model":"local-opencode/local-model","status":"running","generation":2,
 				"acpSessionId":"internal","attempted":[{"profileId":"open","name":"OpenCode","status":"selected","private":"internal"}]}')`)
@@ -28,7 +29,9 @@ func TestAgentRoutingProjection(t *testing.T) {
 	models := objects(state["models"])
 	open := slices.IndexFunc(models, func(row object) bool { return row["ref"] == "local-opencode/local-model" })
 	codex := slices.IndexFunc(models, func(row object) bool { return row["ref"] == "local-codex-cli/default" })
-	if open < 0 || codex < 0 || models[open]["agentRoutingEligible"] != true || models[codex]["agentRoutingEligible"] != nil {
+	dsh := slices.IndexFunc(models, func(row object) bool { return row["ref"] == "local-dsh/default" })
+	if open < 0 || codex < 0 || dsh < 0 || models[open]["agentRoutingEligible"] != true ||
+		models[codex]["agentRoutingEligible"] != nil || models[dsh]["agentRoutingEligible"] != nil {
 		t.Fatalf("catalog did not distinguish ACP from native CLI")
 	}
 	route := obj(obj(state["agentRoutes"])["part"])
