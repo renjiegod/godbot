@@ -9,6 +9,7 @@ import { ExecutionProcess, InlineExecution, useExecutionTools } from '../../../s
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { clockLabel, elapsedLabel, messageClock } from '../../../src/client/team-ui/text.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from '../../../src/client/team-ui/themes.js'
+import { observeWorkbench } from '../../../src/client/workbench-sync.js'
 import { callTeam } from '../transport/http-client.js'
 import {
   headPartIndex,
@@ -127,7 +128,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
-  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity,
+  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, tailSync, tailWake,
   composerCall, composerRpc, composerScope, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
@@ -169,6 +170,10 @@ export function SessionView({
   const topSentinelRef = useRef(null)
   const generationRef = useRef(0)
   const tailReadRef = useRef(0)
+  const lastTailPage = useRef(null)
+  const initialTail = useRef(true)
+  const tailObserver = useRef(null)
+  const tailWakeRef = useRef(tailWake)
   const pagingRef = useRef({})
   const refreshRef = useRef(refresh)
   const targetRef = useRef(target)
@@ -193,6 +198,9 @@ export function SessionView({
   const queueRevision = composerRpc && `${refresh}:${running}`
   const pendingRemote = Boolean(composerScope && pending.some(entry => !entry.inTranscript && entry.delivery !== 'failed' && entry.delivery !== 'queued'))
   const tailInterval = pendingRemote ? Math.min(pollInterval, 750) : pollInterval
+  const tailDelay = useRef(tailInterval)
+  const pollErrors = Boolean(pollInterval)
+  useLayoutEffect(() => { tailDelay.current = tailInterval }, [tailInterval])
   const receiptRequests = pending.filter(awaitingInputStatus).map(entry => entry.requestId).join(',')
   liveRef.current = live
   useLayoutEffect(() => { live?.setPart(writeSessionId) }, [live, writeSessionId])
@@ -202,7 +210,7 @@ export function SessionView({
   }, [live, queueRevision, composerDisabled, writeSessionId])
   useEffect(() => () => live?.close(), [live])
   useEffect(() => { if (live && items.length > 0 && pending.length > 0) live.settle(items) }, [live, items, pending])
-  const loadInitial = useCallback(async (silent = false) => {
+  const loadInitial = useCallback(async (silent = false, { signal, wait } = {}) => {
     const cur = targetRef.current
     if (!cur) return
     if (cur.kind === 'agent') {
@@ -222,8 +230,13 @@ export function SessionView({
       setError('')
     }
     try {
-      const res = await readPage(cur, null, { includeDelegated: writable, showReasoning, backgroundEvents: true })
-      if (gen !== generationRef.current || tailRead !== tailReadRef.current) return
+      const res = await readPage(cur, null, { includeDelegated: writable, showReasoning, backgroundEvents: true, signal, wait })
+      if (signal?.aborted || gen !== generationRef.current || tailRead !== tailReadRef.current) return
+      if (silent && res === lastTailPage.current) {
+        setError('')
+        return
+      }
+      lastTailPage.current = res
       const paging = pagingRef.current
       const headPart = headPartIndex(res)
       if (headPart !== undefined) paging.headPart = headPart
@@ -258,16 +271,16 @@ export function SessionView({
         setUnpinned(false)
       }
     } catch (err) {
-      if (gen !== generationRef.current || tailRead !== tailReadRef.current) return
-      if (!silent || pollInterval) setError(hostText(err?.message ?? 'Could not load conversation history'))
+      if (signal?.aborted || gen !== generationRef.current || tailRead !== tailReadRef.current) return
+      if (!silent || pollErrors) setError(hostText(err?.message ?? 'Could not load conversation history'))
     } finally {
       if (gen === generationRef.current && !silent) setLoadingInitial(false)
     }
-  }, [updateSessionMeta, writable, showReasoning, readPage, pollInterval])
+  }, [updateSessionMeta, writable, showReasoning, readPage, pollErrors])
 
   const delegatedTurn = work.delegated?.[target?.sessionId]?.turn
   useEffect(() => {
-    if (!writable || !Number.isSafeInteger(delegatedTurn)) return undefined
+    if (tailSync || !writable || !Number.isSafeInteger(delegatedTurn)) return undefined
     let reading = false
     const timer = setInterval(async () => {
       if (reading) return
@@ -275,10 +288,12 @@ export function SessionView({
       try { await loadInitial(true) } finally { reading = false }
     }, 350)
     return () => clearInterval(timer)
-  }, [delegatedTurn, loadInitial, targetKey, writable])
+  }, [delegatedTurn, loadInitial, targetKey, writable, tailSync])
 
   useLayoutEffect(() => {
     generationRef.current += 1
+    lastTailPage.current = null
+    initialTail.current = true
     pagingRef.current = {}
     restoreScrollRef.current = null
     pinnedRef.current = true
@@ -290,7 +305,10 @@ export function SessionView({
     setLoadingMore(false)
     setUnpinned(false)
     setError('')
-    if (target) void loadInitial(false)
+    if (target && !tailSync) {
+      initialTail.current = false
+      void loadInitial(false)
+    }
     return () => {
       generationRef.current += 1
       pagingRef.current = {}
@@ -298,7 +316,7 @@ export function SessionView({
   }, [targetKey])
 
   useEffect(() => {
-    if (!tailInterval || !targetKey) return undefined
+    if (tailSync || !tailInterval || !targetKey) return undefined
     let stopped = false
     let timer
     const poll = async () => {
@@ -310,7 +328,29 @@ export function SessionView({
     if (refreshRequested) void poll()
     else timer = setTimeout(poll, tailInterval)
     return () => { stopped = true; clearTimeout(timer) }
-  }, [tailInterval, targetKey, loadInitial, refresh])
+  }, [tailInterval, targetKey, loadInitial, refresh, tailSync])
+
+  useEffect(() => {
+    if (!tailSync || !targetKey) return undefined
+    const loop = observeWorkbench((signal, wait) => {
+      const silent = !initialTail.current
+      initialTail.current = false
+      return loadInitial(silent, { signal, wait })
+    }, () => tailSync.delay(tailDelay.current), reconnect => {
+      if (reconnect) tailSync.reset()
+    })
+    tailObserver.current = loop
+    return () => {
+      loop.close()
+      tailObserver.current = null
+    }
+  }, [tailSync, targetKey, loadInitial])
+
+  useEffect(() => {
+    if (tailWake === tailWakeRef.current) return
+    tailWakeRef.current = tailWake
+    tailObserver.current?.refresh()
+  }, [tailWake])
 
   useEffect(() => {
     if (!readInputStatus || !live || !receiptRequests) return undefined
@@ -501,7 +541,7 @@ export function SessionView({
     if (feed) actions.refreshRoster?.()
     onRemoteSent?.()
     void live?.refresh()
-    void loadInitial(true)
+    if (!tailSync) void loadInitial(true)
     pinnedRef.current = true
     setUnpinned(false)
   }
@@ -523,7 +563,10 @@ export function SessionView({
             : cursor ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: loadEarlier }, t('Load earlier')) : null),
         loadingInitial ? h('div', { className: 'gb-sv-status', role: 'status' }, '正在读取会话内容…') : null,
         error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, error,
-          curRetryButton(target, () => void loadInitial(false))) : null,
+          curRetryButton(target, () => {
+            if (tailObserver.current) tailObserver.current.refresh()
+            else void loadInitial(false)
+          })) : null,
         legacyTimeline && !error && activity ? h('p', { className: 'gb-sv-status', role: 'status' },
           t('Update Godbot on the remote computer to see live replies and tool calls.')) : null,
         target.kind === 'bot' && partStart?.sessionId === target.sessionId && cursor?.beforeSeq === undefined

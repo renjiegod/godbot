@@ -77007,6 +77007,142 @@ function MachineConfirmation({ text: text2, cancel, confirm: confirm2 }) {
 var import_react127 = require("react");
 var import_godbot_client_primitives14 = require("@deepseek-ai/dsh-client-ui-primitives");
 
+// src/client/workbench-sync.js
+var workbenchSyncCapability = "workbench-sync-v1";
+var hiddenInterval = 15e3;
+var watchGap = 50;
+var tokenPattern = /^[A-Za-z0-9_-]{22}$/u;
+function validToken(token) {
+  return typeof token === "string" && tokenPattern.test(token);
+}
+function decodeSnapshot(response, previous, chat) {
+  const { sync, ...page } = response;
+  if (!validToken(sync?.token)) return null;
+  if (sync.unchanged === true) {
+    return previous?.token === sync.token ? previous : null;
+  }
+  if (!chat) return sync.delta ? null : { token: sync.token, value: page };
+  const rows2 = sync.rows;
+  if (rows2 !== void 0 && (!Array.isArray(rows2) || rows2.length > 256 || !rows2.every(validToken))) return null;
+  if (!Array.isArray(page.items)) return null;
+  if (sync.delta !== true) {
+    if (rows2 && rows2.length !== page.items.length) return null;
+    return { token: sync.token, rows: rows2, value: page };
+  }
+  if (!previous?.rows || !rows2 || !Array.isArray(sync.changed) || sync.changed.length !== page.items.length) return null;
+  const changed = /* @__PURE__ */ new Map();
+  for (const [index, position] of sync.changed.entries()) {
+    if (!Number.isSafeInteger(position) || position < 0 || position >= rows2.length || changed.has(position)) return null;
+    changed.set(position, page.items[index]);
+  }
+  const known = new Map(previous.rows.map((row2, i) => [row2, previous.value.items[i]]));
+  const items = rows2.map((row2, index) => changed.has(index) ? changed.get(index) : known.get(row2));
+  if (items.some((item) => !item || typeof item !== "object")) return null;
+  return { token: sync.token, rows: rows2, value: { ...page, items } };
+}
+function createWorkbenchSyncReader({ chat = false, supported = () => true } = {}) {
+  let snapshot = null;
+  let sequence = 0;
+  let enabled = true;
+  let fast = false;
+  function reset() {
+    sequence += 1;
+    snapshot = null;
+    enabled = true;
+    fast = false;
+  }
+  return {
+    reset,
+    delay(fallback) {
+      return fast ? watchGap : fallback;
+    },
+    async read(request4, { signal, wait = false } = {}) {
+      const current2 = ++sequence;
+      const previous = snapshot;
+      const waiting2 = enabled && wait && !!previous;
+      const hint = enabled ? previous ? { token: previous.token, ...previous.rows?.length ? { rows: previous.rows } : {}, ...waiting2 ? { wait: true } : {} } : {} : void 0;
+      try {
+        let response = await request4(hint, signal);
+        signal?.throwIfAborted();
+        let decoded = response?.sync ? decodeSnapshot(response, previous, chat) : null;
+        if (response?.sync && !decoded) {
+          response = await request4({}, signal);
+          signal?.throwIfAborted();
+          decoded = response?.sync ? decodeSnapshot(response, null, chat) : null;
+          if (response?.sync && !decoded) throw new Error("Could not synchronize the remote workbench.");
+        }
+        if (current2 === sequence) {
+          snapshot = decoded;
+          enabled = supported(decoded?.value ?? response);
+          fast = enabled && !!decoded && (!waiting2 || decoded !== previous || response.sync?.waited === true);
+        }
+        return decoded?.value ?? response;
+      } catch (error) {
+        if (current2 === sequence && !signal?.aborted) reset();
+        throw error;
+      }
+    }
+  };
+}
+function observeWorkbench(read, delay, onWake = () => {
+}) {
+  let active2 = null;
+  let timer;
+  let queued = false;
+  let stopped = false;
+  const visible = () => !globalThis.document?.hidden;
+  const schedule = (ms2, wait) => {
+    clearTimeout(timer);
+    timer = setTimeout(() => void load(wait), ms2);
+  };
+  const load = async (wait) => {
+    if (stopped) return;
+    const controller = new AbortController();
+    const watching = wait && visible();
+    active2 = { controller, watching };
+    try {
+      await read(controller.signal, watching);
+    } finally {
+      active2 = null;
+      if (stopped) return;
+      if (queued) {
+        queued = false;
+        schedule(0, false);
+      } else if (visible()) schedule(delay(), true);
+      else schedule(hiddenInterval, false);
+    }
+  };
+  const refresh = () => {
+    if (stopped) return;
+    if (active2) {
+      queued = true;
+      if (active2.watching) active2.controller.abort();
+    } else schedule(0, false);
+  };
+  const wake = (event) => {
+    if (!visible()) {
+      if (active2?.watching) active2.controller.abort();
+      if (!active2) schedule(hiddenInterval, false);
+      return;
+    }
+    onWake(event.type === "online");
+    refresh();
+  };
+  globalThis.document?.addEventListener("visibilitychange", wake);
+  globalThis.addEventListener?.("online", wake);
+  void load(false);
+  return {
+    refresh,
+    close() {
+      stopped = true;
+      active2?.controller.abort();
+      clearTimeout(timer);
+      globalThis.document?.removeEventListener("visibilitychange", wake);
+      globalThis.removeEventListener?.("online", wake);
+    }
+  };
+}
+
 // src/client/remote-workbenches.css
 var remote_workbenches_default = `.gb-workbenches {
   min-width: 0;
@@ -77434,18 +77570,43 @@ function Board({ remote, writable, revision }) {
 function useRemoteWorkbench(peerId, liveStatus = false) {
   const [revision, setRevision] = (0, import_react127.useState)(0);
   const call3 = (0, import_react127.useCallback)((endpoint2, payload, signal) => request3({ action: "call", id: peerId, endpoint: endpoint2, payload }, signal), [peerId]);
-  const read = (0, import_react127.useCallback)((signal) => call3("state", liveStatus ? { liveStatus: true, display: true, controls: true } : {}, signal), [call3, liveStatus]);
-  const result = useRemoteRead(read, revision, liveStatus ? 2e3 : 1e4);
-  const refresh = (0, import_react127.useCallback)(() => setRevision((value) => value + 1), []);
+  const read = (0, import_react127.useCallback)((signal) => call3("state", {}, signal), [call3]);
+  const legacy = useRemoteRead(liveStatus ? null : read, revision, 1e4);
+  const [live, setLive] = (0, import_react127.useState)({ value: null, error: "" });
+  const observer = (0, import_react127.useRef)(null);
+  const reader = (0, import_react127.useMemo)(() => createWorkbenchSyncReader({
+    supported: (value) => value?.capabilities?.includes(workbenchSyncCapability) === true
+  }), [call3]);
+  const refresh = (0, import_react127.useCallback)(() => {
+    setRevision((value) => value + 1);
+    observer.current?.refresh();
+  }, []);
   (0, import_react127.useEffect)(() => {
-    if (!liveStatus) return;
-    const onVisible = () => {
-      if (document.visibilityState === "visible") refresh();
+    if (!liveStatus) return void 0;
+    const readState = (sync, signal) => call3("state", {
+      liveStatus: true,
+      display: true,
+      controls: true,
+      ...sync ? { sync } : {}
+    }, signal);
+    const loop = observeWorkbench(async (signal, wait) => {
+      try {
+        const value = await reader.read(readState, { signal, wait });
+        if (!signal.aborted) setLive((prev) => prev.value === value && !prev.error ? prev : { value, error: "" });
+      } catch (error) {
+        if (!signal.aborted) setLive((prev) => ({ ...prev, error: problem(error) }));
+      }
+    }, () => reader.delay(2e3), (reconnect) => {
+      if (reconnect) reader.reset();
+      setRevision((value) => value + 1);
+    });
+    observer.current = loop;
+    return () => {
+      loop.close();
+      observer.current = null;
     };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [liveStatus, refresh]);
-  return { call: call3, result, revision, refresh };
+  }, [call3, reader, liveStatus]);
+  return { call: call3, result: liveStatus ? live : legacy, revision, refresh };
 }
 function WorkbenchChoices({ peers }) {
   return peers.map((peer) => {

@@ -1382,6 +1382,13 @@
       "behavior": "Active remote conversations follow their new part. The composer recovers the original receipt after a lost acknowledgment, and waiting inputs survive an interrupted rollover.",
       "dataFormat": "Optional partInputs journal entries preserve the original request ID and the committed transfer destination. Earlier records remain readable.",
       "goTask": "GB-440 verifies automatic rollover, relay reconnect, repeated send, durable input transfer, and the waiting-user handoff budget."
+    },
+    {
+      "delta": "022cfefca215b3677d483199a6333ee54287be215417eae2a63ed6878c49c180",
+      "contract": "Go paired workbenches negotiate workbench-sync-v1 for conditional state and chat reads on the existing encrypted RPC.",
+      "behavior": "The foreground view waits for authorized changes and reuses unchanged state and chat rows. Older peers keep their polling behavior.",
+      "dataFormat": "Optional snapshot tokens, row fingerprints, and changed positions apply to the current projection. History pagination and send receipts keep their existing formats.",
+      "goTask": "GB-445 compares paired relay load and display latency, verifies mixed versions, and checks chat, delegated tool activity, historical links, and rollover recovery."
     }
   ]
 }
