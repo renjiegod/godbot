@@ -34,6 +34,24 @@ func openSandbox(ctx context.Context, def Definition, target sandbox.Target, o O
 	return Open(ctx, def, Launch{guest: execution}, o, onEvent)
 }
 
+// ListSandboxModels probes the selected CLI inside the owner-approved account.
+func ListSandboxModels(ctx context.Context, route string, target sandbox.Target) (_ []Model, err error) {
+	def, ok := sandboxDefinition(route, &target)
+	if !ok {
+		return nil, ErrNoCatalog
+	}
+	execution, err := target.OpenCatalog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, execution.Close()) }()
+	engine, err := NewEngine(def, Launch{guest: execution})
+	if err != nil {
+		return nil, err
+	}
+	return engine.ListModels(ctx, target.Binding.GuestCwd)
+}
+
 func (e *Engine) startACP(cwd string) (*process, error) {
 	var spec procSpec
 	if e.Launch.guest != nil {

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -88,7 +89,8 @@ type Record struct {
 	Handed           string           `json:"handed,omitempty"` // the last message the CLI has read
 	Cwd              string           `json:"cwd,omitempty"`
 	Model            string           `json:"model,omitempty"`
-	Effort           string           `json:"effort,omitempty"` // the explicit OpenCode variant applied to this session
+	Effort           string           `json:"effort,omitempty"` // the explicit ACP thought level applied to this session
+	ACPOptions       []string         `json:"acpOptions,omitempty"`
 	PromptHash       string           `json:"promptHash,omitempty"`
 	AccountProfileID string           `json:"accountProfileId,omitempty"`
 	SandboxBinding   *sandbox.Binding `json:"sandboxBinding,omitempty"`
@@ -315,7 +317,11 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	// A different preset or folder reopens the native session (resumed) while no
 	// turn runs in it; a different model switches the live session where the CLI
 	// can (Claude Code set_model, Codex thread/settings/update), else reopens it.
-	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || openCodeRestoreDefault(turn, lv.record))
+	resetACP := def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
+	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || resetACP)
+	if liveClaude, ok := nativeOf[*claudeSession](lv.session); ok {
+		reopen = reopen || liveClaude.lifecycleSettingsChanged(turn.Effort, turn.Options)
+	}
 	var retune interface {
 		retune(context.Context, string) error
 	}
@@ -347,10 +353,14 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 			reopen = true
 		}
 	}
+	var runErr error
 	if reopen {
-		r.dropSession(lv)
+		runErr = r.dropSession(lv)
 	}
-	if err := r.run(ctx, lv, turn); err != nil {
+	if runErr == nil {
+		runErr = r.run(ctx, lv, turn)
+	}
+	if runErr != nil {
 		lv.mu.Lock()
 		if lv.turn == turn.TurnID {
 			lv.turn = ""
@@ -362,10 +372,10 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		lv.mu.Unlock()
 		if strict {
 			if cleanup := r.closeLive(context.Background(), lv, TextSessionClosed, CodeInterrupted); cleanup != nil {
-				return errors.Join(ErrBusy, cleanup)
+				return errors.Join(runErr, ErrBusy, cleanup)
 			}
 		}
-		return err
+		return runErr
 	}
 	return nil
 }
@@ -377,27 +387,62 @@ func (lv *live) stopTimer(timer *Timer) {
 	}
 }
 
+func acpRestoreDefault(turn Turn, previous Record) bool {
+	useCLIModel := turn.Model == "" || turn.Model == "default"
+	hadExplicitModel := previous.Model != "" && previous.Model != "default"
+	if (useCLIModel && hadExplicitModel) || (previous.Effort != "" && turn.Effort == "") {
+		return true
+	}
+	for _, option := range previous.ACPOptions {
+		if turn.Options[option] == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func recordACPSettings(record *Record, turn Turn, possiblyPartial bool) {
+	options := []string{}
+	if possiblyPartial {
+		options = slices.Clone(record.ACPOptions)
+	}
+	for id, value := range turn.Options {
+		if value != nil {
+			options = append(options, id)
+		}
+	}
+	slices.Sort(options)
+	record.ACPOptions = slices.Compact(options)
+	if !possiblyPartial || turn.Effort != "" {
+		record.Effort = turn.Effort
+	}
+}
+
 // run opens the session if it has none and sends the turn's input.
 func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Lock()
 	session := lv.session
 	resume := lv.record.NativeID
-	restoreDefault := openCodeRestoreDefault(turn, lv.record)
+	strict := turn.ACPProfileKey != ""
+	restoreDefault := lv.def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
 	lv.mu.Unlock()
 	newSession := false
-	strict := turn.ACPProfileKey != ""
 	if session == nil {
-		// OpenCode loads the last prompt's model and variant. A fresh session
-		// picks the CLI's current defaults, then receives the chat history.
+		// ACP agents can retain native selections when resuming. A fresh session
+		// starts at the CLI's defaults and receives the chat history.
 		if restoreDefault {
 			resume = ""
 		}
 		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
 					r.cfg.OnDiagnostic(turn.SessionID, text, fields)
 				}
 			}}
+		if lv.def.Kind == KindACP && !strict {
+			o.Effort = ""
+		}
 		// Claude Code appends the team instructions to its system prompt and Codex
 		// takes them as a new thread's developer instructions; an ACP agent reads
 		// them at the head of its replay.
@@ -460,9 +505,19 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		session = opened
 	}
 
-	if agent, ok := nativeOf[*acpSession](session); ok && turn.Route == OpenCodeRoute && !strict {
-		// Check an effort changed on a live session before marking input as read.
-		if err := agent.applyEffort(ctx, turn.Effort); err != nil {
+	if configurable, ok := session.native.(interface {
+		configureTurn(context.Context, string, map[string]any) error
+	}); ok && !strict {
+		if err := configurable.configureTurn(ctx, turn.Effort, turn.Options); err != nil {
+			if lv.def.Kind == KindACP {
+				// A multi-option request may have changed some controls before
+				// failing. Reset those too if the user clears them on retry.
+				lv.mu.Lock()
+				recordACPSettings(&lv.record, turn, true)
+				record := lv.record
+				lv.mu.Unlock()
+				r.persist(lv.id, record)
+			}
 			return err
 		}
 	}
@@ -527,8 +582,8 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	}
 	lv.mu.Lock()
 	lv.handedBefore = lv.record.Handed
-	if turn.Route == OpenCodeRoute && !strict {
-		lv.record.Effort = turn.Effort
+	if lv.def.Kind == KindACP && !strict {
+		recordACPSettings(&lv.record, turn, false)
 	}
 	if n := len(turn.Messages); n > 0 {
 		lv.record.Handed = turn.Messages[n-1].ID
@@ -922,8 +977,11 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 	}
 	if retry != nil {
 		go func() {
-			r.dropSession(lv)
-			if err := r.run(context.Background(), lv, *retry); err != nil {
+			err := r.dropSession(lv)
+			if err == nil {
+				err = r.run(context.Background(), lv, *retry)
+			}
+			if err != nil {
 				failure := Classify(err, lv.def.SignIn)
 				end := EndOf("failed", nil, failure, "")
 				r.handle(lv, r.genOf(lv), Event{Type: EventDone, TurnID: retry.TurnID, Status: "failed", Failure: failure, End: &end})
@@ -1301,15 +1359,22 @@ func (r *Runner) finishSessionClose(ctx context.Context, lv *live, session *Sess
 }
 
 // dropSession lets go of a session whose turn is being replaced or reopened.
-func (r *Runner) dropSession(lv *live) {
+func (r *Runner) dropSession(lv *live) error {
 	lv.mu.Lock()
 	session := lv.session
 	lv.session = nil
 	lv.gen++
 	lv.mu.Unlock()
 	if session != nil {
-		_ = session.Close(context.Background())
+		if err := session.Close(context.Background()); err != nil && lv.sandboxTag != "" {
+			lv.mu.Lock()
+			lv.session = session
+			lv.sandboxDetached = true
+			lv.mu.Unlock()
+			return err
+		}
 	}
+	return nil
 }
 
 // releaseEngine stops an engine's process once no conversation uses it.

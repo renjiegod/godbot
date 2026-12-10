@@ -4,7 +4,7 @@ import { GodbotModal } from '../modal.js'
 import { FailoverHistory, RouteList } from './bot-failover.js'
 import { conversationOfPart } from './bot-sessions.js'
 import { t } from './i18n.js'
-import { Caret } from './model-menu.js'
+import { Caret, effortRows, useEfforts } from './model-menu.js'
 
 const MAX_PROFILES = 12
 const SOURCE_LABELS = {
@@ -49,7 +49,19 @@ function OrderButtons({ index, count, moveItem, remove, name }) {
     h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-label': t('Remove {name}', { name }), onClick: remove }, '×'))
 }
 
-function RoutingProfiles({ profiles, models, onChange, remove, disabled }) {
+function ProfileEffort({ profile, model, actions, onPick }) {
+  const rows = effortRows(useEfforts(model, profile.model, actions))
+  const saved = profile.effort ?? ''
+  if (rows.length === 0 && !saved) return null
+  return h('label', null, t('Thinking level'),
+    h('select', { className: 'bt-input', value: saved, onChange: event => onPick(event.target.value || undefined) },
+      rows.length === 0 ? h('option', { value: '' }, t('Default')) : null,
+      saved && !rows.some(row => row.effort === saved)
+        ? h('option', { value: saved }, t('{model} (not available)', { model: saved })) : null,
+      rows.map(row => h('option', { key: row.effort ?? '', value: row.effort ?? '' }, row.label))))
+}
+
+function RoutingProfiles({ profiles, models, actions, onChange, remove, disabled }) {
   const change = (index, patch) => onChange(profiles.map((profile, position) => position === index ? { ...profile, ...patch } : profile))
   const add = (ref) => {
     const model = models.find(entry => entry.ref === ref)
@@ -68,9 +80,7 @@ function RoutingProfiles({ profiles, models, onChange, remove, disabled }) {
             h('select', { className: 'bt-input', value: profile.model, onChange: event => change(index, { model: event.target.value, effort: undefined }) },
               !current ? h('option', { value: profile.model }, profile.model) : null,
               models.map(model => h('option', { value: model.ref, key: model.ref }, modelName(model))))),
-          h('label', null, t('Thinking level'),
-            h('input', { className: 'bt-input', value: profile.effort ?? '', maxLength: 80, placeholder: t('Default'),
-              onChange: event => change(index, { effort: event.target.value }) }))),
+          h(ProfileEffort, { profile, model: current, actions, onPick: effort => change(index, { effort }) })),
         h(OrderButtons, { index, count: profiles.length, name: profile.name || t('Agent profile'),
           moveItem: step => onChange(move(profiles, index, step)), remove: () => remove(profile.id) }))
     }),
@@ -141,7 +151,7 @@ function RoutingEditor({ bot, roster, actions, close }) {
     h('p', { className: 'bt-set-hint' }, t(allowAuto
       ? 'New conversations use the first matching rule or the default candidates. A conversation keeps its selected Agent.'
       : 'This Bot uses a dedicated Agent binding.')),
-    h(RoutingProfiles, { profiles: draft.profiles, models, onChange: profiles => update({ profiles }), remove: removeProfile, disabled: busy }),
+    h(RoutingProfiles, { profiles: draft.profiles, models, actions, onChange: profiles => update({ profiles }), remove: removeProfile, disabled: busy }),
     h(RouteList, { label: t('Default candidates'), values: draft.defaultCandidates, options: draft.profiles,
       onChange: defaultCandidates => update({ defaultCandidates }), disabled: busy, limit: MAX_PROFILES }),
     h(RoutingRules, { rules: draft.rules, profiles: draft.profiles, onChange: rules => update({ rules }), disabled: busy }),

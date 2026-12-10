@@ -13,7 +13,10 @@ const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`)
 send({ type: 'system', subtype: 'init', session_id: sessionId })
 
 let activeModel=process.argv.includes('--model') ? process.argv[process.argv.indexOf('--model')+1] : 'sonnet'
+const thinking = process.argv.includes('--settings') ? JSON.parse(process.argv[process.argv.indexOf('--settings')+1]).alwaysThinkingEnabled : true
 let effortOverlay=null
+let fastMode = false
+let ultracode = false
 let previousTeamTurn
 let cleared=false
 let rest = ''
@@ -31,12 +34,30 @@ process.stdin.on('data', (chunk) => {
       const req=message.request
       let response={}
       if(req.subtype==='initialize') response={
-        models:[{value:'sonnet',displayName:'Sonnet',supportsEffort:true,supportedEffortLevels:['low','high','max']},{value:'unreasoned',displayName:'Basic',supportsEffort:false}],
+        models:[
+          ...(process.argv.includes('--catalog-default') ? [
+            {value:'default',resolvedModel:'sonnet',displayName:'Default',supportsEffort:true,supportedEffortLevels:['low','high','max'],supportsFastMode:true,supportsThinkingOff:true},
+          ] : []),
+          {value:'sonnet',displayName:'Sonnet',supportsEffort:true,supportedEffortLevels:['low','high','max'],supportsFastMode:true,supportsThinkingOff:true},
+          {value:'unreasoned',displayName:'Basic',supportsEffort:false},
+        ],
         commands:[{name:'inspect',description:'Inspect workspace'}],current_permission_mode:'default',account:{privateValue:'must-not-escape'},
       }
       if(req.subtype==='set_model') {activeModel=req.model ?? 'sonnet';response={model:activeModel}}
-      if(req.subtype==='apply_flag_settings') {effortOverlay=req.settings.effortLevel;cleared=effortOverlay===null}
-      if(req.subtype==='get_settings') response={applied:{model:activeModel,effort:activeModel==='unreasoned'?null:effortOverlay ?? (cleared?'medium':'high'),ultracodeRequested:false},effective:{effortLevel:effortOverlay ?? 'high'},sources:[{privateValue:'must-not-escape'}]}
+      if(req.subtype==='apply_flag_settings') {
+        if ('effortLevel' in req.settings) {
+          effortOverlay = req.settings.effortLevel
+          cleared = effortOverlay === null
+        }
+        if ('fastMode' in req.settings) fastMode = req.settings.fastMode ?? false
+        if ('ultracode' in req.settings) ultracode = req.settings.ultracode ?? false
+      }
+      if(req.subtype==='get_settings') response={
+        applied:{model:activeModel,effort:activeModel==='unreasoned'?null:effortOverlay ?? (cleared?'medium':'high'),
+          ultracode,ultracodeRequested:ultracode,ultracodeAvailable:activeModel==='sonnet'},
+        effective:{effortLevel:effortOverlay ?? 'high',fastMode,alwaysThinkingEnabled:thinking},
+        sources:[{privateValue:'must-not-escape'}],
+      }
       send({type:'control_response',response:{subtype:'success',request_id:message.request_id,response}})
       continue
     }

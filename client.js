@@ -26604,11 +26604,12 @@ function startModel(roster) {
   const usable = modelsFor(roster.models).filter((model) => model.needsKey !== true);
   return (usable.find((model) => model.ref === roster.prefs?.defaultBotModel) ?? usable.find((model) => model.ref === roster.defaultModel) ?? usable[0])?.ref ?? "";
 }
-function createPayload({ name, look, image, model, effort, brief, ownLook = false, sectionId }) {
+function createPayload({ name, look, image, model, effort, modelOptions, brief, ownLook = false, sectionId }) {
   const badge3 = !image && !ownLook && isLocalRoute(model) ? agentAvatar(String(model).split("/")[0]) : void 0;
   const payload = { name, color: look.color, avatar: image ? { shape: look.shape, image } : badge3 !== void 0 ? { shape: look.shape, image: badge3.image } : { shape: look.shape } };
   if (model) payload.model = model;
   if (effort !== void 0) payload.effort = effort;
+  if (modelOptions && Object.keys(modelOptions).length > 0) payload.modelOptions = modelOptions;
   if (brief) payload.brief = brief;
   if (sectionId) payload.sectionId = sectionId;
   return payload;
@@ -26870,6 +26871,13 @@ function useModelTraits(served, ref, actions) {
   };
 }
 var useEfforts = (served, ref, actions) => useModelTraits(served, ref, actions).reasoning;
+function effortRows(reasoning) {
+  if (reasoning?.efforts === void 0 || reasoning.efforts.length === 0) return [];
+  return [
+    { effort: void 0, label: t("Default") },
+    ...reasoning.efforts.map((effort) => ({ effort: effort.id, label: effortName(effort) }))
+  ];
+}
 function effortStops(reasoning) {
   const efforts = reasoning?.efforts ?? [];
   if (efforts.length === 0) return [];
@@ -27240,6 +27248,21 @@ function useAgentModels(actions) {
   };
   return [reading, read];
 }
+function useDraftModelTraits() {
+  const [effort, onPickEffort] = (0, import_react26.useState)(void 0);
+  const [modelOptions, setModelOptions] = (0, import_react26.useState)({});
+  const onPickOption = (id, value) => setModelOptions((picks) => {
+    const next = { ...picks };
+    if (value === null) delete next[id];
+    else next[id] = value;
+    return next;
+  });
+  const reset = () => {
+    onPickEffort(void 0);
+    setModelOptions({});
+  };
+  return { traits: { effort, modelOptions }, reset, onPickEffort, onPickOption };
+}
 function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort, onPickOption, withEfforts }) {
   const [reading, readModels] = useAgentModels(actions);
   const shown = modelOf(bot, roster);
@@ -27289,7 +27312,7 @@ function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort,
 }
 var modelTraits = (picker) => [
   picker.hasEfforts ? (0, import_react26.createElement)(EffortBar, { key: `effort:${picker.current}`, reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
-  picker.hasOptions ? (0, import_react26.createElement)(ModelOptions, { key: "options", options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null
+  picker.hasOptions ? (0, import_react26.createElement)(ModelOptions, { key: `options:${picker.current}`, options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null
 ];
 var modelTrigger = (picker, { wide, button: button15, isOpen, onClick }) => {
   const { shown, models, withEfforts, effortLabel, speed } = picker;
@@ -38302,22 +38325,29 @@ function RunModeCard({ bot, roster, actions, run: run2, Card: Card3 }) {
   const [open, setOpen] = (0, import_react29.useState)(false);
   const [mode, setMode] = (0, import_react29.useState)("model");
   const [target, setTarget] = (0, import_react29.useState)("");
+  const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits();
   const { agents: agents4, known, scanning, refresh } = useLocalAgents(open && (standaloneHost || mode === "local"), actions);
   const others = agents4.filter((agent2) => displayCli(agent2.route) !== displayCli(bot.engine));
   const engineName = (roster.models ?? []).find((model) => model.provider === bot.engine)?.providerName ?? bot.engine;
+  const pickModel = (ref) => {
+    if (ref !== target) reset();
+    setTarget(ref);
+  };
   const start = () => {
     const toLocal = bot.engine === void 0;
     setMode(toLocal ? "local" : "model");
+    reset();
     setTarget(toLocal ? "" : startModel(roster));
     setOpen(true);
   };
   const switchMode = (next) => {
     setMode(next);
-    setTarget(next === "model" ? startModel(roster) : "");
+    pickModel(next === "model" ? startModel(roster) : "");
   };
   const agent = agents4.find((entry) => entry.route === routeOf(target));
   const changing2 = target !== "" && (isLocalRoute(target) ? routeOf(target) !== bot.engine : bot.engine !== void 0);
-  const confirm2 = () => run2(actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter)).then((done) => {
+  const canPickModel = mode === "model" || Boolean(agent && !agent.accountId && !bot.accountProfileId);
+  const confirm2 = () => run2(actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter, traits)).then((done) => {
     if (done !== false) setOpen(false);
   });
   return (0, import_react29.createElement)(
@@ -38349,11 +38379,21 @@ function RunModeCard({ bot, roster, actions, run: run2, Card: Card3 }) {
           if (entry.route === BUILTIN_AGENT.route) switchMode("model");
           else {
             setMode("local");
-            setTarget(`${entry.route}/default`);
+            pickModel(`${entry.route}/default`);
           }
         }
       }) : (0, import_react29.createElement)(RunModeSwitch, { mode, setMode: switchMode }),
-      mode === "local" && !standaloneHost ? (0, import_react29.createElement)(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: (entry) => setTarget(`${entry.route}/default`), actions }) : mode === "model" ? (0, import_react29.createElement)(ModelMenu, { bot: { id: bot.id, name: bot.name, model: target || void 0 }, roster, actions, wide: true, withEfforts: false, onPick: setTarget }) : null,
+      mode === "local" && !standaloneHost ? (0, import_react29.createElement)(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: (entry) => pickModel(`${entry.route}/default`), actions }) : null,
+      canPickModel ? (0, import_react29.createElement)(ModelMenu, {
+        bot: { id: bot.id, name: bot.name, model: target || void 0, ...traits },
+        roster,
+        actions,
+        wide: true,
+        inline: true,
+        onPick: pickModel,
+        onPickEffort,
+        onPickOption
+      }) : null,
       changing2 ? (0, import_react29.createElement)(
         "div",
         { className: "bt-runmode-confirm", role: "group", "aria-label": t("Change what {name} runs on?", { name: bot.name }) },
@@ -38663,7 +38703,24 @@ function OrderButtons({ index, count, moveItem, remove, name }) {
     (0, import_react31.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", "aria-label": t("Remove {name}", { name }), onClick: remove }, "×")
   );
 }
-function RoutingProfiles({ profiles, models, onChange, remove, disabled }) {
+function ProfileEffort({ profile, model, actions, onPick }) {
+  const rows2 = effortRows(useEfforts(model, profile.model, actions));
+  const saved = profile.effort ?? "";
+  if (rows2.length === 0 && !saved) return null;
+  return (0, import_react31.createElement)(
+    "label",
+    null,
+    t("Thinking level"),
+    (0, import_react31.createElement)(
+      "select",
+      { className: "bt-input", value: saved, onChange: (event) => onPick(event.target.value || void 0) },
+      rows2.length === 0 ? (0, import_react31.createElement)("option", { value: "" }, t("Default")) : null,
+      saved && !rows2.some((row2) => row2.effort === saved) ? (0, import_react31.createElement)("option", { value: saved }, t("{model} (not available)", { model: saved })) : null,
+      rows2.map((row2) => (0, import_react31.createElement)("option", { key: row2.effort ?? "", value: row2.effort ?? "" }, row2.label))
+    )
+  );
+}
+function RoutingProfiles({ profiles, models, actions, onChange, remove, disabled }) {
   const change = (index, patch) => onChange(profiles.map((profile, position) => position === index ? { ...profile, ...patch } : profile));
   const add = (ref) => {
     const model = models.find((entry) => entry.ref === ref);
@@ -38699,18 +38756,7 @@ function RoutingProfiles({ profiles, models, onChange, remove, disabled }) {
               models.map((model) => (0, import_react31.createElement)("option", { value: model.ref, key: model.ref }, modelName(model)))
             )
           ),
-          (0, import_react31.createElement)(
-            "label",
-            null,
-            t("Thinking level"),
-            (0, import_react31.createElement)("input", {
-              className: "bt-input",
-              value: profile.effort ?? "",
-              maxLength: 80,
-              placeholder: t("Default"),
-              onChange: (event) => change(index, { effort: event.target.value })
-            })
-          )
+          (0, import_react31.createElement)(ProfileEffort, { profile, model: current2, actions, onPick: (effort) => change(index, { effort }) })
         ),
         (0, import_react31.createElement)(OrderButtons, {
           index,
@@ -38825,7 +38871,7 @@ function RoutingEditor({ bot, roster, actions, close }) {
       )
     ),
     (0, import_react31.createElement)("p", { className: "bt-set-hint" }, t(allowAuto ? "New conversations use the first matching rule or the default candidates. A conversation keeps its selected Agent." : "This Bot uses a dedicated Agent binding.")),
-    (0, import_react31.createElement)(RoutingProfiles, { profiles: draft.profiles, models, onChange: (profiles) => update({ profiles }), remove: removeProfile, disabled: busy }),
+    (0, import_react31.createElement)(RoutingProfiles, { profiles: draft.profiles, models, actions, onChange: (profiles) => update({ profiles }), remove: removeProfile, disabled: busy }),
     (0, import_react31.createElement)(RouteList, {
       label: t("Default candidates"),
       values: draft.defaultCandidates,
@@ -46992,7 +47038,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const [model, setModel] = (0, import_react52.useState)(() => startModel(roster));
   const [agentModel, setAgentModel] = (0, import_react52.useState)("");
   const [ownLook, setOwnLook] = (0, import_react52.useState)(false);
-  const [effort, setEffort] = (0, import_react52.useState)(void 0);
+  const { traits, reset: resetTraits, onPickEffort, onPickOption } = useDraftModelTraits();
   const [busy, setBusy] = (0, import_react52.useState)(false);
   const [error, setError] = (0, import_react52.useState)("");
   const [providerSetup, setProviderSetup] = (0, import_react52.useState)(false);
@@ -47002,7 +47048,6 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const [reading, readModels] = useAgentModels(actions);
   const local = mode === "local";
   const chosen = local ? agentModel : model || (standaloneHost ? startModel(roster) : "");
-  const canPickEffort = !local || routeOf(chosen) === "local-opencode";
   useEscape(onBack);
   (0, import_react52.useEffect)(() => {
     if (inline) frame.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -47014,7 +47059,8 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const chosenAgent = local && localAgents.agents.find((agent) => agent.route === routeOf(chosen));
   const blocked = busy || clash || Boolean(problem2) || local && (!chosenAgent || chosenAgent.disabled || localAgents.scanning);
   const inlineProviders = standaloneHost && !local && actions.providers !== void 0;
-  const modelActions = inlineProviders ? { ...actions, openModels: () => setProviderSetup(true) } : actions;
+  const providerActions = (0, import_react52.useMemo)(() => ({ ...actions, openModels: () => setProviderSetup(true) }), [actions]);
+  const modelActions = inlineProviders ? providerActions : actions;
   const saveProvider = (promise) => Promise.resolve(promise).then(() => {
     setError("");
     return true;
@@ -47027,7 +47073,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
     setError("");
     setBusy(true);
     try {
-      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: canPickEffort ? effort : void 0, brief, ownLook, sectionId: start?.sectionId });
+      const payload = createPayload({ name: finalName, look, image, model: chosen, ...traits, brief, ownLook, sectionId: start?.sectionId });
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd;
       const bot = await actions.createBot(payload);
       onCreated(bot);
@@ -47041,14 +47087,17 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
     setError("");
     avatarImage(file).then(setImage, (failure) => setError(failure?.message ?? String(failure)));
   };
+  const changeMode = (next) => {
+    if (mode !== next) resetTraits();
+    setMode(next);
+  };
   const pickAgent = (agent) => {
     if (agent.route === BUILTIN_AGENT.route) {
-      if (local) setEffort(void 0);
-      setMode("model");
+      changeMode("model");
       return;
     }
     const next = `${agent.route}/default`;
-    if (next !== chosen) setEffort(void 0);
+    if (next !== chosen) resetTraits();
     setMode("local");
     setProviderSetup(false);
     setAgentModel(next);
@@ -47059,7 +47108,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const card = (0, import_react52.createElement)(
     "div",
     { className: "bt-create-card" },
-    standaloneHost ? null : (0, import_react52.createElement)(RunModeSwitch, { mode, setMode }),
+    standaloneHost ? null : (0, import_react52.createElement)(RunModeSwitch, { mode, setMode: changeMode }),
     (0, import_react52.createElement)(
       "div",
       { className: "bt-create-preview" },
@@ -47144,16 +47193,17 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
       { className: "bt-field" },
       (0, import_react52.createElement)("span", { className: "bt-field-label" }, t("Model"), local && reading ? (0, import_react52.createElement)(ReadingModels) : null),
       (0, import_react52.createElement)(ModelMenu, {
-        bot: { id: "new-bot", name: finalName, model: chosen || void 0, effort: canPickEffort ? effort : void 0 },
+        bot: { id: "new-bot", name: finalName, model: chosen || void 0, ...traits },
         roster,
         actions: modelActions,
         wide: true,
         onPick: (ref) => {
-          if (ref !== chosen) setEffort(void 0);
+          if (ref !== chosen) resetTraits();
           if (local) setAgentModel(ref);
           else setModel(ref);
         },
-        onPickEffort: (picked) => setEffort(picked ?? null)
+        onPickEffort,
+        onPickOption
       }),
       inlineProviders ? (0, import_react52.createElement)(
         "div",
@@ -73720,22 +73770,23 @@ var sandboxSettingsStyle = `
 var import_react119 = require("react");
 function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, runModeNotes: runModeNotes2, avatarAfter: avatarAfter2, AgentLogo: AgentLogo2 }) {
   const { agents: agents4, known, scanning } = useLocalAgents2(true, actions);
-  const [choice2, setChoice] = (0, import_react119.useState)(""), [busy, setBusy] = (0, import_react119.useState)(false), [error, setError] = (0, import_react119.useState)("");
+  const [choice2, setChoice] = (0, import_react119.useState)(""), [target, setTarget] = (0, import_react119.useState)(""), [busy, setBusy] = (0, import_react119.useState)(false), [error, setError] = (0, import_react119.useState)("");
+  const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits();
   if (!known)
     return (0, import_react119.createElement)("p", { className: "bt-model-choice-provider", role: "status" }, "正在检查本机 Agent CLI…");
-  const detected = agents4.filter(
-    (agent2) => ["claude-code", "codex-cli", "antigravity"].includes(displayCli(agent2.route))
-  );
-  if (!detected.length) return null;
-  const agent = detected.find((item) => item.route === choice2);
+  if (!agents4.length) return null;
+  const agent = agents4.find((item) => item.route === choice2);
   const resolveModel = (route) => (roster.models ?? []).find((model) => model.ref === route + "/default")?.name || "CLI 默认模型";
-  const target = choice2 + "/default";
+  const pickModel = (ref) => {
+    if (ref !== target) reset();
+    setTarget(ref);
+  };
   async function apply3() {
     if (!agent || agent.disabled || scanning || busy) return;
     setBusy(true);
     setError("");
     try {
-      await actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter2);
+      await actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter2, traits);
     } catch (failure) {
       setError(failure?.message || String(failure));
     } finally {
@@ -73752,7 +73803,7 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
       (0, import_react119.createElement)(
         "div",
         { className: "bt-model-choice-chips" },
-        detected.map(
+        agents4.map(
           (item) => (0, import_react119.createElement)(
             "button",
             {
@@ -73764,6 +73815,7 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
               "aria-pressed": choice2 === item.route,
               onClick: () => {
                 setChoice(item.route);
+                pickModel(item.route + "/default");
                 setError("");
               }
             },
@@ -73778,6 +73830,16 @@ function AgentSetup({ bot, roster, actions, useLocalAgents: useLocalAgents2, run
       agent && (0, import_react119.createElement)(
         "div",
         { className: "bt-runmode-confirm" },
+        !agent.accountId && !bot.accountProfileId ? (0, import_react119.createElement)(ModelMenu, {
+          bot: { id: bot.id, name: bot.name, model: target, ...traits },
+          roster,
+          actions,
+          wide: true,
+          inline: true,
+          onPick: pickModel,
+          onPickEffort,
+          onPickOption
+        }) : null,
         (0, import_react119.createElement)(
           "ul",
           { className: "bt-runmode-notes" },
@@ -83434,7 +83496,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       return (0, import_react144.createElement)("div", { className: "gb-platform" }, (0, import_react144.createElement)(pages[page], { client, roster: roster2, actions, initial: initial2, ...ui3 }));
     },
     useProviderChoices: (wanted, call3) => useProviderChoices(wanted, call3, client),
-    async changeProvider(bot, agent, target2, actions, avatarAfter2) {
+    async changeProvider(bot, agent, target2, actions, avatarAfter2, traits) {
       if (agent?.disabled || !agent && target2.startsWith("local-"))
         throw new Error("运行账号已变化，请重新选择提供商。");
       const hostKind = { "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[agent?.route];
@@ -83447,7 +83509,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
           ...agent.cwd ? { cwd: agent.cwd } : {}
         }));
       }
-      return actions.updateBot(bot.id, { model: target2, changeEngine: true, ...avatarAfter2(bot, target2) });
+      return actions.updateBot(bot.id, { model: target2, changeEngine: true, ...traits, ...avatarAfter2(bot, target2) });
     },
     openInitialSettings(actions) {
       if (initialBoard) {

@@ -32,11 +32,12 @@ type Target struct {
 }
 
 type Execution struct {
-	guest  guest
-	tunnel *sshTunnel
-	mu     sync.Mutex
-	units  []string
-	closed bool
+	guest       guest
+	tunnel      *sshTunnel
+	catalogOnly bool
+	mu          sync.Mutex
+	units       []string
+	closed      bool
 }
 
 func (t Target) Open(ctx context.Context, endpoint, token string) (*Execution, error) {
@@ -53,6 +54,15 @@ func (t Target) Open(ctx context.Context, endpoint, token string) (*Execution, e
 		return nil, errors.Join(err, guest.use.release())
 	}
 	return &Execution{guest: guest, tunnel: tunnel}, nil
+}
+
+// OpenCatalog prepares just the pinned provider. A catalog probe has no team tool tunnel.
+func (t Target) OpenCatalog(ctx context.Context) (*Execution, error) {
+	guest, err := t.prepare(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return &Execution{guest: guest, catalogOnly: true}, nil
 }
 
 func (t Target) prepare(ctx context.Context) (guest, error) {
@@ -118,10 +128,15 @@ func (e *Execution) Command(args []string) (*exec.Cmd, error) {
 	if e.closed {
 		return nil, errors.New("sandbox execution has closed")
 	}
-	select {
-	case <-e.tunnel.done:
-		return nil, errors.New("sandbox session MCP tunnel disconnected")
-	default:
+	if !e.catalogOnly {
+		if e.tunnel == nil {
+			return nil, errors.New("sandbox session MCP tunnel disconnected")
+		}
+		select {
+		case <-e.tunnel.done:
+			return nil, errors.New("sandbox session MCP tunnel disconnected")
+		default:
+		}
 	}
 	unit := "godbot-agent-" + uuid.NewString() + ".service"
 	cmd, err := e.guest.command(context.Background(), "-T", "stdio", append([]string{unit}, args...))
@@ -143,7 +158,7 @@ func (e *Execution) StageAttachment(ctx context.Context, ref session.FileRef, da
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed || len(e.units) == 0 {
+	if e.closed || e.catalogOnly || len(e.units) == 0 {
 		return "", errors.New("sandbox provider is unavailable")
 	}
 	unit := e.units[len(e.units)-1]

@@ -77,7 +77,7 @@ func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string
 				return refused("The preferred sandbox account has changed. Re-select it in provider settings")
 			}
 		}
-		if model != "default" {
+		if model != "default" && kind != "antigravity" {
 			return refused("Select the CLI default model for the sandbox account")
 		}
 		dir = strings.TrimSpace(dir)
@@ -101,6 +101,36 @@ func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string
 		return nil
 	})
 	return selection, err
+}
+
+func (l *localAgents) sandboxCatalogTarget(ctx context.Context, route string) (*sandbox.Target, error) {
+	var bot object
+	l.r.read(func(st *teamState) {
+		for _, candidate := range st.all("bots") {
+			provider, _ := splitRef(firstString(candidate["model"], candidate["appliedModel"]))
+			if provider == route && sandboxBound(candidate) {
+				bot = maps.Clone(candidate)
+				break
+			}
+		}
+	})
+	selected, err := l.sandboxBotForCreation(ctx, route+"/default", str(bot["workDir"]))
+	if err != nil {
+		return nil, err
+	}
+	if selected == nil || selected.kind != "antigravity" ||
+		bot != nil && selected.binding != sandboxBindingOf(bot["sandboxBinding"]) {
+		return nil, refused("The sandbox workspace changed. Rebind it in the Bot settings")
+	}
+	return selected.catalogTarget(l.r)
+}
+
+func (s *sandboxBotSelection) catalogTarget(r *Runtime) (*sandbox.Target, error) {
+	account, err := sandbox.Read(s.accountID)
+	if err != nil {
+		return nil, refused("The sandbox account is unavailable")
+	}
+	return &sandbox.Target{Account: account, Kind: s.kind, Binding: s.binding, Lima: r.limaScope()}, nil
 }
 
 // sandboxRoutes lists account routes using owner-approved metadata only. The

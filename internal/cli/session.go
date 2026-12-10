@@ -62,6 +62,8 @@ type OpenOptions struct {
 	OnDiagnostic func(text string, fields map[string]any)
 	// The host interprets Claude's tool receipts as evidence of the turn outcome.
 	toolOutcomes bool
+	// Claude Code reads the thinking toggle at process startup.
+	claudeThinking any
 }
 
 // Capabilities says what a Session can do.

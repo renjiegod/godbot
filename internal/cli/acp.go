@@ -292,6 +292,10 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	case kind == "config_option_update":
 		if options := params.Update["configOptions"]; options != nil {
 			s.configOptions = decode[[]acpConfigOption](options)
+			if s.configChanged != nil {
+				close(s.configChanged)
+				s.configChanged = nil
+			}
 		}
 	case kind == "compaction_update":
 		status := acpCompaction(decode[string](params.Update["status"]))
@@ -396,15 +400,41 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 type acpConfigOption struct {
 	ID           string           `json:"id"`
 	Category     string           `json:"category"`
+	Type         string           `json:"type"`
+	Name         string           `json:"name"`
+	Description  string           `json:"description"`
 	CurrentValue json.RawMessage  `json:"currentValue"`
 	Options      []acpOptionValue `json:"options"`
 }
 
 type acpOptionValue struct {
-	ID          string `json:"id"`
-	Value       string `json:"value"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
+	ID          string           `json:"id"`
+	Value       *string          `json:"value"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	Options     []acpOptionValue `json:"options"`
+}
+
+func (v acpOptionValue) nativeValue() string {
+	if v.Value != nil {
+		return *v.Value
+	}
+	return v.ID
+}
+
+func (o acpConfigOption) choices() []acpOptionValue {
+	if len(o.Options) == 0 {
+		return nil
+	}
+	var choices []acpOptionValue
+	for _, value := range o.Options {
+		if value.Options != nil {
+			choices = append(choices, value.Options...)
+		} else if value.Value != nil || value.ID != "" {
+			choices = append(choices, value)
+		}
+	}
+	return choices
 }
 
 type acpSessionInfo struct {
@@ -422,13 +452,21 @@ type acpSessionInfo struct {
 			ModelID     string `json:"modelId"`
 			Name        string `json:"name"`
 			Description string `json:"description"`
+			Meta        struct {
+				SupportsReasoningEffort *bool  `json:"supportsReasoningEffort"`
+				ReasoningEffort         string `json:"reasoningEffort"`
+				ReasoningEfforts        []struct {
+					Value string `json:"value"`
+					Label string `json:"label"`
+				} `json:"reasoningEfforts"`
+			} `json:"_meta"`
 		} `json:"availableModels"`
 	} `json:"models"`
 }
 
 func configOptionOf(options []acpConfigOption, category string) *acpConfigOption {
 	for i := range options {
-		if firstNonEmpty(options[i].Category, options[i].ID) == category {
+		if options[i].category() == category {
 			return &options[i]
 		}
 	}
@@ -447,6 +485,7 @@ type acpSession struct {
 	strictOptions map[string]string
 	calls         map[string]map[string]json.RawMessage
 	configOptions []acpConfigOption
+	configChanged chan struct{} // next config_option_update, under proto.mu
 	modes         []string
 	models        []string
 	model         string
@@ -566,8 +605,8 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 			s.modes = append(s.modes, m.ID)
 		}
 	} else if option := configOptionOf(listed.ConfigOptions, "mode"); option != nil {
-		for _, value := range option.Options {
-			s.modes = append(s.modes, firstNonEmpty(value.ID, value.Value))
+		for _, value := range option.choices() {
+			s.modes = append(s.modes, value.nativeValue())
 		}
 	}
 	if listed.Models != nil {
@@ -731,6 +770,15 @@ func (s *acpSession) setOption(ctx context.Context, category, value string) erro
 			a.mu.Lock()
 			s.configOptions = listed.ConfigOptions
 			a.mu.Unlock()
+			if category == "model" && option != nil && option.accepts(value) {
+				if selected := configOptionOf(listed.ConfigOptions, "model"); selected != nil && !selected.matches(value) {
+					return coded(CodeModel, "the ACP agent did not confirm the selected model")
+				}
+			}
+		}
+		if category == "model" && a.engine.Def.ID == "kiro-cli" && option != nil &&
+			option.accepts(value) && listed.ConfigOptions == nil && !s.awaitConfigOption(ctx, option.ID, value) {
+			return coded(CodeModel, "Kiro did not confirm the selected model")
 		}
 		if category == "mode" {
 			a.mu.Lock()
@@ -841,12 +889,8 @@ func (s *acpSession) applyEffort(ctx context.Context, effort string) error {
 	if effort == "" {
 		return nil
 	}
-	if s.proto.engine.Def.Route() == OpenCodeRoute {
-		if err := s.confirmStrictOption(ctx, "thought_level", effort); err != nil {
-			return fmt.Errorf("OpenCode did not apply thinking level %q: %w", effort, err)
-		}
-	} else {
-		_ = s.setOption(ctx, "thought_level", effort)
+	if err := s.confirmStrictOption(ctx, "thought_level", effort); err != nil {
+		return fmt.Errorf("%s did not apply thinking level %q: %w", s.proto.engine.Def.Name, effort, err)
 	}
 	return nil
 }

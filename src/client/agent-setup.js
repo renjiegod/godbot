@@ -1,28 +1,30 @@
 import { createElement as h, useState } from 'react'
-import { displayCli } from './provider-agents-model.js'
+import { ModelMenu, useDraftModelTraits } from './team-ui/model-menu.js'
 
 // Discovery only inspects available CLIs. Changing the route is an explicit action.
 export function AgentSetup({ bot, roster, actions, useLocalAgents, runModeNotes, avatarAfter, AgentLogo }) {
   const { agents, known, scanning } = useLocalAgents(true,actions)
   const [choice, setChoice] = useState(''),
+    [target, setTarget] = useState(''),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('')
+  const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits()
   if (!known)
     return h('p', { className: 'bt-model-choice-provider', role: 'status' }, '正在检查本机 Agent CLI…')
-  const detected = agents.filter((agent) =>
-    ['claude-code', 'codex-cli', 'antigravity'].includes(displayCli(agent.route)),
-  )
-  if (!detected.length) return null
-  const agent = detected.find((item) => item.route === choice)
+  if (!agents.length) return null
+  const agent = agents.find((item) => item.route === choice)
   const resolveModel = (route) =>
     (roster.models ?? []).find((model) => model.ref === route + '/default')?.name || 'CLI 默认模型'
-  const target = choice + '/default'
+  const pickModel = (ref) => {
+    if (ref !== target) reset()
+    setTarget(ref)
+  }
   async function apply() {
     if (!agent || agent.disabled || scanning || busy) return
     setBusy(true)
     setError('')
     try {
-      await actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter)
+      await actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter, traits)
     } catch (failure) {
       setError(failure?.message || String(failure))
     } finally {
@@ -39,7 +41,7 @@ export function AgentSetup({ bot, roster, actions, useLocalAgents, runModeNotes,
       h(
         'div',
         { className: 'bt-model-choice-chips' },
-        detected.map((item) =>
+        agents.map((item) =>
           h(
             'button',
             {
@@ -51,6 +53,7 @@ export function AgentSetup({ bot, roster, actions, useLocalAgents, runModeNotes,
               'aria-pressed': choice === item.route,
               onClick: () => {
                 setChoice(item.route)
+                pickModel(item.route + '/default')
                 setError('')
               },
             },
@@ -66,6 +69,10 @@ export function AgentSetup({ bot, roster, actions, useLocalAgents, runModeNotes,
         h(
           'div',
           { className: 'bt-runmode-confirm' },
+          !agent.accountId && !bot.accountProfileId ? h(ModelMenu, {
+            bot: { id: bot.id, name: bot.name, model: target, ...traits }, roster, actions, wide: true, inline: true,
+            onPick: pickModel, onPickEffort, onPickOption,
+          }) : null,
           h(
             'ul',
             { className: 'bt-runmode-notes' },

@@ -53,7 +53,7 @@ func (v *readView) nativeCatalog() []*nativeRoute {
 				continue
 			}
 			name := nativeNames[id]
-			if name == "" && strings.HasPrefix(id, "local-acp-") {
+			if name == "" && (strings.HasPrefix(id, "local-acp-") || strings.HasPrefix(id, "local-sandbox-")) {
 				name = id
 			}
 			register(id, name)

@@ -18,6 +18,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -218,10 +219,16 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Route, b.Model = "", ""
 		return b, false
 	}
+	if effort != "" || len(picks) > 0 {
+		if models := l.probeModelsFor(ctx, route, b.Sandbox); len(models) == 0 && len(picks) > 0 {
+			b.Refuse = &llm.Failure{Code: cli.CodeModel, Message: "Could not read the CLI's model options. Refresh its model list and try again."}
+			return b, true
+		}
+	}
 	if offered := l.offered(route, model); len(offered) > 0 {
 		b.Options = cli.NativeOptions(offered, picks)
 	}
-	if effort != "" && model != "" && model != "default" && l.listed(route) {
+	if effort != "" && model != "" {
 		// A model's efforts are what its CLI listed last: an effort it no longer
 		// offers fails the turn before the CLI reads anything (dsh-llm
 		// resolveModel), and the next turn asks the CLI again.
@@ -230,13 +237,13 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 			l.dropModels(route)
 		}
 	}
-	if effort != "" && b.Refuse == nil && l.knowsEffort(route, model, effort) {
+	if b.Refuse == nil {
 		b.Effort = effort
 	}
 	if record != nil && str(record["route"]) == route {
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
-			Effort: str(record["effort"]), PromptHash: str(record["promptHash"])}
+			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), PromptHash: str(record["promptHash"])}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -281,6 +288,9 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 		}
 		if record.Effort != "" {
 			entry["effort"] = record.Effort
+		}
+		if len(record.ACPOptions) > 0 {
+			entry["acpOptions"] = record.ACPOptions
 		}
 		if record.PromptHash != "" {
 			entry["promptHash"] = record.PromptHash
@@ -474,7 +484,11 @@ func modelRow(model cli.Model) object {
 			}
 			efforts = append(efforts, entry)
 		}
-		row["reasoning"] = object{"efforts": efforts}
+		reasoning := object{"efforts": efforts}
+		if model.DefaultEffort != "" {
+			reasoning["defaultEffort"] = model.DefaultEffort
+		}
+		row["reasoning"] = reasoning
 	}
 	if len(model.Options) > 0 {
 		var options []any
@@ -487,6 +501,10 @@ func modelRow(model cli.Model) object {
 // models asks a CLI which models it serves, once; a failure is not kept, so the
 // next look tries again (adapter.js probeModels).
 func (l *localAgents) probeModels(ctx context.Context, route string) []cli.Model {
+	return l.probeModelsFor(ctx, route, nil)
+}
+
+func (l *localAgents) probeModelsFor(ctx context.Context, route string, target *sandbox.Target) []cli.Model {
 	l.mu.Lock()
 	if list, ok := l.models[route]; ok {
 		l.mu.Unlock()
@@ -507,34 +525,55 @@ func (l *localAgents) probeModels(ctx context.Context, route string) []cli.Model
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
-		delete(l.probes, route)
+		if l.probes[route] == done {
+			delete(l.probes, route)
+		}
 		l.mu.Unlock()
 		close(done)
 	}()
-	def, ok := l.lookup(route)
-	if !ok {
-		return nil
-	}
-	engine, err := cli.NewEngine(def, l.launch())
-	if err != nil {
-		return nil
-	}
-	dir, err := os.MkdirTemp("", "godbot-probe-")
-	if err == nil {
-		defer os.RemoveAll(dir)
-	}
 	probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	list, err := engine.ListModels(probeCtx, dir)
-	_ = engine.Close(context.Background())
+	list, err := l.readCLIModels(probeCtx, route, target)
 	if err != nil && !errors.Is(err, cli.ErrNoCatalog) {
 		return nil
 	}
 	l.mu.Lock()
+	if l.probes[route] != done {
+		l.mu.Unlock()
+		return nil
+	}
 	l.models[route] = list
 	l.mu.Unlock()
 	l.publish()
 	return list
+}
+
+func (l *localAgents) readCLIModels(ctx context.Context, route string, target *sandbox.Target) ([]cli.Model, error) {
+	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+		if target == nil {
+			var err error
+			target, err = l.sandboxCatalogTarget(ctx, route)
+			if err != nil {
+				return nil, err
+			}
+		}
+		return cli.ListSandboxModels(ctx, route, *target)
+	}
+	def, ok := l.lookup(route)
+	if !ok {
+		return nil, cli.ErrNoCatalog
+	}
+	engine, err := cli.NewEngine(def, l.launch())
+	if err != nil {
+		return nil, err
+	}
+	defer engine.Close(context.Background())
+	dir, err := os.MkdirTemp("", "godbot-probe-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	return engine.ListModels(ctx, dir)
 }
 
 // listModels is a route's models as local-agent-models answers: the CLI's
@@ -548,6 +587,10 @@ func (l *localAgents) listModels(route string) []any {
 	for _, model := range list {
 		row := modelRow(model)
 		row["provider"] = route
+		if model.ID == "default" {
+			out[0] = row
+			continue
+		}
 		out = append(out, row)
 		seen[model.ID] = true
 	}
@@ -565,31 +608,18 @@ func (l *localAgents) listModels(route string) []any {
 
 // offered is a model's options (model-options.js optionsOf).
 func (l *localAgents) offered(route, model string) []cli.ModelOption {
+	return l.modelInfo(route, model).Options
+}
+
+func (l *localAgents) modelInfo(route, model string) cli.Model {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, entry := range l.models[route] {
 		if entry.ID == model {
-			return entry.Options
+			return entry
 		}
 	}
-	return nil
-}
-
-func (l *localAgents) knowsEffort(route, model, effort string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	for _, entry := range l.models[route] {
-		if entry.ID != model {
-			continue
-		}
-		for _, level := range entry.Efforts {
-			if level.ID == effort {
-				return true
-			}
-		}
-		return len(entry.Efforts) == 0
-	}
-	return true
+	return cli.Model{ID: model, Name: model}
 }
 
 // resolveLocalModel is core/models.js resolveLocalModel: a full ref only, so a
@@ -597,7 +627,7 @@ func (l *localAgents) knowsEffort(route, model, effort string) bool {
 // know the model yet.
 func (l *localAgents) resolveLocalModel(ctx context.Context, ref string) (string, error) {
 	route, model := splitRef(ref)
-	if _, ok := l.lookup(route); !ok || model == "" {
+	if !l.hasModelRoute(route) || model == "" {
 		return "", refused("Model " + ref + " is not available. Available models: none")
 	}
 	known := func() []string {
@@ -622,19 +652,21 @@ func (l *localAgents) resolveLocalModel(ctx context.Context, ref string) (string
 	return "", refused("Model " + ref + " is not available. Available models: " + strings.Join(refs, ", "))
 }
 
+func (l *localAgents) hasModelRoute(route string) bool {
+	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+		return true
+	}
+	_, ok := l.lookup(route)
+	return ok
+}
+
 // localRoute is a Route for a step that runs on a local agent.
 func (l *localAgents) route(provider, model string) agent.Route {
-	info := llm.ModelInfo{ID: model, Name: model}
-	l.mu.Lock()
-	for _, entry := range l.models[provider] {
-		if entry.ID == model {
-			info.Name = entry.Name
-			for _, effort := range entry.Efforts {
-				info.Efforts = append(info.Efforts, llm.EffortLevel{ID: effort.ID, Name: effort.Name, Description: effort.Description})
-			}
-		}
+	entry := l.modelInfo(provider, model)
+	info := llm.ModelInfo{ID: model, Name: entry.Name, DefaultEffort: entry.DefaultEffort}
+	for _, effort := range entry.Efforts {
+		info.Efforts = append(info.Efforts, llm.EffortLevel{ID: effort.ID, Name: effort.Name, Description: effort.Description})
 	}
-	l.mu.Unlock()
 	return agent.Route{Provider: provider, Model: model, Info: info}
 }
 
@@ -648,6 +680,7 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 	case "local-agent-refresh":
 		l.mu.Lock()
 		l.models = map[string][]cli.Model{}
+		clear(l.probes)
 		for _, entry := range l.found {
 			entry.signedIn = nil
 		}
@@ -657,7 +690,7 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 		return l.view(), nil
 	case "local-agent-models":
 		route := str(body["route"])
-		if _, ok := l.lookup(route); !ok {
+		if !l.hasModelRoute(route) {
 			return []any{}, nil
 		}
 		l.probeModels(ctx, route)
