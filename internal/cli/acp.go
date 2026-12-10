@@ -598,8 +598,9 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 			return nil, coded(CodeModel, fmt.Sprintf("%s did not switch to the model %s: %v. Pick another model in the Bot's settings.", a.engine.Def.Name, o.Model, err))
 		}
 	}
-	if o.Effort != "" {
-		_ = s.setOption(ctx, "thought_level", o.Effort)
+	if err := s.applyEffort(ctx, o.Effort); err != nil {
+		_ = s.release(ctx, false)
+		return nil, err
 	}
 	return s, nil
 }
@@ -825,15 +826,29 @@ func (s *acpSession) canSteer() bool { return false }
 
 // prompt sends session/prompt, whose answer comes only when the agent's turn ends;
 // it returns once the request is away.
-func (s *acpSession) prompt(_ context.Context, input []Input, effort string, _ func(string)) error {
+func (s *acpSession) prompt(ctx context.Context, input []Input, effort string, _ func(string)) error {
 	p := s.proto.currentPeer()
 	if p == nil {
 		return coded(CodeExit, s.proto.engine.Def.Name+" connection closed")
 	}
-	if effort != "" {
-		_ = s.setOption(context.Background(), "thought_level", effort)
+	if err := s.applyEffort(ctx, effort); err != nil {
+		return err
 	}
 	return s.sendPrompt(p, input)
+}
+
+func (s *acpSession) applyEffort(ctx context.Context, effort string) error {
+	if effort == "" {
+		return nil
+	}
+	if s.proto.engine.Def.Route() == OpenCodeRoute {
+		if err := s.confirmStrictOption(ctx, "thought_level", effort); err != nil {
+			return fmt.Errorf("OpenCode did not apply thinking level %q: %w", effort, err)
+		}
+	} else {
+		_ = s.setOption(ctx, "thought_level", effort)
+	}
+	return nil
 }
 
 func (s *acpSession) sendPrompt(p *peer, input []Input) error {

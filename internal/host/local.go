@@ -234,7 +234,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	if record != nil && str(record["route"]) == route {
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
-			PromptHash: str(record["promptHash"])}
+			Effort: str(record["effort"]), PromptHash: str(record["promptHash"])}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -276,6 +276,9 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 		}
 		if record.Model != "" {
 			entry["model"] = record.Model
+		}
+		if record.Effort != "" {
+			entry["effort"] = record.Effort
 		}
 		if record.PromptHash != "" {
 			entry["promptHash"] = record.PromptHash
@@ -460,7 +463,7 @@ func modelRow(model cli.Model) object {
 	if len(model.InputModalities) > 0 {
 		row["inputModalities"] = model.InputModalities
 	}
-	if len(model.Efforts) > 0 {
+	if model.Efforts != nil {
 		efforts := []any{}
 		for _, effort := range model.Efforts {
 			entry := object{"id": effort.ID, "name": effort.Name}
@@ -625,7 +628,7 @@ func (l *localAgents) route(provider, model string) agent.Route {
 		if entry.ID == model {
 			info.Name = entry.Name
 			for _, effort := range entry.Efforts {
-				info.Efforts = append(info.Efforts, llm.EffortLevel{ID: effort.ID})
+				info.Efforts = append(info.Efforts, llm.EffortLevel{ID: effort.ID, Name: effort.Name, Description: effort.Description})
 			}
 		}
 	}

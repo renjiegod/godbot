@@ -13,6 +13,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -153,9 +154,17 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	effort := ""
 	if model != "" && o.effort != "" {
 		provider, id := splitRef(model)
-		route, err := routes{r}.Resolve(ctx, provider, id)
-		if err == nil && knowsEffort(route.Info, o.effort) {
-			effort = o.effort
+		if provider == cli.OpenCodeRoute {
+			resolved, err := r.resolveEffort(ctx, model, o.effort)
+			if err != nil {
+				return nil, err
+			}
+			effort = resolved
+		} else {
+			route, err := routes{r}.Resolve(ctx, provider, id)
+			if err == nil && knowsEffort(route.Info, o.effort) {
+				effort = o.effort
+			}
 		}
 	}
 	id := "session-" + r.cfg.NewID()

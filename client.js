@@ -26837,23 +26837,24 @@ function useModelTraits(served, ref, actions) {
     const traitCache = traitCaches.get(actions) ?? /* @__PURE__ */ new Map();
     traitCaches.set(actions, traitCache);
     let live = true;
-    if (traitCache.has(ref)) setFetched(traitCache.get(ref));
+    if (traitCache.has(ref)) setFetched({ ref, actions, ...traitCache.get(ref) });
     else void Promise.resolve(actions.efforts(ref)).then((value) => {
       const traits = {
         reasoning: value?.efforts ? { efforts: value.efforts, ...value.defaultEffort === void 0 ? {} : { defaultEffort: value.defaultEffort } } : null,
         options: Array.isArray(value?.options) ? value.options : null
       };
       traitCache.set(ref, traits);
-      if (live) setFetched(traits);
+      if (live) setFetched({ ref, actions, ...traits });
     }).catch(() => {
     });
     return () => {
       live = false;
     };
   }, [ref, served?.reasoning !== void 0, actions]);
+  const own = fetched?.ref === ref && fetched?.actions === actions ? fetched : void 0;
   return {
-    reasoning: served?.reasoning ?? fetched?.reasoning ?? void 0,
-    options: served?.options ?? fetched?.options ?? void 0
+    reasoning: served?.reasoning ?? own?.reasoning ?? void 0,
+    options: served?.options ?? own?.options ?? void 0
   };
 }
 var useEfforts = (served, ref, actions) => useModelTraits(served, ref, actions).reasoning;
@@ -27275,7 +27276,7 @@ function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort,
   };
 }
 var modelTraits = (picker) => [
-  picker.hasEfforts ? (0, import_react26.createElement)(EffortBar, { key: "effort", reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
+  picker.hasEfforts ? (0, import_react26.createElement)(EffortBar, { key: `effort:${picker.current}`, reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
   picker.hasOptions ? (0, import_react26.createElement)(ModelOptions, { key: "options", options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null
 ];
 var modelTrigger = (picker, { wide, button: button15, isOpen, onClick }) => {
@@ -46988,6 +46989,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const [reading, readModels] = useAgentModels(actions);
   const local = mode === "local";
   const chosen = local ? agentModel : model || (standaloneHost ? startModel(roster) : "");
+  const canPickEffort = !local || routeOf(chosen) === "local-opencode";
   useEscape(onBack);
   (0, import_react52.useEffect)(() => {
     if (inline) frame.current?.scrollIntoView({ block: "start", behavior: "smooth" });
@@ -47012,7 +47014,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
     setError("");
     setBusy(true);
     try {
-      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: local ? void 0 : effort, brief, ownLook, sectionId: start?.sectionId });
+      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: canPickEffort ? effort : void 0, brief, ownLook, sectionId: start?.sectionId });
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd;
       const bot = await actions.createBot(payload);
       onCreated(bot);
@@ -47028,12 +47030,15 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   };
   const pickAgent = (agent) => {
     if (agent.route === BUILTIN_AGENT.route) {
+      if (local) setEffort(void 0);
       setMode("model");
       return;
     }
+    const next = `${agent.route}/default`;
+    if (next !== chosen) setEffort(void 0);
     setMode("local");
     setProviderSetup(false);
-    setAgentModel(`${agent.route}/default`);
+    setAgentModel(next);
     readModels(agent.route);
   };
   const worn = local && chosen !== "" && !ownLook ? agentAvatar(routeOf(chosen))?.image : void 0;
@@ -47125,14 +47130,18 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
       "div",
       { className: "bt-field" },
       (0, import_react52.createElement)("span", { className: "bt-field-label" }, t("Model"), local && reading ? (0, import_react52.createElement)(ReadingModels) : null),
-      (0, import_react52.createElement)(ModelMenu, { bot: { id: "new-bot", name: finalName, model: chosen || void 0, effort: local ? void 0 : effort }, roster, actions: modelActions, wide: true, onPick: (ref) => {
-        if (local) {
-          setAgentModel(ref);
-          return;
-        }
-        setModel(ref);
-        setEffort(void 0);
-      }, onPickEffort: (picked) => setEffort(picked ?? null) }),
+      (0, import_react52.createElement)(ModelMenu, {
+        bot: { id: "new-bot", name: finalName, model: chosen || void 0, effort: canPickEffort ? effort : void 0 },
+        roster,
+        actions: modelActions,
+        wide: true,
+        onPick: (ref) => {
+          if (ref !== chosen) setEffort(void 0);
+          if (local) setAgentModel(ref);
+          else setModel(ref);
+        },
+        onPickEffort: (picked) => setEffort(picked ?? null)
+      }),
       inlineProviders ? (0, import_react52.createElement)(
         "div",
         { className: "bt-actions" },
