@@ -36,7 +36,7 @@ func TestOpenCodeListModels(t *testing.T) {
 	}
 }
 
-func TestOpenCodeModelRefs(t *testing.T) {
+func TestACPModelRefs(t *testing.T) {
 	var listed acpSessionInfo
 	must(t, json.Unmarshal([]byte(`{
 		"configOptions": [{"id":"llm","category":"model","options":[
@@ -47,7 +47,7 @@ func TestOpenCodeModelRefs(t *testing.T) {
 			{"value":"provider/other"}
 		]}]
 	}`), &listed))
-	models := openCodeModels(listed)
+	models := acpModels(listed)
 	if len(models) != 2 || models[0].ID != "provider/family/version:free" || models[0].Name != "Provider / Model" || models[1].Name != "provider/other" {
 		t.Fatalf("models = %+v", models)
 	}
