@@ -20,6 +20,68 @@ export function historyRows(page, part) {
   return Array.isArray(page?.items) ? page.items.map(item => ({ ...item, historyPart: part })) : []
 }
 
+function sameValue(a, b, depth = 0) {
+  if (Object.is(a, b)) return true
+  if (depth >= 6 || !a || !b || typeof a !== 'object' || typeof b !== 'object') return false
+  if (Array.isArray(a)) {
+    if (!Array.isArray(b) || a.length !== b.length) return false
+    for (let i = 0; i < a.length; i += 1) {
+      if (!sameValue(a[i], b[i], depth + 1)) return false
+    }
+    return true
+  }
+  if (Array.isArray(b)) return false
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (let i = 0; i < keysA.length; i += 1) {
+    const key = keysA[i]
+    if (!Object.hasOwn(b, key) || !sameValue(a[key], b[key], depth + 1)) return false
+  }
+  return true
+}
+
+// Preserve object references for unchanged timeline items across silent tail refreshes
+// and streaming polls so memoized message bubbles skip reconciliation. Returns `previous`
+// directly when every row is identical so React bails out with zero re-renders.
+export function reconcileHistoryItems(previous, next) {
+  if (!Array.isArray(previous) || previous.length === 0) return next
+  if (!Array.isArray(next) || next.length === 0) return next
+  const byKey = new Map()
+  for (let i = 0; i < previous.length; i += 1) {
+    const item = previous[i]
+    const key = chatItemKey(item)
+    if (key === undefined) continue
+    const bucket = byKey.get(key)
+    if (bucket) bucket.push(item)
+    else byKey.set(key, [item])
+  }
+  const keyCursor = new Map()
+  let allSameRef = previous.length === next.length
+  const out = new Array(next.length)
+  for (let i = 0; i < next.length; i += 1) {
+    const incoming = next[i]
+    const key = chatItemKey(incoming)
+    let candidate
+    if (key !== undefined) {
+      const bucket = byKey.get(key)
+      if (bucket) {
+        const at = keyCursor.get(key) ?? 0
+        if (at < bucket.length) {
+          candidate = bucket[at]
+          keyCursor.set(key, at + 1)
+        }
+      }
+    } else if (i < previous.length) {
+      candidate = previous[i]
+    }
+    const chosen = candidate !== undefined && sameValue(candidate, incoming) ? candidate : incoming
+    out[i] = chosen
+    if (allSameRef && chosen !== previous[i]) allSameRef = false
+  }
+  return allSameRef ? previous : out
+}
+
 export function prependHistory(older, previous) {
   const present = new Set(previous.map(chatItemKey))
   return [...older.filter(item => {

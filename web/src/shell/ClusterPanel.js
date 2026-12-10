@@ -3,6 +3,7 @@ import { writeClipboard } from '../primitives.js'
 import { GodbotModal } from '../../../src/client/modal.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { language } from '../../../src/client/team-ui/i18n.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { workBoardHash } from '../../../src/team/workspace-routes.js'
 import { navigateWorkbench, parseWorkbenchLocation, readWorkbenchLocation, subscribeWorkbenchLocation, workbenchHref } from './workbench-location.js'
 
@@ -302,7 +303,7 @@ export function ClusterPanel({ close, back, cardId, requirementsRevision, initia
       h('nav', { className: 'cluster-tabs', 'aria-label': label('Cluster controls', '集群操作') },
         ...Object.entries(tabs).map(([id, name]) => button(name, () => navigate(id), { key: id, 'aria-pressed': view === id, disabled: busy }))),
       (error || loadError) && h('p', { className: 'cluster-error gb-modal-note', role: 'alert' }, error || loadError),
-      !inventory && !loadError && h('p', { className: 'cluster-empty', role: 'status' }, label('Loading cluster…', '正在加载集群…')),
+      !inventory && !loadError && h(PageLoadingTransition, { variant: 'panel', className: 'cluster-empty', label: label('Loading cluster…', '正在加载集群…') }),
       inventory && view === 'workers' && h(Workers, { inventory, workersById, busy, perform, granted(grant) {
         setInventory(current => ({ ...current, workers: [...current.workers.filter(worker => worker.id !== grant.id), grant] }))
       } }),

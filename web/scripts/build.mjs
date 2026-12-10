@@ -10,18 +10,36 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const webDir = path.resolve(__dirname, '..')
 const repoRoot = path.resolve(webDir, '..')
 const outDir = path.join(repoRoot, 'internal', 'httpapi', 'web')
+const eagerLocalePacks = path.join(repoRoot, 'src', 'client', 'team-ui', 'locales', 'packs.js')
+const lazyLocalePacks = path.join(webDir, 'src', 'locale-packs.js')
 
 // Resolving aliases starts at absWorkingDir, even for imports in the shared client.
 const webPackages = Object.fromEntries(Object.keys(manifest.dependencies).map(name => [name, name]))
+
+const standaloneLocalePlugin = {
+  name: 'godbot-standalone-lazy-locales',
+  setup(pluginBuild) {
+    pluginBuild.onResolve({ filter: /^\.\/locales\/packs\.js$/ }, (args) => {
+      const resolved = path.resolve(args.resolveDir, args.path)
+      if (resolved === eagerLocalePacks) {
+        return { path: lazyLocalePacks }
+      }
+      return null
+    })
+  },
+}
 
 export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
   const assetsDir = path.join(targetOutDir, 'assets')
   const browser = await build({
     absWorkingDir: webDir,
-    entryPoints: [path.join(webDir, 'src', 'main.js')],
-    outfile: path.join(assetsDir, 'app.js'),
+    entryPoints: { app: path.join(webDir, 'src', 'main.js') },
+    outdir: assetsDir,
+    entryNames: '[name]',
+    chunkNames: 'chunks/[name]-[hash]',
     alias: webPackages,
     bundle: true,
+    splitting: true,
     conditions: ['godbot-standalone'],
     format: 'esm',
     platform: 'browser',
@@ -30,6 +48,7 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
     minify: true,
     write: false,
     loader: { '.css': 'text' },
+    plugins: [standaloneLocalePlugin],
     define: {
       'process.env.NODE_ENV': '"production"',
     },
@@ -49,9 +68,14 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
 
   rmSync(assetsDir, { recursive: true, force: true })
   mkdirSync(assetsDir, { recursive: true })
+  const jsFiles = []
   for (const output of [...browser.outputFiles, ...styles.outputFiles]) {
+    mkdirSync(path.dirname(output.path), { recursive: true })
     writeFileSync(output.path, output.contents)
+    const rel = path.relative(targetOutDir, output.path).split(path.sep).join('/')
+    if (rel !== 'assets/app.js' && rel !== 'assets/app.css') jsFiles.push(rel)
   }
+  jsFiles.sort()
   const iconFiles = [webIconFile, webIconPngFile]
   for (const file of iconFiles) {
     copyFileSync(path.join(repoRoot, 'src', 'client', 'assets', file), path.join(assetsDir, file))
@@ -65,10 +89,11 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
   <title>Godbot</title>
   <link rel="icon" type="image/svg+xml" href="./assets/${webIconFile}">
   <link rel="icon" type="image/png" href="./assets/${webIconPngFile}">
+  <script>(function(){try{var p=localStorage.getItem('godbot.web.color-scheme.v1');var d=p==='dark'||(p!=='light'&&window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.setAttribute('data-gb-boot-theme','dark');document.documentElement.style.colorScheme='dark';}}catch(e){}})();</script>
   <link rel="stylesheet" href="./assets/app.css">
 </head>
 <body>
-  <div id="root"></div>
+  <div id="root"><div class="gb-lt-boot" data-loading-transition="boot" role="status" aria-live="polite" aria-busy="true"><div class="gb-lt-boot-card"><div class="gb-lt-emblem" aria-hidden="true"><span class="gb-lt-emblem-ring"></span><img class="gb-lt-emblem-icon" src="./assets/${webIconFile}" width="40" height="40" alt=""></div><p class="gb-lt-boot-title">Godbot</p><p class="gb-lt-boot-label">正在连接 Godbot…</p><div class="gb-lt-progress" aria-hidden="true"><span class="gb-lt-progress-bar"></span></div></div></div></div>
   <script type="module" src="./assets/app.js"></script>
 </body>
 </html>
@@ -80,6 +105,7 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
     'assets/app.js',
     'assets/app.css',
     ...iconFiles.map(file => `assets/${file}`),
+    ...jsFiles,
   ]
   const manifest = files.map((rel) => {
     const bytes = readFileSync(path.join(targetOutDir, rel))

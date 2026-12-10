@@ -14,19 +14,42 @@ export const noHover = () => window.matchMedia?.('(hover: none)').matches === tr
 // innerHeight does not shrink for it.
 export const viewBottom = () => (window.visualViewport ? window.visualViewport.height + window.visualViewport.offsetTop : window.innerHeight)
 
+// Shared visualViewport subscription so multiple anchored layers do not register
+// O(N) resize/scroll listeners, and closed popovers pay zero listener/render cost.
+const viewportListeners = new Set()
+let viewportAttached = false
+const notifyViewport = () => {
+  for (const listener of [...viewportListeners]) listener()
+}
+
+function subscribeViewport(listener) {
+  const viewport = typeof window === 'undefined' ? null : window.visualViewport
+  if (!viewport) return () => {}
+  viewportListeners.add(listener)
+  if (!viewportAttached) {
+    viewportAttached = true
+    viewport.addEventListener('resize', notifyViewport, { passive: true })
+    viewport.addEventListener('scroll', notifyViewport, { passive: true })
+  }
+  return () => {
+    viewportListeners.delete(listener)
+    if (viewportListeners.size === 0 && viewportAttached) {
+      viewportAttached = false
+      viewport.removeEventListener('resize', notifyViewport)
+      viewport.removeEventListener('scroll', notifyViewport)
+    }
+  }
+}
+
 // Re-renders whenever the visual viewport moves or resizes (keyboard opens, the
 // URL bar collapses), so anchored layers can re-read their anchor's rect.
-export function useViewport() {
+export function useViewport(enabled = true) {
   const [tick, setTick] = useState(0)
   useEffect(() => {
-    const viewport = window.visualViewport
-    if (!viewport) return undefined
-    const bump = () => setTick(value => value + 1)
-    viewport.addEventListener('resize', bump)
-    viewport.addEventListener('scroll', bump)
-    return () => { viewport.removeEventListener('resize', bump); viewport.removeEventListener('scroll', bump) }
-  }, [])
-  return tick
+    if (!enabled) return undefined
+    return subscribeViewport(() => setTick(value => value + 1))
+  }, [enabled])
+  return enabled ? tick : 0
 }
 
 // A damped spring (mass 1) sampled into a CSS linear() easing, for WAAPI glides

@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { createElement as h, Fragment, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { executionStyle } from '../../../src/client/execution-history.js'
 import { createClient } from '../../../src/client/model.js'
 import { mountTeamSurface, installTeamControlStyles } from '../../../src/client/team-surface.js'
@@ -7,6 +7,7 @@ import { EMPTY_ROSTER } from '../../../src/client/team-ui/sources.js'
 import { hostText, installLocale, t } from '../../../src/client/team-ui/i18n.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { installStyles } from '../../../src/client/team-ui/styles.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { useWorkbenchSelection } from '../../../src/client/remote-workbenches.js'
 import controlsCss from '../../../src/client/workspace-controls.css'
 import modalCss from '../../../src/client/modal.css'
@@ -18,43 +19,26 @@ import {
   createStoreHook,
   SlotOutlet,
 } from './cordis-shim.js'
+import { applyColorScheme, readColorSchemePref, THEME_PREF_KEY } from './color-scheme.js'
 import { SessionView } from './SessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
-import { RemoteWorkspace } from './RemoteWorkspace.js'
-import { ClusterButton } from './ClusterPanel.js'
+import { ClusterButton } from './ClusterButton.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
-import { WorkspaceReview } from './WorkspaceReview.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { createLocalNavigation } from './local-navigation.js'
 import { navigateWorkbench, parseWorkbenchLocation, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation } from './workbench-location.js'
 
-const THEME_PREF_KEY = 'godbot.web.color-scheme.v1'
+export { applyColorScheme, readColorSchemePref }
+
+const LazyRemoteWorkspace = lazy(() => import('./RemoteWorkspace.js').then(mod => ({ default: mod.RemoteWorkspace })))
+const LazyWorkspaceReview = lazy(() => import('./WorkspaceReview.js').then(mod => ({ default: mod.WorkspaceReview })))
+
+const WIDE_SLOT_PROPS = Object.freeze({ wide: true })
+
 const SCHEME_LABELS = {
   en: { label: 'Color scheme', system: 'Follow system', light: 'Light', dark: 'Dark' },
   zh: { label: '显示模式', system: '跟随系统', light: '浅色', dark: '深色' },
   'zh-TW': { label: '顯示模式', system: '跟隨系統', light: '淺色', dark: '深色' },
-}
-
-export function readColorSchemePref() {
-  try {
-    const val = localStorage.getItem(THEME_PREF_KEY)
-    if (val === 'light' || val === 'dark' || val === 'system') return val
-  } catch { /* ignore */ }
-  return 'system'
-}
-
-export function applyColorScheme(pref) {
-  if (typeof document === 'undefined' || !document.body) return
-  const resolved = pref === 'system'
-    ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-    : pref
-  if (resolved === 'dark') {
-    document.body.setAttribute('data-ds-dark-theme', '')
-    document.documentElement.style.colorScheme = 'dark'
-  } else {
-    document.body.removeAttribute('data-ds-dark-theme')
-    document.documentElement.style.colorScheme = 'light'
-  }
 }
 
 function ColorSchemeSetting({ ctx }) {
@@ -157,11 +141,8 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
 
   const useUi = useMemo(() => {
     const store = useRosterHook.uiStore
-    return (selector = v => v) => useSyncExternalStore(
-      store?.subscribe ?? (() => () => {}),
-      () => selector(store?.getSnapshot?.() ?? {}),
-      () => selector(store?.getSnapshot?.() ?? {}),
-    )
+    if (store) return createStoreHook(store)
+    return (selector = v => v) => selector({})
   }, [useRosterHook.uiStore])
 
   const activeTarget = useSyncExternalStore(
@@ -227,6 +208,11 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     },
   }), [useRosterHook.actions, ctx, hostIdentity])
 
+  const onResetPart = useCallback((activePartId) => {
+    const targetId = activeTarget?.sessionId || activePartId
+    if (targetId) ctx.sessions.setViewedPart(targetId, null)
+  }, [activeTarget?.sessionId, ctx])
+
   return h(SessionView, {
     roster,
     rosterStore: useRosterHook.rosterStore,
@@ -236,10 +222,7 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     actions,
     useUi,
     feed,
-    onResetPart: (activePartId) => {
-      const targetId = activeTarget?.sessionId || activePartId
-      if (targetId) ctx.sessions.setViewedPart(targetId, null)
-    },
+    onResetPart,
   })
 }
 
@@ -294,12 +277,14 @@ export function AppShell(props) {
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
     route.isRemote
-      ? (remote ? h(RemoteWorkspace, {
-          key: remote.id, selection, manage: openPicker, local: goLocal,
-          colorSchemeControl: h(ColorSchemeSetting, { ctx }),
-          launchSessions: () => setComputerPage('remote-session'),
-          route: route.hash, onNavigate: navigateRemote,
-        }) : h(RemoteWorkbenchStatus, { route, selection, openPicker, goLocal }))
+      ? (remote ? h(Suspense, {
+        fallback: h(PageLoadingTransition, { variant: 'boot', title: remote.name || t('Remote workbench'), label: t('Connecting…') }),
+      }, h(LazyRemoteWorkspace, {
+        key: remote.id, selection, manage: openPicker, local: goLocal,
+        colorSchemeControl: h(ColorSchemeSetting, { ctx }),
+        launchSessions: () => setComputerPage('remote-session'),
+        route: route.hash, onNavigate: navigateRemote,
+      })) : h(RemoteWorkbenchStatus, { route, selection, openPicker, goLocal }))
       : h(LocalWorkspace, { ...props, client, openPicker, openInbox, openTransfer, hash: route.hash, navigateHash }),
     h(ComputerControls, { client, route, setPage: setComputerPage, selection, goLocal }))
 }
@@ -307,16 +292,25 @@ export function AppShell(props) {
 function RemoteWorkbenchStatus({ route, selection, openPicker, goLocal }) {
   const error = !route.peerId || selection.restoreError
   const name = selection.choices.find(peer => peer.id === route.peerId)?.name
+  const actions = h(Fragment, null,
+    selection.restoreError && h('button', { type: 'button', className: 'bt-soft', onClick: selection.retry }, t('Refresh')),
+    h('button', { type: 'button', className: 'bt-soft', onClick: openPicker }, m('Remote Access')),
+    h('button', { type: 'button', className: 'bt-soft', onClick: goLocal }, m('This device')))
   return h(WorkspaceFrame, {
     'data-godbot-remote-workbench': '',
     header: h('h1', null, name || t('Remote workbench')),
-  }, h('div', { className: 'gb-sv-empty' },
-    h('p', { role: error ? 'alert' : 'status' },
-      error ? (selection.restoreError ? hostText(selection.restoreError) : t('Connection unavailable')) : t('Connecting…')),
-    h('div', { className: 'gb-chat-tools' },
-      selection.restoreError && h('button', { type: 'button', className: 'bt-soft', onClick: selection.retry }, t('Refresh')),
-      h('button', { type: 'button', className: 'bt-soft', onClick: openPicker }, m('Remote Access')),
-      h('button', { type: 'button', className: 'bt-soft', onClick: goLocal }, m('This device')))))
+  }, error
+    ? h('div', { className: 'gb-sv-empty' },
+      h('p', { role: 'alert' },
+        selection.restoreError ? hostText(selection.restoreError) : t('Connection unavailable')),
+      h('div', { className: 'gb-chat-tools' }, actions))
+    : h(PageLoadingTransition, {
+      variant: 'boot',
+      contained: true,
+      title: name || t('Remote workbench'),
+      label: t('Connecting…'),
+      actions,
+    }))
 }
 
 function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker, openInbox, openTransfer, hash, navigateHash }) {
@@ -327,7 +321,8 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
   useLayoutEffect(() => locationRoute.receive(hash), [locationRoute, hash])
 
   // Register standalone settings and the base header before mounting the team surface.
-  useEffect(() => {
+  // Use layout effect so slot registration completes before first paint without a blank frame.
+  useLayoutEffect(() => {
     const offHeaderBase = ctx.slots.register({
       name: 'conversation.session.header',
       priority: 0,
@@ -396,10 +391,19 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
   const sidebarEntry = ctx.slots.entries('sidebar.workspaces')[0]
   const rosterStore = sidebarEntry?.inject?.()?.hooks?.roster
 
+  const settingsSlotProps = useMemo(() => ({ wide: true, renderSlot }), [renderSlot])
+  const headerSlotProps = useMemo(() => (activeSessionId ? { sessionId: activeSessionId } : null), [activeSessionId])
+  const workspaceReviewState = ctx.get('workspaceReview')
+  const hasReview = useSyncExternalStore(
+    workspaceReviewState.subscribe,
+    () => workspaceReviewState.getSnapshot() !== null,
+    () => workspaceReviewState.getSnapshot() !== null,
+  )
+
   return h(Fragment, null,
   h(WorkspaceFrame, {
     sidebar: h(Fragment, null,
-      h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: { wide: true } }),
+      h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: WIDE_SLOT_PROPS }),
       h('div', { className: 'gb_footArea' },
         h('div', { className: 'gb_footerActions' }),
         h('div', { className: 'gb_settingsArea' },
@@ -407,19 +411,25 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
             slots: ctx.slots,
             name: 'sidebar.settings',
             baseHooks,
-            props: { wide: true, renderSlot },
+            props: settingsSlotProps,
           })))),
     header: h(Fragment, null,
       h('div', { className: 'gb_headerLeading' }),
-      activeSessionId ? h(SlotOutlet, {
+      headerSlotProps ? h(SlotOutlet, {
         slots: ctx.slots,
         name: 'conversation.session.header',
         baseHooks,
-        props: { sessionId: activeSessionId },
+        props: headerSlotProps,
       }) : null),
-  }, mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h('div', { className: 'gb-sv-empty', role: 'status' }, t('Setting up your Main Bot…'))),
+  }, mounted ? h(TeamSessionBridge, { ctx, feed, client, hostIdentity }) : h(PageLoadingTransition, {
+    variant: 'boot',
+    contained: true,
+    title: 'Godbot',
+    label: t('Setting up your Main Bot…'),
+  })),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
-  h(WorkspaceReview, { state: ctx.get('workspaceReview') }),
+  hasReview ? h(Suspense, { fallback: h(PageLoadingTransition, { variant: 'panel', overlay: true, label: t('Loading…') }) },
+    h(LazyWorkspaceReview, { state: workspaceReviewState })) : null,
   rosterStore && !mounted ? h(TeamSessionSync, {
     ctx,
     useRoster: (sel) => useSyncExternalStore(rosterStore.subscribe, () => sel(rosterStore.getSnapshot()), () => sel(rosterStore.getSnapshot())),

@@ -82,6 +82,7 @@ import { installMotionRest } from './motion-rest.js'
 import { agentSessionToReuse, singleFlight } from './agent-new.js'
 import { TextSelectionAction, ANNOTATION_CSS } from './text-annotation.js'
 import conversationLayoutCss from './conversation-layout.css'
+import loadingTransitionCss from './loading-transition.css'
 import { revealConversationProcess } from './process-activity.js'
 import { createDraftHolds } from './draft-hold.js'
 
@@ -112,6 +113,7 @@ const SHELL_SHEETS = [
   [COPY_ID_CSS, 'copy-id'],
   [SIDE_CSS, 'side'],
   [BROWSER_CSS, 'browser'],
+  [loadingTransitionCss, 'loading-transition'],
 ]
 
 const CONVERSATION_SHEETS = [
@@ -243,6 +245,21 @@ export function apply(ctx, godbot) {
   let pulls = 0
   let applied = 0
   const mainView = () => Object.values(ctx.sessions.list.getSnapshot().byId ?? {}).find(session => (session?.retainedBy?.mainView ?? 0) > 0)?.id
+  // Cached serialized signatures for live roster fields so unchanged polls avoid
+  // double-serializing current.* on every 1.5s refresh.
+  const liveFieldKeys = new Map()
+  const LIVE_FIELDS = [
+    ['partsRunning', {}], ['agentRoutes', {}], ['botGoalWaits', {}], ['nativeTerminals', null],
+    ['newSessions', {}], ['emptyParts', {}], ['partTitles', {}], ['partActivity', {}],
+    ['secretStore', {}], ['secrets', []], ['connectors', []], ['capabilityStatuses', {}],
+    ['phone', null], ['learning', {}], ['learningSettled', {}], ['btwCards', {}],
+    ['sideChats', {}], ['imStatus', {}], ['imVia', {}],
+  ]
+  const resetLiveFieldKeys = (snapshot) => {
+    for (const [field, fallback] of LIVE_FIELDS) {
+      liveFieldKeys.set(field, JSON.stringify(snapshot?.[field] ?? fallback))
+    }
+  }
   const pull = async () => {
     const order = ++pulls
     const known = roster.getSnapshot()
@@ -270,27 +287,15 @@ export function apply(ctx, godbot) {
     const current = roster.getSnapshot()
     // Connector, capability and phone states change without a new revision.
     const live = {}
-    if (value.partsRunning !== undefined && JSON.stringify(value.partsRunning) !== JSON.stringify(current.partsRunning ?? {})) live.partsRunning = value.partsRunning
-    if (value.agentRoutes !== undefined && JSON.stringify(value.agentRoutes) !== JSON.stringify(current.agentRoutes ?? {})) live.agentRoutes = value.agentRoutes
-    if (value.botGoalWaits !== undefined && JSON.stringify(value.botGoalWaits) !== JSON.stringify(current.botGoalWaits ?? {})) live.botGoalWaits = value.botGoalWaits
-    if (value.nativeTerminals !== undefined && JSON.stringify(value.nativeTerminals) !== JSON.stringify(current.nativeTerminals ?? null)) live.nativeTerminals = value.nativeTerminals
-    if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
-    if (value.emptyParts !== undefined && JSON.stringify(value.emptyParts) !== JSON.stringify(current.emptyParts ?? {})) live.emptyParts = value.emptyParts
-    if (value.partTitles !== undefined && JSON.stringify(value.partTitles) !== JSON.stringify(current.partTitles ?? {})) live.partTitles = value.partTitles
-    // Each part's last activity, read once the host has gone through the chats: a shell
-    // with no session list of its own orders the sidebar by it.
-    if (value.partActivity !== undefined && JSON.stringify(value.partActivity) !== JSON.stringify(current.partActivity ?? {})) live.partActivity = value.partActivity
-    if (value.secretStore !== undefined && JSON.stringify(value.secretStore) !== JSON.stringify(current.secretStore ?? {})) live.secretStore = value.secretStore
-    if (value.secrets !== undefined && JSON.stringify(value.secrets) !== JSON.stringify(current.secrets ?? [])) live.secrets = value.secrets
-    if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) live.connectors = value.connectors
-    if (value.capabilityStatuses !== undefined && JSON.stringify(value.capabilityStatuses) !== JSON.stringify(current.capabilityStatuses ?? {})) live.capabilityStatuses = value.capabilityStatuses
-    if (value.phone !== undefined && JSON.stringify(value.phone) !== JSON.stringify(current.phone ?? null)) live.phone = value.phone
-    if (value.learning !== undefined && JSON.stringify(value.learning) !== JSON.stringify(current.learning ?? {})) live.learning = value.learning
-    if (value.learningSettled !== undefined && JSON.stringify(value.learningSettled) !== JSON.stringify(current.learningSettled ?? {})) live.learningSettled = value.learningSettled
-    if (value.btwCards !== undefined && JSON.stringify(value.btwCards) !== JSON.stringify(current.btwCards ?? {})) live.btwCards = value.btwCards
-    if (value.sideChats !== undefined && JSON.stringify(value.sideChats) !== JSON.stringify(current.sideChats ?? {})) live.sideChats = value.sideChats
-    if (value.imStatus !== undefined && JSON.stringify(value.imStatus) !== JSON.stringify(current.imStatus ?? {})) live.imStatus = value.imStatus
-    if (value.imVia !== undefined && JSON.stringify(value.imVia) !== JSON.stringify(current.imVia ?? {})) live.imVia = value.imVia
+    for (const [field, fallback] of LIVE_FIELDS) {
+      if (value[field] === undefined) continue
+      const nextJson = JSON.stringify(value[field])
+      const prevJson = liveFieldKeys.get(field) ?? JSON.stringify(current[field] ?? fallback)
+      if (nextJson !== prevJson) {
+        liveFieldKeys.set(field, nextJson)
+        live[field] = value[field]
+      }
+    }
     // The read-only notice goes once this host takes the team over from a dsh that
     // closed, without a reload: the window holds the answer's live fields until then.
     if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) {
@@ -305,7 +310,9 @@ export function apply(ctx, godbot) {
     }
     // On a browser with no visit record yet, everything already there counts as seen.
     if (Object.keys(seenAt).length === 0) leaveVisits([...value.bots, ...value.rooms].map(entry => entry.id))
-    roster.set(indexRoster(value))
+    const indexed = indexRoster(value)
+    resetLiveFieldKeys(indexed)
+    roster.set(indexed)
     try {
       const ids = (value.agents ?? []).flatMap(agent => agent.sessions ?? [])
       localStorage.setItem(STORAGE.agentSessions, JSON.stringify(ids))
