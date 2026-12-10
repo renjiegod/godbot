@@ -58,6 +58,7 @@ func TestFreshConversationWaitsForFirstMessageAcrossAgents(t *testing.T) {
 	t.Run("remote-ag-ui", func(t *testing.T) {
 		var mu sync.Mutex
 		var inputs []string
+		var documents []agui.ContentPart
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			var input agui.Input
 			if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
@@ -65,11 +66,22 @@ func TestFreshConversationWaitsForFirstMessageAcrossAgents(t *testing.T) {
 				return
 			}
 			var text []string
+			var parts []agui.ContentPart
 			for _, m := range input.Messages {
-				text = append(text, m.Content)
+				if value, ok := m.Content.(string); ok {
+					text = append(text, value)
+					continue
+				}
+				var content []agui.ContentPart
+				raw, err := json.Marshal(m.Content)
+				if err != nil || json.Unmarshal(raw, &content) != nil {
+					t.Error("invalid AG-UI content parts")
+				}
+				parts = append(parts, content...)
 			}
 			mu.Lock()
 			inputs = append(inputs, strings.Join(text, "\n"))
+			documents = append(documents, parts...)
 			mu.Unlock()
 			w.Header().Set("Content-Type", "text/event-stream")
 			fmt.Fprintf(w, "data: {\"type\":\"RUN_STARTED\",\"threadId\":%q,\"runId\":%q}\n\n", input.ThreadID, input.RunID)
@@ -95,6 +107,23 @@ func TestFreshConversationWaitsForFirstMessageAcrossAgents(t *testing.T) {
 			defer mu.Unlock()
 			return slices.Clone(inputs)
 		})
+		part := h.part(lead.id)
+		id := stageChatFile(t, h, "record.txt", "fixture document")
+		h.call("send", map[string]any{"sessionId": part, "files": []string{id}}, nil)
+		until(t, "the remote agent's file-only turn", func() bool { return len(endKinds(h.events(part))) >= 2 })
+		h.call("send", map[string]any{"sessionId": part, "text": "Next message."}, nil)
+		until(t, "a text-only turn after the attachment", func() bool { return len(endKinds(h.events(part))) >= 3 })
+		mustEqual(t, "remote turn outcomes", endKinds(h.events(part)), []string{"completed", "completed", "completed"})
+		mu.Lock()
+		defer mu.Unlock()
+		if len(documents) != 1 {
+			t.Fatalf("expected exactly one document across the three turns, got %d", len(documents))
+		}
+		doc := documents[0]
+		if doc.Type != "document" || doc.Metadata["name"] != "record.txt" || doc.Source == nil ||
+			doc.Source.Type != "data" || doc.Source.Value != "Zml4dHVyZSBkb2N1bWVudA==" || doc.Source.MIMEType != "text/plain" {
+			t.Fatalf("unexpected AG-UI document: %+v", doc)
+		}
 	})
 }
 

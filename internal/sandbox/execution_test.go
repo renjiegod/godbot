@@ -1,10 +1,15 @@
 package sandbox
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/renjiegod/godbot/internal/session"
 )
 
 func TestOpenTunnelUsesLauncherProtocol(t *testing.T) {
@@ -35,6 +40,34 @@ func TestOpenTunnelUsesLauncherProtocol(t *testing.T) {
 				t.Fatalf("documented SSH launcher rejected the tunnel: %v", err)
 			}
 		})
+	}
+}
+
+func TestStageAttachmentUsesProviderUnitAndBinaryStdin(t *testing.T) {
+	data := []byte{0, 3, 255}
+	unit := "godbot-agent-12345678-1234-1234-1234-123456789abc.service"
+	digest := fmt.Sprintf("%x", sha256.Sum256(data))
+	ref := session.FileRef{AttachmentID: "sha256:" + digest, Name: "chat notes.bin", Bytes: int64(len(data))}
+	launcher := `
+		digest=$1 unit=$2
+		shift 2
+		[ "$1" = '-T' ] && [ "$7" = 'stage-attachment' ] &&
+			[ "$9" = "$unit" ] && [ "${10}" = "$digest" ] &&
+			[ "${11}" = '3' ] && [ "${12}" = 'chat notes.bin' ] || exit 2
+		if [ "$(od -An -v -t x1 | tr -d ' \n')" = '0003ff' ]; then
+			printf 'ready'
+		fi
+	`
+	e := &Execution{guest: guest{
+		account: Account{UID: 1000, SSH: []string{"/bin/sh", "-c", launcher, "fixture", digest, unit}},
+	}, units: []string{unit}}
+	file, err := e.StageAttachment(t.Context(), ref, data)
+	if want := "/run/user/1000/" + strings.TrimSuffix(unit, ".service") + "/" + digest + "/" + ref.Name; err != nil || file != want {
+		t.Fatalf("staged file = %q, %v, want %q", file, err, want)
+	}
+	ref.Name = "../outside"
+	if file, err := e.StageAttachment(t.Context(), ref, data); err == nil || file != "" {
+		t.Fatalf("accepted an attachment name outside the runtime directory: %q, %v", file, err)
 	}
 }
 

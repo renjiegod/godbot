@@ -1,18 +1,27 @@
 package sandbox
 
 import (
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/url"
 	"os/exec"
+	"path"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/google/uuid"
 	godbot "github.com/renjiegod/godbot"
+	"github.com/renjiegod/godbot/internal/session"
 )
+
+// MaxGuestAttachmentBytes bounds the verified copy loaded for an individual
+// guest attachment. Files added through the chat composer fit within it.
+const MaxGuestAttachmentBytes = 16 << 20
 
 // Target is the saved owner-selected provider and workspace for one chat part.
 type Target struct {
@@ -120,6 +129,30 @@ func (e *Execution) Command(args []string) (*exec.Cmd, error) {
 		e.units = append(e.units, unit)
 	}
 	return cmd, err
+}
+
+// StageAttachment copies admitted attachment bytes into the current provider
+// unit's private runtime directory. The guest checks the length and digest,
+// and systemd removes the directory when the provider stops.
+func (e *Execution) StageAttachment(ctx context.Context, ref session.FileRef, data []byte) (string, error) {
+	digest, ok := strings.CutPrefix(ref.AttachmentID, "sha256:")
+	decoded, err := hex.DecodeString(digest)
+	if !ok || err != nil || len(decoded) != 32 || ref.Bytes != int64(len(data)) ||
+		ref.Bytes > MaxGuestAttachmentBytes || ref.Name != session.FileLeafName(ref.Name) {
+		return "", errors.New("invalid sandbox chat attachment")
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.closed || len(e.units) == 0 {
+		return "", errors.New("sandbox provider is unavailable")
+	}
+	unit := e.units[len(e.units)-1]
+	out, err := e.guest.runInput(ctx, 20*time.Second, bytes.NewReader(data), "stage-attachment",
+		unit, digest, strconv.FormatInt(ref.Bytes, 10), ref.Name)
+	if err != nil || string(out) != "ready" {
+		return "", errors.New("could not stage the chat attachment in the sandbox")
+	}
+	return path.Join("/run/user", strconv.Itoa(e.guest.account.UID), strings.TrimSuffix(unit, ".service"), digest, ref.Name), nil
 }
 
 func (e *Execution) Close() error {

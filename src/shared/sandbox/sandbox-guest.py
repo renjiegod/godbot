@@ -1,10 +1,12 @@
 """Called over the account SSH channel. The host sends this program on argv."""
+import hashlib
 import json
 import os
 import pathlib
 import re
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 
@@ -60,10 +62,15 @@ def manager_environment():
     return env
 
 
+def unit_directory(unit):
+    if not re.fullmatch(r"godbot-agent-[0-9a-f-]{36}\.service", unit):
+        reject("invalid guest execution identifier")
+    return unit.rsplit(".", 1)[0]
+
+
 def stop_units(units, env):
     for unit in units:
-        if not re.fullmatch(r"godbot-agent-[0-9a-f-]{36}\.service", unit):
-            reject("invalid guest execution identifier")
+        unit_directory(unit)
         # Unloaded units are also stopped. Verify state after a possibly concurrent stop.
         subprocess.run(["systemctl", "--user", "stop", unit], env=env, stdout=subprocess.DEVNULL,
                        stderr=subprocess.DEVNULL, timeout=9)
@@ -73,11 +80,54 @@ def stop_units(units, env):
             reject("could not confirm guest process cleanup")
 
 
+def stage_attachment(unit, digest, declared_size, name, env):
+    directory = unit_directory(unit)
+    size = int(declared_size)
+    if not re.fullmatch(r"[0-9a-f]{64}", digest) or size < 0 or size > (16 << 20):
+        reject("invalid attachment size or digest")
+    if name in ("", ".", "..") or len(os.fsencode(name)) > 255 or any(c in name for c in "/\\\0"):
+        reject("invalid attachment name")
+    data = sys.stdin.buffer.read(size + 1)
+    if len(data) != size or hashlib.sha256(data).hexdigest() != digest:
+        reject("attachment does not match its declared size or digest")
+    directory_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    runtime = os.open(os.path.join(env["XDG_RUNTIME_DIR"], directory), directory_flags)
+    try:
+        info = os.fstat(runtime)
+        if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700:
+            reject("invalid attachment runtime directory")
+        try:
+            os.mkdir(digest, mode=0o700, dir_fd=runtime)
+        except FileExistsError:
+            pass
+        destination = os.open(digest, directory_flags, dir_fd=runtime)
+        try:
+            temporary = ".staging-" + os.urandom(12).hex()
+            flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+            fd = os.open(temporary, flags, 0o400, dir_fd=destination)
+            try:
+                with os.fdopen(fd, "wb") as output:
+                    output.write(data)
+                os.replace(temporary, name, src_dir_fd=destination, dst_dir_fd=destination)
+            finally:
+                try:
+                    os.unlink(temporary, dir_fd=destination)
+                except FileNotFoundError:
+                    pass
+        finally:
+            os.close(destination)
+    finally:
+        os.close(runtime)
+    print("ready")
+
+
 def execute(action, spec, unit, argv, env):
     terminal = action == "terminal"
     cmd = ["systemd-run", "--user", "--quiet", "--wait", "--collect", "--service-type=exec",
            "--pty" if terminal else "--pipe", "--unit=" + unit, "--property=KillMode=control-group",
            "--property=TimeoutStopSec=3s", "--working-directory=" + spec["guestCwd"]]
+    if not terminal:
+        cmd.extend(["--property=RuntimeDirectory=" + unit_directory(unit), "--property=RuntimeDirectoryMode=0700"])
     # systemd-run addresses the real user manager. The vendor process uses the
     # account's login bus, Secret Service, and native configuration directories.
     for name in ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "TERM", "COLORTERM", "XDG_RUNTIME_DIR",
@@ -129,6 +179,8 @@ if __name__ == "__main__":
         check_workspace(spec)
         if action == "check":
             print("ready")
+        elif action == "stage-attachment":
+            stage_attachment(*args, manager)
         elif action in ("identity", "usage"):
             # The owner endpoint selects packaged probes. Inspect the same admitted
             # provider CLI, user and login bus as a normal chat.

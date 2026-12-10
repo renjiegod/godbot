@@ -7,6 +7,7 @@ import { createSource, EMPTY_ROSTER, indexRoster } from '../../src/client/team-u
 import {
   approvalsFor,
   bytesToBase64,
+  clipboardFiles,
   composerMode,
   composerTarget,
   createDraftStore,
@@ -103,9 +104,9 @@ test('the draft store keeps one draft per conversation and forgets empty ones', 
   const off = drafts.subscribe(() => { notified += 1 })
   assert.equal(draftEmpty(drafts.get('a')), true)
   drafts.set('a', { text: 'Hello' })
-  drafts.set('a', prev => ({ images: [...prev.images, { key: 'img-1' }] }))
+  drafts.set('a', prev => ({ attachments: [...prev.attachments, { key: 'img-1' }] }))
   drafts.set('b', { text: 'Other' })
-  assert.deepEqual(drafts.get('a'), { text: 'Hello', images: [{ key: 'img-1' }] })
+  assert.deepEqual(drafts.get('a'), { text: 'Hello', attachments: [{ key: 'img-1' }] })
   assert.equal(drafts.get('b').text, 'Other')
   drafts.set('b', { text: '' })
   assert.equal(drafts.get('b').text, '')
@@ -225,15 +226,33 @@ test('menu and Enter keys follow the composer rules', () => {
 })
 
 test('submission turns a draft into a send, a side question or nothing', () => {
-  assert.deepEqual(submission({ text: '  \n', images: [] }, { sessionId: 's1', running: false }), { kind: 'empty' })
-  assert.deepEqual(submission({ text: 'Hello  \n', images: [] }, { sessionId: 's1', running: false }),
-    { kind: 'send', sessionId: 's1', text: 'Hello', images: [], placement: 'transcript' })
-  const photo = { key: 'p1', mediaType: 'image/png', data: 'AA==' }
-  assert.equal(submission({ text: '', images: [photo] }, { sessionId: 's1', running: true }).placement, 'queued')
-  assert.deepEqual(submission({ text: '/side how far along?', images: [] }, { sessionId: 's1', running: true }),
-    { kind: 'side', sessionId: 's1', args: 'how far along?', attachments: [] })
+  assert.deepEqual(submission({ text: '  \n', attachments: [] }, { sessionId: 's1', running: false }), { kind: 'empty' })
+  assert.deepEqual(submission({ text: 'Hello  \n', attachments: [] }, { sessionId: 's1', running: false }),
+    { kind: 'send', sessionId: 's1', text: 'Hello', attachments: [], placement: 'transcript' })
+  const photo = { type: 'image', key: 'p1', mediaType: 'image/png', data: 'AA==' }
+  const file = { type: 'file', key: 'f1', name: 'report.pdf' }
+  assert.deepEqual(submission({ text: '', attachments: [photo, file] }, { sessionId: 's1', running: true }),
+    { kind: 'send', sessionId: 's1', text: '', attachments: [photo, file], placement: 'queued' })
+  assert.deepEqual(submission({ text: '/side how far along?', attachments: [file] }, { sessionId: 's1', running: true }),
+    { kind: 'side', sessionId: 's1', args: 'how far along?', attachments: [file] })
   assert.deepEqual(sendPayload({ sessionId: 's1', text: 'Hi', requestId: 'r1' }), { sessionId: 's1', text: 'Hi', requestId: 'r1' })
   assert.deepEqual(sendPayload({ sessionId: 's1', text: '', requestId: 'r2' }, ['img-1']), { sessionId: 's1', text: '', requestId: 'r2', images: ['img-1'] })
+  assert.deepEqual(sendPayload({ sessionId: 's1', text: '', requestId: 'r3' }, ['img-1'], ['file-1']),
+    { sessionId: 's1', text: '', requestId: 'r3', images: ['img-1'], files: ['file-1'] })
+})
+
+test('clipboard file paste accepts mixed file types and leaves text-only paste alone', () => {
+  const file = new File(['city,total\nTaipei,10'], 'report.csv', { type: 'text/csv' })
+  const image = new File([new Uint8Array([0])], 'picture.png', { type: 'image/png' })
+  const items = [
+    { kind: 'string', type: 'text/plain' },
+    { kind: 'file', getAsFile: () => file },
+    { kind: 'file', getAsFile: () => image },
+    { kind: 'file', getAsFile: () => null },
+  ]
+  assert.deepEqual(clipboardFiles({ files: [file, image], items }), [file, image])
+  assert.deepEqual(clipboardFiles({ files: [], items }), [file, image])
+  assert.deepEqual(clipboardFiles({ files: [], items: [items[0]] }), [])
 })
 
 test('the queue projection and pending sends follow session/state and the chat', () => {
@@ -345,8 +364,8 @@ test('drafts and pending submissions release only the photo URLs they own', asyn
   const draftPhoto = () => ({ blob, previewUrl: URL.createObjectURL(blob) })
   const first = draftPhoto()
   const second = draftPhoto()
-  drafts.set('a', { images: [first] })
-  drafts.set('b', { images: [second] })
+  drafts.set('a', { attachments: [first] })
+  drafts.set('b', { attachments: [second] })
   const pending = (requestId, placement = 'transcript') => {
     const { previewUrl } = draftPhoto()
     const entry = { requestId, text: '', placement, sent: false, attachments: [{ type: 'image', value: { previewUrl } }] }
@@ -378,7 +397,7 @@ test('drafts and pending submissions release only the photo URLs they own', asyn
   live.close()
   await assert.rejects(fetch(outstanding))
   assert.equal(live.store.getSnapshot().pendingSubmissions.length, 0)
-  drafts.set('b', { images: [] })
+  drafts.set('b', { attachments: [] })
   await assert.rejects(fetch(second.previewUrl))
 })
 
@@ -425,16 +444,19 @@ function writableProps(overrides = {}) {
   }
 }
 
-test('WritableComposer draws the card, the photo input and the approval card', () => {
+test('WritableComposer draws the card, the attachment input and the approval card', () => {
   const idle = renderToStaticMarkup(h(WritableComposer, writableProps()))
   assert.match(idle, /data-composer-card=""/)
   assert.match(idle, /role="textbox"/)
   assert.match(idle, /contenteditable="true"/i)
   assert.match(idle, /type="file"/)
-  assert.match(idle, /accept="image\/jpeg,image\/png,image\/webp,image\/gif"/)
+  assert.doesNotMatch(idle, /accept=/)
   assert.match(idle, /Message Lead/)
   assert.doesNotMatch(idle, /data-gb-stop/)
   assert.doesNotMatch(idle, /gb-sv-readonly-badge/)
+
+  const olderHost = renderToStaticMarkup(h(WritableComposer, { ...writableProps(), canAttachFiles: false }))
+  assert.match(olderHost, /accept="image\/jpeg,image\/png,image\/webp,image\/gif"/)
 
   const busy = renderToStaticMarkup(h(WritableComposer, writableProps({
     running: true,

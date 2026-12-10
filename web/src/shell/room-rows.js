@@ -72,7 +72,10 @@ export function renderRoomRows({ items, sessionId, roster, actions, useUi, useRo
     if (shown.user !== undefined) {
       flush()
       const user = shown.user
-      const content = [{ type: 'text', text: user.text ?? '' }]
+      const content = [
+        { type: 'text', text: user.text ?? '' },
+        ...(user.files ?? []).map(attachment => ({ type: 'file', attachment })),
+      ]
       out.push(h(UserMessageCell, {
         key: `user:${key}`,
         node: { kind: 'user', data: { content, time: user.time, ...(user.via ? { source: { rpcId: `im:${user.via}` } } : {}) } },

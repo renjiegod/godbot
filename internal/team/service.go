@@ -119,6 +119,7 @@ type BoardLive interface {
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
+	"stage-file":      true,
 	"background-stop": true, "chat-queue-steer": true, "chat-queue-update": true,
 	"add-agent": true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
 	"im-add": true, "im-chat": true, "im-remove": true, "im-retry": true, "im-unpair": true,

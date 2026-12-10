@@ -2,9 +2,13 @@ package host
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"mime"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +17,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/agui"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -78,7 +83,7 @@ func (r *Runtime) remoteStep(ctx context.Context, step *turns.Step, botID, ref s
 		return 0, remoteFailure("Sandbox conversation content cannot be sent to another Agent")
 	}
 	return r.loop.ExternalStep(ctx, step, agent.External{
-		Provider: provider, Model: model,
+		Provider: provider, Model: model, PreserveFiles: true,
 		Open: func(ctx context.Context, messages []llm.Message) (llm.Stream, error) {
 			endpoint, err := agui.ParseEndpoint(entry.Endpoint, r.cfg.RemotePrivateOrigins)
 			if err != nil {
@@ -97,7 +102,7 @@ func (r *Runtime) remoteStep(ctx context.Context, step *turns.Step, botID, ref s
 				if !ok || current != entry {
 					return false, remoteFailure("远程 Agent 配置已改变，请重试")
 				}
-				stream, err = r.openRemote(ctx, step.SessionID, entry, endpoint, messages)
+				stream, err = r.openRemote(ctx, step.SessionID, entry, endpoint, messages, step.Messages)
 				return false, err
 			})
 			return stream, err
@@ -118,10 +123,19 @@ func trimRemoteText(text string, maximum int) string {
 	return text[:maximum]
 }
 
-func (r *Runtime) remoteMessages(messages []llm.Message) []agui.Message {
+func (r *Runtime) remoteMessages(messages, inputs []llm.Message) ([]agui.Message, error) {
+	// Only this step's input supplies bytes. Files from earlier steps are
+	// described by name, so changing a Bot's executor cannot upload its history.
+	current := make(map[string]bool, len(inputs))
+	for _, message := range inputs {
+		if message.ID != "" && message.Role == llm.RoleUser {
+			current[message.ID] = true
+		}
+	}
 	messages = messages[max(0, len(messages)-100):]
 	out := make([]agui.Message, 0, len(messages))
 	size := 0
+	var fileBytes int64
 	for i := len(messages) - 1; i >= 0 && size < remoteMaxHistory; i-- {
 		message := messages[i]
 		if message.Role != llm.RoleUser && message.Role != llm.RoleAssistant {
@@ -133,28 +147,68 @@ func (r *Runtime) remoteMessages(messages []llm.Message) []agui.Message {
 			continue
 		}
 		var parts []string
+		var documents []agui.ContentPart
 		for _, block := range message.Content {
-			if block.Type == llm.BlockText && block.Text != "" {
-				parts = append(parts, block.Text)
+			switch block.Type {
+			case llm.BlockText:
+				if block.Text != "" {
+					parts = append(parts, block.Text)
+				}
+			case llm.BlockFile:
+				var ref session.FileRef
+				if json.Unmarshal(block.Attachment, &ref) != nil {
+					continue
+				}
+				if !current[message.ID] {
+					parts = append(parts, fmt.Sprintf("[File %q, %d bytes]", ref.Name, ref.Bytes))
+					continue
+				}
+				if ref.Bytes < 0 || ref.Bytes > maxStageFileBytes || fileBytes+ref.Bytes > maxChatAttachments*maxStageFileBytes {
+					return nil, remoteFailure("The attachments exceed the remote Agent's upload limit.")
+				}
+				data, err := r.files.ReadFile(ref)
+				if err != nil {
+					return nil, remoteFailure("The remote Agent's attachment could not be read.")
+				}
+				fileBytes += ref.Bytes
+				mediaType := mime.TypeByExtension(strings.ToLower(path.Ext(ref.Name)))
+				if parsed, _, err := mime.ParseMediaType(mediaType); err == nil {
+					mediaType = parsed
+				} else {
+					mediaType = "application/octet-stream"
+				}
+				documents = append(documents, agui.ContentPart{Type: "document",
+					Source:   &agui.DataSource{Type: "data", Value: base64.StdEncoding.EncodeToString(data), MIMEType: mediaType},
+					Metadata: map[string]string{"name": r.redactStored(ref.Name)}})
 			}
 		}
 		text := trimRemoteText(r.redactStored(strings.Join(parts, "\n")), remoteMaxHistory-size)
-		if text == "" {
+		if text == "" && len(documents) == 0 {
 			continue
 		}
 		id := message.ID
 		if id == "" {
 			id = r.cfg.NewID()
 		}
-		out = append(out, agui.Message{ID: id, Role: string(message.Role), Content: text})
+		var content any = text
+		if len(documents) > 0 {
+			if text != "" {
+				documents = append([]agui.ContentPart{{Type: "text", Text: text}}, documents...)
+			}
+			content = documents
+		}
+		out = append(out, agui.Message{ID: id, Role: string(message.Role), Content: content})
 		size += len(text)
 	}
 	slices.Reverse(out)
-	return out
+	return out, nil
 }
 
-func (r *Runtime) openRemote(ctx context.Context, sessionID string, entry remoteAgent, endpoint agui.Endpoint, messages []llm.Message) (llm.Stream, error) {
-	history := r.remoteMessages(messages)
+func (r *Runtime) openRemote(ctx context.Context, sessionID string, entry remoteAgent, endpoint agui.Endpoint, messages, inputs []llm.Message) (llm.Stream, error) {
+	history, err := r.remoteMessages(messages, inputs)
+	if err != nil {
+		return nil, err
+	}
 	if !slices.ContainsFunc(history, func(message agui.Message) bool { return message.Role == "user" }) {
 		return nil, remoteFailure("远程 Agent 需要文字消息")
 	}

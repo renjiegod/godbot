@@ -191,6 +191,10 @@ func (g guest) command(ctx context.Context, tty, action string, args []string) (
 }
 
 func (g guest) run(ctx context.Context, timeout time.Duration, action string, args ...string) ([]byte, error) {
+	return g.runInput(ctx, timeout, nil, action, args...)
+}
+
+func (g guest) runInput(ctx context.Context, timeout time.Duration, input io.Reader, action string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd, err := g.command(ctx, "-T", action, args)
@@ -198,6 +202,7 @@ func (g guest) run(ctx context.Context, timeout time.Duration, action string, ar
 		return nil, err
 	}
 	out := &limitedOutput{max: 256 << 10}
+	cmd.Stdin = input
 	cmd.Stdout = out
 	if cmd.Run() != nil {
 		// The launcher or provider stderr may contain credentials.

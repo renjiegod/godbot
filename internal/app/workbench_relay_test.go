@@ -89,6 +89,22 @@ func TestWorkbenchRelayChatsAndBoard(t *testing.T) {
 	if count := strings.Count(string(remote("chat", map[string]any{"botId": lead.id})), "remote-only private greeting"); count != 1 {
 		t.Fatalf("remote conversation contains %d copies", count)
 	}
+	var staged struct{ ID string }
+	// A maximum-sized chat file crosses the relay's single-frame limit.
+	pairedFile := base64.StdEncoding.EncodeToString(make([]byte, 1_450_000))
+	if err := json.Unmarshal(remote("stage-file", map[string]any{"name": "paired-notes.bin", "data": pairedFile}), &staged); err != nil || staged.ID == "" {
+		t.Fatalf("paired staging returned %+v, %v", staged, err)
+	}
+	sendFile := map[string]any{"sessionId": b.part(lead.id), "requestId": "paired-file", "files": []string{staged.ID}}
+	remote("send", sendFile)
+	remote("send", sendFile)
+	b.model.Wait(t, "the paired attachment reaches the target model", func(calls []fakemessages.Call) bool {
+		return len(fakemessages.Matching(calls, inputHas("paired-notes.bin"))) == 1
+	})
+	fullTimeline := remote("chat", map[string]any{"botId": lead.id, "timeline": true, "full": true})
+	if !strings.Contains(string(fullTimeline), `"files":[`) || strings.Count(string(fullTimeline), "paired-notes.bin") != 1 {
+		t.Fatalf("paired timeline lost or duplicated the attachment: %s", fullTimeline)
+	}
 	chat(room.ID, "@Second remote-only group greeting")
 	until(t, "the remote group answer", func() bool { return hasRow(b.groupRows(room.ID), "second", fakemessages.DefaultReply) })
 	if count := strings.Count(string(remote("room-chat", map[string]any{"roomId": room.ID})), "remote-only group greeting"); count != 1 {

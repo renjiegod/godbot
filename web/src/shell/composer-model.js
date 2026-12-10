@@ -1,7 +1,7 @@
 // The standalone shell's writable composer, without React: which composer a
 // conversation gets, the per-chat drafts, the "@" and "/" menus, what a send
 // carries, and the queue the host reports. The DSH shell draws its own composer;
-// this one speaks the team channel (`send`, `stage-image`, `stop-chat`) and the
+// this one speaks the team channel (`send`, `stage-image`, `stage-file`, `stop-chat`) and the
 // session controller methods (`session/state`, `session/updateQueue`) directly.
 import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
 import { commandEntries } from '../../../src/client/team-ui/command-actions.js'
@@ -13,9 +13,10 @@ import { slashQuery } from '../../../src/client/slash-input.js'
 // The photo types `stage-image` keeps (internal/host stagedTypes, core/channel.js).
 export const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 // A team request body is capped at 2 MiB (internal/httpapi maxBody); its base64
-// grows a photo by a third, so a larger photo is scaled down before it is staged.
+// grows an attachment by a third, so a larger photo is scaled down before staging.
 export const MAX_STAGE_BYTES = 1_450_000
-export const MAX_DRAFT_IMAGES = 8
+export const MAX_DRAFT_ATTACHMENTS = 8
+export const WORKBENCH_CHAT_FILES = 'workbench-chat-files-v1'
 
 // Which composer a conversation shows: a host that names a read-only reason keeps the
 // read-only badge; an earlier part, a DSH Agent session and a missing target read only.
@@ -55,15 +56,15 @@ export function approvalsFor(work, target) {
 
 // --- drafts --------------------------------------------------------------------------
 
-const EMPTY_DRAFT = Object.freeze({ text: '', images: Object.freeze([]) })
+const EMPTY_DRAFT = Object.freeze({ text: '', attachments: Object.freeze([]) })
 
-function revokeRemovedPhotos(previous, next) {
+function revokeRemovedPreviews(previous, next) {
   for (const { previewUrl } of previous) {
-    if (previewUrl && !next.some(photo => photo.previewUrl === previewUrl)) URL.revokeObjectURL(previewUrl)
+    if (previewUrl && !next.some(file => file.previewUrl === previewUrl)) URL.revokeObjectURL(previewUrl)
   }
 }
 
-// One draft per conversation, kept while the window is open: text and photos stay
+// One draft per conversation, kept while the window is open: text and attachments stay
 // when the user opens another chat and comes back (DRAFT-ATTACHMENTS).
 export function createDraftStore() {
   const drafts = new Map()
@@ -75,8 +76,8 @@ export function createDraftStore() {
       if (!id) return
       const prev = drafts.get(id) ?? EMPTY_DRAFT
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
-      if (next.images !== prev.images) revokeRemovedPhotos(prev.images, next.images)
-      if (next.text === '' && next.images.length === 0) drafts.delete(id)
+      if (next.attachments !== prev.attachments) revokeRemovedPreviews(prev.attachments, next.attachments)
+      if (next.text === '' && next.attachments.length === 0) drafts.delete(id)
       else drafts.set(id, next)
       notify()
     },
@@ -84,7 +85,7 @@ export function createDraftStore() {
       const prev = drafts.get(id)
       if (prev === undefined) return
       drafts.delete(id)
-      revokeRemovedPhotos(prev.images, EMPTY_DRAFT.images)
+      revokeRemovedPreviews(prev.attachments, EMPTY_DRAFT.attachments)
       notify()
     },
     subscribe(fn) {
@@ -94,7 +95,7 @@ export function createDraftStore() {
   }
 }
 
-export const draftEmpty = draft => (draft?.text ?? '').trim() === '' && (draft?.images?.length ?? 0) === 0
+export const draftEmpty = draft => (draft?.text ?? '').trim() === '' && (draft?.attachments?.length ?? 0) === 0
 
 // --- the "@" and "/" menus -------------------------------------------------------------
 
@@ -255,21 +256,22 @@ export function enterSends(event, prefs) {
 // while a turn runs waits in the queue; otherwise it starts the next turn.
 export function submission(draft, { sessionId, running, allowSide = true }) {
   const text = String(draft?.text ?? '').replace(/\s+$/u, '')
-  const images = draft?.images ?? []
-  if (text.trim() === '' && images.length === 0) return { kind: 'empty' }
+  const attachments = draft?.attachments ?? []
+  if (text.trim() === '' && attachments.length === 0) return { kind: 'empty' }
   const side = allowSide && parseSideLine(text)
-  if (side) return { kind: 'side', sessionId, args: side.args, attachments: images }
-  return { kind: 'send', sessionId, text, images, placement: running ? 'queued' : 'transcript' }
+  if (side) return { kind: 'side', sessionId, args: side.args, attachments }
+  return { kind: 'send', sessionId, text, attachments, placement: running ? 'queued' : 'transcript' }
 }
 
-// The `send` payload once the photos are staged. The request id makes a retried send
+// The `send` payload once attachments are staged. The request id makes a retried send
 // count once (SEM-REQ-006).
-export function sendPayload({ sessionId, text, requestId }, imageIds = []) {
+export function sendPayload({ sessionId, text, requestId }, imageIds = [], fileIds = []) {
   return {
     sessionId,
     text,
     requestId,
     ...(imageIds.length > 0 ? { images: imageIds } : {}),
+    ...(fileIds.length > 0 ? { files: fileIds } : {}),
   }
 }
 
@@ -312,6 +314,15 @@ export function newRequestId() {
 
 export function acceptsImage(file) {
   return Boolean(file) && STAGED_TYPES.has(file.type)
+}
+
+export function clipboardFiles(clipboard) {
+  const files = Array.from(clipboard?.files ?? [])
+  if (files.length > 0) return files
+  return Array.from(clipboard?.items ?? [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter(Boolean)
 }
 
 // Base64 of a byte array, in chunks so a large photo does not overflow the call stack.

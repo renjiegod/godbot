@@ -11,11 +11,24 @@ import (
 
 const maxFrame = 128 << 10
 
-// Message is a user or assistant's text as the remote agent receives it.
+// Message content is text or, for a user message with files, []ContentPart.
 type Message struct {
 	ID      string `json:"id"`
 	Role    string `json:"role"`
-	Content string `json:"content"`
+	Content any    `json:"content"`
+}
+
+type ContentPart struct {
+	Type     string            `json:"type"`
+	Text     string            `json:"text,omitempty"`
+	Source   *DataSource       `json:"source,omitempty"`
+	Metadata map[string]string `json:"metadata,omitempty"`
+}
+
+type DataSource struct {
+	Type     string `json:"type"`
+	Value    string `json:"value"`
+	MIMEType string `json:"mimeType"`
 }
 
 // Input starts one run on an agent. Its tools, context and state are empty.

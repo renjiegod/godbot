@@ -101,6 +101,11 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return r.chatQueueUpdate(ctx, caller, body), true
 	case "stage-image":
 		return r.stageImage(body), true
+	case "stage-file":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Chat attachments require the profile owner."), true
+		}
+		return r.stageFile(body), true
 	case "side-new", "side-ask", "side-cancel", "side-close":
 		return r.sideEndpoint(ctx, caller, endpoint, body), true
 	case "background-output", "background-stop":
@@ -516,7 +521,8 @@ var stagedTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/
 
 const stagedFor = 30 * time.Minute
 
-type stagedImage struct {
+type stagedAttachment struct {
+	name      string
 	mediaType string
 	data      []byte
 	at        time.Time
@@ -536,15 +542,37 @@ func (r *Runtime) stageImage(body map[string]any) team.Reply {
 	if err != nil {
 		return team.Failure("bot/invalid", "This is not a photo Godbot can send")
 	}
+	return r.stageAttachment(stagedAttachment{mediaType: mediaType, data: bytes})
+}
+
+// Keep one file under the team channel's request body limit after base64 encoding.
+const maxStageFileBytes = 1_450_000
+const maxChatAttachments = 8
+
+func (r *Runtime) stageFile(body object) team.Reply {
+	name, raw := str(body["name"]), body["data"]
+	data, ok := raw.(string)
+	if name == "" || !ok || len(data) > base64.StdEncoding.EncodedLen(maxStageFileBytes) {
+		return team.Failure("bot/invalid", "This file is too large or could not be read.")
+	}
+	bytes, err := base64.StdEncoding.DecodeString(data)
+	if err != nil || len(bytes) > maxStageFileBytes {
+		return team.Failure("bot/invalid", "This file is too large or could not be read.")
+	}
+	return r.stageAttachment(stagedAttachment{name: session.FileLeafName(name), data: bytes})
+}
+
+func (r *Runtime) stageAttachment(attachment stagedAttachment) team.Reply {
 	now := r.cfg.Now()
 	id := r.cfg.NewID()
+	attachment.at = now
 	r.mu.Lock()
 	for key, entry := range r.staged {
 		if now.Sub(entry.at) > stagedFor {
 			delete(r.staged, key)
 		}
 	}
-	r.staged[id] = stagedImage{mediaType: mediaType, data: bytes, at: now}
+	r.staged[id] = attachment
 	r.mu.Unlock()
 	return team.Success(map[string]any{"id": id})
 }
@@ -591,14 +619,32 @@ func (r *Runtime) target(ref string) (string, error) {
 // (SEM-REQ-006).
 func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	text := strings.TrimSpace(str(body["text"]))
-	var ids []string
+	var imageIDs []string
 	if list, ok := body["images"].([]any); ok {
 		for _, id := range list {
-			ids = append(ids, fmt.Sprint(id))
+			imageIDs = append(imageIDs, fmt.Sprint(id))
+		}
+	}
+	var fileIDs []string
+	if body["files"] != nil {
+		list, ok := body["files"].([]any)
+		if !ok || len(list)+len(imageIDs) > maxChatAttachments {
+			return invalid("A message can include up to eight attachments.")
+		}
+		if len(list) > 0 && !team.RPCCaller(ctx).IsOwner() {
+			return refused("Chat attachments require the profile owner.")
+		}
+		fileIDs = make([]string, 0, len(list))
+		for _, raw := range list {
+			id, ok := raw.(string)
+			if !ok || id == "" {
+				return invalid("Invalid file attachment.")
+			}
+			fileIDs = append(fileIDs, id)
 		}
 	}
 	ref, ok := body["sessionId"].(string)
-	if (text == "" && len(ids) == 0) || !ok {
+	if (text == "" && len(imageIDs) == 0 && len(fileIDs) == 0) || !ok {
 		return invalid("Nothing to send")
 	}
 	requestID := str(body["requestId"])
@@ -632,16 +678,27 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		}
 	}
 	r.mu.Lock()
-	images := make([]stagedImage, 0, len(ids))
-	missing := false
-	for _, id := range ids {
+	images := make([]stagedAttachment, 0, len(imageIDs))
+	missingImage := false
+	for _, id := range imageIDs {
 		entry, ok := r.staged[id]
-		missing = missing || !ok
+		missingImage = missingImage || !ok || entry.name != ""
 		images = append(images, entry)
 	}
+	files := make([]stagedAttachment, 0, len(fileIDs))
+	missingFile := false
+	now := r.cfg.Now()
+	for _, id := range fileIDs {
+		entry, ok := r.staged[id]
+		missingFile = missingFile || !ok || entry.name == "" || now.Sub(entry.at) > stagedFor
+		files = append(files, entry)
+	}
 	r.mu.Unlock()
-	if missing {
+	if missingImage {
 		return refusal{"bot/stale", "A photo did not arrive. Send it again."}
+	}
+	if missingFile {
+		return refusal{"bot/stale", "A file did not arrive. Send it again."}
 	}
 	if err := r.ensureSession(ctx, sessionID); err != nil {
 		return err
@@ -660,6 +717,13 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		}
 		content = append(content, llm.Block{Type: llm.BlockImage, Attachment: mustJSON(saved)})
 	}
+	for _, file := range files {
+		saved, err := r.files.SaveFile(ctx, file.data, file.name)
+		if err != nil {
+			return err
+		}
+		content = append(content, llm.Block{Type: llm.BlockFile, Attachment: mustJSON(saved)})
+	}
 	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom {
 		content = r.routeRoomMessage(ctx, owner.RoomID, content)
 	}
@@ -675,7 +739,10 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		return err
 	}
 	r.mu.Lock()
-	for _, id := range ids {
+	for _, id := range imageIDs {
+		delete(r.staged, id)
+	}
+	for _, id := range fileIDs {
 		delete(r.staged, id)
 	}
 	r.mu.Unlock()
