@@ -321,9 +321,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if !ok {
 			return team.Failure("bot/invalid", "Nothing to send"), true
 		}
-		return reply(true, r.answerQuestion(ctx, sessionID, str(body["questionId"]), obj(body["answer"]), body["requestId"])), true
+		return reply(true, r.answerQuestion(team.WithRPCCaller(ctx, caller), sessionID, str(body["questionId"]), obj(body["answer"]), body["requestId"])), true
 	case "dismiss-question":
-		return reply(true, r.dismissQuestion(ctx, str(body["sessionId"]))), true
+		return reply(true, r.dismissQuestion(team.WithRPCCaller(ctx, caller), str(body["sessionId"]))), true
 	case "set-prefs":
 		prefs, err := r.setPrefs(ctx, body)
 		return reply(prefs, err), true
@@ -863,15 +863,35 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 	var question object
 	var text string
 	var source object
+	var native *nativeQuestionWaiter
+	var choice string
 	err = r.change(ctx, func(st *teamState) error {
 		questions := obj(st.fields["questions"])
 		question = obj(questions[sessionID])
 		if question == nil || str(question["id"]) != questionID {
 			return refusal{"bot/stale", "This question is no longer open"}
 		}
-		var ok bool
-		if text, source, ok = questionReply(question, answer); !ok {
-			return invalid("Nothing to send")
+		if yes(question["nativeACP"]) {
+			if !team.RPCCaller(ctx).IsOwner() {
+				return refused("A profile owner must answer the Agent's question.")
+			}
+			native = r.nativeQuestions[sessionID]
+			if native == nil || native.id != questionID {
+				return refusal{"bot/stale", "This question is no longer open"}
+			}
+			selected := listOf(answer["selected"])
+			if len(selected) != 1 || strings.TrimSpace(str(answer["custom"])) != "" {
+				return invalid("Choose one of the options offered by the Agent.")
+			}
+			choice = native.choices[str(selected[0])]
+			if choice == "" {
+				return invalid("Choose one of the options offered by the Agent.")
+			}
+		} else {
+			var ok bool
+			if text, source, ok = questionReply(question, answer); !ok {
+				return invalid("Nothing to send")
+			}
 		}
 		delete(questions, sessionID)
 		st.touch("questions")
@@ -879,6 +899,10 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 	})
 	if err != nil {
 		return err
+	}
+	if native != nil {
+		native.reply <- choice
+		return nil
 	}
 	if id, ok := requestID.(string); ok {
 		source["rpcId"] = id
@@ -899,11 +923,18 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 }
 
 func (r *Runtime) dismissQuestion(ctx context.Context, sessionID string) error {
-	return r.change(ctx, func(st *teamState) error {
+	var native *nativeQuestionWaiter
+	err := r.change(ctx, func(st *teamState) error {
 		questions := obj(st.fields["questions"])
 		card := obj(questions[sessionID])
 		if card == nil {
 			return nil
+		}
+		if yes(card["nativeACP"]) {
+			if !team.RPCCaller(ctx).IsOwner() {
+				return refused("A profile owner must dismiss the Agent's question.")
+			}
+			native = r.nativeQuestions[sessionID]
 		}
 		closed := st.objectField("closedCards")
 		closed[sessionID] = object{"id": card["id"], "kind": "question", "outcome": "dismissed", "at": r.now()}
@@ -912,6 +943,10 @@ func (r *Runtime) dismissQuestion(ctx context.Context, sessionID string) error {
 		st.touch("closedCards")
 		return nil
 	})
+	if err == nil && native != nil {
+		native.reply <- ""
+	}
+	return err
 }
 
 // --- settings: prefs, Main Bots, flags, sections -------------------------------------

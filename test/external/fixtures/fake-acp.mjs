@@ -7,6 +7,7 @@
 //   contains "team-permission" / "other-permission" -> an MCP call to the godbot / another
 //                              server that asks first, in the shape cursor-agent 2026.11.05 sends
 //   contains "hang"         -> never ends until session/cancel
+//   contains "ignore-interrupt" -> never answers the prompt or reacts to cancel
 //   otherwise               -> a thought chunk, an activity line, "ok"
 // `--exit-after-turn` makes it exit once a prompt is answered, so a test can
 // watch the client reopen the agent.
@@ -248,6 +249,7 @@ async function runPrompt(session, prompt, requestId) {
     return
   }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
+  if (text.includes('ignore-interrupt')) { session.ignoreInterrupt = true; return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
   if (text.includes('show-state')) {
     const model = legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''
@@ -265,6 +267,25 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'zero-shell', kind: 'execute', status: 'completed', exitCode: 0,
       content: [{ type: 'content', content: { type: 'text', text: 'fixture content-only output' } }] })
     finish('receipts completed')
+    return
+  }
+  if (text.includes('ask-agy-question')) {
+    // Shape captured by T3 Code's AntigravityProtocol.test.ts. An interaction
+    // may have several allow_once choices with unrelated, opaque identifiers.
+    session.pendingRequest = requestId
+    const answer = await ask('session/request_permission', {
+      sessionId,
+      toolCall: { toolCallId: 'interaction_example', status: 'pending', title: 'Which result label?', rawInput: {} },
+      options: [
+        { optionId: '1', name: 'Verified', kind: 'allow_once' },
+        { optionId: ' choice: opaque ', name: 'Needs review', kind: text.includes('persistence') ? 'allow_always' : 'allow_once' },
+      ],
+    })
+    if (session.pendingRequest === requestId) {
+      session.pendingRequest = undefined
+      const outcome = answer?.result?.outcome
+      finish(outcome?.outcome === 'selected' ? `selected ${JSON.stringify(outcome.optionId)}` : 'question dismissed')
+    }
     return
   }
   if (text.includes('late-permission')) {
@@ -572,15 +593,32 @@ process.stdin.on('data', (chunk) => {
         else { sessions.get(params.sessionId).model = params.modelId; saveSaved(); reply(id, {}) }
         break
       case 'session/prompt':
+        if (process.argv.includes('--prompt-auth-required')) {
+          send({ jsonrpc: '2.0', id, error: { code: -32000, message: '需要登录' } })
+          break
+        }
         void runPrompt(sessions.get(params.sessionId) ?? { id: params.sessionId }, params.prompt, id)
           .then(() => { if (exitAfterTurn) setTimeout(() => process.exit(0), 50) })
         break
-      case 'session/close':
+      case 'session/close': {
+        const session = sessions.get(params.sessionId)
         sessions.delete(params.sessionId)
+        if (session?.ignoreInterrupt) {
+          update(params.sessionId, { sessionUpdate: 'usage_update', used: 999_999 })
+        }
         reply(id, {})
+        if (session?.ignoreInterrupt) {
+          void ask('session/request_permission', {
+            sessionId: params.sessionId,
+            toolCall: { toolCallId: 'after-close', kind: 'execute', title: 'Late permission' },
+            options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
+          })
+        }
         break
+      }
       case 'session/cancel': {
         const session = sessions.get(params.sessionId)
+        if (session?.ignoreInterrupt) break
         if (session?.pendingRequest != null) {
           reply(session.pendingRequest, {stopReason:'cancelled'})
           delete session.pendingRequest

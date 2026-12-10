@@ -101,8 +101,9 @@ func newLocalAgents(r *Runtime) *localAgents {
 				r.connectors.listed(sessionID, route, names)
 			}
 		},
-		Background: l.background,
-		Native:     r.history.native,
+		Background:     l.background,
+		Native:         r.history.native,
+		NativeQuestion: r.askNativeQuestion,
 		Observe: func(sessionID string, e cli.Event) {
 			switch e.Type {
 			case cli.EventTasks, cli.EventAccepted, cli.EventCompaction, cli.EventDone:

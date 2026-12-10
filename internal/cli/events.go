@@ -235,11 +235,13 @@ var (
 
 // codedError carries a failure code a driver already knows.
 type codedError struct {
-	code string
-	msg  string
+	code  string
+	msg   string
+	cause error
 }
 
 func (e *codedError) Error() string { return e.msg }
+func (e *codedError) Unwrap() error { return e.cause }
 
 func coded(code, msg string) error { return &codedError{code: code, msg: msg} }
 
