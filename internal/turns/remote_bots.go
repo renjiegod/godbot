@@ -50,6 +50,7 @@ type remoteInbox struct {
 	Thread            string   `json:"thread,omitempty"`
 	Fingerprint       string   `json:"fingerprint"`
 	Reply             string   `json:"reply,omitempty"`
+	Late              bool     `json:"late,omitempty"`
 	AcceptsReplyFiles bool     `json:"acceptsReplyFiles,omitempty"`
 	ReplyAttachments  []string `json:"replyAttachments,omitempty"`
 }
@@ -372,6 +373,26 @@ func (e *Engine) DropRemoteBotWork(id string) error {
 	return e.save(true)
 }
 
+// ActiveRemoteBotReply identifies the original outbox work of the reply this
+// turn is processing. The host uses that work to look up its delivery scope.
+func (e *Engine) ActiveRemoteBotReply(sessionID string, turn int64) (work, target string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry := e.live[sessionID]
+	origin := e.origin.current(sessionID)
+	if entry == nil || !entry.hasTurn || entry.turn != turn || entry.switched || entry.info == nil ||
+		!entry.info.relay() || entry.info.Role != "reply" || !origin.RemoteBot || origin.ReadOnly {
+		return "", ""
+	}
+	row := e.inbox.rows[entry.info.ExchangeID]
+	if !e.currentRow(row) || row.Remote == nil || row.Remote.Peer != "" || row.Args.Role != "reply" ||
+		row.Remote.Late || row.Done || row.State != RowAccepted || !e.rowActive(row, sessionID, turn) ||
+		row.Args.To != e.selfOf(sessionID) || row.Args.ReplyTo != row.Remote.ID {
+		return "", ""
+	}
+	return row.Args.ReplyTo, row.Args.From
+}
+
 // RemoteBotReply is only called for a locally recorded outbox entry. Admission
 // of the reply and release of any parent wait are a single durable state change.
 func (e *Engine) RemoteBotReply(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, text string) error {
@@ -431,15 +452,17 @@ func (e *Engine) RemoteBotReplyFiles(ctx context.Context, id, senderBotID, sende
 	}
 	args := Delivery{From: remoteTarget, FromName: name, To: senderBotID, SessionID: head, Role: "reply", ReplyTo: id,
 		ExchangeID: replyID, Text: body.Text, Files: appendRemoteFiles(body.Files, files), Length: body.Length, Initiator: remoteOrigin(remoteTarget)}
+	late := false
 	if work := e.works[id]; work != nil {
 		args.Work = work.Parent
 	} else if e.abandoned[id] != nil {
 		args.Text = LateAnswer + args.Text
+		late = true
 		delete(e.abandoned, id)
 		e.touch(FieldAbandoned, id)
 	}
 	row := e.makeRow(args)
-	row.Remote = &remoteInbox{ID: id, FromBotID: remoteTarget, Thread: senderSessionID, Fingerprint: digest}
+	row.Remote = &remoteInbox{ID: id, FromBotID: remoteTarget, Thread: senderSessionID, Fingerprint: digest, Late: late}
 	e.inbox.admitting[replyID] = true
 	e.inbox.put(row)
 	e.touch(FieldInbox, replyID)

@@ -179,6 +179,8 @@ try {
   const task = 'Verify cross-machine handoff ' + randomUUID()
   const childTask = 'Check remote inventory ' + randomUUID()
   const answer = 'Inventory verified ' + randomUUID()
+  const followUp = 'Verify the inventory signature ' + randomUUID()
+  const followUpAnswer = 'Inventory signature verified ' + randomUUID()
   const final = 'Received remote inventory ' + randomUUID()
   const requestId = randomUUID()
   const message = { to: remote.target, message: childTask, request_id: requestId }
@@ -192,9 +194,15 @@ try {
   }
   const observed = { listed: false, sent: false, retried: false, arrived: 0, staged: false, replied: false }
   let remoteSession
+  let followUpArrivals = 0
 
   b.model.reply = async (body, call) => {
     const input = textOf(lastInput(body))
+    if (input.includes(followUp)) {
+      assert.equal(call.sessionId, remoteSession, 'the follow-up continued the original recipient conversation')
+      followUpArrivals++
+      return followUpAnswer
+    }
     if (attachments && input.includes('toolu_remote_attachment_reply')) {
       assert.match(input, /Files staged/)
       observed.staged = true
@@ -217,11 +225,21 @@ try {
   a.model.reply = async (body, call) => {
     if (call.sessionId !== sourceSession) return 'Ready.'
     const input = textOf(lastInput(body))
+    if (input.includes(followUpAnswer)) {
+      assert.ok(input.includes('[Reply from'), 'the follow-up result started another reply turn')
+      observed.replied = true
+      return final
+    }
+    if (input.includes('toolu_remote_followup')) {
+      assert.match(input, /Accepted by|Queued on this computer/)
+      return 'Waiting for the signature verification.'
+    }
     if (input.includes(answer)) {
       assert.ok(input.includes('[Reply from'), 'a delegated reply started the source bot again')
       if (attachments) await readPromptFile(a, lastInput(body), 'review.bin', result)
-      observed.replied = true
-      return final
+      return tool('toolu_remote_followup', 'message_bot', {
+        to: remote.target, message: followUp, request_id: requestId + '-follow-up',
+      })
     }
     if (attachments && input.includes('toolu_remote_send') && !observed.retried) {
       assert.match(input, /Queued on this computer|Accepted by|already being processed/)
@@ -259,11 +277,13 @@ try {
   await until(async () => (await a.team('chat', { botId: sender.id, partId: sourceSession })).items.some(item => item.kind === 'bot' && item.text?.includes(final)), 'source reply persisted')
   const destination = await b.team('chat', { botId: recipient.id, partId: remoteSession, includeDelegated: true })
   assert.ok(destination.items.some(item => item.kind === 'bot' && item.text?.includes(answer)), 'recipient reply persisted on the intended bot')
+  assert.ok(destination.items.some(item => item.kind === 'bot' && item.text?.includes(followUpAnswer)), 'follow-up reply persisted in the original recipient conversation')
+  assert.equal(followUpArrivals, 1)
   const twin = (await a.team('state')).bots.find(bot => bot.id === localTwin.id)
   const twinSessions = new Set([twin.id, twin.sessionId, ...(twin.conversations ?? []).flatMap(conversation => conversation.parts ?? [])])
   assert.ok(!a.model.calls.some(call => twinSessions.has(call.sessionId) && textOf(lastInput(call.body)).includes(childTask)), 'the local namesake did not receive the remote delivery')
   assert.equal(a.model.calls.filter(call => call.sessionId === sourceSession && textOf(lastInput(call.body)).includes(answer)).length, 1, 'the requester received exactly one reply')
-  console.log('PASS cross-machine bot discovery, qualified recipient, model tool execution, recipient turn and durable reply' + (flags.includes('--browser') ? ', Web @ picker' : ''))
+  console.log('PASS cross-machine bot discovery, qualified recipient, durable reply and same-conversation follow-up' + (flags.includes('--browser') ? ', Web @ picker' : ''))
   if (attachments) console.log('PASS CSV and multi-chunk binary requests, local attachment bytes, idempotent message retry and binary reply')
   if (legacyPath) await verifyLegacyReceiver(a, relay, credentials, sourceSession, message)
 } finally {

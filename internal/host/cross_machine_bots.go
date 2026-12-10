@@ -282,11 +282,14 @@ func botMessageError(err error) (agent.ToolResult, error) {
 	return agent.ToolResult{}, &agent.ToolError{Name: "Error", Message: err.Error()}
 }
 
-func (p *remoteBotMail) resolveTarget(ctx context.Context, machine, bot string) (workbench.BotMachine, directoryBot, error) {
+func (p *remoteBotMail) resolveTarget(ctx context.Context, machine, bot string, scope *remoteContinuation) (workbench.BotMachine, directoryBot, error) {
 	machines, lookupErr := p.links.BotMachines(ctx)
 	for _, m := range machines {
 		if m.ID != machine {
 			continue
+		}
+		if scope != nil && (m.Grant != scope.Grant || m.AccountDeviceID != scope.AccountDeviceID) {
+			return m, directoryBot{}, workbench.ErrBotGrantUnavailable
 		}
 		page := p.machineDirectory(ctx, m)
 		if page.Error != "" {
