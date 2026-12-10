@@ -336,26 +336,38 @@ export function apply(ctx, godbot) {
 
   let wakeRoster = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     let stopped = false
     let running = false
     let again = false
     let timer
     let misses = 0
-    // While the host keeps answering that nothing changed, asking every 1.5 s only makes
-    // the renderer serialise requests and compare answers (#1462). The wait stretches to
-    // POLL_MAX_MS and snaps back on the first change, a wake, or any action's own pull.
     let unchanged = 0
+    const scheduleDisconnectedFallback = () => {
+      clearTimeout(timer)
+      timer = undefined
+      if (stopped) return
+      timer = setTimeout(loop, document.hidden ? 30_000 : 10_000)
+    }
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (running || stopped) return
       running = true
       again = false
+      let failed = false
       try {
         unchanged = await pull() ? 0 : unchanged + 1
         misses = 0
         // A late-arriving API clears the failure the misses reported.
         ui.set(state => (state.bootFailed ? { ...state, bootFailed: false } : state))
       } catch (error) {
+        failed = true
         if (!stopped) {
           console.warn('[Godbot] state', error)
           // Only a missing Bot API counts toward a failed start: while the
@@ -367,22 +379,59 @@ export function apply(ctx, godbot) {
           }
         }
       } finally { running = false }
-      if (!stopped) timer = setTimeout(loop, again ? 0 : pollDelay(document.hidden ? 10000 : 1500, unchanged))
+      if (stopped) return
+      if (again) {
+        timer = setTimeout(loop, 0)
+        return
+      }
+      // On the standalone Go host, SSE (`revision`, `live`, `hello`) drives state refreshes:
+      // zero idle polling while the feed is connected or connecting. Only fall back to a slow
+      // retry timer if SSE disconnects or the initial pull failed before ready.
+      if (feed) {
+        if (isSseDisconnected() || (failed && !roster.getSnapshot().ready)) {
+          scheduleDisconnectedFallback()
+        }
+        return
+      }
+      timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
     }
-    const wake = () => {
-      if (document.hidden) return
+    const wake = (allowHidden = false) => {
+      if (!allowHidden && document.hidden) return
       unchanged = 0
       if (running) again = true
       else void loop()
     }
-    wakeRoster = wake
-    document.addEventListener('visibilitychange', wake)
+    const onVisible = () => {
+      if (document.hidden) return
+      if (!isSseConnected()) wake(false)
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['revision', 'live', 'hello'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        if (roster.getSnapshot().ready || running) return
+      }
+      wake(true)
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (stopped) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) scheduleDisconnectedFallback()
+      } else {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    })
+    wakeRoster = () => wake(true)
+    document.addEventListener('visibilitychange', onVisible)
     void loop()
     return () => {
       stopped = true
       wakeRoster = () => {}
       clearTimeout(timer)
-      document.removeEventListener('visibilitychange', wake)
+      offFeed?.()
+      offFeedState?.()
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, 'godbot: roster poll')
 
@@ -404,6 +453,12 @@ export function apply(ctx, godbot) {
   }
   let wakeUpdate = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     const lifetime = new AbortController()
     let running = false
     let again = false
@@ -411,6 +466,7 @@ export function apply(ctx, godbot) {
     let reconnectBy = 0
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (lifetime.signal.aborted) return
       if (running) { again = true; return }
       running = true
@@ -438,17 +494,57 @@ export function apply(ctx, godbot) {
       } finally {
         running = false
         if (!lifetime.signal.aborted) {
-          const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
-          const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
-          const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
-          timer = setTimeout(loop, again ? 0 : delay)
+          if (again) {
+            timer = setTimeout(loop, 0)
+          } else {
+            const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
+            const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+            if (feed) {
+              // Event-driven via SSE `update` and reconnect `hello`: poll only while actively
+              // restarting/downloading or if the SSE connection is currently down.
+              if (restart?.phase) {
+                timer = setTimeout(loop, 1000)
+              } else if (moving) {
+                timer = setTimeout(loop, 5000)
+              } else if (isSseDisconnected()) {
+                timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+              }
+            } else {
+              const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
+              timer = setTimeout(loop, delay)
+            }
+          }
         }
       }
     }
-    // Coming back to the tab asks again only when the last answer is a minute old: the
-    // clock already reads every 15 s while the window shows.
     let checkedAt = 0
-    const wake = () => { if (!document.hidden && Date.now() - checkedAt > 60_000) void loop() }
+    const wake = () => {
+      if (document.hidden) return
+      if (!isSseConnected() && Date.now() - checkedAt > 60_000) void loop()
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['update', 'hello'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
+      void loop()
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (lifetime.signal.aborted) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) {
+          timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+        }
+      } else {
+        const { phase, checking, dsh, restart } = update.getSnapshot()
+        const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+        if (!restart?.phase && !moving) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+      }
+    })
     wakeUpdate = loop
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('online', wake)
@@ -457,6 +553,8 @@ export function apply(ctx, godbot) {
       lifetime.abort()
       clearTimeout(timer)
       wakeUpdate = () => {}
+      offFeed?.()
+      offFeedState?.()
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('online', wake)
     }

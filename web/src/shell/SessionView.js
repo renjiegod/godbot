@@ -581,9 +581,14 @@ export function SessionView({
       clearTimeout(queueTimer)
       queueTimer = setTimeout(() => { void liveRef.current?.refresh() }, 150)
     }
+    let seenHello = feed.state?.getSnapshot?.() === 'connected'
     const unsub = feed.subscribe(['message', 'stream', 'chat-timeline', 'room', 'hello', 'revision', 'live', 'turn-end'], (payload, topic) => {
       const cur = targetRef.current
       if (!cur) return
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
       if (topic === 'live') {
         scheduleQueueRefresh()
         return

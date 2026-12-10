@@ -185,20 +185,6 @@ function TeamSessionBridge({ ctx, feed, client, hostIdentity }) {
     })
   }, [ctx, feed, useRosterHook.rosterStore])
 
-  useEffect(() => {
-    if (!feed || !roster?.ready) return undefined
-    let seenHello = false
-    return feed.subscribe(['revision', 'live', 'hello'], (_payload, topic) => {
-      // Ignore the very first `hello` on initial connect because state was just pulled;
-      // refresh immediately on reconnect `hello` or any `revision`/`live` update.
-      if (topic === 'hello' && !seenHello) {
-        seenHello = true
-        return
-      }
-      useRosterHook.actions?.refreshRoster?.()
-    })
-  }, [feed, roster?.ready, useRosterHook.actions])
-
   const actions = useMemo(() => ({
     ...(useRosterHook.actions ?? {}),
     godbot: {

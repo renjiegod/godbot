@@ -212,6 +212,7 @@ func serve(ctx context.Context, cfg serveConfig, version string, stdout io.Write
 	hostname, _ := os.Hostname()
 	phone := link.NewPhone(link.PhoneOptions{
 		Store: settings, Relay: cfg.phoneRelay, Hostname: hostname, Logger: logger,
+		OnChange:    func() { _ = events.Publish("live", map[string]any{}) },
 		TestReceipt: recordPhoneReceipt,
 		ReadOnly: func() string {
 			if cfg.writable {

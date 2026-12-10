@@ -72643,22 +72643,36 @@ function apply(ctx, godbot) {
   let wakeRoster = () => {
   };
   ctx.effect(() => {
+    const connection = ctx.get("connection");
+    const feed = typeof connection?.feed?.subscribe === "function" ? connection.feed : null;
+    const feedState = typeof connection?.state?.getSnapshot === "function" ? connection.state : null;
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === "disconnected";
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === "connected";
     let stopped = false;
     let running = false;
     let again = false;
     let timer;
     let misses = 0;
     let unchanged = 0;
+    const scheduleDisconnectedFallback = () => {
+      clearTimeout(timer);
+      timer = void 0;
+      if (stopped) return;
+      timer = setTimeout(loop, document.hidden ? 3e4 : 1e4);
+    };
     const loop = async () => {
       clearTimeout(timer);
+      timer = void 0;
       if (running || stopped) return;
       running = true;
       again = false;
+      let failed = false;
       try {
         unchanged = await pull() ? 0 : unchanged + 1;
         misses = 0;
         ui3.set((state) => state.bootFailed ? { ...state, bootFailed: false } : state);
       } catch (error) {
+        failed = true;
         if (!stopped) {
           console.warn("[Godbot] state", error);
           if (error?.code === "HTTP_404") {
@@ -72669,23 +72683,57 @@ function apply(ctx, godbot) {
       } finally {
         running = false;
       }
-      if (!stopped) timer = setTimeout(loop, again ? 0 : pollDelay(document.hidden ? 1e4 : 1500, unchanged));
+      if (stopped) return;
+      if (again) {
+        timer = setTimeout(loop, 0);
+        return;
+      }
+      if (feed) {
+        if (isSseDisconnected() || failed && !roster.getSnapshot().ready) {
+          scheduleDisconnectedFallback();
+        }
+        return;
+      }
+      timer = setTimeout(loop, pollDelay(document.hidden ? 1e4 : 1500, unchanged));
     };
-    const wake = () => {
-      if (document.hidden) return;
+    const wake = (allowHidden = false) => {
+      if (!allowHidden && document.hidden) return;
       unchanged = 0;
       if (running) again = true;
       else void loop();
     };
-    wakeRoster = wake;
-    document.addEventListener("visibilitychange", wake);
+    const onVisible = () => {
+      if (document.hidden) return;
+      if (!isSseConnected()) wake(false);
+    };
+    let seenHello = isSseConnected();
+    const offFeed = feed?.subscribe(["revision", "live", "hello"], (_payload, topic) => {
+      if (topic === "hello" && !seenHello) {
+        seenHello = true;
+        if (roster.getSnapshot().ready || running) return;
+      }
+      wake(true);
+    });
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (stopped) return;
+      if (isSseDisconnected()) {
+        if (!running && timer === void 0) scheduleDisconnectedFallback();
+      } else {
+        clearTimeout(timer);
+        timer = void 0;
+      }
+    });
+    wakeRoster = () => wake(true);
+    document.addEventListener("visibilitychange", onVisible);
     void loop();
     return () => {
       stopped = true;
       wakeRoster = () => {
       };
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", wake);
+      offFeed?.();
+      offFeedState?.();
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, "godbot: roster poll");
   const update = createSource({ available: false, phase: "idle" });
@@ -72708,6 +72756,11 @@ function apply(ctx, godbot) {
   let wakeUpdate = () => {
   };
   ctx.effect(() => {
+    const connection = ctx.get("connection");
+    const feed = typeof connection?.feed?.subscribe === "function" ? connection.feed : null;
+    const feedState = typeof connection?.state?.getSnapshot === "function" ? connection.state : null;
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === "disconnected";
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === "connected";
     const lifetime = new AbortController();
     let running = false;
     let again = false;
@@ -72715,6 +72768,7 @@ function apply(ctx, godbot) {
     let reconnectBy = 0;
     const loop = async () => {
       clearTimeout(timer);
+      timer = void 0;
       if (lifetime.signal.aborted) return;
       if (running) {
         again = true;
@@ -72743,17 +72797,55 @@ function apply(ctx, godbot) {
       } finally {
         running = false;
         if (!lifetime.signal.aborted) {
-          const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot();
-          const moving = checking || dsh?.checking || phase === "installing" || phase === "downloading" || dsh?.phase === "installing";
-          const delay = restart?.phase ? 1e3 : document.hidden ? 6e4 : canRestartDsh || moving ? 2e3 : 15e3;
-          timer = setTimeout(loop, again ? 0 : delay);
+          if (again) {
+            timer = setTimeout(loop, 0);
+          } else {
+            const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot();
+            const moving = checking || dsh?.checking || phase === "installing" || phase === "downloading" || dsh?.phase === "installing";
+            if (feed) {
+              if (restart?.phase) {
+                timer = setTimeout(loop, 1e3);
+              } else if (moving) {
+                timer = setTimeout(loop, 5e3);
+              } else if (isSseDisconnected()) {
+                timer = setTimeout(loop, document.hidden ? 6e4 : 3e4);
+              }
+            } else {
+              const delay = restart?.phase ? 1e3 : document.hidden ? 6e4 : canRestartDsh || moving ? 2e3 : 15e3;
+              timer = setTimeout(loop, delay);
+            }
+          }
         }
       }
     };
     let checkedAt = 0;
     const wake = () => {
-      if (!document.hidden && Date.now() - checkedAt > 6e4) void loop();
+      if (document.hidden) return;
+      if (!isSseConnected() && Date.now() - checkedAt > 6e4) void loop();
     };
+    let seenHello = isSseConnected();
+    const offFeed = feed?.subscribe(["update", "hello"], (_payload, topic) => {
+      if (topic === "hello" && !seenHello) {
+        seenHello = true;
+        return;
+      }
+      void loop();
+    });
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (lifetime.signal.aborted) return;
+      if (isSseDisconnected()) {
+        if (!running && timer === void 0) {
+          timer = setTimeout(loop, document.hidden ? 6e4 : 3e4);
+        }
+      } else {
+        const { phase, checking, dsh, restart } = update.getSnapshot();
+        const moving = checking || dsh?.checking || phase === "installing" || phase === "downloading" || dsh?.phase === "installing";
+        if (!restart?.phase && !moving) {
+          clearTimeout(timer);
+          timer = void 0;
+        }
+      }
+    });
     wakeUpdate = loop;
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -72763,6 +72855,8 @@ function apply(ctx, godbot) {
       clearTimeout(timer);
       wakeUpdate = () => {
       };
+      offFeed?.();
+      offFeedState?.();
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
     };
