@@ -256,10 +256,13 @@ func compareTo(t *testing.T, scenario string, got []modelRequest) {
 	if g, w := comparable(got), comparable(want); g != w {
 		t.Fatalf("%s: the Go host's model requests differ from the golden trace:\n--- Go\n%s\n--- golden\n%s", scenario, g, w)
 	}
-	// Tool names: golden records only names, so the Go set must be the JS one
-	// (plan decision 5), request by request.
+	// Match the frozen JS tool names plus Go's remote Bot reply attachment tool.
 	for i := range got {
 		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
+		if slices.Contains(jsNames, "message_bot") {
+			jsNames = append(jsNames, "attach_bot_reply")
+			slices.Sort(jsNames)
+		}
 		if slices.Equal(goNames, jsNames) {
 			continue
 		}

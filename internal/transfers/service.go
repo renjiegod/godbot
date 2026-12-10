@@ -142,7 +142,7 @@ func (s *Service) profile() (*profile, error) {
 }
 
 func sameSession(a, b relayaccount.Session) bool {
-	return a.Token == b.Token && a.Server == b.Server && a.AccountID == b.AccountID && a.DeviceID == b.DeviceID
+	return a.Token == b.Token && a.Server == b.Server && a.AccountID == b.AccountID && a.DeviceID == b.DeviceID && a.AccountKey == b.AccountKey
 }
 
 func (s *Service) run() {

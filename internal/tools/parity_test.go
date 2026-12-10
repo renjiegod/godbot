@@ -130,9 +130,12 @@ func TestToolNamesMatchTheGoldens(t *testing.T) {
 		names := strings.Split(set, ",")
 		switch {
 		case slices.Contains(names, "automation"):
-			what, ok := built[set]
+			// Go also permits result attachments to the active remote Bot exchange.
+			want := append(slices.Clone(names), "attach_bot_reply")
+			sort.Strings(want)
+			what, ok := built[strings.Join(want, ",")]
 			if !ok {
-				t.Errorf("the 0.2.71 host's list in %v is not one the Set builds:\n%s", scenarios, describeDiff(set, built))
+				t.Errorf("the 0.2.71 host's list in %v is not one the Set builds:\n%s", scenarios, describeDiff(strings.Join(want, ","), built))
 				continue
 			}
 			if len(names) != sizes[what] {
@@ -227,7 +230,7 @@ func TestDshNames(t *testing.T) {
 	if got := names(c.Dsh); !slices.Equal(got, want) {
 		t.Fatalf("dsh tools %v", got)
 	}
-	if len(c.Team) != 41 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
+	if len(c.Team) != 42 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
 		t.Fatalf("team %d, browser %d, local %d, mcp %d", len(c.Team), len(c.Browser), len(c.LocalAgent), len(c.MCPResources))
 	}
 	// The subagent hook keeps dsh's argument names.

@@ -43,6 +43,7 @@ type receiver struct {
 	ExpiresAt int64  `json:"expiresAt"`
 	Complete  bool   `json:"complete"`
 	Error     string `json:"error,omitempty"`
+	Rejected  bool   `json:"rejected,omitempty"`
 }
 
 type inbox struct {
@@ -77,7 +78,7 @@ func (p *profile) list(ctx context.Context, before string) (inbox, error) {
 		defer p.mu.Unlock()
 		entries, _ := os.ReadDir(filepath.Join(p.dir, "outbox"))
 		for _, entry := range entries {
-			if job, err := p.loadUpload(entry.Name()); err == nil && job.Status != "committed" {
+			if job, err := p.loadUpload(entry.Name()); err == nil && job.BotSHA256 == "" && job.Status != "committed" {
 				result.Uploads = append(result.Uploads, job.uploadView)
 			}
 		}
@@ -218,7 +219,7 @@ func (p *profile) launchReceive(item relayItem, meta metadata, key []byte) {
 		}()
 		row := p.cached(item, meta)
 		if !row.Complete {
-			row.Error = ""
+			row.Error, row.Rejected = "", false
 			if err := saveJSON(p.receiptPath(item.ID), row); err != nil {
 				return
 			}
@@ -235,6 +236,7 @@ func (p *profile) launchReceive(item relayItem, meta metadata, key []byte) {
 			if err := p.download(item, meta, key); err != nil {
 				if p.ctx.Err() == nil {
 					row.Error = userError(err)
+					row.Rejected = rejectedBotFile(err)
 					_ = saveJSON(p.receiptPath(item.ID), row)
 				}
 				return
@@ -324,6 +326,10 @@ func verifyFile(ctx context.Context, path string, length int64, digest string) e
 		return err
 	}
 	defer f.Close()
+	return verifyContent(ctx, f, length, digest)
+}
+
+func verifyContent(ctx context.Context, f io.Reader, length int64, digest string) error {
 	hash := sha256.New()
 	n, err := io.Copy(hash, contextReader{ctx, f})
 	if err != nil {
@@ -416,14 +422,35 @@ func (p *profile) serveFile(w http.ResponseWriter, r *http.Request, id string, p
 
 func (p *profile) recover() {
 	p.mu.Lock()
-	outbox, _ := os.ReadDir(filepath.Join(p.dir, "outbox"))
+	now := time.Now()
+	staleBotStage := now.Add(-botStagingLifetime)
+	outboxDir := filepath.Join(p.dir, "outbox")
+	outbox, _ := os.ReadDir(outboxDir)
 	for _, entry := range outbox {
+		if strings.HasPrefix(entry.Name(), ".bot-staging-") {
+			if info, err := entry.Info(); err == nil && info.ModTime().Before(staleBotStage) {
+				_ = os.RemoveAll(filepath.Join(outboxDir, entry.Name()))
+			}
+			continue
+		}
 		if job, err := p.loadUpload(entry.Name()); err == nil {
 			switch job.Status {
+			case "staging":
+				if job.BotStagedAt > 0 && job.BotStagedAt < staleBotStage.UnixMilli() {
+					_ = os.RemoveAll(p.uploadDir(job.ID))
+				}
 			case "uploading":
 				p.launchUpload(job)
+			case "error":
+				if job.BotRejected {
+					_ = os.Remove(filepath.Join(p.uploadDir(job.ID), "content"))
+				}
 			case "committed":
-				_ = os.RemoveAll(p.uploadDir(job.ID))
+				if job.BotSHA256 != "" && job.BotExpiresAt > now.UnixMilli() {
+					_ = os.Remove(filepath.Join(p.uploadDir(job.ID), "content"))
+				} else {
+					_ = os.RemoveAll(p.uploadDir(job.ID))
+				}
 			}
 		}
 	}
@@ -438,7 +465,7 @@ func (p *profile) recover() {
 		if readJSON(p.receiptPath(id), &saved) != nil {
 			continue
 		}
-		if saved.ExpiresAt <= time.Now().UnixMilli() {
+		if saved.ExpiresAt <= now.UnixMilli() {
 			_ = os.RemoveAll(p.inboxDir(id))
 		} else if !saved.Complete && saved.Error == "" {
 			resume = append(resume, id)

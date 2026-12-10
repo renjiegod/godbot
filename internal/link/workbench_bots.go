@@ -22,7 +22,7 @@ type WorkbenchBotRequest struct {
 
 func (r WorkbenchBotRequest) Valid() bool {
 	switch r.Action {
-	case "directory", "deliver", "status":
+	case "directory", "deliver", "status", "deliver-files", "status-files":
 		return true
 	}
 	return false

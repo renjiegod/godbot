@@ -25,6 +25,9 @@ type MessageBotArgs struct {
 	Conversation    string `json:"conversation,omitempty"`
 	Title           string `json:"title,omitempty"`
 	RequestID       string `json:"request_id,omitempty"`
+
+	// Attachments is consumed by the host for remote Bot addresses.
+	Attachments []string `json:"attachments,omitempty"`
 }
 
 func refuse(text string) error { return ErrRefused{Text: text} }
@@ -181,6 +184,9 @@ func (e *Engine) MessageBot(ctx context.Context, sessionID string, args MessageB
 }
 
 func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageBotArgs) (string, error) {
+	if len(args.Attachments) != 0 {
+		return "", refuse("Attachments require a remote Bot address.")
+	}
 	if args.ReplyTo == "user" {
 		if watcher, ok := e.hooks.(WorkWatcher); ok {
 			if entry := e.live[sessionID]; entry != nil && watcher.WorkTracked(workOf(entry.info)) {

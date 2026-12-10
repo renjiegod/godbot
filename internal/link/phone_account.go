@@ -2,8 +2,6 @@ package link
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 
 	"github.com/renjiegod/godbot/internal/relayaccount"
@@ -42,8 +40,7 @@ func (p *Phone) startAccountLocked() {
 	var err error
 	// Bind the authenticated account scope to this listener, even if the local
 	// owner changes accounts while a bot request is completing.
-	digest := sha256.Sum256([]byte(session.Server + "\x00" + session.AccountID + "\x00" + session.AccountKey))
-	realm := hex.EncodeToString(digest[:])
+	realm := session.Realm()
 	running, err = NewHostLink(HostOptions{
 		URL: session.Server, Identity: credentials.DeviceIdentity, AccessToken: credentials.AccessToken,
 		AccountToken: session.Token, Name: &p.opts.Hostname,

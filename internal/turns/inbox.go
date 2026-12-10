@@ -1467,6 +1467,7 @@ func (e *Engine) InboxRows() []InboxRow {
 		copied := *row
 		if row.Remote != nil {
 			remote := *row.Remote
+			remote.ReplyAttachments = slices.Clone(remote.ReplyAttachments)
 			copied.Remote = &remote
 		}
 		out = append(out, copied)

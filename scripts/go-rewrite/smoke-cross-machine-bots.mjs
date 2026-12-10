@@ -1,18 +1,21 @@
 // Two writable hosts, separate model fixtures and one loopback account relay.
-// Supply --browser to compose the source message using the actual Web @ picker.
+// Use --browser for the Web @ picker, or --attachments for bidirectional files.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { openBrowser, until } from '../../test/e2e/host.mjs'
 import { startModel } from '../../test/e2e/model.mjs'
 import { startRelay } from '../../test/e2e/phone-relay.mjs'
 
 const [hostPath, relayPath, ...flags] = process.argv.slice(2)
-if (!hostPath || !relayPath || flags.some(flag => flag !== '--browser')) {
-  throw new Error('Usage: smoke-cross-machine-bots.mjs GODBOT_BIN RELAY_BIN [--browser]')
+const attachments = flags.includes('--attachments')
+const legacyFlag = flags.find(flag => flag.startsWith('--legacy-host='))
+const legacyPath = legacyFlag?.slice('--legacy-host='.length)
+if (!hostPath || !relayPath || flags.some(flag => !['--browser', '--attachments', legacyFlag].includes(flag)) || (legacyFlag && (!legacyPath || !attachments))) {
+  throw new Error('Usage: smoke-cross-machine-bots.mjs GODBOT_BIN RELAY_BIN [--browser] [--attachments [--legacy-host=GODBOT_BIN]]')
 }
 const bin = resolve(hostPath)
 process.env.GODBOT_RELAY_BIN = resolve(relayPath)
@@ -20,12 +23,14 @@ const scratch = await mkdtemp(join(tmpdir(), 'godbot-cross-machine-'))
 const cleanup = []
 const modelName = 'deepseek-official/deepseek-flash'
 
-async function startHost(name, relay) {
+async function startHost(name, relay, executable = bin) {
   const home = join(scratch, name)
+  const workDir = join(scratch, name + '-workspace')
   await mkdir(home, { mode: 0o700 })
+  await mkdir(workDir, { mode: 0o700 })
   const model = await startModel()
   cleanup.push(() => model.close())
-  const child = spawn(bin, ['serve', '--writable', '--listen', '127.0.0.1:0', '--no-open', '--phone-relay', relay.url], {
+  const child = spawn(executable, ['serve', '--writable', '--listen', '127.0.0.1:0', '--no-open', '--phone-relay', relay.url], {
     cwd: home, stdio: ['ignore', 'pipe', 'pipe'], env: {
       HOME: home, GODBOT_HOME: home, TMPDIR: scratch, LANG: 'en_US.UTF-8', SHELL: '/bin/sh', PATH: '/usr/bin:/bin',
       GODBOT_UPDATE_CHECK: '0', GODBOT_TEST: '1', GODBOT_VAULT_FILE: join(home, 'vault.json'),
@@ -55,7 +60,7 @@ async function startHost(name, relay) {
     if (!res.ok || !reply.ok) throw new Error(`${name} ${path}: ${reply.error?.message || res.status}`)
     return reply.value
   }
-  return { model, origin, cookie,
+  return { model, origin, cookie, home, workDir,
     account: (action, args) => post('rpc/account', { action, ...args }),
     team: (endpoint, payload = {}) => post('team', { endpoint, payload }) }
 }
@@ -63,7 +68,67 @@ async function startHost(name, relay) {
 const tool = (id, name, input) => [{ type: 'tool_use', id, name, input }]
 const textOf = value => typeof value === 'string' ? value : JSON.stringify(value ?? '')
 const lastInput = body => body.messages.findLast(message => message.role === 'user')?.content
-const createBot = (host, name) => host.team('create-bot', { name, model: modelName })
+const createBot = (host, name) => host.team('create-bot', { name, model: modelName, workDir: host.workDir })
+
+async function readPromptFile(host, input, name, expected) {
+  const block = input.find(block => block.text?.startsWith(`[File ${JSON.stringify(name)} (`))
+  const path = block?.text.match(/verbatim read-only copy saved at ("(?:[^"\\]|\\.)*")\./)?.[1]
+  assert.ok(path, `the receiving Bot got a readable handle for ${name}`)
+  const received = await realpath(JSON.parse(path))
+  assert.ok(received.startsWith((await realpath(host.home)) + sep + 'files' + sep), 'the file is in the receiving host attachment store')
+  assert.equal((await stat(received)).mode & 0o777, 0o400, 'the attachment is immutable')
+  const bytes = await readFile(received)
+  assert.deepEqual(bytes, expected, `${name} arrived byte-for-byte`)
+  return bytes
+}
+
+async function verifyLegacyReceiver(a, relay, credentials, sourceSession, args) {
+  const old = await startHost('Legacy', relay, resolve(legacyPath))
+  await old.account('login', { ...credentials, name: 'Legacy' })
+  const recipient = await createBot(old, 'Legacy Review Bot')
+  const remote = await until(async () => {
+    const directory = await a.team('bot-directory', { sessionId: sourceSession })
+    return directory.machines.find(machine => machine.name === 'Legacy')?.bots?.find(bot => bot.id === recipient.id)
+  }, 'legacy Bot directory')
+  const task = 'Check the legacy host ' + randomUUID()
+  const blocked = 'Reject the legacy attachment ' + randomUUID()
+  const plain = 'Accept the legacy plain message ' + randomUUID()
+  const answer = 'Legacy plain message accepted ' + randomUUID()
+  let rejected = false
+  let replied = false
+  let arrivals = 0
+  old.model.reply = body => {
+    const input = textOf(lastInput(body))
+    assert.ok(!input.includes(blocked), 'an older host never receives the attachment request as plain text')
+    if (input.includes(plain)) {
+      arrivals++
+      return answer
+    }
+    return 'Ready.'
+  }
+  a.model.reply = (body, call) => {
+    if (call.sessionId !== sourceSession) return 'Ready.'
+    const input = textOf(lastInput(body))
+    if (input.includes('toolu_legacy_file') && !rejected) {
+      assert.match(input, /Bot attachments require compatible workbenches/)
+      rejected = true
+      return tool('toolu_legacy_text', 'message_bot', { to: remote.target, message: plain, request_id: randomUUID() })
+    }
+    if (input.includes(answer)) replied = true
+    if (input.includes(task)) {
+      return tool('toolu_legacy_file', 'message_bot', { ...args, to: remote.target, message: blocked, request_id: randomUUID() })
+    }
+    return 'Ready.'
+  }
+  await a.team('send', { sessionId: sourceSession, requestId: randomUUID(), text: task })
+  await until(() => {
+    if (a.model.error || old.model.error) throw a.model.error || old.model.error
+    return replied
+  }, 'attachment rejection and plain reply on the older host', 75_000)
+  assert.ok(rejected)
+  assert.equal(arrivals, 1)
+  console.log('PASS an older host rejects attached messages and still exchanges plain messages')
+}
 
 async function sendFromPicker(host, sender, recipient, machine, target, task) {
   const { browser } = await openBrowser()
@@ -116,31 +181,62 @@ try {
   const answer = 'Inventory verified ' + randomUUID()
   const final = 'Received remote inventory ' + randomUUID()
   const requestId = randomUUID()
-  const observed = { listed: false, sent: false, arrived: 0, replied: false }
+  const message = { to: remote.target, message: childTask, request_id: requestId }
+  const csv = Buffer.from('part,quantity\nneedle,9\n')
+  const binary = Buffer.alloc(2 * 1024 * 1024 + 13, Buffer.from([0, 255, 7, 13]))
+  const result = Buffer.concat([csv, binary])
+  if (attachments) {
+    message.attachments = ['inventory.csv', 'sample.bin']
+    await writeFile(join(a.workDir, 'inventory.csv'), csv)
+    await writeFile(join(a.workDir, 'sample.bin'), binary)
+  }
+  const observed = { listed: false, sent: false, retried: false, arrived: 0, staged: false, replied: false }
   let remoteSession
 
-  b.model.reply = (body, call) => {
+  b.model.reply = async (body, call) => {
     const input = textOf(lastInput(body))
+    if (attachments && input.includes('toolu_remote_attachment_reply')) {
+      assert.match(input, /Files staged/)
+      observed.staged = true
+      return answer
+    }
     if (input.includes(childTask)) {
       observed.arrived++
       remoteSession = call.sessionId
+      if (attachments) {
+        assert.ok(body.tools?.some(entry => entry.name === 'attach_bot_reply'), 'the originating request can accept files')
+        const receivedCSV = await readPromptFile(b, lastInput(body), 'inventory.csv', csv)
+        const receivedBinary = await readPromptFile(b, lastInput(body), 'sample.bin', binary)
+        await writeFile(join(b.workDir, 'review.bin'), Buffer.concat([receivedCSV, receivedBinary]))
+        return tool('toolu_remote_attachment_reply', 'attach_bot_reply', { attachments: ['review.bin'] })
+      }
       return answer
     }
     return 'Ready.'
   }
-  a.model.reply = (body, call) => {
+  a.model.reply = async (body, call) => {
     if (call.sessionId !== sourceSession) return 'Ready.'
     const input = textOf(lastInput(body))
     if (input.includes(answer)) {
       assert.ok(input.includes('[Reply from'), 'a delegated reply started the source bot again')
+      if (attachments) await readPromptFile(a, lastInput(body), 'review.bin', result)
       observed.replied = true
       return final
+    }
+    if (attachments && input.includes('toolu_remote_send') && !observed.retried) {
+      assert.match(input, /Queued on this computer|Accepted by|already being processed/)
+      observed.retried = true
+      return tool('toolu_remote_retry', 'message_bot', message)
+    }
+    if (attachments && input.includes('toolu_remote_retry')) {
+      assert.match(input, /Queued on this computer|Accepted by|was delivered to the originating conversation/)
+      return 'The request ID returned its existing delivery.'
     }
     if (input.includes('toolu_remote_directory') && !observed.sent) {
       assert.ok(input.includes(remote.target), 'list_bots returned the qualified tool target')
       assert.ok(input.includes('Studio') && input.includes('Remote reviewers'), 'list_bots described the machine and section')
       observed.sent = true
-      return tool('toolu_remote_send', 'message_bot', { to: remote.target, message: childTask, request_id: requestId })
+      return tool('toolu_remote_send', 'message_bot', message)
     }
     if (input.includes(task) && !observed.listed) {
       assert.ok(input.includes(remote.target), 'the source model received the selected recipient')
@@ -159,14 +255,17 @@ try {
     if (a.model.error || b.model.error) throw a.model.error || b.model.error
     return observed.replied
   }, 'message_bot delivery and reply to the source conversation', 75_000)
-  assert.deepEqual(observed, { listed: true, sent: true, arrived: 1, replied: true })
+  assert.deepEqual(observed, { listed: true, sent: true, retried: attachments, arrived: 1, staged: attachments, replied: true })
   await until(async () => (await a.team('chat', { botId: sender.id, partId: sourceSession })).items.some(item => item.kind === 'bot' && item.text?.includes(final)), 'source reply persisted')
   const destination = await b.team('chat', { botId: recipient.id, partId: remoteSession, includeDelegated: true })
   assert.ok(destination.items.some(item => item.kind === 'bot' && item.text?.includes(answer)), 'recipient reply persisted on the intended bot')
   const twin = (await a.team('state')).bots.find(bot => bot.id === localTwin.id)
   const twinSessions = new Set([twin.id, twin.sessionId, ...(twin.conversations ?? []).flatMap(conversation => conversation.parts ?? [])])
   assert.ok(!a.model.calls.some(call => twinSessions.has(call.sessionId) && textOf(lastInput(call.body)).includes(childTask)), 'the local namesake did not receive the remote delivery')
+  assert.equal(a.model.calls.filter(call => call.sessionId === sourceSession && textOf(lastInput(call.body)).includes(answer)).length, 1, 'the requester received exactly one reply')
   console.log('PASS cross-machine bot discovery, qualified recipient, model tool execution, recipient turn and durable reply' + (flags.includes('--browser') ? ', Web @ picker' : ''))
+  if (attachments) console.log('PASS CSV and multi-chunk binary requests, local attachment bytes, idempotent message retry and binary reply')
+  if (legacyPath) await verifyLegacyReceiver(a, relay, credentials, sourceSession, message)
 } finally {
   try { for (const close of cleanup.reverse()) await close() } finally { await rm(scratch, { recursive: true, force: true }) }
 }

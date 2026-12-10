@@ -11,7 +11,6 @@ import (
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/team"
-	"github.com/renjiegod/godbot/internal/transfers"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
@@ -145,13 +144,10 @@ func (r *Runtime) RelayAccount() *relayaccount.Manager {
 	return r.relayAccount
 }
 
-// FileTransfers starts the owner's local transfer service for the HTTP server.
+// FileTransfers exposes the owner's local transfer service to the HTTP server.
 func (r *Runtime) FileTransfers() http.Handler {
-	if r.relayAccount == nil {
-		return nil
-	}
 	if r.fileTransfers == nil {
-		r.fileTransfers = transfers.New(r.ctx, r.home.Dir, r.relayAccount.Session)
+		return nil
 	}
 	return r.fileTransfers
 }
