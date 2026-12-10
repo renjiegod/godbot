@@ -1440,7 +1440,7 @@
       "goTask": "GB-467 checks Go DSH in the API and overview provider inventory."
     },
     {
-      "delta": "95f734556f31369916871f68ba6fb1a1f4cf35fd2498b17d34ba5a2a50306be9",
+      "delta": "720a2fad876bf658466bf030c78d784002d0e529d23fc1a88c178867b72a981c",
       "contract": "The Go host advertises chat-send-mode and accepts optional mode and expectedTurn on team send. Existing clients retain their send receipt and queue behavior.",
       "behavior": "Web and Android send to a supported running turn or queue a separate turn. Go checks the current part, turn, and executor before admitting a steer.",
       "dataFormat": "The existing inbox journal and request IDs persist sent inputs. A composer steer records an optional chatSteer flag in its message source.",
