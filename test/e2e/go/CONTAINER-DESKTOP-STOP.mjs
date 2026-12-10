@@ -54,7 +54,7 @@ export default async function containerDesktopStop({ makeHost, candidate, scratc
     const initial = await callPhone('state')
     const bot = initial.bots.find(row => row.id === initial.mainBotId)
     const sessionId = bot.sessionId ?? bot.id
-    await host.bot('update-bot', { id: bot.id, model: 'deepseek-official/deepseek-flash' })
+    await host.bot('update-bot', { id: bot.id, model: 'deepseek-official/deepseek-flash', permission: 'workspace-write' })
     const opened = await host.rpc('godbot/dispatch', { request: { action: 'browser.open', botId: bot.id, sessionId, target: 'container' } })
     resourceId = opened.resourceId
     const label = 'Desktop stop fixture'

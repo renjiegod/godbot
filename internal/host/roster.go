@@ -16,6 +16,7 @@ import (
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -183,7 +184,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		text += "\nWrite in " + language + "."
 	}
 	bot := object{"id": id, "name": name, "role": clip(strings.TrimSpace(o.role), 24), "instructions": strings.TrimSpace(o.instructions),
-		"createdAt": r.now(), "createdBy": nil, "capabilities": []any{}}
+		"createdAt": r.now(), "createdBy": nil, "capabilities": []any{}, "permission": string(tools.DangerFullAccess)}
 	if o.color != "" {
 		bot["color"] = o.color
 	}

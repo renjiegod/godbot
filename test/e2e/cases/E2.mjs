@@ -10,6 +10,7 @@ export default async function E2(context) {
   const { host, tickets } = await ticketEnvironment(context, { approval: true })
   try {
     const bot = await member(host, 'Writer Claude', 'local-claude-code/default')
+    await host.bot('update-bot', { id: bot.id, permission: 'workspace-write' })
     const choose = async choice => {
       const card = await until(async () => (await host.bot('state')).work.approvals
         .find(item => item.botId === bot.id && item.tool === names.write && item.answerable), bot.name + ' write approval')

@@ -119,7 +119,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 		}
 	}
 	ownerCall("computer-set-enabled", object{"enabled": true})
-	ownerCall("update-bot", object{"id": botID, "private": true})
+	ownerCall("update-bot", object{"id": botID, "private": true, "permission": "workspace-write"})
 	external, err := r.set.Tools(ctx, sid)
 	if err != nil {
 		t.Fatal(err)

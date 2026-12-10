@@ -10,6 +10,57 @@ import (
 	"github.com/renjiegod/godbot/internal/tools"
 )
 
+func TestNewBotsStartWithFullAccess(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	service := team.NewService(team.NewRepository(r.home, nil), team.Config{Writer: r})
+	r.SetTeam(service)
+	call := func(caller team.Caller, endpoint string, body object) object {
+		t.Helper()
+		result := service.Call(ctx, caller, team.Request{Endpoint: endpoint, Payload: mustJSON(body)})
+		if !result.OK || result.Value == nil {
+			t.Fatalf("%s failed: %+v", endpoint, result.Error)
+		}
+		return obj(*result.Value)
+	}
+
+	unauthorized := service.Call(ctx, team.RemotePeer, team.Request{
+		Endpoint: "create-bot", Payload: mustJSON(object{"name": "Remote peer"}),
+	})
+	if unauthorized.OK || unauthorized.Error == nil || unauthorized.Error.Code != "bot/refused" {
+		t.Fatalf("a peer could create a Bot: %+v", unauthorized)
+	}
+	existing := call(team.BrowserOwner, "create-bot", object{"name": "Restricted"})
+	existingID := str(existing["id"])
+	call(team.BrowserOwner, "update-bot", object{"id": existingID, "permission": string(tools.ReadOnly)})
+	web := call(team.BrowserOwner, "create-bot", object{"name": "Browser Bot"})
+	phone := call(team.PhoneOwner, "create-bot", object{"name": "Phone Bot"})
+	copy := call(team.BrowserOwner, "duplicate-bot", object{"id": existingID})
+
+	state, err := loadState(ctx, r.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.mainBotIDs()) != 1 {
+		t.Fatalf("expected one Main Bot, got %v", state.mainBotIDs())
+	}
+	if got := str(state.bot(existingID)["permission"]); got != string(tools.ReadOnly) {
+		t.Fatalf("existing Bot permission = %q, want read-only", got)
+	}
+	if got := r.defaultPreset(); got != string(tools.WorkspaceWrite) {
+		t.Fatalf("profile default = %q, want workspace-write", got)
+	}
+	for _, id := range []string{state.mainBotIDs()[0], str(web["id"]), str(phone["id"]), str(copy["id"])} {
+		if got := str(state.bot(id)["permission"]); got != string(tools.DangerFullAccess) {
+			t.Errorf("Bot %q stored permission = %q, want full access", id, got)
+		}
+		mode, policy, err := r.set.Presets().Effective(ctx, id)
+		if err != nil || mode != tools.DangerFullAccess || policy != tools.PolicyNever {
+			t.Errorf("Bot %q first session permission = (%q, %q, %v), want full access", id, mode, policy, err)
+		}
+	}
+}
+
 func TestMigratedDefaultPermissionForNewCodexConversations(t *testing.T) {
 	const legacyDefault = "(process.env.DSH_PERMISSION_MODE ?? 'danger-full-access') === 'danger-full-access' ? 'danger-full-access' : 'workspace-write'"
 	for _, tt := range []struct {

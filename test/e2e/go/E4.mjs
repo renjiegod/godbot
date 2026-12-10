@@ -21,6 +21,7 @@ export default async function E4({ makeHost, candidate, note }) {
     { tool: 'bash', argPrefix: { command: 'echo E4-TICKET' }, reason: 'Confirm the test ticket update' },
   ] }))
   const reviewer = await host.bot('create-bot', { name: 'Reviewer', model: 'deepseek-official/deepseek-flash', workDir: host.workspace })
+  await host.bot('update-bot', { id: reviewer.id, permission: 'workspace-write' })
   await greeted(host, reviewer)
   const tickets = join(host.workspace, 'tickets.log')
   const writes = async () => existsSync(tickets) ? (await readFile(tickets, 'utf8')).split('\n').filter(Boolean) : []

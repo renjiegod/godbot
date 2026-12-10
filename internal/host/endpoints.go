@@ -157,6 +157,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		return reply(started, err), true
 	case "create-bot":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Creating a Bot requires the profile owner."), true
+		}
 		if err := r.bootstrap(ctx); err != nil {
 			return reply(nil, err), true
 		}

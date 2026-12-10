@@ -304,6 +304,7 @@ async function verifyPairedInteractionCards({ owner, controller, remote, sender,
   const approvalReason = 'Confirm the isolated paired fixture write'
   const approvalPrompt = 'GODBOT-PAIRED-APPROVAL'
   const file = join(owner.workspace, 'paired-approval.txt')
+  await owner.bot('update-bot', { id: sender.id, permission: 'workspace-write' })
   await writeFile(join(owner.godbotHome, 'test-approval-policy.json'), JSON.stringify({ rules: [
     { tool: 'bash', argPrefix: { command: 'echo GB428-APPROVAL' }, reason: approvalReason },
   ] }))
