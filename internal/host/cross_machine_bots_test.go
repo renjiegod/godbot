@@ -4,12 +4,18 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 	"github.com/renjiegod/godbot/internal/turns"
 	"github.com/renjiegod/godbot/internal/workbench"
 )
@@ -20,7 +26,10 @@ type testBotLink struct {
 	lost           bool
 	admitted       []string
 	machineLookups int
+	delivered      []turns.RemoteBotRequest
 }
+
+const testBotLinkPeerDevice = "d-bbbbbbbbbbbbbbbbbbbbbb"
 
 func (l *testBotLink) BotMachines(context.Context) ([]workbench.BotMachine, error) {
 	l.machineLookups++
@@ -31,13 +40,18 @@ func (l *testBotLink) CallBots(ctx context.Context, m workbench.BotMachine, acti
 	if m.ID != l.machine.ID || m.Grant != l.machine.Grant {
 		return nil, workbench.ErrBotGrantUnavailable
 	}
-	value, err := l.receiver.incomingBotCall(ctx, link.Request{DeviceID: "d-bbbbbbbbbbbbbbbbbbbbbb"}, action, payload)
+	value, err := l.receiver.incomingBotCall(ctx, link.Request{DeviceID: testBotLinkPeerDevice}, action, payload)
 	if err != nil {
 		return nil, err
 	}
 	if action == "deliver" {
 		id := value.(turns.RemoteBotReceipt).ID
 		l.admitted = append(l.admitted, id)
+		var request turns.RemoteBotRequest
+		if err := json.Unmarshal(payload, &request); err != nil {
+			return nil, err
+		}
+		l.delivered = append(l.delivered, request)
 		if l.lost {
 			l.lost = false
 			return nil, errors.New("test: acceptance response lost")
@@ -200,5 +214,211 @@ func TestCrossMachineOutboxHandlesLostAcceptanceAndGrantReplacement(t *testing.T
 	}
 	if len(l.admitted) != 3 {
 		t.Fatal("retried after source grant changed")
+	}
+}
+
+func TestCrossMachineReplyContinuesOnlyItsAcceptedConversation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	model := fakemessages.Start(t)
+	open := func() *Runtime {
+		t.Helper()
+		home, err := store.OpenHome(ctx, t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { home.Close() })
+		if err := home.Write(ctx, func(tx *store.WriteTx) error {
+			return tx.PutModelConfig("llm-deepseek", mustJSON(object{"id": "llm-deepseek", "config": object{"baseURL": model.URL}}))
+		}); err != nil {
+			t.Fatal(err)
+		}
+		r, err := Open(ctx, Config{Home: home, Keys: VaultKeys{Home: home, Env: func(name string) (string, bool) {
+			return "fixture-key", name == "DEEPSEEK_API_KEY"
+		}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(r.Close)
+		r.SetTeam(telegramIMTeam(r))
+		// Poll the remote outbox explicitly so the reply arrives after the owner turn.
+		if err := r.engine.Start(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	create := func(r *Runtime, name string) string {
+		t.Helper()
+		bot, err := r.createBot(ctx, botOptions{name: name, model: "deepseek-official/deepseek-flash", workDir: t.TempDir()})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return str(bot["id"])
+	}
+	source, target := open(), open()
+	sender := create(source, "Dispatch")
+	receiver := create(target, "Reviewer")
+	other := create(target, "Other reviewer")
+	part := (teamView{source}).ChatOf(sender)
+	const machineID = "d-aaaaaaaaaaaaaaaaaaaaaa"
+	const originalGrant = "pair:original"
+	transport := &testBotLink{receiver: target, machine: workbench.BotMachine{ID: machineID, Name: "Office", Grant: originalGrant}}
+	source.remoteBots.links = transport
+	reverse := &testBotLink{receiver: source, machine: workbench.BotMachine{ID: testBotLinkPeerDevice, Name: "Home", Grant: originalGrant}}
+	target.remoteBots.links = reverse
+	address := botAddress(machineID, receiver)
+	requests := make(chan fakemessages.Call)
+	responses := make(chan any, 1)
+	incomingResult := make(chan string, 1)
+	const inboundToolID = "toolu_inbound_message"
+	const reviewReply = "The package passed the first check."
+	model.Respond(func(callCtx context.Context, call fakemessages.Call) any {
+		input := call.LastUserInput()
+		if call.Session() != part {
+			switch {
+			case strings.Contains(input, "[Message from Dispatch") && strings.Contains(input, "Review the package."):
+				args := turns.MessageBotArgs{To: botAddress(testBotLinkPeerDevice, sender), Message: "An inbound request must not grant an outbound call."}
+				return []map[string]any{fakemessages.ToolUse(inboundToolID, "message_bot", args)}
+			case strings.Contains(input, inboundToolID):
+				incomingResult <- input
+			}
+			return reviewReply
+		}
+		if !slices.Contains(call.ToolNames(), "message_bot") || strings.Contains(input, "[Bot team setup]") {
+			return reviewReply
+		}
+		select {
+		case requests <- call:
+		case <-callCtx.Done():
+			return "Fixture stopped."
+		case <-ctx.Done():
+			return "Fixture stopped."
+		}
+		select {
+		case response := <-responses:
+			return response
+		case <-callCtx.Done():
+			return "Fixture stopped."
+		case <-ctx.Done():
+			return "Fixture stopped."
+		}
+	})
+	next := func() fakemessages.Call {
+		t.Helper()
+		select {
+		case req := <-requests:
+			return req
+		case <-ctx.Done():
+			t.Fatalf("waiting for source model: %v", ctx.Err())
+			return fakemessages.Call{}
+		}
+	}
+	step := 0
+	message := func(args turns.MessageBotArgs, reject bool) string {
+		t.Helper()
+		step++
+		id := fmt.Sprintf("toolu_remote_reply_%d", step)
+		responses <- []map[string]any{fakemessages.ToolUse(id, "message_bot", args)}
+		input := next().LastUserInput()
+		var results []struct {
+			ID      string `json:"tool_use_id"`
+			IsError bool   `json:"is_error"`
+			Content []struct{ Text string }
+		}
+		if err := json.Unmarshal([]byte(input), &results); err != nil || len(results) != 1 || results[0].ID != id ||
+			results[0].IsError != reject || len(results[0].Content) != 1 {
+			t.Fatalf("message_bot(%+v), want rejected=%v, got %s", args, reject, input)
+		}
+		return results[0].Content[0].Text
+	}
+	owner := imTestOwnerRPC(t, source, func([]byte) bool { return true })
+	owner("session/prompt", object{"sessionId": part, "requestId": "cross-machine-review", "mode": "queue",
+		"content": []llm.Block{llm.Text("Ask @[Reviewer · Office](" + address + ") to review the package.")}})
+	next()
+	initial := message(turns.MessageBotArgs{To: address, Message: "Review the package.", RequestID: "first-check"}, false)
+	responses <- "Waiting for the review."
+	if err := source.engine.WaitIdle(ctx, part); err != nil {
+		t.Fatalf("owner turn did not finish: %v", err)
+	}
+	if len(transport.admitted) != 1 {
+		t.Fatalf("initial request did not reach the other host: %v", transport.admitted)
+	}
+	firstID := transport.admitted[0]
+	peerID := (link.Request{DeviceID: testBotLinkPeerDevice}).BotSenderID()
+	var receipt turns.RemoteBotReceipt
+	for {
+		var err error
+		receipt, err = target.engine.RemoteBotStatus(peerID, firstID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if receipt.State == turns.RowReplied {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatalf("initial remote turn did not reply: %+v", receipt)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
+	if receipt.Reply != reviewReply || !strings.Contains(initial, receipt.Conversation) {
+		t.Fatalf("initial accepted conversation or reply missing: %q %+v", initial, receipt)
+	}
+	select {
+	case input := <-incomingResult:
+		if !strings.Contains(input, `"is_error":true`) || len(reverse.admitted) != 0 {
+			t.Fatalf("incoming request sent an outbound message: %s", input)
+		}
+	default:
+		t.Fatal("missing tool result from the incoming request turn")
+	}
+	if _, err := source.remoteBots.attempt(ctx, firstID); err != nil {
+		t.Fatal(err)
+	}
+	if input := next().LastUserInput(); !strings.Contains(input, "[Reply from Reviewer") || !strings.Contains(input, reviewReply) {
+		t.Fatalf("expected the source continuation to be a remote reply: %s", input)
+	}
+	request := turns.MessageBotArgs{To: address, Message: "Check the package signature as well.", RequestID: "signature-check"}
+	for _, test := range []struct {
+		name   string
+		change func(*turns.MessageBotArgs)
+	}{
+		{"different machine", func(a *turns.MessageBotArgs) { a.To = botAddress("d-cccccccccccccccccccccc", receiver) }},
+		{"different Bot", func(a *turns.MessageBotArgs) { a.To = botAddress(machineID, other) }},
+		{"different conversation", func(a *turns.MessageBotArgs) { a.Conversation = (teamView{target}).ChatOf(receiver) }},
+		{"new conversation", func(a *turns.MessageBotArgs) { a.NewConversation = true }},
+		{"work delegation", func(a *turns.MessageBotArgs) { a.WorkIntent = "delegate" }},
+		{"different reply audience", func(a *turns.MessageBotArgs) { a.ReplyTo = "user" }},
+	} {
+		args := request
+		test.change(&args)
+		if result := message(args, true); len(transport.admitted) != 1 {
+			t.Fatalf("%s reached the other host: %v (%s)", test.name, transport.admitted, result)
+		}
+	}
+	transport.machine.Grant = "pair:replacement"
+	message(request, true)
+	if len(transport.admitted) != 1 {
+		t.Fatalf("replacement enrollment accepted the request: %v", transport.admitted)
+	}
+	transport.machine.Grant = originalGrant
+	continued := message(request, false)
+	if len(transport.admitted) != 2 || !strings.Contains(continued, receipt.Conversation) {
+		t.Fatalf("follow-up did not reach the accepted conversation: %q %v", continued, transport.admitted)
+	}
+	if got := transport.delivered[1].Conversation; got != receipt.Conversation {
+		t.Fatalf("wire request targeted %q, want %q", got, receipt.Conversation)
+	}
+	followup, err := target.engine.RemoteBotStatus(peerID, transport.admitted[1])
+	if err != nil || followup.Conversation != receipt.Conversation || len(target.engine.InboxRows()) != 2 {
+		t.Fatalf("receiver history did not retain the conversation: %+v %v", followup, err)
+	}
+	request.Conversation = receipt.Conversation
+	if replay := message(request, false); len(transport.admitted) != 2 || !strings.Contains(replay, receipt.Conversation) {
+		t.Fatalf("named retry changed delivery: %q %v", replay, transport.admitted)
+	}
+	responses <- "The follow-up was sent."
+	if err := source.engine.WaitIdle(ctx, part); err != nil {
+		t.Fatal(err)
 	}
 }
