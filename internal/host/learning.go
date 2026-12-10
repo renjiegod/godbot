@@ -65,7 +65,11 @@ func (l *learningStore) save(state map[string]any) error {
 	if err != nil {
 		return err
 	}
-	return memory.WriteFile(l.path(), string(data))
+	if err := memory.WriteFile(l.path(), string(data)); err != nil {
+		return err
+	}
+	l.r.liveChanged()
+	return nil
 }
 
 func hashOf(text string) string {

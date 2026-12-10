@@ -10,7 +10,12 @@ import (
 )
 
 // SetUpdater attaches the standalone updater before serving requests.
-func (r *Runtime) SetUpdater(controller *update.Controller) { r.updater = controller }
+func (r *Runtime) SetUpdater(controller *update.Controller) {
+	r.updater = controller
+	if controller != nil {
+		controller.SetOnChange(func() { r.publish("update", map[string]any{}) })
+	}
+}
 
 // UpdateGate serializes activation with turn admission and native terminal
 // acquisition. The executable is staged and verified before acquiring the gate.

@@ -2,6 +2,7 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sync"
 	"time"
@@ -80,6 +81,8 @@ type Controller struct {
 	waiting      []Waiting
 	restart      *scheduledRestart
 	restartError string
+	onChange     func()
+	lastKey      string
 }
 
 // NewController loads the persisted mode. A build without a trusted key can
@@ -115,16 +118,86 @@ func (c *Controller) signal() {
 	}
 }
 
+// SetOnChange registers a callback fired whenever externally visible update or
+// restart status changes. It is invoked without holding c.mu.
+func (c *Controller) SetOnChange(fn func()) {
+	c.mu.Lock()
+	c.onChange = fn
+	if fn != nil {
+		c.lastKey = c.changeKeyLocked()
+	} else {
+		c.lastKey = ""
+	}
+	c.mu.Unlock()
+}
+
+func (c *Controller) changeKeyLocked() string {
+	var latest string
+	if c.candidate != nil {
+		latest = c.candidate.Version
+	}
+	payload := struct {
+		Mode      string        `json:"mode"`
+		Phase     string        `json:"phase"`
+		Note      string        `json:"note"`
+		Latest    string        `json:"latest"`
+		Installed string        `json:"installed"`
+		Checking  bool          `json:"checking"`
+		Failed    bool          `json:"failed"`
+		Blocked   bool          `json:"blocked"`
+		Waiting   []Waiting     `json:"waiting"`
+		Restart   RestartStatus `json:"restart"`
+		CanStart  bool          `json:"canStart"`
+	}{
+		Mode:      c.mode,
+		Phase:     c.phase,
+		Note:      c.note,
+		Latest:    latest,
+		Installed: c.installed,
+		Checking:  c.checking || (c.fresh && c.installed == ""),
+		Failed:    c.failed,
+		Blocked:   c.blocked,
+		Waiting:   c.waiting,
+		Restart:   c.restartStatusLocked(),
+		CanStart:  c.canRestartLocked(),
+	}
+	raw, _ := json.Marshal(payload)
+	return string(raw)
+}
+
+func (c *Controller) notifyChange() {
+	c.mu.Lock()
+	fn := c.onChange
+	if fn == nil {
+		c.mu.Unlock()
+		return
+	}
+	key := c.changeKeyLocked()
+	if key == c.lastKey {
+		c.mu.Unlock()
+		return
+	}
+	c.lastKey = key
+	c.mu.Unlock()
+	fn()
+}
+
 // Check serves cached metadata immediately. An explicit check wakes the network
 // worker, even in off mode, without blocking an HTTP request on the feed.
 func (c *Controller) Check(fresh bool) map[string]any {
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	woke := false
 	if fresh && c.enabled && !c.checking && c.installed == "" && !c.restartingLocked() {
 		c.fresh = true
 		c.signal()
+		woke = true
 	}
-	return c.viewLocked()
+	view := c.viewLocked()
+	c.mu.Unlock()
+	if woke {
+		c.notifyChange()
+	}
+	return view
 }
 
 func (c *Controller) SetMode(ctx context.Context, mode string) (map[string]any, error) {
@@ -132,10 +205,10 @@ func (c *Controller) SetMode(ctx context.Context, mode string) (map[string]any, 
 		return nil, errors.New("choose an update mode")
 	}
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if mode != c.mode {
 		if c.saveMode != nil {
 			if err := c.saveMode(ctx, mode); err != nil {
+				c.mu.Unlock()
 				return nil, err
 			}
 		}
@@ -146,18 +219,24 @@ func (c *Controller) SetMode(ctx context.Context, mode string) (map[string]any, 
 		}
 		c.signal()
 	}
-	return c.viewLocked(), nil
+	view := c.viewLocked()
+	c.mu.Unlock()
+	c.notifyChange()
+	return view, nil
 }
 
 func (c *Controller) Install() (map[string]any, bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if !c.enabled || c.candidate == nil || c.blocked || c.installed != "" || c.restart != nil {
+		c.mu.Unlock()
 		return nil, false
 	}
 	c.requested = true
 	c.signal()
-	return c.viewLocked(), true
+	view := c.viewLocked()
+	c.mu.Unlock()
+	c.notifyChange()
+	return view, true
 }
 
 // RestartStatus reads the browser restart capability and state together.
@@ -197,14 +276,17 @@ func (c *Controller) CanRestartHost() bool {
 // The gate checks for work after the caller has received its receipt.
 func (c *Controller) RequestHostRestart() (RestartStatus, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if !c.CanRestartHost() {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("this supervisor cannot restart the current host")
 	}
 	if c.restart != nil && c.restart.hostOnly {
-		return c.restartStatusLocked(), nil
+		status := c.restartStatusLocked()
+		c.mu.Unlock()
+		return status, nil
 	}
 	if c.restart != nil || c.installed != "" || c.requested && !c.blocked {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("an update is already pending activation")
 	}
 	c.restart = &scheduledRestart{id: uuid.NewString(), after: time.Now().Add(restartReplyGrace), immediate: true, hostOnly: true}
@@ -213,27 +295,35 @@ func (c *Controller) RequestHostRestart() (RestartStatus, error) {
 		c.cancelCheck()
 	}
 	c.signal()
-	return c.restartStatusLocked(), nil
+	status := c.restartStatusLocked()
+	c.mu.Unlock()
+	c.notifyChange()
+	return status, nil
 }
 
 // RequestRestart queues activation of a verified staged release. An immediate
 // request can advance a pending schedule and skips the idle interval.
 func (c *Controller) RequestRestart(immediate, interrupt bool, expectedVersion string) (RestartStatus, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if expectedVersion != "" && (c.candidate == nil || c.candidate.Version != expectedVersion) {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("the verified update changed; refresh before restarting")
 	}
 	if c.restart != nil && c.restart.hostOnly {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("a restart of the current host is already in progress")
 	}
 	if c.restart != nil && (!immediate || c.restartingLocked()) {
-		return c.restartStatusLocked(), nil
+		status := c.restartStatusLocked()
+		c.mu.Unlock()
+		return status, nil
 	}
 	if !c.canRestartLocked() {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("no verified update is ready to restart")
 	}
 	if !immediate && c.mode == "auto" {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("automatic updates already restart when work finishes")
 	}
 	if c.restart == nil {
@@ -252,23 +342,30 @@ func (c *Controller) RequestRestart(immediate, interrupt bool, expectedVersion s
 	}
 	c.restartError = ""
 	c.signal()
-	return c.restartStatusLocked(), nil
+	status := c.restartStatusLocked()
+	c.mu.Unlock()
+	c.notifyChange()
+	return status, nil
 }
 
 func (c *Controller) CancelRestart() (RestartStatus, error) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if !c.enabled || !c.managed.Update {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("this host does not support a scheduled restart")
 	}
 	if c.restartingLocked() {
+		c.mu.Unlock()
 		return RestartStatus{}, errors.New("the host is already restarting")
 	}
 	if c.restart != nil {
 		c.waiting = nil
 	}
 	c.restart, c.restartError = nil, ""
-	return c.restartStatusLocked(), nil
+	status := c.restartStatusLocked()
+	c.mu.Unlock()
+	c.notifyChange()
+	return status, nil
 }
 
 func (c *Controller) viewLocked() map[string]any {
@@ -311,6 +408,7 @@ func (c *Controller) run() {
 			return
 		}
 		c.step()
+		c.notifyChange()
 		select {
 		case <-c.ctx.Done():
 			return
@@ -328,6 +426,7 @@ func (c *Controller) step() {
 		c.fresh = false
 		c.checking = true
 		c.mu.Unlock()
+		c.notifyChange()
 		c.fetch(ctx)
 		cancel()
 		c.mu.Lock()
@@ -417,6 +516,7 @@ func (c *Controller) fetch(ctx context.Context) {
 	}
 	c.candidate, c.phase, c.note, c.blocked = candidate, "downloading", "", false
 	c.mu.Unlock()
+	c.notifyChange()
 	staged, err := c.cfg.stage(ctx, *candidate)
 	c.mu.Lock()
 	defer c.mu.Unlock()

@@ -170,3 +170,33 @@ func TestImmediateUpdateRequiresConfirmationToCloseNativeTerminal(t *testing.T) 
 		t.Fatal("the draining host admitted a terminal")
 	}
 }
+
+func TestUpdaterPublishesSSEUpdateOnChange(t *testing.T) {
+	ctx := t.Context()
+	published := 0
+	r := &Runtime{cfg: Config{
+		Now: time.Now,
+		Publish: func(event string, _ any) error {
+			if event == "update" {
+				published++
+			}
+			return nil
+		},
+	}}
+	c := update.NewController(ctx, update.Config{Home: t.TempDir(), Current: "1.2.3"}, false, update.RestartCapabilities{}, "off", 0, nil, nil)
+	t.Cleanup(c.Close)
+	r.SetUpdater(c)
+
+	if _, handled := r.Write(ctx, team.BrowserOwner, "update-check", nil); !handled {
+		t.Fatal("update-check was not handled")
+	}
+	if published != 0 {
+		t.Fatalf("read-only update-check published %d events, want 0", published)
+	}
+	if got, handled := r.Write(ctx, team.BrowserOwner, "update-settings", object{"mode": "notify"}); !handled || !got.OK {
+		t.Fatalf("update-settings failed: %+v", got)
+	}
+	if published != 1 {
+		t.Fatalf("update-settings published %d update events, want 1", published)
+	}
+}
