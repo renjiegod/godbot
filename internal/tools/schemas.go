@@ -74,6 +74,7 @@ func Catalog() *Schemas {
 				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
 			case "message_bot":
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
+				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat."), []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat. For a remote Bot, use this field only to continue a conversation identified by a delivery receipt for that Bot. The final segment of a godbot://bot/ address is a Bot ID, even when it starts with session-."), 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte(`"work_intent":`), []byte(`"attachments": {
 					"type": "array",
 					"items": { "type": "string" },

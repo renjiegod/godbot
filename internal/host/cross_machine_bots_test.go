@@ -15,13 +15,15 @@ import (
 )
 
 type testBotLink struct {
-	receiver *Runtime
-	machine  workbench.BotMachine
-	lost     bool
-	admitted []string
+	receiver       *Runtime
+	machine        workbench.BotMachine
+	lost           bool
+	admitted       []string
+	machineLookups int
 }
 
 func (l *testBotLink) BotMachines(context.Context) ([]workbench.BotMachine, error) {
+	l.machineLookups++
 	return []workbench.BotMachine{l.machine}, nil
 }
 
@@ -62,6 +64,60 @@ func TestCrossMachineAddressRoundTrip(t *testing.T) {
 		if m, _, remote := remoteAddress(input); m != "" || !remote {
 			t.Fatalf("invalid remote address accepted: %q", input)
 		}
+	}
+}
+
+func TestCrossMachineMessageRejectsBotIDAsConversation(t *testing.T) {
+	source, _ := openConnectorRuntime(t)
+	target, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	sender, err := source.createBot(ctx, botOptions{name: "Dispatch"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiver, err := target.createBot(ctx, botOptions{name: "Reviewer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	senderID, receiverID := str(sender["id"]), str(receiver["id"])
+	transport := &testBotLink{receiver: target, machine: workbench.BotMachine{ID: "d-aaaaaaaaaaaaaaaaaaaaaa", Name: "Office", Grant: "pair:original"}}
+	source.remoteBots.links = transport
+	args := turns.MessageBotArgs{
+		To: botAddress(transport.machine.ID, receiverID), Message: "Please review this.",
+		RequestID: "review-draft", Conversation: " " + receiverID + " ",
+	}
+	send := func(sessionID string) (agent.ToolResult, error) {
+		return source.messageBot(ctx, agent.ToolCall{SessionID: sessionID, Name: "message_bot", Arguments: mustJSON(args)})
+	}
+	var toolErr *agent.ToolError
+	if got, err := send(senderID); !errors.As(err, &toolErr) || !strings.Contains(toolErr.Message, "Omit conversation") || !strings.Contains(toolErr.Message, "delivery receipt") {
+		t.Fatalf("Bot ID as conversation: %+v, %v", got, err)
+	}
+	if transport.machineLookups != 0 || len(target.engine.InboxRows()) != 0 || len(source.engine.InboxRows()) != 0 {
+		t.Fatal("invalid conversation contacted the target or changed an inbox")
+	}
+	for _, collection := range []string{remotePending, remoteReceipts} {
+		if rows, err := source.home.ReadRecords(ctx, collection); err != nil || len(rows) != 0 {
+			t.Fatalf("invalid conversation wrote to %s: %v, %v", collection, rows, err)
+		}
+	}
+	args.Conversation = ""
+	receipt, err := send(senderID)
+	rows := target.engine.InboxRows()
+	if err != nil || len(receipt.Content) != 1 || len(rows) != 1 || rows[0].Args.To != receiverID || rows[0].Conversation == "" || rows[0].Conversation == receiverID ||
+		!strings.Contains(receipt.Content[0].Text, "Accepted by Reviewer") || !strings.Contains(receipt.Content[0].Text, rows[0].Conversation) {
+		t.Fatalf("retry with the same request_id and no conversation: %+v, %v, rows: %+v", receipt, err, rows)
+	}
+	// A different source thread can name the original recipient conversation using its receipt ID.
+	other, err := (teamView{source}).NewBackgroundConversation(ctx, senderID, "New source conversation")
+	if err != nil {
+		t.Fatal(err)
+	}
+	args.Conversation = rows[0].Conversation
+	args.RequestID = "follow-up"
+	if got, err := send(other); err != nil || len(got.Content) != 1 || !strings.Contains(got.Content[0].Text, "Accepted by Reviewer") ||
+		!strings.Contains(got.Content[0].Text, args.Conversation) {
+		t.Fatalf("follow-up with recipient conversation from receipt: %+v, %v", got, err)
 	}
 }
 
