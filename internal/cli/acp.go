@@ -290,7 +290,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		exitCode := acpExitCode(call)
 		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name,
-			Title: describeCall(call), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
+			Title: describeCall(call), Summary: decode[string](acpInput(call)["toolSummary"]), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
 			Input: call["rawInput"], Output: call["rawOutput"], ExitCode: exitCode}}})
 	case kind == "plan":
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{Name: "plan", Status: "updated", Title: acpPlan(params.Update["entries"])}}})

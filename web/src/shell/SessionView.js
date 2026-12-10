@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ChatRows, DelegatedToolsButton, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
+import { ChatRows, DelegatedToolsButton, Elapsed, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
 import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
@@ -131,7 +131,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
-  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, tailSync, tailWake,
+  readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, liveWork, tailSync, tailWake,
   composerCall, composerRpc, composerScope, composerCanAttachFiles, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
@@ -143,23 +143,25 @@ export function SessionView({
   const [loadingInitial, setLoadingInitial] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const hasActivity = Boolean(activity || delegated)
   const updateSessionMeta = actions.godbot?.updateSessionMeta
   const [unpinned, setUnpinned] = useState(false)
   const workStore = hooks.workStore
-  const work = useSyncExternalStore(
+  const localWork = useSyncExternalStore(
     workStore?.subscribe ?? noSubscribe,
     () => workStore?.getSnapshot() ?? NO_WORK,
     () => workStore?.getSnapshot() ?? NO_WORK,
   )
-  const replyWaits = target?.kind === 'room'
-    ? (work.rooms?.[target.roomId] ?? []).map(({ sessionId, botId }) => ({ sessionId, name: roster.byId[botId]?.name }))
+  const work = liveWork === undefined ? localWork : liveWork ?? NO_WORK
+  const liveParts = target?.kind === 'room'
+    ? (work.rooms?.[target.roomId] ?? []).map(part => ({ ...part, name: roster.byId[part.botId]?.name }))
     : [{ sessionId: target?.sessionId }]
-  const waitingForReply = replyWaits.flatMap(({ sessionId, name }) => {
-    const status = work.replyWaits?.[sessionId]
-    if (status !== 'waiting' && status !== 'retrying') return []
-    return [{ sessionId, name, status }]
-  })
+  const liveStatuses = liveParts.map(({ sessionId, botId, name, activeTool, replyWait }) => ({
+    id: sessionId ?? botId, name,
+    tool: activeTool ?? work.activeTools?.[sessionId],
+    reply: replyWait ?? work.replyWaits?.[sessionId],
+  }))
+  const hasActiveTool = liveStatuses.some(({ tool }) => Boolean(tool))
+  const hasActivity = Boolean(activity || delegated || hasActiveTool)
   const mode = composerMode(roster, target)
   const showReasoning = target?.kind === 'bot' && layoutOf(roster.prefs) === 'conversation' && thinkingShown(roster.prefs)
   const writable = !renderComposer && mode === 'writable' && typeof hooks.useWork === 'function' && typeof hooks.useRoster === 'function'
@@ -420,7 +422,7 @@ export function SessionView({
     if (pinnedRef.current && scrollerRef.current && (items.length > 0 || hasActivity) && !loadingMore) {
       scrollerRef.current.scrollTop = scrollerRef.current.scrollHeight
     }
-  }, [items, pending.length, work.replyWaits, hasActivity, loadingMore])
+  }, [items, pending.length, work.replyWaits, work.activeTools, work.rooms, hasActivity, loadingMore])
 
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
@@ -640,12 +642,20 @@ export function SessionView({
           return rows
         }),
         writeTarget ? h(PendingRows, { pending, sessionId: target.sessionId, roster, actions, useUi }) : null,
-        waitingForReply.map(({ sessionId, name, status }) => h('div', { key: sessionId, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': status },
-          name ? h('strong', null, name) : null,
-          t(status === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.'))),
-        h('div', { 'data-chat-activity': '' }, !error && (delegated ? h(DelegatedProgress, {
+        liveStatuses.flatMap(({ id, name, tool, reply }) => [
+          tool ? h('div', { key: `${id}:tool`, className: 'gb-sv-turnstatus gb-sv-active-tool', role: 'status', 'data-active-tool': tool.name },
+            name ? h('strong', null, name) : null,
+            t('Waiting for {tool} to finish', { tool: tool.name }),
+            tool.summary ? h('span', null, tool.summary) : null,
+            h(Elapsed, { at: tool.since, 'aria-hidden': true })) : null,
+          reply === 'retrying' || (reply === 'waiting' && !tool)
+            ? h('div', { key: `${id}:reply`, className: 'gb-sv-turnstatus', role: 'status', 'data-reply-wait': reply },
+              name ? h('strong', null, name) : null,
+              t(reply === 'retrying' ? 'Retrying the reply…' : 'The reply is taking longer than usual.')) : null,
+        ]),
+        h('div', { 'data-chat-activity': '', 'data-tool-status': hasActiveTool ? '' : undefined }, !error && (delegated ? h(DelegatedProgress, {
           delegated, botId: target.botId, sessionId: target.sessionId, actions, readOnly: roster.readOnly,
-        }) : activity)))),
+        }) : hasActiveTool ? null : activity)))),
       unpinned ? h('div', { className: 'gb_toBottomSlot' },
         h('button', { type: 'button', 'aria-label': t('Scroll to bottom'), title: t('Scroll to bottom'), onClick: scrollToBottom })) : null),
     h(ComposerSeat, { mode },

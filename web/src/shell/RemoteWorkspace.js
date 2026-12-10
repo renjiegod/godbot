@@ -233,7 +233,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
       })
         : target ? h(PairedSessionView, {
           key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
-          syncEnabled, syncEpoch, tailWake: revision,
+          syncEnabled, syncEpoch, tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
           paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,

@@ -656,6 +656,18 @@ test('SessionView picks the composer from the host\'s read-only state', () => {
   assert.doesNotMatch(rw, /只读模式/)
 })
 
+test('read-only paired room shows the member’s active tool without a session ID or timeline row', () => {
+  const roster = team({ readOnly: 'Read only' })
+  const html = renderToStaticMarkup(h(SessionView, {
+    roster,
+    sessionTarget: { kind: 'room', roomId: 'paired-room', sessionId: 'room-part' },
+    actions: {},
+    liveWork: { rooms: { 'paired-room': [{ botId: 'bot-lead', activeTool: { name: 'run_command', since: Date.now() }, replyWait: 'waiting' }] } },
+  }))
+  assert.match(html, /data-active-tool="run_command"/)
+  assert.doesNotMatch(html, /data-reply-wait=/)
+})
+
 test('a name typed out in full after @ is marked as a mention, the longest name first', () => {
   const pattern = mentionPattern(['Publisher', 'Pub', 'Ed (lead)', ''])
   assert.deepEqual(mentionRuns('@Publisher', pattern), [{ text: '@Publisher', ref: true }])

@@ -477,6 +477,16 @@ html, body, #root {
   background: var(--bt-tag-bg, rgba(20, 20, 20, 0.06));
 }
 
+.gb-sv-active-tool {
+  flex-wrap: wrap;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+[data-tool-status] > .bt-typing[aria-hidden="true"] {
+  display: none;
+}
+
 .gb-turn-duration, .gb-turn-outcome {
   display: flex;
   flex-wrap: wrap;

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -30,6 +31,13 @@ func TestWorkbenchStateProjectsOnlyScopedDisplayAndLiveStatus(t *testing.T) {
 		"activity": {"bot":"searching","idle":"alert","unknown":"working"},
 		"work": {
 			"turns": {"current":110,"old":111,"secret-native":112},
+			"activeTools": {
+				"current":{"name":"run_command","summary":"Deploy to HK","since":120,"input":"private arguments"},
+				"old":{"name":"old-tool","since":121},
+				"secret-native":{"name":"hidden-tool","since":122},
+				"group-member":{"name":"search","summary":"Search internal files","since":198}
+			},
+			"replyWaits":{"current":"waiting","secret-native":"waiting","group-member":"retrying"},
 			"background": {"background":[{"command":"private command"},{"title":"private title"}],"old":[{}]},
 			"rooms": {
 				"room":[{"botId":"bot","since":199,"sessionId":"group-member","turn":1,"tool":"private tool"},{"botId":"unknown","since":200}],
@@ -79,7 +87,10 @@ func TestWorkbenchStateProjectsOnlyScopedDisplayAndLiveStatus(t *testing.T) {
 				"rooms":[{"id":"room","name":"Group","sessionId":"group","sectionId":"sec-b","sortAt":15,"members":["bot","idle"]}],
 				"partsRunning":{"current":true,"background":true},
 				"activity":{"bot":"searching"},
-				"work":{"turns":{"current":110},"background":{"background":2},"rooms":{"room":[{"botId":"bot","since":199}]}}
+				"work":{"turns":{"current":110},"background":{"background":2},
+					"activeTools":{"current":{"name":"run_command","since":120}},
+					"replyWaits":{"current":"waiting"},
+					"rooms":{"room":[{"botId":"bot","since":199,"activeTool":{"name":"search","since":198},"replyWait":"retrying"}]}}
 			}`,
 		},
 	} {
@@ -108,6 +119,36 @@ func TestWorkbenchStateProjectsOnlyScopedDisplayAndLiveStatus(t *testing.T) {
 				t.Fatalf("state = %s, want %s", got, tc.want)
 			}
 		})
+	}
+	t.Run("tool summaries require full controls", func(t *testing.T) {
+		for _, readOnly := range []bool{false, true} {
+			source := clone(state)
+			source["readOnly"] = readOnly
+			call := func(context.Context, Caller, Request) Reply { return Success(source) }
+			got := obj(value(t, ServeWorkbench(t.Context(), call, Request{Endpoint: "state", Payload: json.RawMessage(`{"liveStatus":true,"display":true,"controls":true}`)})))
+			work := obj(got["work"])
+			personal := obj(obj(work["activeTools"])["current"])
+			member := first(objects(obj(work["rooms"])["room"]))
+			group := obj(member["activeTool"])
+			if (personal["summary"] != nil) == readOnly || (group["summary"] != nil) == readOnly || personal["input"] != nil || member["sessionId"] != nil {
+				t.Fatalf("readonly=%t personal=%#v, group=%#v", readOnly, personal, member)
+			}
+		}
+	})
+}
+
+func TestActiveToolStatusOmitsSensitiveDisplayText(t *testing.T) {
+	redact := func(text string) string { return strings.ReplaceAll(text, "known credential value", "[hidden]") }
+	for _, summary := range []string{"Deploy sk-testcredentialexample", "Use known credential value", "Run cat /private/file", "Run key=private"} {
+		got := ActiveToolStatus("run_command", summary, 100, redact)
+		if got["name"] != "run_command" || got["summary"] != nil {
+			t.Fatalf("unsafe summary appeared in status: %#v", got)
+		}
+	}
+	for _, name := range []string{"request_secret", "mcp__godbot__ask_user", "mcp_godbot_show_view", "mcp__godbot__approve_agent_action"} {
+		if got := ActiveToolStatus(name, "Waiting for a response", 100, redact); got != nil {
+			t.Fatalf("an interactive card was shown as a running tool: %#v", got)
+		}
 	}
 }
 
