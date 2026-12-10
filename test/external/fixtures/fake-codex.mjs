@@ -328,10 +328,23 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   if (text.startsWith('You are now writing a handoff note to yourself.')) {
-    const note = (text.match(/^## .+$/gm) ?? []).map(heading => heading + '\n- (none)').join('\n\n')
-    notice('item/completed', { threadId: thread.id, turnId, item: { id: 'handoff-note', type: 'agentMessage', text: note } })
-    thread.turn = undefined
-    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    const finish = () => {
+      if (thread.turn !== turnId) return
+      const note = (text.match(/^## .+$/gm) ?? []).map(heading => heading + '\n- (none)').join('\n\n')
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'handoff-note', type: 'agentMessage', text: note } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    }
+    if (dir && existsSync(join(dir, 'paired-rollover-gate'))) {
+      writeFileSync(join(dir, 'paired-rollover-writing'), '')
+      void (async () => {
+        const release = join(dir, 'paired-rollover-release')
+        while (thread.turn === turnId && !existsSync(release)) await delay(60)
+        finish()
+      })()
+    } else {
+      finish()
+    }
     return
   }
   // What the thread was opened with, for a test that checks the fields.
@@ -355,8 +368,10 @@ function runTurn(thread, turnId, text, effort, images = []) {
     notice('item/completed', { threadId: thread.id, turnId, item: { type: 'contextCompaction', id: `cc-${turnId}` } })
   }
   const suffix = images.length > 0 ? ` images=${JSON.stringify(images)}` : ''
-  notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })
-  thread.used = (thread.used ?? 25_000) + 800 + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
+  const paired = dir && /(?:^|\n)(?:User: )?(Paired (?:queued input [a-f0-9-]{36}|rollover check after replay))$/u.exec(text)?.[1]
+  notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${paired || text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })
+  const pairedGrowth = dir && /(?:^|\n)(?:User: )?GODBOT-PAIRED-ROLLOVER-GROW$/u.test(text) ? 430_000 : 0
+  thread.used = (thread.used ?? 25_000) + 800 + pairedGrowth + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
   usage(thread, turnId, { totalTokens: thread.used, inputTokens: thread.used - 6, cachedInputTokens: 12_288, cacheWriteInputTokens: 0, outputTokens: 6, reasoningOutputTokens: 0 })
   thread.turn = undefined
   notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })

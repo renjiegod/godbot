@@ -23,7 +23,7 @@ import {
 } from './session-helpers.js'
 import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
 import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
-import { createLiveSession } from './live-session.js'
+import { awaitingInputStatus, createLiveSession } from './live-session.js'
 import { renderRoomRows } from './room-rows.js'
 import { joinWorkbenchText } from './workbench-timeline.js'
 
@@ -113,7 +113,7 @@ function InlineTools({ client, items, botId, sessionId, openWork, running, writa
 // Messages this window sent that the chat does not show yet; a queued one sits in the
 // queue dock instead.
 function PendingRows({ pending, sessionId, roster, actions, useUi }) {
-  const rows = pending.filter(entry => entry.placement === 'transcript')
+  const rows = pending.filter(entry => entry.placement === 'transcript' && !entry.inTranscript && entry.delivery !== 'failed')
   if (rows.length === 0) return null
   return h('div', { className: 'gb-sv-pending', 'data-pending-sends': rows.length },
     h(ChatRows, {
@@ -128,7 +128,7 @@ function PendingRows({ pending, sessionId, roster, actions, useUi }) {
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
   readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity,
-  composerCall, composerRpc, composerScope, composerDisabled,
+  composerCall, composerRpc, composerScope, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
@@ -180,8 +180,10 @@ export function SessionView({
   const targetKey = target
     ? `${target.kind}:${target.botId ?? target.roomId ?? target.agentId}:${target.sessionId}`
     : ''
-  const live = useMemo(() => (writeTarget ? createLiveSession(writeTarget.sessionId, { rpc: composerRpc }) : null),
-    [writeTarget?.sessionId, composerRpc])
+  const writeSessionId = writeTarget?.sessionId
+  const liveKey = composerScope ? draftId : writeSessionId
+  // A paired conversation keeps accepted sends while its physical part changes.
+  const live = useMemo(() => (liveKey ? createLiveSession(writeSessionId, { rpc: composerRpc }) : null), [liveKey, composerRpc])
   const pending = useSyncExternalStore(
     live?.store.subscribe ?? noSubscribe,
     () => live?.store.getSnapshot().pendingSubmissions ?? NO_PENDING,
@@ -189,11 +191,15 @@ export function SessionView({
   )
   const running = writeTarget ? isRunning(roster, work, writeTarget) : false
   const queueRevision = composerRpc && `${refresh}:${running}`
+  const pendingRemote = Boolean(composerScope && pending.some(entry => !entry.inTranscript && entry.delivery !== 'failed' && entry.delivery !== 'queued'))
+  const tailInterval = pendingRemote ? Math.min(pollInterval, 750) : pollInterval
+  const receiptRequests = pending.filter(awaitingInputStatus).map(entry => entry.requestId).join(',')
   liveRef.current = live
-  useEffect(() => { live?.setRunning(running) }, [live, running])
+  useLayoutEffect(() => { live?.setPart(writeSessionId) }, [live, writeSessionId])
+  useEffect(() => { live?.setRunning(running) }, [live, running, writeSessionId])
   useEffect(() => {
     if (!composerDisabled) void live?.refresh()
-  }, [live, queueRevision, composerDisabled])
+  }, [live, queueRevision, composerDisabled, writeSessionId])
   useEffect(() => () => live?.close(), [live])
   useEffect(() => { if (live && items.length > 0 && pending.length > 0) live.settle(items) }, [live, items, pending])
   const loadInitial = useCallback(async (silent = false) => {
@@ -292,19 +298,44 @@ export function SessionView({
   }, [targetKey])
 
   useEffect(() => {
-    if (!pollInterval || !targetKey) return undefined
+    if (!tailInterval || !targetKey) return undefined
     let stopped = false
     let timer
     const poll = async () => {
       await loadInitial(true)
-      if (!stopped) timer = setTimeout(poll, pollInterval)
+      if (!stopped) timer = setTimeout(poll, tailInterval)
     }
     const refreshRequested = refresh !== refreshRef.current
     refreshRef.current = refresh
     if (refreshRequested) void poll()
-    else timer = setTimeout(poll, pollInterval)
+    else timer = setTimeout(poll, tailInterval)
     return () => { stopped = true; clearTimeout(timer) }
-  }, [pollInterval, targetKey, loadInitial, refresh])
+  }, [tailInterval, targetKey, loadInitial, refresh])
+
+  useEffect(() => {
+    if (!readInputStatus || !live || !receiptRequests) return undefined
+    const controller = new AbortController()
+    const previous = new Map()
+    let timer
+    const read = async () => {
+      const receipts = await live.refreshInputStatuses(readInputStatus, controller.signal)
+      if (controller.signal.aborted) return
+      let changed = false
+      for (const receipt of receipts) {
+        if (!receipt) continue
+        const key = `${receipt.sessionId}:${receipt.status}`
+        if (key === previous.get(receipt.requestId)) continue
+        previous.set(receipt.requestId, key)
+        if (receipt.status !== 'accepted' && receipt.status !== 'unknown') changed = true
+      }
+      if (changed) onRemoteSent?.()
+      const needFastRead = live.store.getSnapshot().pendingSubmissions.some(entry => awaitingInputStatus(entry) &&
+        !entry.inTranscript && entry.delivery !== 'queued' && entry.delivery !== 'reconnecting')
+      timer = setTimeout(read, needFastRead && !composerConnectionError ? 750 : 2000)
+    }
+    void read()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [live, receiptRequests, readInputStatus, onRemoteSent, composerConnectionError])
 
   const loadEarlier = useCallback(async () => {
     const cur = targetRef.current
@@ -468,6 +499,7 @@ export function SessionView({
   // After a send: the roster poll wakes for the running state and the chat reads its tail.
   const onSent = () => {
     if (feed) actions.refreshRoster?.()
+    onRemoteSent?.()
     void live?.refresh()
     void loadInitial(true)
     pinnedRef.current = true
@@ -593,8 +625,10 @@ export function SessionView({
           useHeldCards: hooks.useHeldCards,
           drafts,
           live,
-          onSent,
+          onSending, onSent,
           call: composerCall,
+          trackDelivery: Boolean(readInputStatus),
+          connectionError: composerConnectionError || Boolean(composerCall && error),
           disabled: composerDisabled || (composerCall && Boolean(loadingInitial || error)),
         })
         : h(ReadOnlyComposer, { mode, roster }))))

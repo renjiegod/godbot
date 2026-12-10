@@ -55,10 +55,15 @@ type Engine interface {
 	Followup(ctx context.Context, sessionID string, m turns.Message) error
 	Steer(ctx context.Context, sessionID string, m turns.Message) error
 	Inject(ctx context.Context, sessionID string, m turns.Message) error
-	Send(ctx context.Context, sessionID string, m turns.Message, target turns.Target, wake bool) error
 	Prepend(ctx context.Context, sessionID string, target turns.Target, m turns.Message) error
 	Remove(ctx context.Context, sessionID, messageID string) (bool, error)
 	Pending(ctx context.Context, sessionID string) (nextStep, nextTurn []turns.Message, err error)
+	HoldPartInputs(sessionID string, messages []turns.Message) error
+	ForwardPartInput(ctx context.Context, from, to string, message turns.Message) error
+	RestorePartInputs(ctx context.Context, sessionID string) error
+	WakePart(ctx context.Context, sessionID string) error
+	HeldPartInputs(sessionID string) []turns.Message
+	PartInputSessions() []string
 	Running(sessionID string) bool
 	BackgroundWork(sessionID string) bool
 	WaitIdle(ctx context.Context, sessionID string) error
@@ -178,6 +183,8 @@ type Config struct {
 	CheckTokens int
 	// HeldBackDelay is how long after Start kept input is handed on (3 s).
 	HeldBackDelay time.Duration
+	// WaitingHandoffTimeout bounds a size-driven handoff note while user input waits.
+	WaitingHandoffTimeout time.Duration
 	// TimeZone names the zone the runtime facts and handoff stamps use.
 	TimeZone *time.Location
 	// Platform is the runtime fact "Platform" ("" leaves it out).
@@ -270,6 +277,9 @@ func New(cfg Config) *Executor {
 	}
 	if cfg.HeldBackDelay == 0 {
 		cfg.HeldBackDelay = 3 * time.Second
+	}
+	if cfg.WaitingHandoffTimeout <= 0 {
+		cfg.WaitingHandoffTimeout = 30 * time.Second
 	}
 	if cfg.TimeZone == nil {
 		cfg.TimeZone = time.Local

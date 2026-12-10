@@ -37,19 +37,22 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 		return nil, connection{}, missing
 	}
 	active := p.conn.target
+	selected := active.ID == req.ID && active.accountToken == session.Token
+	background := req.Action == "call" || req.Action == "machine"
+	if background && !selected {
+		// A background refresh from another tab cannot take over the link
+		// used by the selected workbench or interrupt its remote requests.
+		return nil, connection{}, errors.New("open this workbench to switch the account connection")
+	}
 	var connected bool
-	if active.ID == req.ID && active.accountToken == session.Token {
+	if selected && p.conn.client != nil {
 		select {
 		case <-p.conn.client.Done():
 		default:
 			connected = true
 		}
-	} else if req.Action == "call" || req.Action == "machine" {
-		// A background refresh from another tab cannot take over the link
-		// used by the selected workbench or interrupt its remote requests.
-		return nil, connection{}, errors.New("open this workbench to switch the account connection")
 	}
-	if connected && (req.Action == "call" || req.Action == "machine") {
+	if connected && background {
 		return active.public(), p.conn, nil
 	}
 	remotes, err := session.Targets(ctx, relayaccount.TeamHost)
@@ -65,6 +68,10 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 			conn, err := p.connect(ctx, t, "")
 			if err == nil {
 				p.conn.target.Name = t.Name
+			} else if active.accountToken == session.Token {
+				// connect closes the old transport before dialing. Retain the
+				// established selection so its next request can try again.
+				p.conn.target = active
 			}
 			return t.public(), conn, err
 		}

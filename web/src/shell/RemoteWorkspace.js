@@ -1,7 +1,7 @@
 import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
 import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-board-routes.js'
-import { parseWorkspaceHash, workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
+import { workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
 import { ActivityRow } from '../../../src/client/team-ui/activity-row.js'
 import { LeftColumn, RemoteTeamSidebar } from '../../../src/client/team-ui/sidebar.js'
 import { MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
@@ -22,8 +22,13 @@ import { ReadOnlyComposer, TextComposer } from './Composer.js'
 import { isRunning } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
+import { parseWorkbenchChat, workbenchChatHash, workbenchChatTarget, workbenchConversationOf } from './workbench-location.js'
 
 const activityLabels = { thinking: 'Thinking…', sending: 'Sending…', searching: 'Searching…' }
+
+function followChat(bot) {
+  return workbenchChatHash(bot.id, workbenchConversationOf(bot, bot.sessionId)?.id)
+}
 
 function remoteActivity(state, roster, target, room) {
   if (!target || !isRunning(roster, state?.work, target)) return null
@@ -50,7 +55,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const { call, result, revision, refresh } = useRemoteWorkbench(peer.id, true)
   const board = remoteBoardRoute(route)
   const showingBoard = !!board
-  const chat = parseWorkspaceHash(route).chat
+  const chat = parseWorkbenchChat(route)
   const lastConversation = useRef(workspaceHash)
   const [drawer, setDrawer] = useState(false)
   const [{ width, pref }] = useState(readSidebar)
@@ -73,6 +78,8 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const session = useWorkbenchSession(peer.id, roster, call, refresh)
   const composerRpc = useMemo(() => workbenchComposerRpc(call), [call])
   const conversationSchedules = useMemo(() => workbenchConversationSchedules(call), [call])
+  const receipts = state?.capabilities?.includes('workbench-chat-input-status-v1') === true
+  const readInputStatus = useCallback((request, signal) => call('chat-input-status', request, signal), [call])
   const { bots, rooms } = roster
   const theme = useMemo(() => {
     const themes = allThemes()
@@ -106,20 +113,11 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const room = chat ? rooms.find(item => item.id === chat.sessionId) : !bot ? rooms[0] : null
   const entity = room || bot
   const current = entity ? (room ? 'room/' : 'bot/') + entity.id : ''
-  const activePart = entity?.sessionId || entity?.id
-  const conversations = bot?.conversations || []
-  const part = chat?.partId
-  const viewed = part && conversations.find(item => item.head === part || item.parts?.includes(part))
-  const unavailable = !showingBoard && route !== workspaceHash && (
-    !chat || !entity || (part && part !== activePart && !viewed && !room)
-  )
-  const sessionId = part || activePart
-  const target = entity && !unavailable ? {
-    kind: room ? 'room' : 'bot', botId: bot?.id, bot, roomId: room?.id,
-    sessionId, activePartId: activePart,
-    threadHead: viewed?.head === sessionId ? sessionId : undefined,
-    isArchivedPart: sessionId !== activePart && !(viewed?.background && viewed.head === sessionId),
-    title: entity.name,
+  const selectedChat = workbenchChatTarget(entity, room, chat)
+  const unavailable = !showingBoard && route !== workspaceHash && (!chat || !selectedChat)
+  const sessionId = selectedChat?.sessionId
+  const target = entity && selectedChat && !unavailable ? {
+    ...selectedChat, kind: room ? 'room' : 'bot', botId: bot?.id, bot, roomId: room?.id, title: entity.name,
   } : null
 
   useEffect(() => {
@@ -130,7 +128,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     const group = key.startsWith('room/')
     const id = key.slice(group ? 5 : 4)
     const selected = (group ? rooms : bots).find(item => item.id === id)
-    if (selected) onNavigate(workspaceChatHash(selected.id, selected.sessionId || selected.id))
+    if (selected) onNavigate(group ? workbenchChatHash(selected.id) : followChat(selected))
     setDrawer(false)
   }, [bots, rooms, onNavigate])
   const navigateBoard = useCallback(next => onNavigate(remoteBoardHash(next)), [onNavigate])
@@ -149,12 +147,22 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     if (started && viewRef.current === viewIdentity) onNavigate(workspaceChatHash(botId))
   }, [session.actions, viewIdentity, onNavigate])
   const openPart = useCallback(async (id, partId) => {
-    if (canOperate && roster.byId[id]?.id === id) {
+    const bot = bots.find(item => item.id === id)
+    const conversation = workbenchConversationOf(bot, partId)
+    if (canOperate && bot) {
       await call('bot-open-part', { botId: id, sessionId: partId })
       refresh()
     }
-    if (viewRef.current === viewIdentity) onNavigate(workspaceChatHash(id, partId))
-  }, [canOperate, roster.byId, call, refresh, viewIdentity, onNavigate])
+    if (viewRef.current === viewIdentity) {
+      onNavigate(conversation?.head === partId && (canOperate || conversation.background || partId === bot?.sessionId)
+        ? workbenchChatHash(id, conversation.id) : workspaceChatHash(id, partId))
+    }
+  }, [bots, canOperate, call, refresh, viewIdentity, onNavigate])
+  const followOnSend = useCallback(() => {
+    if (chat?.partId && target && !target.isArchivedPart) {
+      onNavigate(workbenchChatHash(entity.id, target.conversationId), { replace: true })
+    }
+  }, [chat?.partId, entity?.id, target?.conversationId, target?.isArchivedPart, onNavigate])
   const actions = useMemo(() => ({
     ...(full ? { ...session.actions, newPart } : {}),
     openSession, openWorkBoard: navigateBoard, godbot: {
@@ -175,6 +183,10 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])
   useEffect(() => { setPanel(null) }, [route])
+  useEffect(() => {
+    window.addEventListener('online', refresh)
+    return () => window.removeEventListener('online', refresh)
+  }, [refresh])
 
   const docked = wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
@@ -220,18 +232,20 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
         writable: !state.readOnly && !connectionError && !selection.opening,
       })
         : target ? h(PairedSessionView, {
-          key: `${current}/${sessionId}/${full}`, roster, sessionTarget: target, actions, call, full,
-          paneLeft: docked ? width : RAIL_WIDTH,
+          key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
+          paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,
             composerCall: call, composerRpc, composerScope: peer.id,
             composerDisabled: Boolean(connectionError || selection.opening),
+            composerConnectionError: Boolean(connectionError),
+            readInputStatus: receipts ? readInputStatus : undefined,
           } : {}),
-          pollInterval: activity ? 700 : 4000, refresh: `${revision}:${state.revision}:${state.liveKey}:${!!activity}`, activity, onResetPart: () => onNavigate(workspaceChatHash(entity.id, activePart)),
+          pollInterval: activity ? 700 : 4000, refresh: `${revision}:${state.revision}:${state.liveKey}:${!!activity}`, activity, onResetPart: () => onNavigate(room ? workbenchChatHash(entity.id) : followChat(bot)),
           renderComposer: full ? undefined : ({ mode, target, onSent, loading, error }) => mode === 'writable'
             ? h(TextComposer, {
               name: entity.name, prefs, running: !!activity, disabledReason: targetOnly(), disabled: !!(loading || error || connectionError || selection.opening),
-              send: (text, requestId) => call('send', { sessionId: target.sessionId, text, requestId }), onSent,
+              send: (text, requestId) => call('send', { sessionId: target.sessionId, text, requestId }), onSending: followOnSend, onSent,
             }) : h(ReadOnlyComposer, { mode, roster }),
         })
           : unavailable ? h('div', { className: 'gb-sv-empty' },

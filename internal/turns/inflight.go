@@ -21,11 +21,12 @@ import (
 	"github.com/renjiegod/godbot/internal/store"
 )
 
-// Inflight is the inflight document: {turns, queued, inputs} (turns.md §11.1).
+// Inflight is the inflight document (turns.md §11.1).
 type Inflight struct {
-	Turns  map[string]TurnRecord   `json:"turns"`
-	Queued map[string][]QueuedItem `json:"queued"`
-	Inputs map[string][]InputItem  `json:"inputs"`
+	Turns      map[string]TurnRecord   `json:"turns"`
+	Queued     map[string][]QueuedItem `json:"queued"`
+	Inputs     map[string][]InputItem  `json:"inputs"`
+	PartInputs map[string][]PartInput  `json:"partInputs,omitempty"`
 }
 
 // TurnRecord is a running Bot turn.
@@ -83,11 +84,12 @@ type InputItem struct {
 // readInflight reads the document the way resume.js readNotes does: lists keep
 // only entries with an exchange id (queued) or a message id (inputs).
 func readInflight(raw []byte) Inflight {
-	doc := Inflight{Turns: map[string]TurnRecord{}, Queued: map[string][]QueuedItem{}, Inputs: map[string][]InputItem{}}
+	doc := Inflight{Turns: map[string]TurnRecord{}, Queued: map[string][]QueuedItem{}, Inputs: map[string][]InputItem{}, PartInputs: map[string][]PartInput{}}
 	var parsed struct {
-		Turns  map[string]json.RawMessage `json:"turns"`
-		Queued map[string]json.RawMessage `json:"queued"`
-		Inputs map[string]json.RawMessage `json:"inputs"`
+		Turns      map[string]json.RawMessage `json:"turns"`
+		Queued     map[string]json.RawMessage `json:"queued"`
+		Inputs     map[string]json.RawMessage `json:"inputs"`
+		PartInputs map[string]json.RawMessage `json:"partInputs"`
 	}
 	if json.Unmarshal(raw, &parsed) != nil {
 		return doc
@@ -125,6 +127,15 @@ func readInflight(raw []byte) Inflight {
 			}
 		}
 		doc.Inputs[id] = list
+	}
+	for id, value := range parsed.PartInputs {
+		var items []PartInput
+		if json.Unmarshal(value, &items) == nil {
+			items = slices.DeleteFunc(items, func(item PartInput) bool { return item.TransferID == "" || item.Message.ID == "" })
+			if len(items) > 0 {
+				doc.PartInputs[id] = items
+			}
+		}
 	}
 	return doc
 }
@@ -164,6 +175,7 @@ type resumeState struct {
 	turns       map[string]TurnRecord
 	queued      map[string][]QueuedItem
 	inputs      map[string][]InputItem
+	partInputs  map[string][]PartInput
 	pending     map[string]bool
 	moving      map[string]bool
 	stopped     bool
@@ -174,6 +186,7 @@ type resumeState struct {
 func (r *resumeState) init() {
 	r.interrupted = readInflight(nil)
 	r.turns, r.queued, r.inputs = map[string]TurnRecord{}, map[string][]QueuedItem{}, map[string][]InputItem{}
+	r.partInputs = map[string][]PartInput{}
 	r.pending, r.moving = map[string]bool{}, map[string]bool{}
 }
 
@@ -231,6 +244,7 @@ func (e *Engine) Start(ctx context.Context) error {
 		r.interrupted = doc
 		r.queued = doc.Queued
 		r.inputs = doc.Inputs
+		maps.Copy(r.partInputs, doc.PartInputs)
 		for _, ids := range [][]string{slices.Collect(maps.Keys(doc.Turns)), slices.Collect(maps.Keys(doc.Queued)), slices.Collect(maps.Keys(doc.Inputs))} {
 			for _, id := range ids {
 				r.pending[id] = true
@@ -317,7 +331,7 @@ func (e *Engine) inflightDoc() Inflight {
 		turns = map[string]TurnRecord{}
 	}
 	maps.Copy(turns, r.turns)
-	return Inflight{Turns: turns, Queued: cloneLists(r.queued), Inputs: cloneLists(r.inputs)}
+	return Inflight{Turns: turns, Queued: cloneLists(r.queued), Inputs: cloneLists(r.inputs), PartInputs: cloneLists(r.partInputs)}
 }
 
 func cloneLists[T any](m map[string][]T) map[string][]T {
@@ -1260,6 +1274,9 @@ func (e *Engine) restoreInputs(a *agent, events []session.Event) {
 		if event.Type == session.TypeUserMessage {
 			consumed[userMessageOf(event).ID] = true
 		}
+	}
+	for _, held := range e.resume.partInputs[a.id] {
+		consumed[held.Message.ID] = true
 	}
 	e.discardInput(a.id, func(item InputItem) bool { return consumed[item.Message.ID] })
 	if len(e.resume.inputs[a.id]) == 0 || e.resume.stopped || e.readOnly() {

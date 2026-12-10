@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { navigateWorkbench, parseWorkbenchLocation, remoteWorkbenchHash, workbenchHref } from '../src/shell/workbench-location.js'
+import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
 
 const origin = 'http://127.0.0.1:3090'
 const peer = 'd-0123456789abcdefghijkl'
@@ -62,4 +62,28 @@ test('an opened panel can return through browser history and a direct link close
   assert.deepEqual(calls.at(-1), ['replace', '/#/godbot/agents'])
   navigateWorkbench({ panel: '' }, {}, browser)
   assert.equal(notifications, 2)
+})
+
+
+test('a paired active chat follows its conversation through a part change and becoming background', () => {
+  const id = 'bot-1'
+  const hash = workbenchChatHash(id, 'first part')
+  const route = () => parseWorkbenchChat(location('/' + remoteWorkbenchHash(peer, hash)).hash)
+  assert.equal(hash, '#/godbot/chat/bot-1?conversation=first+part')
+  const first = { id, sessionId: 'old', conversations: [{ id: 'first part', head: 'old', parts: ['old'] }] }
+  assert.equal(workbenchChatTarget(first, false, route()).sessionId, 'old')
+  const next = { id, sessionId: 'other', conversations: [
+    { id: 'other', head: 'other', parts: ['other'] },
+    { id: 'first part', head: 'new', parts: ['old', 'new'], background: true },
+  ] }
+  assert.deepEqual(workbenchChatTarget(next, false, route()), {
+    sessionId: 'new', activePartId: 'other', isArchivedPart: false, conversationId: 'first part', threadHead: 'new',
+  })
+  const history = parseWorkbenchChat('#/godbot/chat/bot-1/part/old?conversation=first+part')
+  assert.deepEqual(workbenchChatTarget(next, false, history), {
+    sessionId: 'old', activePartId: 'other', isArchivedPart: true, conversationId: 'first part', threadHead: undefined,
+  })
+  const legacy = parseWorkbenchChat(workbenchChatHash(id))
+  assert.equal(workbenchChatTarget({ id, sessionId: 'legacy-head' }, false, legacy).sessionId, 'legacy-head')
+  assert.equal(workbenchChatTarget({ id, sessionId: 'legacy-head' }, false, route()), null)
 })

@@ -192,8 +192,8 @@ func (c *Controller) list(root *os.Root) ([]map[string]any, error) {
 func (p *peer) close() {
 	if p.conn.client != nil {
 		p.conn.client.Close()
-		p.conn = connection{}
 	}
+	p.conn = connection{}
 }
 
 func (p *peer) connect(ctx context.Context, t target, code string) (connection, error) {
@@ -383,13 +383,22 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	}
 	if err == nil {
 		var raw json.RawMessage
+		start := time.Now()
 		raw, err = conn.client.Call(ctx, "bot", req.Request)
 		if err == nil {
 			var reply team.Reply
 			if json.Unmarshal(raw, &reply) == nil && (reply.OK || reply.Error != nil) {
+				if req.Endpoint == "chat-input-status" && reply.OK && reply.Value != nil {
+					if receipt, ok := (*reply.Value).(map[string]any); ok {
+						receipt["roundTripMs"] = time.Since(start).Milliseconds()
+					}
+				}
 				return reply
 			}
 			err = errors.New("invalid response from the remote workbench")
+		}
+		if req.Endpoint == "send" {
+			return team.Failure("bot/transport-uncertain", "The connection did not confirm delivery.")
 		}
 	}
 	var fault *link.CallError

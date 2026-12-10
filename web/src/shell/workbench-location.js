@@ -1,4 +1,4 @@
-import { workspaceHash } from '../../../src/team/workspace-routes.js'
+import { parseWorkspaceHash, workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
 
 const locationEvent = 'godbot:location'
 const remotePrefix = workspaceHash + '/remote'
@@ -30,6 +30,38 @@ export function parseWorkbenchLocation(href) {
 
 export function remoteWorkbenchHash(peerId, hash = workspaceHash) {
   return remotePrefix + '/' + peerId + hash.slice(workspaceHash.length)
+}
+
+// A conversation ID follows its changing head. An explicit part URL stays on that part.
+export function workbenchChatHash(chatId, conversationId) {
+  const hash = workspaceChatHash(chatId)
+  return conversationId ? `${hash}?${new URLSearchParams({ conversation: conversationId })}` : hash
+}
+
+export function parseWorkbenchChat(hash) {
+  const { chat } = parseWorkspaceHash(hash)
+  if (!chat || chat.partId) return chat
+  const queryAt = hash.indexOf('?')
+  const conversationId = queryAt < 0 ? null : new URLSearchParams(hash.slice(queryAt + 1)).get('conversation')
+  return conversationId ? { ...chat, conversationId } : chat
+}
+
+export function workbenchConversationOf(bot, part) {
+  return bot?.conversations?.find(row => row.head === part || row.parts?.includes(part))
+}
+
+export function workbenchChatTarget(entity, room, chat) {
+  if (!entity) return null
+  const activePartId = entity.sessionId || entity.id
+  const pinned = chat?.partId
+  const conversationId = chat?.conversationId
+  const conversation = conversationId ? entity.conversations?.find(row => row.id === conversationId)
+    : workbenchConversationOf(entity, pinned || activePartId)
+  if ((conversationId && !conversation) || (pinned && pinned !== activePartId && !conversation && !room)) return null
+  const sessionId = pinned || conversation?.head || activePartId
+  const isArchivedPart = sessionId !== activePartId && !(conversation?.background && conversation.head === sessionId)
+  return { sessionId, activePartId, isArchivedPart, conversationId: conversation?.id,
+    threadHead: conversation?.head === sessionId ? sessionId : undefined }
 }
 
 function relative(url) {

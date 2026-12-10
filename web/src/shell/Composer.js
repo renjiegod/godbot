@@ -40,6 +40,22 @@ import {
 
 const keepFocus = event => event.preventDefault()
 
+const remoteDeliveryLabels = {
+  accepted: 'Message accepted. Waiting for progress…',
+  queued: 'Waiting for the current turn',
+  moving: 'Organizing the conversation…',
+  running: 'Message is being processed…',
+  completed: 'Message processed. Syncing the conversation…',
+  failed: 'The message could not be processed.',
+  checking: 'Checking whether the message arrived…',
+  unknown: 'Waiting to confirm delivery…',
+  reconnecting: 'Reconnecting to check delivery…',
+}
+
+function sendResultUncertain(error) {
+  return !error?.code || error.code === 'bot/transport-uncertain'
+}
+
 // The send button reads as the DSH composer's does ("发送消息" in Chinese), not as
 // the team's shorter "Send" of other surfaces.
 const sendLabel = () => (language().toLowerCase().startsWith('zh') ? '发送消息' : 'Send message')
@@ -398,7 +414,7 @@ function MenuRow({ id, row, active, onPick, onHover }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSent, call = callTeam, disabled = false }) {
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, disabled = false, connectionError, trackDelivery = false }) {
   const sessionId = target.sessionId
   const localCommands = call === callTeam
   const boxRef = useRef(null)
@@ -595,6 +611,39 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }
   }
 
+  const send = async ({ requestId, text, images }, current) => {
+    setBusy(true)
+    let sending = false
+    try {
+      const ids = []
+      for (const image of images) {
+        const staged = await call('stage-image', { mediaType: image.mediaType, data: image.data })
+        ids.push(staged.id)
+      }
+      sending = true
+      await call('send', sendPayload({ sessionId: live.store.getSnapshot().sessionId, text, requestId }, ids))
+      if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
+      live.markSent(requestId)
+      onSent?.()
+    } catch (error) {
+      if (trackDelivery && sending && sendResultUncertain(error)) {
+        if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
+        live.markUncertain(requestId, () => send({ requestId, text, images }, current))
+        onSent?.()
+        return
+      }
+      live.dropPending(requestId)
+      // The words and photos come back unless the user already started another draft.
+      if (draftEmpty(drafts.get(draftId))) {
+        drafts.set(draftId, { text: current.text, images: current.images.map(photoPreview) })
+        writeBox(boxRef.current, current.text)
+      }
+      actions.reportError(error, 'send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   const submit = async () => {
     if (disabled) return
     if (busyRef.current) {
@@ -632,6 +681,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const { requestId } = sendAttempt.current
     const entry = {
       requestId,
+      sessionId,
+      ...(trackDelivery ? { trackDelivery: true } : {}),
       text: plan.text,
       placement: plan.placement,
       at: Date.now(),
@@ -639,32 +690,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       // The pending projection owns its URLs. Clearing or restoring a draft cannot invalidate it.
       attachments: plan.images.map(image => ({ type: 'image', value: { previewUrl: URL.createObjectURL(image.blob) } })),
     }
+    onSending?.()
     live.addPending(entry)
     drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setMenu(null)
-    setBusy(true)
-    try {
-      const ids = []
-      for (const image of plan.images) {
-        const staged = await call('stage-image', { mediaType: image.mediaType, data: image.data })
-        ids.push(staged.id)
-      }
-      await call('send', sendPayload({ sessionId, text: plan.text, requestId }, ids))
-      sendAttempt.current = null
-      live.markSent(requestId)
-      onSent?.()
-    } catch (error) {
-      live.dropPending(requestId)
-      // The words and photos come back unless the user already started another draft.
-      if (draftEmpty(drafts.get(draftId))) {
-        drafts.set(draftId, { text: current.text, images: current.images.map(photoPreview) })
-        writeBox(boxRef.current, current.text)
-      }
-      actions.reportError(error, 'send')
-    } finally {
-      setBusy(false)
-    }
+    await send({ requestId, text: plan.text, images: plan.images }, current)
   }
 
   submitRef.current = submit
@@ -754,9 +785,13 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const waitingForTurn = running && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user' &&
     !inChat.some(entry => entry.requestId === row.source.rpcId))
   const steerReady = empty && waitingForTurn
-  const sendStatus = waitingForTurn ? t('Waiting for the current turn')
-    : inChat.some(entry => entry.sent) ? t('Message accepted. Starting…')
-      : inChat.length > 0 ? t('Sending…') : null
+  const delivery = pendingSubmissions.findLast(entry => entry.trackDelivery && entry.delivery)
+  const deliveryStatus = delivery && (connectionError ? 'reconnecting' : delivery.delivery)
+  const sendStatus = deliveryStatus ? t(remoteDeliveryLabels[deliveryStatus])
+    : waitingForTurn ? t('Waiting for the current turn')
+      : inChat.some(entry => entry.sent) ? t(localCommands ? 'Message accepted. Starting…' : remoteDeliveryLabels.accepted)
+        : inChat.length > 0 ? t('Sending…') : null
+  const retrySend = deliveryStatus === 'unknown' && delivery.retry
 
   const menuNote = discover && (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
   const showMenu = Boolean(menu && (groups.length || rows.length || menuNote))
@@ -852,7 +887,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           onChange: (event) => { void addPhotos(event.target.files); event.target.value = '' },
         }),
         note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
-          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, sendStatus) : null),
+          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
+            title: sendStatus }, sendStatus) : null,
+        retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
+          onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
       h('div', { className: 'gb-cmp-right' },
         running ? h('button', {
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
@@ -881,7 +919,7 @@ function SendButton({ disabled, onSend, type = 'button' }) {
 
 // The workbench grant sends text. Reuse the editor and send affordance with
 // the remote request callback, without binding the local queue or attachments.
-export function TextComposer({ name, prefs, disabled, send, onSent, running, disabledReason }) {
+export function TextComposer({ name, prefs, disabled, send, onSending, onSent, running, disabledReason }) {
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -897,6 +935,7 @@ export function TextComposer({ name, prefs, disabled, send, onSent, running, dis
     setBusy(true)
     setError('')
     try {
+      onSending?.()
       await send(value, attempt.current.id)
       attempt.current = null
       setText('')

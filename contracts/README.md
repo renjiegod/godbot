@@ -10,6 +10,12 @@
 
 独立 Go 宿主新增的 [ACP Agent 路由](agent-routing.md) 通过能力协商启用，以下 JSON 继续记录冻结的 DSH 基线。
 
+Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`chat-input-status` 接受可见分段的
+`sessionId` 和原 `requestId`，返回该逻辑会话中请求的实际分段、状态和宿主时间。状态有 `unknown`、
+`accepted`、`queued`、`moving`、`running`、`completed` 和 `failed`。控制宿主附加本次查询的
+`roundTripMs`。宿主时间记录入队、进入执行、首个持久助手事件和结束，单位为毫秒。
+`send` 继续返回布尔确认，同一会话内使用原请求 ID 重试时复用已有回执。
+
 | 文件 | 内容 | 来源 |
 | --- | --- | --- |
 | `team-channel.json` | 团队通道 `POST /api/godbot/team` 的 212 个端点：只读宿主是否放行、可走的通道、调用方；错误码；各通道拒绝的端点 | `channel.js#handle`、`computer/index.js#computerEndpoint`、`remote.js#TeamRemote.call`、`phone.js#callBot` |
