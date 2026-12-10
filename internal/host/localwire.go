@@ -20,9 +20,26 @@ import (
 type routedExecutor struct{ r *Runtime }
 
 var (
-	_ turns.Executor   = routedExecutor{}
-	_ turns.PreStepper = routedExecutor{}
+	_ turns.Executor    = routedExecutor{}
+	_ turns.PreStepper  = routedExecutor{}
+	_ turns.ChatSteerer = routedExecutor{}
 )
+
+func (x routedExecutor) ChatSteer(sessionID string, turn int64) (func(), bool) {
+	if x.r.localSession(sessionID) {
+		if x.r.local == nil {
+			return nil, false
+		}
+		return x.r.local.exec.ChatSteer(sessionID, turn)
+	}
+	var remote bool
+	x.r.read(func(st *teamState) {
+		if bot := st.bot(st.idx.owners[sessionID].BotID); bot != nil {
+			remote = remoteRef(firstString(bot["model"], bot["appliedModel"]))
+		}
+	})
+	return nil, !remote
+}
 
 func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, error) {
 	if roomID := x.r.roomOf(step.SessionID); roomID != "" {

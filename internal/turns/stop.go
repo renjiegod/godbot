@@ -563,7 +563,12 @@ func userSteer(event session.Event) bool {
 	if json.Unmarshal(event.Data, &splice) != nil || normalTarget(string(splice.Target)) != NextStep {
 		return false
 	}
-	return slices.ContainsFunc(splice.Inserted, func(m Message) bool { return sourceOf(m).Kind == KindUser })
+	return slices.ContainsFunc(splice.Inserted, cutsTurn)
+}
+
+func cutsTurn(m Message) bool {
+	source := sourceOf(m)
+	return source.Kind == KindUser && !source.ChatSteer
 }
 
 // steerStage is stage 4 of the pipeline: a user steer into a Bot's private chat
@@ -577,7 +582,7 @@ func (e *Engine) steerStage(id string, owner Owner, event session.Event) {
 	switch event.Type {
 	case session.TypeStepStart:
 		track.phase = "model"
-		if a := e.agents[id]; a != nil && slices.ContainsFunc(a.nextStep, func(m Message) bool { return sourceOf(m).Kind == KindUser }) {
+		if a := e.agents[id]; a != nil && slices.ContainsFunc(a.nextStep, cutsTurn) {
 			e.later(func() { e.maybeCut(id) })
 		}
 	case session.TypeAssistantMessage:
@@ -606,7 +611,7 @@ func (e *Engine) maybeCut(id string) {
 	}
 	var last *Message
 	for i := len(a.nextStep) - 1; i >= 0; i-- {
-		if sourceOf(a.nextStep[i]).Kind == KindUser {
+		if cutsTurn(a.nextStep[i]) {
 			m := a.nextStep[i]
 			last = &m
 			break

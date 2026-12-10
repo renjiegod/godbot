@@ -610,6 +610,14 @@ func (s *Session) NativeTurn(turnID string) string {
 	return s.active.native
 }
 
+func (s *Session) canSteerTurn(turnID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	turn, err := s.assertTurnLocked(turnID)
+	return err == nil && s.caps.Steer && len(s.interactions) == 0 &&
+		(s.kind == KindClaude || (s.kind == KindCodex && turn.native != "")) && s.native.canSteer()
+}
+
 // Steer adds input to the running turn. Codex takes it into its live turn (or
 // refuses with ErrSteerRefused); Claude Code joins it to the prompt that still
 // waits; an ACP agent cannot take it (ErrSteerUnsupported).

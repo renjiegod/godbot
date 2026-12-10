@@ -54,6 +54,8 @@ Choose a model at the top of the **GodBot** chat. Set up the built-in agent’s 
 
 Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
 
+While a Bot is working in a private chat, choose **Steer** to add a follow-up to a turn that can receive it, or **Queue** to send after the current turn. On the web, `Cmd/Ctrl+Enter` also queues a follow-up. Commands and attachments are sent in a new turn.
+
 ## From assignment to review
 
 To link a temporary screenshot in a local Web conversation, run `godbot publish-image /tmp/task/screenshot.png` on the workbench host. Use the path it prints as the Markdown link target. Godbot saves a copy in the selected `GODBOT_HOME` and serves it to signed-in owners, even after the temporary file is removed. Publishing to the same path also repairs earlier links to that screenshot.

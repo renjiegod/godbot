@@ -1410,6 +1410,13 @@
       "behavior": "The Go host advertises native model and reasoning choices, validates each pick, and applies it before dispatch. Restoring a default follows the CLI configuration.",
       "dataFormat": "Both clients use the existing model, effort and modelOptions fields. ACP session records retain applied option IDs for restoring defaults after restart.",
       "goTask": "GB-464 verifies Web setup and restart, paired Android creation and settings, and native model controls in Antigravity, OpenCode, Codex and Claude Code."
+    },
+    {
+      "delta": "95f734556f31369916871f68ba6fb1a1f4cf35fd2498b17d34ba5a2a50306be9",
+      "contract": "The Go host advertises chat-send-mode and accepts optional mode and expectedTurn on team send. Existing clients retain their send receipt and queue behavior.",
+      "behavior": "Web and Android send to a supported running turn or queue a separate turn. Go checks the current part, turn, and executor before admitting a steer.",
+      "dataFormat": "The existing inbox journal and request IDs persist sent inputs. A composer steer records an optional chatSteer flag in its message source.",
+      "goTask": "GB-468 verifies same-turn delivery, native Codex steering, FIFO fallback, paired workbench rollover, and Android interoperability."
     }
   ]
 }

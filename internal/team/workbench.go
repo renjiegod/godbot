@@ -119,7 +119,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
 		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before", "full")
 	case "send":
-		fields = selectKeys(fields, "sessionId", "text", "requestId", "images", "files")
+		fields = selectKeys(fields, "sessionId", "text", "requestId", "images", "files", "mode", "expectedTurn")
 		if !sendRequestID.MatchString(str(fields["requestId"])) {
 			return Failure("bot/invalid", "Sending requires a request ID.")
 		}

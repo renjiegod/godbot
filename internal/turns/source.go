@@ -78,6 +78,7 @@ type Source struct {
 	// user
 	RPCID          string          `json:"rpcId,omitempty"`
 	OwnerInput     bool            `json:"ownerInput,omitempty"`
+	ChatSteer      bool            `json:"chatSteer,omitempty"`
 	Principal      json.RawMessage `json:"principal,omitempty"`
 	ClientTimeZone string          `json:"clientTimeZone,omitempty"`
 	// handoff packages (parts.js)
@@ -97,6 +98,9 @@ type Source struct {
 	WorkItemID string          `json:"workItemId,omitempty"`
 	Background json.RawMessage `json:"background,omitempty"`
 }
+
+// IsChatSteer identifies input sent into the same turn by the chat composer.
+func IsChatSteer(message Message) bool { return sourceOf(message).ChatSteer }
 
 // decodeSource reads a message source; an unreadable one is a source of no kind.
 func decodeSource(raw json.RawMessage) Source {
