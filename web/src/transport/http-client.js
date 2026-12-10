@@ -280,7 +280,8 @@ export function createFeedClient({ onUnauthorized } = {}) {
   const connect = () => {
     if (closed || typeof EventSource !== 'function') return
     closeSource()
-    setState('connecting')
+    // Keep fallback polling active while retrying a known disconnection.
+    if (state !== 'disconnected') setState('connecting')
     const es = new EventSource(FEED_ROUTE, { withCredentials: true })
     source = es
     es.onopen = () => {
