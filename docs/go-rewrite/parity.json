@@ -1396,6 +1396,13 @@
       "behavior": "The Go host starts new Bots and their first sessions with Full access. Owners can change a Bot's permission in Details.",
       "dataFormat": "New Bot records and sessions store the full-access preset using the existing permission field and session events.",
       "goTask": "GB-457 verifies initial session permissions, owner access, and cross-client permission changes."
+    },
+    {
+      "delta": "58eb504e46b2fa6e01b92b7135840da1dfca6e25e6252baf056c82c69c698c76",
+      "contract": "Web Bot and group composers accept pasted documents through the shared attachment flow. Compatible paired hosts negotiate chat file support.",
+      "behavior": "The Go host preserves the original bytes, provides readable paths to CLI agents, and includes document parts with current input for compatible AG-UI agents.",
+      "dataFormat": "Chat history uses existing mobile file references. Messages accept up to eight attachments and documents up to 1,450,000 bytes.",
+      "goTask": "GB-461 verifies mixed clipboard content, byte-for-byte history readback across paired hosts, isolated CLI cleanup, and AG-UI document delivery."
     }
   ]
 }
