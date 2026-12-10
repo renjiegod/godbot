@@ -237,32 +237,34 @@ export function SessionView({
 
   // Subscribe only to the slice of workStore that affects the viewed conversation
   // so background turns in other Bots/rooms do not re-render this transcript.
+  const getWorkSliceKey = () => {
+    const work = liveWork === undefined ? workStore?.getSnapshot() ?? NO_WORK : liveWork ?? NO_WORK
+    const runningFlag = writeTarget ? isRunning(roster, work, writeTarget) : false
+    const delTurn = work.delegated?.[target?.sessionId]?.turn ?? ''
+    const parts = target?.kind === 'room'
+      ? work.rooms?.[target.roomId] ?? []
+      : [{ sessionId: target?.sessionId }]
+    const liveStatuses = []
+    for (const { sessionId, botId, activeTool, replyWait } of parts) {
+      const id = sessionId ?? botId
+      if (!id) continue
+      const tool = activeTool ?? work.activeTools?.[sessionId]
+      const reply = replyWait ?? work.replyWaits?.[sessionId]
+      if (tool || reply === 'waiting' || reply === 'retrying') {
+        liveStatuses.push({ id, name: roster.byId[botId]?.name, tool, reply })
+      }
+    }
+    const turns = {}
+    for (const part of toolParts) {
+      const turn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
+      if (Number.isSafeInteger(turn)) turns[part] = turn
+    }
+    return JSON.stringify([runningFlag, delTurn, liveStatuses, turns])
+  }
   const workSliceKey = useSyncExternalStore(
     workStore?.subscribe ?? noSubscribe,
-    () => {
-      const work = liveWork === undefined ? workStore?.getSnapshot() ?? NO_WORK : liveWork ?? NO_WORK
-      const runningFlag = writeTarget ? isRunning(roster, work, writeTarget) : false
-      const delTurn = work.delegated?.[target?.sessionId]?.turn ?? ''
-      const parts = target?.kind === 'room'
-        ? work.rooms?.[target.roomId] ?? []
-        : [{ sessionId: target?.sessionId }]
-      const liveStatuses = []
-      for (const { sessionId, botId, activeTool, replyWait } of parts) {
-        if (!sessionId) continue
-        const tool = activeTool ?? work.activeTools?.[sessionId]
-        const reply = replyWait ?? work.replyWaits?.[sessionId]
-        if (tool || reply === 'waiting' || reply === 'retrying') {
-          liveStatuses.push({ id: sessionId, name: roster.byId[botId]?.name, tool, reply })
-        }
-      }
-      const turns = {}
-      for (const part of toolParts) {
-        const turn = work.turns?.[part]?.turn ?? work.delegated?.[part]?.turn
-        if (Number.isSafeInteger(turn)) turns[part] = turn
-      }
-      return JSON.stringify([runningFlag, delTurn, liveStatuses, turns])
-    },
-    () => '[false,"",[],{}]',
+    getWorkSliceKey,
+    () => liveWork === undefined ? '[false,"",[],{}]' : getWorkSliceKey(),
   )
   const [running, delegatedTurnRaw, liveStatuses, activeTurnsByPart] = useMemo(
     () => JSON.parse(workSliceKey),
