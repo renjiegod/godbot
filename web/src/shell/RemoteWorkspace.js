@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
 import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-board-routes.js'
 import { workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
@@ -178,7 +178,8 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   }), [roster.partActivity])
   const useSessions = useCallback(selector => selector(sessionRows), [sessionRows])
   const conversationLayout = !showingBoard && usesConversationLayout(roster, sessionId)
-  useEffect(() => {
+  // Release the body's layout marker before the returning local header sets it.
+  useLayoutEffect(() => {
     document.body.toggleAttribute('data-gb-conversation', conversationLayout)
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])

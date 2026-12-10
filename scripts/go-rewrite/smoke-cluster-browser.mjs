@@ -122,11 +122,28 @@ export async function startBrowser() {
       await button(page, 'This device').click()
       await remote.waitFor({ state: 'hidden' })
       await localSelection.waitFor()
+      const composer = page.locator('[data-composer-card][data-writable]')
+      await composer.getByRole('textbox').waitFor()
+      await capture(page, 'desktop-local-workbench-return')
+      const geometry = await composer.evaluate(card => {
+        const editor = card.querySelector('.gb-cmp-box').getBoundingClientRect()
+        const toolbar = card.querySelector('.gb-cmp-row').getBoundingClientRect()
+        const send = card.querySelector('.gb-cmp-send').getBoundingClientRect()
+        return {
+          editorBottom: editor.bottom, toolbarTop: toolbar.top, editorRight: editor.right, sendRight: send.right,
+          conversationLayout: document.body.hasAttribute('data-gb-conversation'),
+        }
+      })
+      assert.ok(
+        geometry.conversationLayout && geometry.editorBottom <= geometry.toolbarTop + 1 &&
+          Math.abs(geometry.sendRight - geometry.editorRight) <= 1,
+        'Returning to the local conversation must restore its layout and keep the editor above the toolbar: ' + JSON.stringify(geometry),
+      )
       await button(page, 'Remote Access').waitFor()
       await button(page, 'Work board').click()
       await page.locator('.wb-shell:not([data-embedded]) .wb-head').waitFor()
       await capture(page, 'desktop-local-board')
-      console.log('PASS desktop shared chat and board, second pairing, isolated work items, and local conversation restoration')
+      console.log('PASS desktop shared chat and board, second pairing, isolated work items, and local conversation layout after Return')
     } finally {
       await page.context().close()
     }
