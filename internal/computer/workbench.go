@@ -14,8 +14,21 @@ import (
 const workbenchSettingsFile = "workbench-remote-control.json"
 
 type workbenchSettings struct {
-	Enabled bool    `json:"enabled"`
-	History []audit `json:"history,omitempty"`
+	// Enabled is the legacy policy that requires approval for each session.
+	Enabled         bool    `json:"enabled"`
+	UnattendedRealm string  `json:"unattendedRealm,omitempty"`
+	History         []audit `json:"history,omitempty"`
+}
+
+func (s *workbenchSettings) unattended(realm string) bool {
+	return realm != "" && realm == s.UnattendedRealm
+}
+
+func (s *workbenchSettings) admits(peer link.Request) bool {
+	if s.UnattendedRealm != "" {
+		return peer.AccountDeviceID != "" && s.unattended(peer.AccountRealm)
+	}
+	return s.Enabled
 }
 
 // WorkbenchHost serves local remote-control sessions over the team link. The
@@ -68,18 +81,25 @@ func (w *WorkbenchHost) Call(ctx context.Context, method string, payload json.Ra
 	}
 }
 
-func (w *WorkbenchHost) Manage(ctx context.Context, action, id string) (any, error) {
+func (w *WorkbenchHost) Manage(ctx context.Context, action, id, realm string) (any, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	switch action {
 	case "status":
-		return w.status(), nil
-	case "enable", "disable":
-		if err := w.setEnabled(ctx, action == "enable"); err != nil {
+		return w.status(realm), nil
+	case "enable", "enable-unattended", "disable":
+		var unattendedRealm string
+		if action == "enable-unattended" {
+			if realm == "" {
+				return nil, errors.New("sign in to a relay account before enabling unattended access")
+			}
+			unattendedRealm = realm
+		}
+		if err := w.setPolicy(ctx, action == "enable", unattendedRealm); err != nil {
 			return nil, err
 		}
-		return w.status(), nil
+		return w.status(realm), nil
 	case "desktop-settings":
 		return nil, openWorkbenchDesktopSettings(ctx, w.host.desktop, id)
 	case "desktop-permission":
@@ -93,14 +113,17 @@ func (w *WorkbenchHost) Manage(ctx context.Context, action, id string) (any, err
 	}
 }
 
-func (w *WorkbenchHost) status() map[string]any {
+func (w *WorkbenchHost) status(realm string) map[string]any {
 	h := w.host
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	caps := h.desktopStatus()
-	enabled := h.workbench.Enabled
-	status := map[string]any{"supported": !h.closed, "enabled": enabled, "terminal": enabled,
-		"desktopSupported": caps.supported, "desktop": enabled && caps.view, "control": enabled && caps.control,
+	unattendedConfigured := h.workbench.UnattendedRealm != ""
+	unattended := h.workbench.unattended(realm)
+	active := h.workbench.Enabled || unattended
+	status := map[string]any{"supported": !h.closed, "enabled": h.workbench.Enabled || unattendedConfigured,
+		"unattended": unattended, "unattendedConfigured": unattendedConfigured, "accountReady": realm != "",
+		"terminal": active, "desktopSupported": caps.supported, "desktop": active && caps.view, "control": active && caps.control,
 		"desktopReason": caps.reason}
 	if caps.permissions != nil {
 		status["desktopPermissions"] = caps.permissions
@@ -108,7 +131,7 @@ func (w *WorkbenchHost) status() map[string]any {
 	return status
 }
 
-func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {
+func (w *WorkbenchHost) setPolicy(ctx context.Context, enabled bool, unattendedRealm string) error {
 	h := w.host
 	h.mu.Lock()
 	if h.closed {
@@ -116,21 +139,23 @@ func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {
 		//lint:ignore ST1005 Remote Workbench is the feature name shown to the user
 		return errors.New("Remote Workbench control is stopping")
 	}
-	if h.workbench.Enabled == enabled {
+	if h.workbench.Enabled == enabled && h.workbench.UnattendedRealm == unattendedRealm {
 		h.mu.Unlock()
 		return nil
 	}
-	if err := h.saveWorkbenchSettings(enabled); err != nil {
+	if err := h.saveWorkbenchSettings(enabled, unattendedRealm); err != nil {
 		h.mu.Unlock()
 		return err
 	}
-	h.workbench.Enabled = enabled
+	h.workbench.Enabled, h.workbench.UnattendedRealm = enabled, unattendedRealm
+	reason := "remote_access_policy_changed"
+	if !enabled && unattendedRealm == "" {
+		reason = "remote_access_disabled"
+	}
 	var closing []<-chan struct{}
-	if !enabled {
-		for _, s := range h.sessions {
-			if done := h.end(s, "remote_access_disabled"); done != nil {
-				closing = append(closing, done)
-			}
+	for _, s := range h.sessions {
+		if done := h.end(s, reason); done != nil {
+			closing = append(closing, done)
 		}
 	}
 	h.mu.Unlock()
@@ -144,8 +169,8 @@ func (w *WorkbenchHost) setEnabled(ctx context.Context, enabled bool) error {
 	return nil
 }
 
-func (h *Host) saveWorkbenchSettings(enabled bool) error {
-	data, err := json.Marshal(workbenchSettings{Enabled: enabled, History: h.config.history})
+func (h *Host) saveWorkbenchSettings(enabled bool, unattendedRealm string) error {
+	data, err := json.Marshal(workbenchSettings{Enabled: enabled, UnattendedRealm: unattendedRealm, History: h.config.history})
 	if err != nil {
 		return err
 	}

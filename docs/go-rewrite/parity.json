@@ -1445,6 +1445,34 @@
       "behavior": "Web and Android send to a supported running turn or queue a separate turn. Go checks the current part, turn, and executor before admitting a steer.",
       "dataFormat": "The existing inbox journal and request IDs persist sent inputs. A composer steer records an optional chatSteer flag in its message source.",
       "goTask": "GB-468 verifies same-turn delivery, native Codex steering, FIFO fallback, paired workbench rollover, and Android interoperability."
+    },
+    {
+      "delta": "e6b750d23cb80ab3c6a54401024719e9c2b95151de2e56be2300cf5deecff30b",
+      "contract": "Web discovers Go workbenches through the relay account and manages unattended access on the target.",
+      "behavior": "After target opt-in, authenticated devices on the same relay account can use the terminal and desktop without local approval for each session.",
+      "dataFormat": "The Go host stores the authorized relay account realm in the local workbench settings. Existing session messages and legacy settings remain readable.",
+      "goTask": "GB-478 verifies account isolation, a live unattended terminal, desktop permission checks, and device revocation."
+    },
+    {
+      "delta": "53eb8a145fe52c0eefb3d40fd617e7946ac2fc6af5a910355fd96dad9d108c7c",
+      "contract": "Existing team and workspace APIs remain available during navigation.",
+      "behavior": "Web defers editor and terminal modules and preserves session state during loading transitions.",
+      "dataFormat": "Team object and cache formats are unchanged.",
+      "goTask": "GB-472 verifies deferred browser module loading, rendering, and session transitions."
+    },
+    {
+      "delta": "e4424bcc9614ab92d130664e222708e67f740836b1029f9919eb18d7e7b0f93c",
+      "contract": "The team feed carries revision hints and clients continue to use the team API for reads.",
+      "behavior": "Web sync follows SSE while connected and polls when the feed is interrupted.",
+      "dataFormat": "Team snapshots and reconnect cursors use existing keys and revisions.",
+      "goTask": "GB-475 verifies idle request counts, live state changes, fallback, and feed recovery."
+    },
+    {
+      "delta": "a88d5a888af1df0e1cad047897f5418fb129a9b8ad1a025383b4e950e0ae3775",
+      "contract": "The release retains chat send modes and shared team APIs with the SSE feed.",
+      "behavior": "The merged host retains release update checks, applies provider status changes, and includes the rebuilt Web clients.",
+      "dataFormat": "Existing team and release records remain compatible.",
+      "goTask": "Combined GB-468, GB-472, and GB-475 release baseline, including update and feed tests."
     }
   ]
 }

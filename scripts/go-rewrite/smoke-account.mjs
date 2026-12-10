@@ -185,6 +185,14 @@ async function withBrowser(browser, controller, target, credentials) {
   const { context, page } = await openWorkbench(browser, controller, 390)
   try {
     await checkLauncher(page)
+    const picker = page.getByRole('dialog', { name: 'Remote Access', exact: true })
+    await button(page, 'Remote Access').click()
+    await picker.getByText('Workbenches on the same relay account appear here.', { exact: true }).waitFor()
+    await picker.getByText('Terminal & desktop on this device', { exact: true }).click()
+    await picker.getByText('Sign in to a relay account to enable unattended access.', { exact: true }).waitFor()
+    assert.equal(await picker.getByText('Pair another workbench', { exact: true }).count(), 0)
+    assert.ok(await button(picker, 'Enable unattended access').isDisabled())
+    await button(picker, 'Close').click()
     await launcher(page).click()
     const dialog = page.getByRole('dialog', { name: 'Account', exact: true })
     const account = dialog.getByRole('region', { name: 'Relay account', exact: true })
@@ -225,7 +233,6 @@ async function withBrowser(browser, controller, target, credentials) {
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     await button(page, 'Remote Access').click()
-    const picker = page.getByRole('dialog', { name: 'Remote Access', exact: true })
     await button(picker, 'Sign out').waitFor()
     await button(picker, 'Open workbench: ' + browserDeviceName).click()
     const remote = page.locator('[data-godbot-remote-workbench]')
@@ -255,10 +262,11 @@ async function withBrowser(browser, controller, target, credentials) {
     const composer = remote.locator('[data-composer-card]')
     const editor = composer.getByRole('textbox')
     await editor.fill(message)
-    assert.ok(await composer.evaluate(card => {
-      const button = card.querySelector('button[type="submit"]')
-      return card.getBoundingClientRect().right - button.getBoundingClientRect().right < 32
-    }), 'the send button should align with the right edge of the composer')
+    const send = button(composer, 'Send message')
+    await send.waitFor()
+    const [toolbarBox, sendBox] = await Promise.all([composer.locator('.gb-cmp-row').boundingBox(), send.boundingBox()])
+    assert.ok(toolbarBox && sendBox && Math.abs(toolbarBox.x + toolbarBox.width - sendBox.x - sendBox.width) <= 1,
+      'the send button should align with the right edge of the composer toolbar')
     const [sent] = await Promise.all([
       page.waitForResponse(remoteResponse('send'), { timeout: 15000 }),
       editor.press('Enter'),
@@ -357,15 +365,24 @@ async function startTerminal(controller, target, other, targetId, server) {
   await local('approve', pending.sessionId)
   const { sessionId } = pending
   await rpc('terminal.open', { sessionId, cols: 80, rows: 24 })
+  await writeTerminalMarker(rpc, sessionId)
+  console.log('PASS account terminal discovery, local approval, real PTY execution, and independent manual terminal')
+  return { sessionId, rpc }
+}
+
+async function writeTerminalMarker(rpc, sessionId) {
   const marker = randomUUID()
-  const output = join(root, 'pty-proof')
+  const output = join(root, 'pty-proof-' + marker)
   const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
   const data = Buffer.from('printf %s ' + quote(marker) + ' > ' + quote(output) + '\r').toString('base64')
   const reply = await rpc('terminal.write', { sessionId, seq: 1, data })
   assert.equal(reply.ack, 1)
-  await until(async () => await readFile(output, 'utf8').catch(() => '') === marker, 'the approved remote PTY wrote a marker')
-  console.log('PASS account terminal discovery, local approval, real PTY execution, and independent manual terminal')
-  return { sessionId, rpc }
+  await until(async () => await readFile(output, 'utf8').catch(() => '') === marker, 'the remote PTY wrote a marker')
+}
+
+function workbenchMachine(controller, id) {
+  const viewId = randomUUID()
+  return (method, payload = {}) => controller.workbench({ action: 'machine', id, method, payload, viewId })
 }
 
 async function startCompanion(controller, target, other, targetId, server) {
@@ -473,19 +490,33 @@ try {
   assert.ok((await call(a, remoteD.id, 'state')).mainBotId)
   await open(a, remoteB.id)
   console.log('PASS reciprocal account workbenches, scoped writes, account isolation, and stale peer poll rejection')
-  const sessionView = randomUUID()
-  const workbenchMachine = (id, method, payload = {}) => a.workbench({ action: 'machine', id, method, payload, viewId: sessionView })
-  await assert.rejects(() => workbenchMachine(remoteD.id, 'computer.hello'))
-  assert.equal((await workbenchMachine(remoteB.id, 'computer.hello')).terminal, false)
+  const bMachine = workbenchMachine(a, remoteB.id)
+  await assert.rejects(() => workbenchMachine(a, remoteD.id)('computer.hello'))
+  assert.equal((await bMachine('computer.hello')).terminal, false)
   await b.machineHost({ action: 'workbench-enable' })
-  assert.equal((await workbenchMachine(remoteB.id, 'computer.hello')).terminal, true)
-  const requested = await workbenchMachine(remoteB.id, 'session.open', { mode: 'terminal', requestId: randomUUID() })
+  const requestTerminal = rpc => rpc('session.open', { mode: 'terminal', requestId: randomUUID() })
+  const requested = await requestTerminal(bMachine)
   assert.equal(requested.state, 'pending')
-  await b.machineHost({ action: 'workbench-approve', id: requested.sessionId })
-  assert.equal((await workbenchMachine(remoteB.id, 'terminal.open', { sessionId: requested.sessionId, cols: 80, rows: 24 })).ok, true)
-  await workbenchMachine(remoteB.id, 'session.close', { sessionId: requested.sessionId })
+  const enabled = await b.machineHost({ action: 'workbench-enable-unattended' })
+  assert.equal(enabled.unattended, true)
+  assert.equal((await bMachine('session.status', { sessionId: requested.sessionId })).state, 'closed')
+
+  await b.team('phone-set', { on: true, server: relay.url })
+  const oldInvite = await b.team('phone-pair', { scope: 'workbench' })
+  const oldTarget = await c.workbench({ action: 'pair', offer: oldInvite.pairing.uri })
+  const oldMachine = workbenchMachine(c, oldTarget.id)
+  assert.ok((await call(c, oldTarget.id, 'state')).mainBotId)
+  assert.equal((await oldMachine('computer.hello')).terminal, false)
+  await assert.rejects(() => requestTerminal(oldMachine), /SCOPE_DENIED/)
+
+  const active = await requestTerminal(bMachine)
+  assert.equal(active.state, 'approved')
+  await bMachine('terminal.open', { sessionId: active.sessionId, cols: 80, rows: 24 })
+  await writeTerminalMarker(bMachine, active.sessionId)
+  await b.machineHost({ action: 'workbench-disable' })
+  await assert.rejects(() => bMachine('session.renew', { sessionId: active.sessionId }), /REMOTE_ACCESS_DISABLED/)
   assert.deepEqual(await b.machineHost({ action: 'workbench-sessions' }), [])
-  console.log('PASS same-account terminal uses the selected workbench connection and target approval')
+  console.log('PASS unattended account terminal executes a real PTY, rejects old invitations, and closes on disable')
 
   const nextName = 'Renamed account workbench'
   await assert.rejects(() => c.account('rename', { deviceId: statusB.deviceId, name: 'Other account' }))
@@ -508,16 +539,23 @@ try {
   const usingCompanion = modes.includes('--companion')
   const session = await (usingCompanion ? startCompanion : startTerminal)(a, b, c, statusB.deviceId, relay.url)
   try {
+    await open(b, remoteA.id)
+    await a.machineHost({ action: 'workbench-enable-unattended' })
+    const aMachine = workbenchMachine(b, remoteA.id)
+    const accountSession = await requestTerminal(aMachine)
+    assert.equal(accountSession.state, 'approved')
+    await aMachine('terminal.open', { sessionId: accountSession.sessionId, cols: 80, rows: 24 })
     await a.account('revoke', { deviceId: statusB.deviceId })
     const after = await a.account('status')
     assert.ok(!after.devices.some(device => device.id === statusB.deviceId))
     assert.ok(!(await list(a)).some(peer => peer.id === remoteB.id))
     await assert.rejects(() => call(a, remoteB.id, 'state'))
     await assert.rejects(() => call(b, remoteA.id, 'state'))
+    await until(async () => (await a.machineHost({ action: 'workbench-sessions' })).length === 0, 'the revoked device lost its unattended terminal')
     await assert.rejects(() => session.rpc('session.renew', { sessionId: session.sessionId }))
     if (session.closed) await until(session.closed, 'revocation closed the desktop fixture media peer')
     assert.ok((await call(a, legacy.id, 'state')).mainBotId)
-    console.log('PASS revocation closes account workbench and ' + (usingCompanion ? 'desktop' : 'terminal') +
+    console.log('PASS revocation closes the unattended account terminal, workbench, and standalone ' + (usingCompanion ? 'desktop' : 'terminal') +
       ' access while preserving independent manual pairing')
   } finally {
     await a.machine({ action: 'leave' }).catch(() => {})

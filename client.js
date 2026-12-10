@@ -36212,6 +36212,16 @@ var init_machine_copy = __esm({
       "Remote Access": ["远程访问", "リモートアクセス", "원격 접속", "Acceso remoto", "Accès à distance", "Fernzugriff"],
       "Remote Workbench": ["远程工作台", "リモートワークベンチ", "원격 작업 공간", "Espacio de trabajo remoto", "Espace de travail distant", "Remote-Arbeitsbereich"],
       Workbenches: ["工作台", "ワークベンチ", "작업 공간", "Espacios de trabajo", "Espaces de travail", "Arbeitsbereiche"],
+      "Workbenches on the same relay account appear here.": [
+        "在其他设备登录同一个中继账号，它们的工作台就会出现在这里。",
+        "同じリレーアカウントでサインインした端末のワークベンチがここに表示されます。",
+        "같은 릴레이 계정으로 로그인한 기기의 작업 공간이 여기에 표시됩니다.",
+        "Aquí aparecen los espacios de trabajo de los dispositivos con la misma cuenta del servidor de retransmisión.",
+        "Les espaces de travail des appareils utilisant le même compte relais apparaissent ici.",
+        "Arbeitsbereiche von Geräten mit demselben Relay-Konto werden hier angezeigt."
+      ],
+      "Workbenches added by invitation": ["通过邀请添加的工作台", "招待で追加したワークベンチ", "초대로 추가한 작업 공간", "Espacios de trabajo añadidos por invitación", "Espaces de travail ajoutés sur invitation", "Per Einladung hinzugefügte Arbeitsbereiche"],
+      "Access granted by invitation": ["通过邀请授予的访问权限", "招待で許可したアクセス", "초대로 부여한 접근 권한", "Acceso concedido por invitación", "Accès accordés sur invitation", "Per Einladung erteilte Zugriffe"],
       "Standalone devices": ["独立设备", "スタンドアロン端末", "독립형 기기", "Dispositivos independientes", "Appareils autonomes", "Eigenständige Geräte"],
       Devices: ["设备", "端末", "기기", "Dispositivos", "Appareils", "Geräte"],
       "Remote devices": ["远程设备", "リモート端末", "원격 기기", "Dispositivos remotos", "Appareils distants", "Remote-Geräte"],
@@ -36221,6 +36231,27 @@ var init_machine_copy = __esm({
       "Back to Remote Workbench": ["返回远程工作台", "リモートワークベンチに戻る", "원격 작업 공간으로 돌아가기", "Volver al espacio de trabajo remoto", "Retour à l’espace de travail distant", "Zurück zum Remote-Arbeitsbereich"],
       "Back to Remote Access": ["返回远程访问", "リモートアクセスに戻る", "원격 접속으로 돌아가기", "Volver al acceso remoto", "Retour à l’accès à distance", "Zurück zum Fernzugriff"],
       "Terminal & desktop on this device": ["本机终端与桌面", "この端末のターミナルとデスクトップ", "이 기기의 터미널 및 데스크톱", "Terminal y escritorio de este dispositivo", "Terminal et bureau de cet appareil", "Terminal und Desktop auf diesem Gerät"],
+      "Enable unattended access": ["开启无人值守访问", "無人アクセスを有効にする", "무인 접근 켜기", "Activar el acceso desatendido", "Activer l’accès sans surveillance", "Unbeaufsichtigten Zugriff einschalten"],
+      "Turn off unattended access": ["关闭无人值守访问", "無人アクセスを無効にする", "무인 접근 끄기", "Desactivar el acceso desatendido", "Désactiver l’accès sans surveillance", "Unbeaufsichtigten Zugriff ausschalten"],
+      "Unattended access is on": ["无人值守访问已开启", "無人アクセスは有効です", "무인 접근이 켜져 있습니다", "El acceso desatendido está activo", "L’accès sans surveillance est activé", "Unbeaufsichtigter Zugriff ist eingeschaltet"],
+      "Unattended access is paused": ["无人值守访问已暂停", "無人アクセスは一時停止中です", "무인 접근이 일시 중지되었습니다", "El acceso desatendido está en pausa", "L’accès sans surveillance est suspendu", "Unbeaufsichtigter Zugriff ist pausiert"],
+      "Sessions require individual approval": ["当前需要逐次批准会话", "セッションごとに承認が必要です", "세션마다 승인이 필요합니다", "Cada sesión requiere aprobación", "Chaque session nécessite une approbation", "Jede Sitzung muss einzeln genehmigt werden"],
+      "When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.": [
+        "开启后，同一中继账号下的设备可直接连接本机终端与桌面。桌面共享和键鼠控制需要系统授权。",
+        "有効にすると、同じリレーアカウントの端末は現地で承認せずにターミナルやデスクトップを開けます。デスクトップと入力にはシステムの許可が必要です。",
+        "켜면 같은 릴레이 계정의 기기가 현지 승인 없이 터미널 또는 데스크톱을 열 수 있습니다. 데스크톱과 입력에는 시스템 권한이 필요합니다.",
+        "Con esta opción activa, los dispositivos de esta cuenta pueden abrir un terminal o escritorio sin aprobación local. El escritorio y la entrada requieren permisos del sistema.",
+        "Une fois cette option activée, les appareils de ce compte relais peuvent ouvrir un terminal ou un bureau sans approbation locale. Le bureau et la saisie nécessitent des autorisations système.",
+        "Bei eingeschaltetem Zugriff können Geräte dieses Relay-Kontos ohne lokale Genehmigung ein Terminal oder den Desktop öffnen. Desktop und Eingaben erfordern Systemberechtigungen."
+      ],
+      "Sign in to a relay account to enable unattended access.": [
+        "请先登录中继账号，再开启无人值守访问。",
+        "無人アクセスを有効にするには、リレーアカウントにサインインしてください。",
+        "무인 접근을 켜려면 릴레이 계정에 로그인하세요.",
+        "Inicia sesión en una cuenta del servidor de retransmisión para activar el acceso desatendido.",
+        "Connectez-vous à un compte relais pour activer l’accès sans surveillance.",
+        "Melde dich bei einem Relay-Konto an, um den unbeaufsichtigten Zugriff einzuschalten."
+      ],
       "Accept session requests from paired workbenches": ["接受已配对工作台的会话请求", "ペアリング済みワークベンチからのセッション要求を受け付ける", "페어링된 작업 공간의 세션 요청 받기", "Aceptar solicitudes de sesión de espacios de trabajo emparejados", "Accepter les demandes de session des espaces de travail associés", "Sitzungsanfragen von gekoppelten Arbeitsbereichen annehmen"],
       "Stop accepting session requests": ["停止接受会话请求", "セッション要求の受け付けを停止する", "세션 요청 받기 중지", "Dejar de aceptar solicitudes de sesión", "Ne plus accepter les demandes de session", "Keine Sitzungsanfragen mehr annehmen"],
       "No remote sessions": ["暂无远程会话", "リモートセッションはありません", "원격 세션 없음", "No hay sesiones remotas", "Aucune session à distance", "Keine Remotesitzungen"],
@@ -79999,7 +80030,7 @@ function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close,
     peers.value?.length === 0 && (0, import_react129.createElement)(
       "p",
       { className: "gb-wb-empty" },
-      t(accountUI ? "No remote workbenches yet." : "No paired workbenches yet.")
+      m(accountUI ? "Workbenches on the same relay account appear here." : "No paired workbenches yet.")
     ),
     peers.value?.length > 0 && (0, import_react129.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value.map((peer) => {
       const name = peer.name || peer.id;
@@ -80104,6 +80135,18 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
   };
   const incoming = inbound.value?.phones?.filter((peer) => peer.scope === "workbench") || [];
   const accountUI = hasRelayAccountUI();
+  const accountPeers = accountUI ? { ...peers, value: peers.value?.filter((peer) => peer.account) } : peers;
+  const invitedPeers = accountUI ? peers.value?.filter((peer) => !peer.account) : [];
+  const peerList = {
+    opening,
+    open,
+    refreshPeers,
+    activePeer,
+    close,
+    disabled,
+    forget: (peer) => setConfirm({ peer, incoming: false }),
+    confirmForget: (peer) => !confirm2?.incoming && confirmation(peer)
+  };
   return (0, import_react129.createElement)(
     import_react129.Fragment,
     null,
@@ -80115,19 +80158,18 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
         "section",
         { className: "gb-wb-saved gb-wb-surface", "aria-labelledby": savedHeading },
         (0, import_react129.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
-        (0, import_react129.createElement)(WorkbenchPeers, {
-          peers,
-          opening,
-          open,
-          refreshPeers,
-          activePeer,
-          close,
-          disabled,
-          accountUI,
-          forget: (peer) => setConfirm({ peer, incoming: false }),
-          confirmForget: (peer) => !confirm2?.incoming && confirmation(peer)
-        }),
-        (0, import_react129.createElement)(
+        (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: accountPeers, accountUI }),
+        invitedPeers?.length > 0 && (0, import_react129.createElement)(
+          "details",
+          { className: "gb-wb-disclosure" },
+          (0, import_react129.createElement)("summary", null, m("Workbenches added by invitation")),
+          (0, import_react129.createElement)(
+            "div",
+            { className: "gb-wb-access" },
+            (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: { value: invitedPeers } })
+          )
+        ),
+        !accountUI && (0, import_react129.createElement)(
           "details",
           { className: "gb-wb-disclosure gb-wb-pair" },
           (0, import_react129.createElement)("summary", null, (0, import_react129.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
@@ -80170,16 +80212,21 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           activePeer && button11(t("Return to workbench"), goLocal || close, { disabled })
         ),
         localSessions,
-        (0, import_react129.createElement)(
+        (!accountUI || incoming.length > 0) && (0, import_react129.createElement)(
           "details",
           { className: "gb-wb-disclosure" },
-          (0, import_react129.createElement)("summary", null, (0, import_react129.createElement)(Icon, { name: "sliders", size: 16 }), t("Access to this workbench")),
+          (0, import_react129.createElement)(
+            "summary",
+            null,
+            (0, import_react129.createElement)(Icon, { name: "sliders", size: 16 }),
+            m(accountUI ? "Access granted by invitation" : "Access to this workbench")
+          ),
           (0, import_react129.createElement)(
             "div",
             { className: "gb-wb-access" },
             (0, import_react129.createElement)(Status, { result: inbound }),
             (0, import_react129.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
-            inbound.value && (inbound.value.on ? button11(t("Create workbench invitation"), () => run2(async () => {
+            !accountUI && inbound.value && (inbound.value.on ? button11(t("Create workbench invitation"), () => run2(async () => {
               const result = await call("phone-pair", { scope: "workbench" });
               setCopied(false);
               setInvitation(result.pairing);
