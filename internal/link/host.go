@@ -57,8 +57,9 @@ type Request struct {
 	DeviceID        string
 	AccountKind     string
 	AccountDeviceID string
-	accountRealm    string
-	SessionView     string
+	// AccountRealm is set by the account listener after authenticating the peer.
+	AccountRealm string
+	SessionView  string
 }
 
 // CallError is an RPC failure with a code the phone sees.

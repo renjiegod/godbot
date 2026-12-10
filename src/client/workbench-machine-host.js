@@ -44,8 +44,7 @@ export function WorkbenchMachineHost({ client }) {
   const button = (label, action, id, props) => h('button', {
     type: 'button', disabled: busy, onClick: () => void act(action, id), ...props,
   }, m(label))
-  const enabled = state?.status.enabled
-  const permissions = state?.status.desktopPermissions
+  const { enabled, unattended, unattendedConfigured, accountReady, desktopPermissions: permissions } = state?.status ?? {}
   const sessions = state?.sessions ?? []
   function permission(label, granted, pane, settingsLabel) {
     return h('li', { className: 'gb-wb-host-item' },
@@ -91,8 +90,15 @@ export function WorkbenchMachineHost({ client }) {
       h('style', null, style),
       (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, m((actionError || error).replace(/^bot\/refused · /u, ''))),
       !state && !error && h('p', { role: 'status' }, m('Checking…')),
-      state?.status.supported && button(enabled ? 'Stop accepting session requests' : 'Accept session requests from paired workbenches',
-        enabled ? 'disable' : 'enable'),
+      state?.status.supported && h(Fragment, null,
+        enabled && h('p', { role: 'status' }, m(unattended ? 'Unattended access is on'
+          : unattendedConfigured ? 'Unattended access is paused' : 'Sessions require individual approval')),
+        h('p', { className: 'gb-wb-muted' }, m(accountReady
+          ? 'When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.'
+          : 'Sign in to a relay account to enable unattended access.')),
+        h('div', { className: 'gb-wb-nav' },
+          !unattended && button('Enable unattended access', 'enable-unattended', undefined, { disabled: busy || !accountReady }),
+          enabled && button(unattendedConfigured ? 'Turn off unattended access' : 'Stop accepting session requests', 'disable'))),
       enabled && state.status.desktopSupported && state.status.desktopReason &&
         h('p', { role: 'status' }, m(state.status.desktopReason)),
       permissions?.console === 'unlocked' && h(Fragment, null,

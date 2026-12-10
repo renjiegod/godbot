@@ -501,17 +501,9 @@ func (h *Host) manage(req controlRequest) (any, error) {
 			return nil, errors.New("session is no longer awaiting approval")
 		}
 		if req.Method == "approve" {
-			if s.mode == "desktop" {
-				for _, other := range h.sessions {
-					if other.state == "approved" && other.mode == "desktop" {
-						return nil, errors.New("disconnect the active desktop session first")
-					}
-				}
-				if err := h.approveDesktop(s); err != nil {
-					return nil, err
-				}
+			if err := h.approve(s); err != nil {
+				return nil, err
 			}
-			s.state, s.expires = "approved", time.Now().Add(lease)
 			h.record(s, "approve")
 		} else {
 			s.state, s.ended = "denied", time.Now()
@@ -530,7 +522,7 @@ func (h *Host) record(s *session, event string) {
 	h.config.history = h.config.history[max(0, len(h.config.history)-256):]
 	var err error
 	if h.workbench != nil {
-		err = h.saveWorkbenchSettings(h.workbench.Enabled)
+		err = h.saveWorkbenchSettings(h.workbench.Enabled, h.workbench.UnattendedRealm)
 	} else {
 		err = h.config.save(h.dir)
 	}

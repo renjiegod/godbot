@@ -134,6 +134,9 @@ func (h *Host) manageDesktopControl(action, id string) (any, error) {
 			return nil, errors.New("unknown desktop session")
 		}
 		h.endDesktopControl(s, "control_revoked")
+		if h.workbench != nil && h.workbench.unattended(s.peer.AccountRealm) {
+			s.controlRevoked = true
+		}
 		return s.view(), nil
 	}
 	for _, s := range h.sessions {
@@ -174,14 +177,22 @@ func (h *Host) desktopCallLocked(ctx context.Context, s *session, method string,
 	defer h.mu.Unlock()
 	switch method {
 	case "desktop.requestControl":
+		if s.controlRevoked {
+			return nil, bad("SCOPE_DENIED", "The target owner revoked keyboard and pointer control for this session")
+		}
 		if d.lastSequence == 0 || !h.desktopStatus().control {
 			return nil, bad("CONTROL_UNAVAILABLE", "A live desktop and Accessibility permission on the target Mac are required")
 		}
 		if !s.control && s.controlRequest == "" {
-			s.controlRequest = uuid.NewString()
-			s.controlExpires = now.Add(approval)
 			s.controlReason = ""
-			h.record(s, "control_requested")
+			if h.workbench != nil && h.workbench.unattended(s.peer.AccountRealm) {
+				s.control = true
+				h.record(s, "control_granted_unattended")
+			} else {
+				s.controlRequest = uuid.NewString()
+				s.controlExpires = now.Add(approval)
+				h.record(s, "control_requested")
+			}
 		}
 		return s.view(), nil
 	case "desktop.releaseControl":
@@ -189,7 +200,7 @@ func (h *Host) desktopCallLocked(ctx context.Context, s *session, method string,
 		return s.view(), nil
 	case "desktop.input":
 		if !s.control {
-			return nil, bad("SCOPE_DENIED", "The target owner must approve keyboard and pointer control")
+			return nil, bad("SCOPE_DENIED", "Keyboard and pointer control are not active for this session")
 		}
 		if p.Input == nil || !p.Input.valid() {
 			return nil, bad("INVALID_PARAMS", "Invalid desktop input")

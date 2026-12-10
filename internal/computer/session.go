@@ -44,6 +44,7 @@ type session struct {
 	controlRequest string
 	controlExpires time.Time
 	controlReason  string
+	controlRevoked bool
 }
 
 func (s *session) live() bool { return s.state == "pending" || s.state == "approved" }
@@ -184,12 +185,34 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 	lifetime, cancel := context.WithCancel(context.Background())
 	s := &session{peer: peer, id: uuid.NewString(), requestID: p.RequestID, mode: p.Mode, state: "pending",
 		expires: now.Add(approval), lifetime: lifetime, cancel: cancel}
-	if h.workbench == nil && peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
+	event := "open"
+	if h.workbench != nil && h.workbench.unattended(peer.AccountRealm) {
+		if err := h.approve(s); err != nil {
+			cancel()
+			return nil, err
+		}
+		event = "open_unattended"
+	} else if h.workbench == nil && peer.AccountKind == "" && slices.Contains(h.config.grants[peer.DeviceID], "terminal") {
 		s.state, s.expires = "approved", now.Add(lease)
 	}
 	h.sessions[s.id] = s
-	h.record(s, "open")
+	h.record(s, event)
 	return s.view(), nil
+}
+
+func (h *Host) approve(s *session) error {
+	if s.mode == "desktop" {
+		for _, other := range h.sessions {
+			if other.state == "approved" && other.mode == "desktop" {
+				return bad("BUSY", "disconnect the active desktop session first")
+			}
+		}
+		if err := h.approveDesktop(s); err != nil {
+			return bad("DESKTOP_UNAVAILABLE", err.Error())
+		}
+	}
+	s.state, s.expires = "approved", time.Now().Add(lease)
+	return nil
 }
 
 func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, peer link.Request) (any, error) {
@@ -201,7 +224,7 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 		}
 		hello := h.hello()
 		if h.workbench != nil {
-			enabled := h.workbench.Enabled
+			enabled := h.workbench.admits(peer)
 			caps := h.desktopStatus()
 			hello["terminal"], hello["enabled"] = enabled, enabled
 			hello["desktop"], hello["control"] = enabled && caps.view, enabled && caps.control
@@ -220,8 +243,12 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 		h.mu.Unlock()
 		return nil, bad("SESSION_CLOSED", "The connection closed")
 	}
-	if h.workbench != nil && !h.workbench.Enabled {
+	if h.workbench != nil && !h.workbench.admits(peer) {
+		accountOnly := h.workbench.UnattendedRealm != ""
 		h.mu.Unlock()
+		if accountOnly {
+			return nil, bad("SCOPE_DENIED", "Terminal and desktop access requires a device signed in to the target's relay account")
+		}
 		return nil, bad("REMOTE_ACCESS_DISABLED", "The target owner has turned off terminal and desktop access")
 	}
 	if method == "session.open" {
