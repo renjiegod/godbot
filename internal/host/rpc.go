@@ -262,7 +262,7 @@ func (r *Runtime) rpcState(ctx context.Context, args json.RawMessage) team.Reply
 	if err != nil {
 		return engineFailure(err)
 	}
-	state := map[string]any{"sessionId": sessionID, "status": "idle",
+	state := map[string]any{"sessionId": sessionID, "status": "idle", "canSendSteer": snapshot.CanSendSteer,
 		"queue": map[string]any{"nextStep": nonNil(snapshot.NextStep), "nextTurn": nonNil(snapshot.NextTurn)}}
 	if snapshot.Running {
 		state["status"] = "running"
@@ -295,7 +295,7 @@ func (r *Runtime) ChatQueue(ctx context.Context, sessionID string) (map[string]a
 				"editable": turns.IsChatQueueEditable(item)})
 		}
 	}
-	return object{"sessionId": sessionID, "items": items, "running": state.Running,
+	return object{"sessionId": sessionID, "items": items, "running": state.Running, "turn": state.Turn.Turn, "canSendSteer": state.CanSendSteer,
 		"canSteer": state.Running && !r.automaticAgentRoute(sessionID)}, nil
 }
 

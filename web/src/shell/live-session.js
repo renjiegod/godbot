@@ -48,7 +48,7 @@ function createStore(initial) {
 }
 
 export function createLiveSession(sessionId, { rpc = callRpc, writable = true } = {}) {
-  const store = createStore({ sessionId, running: false, pendingSubmissions: [], inbox: EMPTY_INBOX, subagent: null })
+  const store = createStore({ sessionId, running: false, steerTurn: null, pendingSubmissions: [], inbox: EMPTY_INBOX, subagent: null })
   const useStore = createStoreHook(store)
   let reading = 0
   let closed = false
@@ -70,10 +70,10 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
       if (part === sessionId || !part) return
       sessionId = part
       reading += 1
-      store.set(state => ({ ...state, sessionId, running: false, inbox: EMPTY_INBOX }))
+      store.set(state => ({ ...state, sessionId, running: false, steerTurn: null, inbox: EMPTY_INBOX }))
     },
     setRunning(running) {
-      store.set(state => (state.running === running ? state : { ...state, running }))
+      store.set(state => (state.running === running ? state : { ...state, running, steerTurn: running ? state.steerTurn : null }))
     },
     addPending(entry) {
       if (closed) { releasePendingPhotos(entry); return }
@@ -99,7 +99,8 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
           updateEntry(requestId, () => {
             if (status === 'unknown') return { delivery: 'unknown' }
             const claimed = status === 'moving' || status === 'running' || status === 'completed'
-            return { delivery: status, sent: true, retry: undefined, ...(claimed ? { placement: 'transcript' } : {}) }
+            return { delivery: status, sent: true, retry: undefined,
+              ...(claimed ? { placement: 'transcript' } : status === 'queued' ? { placement: 'queued' } : {}) }
           })
           return result
         } catch {
@@ -130,12 +131,14 @@ export function createLiveSession(sessionId, { rpc = callRpc, writable = true } 
         const result = await rpc('session/state', { request: { sessionId } })
         if (closed || order !== reading || !result?.ok) return
         const inbox = queueProjection(result.value)
+        const { status, canSendSteer, turn } = result.value
+        const steerTurn = status === 'running' && canSendSteer === true && Number.isSafeInteger(turn) && turn > 0 ? turn : null
         store.set((state) => {
-          const same = JSON.stringify(state.inbox) === JSON.stringify(inbox)
+          const same = state.steerTurn === steerTurn && JSON.stringify(state.inbox) === JSON.stringify(inbox)
           const next = keepPending(state, settleSubmissions(state.pendingSubmissions, {
-            queue: inbox['next-turn'], turnRunning: result.value.status === 'running',
+            queue: inbox['next-turn'], turnRunning: status === 'running',
           }))
-          return same ? next : { ...next, inbox }
+          return same ? next : { ...next, inbox, steerTurn }
         })
       } catch { /* The next event reads it again. */ }
     },

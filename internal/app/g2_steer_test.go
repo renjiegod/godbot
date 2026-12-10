@@ -3,12 +3,15 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
@@ -284,4 +287,121 @@ func TestTeamChatQueueSteer(t *testing.T) {
 	if r := h.try("chat-queue-steer", action); r.OK || r.Error.Code != "session/queue-item-not-found" {
 		t.Fatalf("replayed a claimed input: %+v", r)
 	}
+}
+
+func TestChatSendMode(t *testing.T) {
+	h := newG2Host(t)
+	release := make(chan struct{})
+	h.model.Respond(func(ctx context.Context, call fakemessages.Call) any {
+		if strings.Contains(call.LastUserInput(), "Hold the first step") && !strings.Contains(call.LastUserInput(), "Add this") {
+			select {
+			case <-release:
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		return "Done."
+	})
+	h.start()
+	part := h.part(lead.id)
+	send := func(id, text, mode string, expectedTurn int64) {
+		h.call("send", map[string]any{"sessionId": part, "requestId": id, "text": text,
+			"mode": mode, "expectedTurn": expectedTurn}, nil)
+	}
+	h.call("send", map[string]any{"sessionId": part, "text": "Hold the first step"}, nil)
+	h.model.Wait(t, "the first model step is running", func(c []fakemessages.Call) bool {
+		return slices.ContainsFunc(c, func(call fakemessages.Call) bool {
+			return strings.Contains(call.LastUserInput(), "Hold the first step")
+		})
+	})
+	var page struct {
+		Queue struct {
+			CanSendSteer bool
+			Turn         int64
+		}
+	}
+	h.call("chat", map[string]any{"botId": lead.id, "includeQueue": true}, &page)
+	var state struct {
+		CanSendSteer bool
+		Turn         int64
+	}
+	if reply := h.rpc("session/state", map[string]any{"request": map[string]any{"sessionId": part}}, &state); !reply.OK {
+		t.Fatalf("session state: %+v", reply.Error)
+	}
+	if !state.CanSendSteer || state.Turn <= 0 || state.Turn != page.Queue.Turn || !page.Queue.CanSendSteer {
+		t.Fatalf("Web and phone must offer the same active turn: %+v / %+v", state, page.Queue)
+	}
+	send("deferred", "Next job", "queue", state.Turn)
+	send("late", "Stale steer", "steer", state.Turn+1)
+	send("command", "/compact", "steer", state.Turn)
+	send("steered", "Add this to the current job", "steer", state.Turn)
+	send("steered", "Add this to the current job", "steer", state.Turn)
+	step, next := h.queue(part)
+	mustEqual(t, "same-turn input count", len(step), 1)
+	mustEqual(t, "FIFO input count", len(next), 3)
+	if turns := turnEnds(h.events(part)); len(turns) != 0 {
+		t.Fatalf("the send interrupted the original turn: %+v", turns)
+	}
+	close(release)
+	h.idle(part)
+	events := chatSendEvents(h.events(part))
+	mustEqual(t, "same-turn inputs", userMessagesOf(events, state.Turn), [][2]any{
+		{int64(1), "Hold the first step"}, {int64(2), "Add this to the current job"},
+	})
+	mustEqual(t, "queued input order", userTexts(events), []string{
+		"Hold the first step", "Add this to the current job", "Next job", "Stale steer", "/compact",
+	})
+	mustEqual(t, "turn results", endKinds(events), []string{"completed", "completed", "completed", "completed"})
+}
+
+func TestChatSendModeSteersLiveCodexTurn(t *testing.T) {
+	def, ok := cli.Lookup("local-codex-cli", nil)
+	if !ok {
+		t.Fatal("no Codex definition")
+	}
+	bot := seedBot{id: "codex-chat", name: "Codex fixture", model: def.Route() + "/default", main: true}
+	h := newG2Host(t, bot)
+	setupFreshConversationCLI(t, h, def)
+	h.startChild()
+	part := h.part(bot.id)
+	h.call("send", map[string]any{"sessionId": part, "text": "hold for new follow-up"}, nil)
+	var state struct {
+		CanSendSteer bool
+		Turn         int64
+	}
+	request := map[string]any{"request": map[string]any{"sessionId": part}}
+	until(t, "native Codex turn can steer", func() bool {
+		return h.rpc("session/state", request, &state).OK && state.CanSendSteer && state.Turn > 0
+	})
+	const content = "take this in the running Codex turn"
+	followup := map[string]any{"sessionId": part, "text": content, "requestId": "native-steer",
+		"mode": "steer", "expectedTurn": state.Turn}
+	h.call("send", followup, nil)
+	h.call("send", followup, nil)
+	until(t, "native Codex fixture confirms steer", func() bool {
+		raw, _ := os.ReadFile(filepath.Join(h.bin, "prompts.jsonl"))
+		for _, line := range strings.Split(string(raw), "\n") {
+			if strings.Contains(line, `"method":"turn/steer"`) && strings.Contains(line, content) {
+				return true
+			}
+		}
+		return false
+	})
+	events := chatSendEvents(h.events(part))
+	mustEqual(t, "one host turn", len(ofType(events, session.TypeTurnStart)), 1)
+	mustEqual(t, "no cut or native restart", len(turnEnds(events)), 0)
+	mustEqual(t, "same-turn native inputs", userMessagesOf(events, state.Turn), [][2]any{
+		{int64(1), "hold for new follow-up"}, {int64(2), content},
+	})
+}
+
+func chatSendEvents(events []session.Event) []session.Event {
+	return slices.DeleteFunc(events, func(event session.Event) bool {
+		if event.Type != session.TypeUserMessage {
+			return false
+		}
+		var input struct{ Source struct{ Kind string } }
+		_ = json.Unmarshal(event.Data, &input)
+		return input.Source.Kind != "user"
+	})
 }

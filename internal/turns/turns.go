@@ -110,6 +110,7 @@ type PromptRequest struct {
 	RequestID      string
 	SessionID      string
 	Mode           Mode
+	ExpectedTurn   int64 // owner chat input bound to this running turn
 	Content        []llm.Block
 	ClientTimeZone string
 	OwnerInput     bool            // authenticated workspace owner, set by the host
@@ -190,6 +191,13 @@ type Executor interface {
 	// An *llm.Failure error ends the turn with that failure; ctx is cancelled with
 	// the turn's abort cause when the turn is stopped.
 	Step(ctx context.Context, step *Step) (StepEnd, error)
+}
+
+// ChatSteerer reports whether the executor can take more input in this turn.
+// A native executor returns a wake function that opens its next host step without
+// stopping the native turn. The engine wakes it only after journaling the input.
+type ChatSteerer interface {
+	ChatSteer(sessionID string, turn int64) (wake func(), ok bool)
 }
 
 // PreStepper is agent/pre-step: it may turn a step down (the turn ends blocked, no
@@ -564,10 +572,11 @@ func (e *Engine) pendingLocked(ctx context.Context, sessionID string) (nextStep,
 
 // SessionState is a snapshot of a session's inbox and running turn.
 type SessionState struct {
-	NextStep []Message
-	NextTurn []Message
-	Turn     TurnView
-	Running  bool
+	NextStep     []Message
+	NextTurn     []Message
+	Turn         TurnView
+	Running      bool
+	CanSendSteer bool
 }
 
 // SessionState reads the queue and turn under the same lock so claiming an input
@@ -580,5 +589,6 @@ func (e *Engine) SessionState(ctx context.Context, sessionID string) (SessionSta
 		return SessionState{}, err
 	}
 	turn, running := e.turnLocked(sessionID)
-	return SessionState{NextStep: nextStep, NextTurn: nextTurn, Turn: turn, Running: running}, nil
+	_, canSendSteer := e.chatSteerLocked(e.agents[sessionID], turn.Turn)
+	return SessionState{NextStep: nextStep, NextTurn: nextTurn, Turn: turn, Running: running, CanSendSteer: canSendSteer}, nil
 }

@@ -18,7 +18,9 @@ import {
   approvalsFor,
   bytesToBase64,
   clipboardFiles,
+  draftCanSteer,
   draftEmpty,
+  enterQueues,
   enterSends,
   goalInvocation,
   goalNote,
@@ -60,6 +62,10 @@ function sendResultUncertain(error) {
 // The send button reads as the DSH composer's does ("发送消息" in Chinese), not as
 // the team's shorter "Send" of other surfaces.
 const sendLabel = () => (language().toLowerCase().startsWith('zh') ? '发送消息' : 'Send message')
+const sendModeLabels = {
+  steer: ['Steer', 'Send to current turn'],
+  queue: ['Queue', 'Queue message'],
+}
 
 function StopIcon() {
   return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true },
@@ -448,15 +454,16 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   // back submits once it is (a busy host answers a send after the model already
   // has it). The refs see the latest state from any closure.
   const busyRef = useRef(false)
-  const queuedRef = useRef(false)
+  const queuedRef = useRef(null)
   const submitRef = useRef(null)
   const sendAttempt = useRef(null)
   const setBusy = (value) => {
     busyRef.current = value
     setBusyState(value)
     if (!value && queuedRef.current) {
-      queuedRef.current = false
-      setTimeout(() => { void submitRef.current?.() }, 0)
+      const queued = queuedRef.current
+      queuedRef.current = null
+      setTimeout(queued, 0)
     }
   }
   const [stopping, setStopping] = useState(false)
@@ -466,7 +473,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
   const quote = useUi?.(state => state.quote?.sessionId === sessionId ? state.quote : null)
-  const { running, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
+  const { running, steerTurn, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
   const work = useWork(value => value)
   const approvals = useMemo(() => approvalsFor(work, target), [work, target])
   const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
@@ -641,7 +648,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }
   }
 
-  const send = async ({ requestId, text, attachments }, current) => {
+  const send = async (request, current) => {
+    const { requestId, attachments } = request
     setBusy(true)
     let sending = false
     try {
@@ -659,14 +667,16 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         }
       }
       sending = true
-      await call('send', sendPayload({ sessionId: live.store.getSnapshot().sessionId, text, requestId }, imageIds, fileIds))
+      const sendPart = request.mode === 'steer' ? request.sessionId : live.store.getSnapshot().sessionId
+      await call('send', sendPayload({ ...request, sessionId: sendPart }, imageIds, fileIds))
       if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
       live.markSent(requestId)
+      if (request.mode === 'steer') void live.refresh()
       onSent?.()
     } catch (error) {
       if (trackDelivery && sending && sendResultUncertain(error)) {
         if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
-        live.markUncertain(requestId, () => send({ requestId, text, attachments }, current))
+        live.markUncertain(requestId, () => send(request, current))
         onSent?.()
         return
       }
@@ -682,10 +692,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }
   }
 
-  const submit = async () => {
+  const submit = async (mode, expectedTurn) => {
     if (disabled || preparing) return
     if (busyRef.current) {
-      queuedRef.current = true
+      queuedRef.current = () => { void submitRef.current?.(mode, expectedTurn) }
       return
     }
     const current = drafts.get(draftId)
@@ -696,7 +706,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         return
       }
     }
-    const plan = submission(current, { sessionId, running: live.store.getSnapshot().running, allowSide: localCommands })
+    const state = live.store.getSnapshot()
+    const boundTurn = mode === 'steer' && state.sessionId === sessionId && state.steerTurn === expectedTurn ? expectedTurn : null
+    const plan = submission(current, { sessionId: state.sessionId, running: state.running, steerTurn: boundTurn, mode, allowSide: localCommands })
     if (plan.kind === 'empty') return
     if (plan.kind === 'side') {
       setBusy(true)
@@ -719,10 +731,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const { requestId } = sendAttempt.current
     const entry = {
       requestId,
-      sessionId,
+      sessionId: plan.sessionId,
       ...(trackDelivery ? { trackDelivery: true } : {}),
       text: plan.text,
       placement: plan.placement,
+      mode: plan.mode,
       at: Date.now(),
       sent: false,
       // The pending projection owns its URLs. Clearing or restoring a draft cannot invalidate it.
@@ -735,7 +748,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setMenu(null)
-    await send({ requestId, text: plan.text, attachments: plan.attachments }, current)
+    await send({ ...plan, requestId }, current)
   }
 
   submitRef.current = submit
@@ -777,6 +790,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     }
     if (event.key !== 'Enter') return
     if (event.isComposing || event.keyCode === 229) return
+    if (canSteerDraft && enterQueues(event)) {
+      event.preventDefault()
+      void submit('queue')
+      return
+    }
     if (!enterSends(event, roster.prefs)) {
       if (!event.ctrlKey && !event.metaKey && !event.altKey) {
         event.preventDefault()
@@ -792,7 +810,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       void steer()
       return
     }
-    void submit()
+    void submit(primaryMode, steerTurn)
   }
 
   const onPaste = (event) => {
@@ -821,6 +839,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const empty = draftEmpty(draft)
+  const canSteerDraft = !command && draftCanSteer(draft, { running, steerTurn })
+  const primaryMode = !running || command || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
+  const sendDisabled = disabled || empty || busy || preparing > 0
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
   const inChat = pendingSubmissions.filter(entry => entry.placement === 'transcript')
@@ -829,7 +850,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const steerReady = empty && waitingForTurn
   const delivery = pendingSubmissions.findLast(entry => entry.trackDelivery && entry.delivery)
   const deliveryStatus = delivery && (connectionError ? 'reconnecting' : delivery.delivery)
-  const sendStatus = deliveryStatus ? t(remoteDeliveryLabels[deliveryStatus])
+  const steerWaiting = deliveryStatus
+    ? deliveryStatus === 'accepted' && delivery.mode === 'steer' && !delivery.inTranscript
+    : inChat.some(entry => entry.mode === 'steer' && entry.sent)
+  const sendStatus = steerWaiting ? t('Waiting for the Bot to read this message')
+    : deliveryStatus ? t(remoteDeliveryLabels[deliveryStatus])
     : waitingForTurn ? t('Waiting for the current turn')
       : inChat.some(entry => entry.sent) ? t(localCommands ? 'Message accepted. Starting…' : remoteDeliveryLabels.accepted)
         : inChat.length > 0 ? t('Sending…') : null
@@ -934,7 +959,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
           'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
         }, h(StopIcon)) : null,
-        !running || !empty ? h(SendButton, { disabled: disabled || empty || busy || preparing > 0, onSend: submit }) : null))))
+        canSteerDraft ? h('button', {
+          type: 'button', className: 'gb-soft gb-soft-sm gb-cmp-queue', 'aria-label': t('Queue message'),
+          'aria-keyshortcuts': 'Meta+Enter Control+Enter', title: t('Queue message'), disabled: sendDisabled,
+          onMouseDown: keepFocus, onClick: () => { void submit('queue') },
+        }, t('Queue')) : null,
+        !running || !empty ? h(SendButton, { mode: primaryMode, disabled: sendDisabled, onSend: () => { void submit(primaryMode, steerTurn) } }) : null))))
 }
 
 function ComposerCard({ running, children, ...props }) {
@@ -947,12 +977,13 @@ function ComposerCard({ running, children, ...props }) {
   }, children)
 }
 
-function SendButton({ disabled, onSend, type = 'button' }) {
-  const label = sendLabel()
+function SendButton({ disabled, onSend, mode, type = 'button' }) {
+  const labels = sendModeLabels[mode]
+  const label = labels ? t(labels[1]) : sendLabel()
   return h('button', {
-    type, className: 'gb-cmp-send', 'aria-label': label, title: label, disabled,
+    type, className: 'gb-cmp-send', 'data-send-mode': mode, 'aria-label': label, title: label, disabled,
     onMouseDown: keepFocus, onClick: onSend,
-  }, h(ArrowUpIcon))
+  }, labels ? t(labels[0]) : h(ArrowUpIcon))
 }
 
 // The workbench grant sends text. Reuse the editor and send affordance with

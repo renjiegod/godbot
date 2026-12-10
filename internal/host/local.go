@@ -104,7 +104,8 @@ func newLocalAgents(r *Runtime) *localAgents {
 		Background: l.background,
 		Native:     r.history.native,
 		Observe: func(sessionID string, e cli.Event) {
-			if e.Type == cli.EventTasks {
+			switch e.Type {
+			case cli.EventTasks, cli.EventAccepted, cli.EventCompaction, cli.EventDone:
 				r.liveChanged()
 			}
 		},

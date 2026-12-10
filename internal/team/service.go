@@ -616,7 +616,7 @@ func (s *Service) hello(v *readView, body object, caller Caller) object {
 			advertised = append(advertised, "host-maintenance-v1")
 		}
 		if _, supported := s.config.Writer.(chatQueueReader); supported && caller.IsOwner() {
-			advertised = append(advertised, "chat-queue", "chat-queue-update")
+			advertised = append(advertised, "chat-queue", "chat-queue-update", "chat-send-mode")
 		}
 		for index, capability := range advertised {
 			if capability == "bot-failover" {

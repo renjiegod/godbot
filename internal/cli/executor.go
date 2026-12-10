@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -151,20 +152,23 @@ type liveTurn struct {
 	acpArmed   bool
 	acpEnding  bool
 
-	mu       sync.Mutex
-	queue    []item
-	wake     chan struct{}
-	pending  map[string]pendingCall
-	ended    bool
-	carry    []Input // input a refused steer left for a turn of its own
-	messages []llm.Message
-	binding  Binding
-	abort    sync.Once
+	mu         sync.Mutex
+	queue      []item
+	wake       chan struct{}
+	pending    map[string]pendingCall
+	ended      bool
+	compacting bool
+	steerWake  bool
+	carry      []Input // input a refused steer left for a turn of its own
+	messages   []llm.Message
+	binding    Binding
+	abort      sync.Once
 }
 
 type item struct {
 	event Event
 	call  *teamCall
+	steer bool
 }
 
 type teamCall struct {
@@ -194,6 +198,9 @@ func (lt *liveTurn) next(ctx context.Context) (item, bool) {
 		if len(lt.queue) > 0 {
 			it := lt.queue[0]
 			lt.queue = lt.queue[1:]
+			if it.steer {
+				lt.steerWake = false
+			}
 			lt.mu.Unlock()
 			return it, true
 		}
@@ -247,6 +254,39 @@ func (x *Executor) running(sessionID string) bool {
 	defer x.mu.Unlock()
 	lt := x.turns[sessionID]
 	return lt != nil && !lt.isEnded()
+}
+
+// ChatSteer checks the current native turn. The wake only closes the host's
+// stream segment so the next step can send the input through the CLI protocol.
+func (x *Executor) ChatSteer(sessionID string, turn int64) (func(), bool) {
+	x.mu.Lock()
+	lt := x.turns[sessionID]
+	x.mu.Unlock()
+	if lt == nil || lt.turn != turn || lt.background || lt.acpKey != "" {
+		return nil, false
+	}
+	lt.mu.Lock()
+	id, ready := lt.id, !lt.ended && !lt.compacting && len(lt.pending) == 0 && len(lt.carry) == 0
+	lt.mu.Unlock()
+	if !ready || !x.runner.canSteerTurn(sessionID, id) {
+		return nil, false
+	}
+	return lt.wakeForSteer, true
+}
+
+func (lt *liveTurn) wakeForSteer() {
+	lt.mu.Lock()
+	if lt.steerWake || lt.ended {
+		lt.mu.Unlock()
+		return
+	}
+	lt.steerWake = true
+	lt.queue = append(lt.queue, item{steer: true})
+	lt.mu.Unlock()
+	select {
+	case lt.wake <- struct{}{}:
+	default:
+	}
 }
 
 func (lt *liveTurn) isEnded() bool {
@@ -303,7 +343,13 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 				return nil, coded(CodeInterrupted, "the ACP turn is stopping")
 			}
 		} else if input := x.inputOf(ctx, claimed); len(input) > 0 && !lt.background {
-			if err := x.runner.Steer(ctx, sessionID, input); err != nil {
+			lt.mu.Lock()
+			id := lt.id
+			lt.mu.Unlock()
+			if err := x.runner.steer(ctx, sessionID, id, input); err != nil {
+				if DeliveryUnknown(err) && slices.ContainsFunc(claimed, turns.IsChatSteer) {
+					return nil, coded(CodeError, "The native Agent did not confirm receiving the follow-up.")
+				}
 				// The CLI's turn ended meanwhile: the input starts one of its own
 				// when this one's end has been read.
 				lt.mu.Lock()
@@ -609,6 +655,10 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		x.cfg.Native(sessionID, lt.turn, *e.Tool)
 	}
 	switch e.Type {
+	case EventCompaction:
+		lt.mu.Lock()
+		lt.compacting = e.Compaction == "started"
+		lt.mu.Unlock()
 	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry, EventDone:
 		lt.push(item{event: e})
 	}
@@ -884,6 +934,12 @@ func (s *turnStream) addUsage(usage *llm.Usage) {
 
 func (s *turnStream) read(it item) {
 	x, lt := s.x, s.lt
+	if it.steer {
+		s.closeBlocks()
+		s.emit(llm.Chunk{Type: llm.ChunkFinish, Finish: &llm.Finish{Kind: llm.FinishStop}})
+		s.finished = true
+		return
+	}
 	if it.call != nil {
 		lt.mu.Lock()
 		lt.pending[it.call.ID] = pendingCall{call: it.call}

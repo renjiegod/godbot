@@ -12,6 +12,7 @@ import {
   composerTarget,
   createDraftStore,
   draftEmpty,
+  enterQueues,
   enterSends,
   isRunning,
   MAX_STAGE_BYTES,
@@ -223,6 +224,12 @@ test('menu and Enter keys follow the composer rules', () => {
   assert.equal(enterSends(key('Enter', { shiftKey: true }), {}), false)
   assert.equal(enterSends(key('Enter', { keyCode: 229 }), {}), false)
   assert.equal(enterSends(key('Enter'), { enterToSend: false }), false)
+  assert.equal(enterQueues(key('Enter')), false)
+  assert.equal(enterQueues(key('Enter', { metaKey: true })), true)
+  assert.equal(enterQueues(key('Enter', { ctrlKey: true })), true)
+  assert.equal(enterQueues(key('Enter', { altKey: true, ctrlKey: true })), false)
+  assert.equal(enterQueues(key('Enter', { shiftKey: true, metaKey: true })), false)
+  assert.equal(enterQueues(key('Enter', { metaKey: true, isComposing: true })), false)
 })
 
 test('submission turns a draft into a send, a side question or nothing', () => {
@@ -239,6 +246,23 @@ test('submission turns a draft into a send, a side question or nothing', () => {
   assert.deepEqual(sendPayload({ sessionId: 's1', text: '', requestId: 'r2' }, ['img-1']), { sessionId: 's1', text: '', requestId: 'r2', images: ['img-1'] })
   assert.deepEqual(sendPayload({ sessionId: 's1', text: '', requestId: 'r3' }, ['img-1'], ['file-1']),
     { sessionId: 's1', text: '', requestId: 'r3', images: ['img-1'], files: ['file-1'] })
+})
+
+test('ordinary follow-ups steer a confirmed turn, with a queue override and separate command and attachment handling', () => {
+  const active = { sessionId: 's1', running: true, steerTurn: 4 }
+  const plan = submission({ text: 'Check /src/a.ts', attachments: [] }, active)
+  assert.equal(plan.placement, 'transcript')
+  assert.deepEqual(sendPayload({ ...plan, requestId: 'r1' }), {
+    sessionId: 's1', text: 'Check /src/a.ts', requestId: 'r1', mode: 'steer', expectedTurn: 4,
+  })
+  const queued = submission({ text: 'Another task' }, { ...active, mode: 'queue' })
+  assert.equal(queued.placement, 'queued')
+  assert.deepEqual(sendPayload({ ...queued, requestId: 'r2' }), { sessionId: 's1', text: 'Another task', requestId: 'r2', mode: 'queue' })
+  assert.equal(submission({ text: '/compact' }, active).placement, 'queued')
+  assert.equal(submission({ text: '/src/a.ts' }, active).expectedTurn, 4)
+  assert.equal(submission({ text: 'Check this', attachments: [{ type: 'image' }] }, active).placement, 'queued')
+  assert.equal(submission({ text: 'Wait' }, { ...active, steerTurn: null }).placement, 'queued')
+  assert.equal(submission({ text: 'Start' }, { ...active, running: false }).mode, undefined)
 })
 
 test('clipboard file paste accepts mixed file types and leaves text-only paste alone', () => {
@@ -505,6 +529,36 @@ test('a first send shows startup status, while a later send waits for the active
   assert.match(waiting, /Waiting for the current turn/)
   assert.match(waiting, /data-queue-dock/)
   assert.doesNotMatch(waiting, /Message accepted\. Starting/)
+})
+
+test('the composer shows both actions for a steerable turn and moves a declined steer to the queue', async () => {
+  const props = writableProps()
+  const render = () => renderToStaticMarkup(h(WritableComposer, props))
+  let state = { status: 'running', turn: 4, canSteer: true, queue: {} }
+  props.live = createLiveSession('bot-lead', { rpc: async () => ({ ok: true, value: state }) })
+  props.live.setRunning(true)
+  props.drafts.set(props.target.sessionId, { text: 'Correction' })
+  await props.live.refresh()
+  assert.match(render(), /data-send-mode="queue"/)
+  assert.doesNotMatch(render(), /aria-label="Send to current turn"/)
+
+  state = { ...state, canSendSteer: true }
+  await props.live.refresh()
+  assert.equal(props.live.store.getSnapshot().steerTurn, 4)
+  assert.match(render(), /aria-label="Queue message"/)
+  assert.match(render(), /aria-label="Send to current turn"/)
+  assert.match(render(), /aria-keyshortcuts="Meta\+Enter Control\+Enter"/)
+
+  props.live.addPending({ requestId: 'steer-1', text: 'Correction', placement: 'transcript', mode: 'steer', sent: true })
+  assert.match(render(), /Waiting for the Bot to read this message/)
+  state = { status: 'idle', queue: { nextTurn: [{
+    id: 'q1', source: { kind: 'user', rpcId: 'steer-1' }, content: [{ type: 'text', text: 'Correction' }],
+  }] } }
+  await props.live.refresh()
+  assert.equal(props.live.store.getSnapshot().steerTurn, null)
+  assert.deepEqual(props.live.store.getSnapshot().pendingSubmissions, [])
+  assert.match(render(), /data-queue-dock/)
+  assert.doesNotMatch(render(), /Waiting for the Bot to read this message|Send to current turn/)
 })
 
 test('a paired send with a lost acknowledgement is reconciled across parts by request ID', async () => {

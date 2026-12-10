@@ -308,9 +308,10 @@ func (s *Service) workbenchSessionState(ctx context.Context, part string) Reply 
 	if yes(queue["running"]) {
 		status = "running"
 	}
-	return Success(object{"sessionId": part, "status": status, "canSteer": queue["canSteer"], "queue": object{
-		"nextStep": []object{}, "nextTurn": queue["items"],
-	}})
+	return Success(object{"sessionId": part, "status": status, "turn": queue["turn"],
+		"canSteer": queue["canSteer"], "canSendSteer": queue["canSendSteer"], "queue": object{
+			"nextStep": []object{}, "nextTurn": queue["items"],
+		}})
 }
 
 func (s *Service) workbenchExchange(ctx context.Context, endpoint string, body object) Reply {

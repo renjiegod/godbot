@@ -932,6 +932,19 @@ html, body, #root {
   color: var(--bt-accent-ink, #ffffff);
 }
 
+.gb-cmp-send[data-send-mode] {
+  width: auto;
+  padding-inline: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.gb-cmp-queue {
+  flex: none;
+  height: 32px;
+  border-radius: 999px;
+}
+
 .gb-cmp-send:disabled {
   opacity: 0.35;
   cursor: default;
