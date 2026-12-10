@@ -1438,6 +1438,13 @@
       "behavior": "E15 uses one provider inventory for its API and overview checks on both host runtimes.",
       "dataFormat": "The usage response and overview provider identifiers stay the same.",
       "goTask": "GB-467 checks Go DSH in the API and overview provider inventory."
+    },
+    {
+      "delta": "e6b750d23cb80ab3c6a54401024719e9c2b95151de2e56be2300cf5deecff30b",
+      "contract": "Web discovers Go workbenches through the relay account and manages unattended access on the target.",
+      "behavior": "After target opt-in, authenticated devices on the same relay account can use the terminal and desktop without local approval for each session.",
+      "dataFormat": "The Go host stores the authorized relay account realm in the local workbench settings. Existing session messages and legacy settings remain readable.",
+      "goTask": "GB-478 verifies account isolation, a live unattended terminal, desktop permission checks, and device revocation."
     }
   ]
 }

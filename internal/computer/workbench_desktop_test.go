@@ -73,7 +73,7 @@ func TestWorkbenchDesktopConsentAndRevoke(t *testing.T) {
 	}
 	manage := func(action, id string) any {
 		t.Helper()
-		result, err := w.Manage(t.Context(), action, id)
+		result, err := w.Manage(t.Context(), action, id, "")
 		if err != nil {
 			t.Fatalf("owner %s: %v", action, err)
 		}
@@ -113,7 +113,7 @@ func TestWorkbenchDesktopConsentAndRevoke(t *testing.T) {
 	denied := controlID()
 	manage("deny-control", denied)
 	request := controlID()
-	if _, err := w.Manage(t.Context(), "approve-control", denied); err == nil || denied == request {
+	if _, err := w.Manage(t.Context(), "approve-control", denied, ""); err == nil || denied == request {
 		t.Fatal("a stale approval was accepted for a later control request")
 	}
 	manage("approve-control", request)

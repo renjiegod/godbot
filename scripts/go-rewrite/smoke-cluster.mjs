@@ -70,6 +70,7 @@ async function host(label, env) {
     return reply.value
   }
   return { home, name: label, origin, cookie, team: (endpoint, payload = {}) => post('team', { endpoint, payload }),
+    account: (action, fields) => post('rpc/account', { action, ...fields }),
     workbench: req => post('rpc/workbench', req), cluster: (action, args = {}) => post('clusterManage', { request: { action, ...args } }) }
 }
 
@@ -81,8 +82,19 @@ async function workbenchInvitation(target, url) {
 
 async function pair(controller, target, url) {
   const offer = await workbenchInvitation(target, url)
-  const paired = await controller.workbench({ action: 'pair', offer })
-  return { id: paired.id, call: (endpoint, payload) => controller.workbench({ action: 'call', id: paired.id, endpoint, payload }) }
+  const peer = await controller.workbench({ action: 'pair', offer })
+  return workbenchPeer(controller, peer)
+}
+
+function workbenchPeer(controller, peer) {
+  return { ...peer, call: (endpoint, payload) => controller.workbench({ action: 'call', id: peer.id, endpoint, payload }) }
+}
+
+async function accountWorkbench(controller, target) {
+  const peer = await until(async () => (await controller.workbench({ action: 'list' })).find(
+    item => item.account && item.online && item.name === target.name), 'account workbench ' + target.name)
+  await controller.workbench({ action: 'open', id: peer.id })
+  return workbenchPeer(controller, peer)
 }
 
 async function verifyRemoteRunningTurns(controller, target, model) {
@@ -146,17 +158,24 @@ try {
   if (mode === '--browser') model = await startModel()
   const fixture = model ? { DEEPSEEK_BASE_URL: model.url, DEEPSEEK_API_KEY: 'local-fixture-key' } : undefined
   const [a, b, c] = await Promise.all([host('A'), host('B', fixture), host('C')])
-  const remoteB = await pair(a, b, link.url)
-  const remoteA = await pair(b, a, link.url)
+  let remoteA, remoteB
   const title = 'Cluster acceptance ' + randomUUID()
   if (mode === '--browser') {
+    const credentials = { server: link.url, username: 'cluster-' + randomUUID(), password: randomUUID() }
+    await a.account('register', { ...credentials, name: a.name })
+    await b.account('login', { ...credentials, name: b.name })
+    ;[remoteB, remoteA] = await Promise.all([accountWorkbench(a, b), accountWorkbench(b, a)])
     const { startBrowser } = await import('./smoke-cluster-browser.mjs')
     browser = await startBrowser()
     await browser.verifyWorkbenchTerminal(a, b)
     if (process.env.GODBOT_E2E_WORKBENCH_DESKTOP === '1') await browser.verifyWorkbenchDesktop(a, b)
     await verifyRemoteRunningTurns(a, b, model)
-    await browser.createRemoteCard(a, title, remoteB.id, await workbenchInvitation(c, link.url))
+    await c.account('login', { ...credentials, name: c.name })
+    const remoteC = await accountWorkbench(a, c)
+    await browser.createRemoteCard(a, title, remoteB, remoteC)
   } else {
+    remoteB = await pair(a, b, link.url)
+    remoteA = await pair(b, a, link.url)
     await remoteB.call('board-action', { op: 'create', title, requestId: randomUUID() })
   }
   const remoteBoard = await remoteB.call('board-view', {})

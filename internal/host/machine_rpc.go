@@ -42,7 +42,13 @@ func (r *Runtime) machineRPC(ctx context.Context, method string, args json.RawMe
 				}
 				return team.Failure("bot/unavailable", "This Godbot installation does not support Remote Workbench control.")
 			}
-			result, err := machine.Manage(ctx, action, req.ID)
+			var realm string
+			if r.relayAccount != nil {
+				if session := r.relayAccount.Session(); session.Token != "" {
+					realm = session.Realm()
+				}
+			}
+			result, err := machine.Manage(ctx, action, req.ID, realm)
 			if err != nil {
 				return team.Failure("bot/refused", err.Error())
 			}

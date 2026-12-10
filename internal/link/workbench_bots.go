@@ -32,7 +32,7 @@ func (r WorkbenchBotRequest) Valid() bool {
 // tunnel. Both account workbench credentials identify the same login device.
 func (r Request) BotSenderID() string {
 	if r.AccountDeviceID != "" {
-		return "account:" + r.accountRealm + ":" + r.AccountDeviceID
+		return "account:" + r.AccountRealm + ":" + r.AccountDeviceID
 	}
 	return "pair:" + r.DeviceID
 }

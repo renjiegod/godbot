@@ -258,7 +258,7 @@ function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close,
     h(Status, { result: peers }),
     peers.error && button(t('Refresh'), refreshPeers),
     peers.value?.length === 0 && h('p', { className: 'gb-wb-empty' },
-      t(accountUI ? 'No remote workbenches yet.' : 'No paired workbenches yet.')),
+      m(accountUI ? 'Workbenches on the same relay account appear here.' : 'No paired workbenches yet.')),
     peers.value?.length > 0 && h('ul', { className: 'gb-wb-peer-list' }, peers.value.map(peer => {
       const name = peer.name || peer.id
       const current = peer.id === activePeer?.id
@@ -332,18 +332,25 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
   }
   const incoming = inbound.value?.phones?.filter(peer => peer.scope === 'workbench') || []
   const accountUI = hasRelayAccountUI()
+  const accountPeers = accountUI ? { ...peers, value: peers.value?.filter(peer => peer.account) } : peers
+  const invitedPeers = accountUI ? peers.value?.filter(peer => !peer.account) : []
+  const peerList = {
+    opening, open, refreshPeers, activePeer, close, disabled,
+    forget: peer => setConfirm({ peer, incoming: false }),
+    confirmForget: peer => !confirm?.incoming && confirmation(peer),
+  }
 
   return h(Fragment, null,
     (error || connectionError) && h('p', { role: 'alert', className: 'gb-wb-notice' }, error || connectionError),
     h('div', { className: 'gb-wb-home' },
       h('section', { className: 'gb-wb-saved gb-wb-surface', 'aria-labelledby': savedHeading },
         h('h3', { id: savedHeading }, accountUI ? m('Workbenches') : t('Paired workbenches')),
-        h(WorkbenchPeers, {
-          peers, opening, open, refreshPeers, activePeer, close, disabled, accountUI,
-          forget: peer => setConfirm({ peer, incoming: false }),
-          confirmForget: peer => !confirm?.incoming && confirmation(peer),
-        }),
-        h('details', { className: 'gb-wb-disclosure gb-wb-pair' },
+        h(WorkbenchPeers, { ...peerList, peers: accountPeers, accountUI }),
+        invitedPeers?.length > 0 && h('details', { className: 'gb-wb-disclosure' },
+          h('summary', null, m('Workbenches added by invitation')),
+          h('div', { className: 'gb-wb-access' },
+            h(WorkbenchPeers, { ...peerList, peers: { value: invitedPeers } }))),
+        !accountUI && h('details', { className: 'gb-wb-disclosure gb-wb-pair' },
           h('summary', null, h(Icon, { name: 'add', size: 16 }), t('Pair another workbench')),
           h('form', { onSubmit: submitOffer },
             h('label', null, t('Workbench invitation'), h('input', { type: 'password', autoComplete: 'off', spellCheck: false,
@@ -358,11 +365,12 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           h('h3', { id: localHeading }, m('This device')),
           activePeer && button(t('Return to workbench'), goLocal || close, { disabled })),
         localSessions,
-        h('details', { className: 'gb-wb-disclosure' },
-          h('summary', null, h(Icon, { name: 'sliders', size: 16 }), t('Access to this workbench')),
+        (!accountUI || incoming.length > 0) && h('details', { className: 'gb-wb-disclosure' },
+          h('summary', null, h(Icon, { name: 'sliders', size: 16 }),
+            m(accountUI ? 'Access granted by invitation' : 'Access to this workbench')),
           h('div', { className: 'gb-wb-access' }, h(Status, { result: inbound }),
             h('p', { className: 'gb-wb-muted' }, t('Paired workbenches can read conversations, send messages, and create or comment on work items.')),
-            inbound.value && (inbound.value.on ? button(t('Create workbench invitation'), () => run(async () => {
+            !accountUI && inbound.value && (inbound.value.on ? button(t('Create workbench invitation'), () => run(async () => {
               const result = await localTeam('phone-pair', { scope: 'workbench' })
               setCopied(false); setInvitation(result.pairing)
             }), { disabled }) : button(t('Enable team link'), () => run(async () => {
