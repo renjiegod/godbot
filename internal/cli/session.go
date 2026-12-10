@@ -286,6 +286,7 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 		a.proto.mu.Lock()
 		s.caps.Resume = a.proto.caps.load || a.proto.caps.resume
 		a.proto.mu.Unlock()
+		s.caps.Question = e.Def.Route() == antigravityRoute
 		s.caps.TeamTools = o.MCP != nil && a.proto.mcpMode() != "none"
 	}
 	pumpCtx, stop := context.WithCancel(context.Background())
@@ -710,6 +711,13 @@ func (s *Session) Respond(ctx context.Context, requestID string, answer Answer) 
 		if err != nil {
 			s.mu.Unlock()
 			return err
+		}
+		if isACPQuestion(&item.Request) {
+			values := answers[item.Questions[0].ID]
+			if len(values) != 1 || !slices.ContainsFunc(item.Options, func(option Option) bool { return values[0] == option.ID }) {
+				s.mu.Unlock()
+				return errors.New("choose one of the options offered by the agent")
+			}
 		}
 		resolved.Answers = answers
 	}
