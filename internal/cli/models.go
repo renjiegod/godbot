@@ -65,8 +65,9 @@ var ErrNoCatalog = errors.New("this agent does not list its models")
 // ListModels asks the CLI which models it serves. A catalog probe leaves no
 // process running unless conversations already share the Codex app-server.
 func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
-	if e.Def.Route() == OpenCodeRoute {
-		return e.listOpenCodeModels(ctx, cwd)
+	switch e.Def.Route() {
+	case "local-gemini-cli", OpenCodeRoute:
+		return e.listACPModels(ctx, cwd)
 	}
 	c, ok := e.proto.(*codexProto)
 	if !ok {
