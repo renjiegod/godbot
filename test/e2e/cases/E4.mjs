@@ -15,6 +15,7 @@ export async function acceptedJourney(context, origin) {
 async function runJourney(host, tickets, note, origin) {
   const ci = await ciTeam(host)
   const reviewer = await ci.extra('Reviewer')
+  await host.bot('update-bot', { id: reviewer.id, permission: 'workspace-write' })
   const title = 'Review build ' + randomUUID()
   const criteria = 'Supply the connector receipt'
   const marker = randomUUID(), requestId = randomUUID()
