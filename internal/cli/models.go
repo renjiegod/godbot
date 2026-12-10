@@ -66,7 +66,7 @@ var ErrNoCatalog = errors.New("this agent does not list its models")
 // process running unless conversations already share the Codex app-server.
 func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
 	switch e.Def.Route() {
-	case "local-gemini-cli", OpenCodeRoute:
+	case "local-antigravity", "local-gemini-cli", OpenCodeRoute:
 		return e.listACPModels(ctx, cwd)
 	}
 	c, ok := e.proto.(*codexProto)
