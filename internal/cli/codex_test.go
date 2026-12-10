@@ -16,6 +16,23 @@ import (
 
 const codexRoute = "local-codex-cli"
 
+func TestCodexCatalogPaginationAndConfiguredDefault(t *testing.T) {
+	engine, err := NewEngine(definition(t, codexRoute), fakeLaunch(t, "fake-codex.mjs", "--paged-models"))
+	must(t, err)
+	models, err := engine.ListModels(t.Context(), t.TempDir())
+	must(t, err)
+	if len(models) != 3 || models[0].ID != "default" || models[1].ID != "gpt-5.1-codex" || models[2].ID != "gpt-next" {
+		t.Fatalf("models = %+v", models)
+	}
+	implicit := models[0]
+	if implicit.DefaultEffort != "max" || len(implicit.Options) != 1 || implicit.Options[0].DefaultValue != "fast" {
+		t.Fatalf("configured default = %+v", implicit)
+	}
+	if got := models[1].DefaultEffort; got != "low" {
+		t.Fatalf("first model default effort = %q", got)
+	}
+}
+
 // fake-codex.mjs: native turns are isolated, a steer names the live turn, and a
 // stop is confirmed by the app-server before the turn ends.
 func TestCodexSteerInterruptAndTools(t *testing.T) {

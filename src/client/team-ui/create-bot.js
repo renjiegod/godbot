@@ -1,5 +1,5 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { BotMark } from './mark.js'
 import { CharacterGrid } from './bot-settings.js'
 import { AvatarLibraryPanel, avatarImage } from './avatar-library.js'
@@ -7,7 +7,7 @@ import { DEFAULT_SHAPES, DEFAULT_COLORS } from './characters.js'
 import { ChevronLeftIcon, CloseIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
 import { createPayload, freshBotName, startModel } from './bot-draft.js'
-import { ModelMenu, useAgentModels } from './model-menu.js'
+import { ModelMenu, useAgentModels, useDraftModelTraits } from './model-menu.js'
 import { CliList, ReadingModels, RunModeSwitch, useLocalAgents } from './agent-cards.js'
 import { agentAvatar, BUILTIN_AGENT, modelsFor, routeOf } from './agent-routes.js'
 import { hostText, t } from './i18n.js'
@@ -33,7 +33,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const [model, setModel] = useState(() => startModel(roster))
   const [agentModel, setAgentModel] = useState('')
   const [ownLook, setOwnLook] = useState(false)
-  const [effort, setEffort] = useState(undefined)
+  const { traits, reset: resetTraits, onPickEffort, onPickOption } = useDraftModelTraits()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [providerSetup, setProviderSetup] = useState(false)
@@ -43,7 +43,6 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const [reading, readModels] = useAgentModels(actions)
   const local = mode === 'local'
   const chosen = local ? agentModel : model || (standaloneHost ? startModel(roster) : '')
-  const canPickEffort = !local || routeOf(chosen) === 'local-opencode'
   useEscape(onBack)
   // Inside Settings the form opens below other sections, so it scrolls itself into view.
   useEffect(() => { if (inline) frame.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }) }, [])
@@ -54,7 +53,8 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const chosenAgent = local && localAgents.agents.find(agent => agent.route === routeOf(chosen))
   const blocked = busy || clash || Boolean(problem) || (local && (!chosenAgent || chosenAgent.disabled || localAgents.scanning))
   const inlineProviders = standaloneHost && !local && actions.providers !== undefined
-  const modelActions = inlineProviders ? { ...actions, openModels: () => setProviderSetup(true) } : actions
+  const providerActions = useMemo(() => ({ ...actions, openModels: () => setProviderSetup(true) }), [actions])
+  const modelActions = inlineProviders ? providerActions : actions
   const saveProvider = (promise) => Promise.resolve(promise)
     .then(() => { setError(''); return true })
     .catch(failure => { setError(hostText(failure?.message ?? String(failure))); return false })
@@ -63,7 +63,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     setError('')
     setBusy(true)
     try {
-      const payload = createPayload({ name: finalName, look, image, model: chosen, effort: canPickEffort ? effort : undefined, brief, ownLook, sectionId: start?.sectionId })
+      const payload = createPayload({ name: finalName, look, image, model: chosen, ...traits, brief, ownLook, sectionId: start?.sectionId })
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd
       const bot = await actions.createBot(payload)
       onCreated(bot)
@@ -77,14 +77,17 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     setError('')
     avatarImage(file).then(setImage, failure => setError(failure?.message ?? String(failure)))
   }
+  const changeMode = (next) => {
+    if (mode !== next) resetTraits()
+    setMode(next)
+  }
   const pickAgent = (agent) => {
     if (agent.route === BUILTIN_AGENT.route) {
-      if (local) setEffort(undefined)
-      setMode('model')
+      changeMode('model')
       return
     }
     const next = `${agent.route}/default`
-    if (next !== chosen) setEffort(undefined)
+    if (next !== chosen) resetTraits()
     setMode('local')
     setProviderSetup(false)
     setAgentModel(next)
@@ -93,7 +96,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const worn = local && chosen !== '' && !ownLook ? agentAvatar(routeOf(chosen))?.image : undefined
   const previewLook = image ? { ...look, image } : worn ? { ...look, image: worn } : look
   const card = h('div', { className: 'bt-create-card' },
-    standaloneHost ? null : h(RunModeSwitch, { mode, setMode }),
+    standaloneHost ? null : h(RunModeSwitch, { mode, setMode: changeMode }),
     h('div', { className: 'bt-create-preview' },
       // The key remounts the mark, so every new pick plays the pop.
       h('span', { key: `${look.shape}:${look.color}:${previewLook.image ? 'photo' : ''}`, className: 'bt-create-pop' },
@@ -129,14 +132,14 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     !local || chosen !== '' ? h('div', { className: 'bt-field' },
       h('span', { className: 'bt-field-label' }, t('Model'), local && reading ? h(ReadingModels) : null),
       h(ModelMenu, {
-        bot: { id: 'new-bot', name: finalName, model: chosen || undefined, effort: canPickEffort ? effort : undefined },
+        bot: { id: 'new-bot', name: finalName, model: chosen || undefined, ...traits },
         roster, actions: modelActions, wide: true,
         onPick: (ref) => {
-          if (ref !== chosen) setEffort(undefined)
+          if (ref !== chosen) resetTraits()
           if (local) setAgentModel(ref)
           else setModel(ref)
         },
-        onPickEffort: picked => setEffort(picked ?? null),
+        onPickEffort, onPickOption,
       }),
       inlineProviders ? h('div', { className: 'bt-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': providerSetup, onClick: () => setProviderSetup(value => !value) }, t('Configure providers'))) : null,

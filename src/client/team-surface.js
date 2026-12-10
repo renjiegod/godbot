@@ -377,7 +377,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       return h('div', { className: 'gb-platform' }, h(pages[page], { client, roster, actions, initial, ...ui }))
     },
     useProviderChoices: (wanted, call) => useProviderChoices(wanted, call, client),
-    async changeProvider(bot, agent, target, actions, avatarAfter) {
+    async changeProvider(bot, agent, target, actions, avatarAfter, traits) {
       if (agent?.disabled || (!agent && target.startsWith('local-')))
         throw new Error('运行账号已变化，请重新选择提供商。')
       const hostKind = { 'local-antigravity':'antigravity', 'local-claude-code':'claude', 'local-codex-cli':'codex' }[agent?.route]
@@ -387,7 +387,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
           accountProfileId:agent.accountId ?? null, ...(agent.cwd ? { cwd:agent.cwd } : {}),
         }))
       }
-      return actions.updateBot(bot.id, { model:target,changeEngine:true,...avatarAfter(bot,target) })
+      return actions.updateBot(bot.id, { model:target,changeEngine:true,...traits,...avatarAfter(bot,target) })
     },
     openInitialSettings(actions) {
       if (initialBoard) {

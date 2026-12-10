@@ -116,8 +116,8 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 		if decode[string](option.CurrentValue) == value {
 			return nil
 		}
-		if !slices.ContainsFunc(option.Options, func(choice acpOptionValue) bool {
-			return firstNonEmpty(choice.ID, choice.Value) == value
+		if !slices.ContainsFunc(option.choices(), func(choice acpOptionValue) bool {
+			return choice.nativeValue() == value
 		}) {
 			return coded(CodeModel, fmt.Sprintf("the ACP agent does not offer the selected %s", category))
 		}
@@ -132,6 +132,19 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 		if json.Unmarshal(raw, &reply) == nil {
 			confirmed = configOptionOf(reply.ConfigOptions, category)
 		}
+		if category == "thought_level" && reply.ConfigOptions == nil && s.awaitConfigOption(ctx, option.ID, value) {
+			return nil
+		}
+		if confirmed == nil && reply.ConfigOptions == nil {
+			// A few agents report changes in an update immediately before the
+			// response, instead of repeating the option state in the response.
+			a.mu.Lock()
+			if updated := configOptionOf(s.configOptions, category); updated != nil && updated.matches(value) {
+				value := *updated
+				confirmed = &value
+			}
+			a.mu.Unlock()
+		}
 		if confirmed == nil && reply.ConfigOptions == nil && category == "mode" {
 			// Some agents expose a mode option but confirm changes through the
 			// older mode RPC. Use the identical advertised mode ID there.
@@ -141,7 +154,9 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 			return coded(CodeModel, fmt.Sprintf("the ACP agent did not confirm the selected %s", category))
 		}
 		a.mu.Lock()
-		s.configOptions = reply.ConfigOptions
+		if reply.ConfigOptions != nil {
+			s.configOptions = reply.ConfigOptions
+		}
 		if category == "mode" {
 			s.mode = value
 		}

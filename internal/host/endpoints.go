@@ -168,9 +168,13 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if err := r.bootstrap(ctx); err != nil {
 			return reply(nil, err), true
 		}
+		modelOptions := obj(body["modelOptions"])
+		if body["modelOptions"] != nil && modelOptions == nil {
+			return reply(nil, invalid("Model options must be an object")), true
+		}
 		bot, err := r.createBot(ctx, botOptions{name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
 			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
-			effort: str(body["effort"]), workDir: str(body["workDir"])})
+			effort: str(body["effort"]), workDir: str(body["workDir"]), modelOptions: modelOptions})
 		return reply(bot, err), true
 	case "secret-set", "secret-update", "secret-delete":
 		return r.secretEndpoint(ctx, caller, endpoint, body), true
@@ -362,6 +366,21 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(bot, err), true
 	case "resume":
 		return reply(true, r.resumeBot(str(body["botId"]))), true
+	case "efforts":
+		if ref := str(body["ref"]); isLocalRef(ref) {
+			route, model := splitRef(ref)
+			r.local.probeModels(ctx, route)
+			row := modelRow(r.local.modelInfo(route, model))
+			traits := obj(row["reasoning"])
+			if traits == nil {
+				traits = object{"efforts": []any{}}
+			}
+			if options := row["options"]; options != nil {
+				traits["options"] = options
+			}
+			return reply(traits, nil), true
+		}
+		return team.Reply{}, false
 	case "local-agents", "local-agent-refresh", "local-agent-models":
 		value, err := r.local.endpoint(ctx, endpoint, body)
 		return reply(value, err), true

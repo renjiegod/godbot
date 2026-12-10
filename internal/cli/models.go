@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -23,6 +24,7 @@ type Model struct {
 	Description     string        `json:"description,omitempty"`
 	InputModalities []string      `json:"inputModalities,omitempty"`
 	Efforts         []Effort      `json:"-"`
+	DefaultEffort   string        `json:"-"`
 	Options         []ModelOption `json:"-"`
 }
 
@@ -65,9 +67,11 @@ var ErrNoCatalog = errors.New("this agent does not list its models")
 // ListModels asks the CLI which models it serves. A catalog probe leaves no
 // process running unless conversations already share the Codex app-server.
 func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
-	switch e.Def.Route() {
-	case "local-antigravity", "local-gemini-cli", OpenCodeRoute:
+	switch e.Def.Kind {
+	case KindACP:
 		return e.listACPModels(ctx, cwd)
+	case KindClaude:
+		return e.listClaudeModels(ctx, cwd)
 	}
 	c, ok := e.proto.(*codexProto)
 	if !ok {
@@ -82,38 +86,18 @@ func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
 			_ = c.close(context.Background(), false)
 		}
 	}()
-	reply, err := p.request(ctx, "model/list", map[string]any{}, 30*time.Second)
+	entries, err := listCodexModels(ctx, p)
 	if err != nil {
 		return nil, err
 	}
-	var listed struct {
-		Data   []codexModel `json:"data"`
-		Models []codexModel `json:"models"`
-	}
-	if err := json.Unmarshal(reply, &listed); err != nil {
-		return nil, err
-	}
-	entries := listed.Data
-	if entries == nil {
-		entries = listed.Models
-	}
-	// Service tiers are the only per-model option Codex lists; the config is read
-	// only when some model has one.
-	configured := ""
-	for _, entry := range entries {
-		if codexSpeedOption(entry, "") != nil {
-			raw, err := p.request(ctx, "config/read", map[string]any{"cwd": cwd, "includeLayers": false}, 15*time.Second)
-			if err == nil {
-				configured = strings.TrimSpace(decode[struct {
-					Config struct {
-						ServiceTier string `json:"service_tier"`
-					} `json:"config"`
-				}](raw).Config.ServiceTier)
-			}
-			break
-		}
+	var configured codexCatalogConfig
+	if raw, err := p.request(ctx, "config/read", map[string]any{"cwd": cwd, "includeLayers": false}, 10*time.Second); err == nil {
+		configured = decode[struct {
+			Config codexCatalogConfig `json:"config"`
+		}](raw).Config
 	}
 	models := make([]Model, 0, len(entries))
+	var defaultModel Model
 	for _, entry := range entries {
 		id := firstNonEmpty(entry.ID, entry.Model)
 		if id == "" || id == "default" {
@@ -125,20 +109,70 @@ func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
 				model.InputModalities = append(model.InputModalities, kind)
 			}
 		}
-		if speed := codexSpeedOption(entry, configured); speed != nil {
+		if speed := codexSpeedOption(entry, strings.TrimSpace(configured.ServiceTier)); speed != nil {
 			model.Options = []ModelOption{*speed}
 		}
-		// The app-server's default level is left out on purpose: sent on every turn,
-		// it would override the level the user set in their own Codex config.
 		for _, level := range entry.SupportedReasoningEfforts {
 			if level.ReasoningEffort == "" {
 				continue
 			}
 			model.Efforts = append(model.Efforts, Effort{ID: level.ReasoningEffort, Name: level.ReasoningEffort, Description: level.Description})
 		}
+		for _, effort := range []string{configured.Effort, entry.DefaultReasoningEffort} {
+			if slices.ContainsFunc(model.Efforts, func(level Effort) bool { return level.ID == effort }) {
+				model.DefaultEffort = effort
+				break
+			}
+		}
+		if id == configured.Model || entry.Model == configured.Model && configured.Model != "" ||
+			configured.Model == "" && defaultModel.ID == "" && entry.IsDefault {
+			defaultModel = model
+		}
 		models = append(models, model)
 	}
+	if defaultModel.ID != "" {
+		defaultModel.ID, defaultModel.Name = "default", "CLI default"
+		models = append([]Model{defaultModel}, models...)
+	}
 	return models, nil
+}
+
+func listCodexModels(ctx context.Context, p *peer) ([]codexModel, error) {
+	var entries []codexModel
+	params := map[string]any{}
+	seen := map[string]bool{}
+	for {
+		reply, err := p.request(ctx, "model/list", params, 30*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		var page struct {
+			Data       []codexModel `json:"data"`
+			Models     []codexModel `json:"models"`
+			NextCursor string       `json:"nextCursor"`
+		}
+		if err := json.Unmarshal(reply, &page); err != nil {
+			return nil, err
+		}
+		if page.Data == nil {
+			page.Data = page.Models
+		}
+		entries = append(entries, page.Data...)
+		if page.NextCursor == "" {
+			return entries, nil
+		}
+		if seen[page.NextCursor] {
+			return nil, errors.New("the Codex app-server repeated a model catalog cursor")
+		}
+		seen[page.NextCursor] = true
+		params["cursor"] = page.NextCursor
+	}
+}
+
+type codexCatalogConfig struct {
+	Model       string `json:"model"`
+	Effort      string `json:"model_reasoning_effort"`
+	ServiceTier string `json:"service_tier"`
 }
 
 type codexModel struct {
@@ -148,6 +182,8 @@ type codexModel struct {
 	Name                      string   `json:"name"`
 	Description               string   `json:"description"`
 	InputModalities           []string `json:"inputModalities"`
+	IsDefault                 bool     `json:"isDefault"`
+	DefaultReasoningEffort    string   `json:"defaultReasoningEffort"`
 	SupportedReasoningEfforts []struct {
 		ReasoningEffort string `json:"reasoningEffort"`
 		Description     string `json:"description"`
@@ -319,6 +355,9 @@ func ResolveOptionValue(option ModelOption, wanted any) (any, error) {
 	key := normalizeName(fmt.Sprint(wanted))
 	var found []OptionValue
 	for _, value := range option.Values {
+		if value.ID == wanted {
+			return value.ID, nil
+		}
 		if normalizeName(value.ID) == key || normalizeName(value.Name) == key {
 			found = append(found, value)
 		}

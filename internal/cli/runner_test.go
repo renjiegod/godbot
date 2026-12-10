@@ -580,7 +580,7 @@ func TestRunnerRollsBackAnUnreadPrompt(t *testing.T) {
 func TestRunnerRetunesALiveSession(t *testing.T) {
 	h := newRunner(t, map[string]Launch{claudeRoute: fakeLaunch(t, "fake-claude.mjs"), codexRoute: fakeLaunch(t, "fake-codex.mjs")}, nil)
 	cwd := t.TempDir()
-	turn := Turn{SessionID: "claude", TurnID: "t1", Route: claudeRoute, Model: "sonnet", Effort: "low", Cwd: cwd, Messages: []llm.Message{msg("m1", llm.RoleUser, "first")}}
+	turn := Turn{SessionID: "claude", TurnID: "t1", Route: claudeRoute, Model: "sonnet", Cwd: cwd, Messages: []llm.Message{msg("m1", llm.RoleUser, "first")}}
 	h.run(turn)
 	session := h.session("claude")
 	settings := func() string {
@@ -592,10 +592,10 @@ func TestRunnerRetunesALiveSession(t *testing.T) {
 		must(t, err)
 		return string(raw)
 	}
-	if got := settings(); !strings.Contains(got, `"model":"sonnet"`) || !strings.Contains(got, `"effort":"low"`) {
+	if got := settings(); !strings.Contains(got, `"model":"sonnet"`) || !strings.Contains(got, `"effort":"high"`) {
 		t.Fatalf("settings after the first turn: %s", got)
 	}
-	turn.TurnID, turn.Model, turn.Effort = "t2", "unreasoned", "max"
+	turn.TurnID, turn.Model, turn.Effort = "t2", "unreasoned", ""
 	turn.Messages = append(turn.Messages, msg("a1", llm.RoleAssistant, "ok"), msg("m2", llm.RoleUser, "second"))
 	h.run(turn)
 	if h.session("claude") != session {
@@ -628,5 +628,28 @@ func TestRunnerRetunesALiveSession(t *testing.T) {
 			t.Fatalf("the thread runs %q", model)
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func TestRunnerRestoresNativeCodexModelAndEffort(t *testing.T) {
+	h := newRunner(t, map[string]Launch{codexRoute: fakeLaunch(t, "fake-codex.mjs")}, nil)
+	turn := Turn{SessionID: "codex-defaults", TurnID: "t1", Route: codexRoute, Model: "gpt-next", Effort: "max", Cwd: t.TempDir(),
+		Messages: []llm.Message{msg("m1", llm.RoleUser, "show-model-settings")}}
+	h.run(turn)
+	before := h.session(turn.SessionID)
+	recorded := h.recorder(turn.SessionID)
+	mustEqual(t, "settings after selecting effort", turnText(recorded, "t1"), `{"model":"gpt-next","effort":"max"}`)
+
+	turn.TurnID, turn.Effort = "t2", ""
+	turn.Messages = append(turn.Messages, msg("a1", llm.RoleAssistant, "ok"), msg("m2", llm.RoleUser, "show-model-settings"))
+	h.run(turn)
+	mustEqual(t, "selected model's native effort", turnText(recorded, "t2"), `{"model":"gpt-next","effort":"low"}`)
+
+	turn.TurnID, turn.Model = "t3", "default"
+	turn.Messages = append(turn.Messages, msg("a2", llm.RoleAssistant, "ok"), msg("m3", llm.RoleUser, "show-model-settings"))
+	h.run(turn)
+	mustEqual(t, "configured native model and effort", turnText(recorded, "t3"), `{"model":"gpt-5.1-codex","effort":"high"}`)
+	if h.session(turn.SessionID) != before {
+		t.Fatal("restoring the native settings reopened the conversation")
 	}
 }

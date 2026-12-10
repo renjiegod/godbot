@@ -355,6 +355,13 @@ function runTurn(thread, turnId, text, effort, images = []) {
     notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
     return
   }
+  if (text.includes('show-model-settings')) {
+    const model = thread.model ?? thread.params.model ?? 'gpt-5.1-codex'
+    const effort = thread.effort ?? (model === 'gpt-next' ? 'low' : 'high')
+    notice('item/completed', { threadId: thread.id, turnId, item: { id: 'settings', type: 'agentMessage', text: JSON.stringify({ model, effort }) } })
+    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    return
+  }
   if (!textOnly) {
     notice('item/started', { threadId: thread.id, turnId, item: { id: 'i1', type: 'commandExecution', command: 'ls' } })
     const failure = text.includes('raw-shell-receipts')
@@ -446,6 +453,26 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'model/list':
+        if (process.argv.includes('--paged-models')) {
+          if (!params.cursor) {
+            reply(id, {
+              data: [{ id: 'gpt-5.1-codex', isDefault: true, defaultReasoningEffort: 'low',
+                supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }],
+              nextCursor: 'page2',
+            })
+          } else if (params.cursor === 'page2') {
+            reply(id, {
+              data: [{
+                id: 'gpt-next', displayName: 'Next', defaultReasoningEffort: 'low',
+                supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'max' }],
+                additionalSpeedTiers: ['fast'],
+              }],
+            })
+          } else {
+            fail(id, 'unexpected model catalog cursor')
+          }
+          break
+        }
         reply(id, {
           data: [{
             id: 'gpt-5.1-codex',
@@ -490,7 +517,9 @@ process.stdin.on('data', (chunk) => {
       }
       case 'config/read':
         record('config/read', params)
-        reply(id, { config: { developer_instructions: process.env.FAKE_CODEX_DEVELOPER_INSTRUCTIONS ?? null } })
+        reply(id, { config: { developer_instructions: process.env.FAKE_CODEX_DEVELOPER_INSTRUCTIONS ?? null,
+          ...(process.argv.includes('--paged-models') ? { model: 'gpt-next', model_reasoning_effort: 'max', service_tier: 'priority' } : {}),
+        } })
         break
       case 'thread/read': {
         if (!inboxDir) { fail(id, 'method not found: thread/read'); break }
@@ -508,7 +537,10 @@ process.stdin.on('data', (chunk) => {
         const images = input.filter(item => item.type === 'image').map(item => ({ type: item.type, url: item.url }))
         const thread = threads.get(params.threadId)
         const turnId = inboxDir ? randomUUID() : `turn-${++nextId}`
-        if (thread !== undefined) thread.turn = turnId
+        if (thread !== undefined) {
+          thread.turn = turnId
+          if (params.effort != null) thread.effort = params.effort
+        }
         reply(id, { turn: { id: turnId } })
         const text = input.filter(item => item.type === 'text').map(item => item.text ?? '').join('\n')
         if (inboxDir && thread) {

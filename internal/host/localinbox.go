@@ -64,7 +64,7 @@ func (x routedExecutor) InboxReady(sessionID string, refresh bool) func(context.
 		}
 	})
 	route, model := splitRef(ref)
-	if effort == "" || model == "" || model == "default" {
+	if effort == "" || model == "" {
 		return nil
 	}
 	return func(ctx context.Context) error {
@@ -124,23 +124,16 @@ func (x routedExecutor) AllowInboxSteer(sessionID string, running, incoming turn
 func (l *localAgents) dropModels(route string) {
 	l.mu.Lock()
 	delete(l.models, route)
+	delete(l.probes, route)
 	l.mu.Unlock()
-}
-
-// listed reports a route whose CLI's models are known (no probe is needed).
-func (l *localAgents) listed(route string) bool {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	_, ok := l.models[route]
-	return ok
 }
 
 // effortRefusal is the failure a turn on a local agent meets before the CLI reads
 // anything when the Bot's reasoning effort is not one the CLI lists for its model
-// (dsh-llm resolveModel): nil when the CLI lists it or lists no efforts.
+// (dsh-llm resolveModel): nil when the CLI lists it or has no known effort catalog.
 func (l *localAgents) effortRefusal(ctx context.Context, route, model, effort string) *llm.Failure {
 	for _, entry := range l.probeModels(ctx, route) {
-		if entry.ID != model || len(entry.Efforts) == 0 {
+		if entry.ID != model || entry.Efforts == nil {
 			continue
 		}
 		if slices.ContainsFunc(entry.Efforts, func(level cli.Effort) bool { return level.ID == effort }) {

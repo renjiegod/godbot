@@ -215,6 +215,12 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			if s.CollaborationMode != nil {
 				thread.mode = s.CollaborationMode.Mode
 			}
+			if thread.settingsChanged != nil {
+				select {
+				case thread.settingsChanged <- struct{}{}:
+				default:
+				}
+			}
 		}
 	case "turn/started":
 		if params.Turn != nil && params.Turn.ID != "" {
@@ -629,6 +635,8 @@ type codexThread struct {
 	effort          string
 	mode            string
 	compactions     int
+	resetEffort     bool
+	settingsChanged chan struct{}
 	// options are the next turn's per-turn settings in the app-server's terms
 	// (serviceTier), set by the Runner before it writes the turn.
 	options map[string]any
@@ -636,16 +644,87 @@ type codexThread struct {
 
 // retune switches the live thread's model (thread/settings/update), keeping it.
 func (t *codexThread) retune(ctx context.Context, model string) error {
+	return t.restoreModelDefaults(ctx, model)
+}
+
+func (t *codexThread) configureTurn(ctx context.Context, effort string, _ map[string]any) error {
+	t.proto.mu.Lock()
+	model, reset := t.model, t.resetEffort
+	t.proto.mu.Unlock()
+	if effort == "" && reset {
+		return t.restoreModelDefaults(ctx, model)
+	}
+	return nil
+}
+
+// A fresh ephemeral thread resolves the user's active native config for a model.
+// Codex retains a turn's explicit effort, and a null top-level effort alone
+// leaves it set. Apply the fresh settings back to the existing conversation.
+func (t *codexThread) restoreModelDefaults(ctx context.Context, model string) error {
 	p := t.proto.currentPeer()
 	if p == nil {
 		return coded(CodeExit, t.proto.engine.Def.Name+" connection closed")
 	}
-	params := map[string]any{"threadId": t.nativeID()}
+	probe := map[string]any{"cwd": t.cwd, "ephemeral": true}
 	if model != "" && model != "default" {
-		params["model"] = model
+		probe["model"] = model
 	}
-	_, err := p.request(ctx, "thread/settings/update", params, 15*time.Second)
-	return err
+	reply, err := p.request(ctx, "thread/start", probe, 15*time.Second)
+	if err != nil {
+		return err
+	}
+	defaults := decode[struct {
+		Model           string `json:"model"`
+		ReasoningEffort string `json:"reasoningEffort"`
+		Thread          struct {
+			ID string `json:"id"`
+		} `json:"thread"`
+	}](reply)
+	if defaults.Thread.ID != "" {
+		_, _ = p.request(context.WithoutCancel(ctx), "thread/unsubscribe", map[string]any{"threadId": defaults.Thread.ID}, 5*time.Second)
+	}
+	if defaults.Model == "" {
+		return coded(CodeModel, "Codex did not report the native default model")
+	}
+	params := map[string]any{"threadId": t.nativeID(), "model": defaults.Model}
+	changed := make(chan struct{}, 1)
+	t.proto.mu.Lock()
+	t.settingsChanged = changed
+	mode := firstNonEmpty(t.mode, "default")
+	t.proto.mu.Unlock()
+	defer func() {
+		t.proto.mu.Lock()
+		t.settingsChanged = nil
+		t.proto.mu.Unlock()
+	}()
+	if defaults.ReasoningEffort != "" {
+		params["effort"] = defaults.ReasoningEffort
+	} else {
+		params["collaborationMode"] = map[string]any{
+			"mode": mode, "settings": map[string]any{"model": defaults.Model, "reasoning_effort": nil, "developer_instructions": nil},
+		}
+	}
+	if _, err := p.request(ctx, "thread/settings/update", params, 15*time.Second); err != nil {
+		return err
+	}
+	wait, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	for {
+		t.proto.mu.Lock()
+		matches := t.model == defaults.Model && t.effort == defaults.ReasoningEffort
+		if matches {
+			t.resetEffort = false
+		}
+		t.proto.mu.Unlock()
+		if matches {
+			return nil
+		}
+		select {
+		case <-changed:
+		case <-wait.Done():
+			return coded(CodeModel, "Codex did not confirm the selected model and native thinking level")
+		}
+	}
 }
 
 // setTurnOptions takes the model options of the next turn (model-options.js
@@ -713,6 +792,9 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 		reply, err := p.request(ctx, "thread/resume", resume, 30*time.Second)
 		if err == nil {
 			c.remember(thread, reply)
+			c.mu.Lock()
+			thread.resetEffort = true
+			c.mu.Unlock()
 			return thread, nil
 		}
 		if DeliveryUnknown(err) {
@@ -860,6 +942,9 @@ func (t *codexThread) canSteer() bool {
 }
 
 func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, bind func(string)) error {
+	if err := t.configureTurn(ctx, effort, nil); err != nil {
+		return err
+	}
 	p := t.proto.currentPeer()
 	if p == nil {
 		return coded(CodeExit, t.proto.engine.Def.Name+" connection closed")
@@ -870,6 +955,9 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 		params["effort"] = effort
 	}
 	t.proto.mu.Lock()
+	if effort != "" {
+		t.resetEffort = true
+	}
 	if speed, ok := t.options["speed"]; ok {
 		params["serviceTier"] = speed
 	}

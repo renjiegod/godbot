@@ -37,6 +37,8 @@ const agyModes = process.argv.includes('--agy-modes')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
 const opencodeEfforts = process.argv.includes('--opencode-efforts')
+const modelControls = process.argv.includes('--model-controls')
+const kiroControls = process.argv.includes('--kiro-model-controls')
 const legacyModels = process.argv.includes('--legacy-models')
 const loadThoughtLevel = process.argv.includes('--load-thought-level')
 const loadModes = process.argv.includes('--load-modes')
@@ -74,9 +76,17 @@ const openCodeOptions = session => {
     { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: session.model,
       options: Object.entries(openCodeModels).map(([value, { name }]) => ({ value, name })) },
     ...(efforts.length === 0 ? [] : [
-      { id: 'effort', category: 'thought_level', type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
-        options: [...efforts, 'default'].map(value => ({ value, name: value === 'research_mode' ? 'Research Mode' : value })) },
+      { id: kiroControls ? 'effortLevel' : 'effort', ...(kiroControls ? {} : { category: 'thought_level' }),
+        type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
+        options: modelControls
+          ? [{ group: 'efforts', name: 'Efforts', options: efforts.map(value => ({ value, name: value })) }]
+          : [...efforts, 'default'].map(value => ({ value, name: value === 'research_mode' ? 'Research Mode' : value })) },
     ]),
+    ...(modelControls ? [
+      { id: 'fast', category: 'speed', type: 'boolean', name: 'Fast', currentValue: session.fast ?? false },
+      { id: 'detail', category: 'model_config', type: 'select', name: 'Detail', currentValue: session.detail ?? 'expanded',
+        options: [{ value: '', name: 'Minimal' }, { value: 'expanded', name: 'Expanded' }] },
+    ] : []),
     modeOption(session),
   ]
 }
@@ -231,7 +241,12 @@ async function runPrompt(session, prompt, requestId) {
   }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
-  if (text.includes('show-state')) { finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''}`); return }
+  if (text.includes('show-state')) {
+    const model = legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''
+    const options = modelControls ? `; fast: ${session.fast ?? false}; detail: ${JSON.stringify(session.detail ?? 'expanded')}` : ''
+    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}`)
+    return
+  }
   if (text.includes('show-mode')) { finish(`mode: ${session.mode}; refused: ${refusedModes}`); return }
   if (text.includes('raw-shell-receipts')) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'nonzero-shell', kind: 'execute', status: 'in_progress',
@@ -476,8 +491,12 @@ process.stdin.on('data', (chunk) => {
           if (configId === 'model' && Object.hasOwn(openCodeModels, value)) {
             if (session.model !== value) session.thoughtLevel = openCodeModels[value].efforts[0]
             session.model = value
-          } else if (configId === 'effort' && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
+          } else if (configId === (kiroControls ? 'effortLevel' : 'effort') && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
             session.thoughtLevel = value
+          } else if (modelControls && configId === 'fast' && typeof value === 'boolean') {
+            session.fast = value
+          } else if (modelControls && configId === 'detail' && ['', 'expanded'].includes(value)) {
+            session.detail = value
           } else if (configId === 'mode' && MODES.includes(value)) {
             session.mode = value
           } else {
@@ -486,6 +505,11 @@ process.stdin.on('data', (chunk) => {
           }
           saveSaved()
           const configOptions = openCodeOptions(session)
+          if (kiroControls && configId !== 'mode') {
+            reply(id, {})
+            setTimeout(() => update(session.id, { sessionUpdate: 'config_option_update', configOptions }), 60)
+            break
+          }
           if (configId === 'model') update(session.id, { sessionUpdate: 'config_option_update', configOptions })
           reply(id, { configOptions })
           break

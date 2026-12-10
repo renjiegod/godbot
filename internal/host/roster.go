@@ -141,6 +141,17 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		if selected != nil {
 			model = selected.ref
 			o.workDir = selected.binding.HostCwd
+			route, id := splitRef(model)
+			if id != "default" || o.effort != "" || len(o.modelOptions) > 0 {
+				target, err := selected.catalogTarget(r)
+				if err != nil {
+					return nil, err
+				}
+				list := r.local.probeModelsFor(ctx, route, target)
+				if id != "default" && !slices.ContainsFunc(list, func(entry cli.Model) bool { return entry.ID == id }) {
+					return nil, refused("The selected model is unavailable in this sandbox account")
+				}
+			}
 		} else {
 			resolved, err := r.resolveModel(ctx, o.model)
 			if err != nil {
@@ -155,7 +166,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	effort := ""
 	if model != "" && o.effort != "" {
 		provider, id := splitRef(model)
-		if provider == cli.OpenCodeRoute {
+		if isLocalRef(model) {
 			resolved, err := r.resolveEffort(ctx, model, o.effort)
 			if err != nil {
 				return nil, err
@@ -166,6 +177,17 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 			if err == nil && knowsEffort(route.Info, o.effort) {
 				effort = o.effort
 			}
+		}
+	}
+	var modelOptions map[string]any
+	if len(o.modelOptions) > 0 {
+		if model == "" {
+			return nil, refused("Pick a model before choosing its options")
+		}
+		var err error
+		modelOptions, err = cli.PatchModelOptions(nil, o.modelOptions, r.modelOptionsFor(ctx, model))
+		if err != nil {
+			return nil, refused(err.Error())
 		}
 	}
 	id := "session-" + r.cfg.NewID()
@@ -193,8 +215,8 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	if model != "" {
 		bot["model"] = model
-		if len(o.modelOptions) > 0 {
-			bot["modelOptions"] = o.modelOptions
+		if len(modelOptions) > 0 {
+			bot["modelOptions"] = modelOptions
 		}
 	}
 	if effort != "" {

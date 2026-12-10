@@ -17,7 +17,7 @@ func TestOpenCodeListModels(t *testing.T) {
 		name, flag string
 		want       []string
 	}{
-		{"config options", "--thought-levels", []string{"fake-large", "fake-small"}},
+		{"config options", "--thought-levels", []string{"default", "fake-large", "fake-small"}},
 		{"legacy models", "--legacy-models", []string{"legacy-std", "legacy-fast"}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -60,6 +60,7 @@ func TestOpenCodeListModelEfforts(t *testing.T) {
 	must(t, err)
 
 	want := map[string][]string{
+		"default":                     {"low", "high"},
 		"fixture/team/default":        {"low", "high"},
 		"fixture/team/alternate:fast": {"medium", "research_mode"},
 		"fixture/plain":               {},

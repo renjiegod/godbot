@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
-import { openBotChat, openFullTeam } from '../native-ui.mjs'
+import { openBotChat, openFullTeam, openSettingsPage } from '../native-ui.mjs'
 
 // A local agent's model options end to end: the Codex catalog's service tiers reach
 // the Bot's details as a Speed control, a pick saves on the Bot, shows as a bolt in
@@ -23,6 +23,29 @@ else {
   await host.install(candidate)
   await host.start()
   await openFullTeam(host)
+  if (candidate.kind === 'go') {
+    const { page } = host
+    const name = 'New Codex model controls'
+    await openSettingsPage(host, /^(Bot|Bots|机器人)$/u)
+    await page.getByRole('button', { name: /^(新 Bot|New Bot|新建 Bot)$/u }).click()
+    const form = page.locator('.bt-create-inline')
+    await form.locator('.bt-field input.bt-input').fill(name)
+    await form.locator('button.bt-cli-pick').filter({ hasText: 'Codex' }).click()
+    const trigger = form.locator('button.bt-model-trigger')
+    const picker = page.locator('.bt-model-menu[role=menu]:not([data-leaving])')
+    await trigger.click()
+    await picker.locator('[title="local-codex-cli/gpt-5.1-codex"]').click()
+    await trigger.click()
+    await picker.getByRole('slider').press('End')
+    await picker.locator('.bt-mo[data-option=speed]').getByRole('radio', { name: '快速' }).click()
+    await form.locator('button.bt-create-go').click()
+    const created = await until(async () => (await host.bot('state')).bots.find(bot => bot.name === name), 'the Web form created a Codex Bot')
+    assert.equal(created.model, 'local-codex-cli/gpt-5.1-codex')
+    assert.equal(created.effort, 'high')
+    assert.equal(created.modelOptions?.speed, 'fast')
+    note('created-agent-traits', { model: created.model, effort: created.effort, speed: created.modelOptions.speed })
+    await openFullTeam(host)
+  }
   const bot = await host.bot('create-bot', { name: 'Speed tester', model: 'local-codex-cli/gpt-5.1-codex' })
   const chat = () => host.bot('chat', { botId: bot.id })
   const sessionId = await until(async () => {
@@ -49,11 +72,22 @@ else {
   await page.locator('.gb-bot-model .bt-speed-mark').waitFor()
   await host.capture('agent-model-options-fast')
 
+  if (candidate.kind === 'go') {
+    await host.restart()
+    const reloaded = (await host.bot('state')).bots.find(entry => entry.id === bot.id)
+    assert.equal(reloaded?.modelOptions?.speed, 'fast')
+  }
   const before = (await turns()).length
   await host.bot('send', { sessionId, text: 'Run at the picked speed' })
   const fast = await until(async () => (await turns()).slice(before).find(params => params.input?.some(item => item.text?.includes('Run at the picked speed'))), 'the turn reached Codex')
   assert.equal(fast.serviceTier, 'priority', 'Fast reaches Codex as its priority tier')
 
+  if (candidate.kind === 'go') {
+    await openFullTeam(host)
+    await openBotChat(host, bot)
+    await page.locator('[data-gb-bot-model]').click()
+    await speed.waitFor()
+  }
   // A value the model does not offer is refused, and the Bot keeps its pick.
   await assert.rejects(host.bot('update-bot', { id: bot.id, modelOptions: { speed: 'warp' } }), /not available/)
 

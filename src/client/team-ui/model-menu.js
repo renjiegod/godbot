@@ -442,6 +442,19 @@ export function useAgentModels(actions) {
   return [reading, read]
 }
 
+export function useDraftModelTraits() {
+  const [effort, onPickEffort] = useState(undefined)
+  const [modelOptions, setModelOptions] = useState({})
+  const onPickOption = (id, value) => setModelOptions(picks => {
+    const next = { ...picks }
+    if (value === null) delete next[id]
+    else next[id] = value
+    return next
+  })
+  const reset = () => { onPickEffort(undefined); setModelOptions({}) }
+  return { traits: { effort, modelOptions }, reset, onPickEffort, onPickOption }
+}
+
 // What the model picker reads from the Bot and the roster; the popup and the inline form share it.
 function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts }) {
   const [reading, readModels] = useAgentModels(actions)
@@ -486,7 +499,7 @@ function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPic
 // The thinking level, then the model's other options.
 const modelTraits = picker => [
   picker.hasEfforts ? h(EffortBar, { key: `effort:${picker.current}`, reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
-  picker.hasOptions ? h(ModelOptions, { key: 'options', options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
+  picker.hasOptions ? h(ModelOptions, { key: `options:${picker.current}`, options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
 ]
 
 // The trigger shows the model name over its provider.

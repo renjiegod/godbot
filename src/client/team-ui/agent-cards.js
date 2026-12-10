@@ -9,7 +9,7 @@ import { AgentBadge } from './agent-badge.js'
 import { call } from './api.js'
 import { avatarAfter, runModeNotes, startModel } from './bot-draft.js'
 import { CheckIcon } from './icons.js'
-import { ModelMenu } from './model-menu.js'
+import { ModelMenu, useDraftModelTraits } from './model-menu.js'
 import { Segmented } from './motion.js'
 import { t } from './i18n.js'
 import { LocalSignInPanel, signInRoute } from './local-sign-in.js'
@@ -114,22 +114,30 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState('model')
   const [target, setTarget] = useState('')
+  const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits()
   const { agents, known, scanning, refresh } = useLocalAgents(open && (standaloneHost || mode === 'local'), actions)
   const others = agents.filter(agent => displayCli(agent.route) !== displayCli(bot.engine))
   const engineName = (roster.models ?? []).find(model => model.provider === bot.engine)?.providerName ?? bot.engine
+  const pickModel = (ref) => {
+    if (ref !== target) reset()
+    setTarget(ref)
+  }
   const start = () => {
     const toLocal = bot.engine === undefined
     setMode(toLocal ? 'local' : 'model')
+    reset()
     setTarget(toLocal ? '' : startModel(roster))
     setOpen(true)
   }
   const switchMode = (next) => {
     setMode(next)
-    setTarget(next === 'model' ? startModel(roster) : '')
+    pickModel(next === 'model' ? startModel(roster) : '')
   }
   const agent = agents.find(entry => entry.route === routeOf(target))
   const changing = target !== '' && (isLocalRoute(target) ? routeOf(target) !== bot.engine : bot.engine !== undefined)
-  const confirm = () => run(actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter)).then((done) => { if (done !== false) setOpen(false) })
+  const canPickModel = mode === 'model' || Boolean(agent && !agent.accountId && !bot.accountProfileId)
+  const confirm = () => run(actions.godbot.changeProvider(bot, agent, target, actions, avatarAfter, traits))
+    .then((done) => { if (done !== false) setOpen(false) })
   return h(Card, { title: t('Runs on') },
     h('div', { className: 'bt-set-row bt-bs-row' },
       h('span', { className: 'bt-set-copy' },
@@ -142,12 +150,15 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
             selected: mode === 'model' ? BUILTIN_AGENT.route : routeOf(target), actions,
             onPick: entry => {
               if (entry.route === BUILTIN_AGENT.route) switchMode('model')
-              else { setMode('local'); setTarget(`${entry.route}/default`) }
+              else { setMode('local'); pickModel(`${entry.route}/default`) }
             } })
         : h(RunModeSwitch, { mode, setMode: switchMode }),
       mode === 'local' && !standaloneHost
-        ? h(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: entry => setTarget(`${entry.route}/default`), actions })
-        : mode === 'model' ? h(ModelMenu, { bot: { id: bot.id, name: bot.name, model: target || undefined }, roster, actions, wide: true, withEfforts: false, onPick: setTarget }) : null,
+        ? h(CliList, { agents: others, known, scanning, refresh, selected: routeOf(target), onPick: entry => pickModel(`${entry.route}/default`), actions }) : null,
+      canPickModel ? h(ModelMenu, {
+        bot: { id: bot.id, name: bot.name, model: target || undefined, ...traits }, roster, actions, wide: true, inline: true,
+        onPick: pickModel, onPickEffort, onPickOption,
+      }) : null,
       changing ? h('div', { className: 'bt-runmode-confirm', role: 'group', 'aria-label': t('Change what {name} runs on?', { name: bot.name }) },
         h('div', { className: 'bt-runmode-title' }, t('Change what {name} runs on?', { name: bot.name })),
         h('ul', { className: 'bt-runmode-notes' }, runModeNotes({ bot, roster, target, agent }).map(note => h('li', { key: note }, note))),

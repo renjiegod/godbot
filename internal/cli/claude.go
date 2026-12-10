@@ -43,7 +43,7 @@ func newClaudeProto(e *Engine) *claudeProto {
 }
 
 func (c *claudeProto) open(ctx context.Context, o OpenOptions, push func(rawEvent)) (native, error) {
-	s := &claudeSession{proto: c, push: push, resumeID: o.ResumeID, turns: newClaudeTurns(),
+	s := &claudeSession{proto: c, push: push, resumeID: o.ResumeID, turns: newClaudeTurns(), thinking: o.claudeThinking,
 		tasks: newClaudeTaskBook(time.Now), controls: map[string]chan claudeControlReply{}, sent: map[string]bool{},
 		partial: map[string]bool{}, diagnostic: o.OnDiagnostic, toolOutcomes: o.toolOutcomes,
 		toolCalls: map[string]*claudeToolCall{}, rounds: map[string]*claudeRound{}}
@@ -181,8 +181,13 @@ type claudeSession struct {
 	toolCalls        map[string]*claudeToolCall
 	rounds           map[string]*claudeRound
 	closedCalls      []string
-	// effort is the thinking level the session runs at now, as Godbot last set it.
-	effort string
+	// Session flag overlays last requested by Godbot. Thinking is a startup
+	// setting and stays fixed for the lifetime of the process.
+	effort           string
+	fast, ultracode  any
+	flagsDirty       bool
+	thinking         any
+	thinkingVerified bool
 }
 
 func (s *claudeSession) name() string { return s.proto.engine.Def.Name }
@@ -235,6 +240,13 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	}
 	if o.Model != "" && o.Model != "default" {
 		args = append(args, "--model", o.Model)
+	}
+	if thinking, ok := s.thinking.(bool); ok {
+		settings := `{"alwaysThinkingEnabled":false}`
+		if thinking {
+			settings = `{"alwaysThinkingEnabled":true}`
+		}
+		args = append(args, "--settings", settings)
 	}
 	// Print mode has no one to ask: without a prompt tool a call that needs
 	// permission is refused outright. `stdio` sends it here as a can_use_tool
@@ -680,23 +692,76 @@ func (s *claudeSession) write(input []Input, steer bool, expected string, bind f
 }
 
 func (s *claudeSession) prompt(ctx context.Context, input []Input, effort string, bind func(string)) error {
-	// A thinking level that changed applies to the live session as a flag setting
-	// (workspace-agent-controls.js), before the prompt it is for.
 	s.mu.Lock()
-	changed := effort != s.effort
+	fast, ultracode := s.fast, s.ultracode
 	s.mu.Unlock()
-	if changed {
-		var level any
-		if effort != "" {
-			level = effort
-		}
-		if _, err := s.control(ctx, map[string]any{"subtype": "apply_flag_settings", "settings": map[string]any{"effortLevel": level}}); err == nil {
-			s.mu.Lock()
-			s.effort = effort
-			s.mu.Unlock()
-		}
+	if err := s.applyModelSettings(ctx, effort, fast, ultracode); err != nil {
+		return err
 	}
 	return s.write(input, false, "", bind)
+}
+
+func (s *claudeSession) configureTurn(ctx context.Context, effort string, options map[string]any) error {
+	return s.applyModelSettings(ctx, effort, options[SpeedOption], options[claudeUltracodeOption])
+}
+
+func (s *claudeSession) lifecycleSettingsChanged(effort string, options map[string]any) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Clearing the live effort overlay can leave Claude on the model's built-in
+	// effort. A resumed process reads the user's current native defaults again.
+	return s.thinking != options[claudeThinkingOption] || s.effort != "" && effort == ""
+}
+
+func (s *claudeSession) applyModelSettings(ctx context.Context, effort string, fast, ultracode any) error {
+	s.mu.Lock()
+	settings := map[string]any{}
+	if effort != s.effort || s.flagsDirty && effort != "" {
+		settings["effortLevel"] = nil
+		if effort != "" {
+			settings["effortLevel"] = effort
+		}
+	}
+	if fast != s.fast || s.flagsDirty && fast != nil {
+		settings["fastMode"] = fast
+	}
+	if ultracode != s.ultracode || s.flagsDirty && ultracode != nil {
+		settings["ultracode"] = ultracode
+	}
+	thinking, checkThinking := s.thinking.(bool)
+	checkThinking = checkThinking && !s.thinkingVerified
+	if len(settings) == 0 && !checkThinking {
+		s.mu.Unlock()
+		return nil
+	}
+	s.effort, s.fast, s.ultracode, s.flagsDirty = effort, fast, ultracode, true
+	s.mu.Unlock()
+	if len(settings) > 0 {
+		if _, err := s.control(ctx, map[string]any{"subtype": "apply_flag_settings", "settings": settings}); err != nil {
+			return coded(CodeModel, fmt.Sprintf("Claude Code could not apply its model settings: %v", err))
+		}
+	}
+	applied, err := s.readSettings(ctx)
+	if err != nil {
+		return coded(CodeModel, fmt.Sprintf("Claude Code could not confirm its model settings: %v", err))
+	}
+	if effort != "" && applied.Applied.Effort != effort {
+		return coded(CodeModel, "Claude Code did not apply the selected thinking level")
+	}
+	if selected, ok := fast.(bool); ok && applied.Effective.FastMode != selected {
+		return coded(CodeModel, "Claude Code did not apply the selected speed")
+	}
+	if selected, ok := ultracode.(bool); ok && (applied.Applied.UltracodeRequested != selected || applied.Applied.Ultracode != selected) {
+		return coded(CodeModel, "Claude Code did not apply the selected Ultracode setting")
+	}
+	if checkThinking && (applied.Effective.AlwaysThinkingEnabled == nil || *applied.Effective.AlwaysThinkingEnabled != thinking) {
+		return coded(CodeModel, "Claude Code did not apply the selected thinking setting")
+	}
+	s.mu.Lock()
+	s.flagsDirty = false
+	s.thinkingVerified = s.thinkingVerified || checkThinking
+	s.mu.Unlock()
+	return nil
 }
 
 // retune switches the live session's model (set_model), keeping its conversation.
@@ -706,6 +771,11 @@ func (s *claudeSession) retune(ctx context.Context, model string) error {
 		request["model"] = model
 	}
 	_, err := s.control(ctx, request)
+	if err == nil {
+		s.mu.Lock()
+		s.flagsDirty = true
+		s.mu.Unlock()
+	}
 	return err
 }
 

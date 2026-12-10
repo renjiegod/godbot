@@ -69,9 +69,12 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	}
 	current := firstString(bot["model"], bot["appliedModel"])
 	var modelRef *string
+	engineChanged := false
 	if value, ok := body["model"]; ok {
 		route, _ := splitRef(str(value))
-		if str(value) != current && (bot["accountProfileId"] != nil || strings.HasPrefix(route, "local-sandbox-")) {
+		beforeRoute, _ := splitRef(current)
+		if str(value) != current && route != beforeRoute &&
+			(sandboxBound(bot) || strings.HasPrefix(route, "local-sandbox-")) {
 			return nil, refused("Change a sandbox account in the Bot's runtime settings")
 		}
 		ref := ""
@@ -89,12 +92,14 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		if ref == "" && before != "model" {
 			return nil, refused(str(bot["name"]) + " runs on a local agent and keeps a model of it")
 		}
-		if ref != "" && engineOf(ref) != before && body["changeEngine"] != true {
+		engineChanged = ref != "" && engineOf(ref) != before
+		if engineChanged && body["changeEngine"] != true {
 			return nil, refused("Changing what " + str(bot["name"]) + " runs on needs a confirmation in the Bot's settings")
 		}
 		modelRef = &ref
 	}
 	effortRef := current
+	_, explicitEffort := body["effort"]
 	if modelRef != nil {
 		effortRef = *modelRef
 		if effortRef == "" {
@@ -116,15 +121,19 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 		effort = &level
 	}
-	if effort == nil && modelRef != nil && *modelRef != current && str(bot["effort"]) != "" &&
-		(engineOf(current) == cli.OpenCodeRoute || engineOf(effortRef) == cli.OpenCodeRoute) {
-		if _, err := r.resolveEffort(ctx, effortRef, str(bot["effort"])); err != nil {
+	if effort == nil && modelRef != nil && *modelRef != current && str(bot["effort"]) != "" {
+		var err error
+		if !engineChanged {
+			_, err = r.resolveEffort(ctx, effortRef, str(bot["effort"]))
+		}
+		if engineChanged || err != nil {
 			level := ""
 			effort = &level
 		}
 	}
-	var options map[string]any
-	clearOptions := false
+	var optionPatch map[string]any
+	var offered []cli.ModelOption
+	clearOptions := engineChanged
 	if value, ok := body["modelOptions"]; ok {
 		switch patch := value.(type) {
 		case nil:
@@ -137,18 +146,10 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			if effortRef == "" && !clearing {
 				return nil, refused("Pick a model before choosing its options")
 			}
-			var offered []cli.ModelOption
-			if isLocalRef(effortRef) {
-				route, model := splitRef(effortRef)
-				r.local.probeModels(ctx, route)
-				offered = r.local.offered(route, model)
+			if !clearing {
+				offered = r.modelOptionsFor(ctx, effortRef)
 			}
-			next, err := cli.PatchModelOptions(obj(bot["modelOptions"]), patch, offered)
-			if err != nil {
-				return nil, refused(err.Error())
-			}
-			options = next
-			clearOptions = next == nil
+			optionPatch = patch
 		default:
 			return nil, invalid("Model options must be an object")
 		}
@@ -190,6 +191,13 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		if modelRef != nil && !st.modelStillAvailable(*modelRef) {
 			return refused("远程 Agent 已移除或模型不存在")
 		}
+		if (modelRef != nil || effort != nil || optionPatch != nil || clearOptions) &&
+			firstString(live["model"], live["appliedModel"]) != current {
+			return refused("The Bot's model changed. Pick the settings again")
+		}
+		if modelRef != nil && *modelRef != current && !explicitEffort && str(live["effort"]) != str(bot["effort"]) {
+			return refused("The Bot's thinking level changed. Pick the settings again")
+		}
 		nextPrivate := yes(live["private"])
 		if privacySet {
 			nextPrivate = yes(private)
@@ -222,6 +230,18 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	}
 	mutate := func(st *teamState) error {
 		live := st.bot(id)
+		var options map[string]any
+		if optionPatch != nil {
+			base := obj(live["modelOptions"])
+			if clearOptions {
+				base = nil
+			}
+			var err error
+			options, err = cli.PatchModelOptions(base, optionPatch, offered)
+			if err != nil {
+				return refused(err.Error())
+			}
+		}
 		if privacySet {
 			if yes(private) {
 				live["private"] = true
@@ -314,12 +334,14 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				return err
 			}
 		}
-		if clearOptions {
-			delete(live, "modelOptions")
-		} else if options != nil {
-			live["modelOptions"] = options
+		if clearOptions || optionPatch != nil {
+			if options == nil {
+				delete(live, "modelOptions")
+			} else {
+				live["modelOptions"] = options
+			}
 		}
-		if modelChanged || options != nil || clearOptions {
+		if modelChanged || optionPatch != nil || clearOptions {
 			if model := str(live["model"]); model != "" && str(live["appliedModel"]) == "" {
 				live["appliedModel"] = model
 			}
@@ -479,7 +501,7 @@ func privacyPaths(path string) []string {
 // level of the model has.
 func (r *Runtime) resolveEffort(ctx context.Context, ref, wanted string) (string, error) {
 	provider, model := splitRef(ref)
-	if provider == cli.OpenCodeRoute && model != "default" {
+	if isLocalRef(ref) {
 		r.local.probeModels(ctx, provider)
 	}
 	route, err := routes{r}.Resolve(ctx, provider, model)
@@ -507,6 +529,15 @@ func (r *Runtime) resolveEffort(ctx context.Context, ref, wanted string) (string
 		return named[0], nil
 	}
 	return "", refused(fmt.Sprintf("Thinking level %s is not available for %s. Available: %s", wanted, ref, strings.Join(names, ", ")))
+}
+
+func (r *Runtime) modelOptionsFor(ctx context.Context, ref string) []cli.ModelOption {
+	if !isLocalRef(ref) {
+		return nil
+	}
+	route, model := splitRef(ref)
+	r.local.probeModels(ctx, route)
+	return r.local.offered(route, model)
 }
 
 // resumeBot is the repair card's Retry (core/turns.js resumeBot).
