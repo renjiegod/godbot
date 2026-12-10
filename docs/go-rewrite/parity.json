@@ -1473,6 +1473,13 @@
       "behavior": "The merged host retains release update checks, applies provider status changes, and includes the rebuilt Web clients.",
       "dataFormat": "Existing team and release records remain compatible.",
       "goTask": "Combined GB-468, GB-472, and GB-475 release baseline, including update and feed tests."
+    },
+    {
+      "delta": "96e96e3efbb9d990f4131964b9f6007a44a0c8b0899362085adf9bbf97dcec50",
+      "contract": "The integrated workbench uses existing team revisions and the relay account session APIs.",
+      "behavior": "The rebuilt Web clients combine same-account remote access, lazy loading, and SSE team sync.",
+      "dataFormat": "The Go host preserves existing team and account settings while storing the optional unattended realm.",
+      "goTask": "GB-479 qualifies the final integrated Web and Go host release."
     }
   ]
 }
