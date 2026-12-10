@@ -1431,6 +1431,13 @@
       "behavior": "E15 expects the Go host to list DeepSeek Harness alongside the shared local Agent providers.",
       "dataFormat": "The provider route remains local-dsh in the existing usage response.",
       "goTask": "GB-467 verifies the Go provider inventory on the signed release candidate."
+    },
+    {
+      "delta": "30d166e93fb710e342293355b9c12b18cf6d5f9c9a92016148d70f683fbe254c",
+      "contract": "The provider usage overview lists the same providers as the host usage API.",
+      "behavior": "E15 uses one provider inventory for its API and overview checks on both host runtimes.",
+      "dataFormat": "The usage response and overview provider identifiers stay the same.",
+      "goTask": "GB-467 checks Go DSH in the API and overview provider inventory."
     }
   ]
 }

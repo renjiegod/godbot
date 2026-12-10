@@ -259,7 +259,7 @@ else {
   assert.match(await overview.locator(select('data-usage-provider','local-opencode')).innerText(),/未报告 token 数/u)
   for (const vendor of ['local-claude-code','local-codex-cli'])
     await overview.locator(select('data-usage-provider',vendor)).waitFor()
-  assert.equal(await overview.locator('[data-usage-provider]').count(), Object.keys(ENGINES).length + 1)
+  assert.equal(await overview.locator('[data-usage-provider]').count(), providers.length)
   assert.match(await overview.locator(select('data-usage-provider','local-goose')).innerText(),/本机未检测到 CLI.*暂无记录/su)
   assert.match(await overview.locator(select('data-usage-provider',custom.route)).innerText(),/Fixture ACP.*暂无记录/su)
   await host.capture('local-provider-usage-overview')
