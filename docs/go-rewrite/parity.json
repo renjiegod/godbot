@@ -1536,6 +1536,20 @@
       "behavior": "The preview follows the newest active call across adjacent transcript segments and clears when all calls settle.",
       "dataFormat": "The preview uses the existing tool name, status, and summary fields.",
       "goTask": "GB-491 verifies the collapsed preview, same-count handoff, expand and collapse, settlement, and narrow layout in the Go-backed browser fixture."
+    },
+    {
+      "delta": "f02766c519bed4384d880121cd372d1e14a40602966ac9f74b8d84dd743bcfb5",
+      "contract": "A panel clears its active resize drag when the resize handle is removed.",
+      "behavior": "Removing the handle releases the drag shield and restores pointer interaction.",
+      "dataFormat": "Drag state remains local to the browser pane.",
+      "goTask": "GB-488 covers handle removal during an active drag in the Go E0 browser test."
+    },
+    {
+      "delta": "b8cac1f93126be6c3cf0fe18d9725dc3b4ea56b588a032d22b1ac29b55b93146",
+      "contract": "The collapsed tool preview and panel drag cleanup run together in the Go workbench.",
+      "behavior": "The shared client bundle is rebuilt from both features.",
+      "dataFormat": "Both changes preserve the existing persisted data and request fields.",
+      "goTask": "GB-493 runs the Go-backed browser regression and strict Go release suite on the integrated source."
     }
   ]
 }
