@@ -16,6 +16,7 @@ import { PageLoadingTransition } from '../../../src/client/team-ui/loading-trans
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
 import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
 import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
+import { workbenchMarkdownImages } from '../workbench-images.js'
 import { ComputerControlsButton } from './ComputerControls.js'
 import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
 import { useWorkbenchRoster } from './workbench-display.js'
@@ -74,6 +75,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const full = state?.capabilities?.includes('workbench-session-v1') === true && !state.readOnly
   const connectionError = selection.error || result.error
   const syncEnabled = state?.capabilities?.includes(workbenchSyncCapability) === true
+  const markdownImages = state?.capabilities?.includes(workbenchMarkdownImages) === true
   const syncEpoch = connectionError ? null : state?.liveKey?.split(':', 1)[0]
   const canOperate = full && !connectionError && !selection.opening
   const [savedPrefs] = useState(readPreferences)
@@ -236,7 +238,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
       })
         : target ? h(PairedSessionView, {
           key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
-          syncEnabled, syncEpoch, tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
+          syncEnabled, syncEpoch, markdownImages, tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
           paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,

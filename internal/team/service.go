@@ -480,7 +480,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "image":
 		return imageRead(v, body)
 	case "markdown-image":
-		return markdownImage(v, body)
+		return markdownImage(v, caller, body)
 	case "avatar-library":
 		return avatarLibrary(v, body)
 	case "avatar":

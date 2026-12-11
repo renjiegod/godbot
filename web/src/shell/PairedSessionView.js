@@ -1,7 +1,8 @@
-import { createElement as h, Fragment, useCallback, useMemo, useState } from 'react'
+import { createElement as h, useCallback, useMemo, useState } from 'react'
 import { DelegatedToolsDialog } from '../../../src/client/execution-history.js'
 import { ExchangeDialog } from '../../../src/client/team-ui/exchange.js'
 import { createWorkbenchSyncReader } from '../../../src/client/workbench-sync.js'
+import { readWorkbenchImage, WorkbenchMarkdownImages } from '../workbench-images.js'
 import { SessionView } from './SessionView.js'
 import { loadWorkbenchExchange, loadWorkbenchExecution } from './workbench-timeline.js'
 
@@ -47,10 +48,13 @@ export function pairedExecutionClient(call, full = false) {
   }
 }
 
-export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, syncEpoch, ...props }) {
+export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, syncEpoch, markdownImages, ...props }) {
   const [details, setDetails] = useState(null)
   const [exchange, setExchange] = useState(null)
   const { sessionId, kind, roomId, botId } = props.sessionTarget
+  const imageSource = useMemo(() => ({
+    read: markdownImages ? (href, signal) => readWorkbenchImage(call, sessionId, href, signal) : null,
+  }), [call, sessionId, markdownImages])
   const syncReader = useMemo(() => syncEnabled ? createWorkbenchSyncReader({ chat: true }) : null,
     [call, full, syncEnabled, syncEpoch, kind, sessionId, roomId, botId])
   const client = useMemo(() => pairedExecutionClient(call, full), [call, full])
@@ -66,7 +70,7 @@ export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, 
       closeOverlay: () => setExchange(null),
     } : {}),
   }), [actions, call, full, sessionId])
-  return h(Fragment, null,
+  return h(WorkbenchMarkdownImages.Provider, { value: imageSource },
     h(SessionView, { ...props, actions: sessionActions, client, readPage, tailSync: syncReader }),
     details && h(DelegatedToolsDialog, { ...details, client, close: () => setDetails(null) }),
     exchange && h(ExchangeDialog, { pair: exchange, paneLeft, roster: props.roster, actions: sessionActions }))

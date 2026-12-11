@@ -2,16 +2,22 @@ package app
 
 import (
 	"bufio"
+	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/publishedimage"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
 
@@ -137,6 +143,106 @@ func TestWorkbenchRelayChatsAndBoard(t *testing.T) {
 		t.Fatalf("remote thread contains %d copies", count)
 	}
 	a.assertNoLocalWorkbenchWrites(t)
+}
+
+func TestWorkbenchRelayPublishedChatImage(t *testing.T) {
+	endpoint := testRelayEndpoint(t)
+	controller, target := newG2Host(t), newG2Host(t)
+	var original bytes.Buffer
+	// Exercise an image larger than a single relay frame without random fixtures.
+	encoder := png.Encoder{CompressionLevel: png.NoCompression}
+	if err := encoder.Encode(&original, image.NewRGBA(image.Rect(0, 0, 640, 500))); err != nil {
+		t.Fatal(err)
+	}
+	sources := t.TempDir()
+	publish := func(home, name string) (string, string) {
+		t.Helper()
+		source := filepath.Join(sources, name)
+		if err := os.WriteFile(source, original.Bytes(), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		url, err := publishedimage.Publish(home, source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return url, source
+	}
+	imagePath, source := publish(target.home, "target-image.png")
+	controllerPath, _ := publish(controller.home, "controller-image.png")
+	if err := os.Remove(source); err != nil {
+		t.Fatal(err)
+	}
+	message := "![An image from the target](" + imagePath + ")"
+	target.model.Respond(func(context.Context, fakemessages.Call) any { return message })
+	cfg := serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true, phoneRelay: endpoint}
+	controller.startWithConfig(cfg)
+	target.startWithConfig(cfg)
+	target.call("phone-set", map[string]any{"on": true}, nil)
+	var invite struct{ Pairing struct{ URI string } }
+	target.call("phone-pair", map[string]string{"scope": "workbench"}, &invite)
+	var peer struct{ ID string }
+	if result := controller.rpc("workbench", map[string]string{"action": "pair", "offer": invite.Pairing.URI}, &peer); !result.OK || peer.ID == "" {
+		t.Fatalf("workbench pairing failed: %+v", result.Error)
+	}
+	remote := func(ep string, payload map[string]any, out any) reply {
+		t.Helper()
+		return controller.rpc("workbench", map[string]any{"action": "call", "id": peer.ID, "endpoint": ep, "payload": payload}, out)
+	}
+	var state struct{ Capabilities []string }
+	if resp := remote("state", map[string]any{"liveStatus": true, "display": true}, &state); !resp.OK || !slices.Contains(state.Capabilities, "workbench-markdown-images-v1") {
+		t.Fatalf("paired image capability missing: %+v, %+v", state, resp.Error)
+	}
+
+	part := target.part(lead.id)
+	target.call("send", map[string]string{"sessionId": part, "text": "Show the fixture image."}, nil)
+	target.answer(lead.id, message)
+	target.idle(part)
+	var opened bool
+	target.call("bot-new-part", map[string]string{"botId": lead.id}, &opened)
+	if !opened {
+		t.Fatal("the host refused to open another conversation")
+	}
+	until(t, "the image conversation to become historical", func() bool { return target.part(lead.id) != part })
+	var timeline struct{ Items []chatItem }
+	if resp := remote("chat", map[string]any{"botId": lead.id, "partId": part, "timeline": true, "full": true}, &timeline); !resp.OK {
+		t.Fatalf("paired historical chat failed: %+v", resp.Error)
+	}
+	if !slices.ContainsFunc(timeline.Items, func(item chatItem) bool { return strings.Contains(item.Text, message) }) {
+		t.Fatalf("historical paired chat lost the image reference: %+v", timeline.Items)
+	}
+
+	var downloaded bytes.Buffer
+	var version string
+	for downloaded.Len() < original.Len() {
+		offset := downloaded.Len()
+		params := map[string]any{"sessionId": part, "path": imagePath, "offset": offset}
+		if version != "" {
+			params["version"] = version
+		}
+		var chunk struct {
+			MIME, Version    string
+			Bytes            []byte
+			Size, NextOffset int
+			Done             bool
+		}
+		if resp := remote("markdown-image", params, &chunk); !resp.OK {
+			t.Fatalf("paired image offset %d: %+v", offset, resp.Error)
+		}
+		if chunk.MIME != "image/png" || chunk.Size != original.Len() || chunk.Version == "" || (version != "" && chunk.Version != version) || len(chunk.Bytes) == 0 {
+			t.Fatalf("wrong paired image chunk metadata at byte %d", offset)
+		}
+		version = chunk.Version
+		_, _ = downloaded.Write(chunk.Bytes)
+		if chunk.NextOffset != downloaded.Len() || chunk.Done != (downloaded.Len() == original.Len()) {
+			t.Fatalf("wrong paired image chunk range %d–%d (done %v)", offset, chunk.NextOffset, chunk.Done)
+		}
+	}
+	if !bytes.Equal(downloaded.Bytes(), original.Bytes()) {
+		t.Fatal("paired image did not match the target's published PNG")
+	}
+	if resp := remote("markdown-image", map[string]any{"sessionId": part, "path": controllerPath, "offset": 0}, nil); resp.OK || resp.Error == nil || resp.Error.Code != "bot/not-found" {
+		t.Fatalf("target exposed an image published only on the controller: %+v", resp.Error)
+	}
 }
 
 func (h *g2Host) assertNoLocalWorkbenchWrites(t *testing.T) {

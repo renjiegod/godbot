@@ -1,5 +1,6 @@
-import { createElement as h, Fragment, forwardRef, memo, useMemo, useState } from 'react'
+import { createElement as h, Fragment, forwardRef, memo, useContext, useMemo, useState } from 'react'
 import { Lexer } from 'marked'
+import { WorkbenchMarkdownImage, WorkbenchMarkdownImages } from './workbench-images.js'
 
 const MAX_MARKDOWN_CACHE = 256
 const markdownTokenCache = new Map()
@@ -77,30 +78,33 @@ const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
     h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
 })
 
-function renderInline(tokens, keyPrefix, fileMentions) {
+function renderInline(tokens, keyPrefix, workbenchImages) {
   if (!Array.isArray(tokens)) return null
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`
     switch (tok.type) {
       case 'text':
-        if (Array.isArray(tok.tokens)) return h(Fragment, { key }, renderInline(tok.tokens, key, fileMentions))
+        if (Array.isArray(tok.tokens)) return h(Fragment, { key }, renderInline(tok.tokens, key, workbenchImages))
         return tok.text
       case 'escape':
         return tok.text
       case 'strong':
-        return h('strong', { key }, renderInline(tok.tokens, key, fileMentions))
+        return h('strong', { key }, renderInline(tok.tokens, key, workbenchImages))
       case 'em':
-        return h('em', { key }, renderInline(tok.tokens, key, fileMentions))
+        return h('em', { key }, renderInline(tok.tokens, key, workbenchImages))
       case 'del':
-        return h('del', { key }, renderInline(tok.tokens, key, fileMentions))
+        return h('del', { key }, renderInline(tok.tokens, key, workbenchImages))
       case 'codespan':
         return h('code', { key, className: 'gb-md-inlinecode' }, tok.text)
       case 'br':
         return h('br', { key })
       case 'link': {
         const href = safeHref(tok.href)
-        const content = renderInline(tok.tokens, key, fileMentions)
+        const content = renderInline(tok.tokens, key, workbenchImages)
         if (!href) return h(Fragment, { key }, content)
+        if (workbenchImages && href.startsWith('/tmp/')) {
+          return h(WorkbenchMarkdownImage, { key, source: workbenchImages, href, title: tok.title || undefined }, content)
+        }
         const internal = href.startsWith('https://godbot.invalid/')
         return h('a', {
           key,
@@ -112,7 +116,12 @@ function renderInline(tokens, keyPrefix, fileMentions) {
       case 'image': {
         const src = safeHref(tok.href)
         if (!src) return tok.text || null
-        return h('img', { key, src, alt: tok.text ?? '', title: tok.title || undefined, loading: 'lazy' })
+        const alt = tok.text ?? ''
+        const title = tok.title || undefined
+        if (workbenchImages && src.startsWith('/tmp/')) {
+          return h(WorkbenchMarkdownImage, { key, source: workbenchImages, href: src, image: true, alt, title })
+        }
+        return h('img', { key, src, alt, title, loading: 'lazy' })
       }
       default:
         return tok.raw ?? tok.text ?? null
@@ -120,7 +129,7 @@ function renderInline(tokens, keyPrefix, fileMentions) {
   })
 }
 
-function renderBlocks(tokens, labels, variant, fileMentions, keyPrefix = 'b') {
+function renderBlocks(tokens, labels, variant, workbenchImages, keyPrefix = 'b') {
   if (!Array.isArray(tokens)) return null
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`
@@ -129,24 +138,24 @@ function renderBlocks(tokens, labels, variant, fileMentions, keyPrefix = 'b') {
         return null
       case 'heading': {
         const Tag = `h${Math.min(6, Math.max(1, tok.depth || 1))}`
-        return h(Tag, { key }, renderInline(tok.tokens, key, fileMentions))
+        return h(Tag, { key }, renderInline(tok.tokens, key, workbenchImages))
       }
       case 'paragraph':
-        return h('p', { key }, renderInline(tok.tokens, key, fileMentions))
+        return h('p', { key }, renderInline(tok.tokens, key, workbenchImages))
       case 'text':
         return Array.isArray(tok.tokens)
-          ? h('p', { key }, renderInline(tok.tokens, key, fileMentions))
+          ? h('p', { key }, renderInline(tok.tokens, key, workbenchImages))
           : h('p', { key }, tok.text)
       case 'code':
         return h(CodeBlock, { key, lang: tok.lang, text: tok.text, labels })
       case 'blockquote':
-        return h('blockquote', { key }, renderBlocks(tok.tokens, labels, variant, fileMentions, key))
+        return h('blockquote', { key }, renderBlocks(tok.tokens, labels, variant, workbenchImages, key))
       case 'list': {
         const Tag = tok.ordered ? 'ol' : 'ul'
         return h(Tag, { key, start: tok.ordered && tok.start !== 1 ? tok.start : undefined },
           tok.items.map((item, j) => {
             const itemKey = `${key}-${j}`
-            const body = renderBlocks(item.tokens, labels, variant, fileMentions, itemKey)
+            const body = renderBlocks(item.tokens, labels, variant, workbenchImages, itemKey)
             return h('li', { key: itemKey, className: item.task ? 'gb-md-task' : undefined },
               item.task ? h('input', { type: 'checkbox', checked: Boolean(item.checked), readOnly: true, disabled: true }) : null,
               body)
@@ -156,10 +165,10 @@ function renderBlocks(tokens, labels, variant, fileMentions, keyPrefix = 'b') {
         return h('div', { key, className: 'gb-md-table-wrap' },
           h('table', null,
             h('thead', null, h('tr', null, tok.header.map((cell, c) =>
-              h('th', { key: c, align: tok.align?.[c] || undefined }, renderInline(cell.tokens, `${key}-h-${c}`, fileMentions))))),
+              h('th', { key: c, align: tok.align?.[c] || undefined }, renderInline(cell.tokens, `${key}-h-${c}`, workbenchImages))))),
             h('tbody', null, tok.rows.map((row, r) =>
               h('tr', { key: r }, row.map((cell, c) =>
-                h('td', { key: c, align: tok.align?.[c] || undefined }, renderInline(cell.tokens, `${key}-r-${r}-${c}`, fileMentions))))))))
+                h('td', { key: c, align: tok.align?.[c] || undefined }, renderInline(cell.tokens, `${key}-r-${r}-${c}`, workbenchImages))))))))
       case 'hr':
         return h('hr', { key })
       case 'html':
@@ -172,8 +181,9 @@ function renderBlocks(tokens, labels, variant, fileMentions, keyPrefix = 'b') {
 
 export const MarkdownText = memo(function MarkdownText({ text, streaming = false, labels, variant = 'default', fileMentions }) {
   const source = String(text ?? '')
+  const workbenchImages = useContext(WorkbenchMarkdownImages)
   const tokens = useMemo(() => lexMarkdown(source, !streaming), [source, streaming])
-  const blocks = useMemo(() => renderBlocks(tokens, labels, variant, fileMentions), [tokens, labels, variant, fileMentions])
+  const blocks = useMemo(() => renderBlocks(tokens, labels, variant, workbenchImages), [tokens, labels, variant, fileMentions, workbenchImages])
   return h('div', {
     className: 'gb-markdown _markdown',
     'data-variant': variant,

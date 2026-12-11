@@ -1571,6 +1571,13 @@
       "behavior": "Unattended terminal and desktop controls and macOS permissions render directly without an extra accordion step, standalone device navigation prevents horizontal overflow, and idle tab backgrounding does not display a session-ended banner.",
       "dataFormat": "All workbench, relay account, machine host, and standalone computer RPC payloads remain unchanged.",
       "goTask": "GB-496 verifies multi-state browser layouts at 1440px and 390px, smoke-account browser flows, and the strict Go REMOTE-COMPUTERS E2E suite."
+    },
+    {
+      "delta": "468bd16c97cbb99a9c1ae6097c0eeb3c9f23adf0f735ba7b1b58f0956955fdd6",
+      "contract": "Published Markdown screenshots in paired workbench conversations are resolved by the source host.",
+      "behavior": "The paired Web renderer reads authenticated image chunks and verifies the resulting image. Local Web keeps its existing image URLs.",
+      "dataFormat": "Stored Markdown and snapshots retain the existing /tmp/ URLs. The negotiated workbench operation uses versioned file chunks.",
+      "goTask": "GB-498 exercises archived screenshot decoding and original bytes in REMOTE-COMPUTERS."
     }
   ]
 }

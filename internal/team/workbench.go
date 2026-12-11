@@ -19,6 +19,7 @@ type workbenchTimelineContextKey struct{}
 const workbenchTimelineCapability = "workbench-timeline-v1"
 const workbenchChatInputCapability = "workbench-chat-input-status-v1"
 const workbenchChatFilesCapability = "workbench-chat-files-v1"
+const workbenchMarkdownImagesCapability = "workbench-markdown-images-v1"
 
 // WorkbenchRequestCapability includes permissions negotiated by a request's
 // selected features, as well as the endpoint's minimum capability.
@@ -43,6 +44,7 @@ var workbenchCapabilities = map[string]string{
 	"workbench-execution": workbenchTimelineCapability,
 	"chat-input-status":   workbenchChatInputCapability,
 	"stage-file":          workbenchChatFilesCapability,
+	"markdown-image":      workbenchMarkdownImagesCapability,
 	"send":                "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
@@ -174,6 +176,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		hello["scope"] = WorkbenchScope
 		reply := WithHelloCapability(Success(hello), workbenchTimelineCapability)
 		reply = WithHelloCapability(reply, workbenchSyncCapability)
+		reply = WithHelloCapability(reply, workbenchMarkdownImagesCapability)
 		if !workbenchReadOnly(hello) {
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
@@ -191,7 +194,7 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			addWorkbenchControls(view, state)
 		}
 		if display {
-			view["capabilities"] = append(stringsOf(view["capabilities"]), workbenchSyncCapability)
+			view["capabilities"] = append(stringsOf(view["capabilities"]), workbenchSyncCapability, workbenchMarkdownImagesCapability)
 		}
 		if syncRequest != nil {
 			return workbenchSyncReply(view, syncRequest, false)
