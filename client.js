@@ -77233,7 +77233,7 @@ function createLayout(flow) {
   let queued = false;
   function publish(member, view) {
     const last = member.view;
-    if (last === view || last && view && last.open === view.open && last.count === view.count && last.running === view.running && last.concealed === view.concealed) return;
+    if (last === view || last && view && last.open === view.open && last.count === view.count && last.running === view.running && last.concealed === view.concealed && last.toolName === view.toolName && last.toolTarget === view.toolTarget) return;
     member.view = view;
     member.publish(view);
   }
@@ -77242,9 +77242,15 @@ function createLayout(flow) {
     expanded.clear();
     for (const run2 of toolRuns(flow, members)) {
       let count = 0, running = 0;
+      let toolName2, toolTarget;
       for (const { element } of run2) {
-        count += Number(element.dataset.gbToolCount);
-        running += Number(element.dataset.gbToolRunning);
+        const { gbToolCount, gbToolRunning, gbToolName, gbToolTarget } = element.dataset;
+        count += Number(gbToolCount);
+        running += Number(gbToolRunning);
+        if (gbToolName) {
+          toolName2 = gbToolName;
+          toolTarget = gbToolTarget;
+        }
       }
       if (count < 2) {
         run2[0].grouped = false;
@@ -77256,7 +77262,7 @@ function createLayout(flow) {
       const open = run2.some((member) => previouslyExpanded.has(member) || !member.grouped && (member.element.contains(focus) || member.element.querySelector(".gb-execution-tool[open]")));
       if (open) expanded.add(first);
       for (const member of run2) member.grouped = true;
-      publish(first, { count, running, open });
+      publish(first, { count, running, open, toolName: toolName2, toolTarget });
       for (const member of rest) publish(member, open ? null : concealed);
     }
   }
@@ -77274,7 +77280,7 @@ function createLayout(flow) {
   observer.observe(flow, {
     childList: true,
     subtree: true,
-    attributeFilter: ["data-gb-tool-count", "data-gb-tool-running"]
+    attributeFilter: ["data-gb-tool-count", "data-gb-tool-running", "data-gb-tool-name", "data-gb-tool-target"]
   });
   return {
     add(element, turnKey, update) {
@@ -77434,7 +77440,8 @@ function processSegments(events) {
   }
   return segments;
 }
-var runningCalls = (events) => events.filter((event) => event.status === "running" || event.status === "pending").length;
+var isRunningCall = (event) => event.status === "running" || event.status === "pending";
+var runningCalls = (events) => events.filter(isRunningCall).length;
 
 // src/client/execution-history.js
 var labels4 = {
@@ -77507,6 +77514,20 @@ var executionStyle = `
 }
 .gb-tool-group.gb-execution-button[aria-expanded=true] { margin-bottom: 6px; }
 .gb-tool-group > svg { flex: none; width: 15px; height: 15px; color: var(--bt-ink-3); }
+.gb-tool-group:has(> .gb-tool-group-preview) { flex-wrap: wrap; }
+.gb-tool-group-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.gb-tool-group-preview > :is(.gb-execution-name, .gb-execution-target) {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-tool-group-preview > .gb-execution-name { max-inline-size: 12rem; }
 .gb-execution-list { display: grid; gap: 6px; min-width: 0; }
 .gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) {
   gap: 0;
@@ -78025,7 +78046,9 @@ function InlineToolRun({ target, running, events }) {
     disclosure.current = binding;
     return () => binding?.dispose();
   }, [botId, sessionId, turn]);
-  const inProgress = running ? events.filter((event) => event.status === "running" || event.status === "pending").length : 0;
+  const active2 = running ? events.filter(isRunningCall) : [];
+  const latest = active2.at(-1);
+  const targetText = latest && targetOf(latest);
   const visible = !group || group.open === true;
   return (0, import_react123.createElement)(
     "div",
@@ -78034,7 +78057,9 @@ function InlineToolRun({ target, running, events }) {
       className: "gb-execution-inline",
       hidden: group?.concealed,
       "data-gb-tool-count": events.length,
-      "data-gb-tool-running": inProgress
+      "data-gb-tool-running": active2.length,
+      "data-gb-tool-name": latest?.name || latest?.id,
+      "data-gb-tool-target": typeof targetText === "string" ? targetText : void 0
     },
     group?.count && (0, import_react123.createElement)(
       "button",
@@ -78050,7 +78075,13 @@ function InlineToolRun({ target, running, events }) {
       },
       (0, import_react123.createElement)(group.open ? ChevronDownIcon : ChevronRightIcon),
       (0, import_react123.createElement)("span", null, t("{count} tool calls", { count: group.count })),
-      group.running > 0 && (0, import_react123.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: group.running }))
+      group.running > 0 && (0, import_react123.createElement)("span", { className: "gb-execution-meta" }, t("{count} running", { count: group.running })),
+      !group.open && group.toolName && (0, import_react123.createElement)(
+        "span",
+        { className: "gb-tool-group-preview" },
+        (0, import_react123.createElement)("bdi", { className: "gb-execution-name", title: group.toolName }, group.toolName),
+        group.toolTarget && (0, import_react123.createElement)("span", { className: "gb-execution-target", title: group.toolTarget }, (0, import_react123.createElement)("bdi", null, group.toolTarget))
+      )
     ),
     (0, import_react123.createElement)(Rows, { events, target, running, visible })
   );
