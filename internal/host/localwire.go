@@ -42,6 +42,9 @@ func (x routedExecutor) ChatSteer(sessionID string, turn int64) (func(), bool) {
 }
 
 func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, error) {
+	if displayed, err := x.r.local.appendBackgroundReply(ctx, step); displayed {
+		return turns.StepCompleted, err
+	}
 	if roomID := x.r.roomOf(step.SessionID); roomID != "" {
 		return x.r.rounds.Step(ctx, step, roomID)
 	}

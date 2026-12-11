@@ -113,6 +113,22 @@ func decodeSource(raw json.RawMessage) Source {
 
 func sourceOf(m Message) Source { return decodeSource(m.Source) }
 
+// NativeBackgroundReply returns the finished native reply carried by a queued
+// display turn. Streaming background turns carry only their native ID.
+func NativeBackgroundReply(m Message) string {
+	source := sourceOf(m)
+	if source.Kind != KindBot || source.Role != "background" {
+		return ""
+	}
+	var output struct {
+		Reply string `json:"reply"`
+	}
+	if json.Unmarshal(source.Background, &output) != nil {
+		return ""
+	}
+	return output.Reply
+}
+
 func (s Source) relay() bool { return s.Kind == KindBot }
 
 // expectsReply: a request or a stopped notice owes the sender a reply.

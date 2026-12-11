@@ -171,7 +171,7 @@ type ContextUsage struct {
 }
 
 // BackgroundOutput is what a turn the CLI ran by itself produced: Of is text,
-// thought, tool or result (its end, with its usage).
+// thought, tool, result (its end, with its usage), or a buffered reply.
 type BackgroundOutput struct {
 	Of    string     `json:"of"`
 	Text  string     `json:"text,omitempty"`

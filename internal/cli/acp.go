@@ -77,12 +77,13 @@ type acpProto struct {
 }
 
 type acpCaps struct {
-	mcp     string // http, stdio, none, or "" when the agent did not say
-	close   bool
-	image   bool
-	load    bool
-	resume  bool
-	version int
+	mcp              string // http, stdio, none, or "" when the agent did not say
+	close            bool
+	image            bool
+	load             bool
+	resume           bool
+	version          int
+	openCodeMessages bool
 }
 
 func newACPProto(e *Engine, cwd string) *acpProto {
@@ -191,7 +192,10 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 		return nil, err
 	}
 	var init struct {
-		ProtocolVersion   int `json:"protocolVersion"`
+		ProtocolVersion int `json:"protocolVersion"`
+		AgentInfo       struct {
+			Version string `json:"version"`
+		} `json:"agentInfo"`
 		AgentCapabilities struct {
 			LoadSession     bool `json:"loadSession"`
 			MCPCapabilities *struct {
@@ -209,6 +213,7 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 	}
 	_ = json.Unmarshal(reply, &init)
 	caps := acpCaps{load: init.AgentCapabilities.LoadSession, version: init.ProtocolVersion}
+	caps.openCodeMessages = a.engine.Def.Route() == OpenCodeRoute && strings.HasPrefix(init.AgentInfo.Version, "2.")
 	// Streamable HTTP MCP when declared, the stdio bridge when HTTP is refused, and
 	// a probe http -> stdio -> none when the agent says nothing.
 	if m := init.AgentCapabilities.MCPCapabilities; m != nil && m.HTTP != nil {
@@ -293,6 +298,18 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		a.mu.Unlock()
 		return
 	}
+	background := method == "session/update" && !s.loading && s.openCodeReplies.afterPrompt
+	if method == "session/update" && kind == "agent_message_chunk" && !s.loading && a.caps.openCodeMessages &&
+		s.observeOpenCodeMessage(background, decode[string](params.Update["messageId"])) {
+		a.mu.Unlock()
+		return
+	}
+	if background {
+		if kind == "agent_message_chunk" || kind == "agent_thought_chunk" {
+			a.mu.Unlock()
+			return
+		}
+	}
 	// session/load sends historical updates before it answers. Godbot already
 	// has the transcript, so only keep state needed to run the next prompt.
 	if (s.loading || s.strict && !s.isRunning) && kind != "current_mode_update" && kind != "config_option_update" {
@@ -321,6 +338,9 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		call := mergeCall(s.calls[id], params.Update)
 		if id != "" {
 			s.calls[id] = call
+		}
+		if background {
+			break
 		}
 		exitCode := acpExitCode(call)
 		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
@@ -410,7 +430,8 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 	question := a.engine.Def.Route() == antigravityRoute && strings.HasPrefix(toolID, "interaction_")
 	a.mu.Lock()
 	s := a.sessionOf(params.SessionID)
-	blocked := s != nil && (s.isDead || s.closingPrompt() != nil || s.loading || (s.strict || question) && !s.isRunning)
+	blocked := s != nil && (s.isDead || s.closingPrompt() != nil || s.loading ||
+		(s.strict || question) && (!s.isRunning || s.openCodeReplies.afterPrompt))
 	var call map[string]json.RawMessage
 	if s != nil {
 		call = mergeCall(s.calls[toolID], params.ToolCall)
@@ -534,24 +555,26 @@ func configOptionOf(options []acpConfigOption, category string) *acpConfigOption
 
 // acpSession is one ACP session.
 type acpSession struct {
-	proto         *acpProto
-	push          func(rawEvent)
-	sessionID     string
-	isDead        bool
-	released      bool
-	loading       bool // suppress history while the native session is being restored
-	isRunning     bool
-	pendingPrompt *acpPendingPrompt
-	strict        bool
-	strictOptions map[string]string
-	calls         map[string]map[string]json.RawMessage
-	configOptions []acpConfigOption
-	configChanged chan struct{} // next config_option_update, under proto.mu
-	modes         []string
-	models        []string
-	model         string
-	mode          string
-	compactions   int
+	proto           *acpProto
+	push            func(rawEvent)
+	sessionID       string
+	cwd             string
+	isDead          bool
+	released        bool
+	loading         bool // suppress history while the native session is being restored
+	isRunning       bool
+	pendingPrompt   *acpPendingPrompt
+	strict          bool
+	strictOptions   map[string]string
+	calls           map[string]map[string]json.RawMessage
+	configOptions   []acpConfigOption
+	configChanged   chan struct{} // next config_option_update, under proto.mu
+	modes           []string
+	models          []string
+	model           string
+	mode            string
+	compactions     int
+	openCodeReplies openCodeReplies
 }
 
 func (a *acpProto) serversFor(m *MCP, mode string) []any {
@@ -641,7 +664,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 			return nil, coded(CodeError, "the agent has no supported transport for required Godbot tools")
 		}
 	}
-	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID,
+	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID, cwd: o.Cwd,
 		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
 	a.mu.Lock()
 	a.sessionM[s] = true
@@ -1020,13 +1043,25 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 	}
 	waitCtx, cancelWait := context.WithCancel(context.Background())
 	call := &acpPendingPrompt{cancelWait: cancelWait}
+	s.openCodeReplies.afterPrompt = false
+	savedMessages := s.proto.caps.openCodeMessages
 	s.isRunning = true
 	s.pendingPrompt = call
 	id := s.sessionID
 	s.proto.mu.Unlock()
 	// The prompt is on the wire before this returns, so a cancel sent next reaches
 	// the agent after it.
-	wait, err := p.send("session/prompt", map[string]any{"sessionId": id, "prompt": acpPrompt(input)})
+	var onReply func(rpcResult)
+	if savedMessages {
+		onReply = func(reply rpcResult) {
+			s.proto.mu.Lock()
+			defer s.proto.mu.Unlock()
+			if s.pendingPrompt == call && !s.released && !s.isDead && s.closingPrompt() == nil {
+				s.openCodeReplies.afterPrompt = reply.err == nil
+			}
+		}
+	}
+	wait, err := p.sendWithReply("session/prompt", map[string]any{"sessionId": id, "prompt": acpPrompt(input)}, onReply)
 	if err != nil {
 		s.finishPendingPrompt(call)
 		return err
@@ -1104,6 +1139,9 @@ func (s *acpSession) release(ctx context.Context, _ bool) error {
 		return nil
 	}
 	s.released = true
+	if s.openCodeReplies.cancel != nil {
+		s.openCodeReplies.cancel()
+	}
 	delete(a.sessionM, s)
 	delete(a.commands, s.sessionID)
 	closing := s.closingPrompt()

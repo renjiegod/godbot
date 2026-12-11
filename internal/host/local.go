@@ -311,12 +311,17 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 
 // background opens the turn that shows what a Bot's CLI said by itself
 // (delivery.js deliverBackground): its message never reaches the CLI.
-func (l *localAgents) background(sessionID, nativeTurnID string) bool {
+func (l *localAgents) background(sessionID, nativeTurnID, reply string) bool {
 	owner := teamView{l.r}.Owner(sessionID)
 	if owner.Kind != turns.PrivateChat && owner.Kind != turns.GroupMember {
 		return false
 	}
 	source := object{"kind": "bot", "form": "background", "role": cli.BackgroundRole, "background": nativeTurnID}
+	if reply != "" {
+		// Keep the finished reply with its inbox entry so it cannot be drained
+		// by another turn while this one waits to run.
+		source["background"] = object{"nativeMessageId": nativeTurnID, "reply": reply}
+	}
 	message := llm.Message{ID: l.r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(cli.BackgroundNote)}, Source: mustJSON(source)}
 	go func() {
 		if err := l.r.engine.Followup(l.r.ctx, sessionID, message); err != nil {
@@ -324,6 +329,25 @@ func (l *localAgents) background(sessionID, nativeTurnID string) bool {
 		}
 	}()
 	return true
+}
+
+// appendBackgroundReply projects a finished native reply through the regular
+// chat history without dispatching a new prompt.
+func (l *localAgents) appendBackgroundReply(ctx context.Context, step *turns.Step) (bool, error) {
+	for _, input := range step.Messages {
+		reply := turns.NativeBackgroundReply(input)
+		if reply == "" {
+			continue
+		}
+		if err := step.AppendInput(ctx); err != nil {
+			return true, err
+		}
+		assistant := llm.Message{ID: l.r.cfg.NewID(), Role: llm.RoleAssistant, Content: []llm.Block{llm.Text(reply)}}
+		_, err := step.Append(ctx, session.Draft{Type: session.TypeAssistantMessage, SurfaceOp: session.Append,
+			Data: object{"turn": step.Turn, "step": step.Number, "message": assistant}})
+		return true, err
+	}
+	return false, nil
 }
 
 // --- the CLIs on this machine ---------------------------------------------------

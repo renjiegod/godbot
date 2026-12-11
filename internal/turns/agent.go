@@ -297,10 +297,16 @@ func (e *Engine) clearLocked(a *agent) {
 
 // claimLocked removes the batch one step enters with: all of next-step, then one
 // next-turn message when the step opens a turn (ReactLoopInbox.claim).
-func (e *Engine) claimLocked(a *agent, target Target, turn int64) ([]Message, error) {
-	claimed, err := e.spliceLocked(a, NextStep, 0, len(a.nextStep), nil, false)
-	if err != nil {
-		return nil, err
+func (e *Engine) claimLocked(a *agent, target Target, turn int64, display bool) ([]Message, error) {
+	var claimed []Message
+	// A finished native reply is displayed in a turn of its own. Leave inputs
+	// waiting for the next model step in place for the next executable turn.
+	if !display {
+		next, err := e.spliceLocked(a, NextStep, 0, len(a.nextStep), nil, false)
+		if err != nil {
+			return nil, err
+		}
+		claimed = next
 	}
 	if target == NextTurn {
 		next, err := e.spliceLocked(a, NextTurn, 0, 1, nil, false)
@@ -422,6 +428,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 		return false
 	}
 	a.turn = turn
+	display := len(a.nextTurn) != 0 && NativeBackgroundReply(a.nextTurn[0]) != ""
 	var ends *EndReason
 	var failed error
 	var history session.Projection
@@ -432,7 +439,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 			break
 		}
 		number := a.step + 1
-		claimed, err := e.claimLocked(a, target, turn)
+		claimed, err := e.claimLocked(a, target, turn, display)
 		if err != nil {
 			failed = err
 			break
@@ -499,7 +506,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 			failed = context.Cause(a.ctx)
 			break
 		}
-		if ends != nil && len(a.nextStep) == 0 {
+		if ends != nil && (display || len(a.nextStep) == 0) {
 			if stopper, ok := e.cfg.Executor.(TurnStopper); ok {
 				e.mu.Unlock()
 				err := stopper.TurnStopping(a.ctx, a.id, turn)
@@ -513,7 +520,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 				}
 			}
 		}
-		if ends != nil && len(a.nextStep) == 0 {
+		if ends != nil && (display || len(a.nextStep) == 0) {
 			break
 		}
 		target = NextStep
@@ -533,7 +540,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 		e.warn("godbot: closing turn %d of %s failed: %s", turn, a.id, err)
 		return false
 	}
-	if failed != nil || !a.hasPending() {
+	if failed != nil || !a.hasPending() || (display && len(a.nextTurn) == 0) {
 		return false
 	}
 	a.cancel(nil)

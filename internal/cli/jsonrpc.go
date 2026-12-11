@@ -47,6 +47,11 @@ type rpcResult struct {
 	err    error
 }
 
+type rpcPending struct {
+	result  chan rpcResult
+	onReply func(rpcResult)
+}
+
 // peer is newline-delimited JSON-RPC over a CLI's stdio: requests we send, the
 // answers, and the requests and notifications the CLI sends us.
 type peer struct {
@@ -54,7 +59,7 @@ type peer struct {
 
 	mu      sync.Mutex
 	next    int64
-	pending map[string]chan rpcResult
+	pending map[string]rpcPending
 	closed  error
 
 	// onRequest receives a request from the CLI in the reader goroutine, in wire
@@ -66,7 +71,7 @@ type peer struct {
 }
 
 func newPeer(write func([]byte) error) *peer {
-	return &peer{write: write, pending: map[string]chan rpcResult{}}
+	return &peer{write: write, pending: map[string]rpcPending{}}
 }
 
 type wireMessage struct {
@@ -86,17 +91,20 @@ func (p *peer) handleLine(line []byte) {
 	if hasID && msg.Method == "" && (msg.Result != nil || msg.Error != nil) {
 		key := string(msg.ID)
 		p.mu.Lock()
-		ch := p.pending[key]
+		call, ok := p.pending[key]
 		delete(p.pending, key)
 		p.mu.Unlock()
-		if ch == nil {
+		if !ok {
 			return
 		}
+		result := rpcResult{result: msg.Result}
 		if msg.Error != nil {
-			ch <- rpcResult{err: msg.Error}
-		} else {
-			ch <- rpcResult{result: msg.Result}
+			result.err = msg.Error
 		}
+		if call.onReply != nil {
+			call.onReply(result)
+		}
+		call.result <- result
 		return
 	}
 	if msg.Method == "" {
@@ -150,6 +158,11 @@ func (p *peer) request(ctx context.Context, method string, params any, timeout t
 // send writes a request now and returns how to wait for its answer: what is
 // written after it reaches the CLI after it.
 func (p *peer) send(method string, params any) (func(context.Context, time.Duration) (json.RawMessage, error), error) {
+	return p.sendWithReply(method, params, nil)
+}
+
+// onReply runs in wire order before later notifications can be read.
+func (p *peer) sendWithReply(method string, params any, onReply func(rpcResult)) (func(context.Context, time.Duration) (json.RawMessage, error), error) {
 	p.mu.Lock()
 	if p.closed != nil {
 		err := p.closed
@@ -160,7 +173,7 @@ func (p *peer) send(method string, params any) (func(context.Context, time.Durat
 	number := p.next
 	id := strconv.FormatInt(number, 10)
 	ch := make(chan rpcResult, 1)
-	p.pending[id] = ch
+	p.pending[id] = rpcPending{result: ch, onReply: onReply}
 	p.mu.Unlock()
 	message := map[string]any{"jsonrpc": "2.0", "id": number, "method": method}
 	if params != nil {
@@ -222,10 +235,10 @@ func (p *peer) close(err error) {
 		p.closed = err
 	}
 	pending := p.pending
-	p.pending = map[string]chan rpcResult{}
+	p.pending = map[string]rpcPending{}
 	p.mu.Unlock()
-	for _, ch := range pending {
-		ch <- rpcResult{err: deliveryUnknown{err}}
+	for _, call := range pending {
+		call.result <- rpcResult{err: deliveryUnknown{err}}
 	}
 }
 

@@ -35818,6 +35818,7 @@ var init_terminal_panel2 = __esm({
       antigravity: "Antigravity",
       "local-antigravity": "Antigravity",
       agy: "Antigravity",
+      "local-opencode": "OpenCode",
       dsh: "dsh"
     };
     states2 = { opening: "正在连接", recovering: "恢复屏幕", live: "已连接", error: "连接中断", exited: "已退出", ending: "正在交还", returned: "已交还" };
@@ -46574,21 +46575,24 @@ var init_settings = __esm({
 function botNativeTarget(bot, sessionId, roster) {
   if (!bot || roster.readOnly || bot.agentRouting?.mode === "auto" || (bot.sessionId ?? bot.id) !== sessionId) return null;
   const agent = bot.accountProfileId ? agents2[bot.sandboxKind] : (bot.model ?? bot.appliedModel)?.split("/")[0];
-  if (!Object.values(agents2).includes(agent)) return null;
+  if (!nativeRoutes.has(agent)) return null;
   return { botId: bot.id, sessionId, agent, label: bot.name };
 }
 function nativeMode(tab) {
   if (tab === nativeTabs.terminal) return "terminal";
   if (tab === nativeTabs.conversation) return "conversation";
 }
-var agents2, nativeTabs;
+var agents2, nativeRoutes, nativeTabs;
 var init_native_agent_target = __esm({
   "src/client/native-agent-target.js"() {
+    init_dsh_platform();
     agents2 = {
       claude: "local-claude-code",
       codex: "local-codex-cli",
       antigravity: "local-antigravity"
     };
+    nativeRoutes = new Set(Object.values(agents2));
+    if (standaloneHost) nativeRoutes.add("local-opencode");
     nativeTabs = { terminal: "godbot-terminal", conversation: "godbot-native-chat" };
   }
 });

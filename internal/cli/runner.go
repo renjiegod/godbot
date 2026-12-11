@@ -913,6 +913,8 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 		}
 	case EventBackground:
 		switch e.Background.Of {
+		case "reply":
+			// The payload is complete and travels with its own Godbot turn.
 		case "result":
 			lv.ownTurn = false
 			lv.muted = false
