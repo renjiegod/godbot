@@ -1515,6 +1515,20 @@
       "behavior": "The standalone conversation keeps its toolbar clickable during hover, focus and menu use while preserving off-screen paint optimization.",
       "dataFormat": "The workbench fixtures use the existing pairing records, and the toolbar change is limited to CSS.",
       "goTask": "The strict remote workbench and conversation toolbar cases cover both flows at their current entry points."
+    },
+    {
+      "delta": "a3eddea8f8c0313409c472bd9c03af76a1d5626cebf654b323f0d05f4afba2f5",
+      "contract": "Automation rows show the full schedule title alongside the state and disclosure control.",
+      "behavior": "Both Web builds wrap long schedule titles, use the list's own separators, and place the next run below the title in narrow lists.",
+      "dataFormat": "The row uses the existing title, status, and nextAt fields.",
+      "goTask": "GB-485 verifies the rendered conversation dialog and Automation settings on a writable Go host."
+    },
+    {
+      "delta": "aa1a912ac19e7a48a4288c5c6327d66bbb21620ccd52de5d184c9e76ca5c71c5",
+      "contract": "GB-485 applies the same automation row styles on the v1.1.76 base.",
+      "behavior": "The legacy bundle and standalone Web assets contain the rebuilt schedule row styles.",
+      "dataFormat": "Schedules use the existing contract and persisted fields.",
+      "goTask": "GB-485 repeats conversation schedule verification on the integrated Go host."
     }
   ]
 }
