@@ -9907,24 +9907,28 @@ body[data-ds-dark-theme] .gb-modal:has(.gb-transfer-panel) { --transfer-outgoing
 .gb-auto-filters button[aria-pressed=true] { background: var(--bt-active); color: var(--bt-ink); font-weight: 600; }
 .gb-auto-new { display: inline-flex; align-items: center; gap: 5px; }
 .gb-auto-new svg, .gb-auto-chevron svg { width: 14px; height: 14px; }
-.gb-auto-list { overflow: hidden; }
+.gb-auto-list { container-type: inline-size; overflow: hidden; }
 .gb-auto-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
   gap: 11px;
   align-items: center;
+  justify-content: stretch;
   width: 100%;
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
   padding: 12px 14px;
   font: inherit;
   color: var(--bt-ink);
   text-align: left;
+  white-space: normal;
   cursor: pointer;
 }
 .gb-auto-row:hover, .gb-auto-row[aria-expanded=true] { background: var(--bt-hover); }
 .gb-auto-row:focus-visible { outline-offset: -3px; }
-.gb-auto-row-main { display: grid; gap: 3px; min-width: 0; }
+.gb-auto-row-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
 .gb-auto-row-main .bt-set-hint, .gb-auto-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .gb-auto-icon {
   display: grid;
@@ -9985,6 +9989,8 @@ body[data-ds-dark-theme] .gb-modal:has(.gb-transfer-panel) { --transfer-outgoing
 .gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 680px) {
   .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 36rem) {
   .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }
   .gb-auto-next { grid-row: 2; grid-column: 2 / 4; text-align: left; }
   .gb-auto-chevron { grid-row: 1; }

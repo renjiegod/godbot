@@ -1445,6 +1445,13 @@
       "behavior": "Web and Android send to a supported running turn or queue a separate turn. Go checks the current part, turn, and executor before admitting a steer.",
       "dataFormat": "The existing inbox journal and request IDs persist sent inputs. A composer steer records an optional chatSteer flag in its message source.",
       "goTask": "GB-468 verifies same-turn delivery, native Codex steering, FIFO fallback, paired workbench rollover, and Android interoperability."
+    },
+    {
+      "delta": "a3eddea8f8c0313409c472bd9c03af76a1d5626cebf654b323f0d05f4afba2f5",
+      "contract": "Automation rows show the full schedule title alongside the state and disclosure control.",
+      "behavior": "Both Web builds wrap long schedule titles, use the list's own separators, and place the next run below the title in narrow lists.",
+      "dataFormat": "The row uses the existing title, status, and nextAt fields.",
+      "goTask": "GB-485 verifies the rendered conversation dialog and Automation settings on a writable Go host."
     }
   ]
 }
