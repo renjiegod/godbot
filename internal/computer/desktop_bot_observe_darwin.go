@@ -4,12 +4,16 @@ package computer
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"sync"
 	"time"
 )
 
-const macBotObserveScope = "bot.window.observe"
+const (
+	macBotObserveScope = "bot.window.observe"
+	macBotInputScope   = "bot.window.input"
+)
 
 var (
 	errMacBotObserveAuthority = errors.New("Window observation requires an active Bot, conversation and tool call")
@@ -17,19 +21,32 @@ var (
 )
 
 type macBotObservationRequest struct {
-	Bot     string `json:"bot"`
-	Session string `json:"session"`
-	Turn    int64  `json:"turn"`
-	Step    int64  `json:"step"`
-	Call    string `json:"call"`
-	Width   int    `json:"width"`
-	Height  int    `json:"height"`
+	Bot          string           `json:"bot"`
+	Session      string           `json:"session"`
+	Turn         int64            `json:"turn"`
+	Step         int64            `json:"step"`
+	Call         string           `json:"call"`
+	Width        int              `json:"width"`
+	Height       int              `json:"height"`
+	ReturnWindow bool             `json:"returnWindow,omitempty"`
+	Window       string           `json:"window,omitempty"`
+	Action       *BotWindowAction `json:"action,omitempty"`
 }
 
 func (req macBotObservationRequest) valid() bool {
 	return requestID.MatchString(req.Bot) && requestID.MatchString(req.Session) && req.Turn > 0 && req.Step > 0 &&
 		requestID.MatchString(req.Call) && req.Width > 0 && req.Width <= macFrameMaxSide &&
-		req.Height > 0 && req.Height <= macFrameMaxSide
+		req.Height > 0 && req.Height <= macFrameMaxSide &&
+		(req.Action == nil && req.Window == "" || req.Action != nil && req.ReturnWindow &&
+			validMacBotWindowFingerprint(req.Window) && req.Action.Validate() == nil)
+}
+
+func validMacBotWindowFingerprint(window string) bool {
+	if len(window) != 64 {
+		return false
+	}
+	_, err := hex.DecodeString(window)
+	return err == nil
 }
 
 type macBotObservationGrant struct {
@@ -57,7 +74,7 @@ type macBotObserver struct {
 // parent when the exact call is revoked or ends.
 func (observer *macBotObserver) observe(parent context.Context, req macBotObservationRequest,
 	authorize func() macBotObservationGrant, approve macOwnerPickDriver,
-	source func(macOwnerSelection) macCaptureSource) (macWindowFrame, error) {
+	source func(macOwnerSelection) macCaptureSource, prepare func(macOwnerSelection, func() bool) (string, error)) (result macWindowFrame, resultErr error) {
 	if !req.valid() || authorize == nil || approve == nil || source == nil {
 		return macWindowFrame{}, errMacBotObserveAuthority
 	}
@@ -103,14 +120,39 @@ func (observer *macBotObserver) observe(parent context.Context, req macBotObserv
 
 	pickCtx, cancelPick := context.WithDeadline(ctx, initial.expires)
 	defer cancelPick()
+	scope := macBotObserveScope
+	if req.Action != nil {
+		scope = macBotInputScope
+	}
 	selection, err := observer.picker.pick(pickCtx, macOwnerPickRequest{
-		session: req.Session, scope: macBotObserveScope, width: req.Width, height: req.Height,
+		session: req.Session, scope: scope, width: req.Width, height: req.Height,
 	}, approve)
 	if err != nil {
 		return macWindowFrame{}, err
 	}
 	if _, err := grant(); err != nil {
 		return macWindowFrame{}, err
+	}
+	window := ""
+	actionPosted := false
+	defer func() {
+		if actionPosted && resultErr != nil {
+			resultErr = errors.Join(ErrBotWindowActionUnconfirmed, resultErr)
+		}
+	}()
+	if req.ReturnWindow {
+		if prepare == nil {
+			return macWindowFrame{}, errMacBotObserveAuthority
+		}
+		window, err = prepare(selection, func() bool {
+			current, err := grant()
+			return err == nil && observer.picker.grant(selection,
+				macCaptureGrant{selected: selection.capture, expires: current.expires}).selected == selection.capture
+		})
+		if err != nil {
+			return macWindowFrame{}, err
+		}
+		actionPosted = req.Action != nil
 	}
 
 	frameCtx, cancelFrame := context.WithTimeout(ctx, 8*time.Second)
@@ -147,6 +189,7 @@ func (observer *macBotObserver) observe(parent context.Context, req macBotObserv
 	if err := context.Cause(ctx); err != nil {
 		return macWindowFrame{}, err
 	}
+	frame.botWindow = window
 	return frame, nil
 }
 

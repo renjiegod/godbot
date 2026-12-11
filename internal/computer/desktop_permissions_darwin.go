@@ -17,7 +17,16 @@ import (
 // RunGraphicalPermissions uses the same signed application identity as capture.
 // The status command never initializes AppKit or requests access.
 func RunGraphicalPermissions(ctx context.Context, expectedSigner string, args []string, output io.Writer) error {
-	if err := verifyGraphicalIdentity(expectedSigner); err != nil {
+	return runGraphicalPermissions(ctx, expectedSigner, false, args, output)
+}
+
+// RunLocalWindowPermissions uses the regular signed app's macOS permission identity.
+func RunLocalWindowPermissions(ctx context.Context, args []string, output io.Writer) error {
+	return runGraphicalPermissions(ctx, desktopCLISigner, true, args, output)
+}
+
+func runGraphicalPermissions(ctx context.Context, expectedSigner string, localApp bool, args []string, output io.Writer) error {
+	if _, err := verifyWindowAppIdentity(expectedSigner, localApp); err != nil {
 		return err
 	}
 	return graphicalPermissions(ctx, args, output, macDesktopPermissionUI{

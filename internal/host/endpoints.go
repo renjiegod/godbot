@@ -65,7 +65,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(receipt, err), true
 	case "update-check", "update-settings", "update-install", "update-restart", "update-restart-cancel", "host-restart":
 		return r.update(ctx, caller, endpoint, body)
-	case "computer-system-status":
+	case "computer-system-status", "computer-provider-retry":
 		return r.desktopPermissionEndpoint(ctx, caller, endpoint, body), true
 	case "folder-pick":
 		if caller != team.BrowserOwner {
@@ -201,16 +201,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
 		}
 		if endpoint == "computer-set-enabled" {
-			if err := r.setComputerEnabled(ctx, body["enabled"]); err != nil {
-				return reply(nil, err), true
-			}
-			// The read path returns the settings view after the write.
-			return team.Reply{}, false
+			return team.Failure("bot/refused", "Set computer access in each Bot's details."), true
 		}
 		if endpoint == "computer-revoke-app" {
 			return reply(true, r.revokeComputerApp(ctx, str(body["botId"]), str(body["appKey"]))), true
 		}
-		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
+		return reply(true, r.setNativeComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
 	case "computer-stop":
 		return r.stopDesktopInput(ctx, caller, body), true
 	case "computer-takeover", "computer-handback", "computer-hold-answer":

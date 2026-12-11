@@ -342,7 +342,7 @@ func (s *Service) state(v *readView, body object) object {
 		"permissions": permissionView(v), "prefs": nonNull(ws.fields["prefs"], object{}),
 		"browser": s.config.BrowserViews, "memory": v.memoryEnabled(),
 		"learningAvailable": learningAvailable(v), "botGoals": goalViews(v),
-		"capabilities": capabilityLibrary(ws), "im": imView(ws), "computer": computerView(ws),
+		"capabilities": capabilityLibrary(ws), "im": imView(ws), "computer": s.computerView(ws),
 	}
 	if agentRouting {
 		answer["agentRoutingAvailable"] = true

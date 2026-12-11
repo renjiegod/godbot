@@ -986,7 +986,7 @@ func (p *people) botRows(ctx context.Context, res shareResource, full bool) (sha
 	}
 	for _, raw := range p.r.approvalsView() {
 		card := raw.(object)
-		if !yes(card["answerable"]) || str(card["tool"]) == nativeWindowToolName {
+		if !yes(card["answerable"]) || isNativeDesktopTool(str(card["tool"])) {
 			continue
 		}
 		mine := str(card["roomId"]) == res.Subject
@@ -1319,7 +1319,7 @@ func (p *people) mutate(r *http.Request, key, action string, input object) (any,
 		var request object
 		for _, raw := range p.r.approvalsView() {
 			card := raw.(object)
-			if str(card["id"]) != str(input["id"]) || !yes(card["answerable"]) || str(card["tool"]) == nativeWindowToolName {
+			if str(card["id"]) != str(input["id"]) || !yes(card["answerable"]) || isNativeDesktopTool(str(card["tool"])) {
 				continue
 			}
 			if res.Kind == "room" && str(card["roomId"]) == res.Subject ||

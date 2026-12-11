@@ -3,63 +3,44 @@ package host
 import (
 	"context"
 
+	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-func (r *Runtime) setComputerEnabled(ctx context.Context, value any) error {
-	enabled, ok := value.(bool)
-	if !ok {
-		return invalid("Choose whether to allow computer use.")
-	}
-	err := r.change(ctx, func(st *teamState) error {
-		if yes(obj(st.fields["computer"])["enabled"]) == enabled {
-			return nil
-		}
-		if !enabled {
-			r.windowPolicy.revoke("")
-		}
-		st.objectField("computer")["enabled"] = enabled
-		st.touch("computer")
-		return nil
-	})
-	if err == nil && !enabled {
-		r.cancelNativeWindows("")
-	}
-	return err
-}
-
-func (r *Runtime) setComputerLevel(ctx context.Context, botID, level string) error {
+func (r *Runtime) setNativeComputerLevel(ctx context.Context, botID, level string) error {
 	if !team.ComputerLevelValid(level) {
-		return invalid("Level must be one of off, view, background, foreground.")
+		return invalid("Choose Off, View only, Background or Foreground.")
 	}
+	changed := false
 	err := r.change(ctx, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
-			return refused("Unknown Bot")
+			return refused("Unknown Bot.")
 		}
 		settings := obj(bot["computer"])
-		if level == "background" {
-			if _, exists := settings["level"]; !exists {
-				return nil
-			}
-			delete(settings, "level")
-		} else {
-			if str(settings["level"]) == level {
-				return nil
-			}
-			if level == "off" {
-				r.windowPolicy.revoke(botID)
-			}
-			if settings == nil {
-				settings = object{}
-				bot["computer"] = settings
-			}
-			settings["level"] = level
+		if str(settings["nativeLevel"]) == level {
+			return nil
 		}
+		if settings == nil {
+			settings = object{}
+			bot["computer"] = settings
+		}
+		settings["nativeLevel"] = level
+		changed = true
 		st.touchEntity("bots", botID)
 		return nil
+	}, func(tx *store.WriteTx) error {
+		if changed {
+			tx.AfterCommit(func() {
+				r.windowPolicy.revoke(botID)
+				if level == "off" {
+					delete(r.windowPolicy.holds, botID)
+				}
+			})
+		}
+		return nil
 	})
-	if err == nil && level == "off" {
+	if err == nil && changed {
 		r.cancelNativeWindows(botID)
 	}
 	return err

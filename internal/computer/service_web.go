@@ -42,7 +42,7 @@ func NewWebService(home, binary string, env []string) (*WebService, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &WebService{manager: manager, home: home, bin: binary, env: env}, nil
+	return &WebService{manager: manager, home: home, bin: binary, env: env, permissions: localAppDesktopPermissions(binary)}, nil
 }
 
 // NewBundledWebService adds a fixed, local prepared package to the owner flow.

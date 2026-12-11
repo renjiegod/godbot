@@ -55,6 +55,7 @@ type Binding struct {
 	// ACPProfileKey identifies the immutable binding, including its generation.
 	StrictACP     bool
 	ACPProfileKey string
+	desktopTools  []llm.ToolSchema
 }
 
 // ExecutorConfig wires an Executor.
@@ -112,12 +113,12 @@ type Executor struct {
 	cfg    ExecutorConfig
 	runner *Runner
 
-	mu         sync.Mutex
-	turns      map[string]*liveTurn
-	servers    map[string]*TeamServer
-	acpServers map[string]acpTeamServer
-	shown      map[string]string // sessions whose CLI's own turn a background turn shows
-	closed     bool
+	mu            sync.Mutex
+	turns         map[string]*liveTurn
+	servers       map[string]*TeamServer
+	scopedServers map[string]scopedTeamServer
+	shown         map[string]string // sessions whose CLI's own turn a background turn shows
+	closed        bool
 }
 
 var _ turns.Executor = (*Executor)(nil)
@@ -127,7 +128,7 @@ func NewExecutor(cfg ExecutorConfig) *Executor {
 	if cfg.NewID == nil {
 		cfg.NewID = uuid.NewString
 	}
-	x := &Executor{cfg: cfg, turns: map[string]*liveTurn{}, servers: map[string]*TeamServer{}, acpServers: map[string]acpTeamServer{}, shown: map[string]string{}}
+	x := &Executor{cfg: cfg, turns: map[string]*liveTurn{}, servers: map[string]*TeamServer{}, scopedServers: map[string]scopedTeamServer{}, shown: map[string]string{}}
 	rc := cfg.Runner
 	rc.toolOutcomes = true
 	rc.OnEvent = x.onEvent
@@ -152,22 +153,24 @@ type liveTurn struct {
 	background bool   // a turn showing what the CLI said by itself
 	signIn     string
 	acpKey     string
+	toolScope  string
 	acpArmed   bool
 	acpEnding  bool
 
-	mu         sync.Mutex
-	queue      []item
-	wake       chan struct{}
-	pending    map[string]pendingCall
-	ended      bool
-	compacting bool
-	steerWake  bool
-	carry      []Input // input a refused steer left for a turn of its own
-	messages   []llm.Message
-	binding    Binding
-	abort      sync.Once
-	question   context.CancelFunc // while a native question waits for the owner
-	stopping   bool
+	mu           sync.Mutex
+	queue        []item
+	wake         chan struct{}
+	pending      map[string]pendingCall
+	ended        bool
+	compacting   bool
+	steerWake    bool
+	carry        []Input // input a refused steer left for a turn of its own
+	messages     []llm.Message
+	binding      Binding
+	desktopTools []llm.ToolSchema
+	abort        sync.Once
+	question     context.CancelFunc // while a native question waits for the owner
+	stopping     bool
 }
 
 type item struct {
@@ -178,6 +181,7 @@ type item struct {
 
 type teamCall struct {
 	TeamCall
+	ctx   context.Context
 	reply chan TeamResult
 }
 
@@ -234,8 +238,13 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 // StepBound runs a step using the binding selected by host admission.
 func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (turns.StepEnd, error) {
 	claimed := step.Messages
+	desktopTools := x.desktopToolsForStep(step, b)
+	for _, tool := range desktopTools {
+		b.desktopTools = append(b.desktopTools, tool.Definition())
+	}
 	end, err := x.cfg.Loop.ExternalStep(ctx, step, agent.External{
 		Provider: b.Route, Model: b.Model, Effort: b.Effort,
+		DesktopTools: desktopTools,
 		Open: func(ctx context.Context, messages []llm.Message) (llm.Stream, error) {
 			return x.open(ctx, step.SessionID, step.Turn, step.Number == 1, claimed, b, messages)
 		},
@@ -340,6 +349,12 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 		if lt.acpKey != "" && (turn != lt.turn || !b.StrictACP || b.ACPProfileKey != lt.acpKey) {
 			return nil, coded(CodeBusy, "the ACP turn is still running on its selected binding")
 		}
+		lt.mu.Lock()
+		lt.desktopTools = nil
+		if lt.turn == turn && lt.toolScope == b.teamToolScope() {
+			lt.desktopTools = b.desktopTools
+		}
+		lt.mu.Unlock()
 		if lt.acpKey != "" {
 			lt.mu.Lock()
 			ending := lt.acpEnding
@@ -395,6 +410,8 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	}
 	lt := newLiveTurn(sessionID, x.cfg.NewID(), turn)
 	lt.signIn = def.SignIn
+	lt.toolScope = b.teamToolScope()
+	lt.desktopTools = b.desktopTools
 	if b.StrictACP {
 		lt.acpKey = b.ACPProfileKey
 	}
@@ -429,8 +446,10 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 		if errors.Is(err, ErrBusy) {
 			return nil, &llm.Failure{Code: CodeBusy, Message: def.Name + " is still finishing a turn"}
 		}
+		if lt.toolScope != "" {
+			x.revokeScopedServer(sessionID, server)
+		}
 		if b.StrictACP {
-			x.revokeACPServer(sessionID, server)
 			if !attemptedBarrier && context.Cause(ctx) == nil {
 				return nil, acpPreparationFailure(err, def.SignIn)
 			}
@@ -535,7 +554,9 @@ func (x *Executor) answer(sessionID string, results map[string]agent.ToolResult)
 			if text == "" && result.IsError {
 				text = "the call failed"
 			}
-			call.call.reply <- TeamResult{Text: text, IsError: result.IsError}
+			response := TeamResult{Text: text, IsError: result.IsError}
+			call.call.addDesktopImage(&response, lt, result.DesktopImage)
+			call.call.finish(response)
 			continue
 		}
 		_ = x.runner.Approve(context.Background(), sessionID, call.request, text, result.IsError)
@@ -571,7 +592,7 @@ func (x *Executor) stopTurn(lt *liveTurn, cause error) {
 	lt.mu.Unlock()
 	for _, call := range pending {
 		if call.call != nil {
-			call.call.reply <- TeamResult{Text: "the call was cancelled", IsError: true}
+			call.call.finish(TeamResult{Text: "the call was cancelled", IsError: true})
 		} else {
 			_ = x.runner.Approve(context.Background(), sessionID, call.request, "", true)
 		}
@@ -599,7 +620,7 @@ func (x *Executor) stopTurn(lt *liveTurn, cause error) {
 				break
 			}
 			if it.call != nil {
-				it.call.reply <- TeamResult{Text: "the turn was stopped", IsError: true}
+				it.call.finish(TeamResult{Text: "the turn was stopped", IsError: true})
 			}
 		}
 	}
@@ -710,9 +731,9 @@ func (x *Executor) server(sessionID string) (*TeamServer, error) {
 	return s, err
 }
 
-func (x *Executor) startTeamServer(sessionID, acpKey string) (*TeamServer, error) {
+func (x *Executor) startTeamServer(sessionID, scope string) (*TeamServer, error) {
 	return StartTeamServer(func() []llm.ToolSchema {
-		list := x.teamTools(sessionID)
+		list := x.teamTools(sessionID, scope)
 		if x.cfg.Listed != nil {
 			names := make([]string, 0, len(list))
 			for _, schema := range list {
@@ -722,7 +743,7 @@ func (x *Executor) startTeamServer(sessionID, acpKey string) (*TeamServer, error
 		}
 		return list
 	},
-		func(ctx context.Context, call TeamCall) TeamResult { return x.teamCall(ctx, sessionID, acpKey, call) })
+		func(ctx context.Context, call TeamCall) TeamResult { return x.teamCall(ctx, sessionID, scope, call) })
 }
 
 // mcpOf is how a CLI session reaches its team server: over HTTP, or through the
@@ -733,15 +754,15 @@ func (x *Executor) mcpOf(server *TeamServer) *MCP {
 	return m
 }
 
-func (x *Executor) teamTools(sessionID string) []llm.ToolSchema {
+func (x *Executor) teamTools(sessionID, scope string) []llm.ToolSchema {
+	out := x.desktopToolSchemas(sessionID, scope)
 	if x.cfg.Tools == nil {
-		return nil
+		return out
 	}
 	tools, err := x.cfg.Tools.Tools(context.Background(), sessionID)
 	if err != nil {
-		return nil
+		return out
 	}
-	var out []llm.ToolSchema
 	for _, tool := range tools {
 		schema := tool.Definition()
 		if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
@@ -760,9 +781,9 @@ func (x *Executor) teamTools(sessionID string) []llm.ToolSchema {
 
 // teamCall hands a tools/call to the turn that runs: the step ends with it, and
 // the result comes back when the step's batch has run it.
-func (x *Executor) teamCall(ctx context.Context, sessionID, acpKey string, call TeamCall) TeamResult {
+func (x *Executor) teamCall(ctx context.Context, sessionID, scope string, call TeamCall) TeamResult {
 	known := false
-	for _, schema := range x.teamTools(sessionID) {
+	for _, schema := range x.teamTools(sessionID, scope) {
 		known = known || schema.Name == call.Name
 	}
 	if !known {
@@ -771,12 +792,12 @@ func (x *Executor) teamCall(ctx context.Context, sessionID, acpKey string, call 
 	x.mu.Lock()
 	lt := x.turns[sessionID]
 	x.mu.Unlock()
-	if lt == nil || !lt.acceptsTool(acpKey) {
+	if lt == nil || !lt.acceptsTool(scope) {
 		return TeamResult{Text: "no turn is running in this conversation", IsError: true}
 	}
 	release := x.runner.holdStall(sessionID)
 	defer release()
-	tc := &teamCall{TeamCall: call, reply: make(chan TeamResult, 1)}
+	tc := &teamCall{TeamCall: call, ctx: ctx, reply: make(chan TeamResult)}
 	lt.push(item{call: tc})
 	select {
 	case result := <-tc.reply:
@@ -828,14 +849,14 @@ func (x *Executor) Close(ctx context.Context, recover bool) {
 	x.closed = true
 	servers := x.servers
 	x.servers = map[string]*TeamServer{}
-	acpServers := x.acpServers
-	x.acpServers = map[string]acpTeamServer{}
+	scopedServers := x.scopedServers
+	x.scopedServers = map[string]scopedTeamServer{}
 	x.mu.Unlock()
 	x.runner.Shutdown(ctx, recover)
 	for _, s := range servers {
 		s.Close()
 	}
-	for _, scope := range acpServers {
+	for _, scope := range scopedServers {
 		scope.server.Close()
 	}
 }
@@ -1065,7 +1086,7 @@ func (s *turnStream) read(it item) {
 			next := Turn{SessionID: lt.sessionID, TurnID: x.cfg.NewID(), Route: binding.Route, Model: binding.Model, Effort: binding.Effort,
 				Preset: binding.Preset, Cwd: binding.Cwd, Account: binding.Account, Instructions: binding.Instructions,
 				Messages: conversationOf(messages), Record: binding.Record, Options: binding.Options}
-			if server, err := x.server(lt.sessionID); err == nil {
+			if server, err := x.serverForBinding(lt.sessionID, binding); err == nil {
 				next.MCP = x.mcpOf(server)
 			}
 			lt.mu.Lock()

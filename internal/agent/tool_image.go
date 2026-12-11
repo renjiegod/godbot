@@ -15,6 +15,7 @@ type nextToolImages struct {
 	turn, step      int64
 	provider, model string
 	byMessage       map[string]*ToolImage
+	observeOnly     bool
 }
 
 func (x *Executor) keepToolImages(ctx context.Context, step *turns.Step, route Route, images *nextToolImages) {
@@ -88,7 +89,10 @@ func (images *nextToolImages) apply(req *llm.Request) bool {
 		return false
 	}
 	req.PinModel = true
-	req.Tools = nil
+	req.PrivateToolImage = true
+	if images.observeOnly {
+		req.Tools = nil
+	}
 	resolve := req.ResolveImage
 	req.ResolveImage = func(ctx context.Context, ref json.RawMessage) (llm.Image, error) {
 		if image := resolved[string(ref)]; image != nil {

@@ -1,7 +1,8 @@
 {
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
-    "generatedBy": "node scripts/contracts/check.mjs --write"
+    "generatedBy": "node scripts/contracts/check.mjs --write",
+    "appCallersFrom": "renjiegod/godbot-app@b17129a"
   },
   "source": "src/link",
   "constants": {

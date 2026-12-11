@@ -104,7 +104,7 @@ for platform in darwin/arm64 darwin/amd64 linux/arm64 linux/amd64; do
   <key>CFBundleShortVersionString</key><string>${version%%-*}</string>
   <key>LSMinimumSystemVersion</key><string>12.0</string>
   <key>LSUIElement</key><true/>
-  <key>NSScreenCaptureUsageDescription</key><string>Share the primary display after you approve a remote workbench request.</string>
+  <key>NSScreenCaptureUsageDescription</key><string>Share a selected window or the primary display after you approve a Godbot request.</string>
 </dict></plist>
 EOF
     sign_macos "$cli_p12" "$cli_password_file" --shallow "$app"

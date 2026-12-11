@@ -21,16 +21,17 @@ func acpPreparationFailure(err error, signIn string) error {
 	return &failure
 }
 
-type acpTeamServer struct {
+type scopedTeamServer struct {
 	key    string
 	server *TeamServer
 }
 
 func (x *Executor) serverForBinding(sessionID string, b Binding) (*TeamServer, error) {
+	key := b.teamToolScope()
 	x.mu.Lock()
-	prior := x.acpServers[sessionID]
-	if !b.StrictACP {
-		delete(x.acpServers, sessionID)
+	prior := x.scopedServers[sessionID]
+	if key == "" {
+		delete(x.scopedServers, sessionID)
 		x.mu.Unlock()
 		if prior.server != nil {
 			prior.server.Close()
@@ -41,13 +42,13 @@ func (x *Executor) serverForBinding(sessionID string, b Binding) (*TeamServer, e
 		x.mu.Unlock()
 		return nil, errServerClosed
 	}
-	if prior.server != nil && prior.key == b.ACPProfileKey {
+	if prior.server != nil && prior.key == key {
 		x.mu.Unlock()
 		return prior.server, nil
 	}
-	server, err := x.startTeamServer(sessionID, b.ACPProfileKey)
+	server, err := x.startTeamServer(sessionID, key)
 	if err == nil {
-		x.acpServers[sessionID] = acpTeamServer{key: b.ACPProfileKey, server: server}
+		x.scopedServers[sessionID] = scopedTeamServer{key: key, server: server}
 	}
 	x.mu.Unlock()
 	if err == nil && prior.server != nil {
@@ -56,19 +57,19 @@ func (x *Executor) serverForBinding(sessionID string, b Binding) (*TeamServer, e
 	return server, err
 }
 
-func (x *Executor) revokeACPServer(sessionID string, server *TeamServer) {
+func (x *Executor) revokeScopedServer(sessionID string, server *TeamServer) {
 	x.mu.Lock()
-	if live := x.acpServers[sessionID]; live.server == server {
-		delete(x.acpServers, sessionID)
+	if live := x.scopedServers[sessionID]; live.server == server {
+		delete(x.scopedServers, sessionID)
 	}
 	x.mu.Unlock()
 	server.Close()
 }
 
-func (lt *liveTurn) acceptsTool(acpKey string) bool {
+func (lt *liveTurn) acceptsTool(scope string) bool {
 	lt.mu.Lock()
 	defer lt.mu.Unlock()
-	return !lt.ended && !lt.acpEnding && lt.acpKey == acpKey && (acpKey == "" || lt.acpArmed)
+	return !lt.ended && !lt.stopping && !lt.acpEnding && lt.toolScope == scope && (lt.acpKey == "" || lt.acpArmed)
 }
 
 // EndACPTurn withdraws the ended Godbot turn's tool access immediately and

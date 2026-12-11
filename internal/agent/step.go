@@ -45,9 +45,16 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		return 0, err
 	}
 	pinModel := false
-	if x.cfg.ImageTools != nil && acceptsImages(route.Info) {
-		if extra := x.cfg.ImageTools(step); len(extra) != 0 {
-			tools = append(slices.Clone(tools), extra...)
+	var desktopTools []Tool
+	if acceptsImages(route.Info) {
+		desktopTools = x.DesktopToolsForStep(step, "")
+		var imageTools []Tool
+		if x.cfg.ImageTools != nil {
+			imageTools = x.cfg.ImageTools(step)
+		}
+		if len(imageTools)+len(desktopTools) != 0 {
+			tools = append(slices.Clone(tools), imageTools...)
+			tools = append(tools, desktopTools...)
 			pinModel = true
 		}
 	}
@@ -104,10 +111,24 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		req := llm.Request{Provider: route.Provider, Model: route.Model, ReasoningEffort: route.ReasoningEffort,
 			Messages: messages, Tools: schemas, MaxTokens: route.reserve(), SessionID: sid, ResolveImage: x.resolveImage, PinModel: pinModel}
 		privateReply := len(step.Messages) == 0 && acceptsImages(route.Info) && images.apply(&req)
+		var desktopOnly map[string]Tool
+		if privateReply && !images.observeOnly {
+			// A request containing a frame may act on the chosen window. Keep
+			// unrelated tools and unreviewed model replay out of the response.
+			req.Tools = make([]llm.ToolSchema, 0, len(desktopTools))
+			desktopOnly = make(map[string]Tool, len(desktopTools))
+			for _, tool := range desktopTools {
+				schema := tool.Definition()
+				req.Tools = append(req.Tools, schema)
+				desktopOnly[schema.Name] = tool
+			}
+		}
 		a, failure, err := x.attempt(ctx, step, req, nil, privateReply)
 		if err != nil {
 			return 0, err
 		}
+		content := a.content()
+		calls := toolCalls(content)
 		if privateReply {
 			if !images.allowed() {
 				return turns.StepCompleted, nil
@@ -115,7 +136,11 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 			if failure != nil {
 				return 0, &llm.Failure{Code: failure.Code, Message: "The model did not complete the private window response."}
 			}
-			return turns.StepCompleted, x.writePrivateReply(ctx, step, a)
+			calls = slices.DeleteFunc(calls, func(call llm.Block) bool { return desktopOnly[call.Name] == nil })
+			if len(calls) == 0 || a.finished().Kind == llm.FinishMaxTokens {
+				return turns.StepCompleted, x.writePrivateReply(ctx, step, a)
+			}
+			content = calls
 		}
 		if failure != nil {
 			if _, err := step.Append(ctx, session.Draft{Type: session.TypeAssistantAttempt, Data: map[string]any{
@@ -134,9 +159,15 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 			}
 			continue
 		}
-		content := a.content()
-		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: content, Source: modelSource(req, a.replay)}
-		data := map[string]any{"turn": step.Turn, "step": step.Number, "message": message, "stream": a.stream()}
+		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: content}
+		data := map[string]any{"turn": step.Turn, "step": step.Number}
+		if privateReply {
+			message.Source = modelSource(req, nil)
+		} else {
+			message.Source = modelSource(req, a.replay)
+			data["stream"] = a.stream()
+		}
+		data["message"] = message
 		if a.usage != nil {
 			data["usage"] = a.usage
 		}
@@ -149,7 +180,6 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		if a.finished().Kind == llm.FinishMaxTokens {
 			return turns.StepMaxTokens, nil
 		}
-		calls := toolCalls(content)
 		if len(calls) == 0 {
 			return turns.StepCompleted, nil
 		}

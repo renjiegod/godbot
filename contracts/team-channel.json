@@ -2,7 +2,7 @@
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
     "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@a98d520"
+    "appCallersFrom": "renjiegod/godbot-app@b17129a"
   },
   "route": {
     "method": "POST",
@@ -844,7 +844,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {
@@ -870,7 +871,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {
@@ -911,7 +913,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {

@@ -86,12 +86,20 @@ type ToolResult struct {
 	AdditionalContexts []llm.Message
 	// NextImage is returned to this call in the next model request, in memory only.
 	NextImage *ToolImage
+	// DesktopImage continues an approved desktop tool interaction. It goes only
+	// to the adjacent built-in model request or the local CLI that made the call.
+	DesktopImage *ToolImage
 }
 
 type ToolImage struct {
 	llm.Image
 	Allowed func() bool
 }
+
+// MaxDesktopImageBytes caps an ephemeral desktop frame before transport.
+const MaxDesktopImageBytes = 8 << 20
+
+const DesktopWindowToolName = "godbot_use_local_window"
 
 // Toolset lists the tools a session's step offers.
 type Toolset interface {
@@ -224,14 +232,31 @@ func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, 
 		drafts = append(drafts, result.Events...)
 	}
 	_, err := b.step.Append(ctx, append(drafts, receipt)...)
-	if result.NextImage != nil {
+	if image := result.NextImage; image != nil {
 		if err == nil && !result.IsError && b.results == nil {
 			if b.images == nil {
 				b.images = &nextToolImages{byMessage: map[string]*ToolImage{}}
 			}
-			b.images.byMessage[messageID] = result.NextImage
+			b.images.observeOnly = true
+			b.images.byMessage[messageID] = image
 		} else {
-			clear(result.NextImage.Data)
+			clear(image.Data)
+		}
+	}
+	if image := result.DesktopImage; image != nil {
+		switch {
+		case err != nil || result.IsError || len(image.Data) == 0 || len(image.Data) > MaxDesktopImageBytes || image.MediaType != "image/png" || image.Allowed == nil || !image.Allowed():
+			clear(image.Data)
+			result.DesktopImage = nil
+		case b.results == nil:
+			if b.images == nil {
+				b.images = &nextToolImages{byMessage: map[string]*ToolImage{}}
+			}
+			if _, exists := b.images.byMessage[messageID]; exists {
+				clear(image.Data)
+				break
+			}
+			b.images.byMessage[messageID] = image
 		}
 	}
 	b.others = append(b.others, result.AdditionalContexts...)
@@ -270,6 +295,9 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 		if result.NextImage != nil {
 			clear(result.NextImage.Data)
 		}
+		if result.DesktopImage != nil {
+			clear(result.DesktopImage.Data)
+		}
 		// A tool that never started its body (one still waiting for the user's
 		// approval) says so; any other body cut short is ABORTED.
 		if err == nil && result.Error != nil && result.Error.Code == CodeToolAbortedBeforeCall {
@@ -280,6 +308,9 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 	if err != nil {
 		if result.NextImage != nil {
 			clear(result.NextImage.Data)
+		}
+		if result.DesktopImage != nil {
+			clear(result.DesktopImage.Data)
 		}
 		return errorResult(err, nil)
 	}

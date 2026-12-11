@@ -2,7 +2,7 @@ import { createElement as h } from 'react'
 import { WebBrowserButton } from './browser-viewer.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
 import { PanelMenu } from './team-ui/browser-pane.js'
-import { ComputerHeaderButton } from './team-ui/computer.js'
+import { ComputerHeaderButton, computerEnabled } from './team-ui/computer.js'
 import { ChatsIcon, TerminalIcon } from './team-ui/icons.js'
 
 function NativeAgentButton({ target, active, actions, disabledReason }) {
@@ -19,8 +19,8 @@ function NativeAgentButton({ target, active, actions, disabledReason }) {
 export function conversationToolBindings(client, disabledReason) {
   return {
     computerButton(bot, id, state, actions, useComputer) {
-      return bot && !state.readOnly && state.computer?.enabled === true && (bot.sessionId ?? bot.id) === id
-        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, roster: state, actions, useComputer, disabledReason }) : null
+      return bot && !state.readOnly && computerEnabled(state.computer, bot) && (bot.sessionId ?? bot.id) === id
+        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, actions, useComputer, disabledReason }) : null
     },
     browserButton(bot, id, state) {
       return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id

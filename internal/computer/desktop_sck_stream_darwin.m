@@ -215,6 +215,12 @@ API_AVAILABLE(macos(14.2))
     config.showsCursor = NO;
     config.capturesAudio = NO;
     config.includeChildWindows = NO;
+    if (self.botObservation) {
+        config.scalesToFit = YES;
+        config.preservesAspectRatio = NO;
+        config.ignoreShadowsSingleWindow = YES;
+        config.ignoreGlobalClipSingleWindow = YES;
+    }
     if (@available(macOS 15.0, *)) {
         config.captureMicrophone = NO;
     }

@@ -31,9 +31,17 @@ type macGraphicalOperations interface {
 
 type macObservationReviewLoop interface {
 	runObservation(func(macGraphicalAction), func(unsafe.Pointer)) error
-	showObservation(string)
+	showObservation(string, macObservationReviewMode)
 	exit()
 }
+
+type macObservationReviewMode int
+
+const (
+	macObservationReviewImage macObservationReviewMode = iota
+	macObservationReviewForeground
+	macObservationReviewBackground
+)
 
 // Start the event loop without a window to let LaunchServices finish
 // registration. The app shows the review window only once the signed host
@@ -52,7 +60,14 @@ func runMacObservationReview(parent context.Context, loop macObservationReviewLo
 			if err := context.Cause(ctx); err != nil {
 				return macWindowFrame{}, err
 			}
-			loop.showObservation(req.Bot)
+			mode := macObservationReviewImage
+			if req.Action != nil {
+				mode = macObservationReviewForeground
+				if req.Action.Background() {
+					mode = macObservationReviewBackground
+				}
+			}
+			loop.showObservation(req.Bot, mode)
 			select {
 			case <-ctx.Done():
 				return macWindowFrame{}, context.Cause(ctx)

@@ -387,11 +387,14 @@ func (s *claudeSession) onLine(raw []byte) {
 			s.partialMessageID = piece.Message.ID
 		} else if piece.Type == "content_block_start" && piece.Block.Type == "tool_use" && piece.Block.ID != "" && piece.Block.Name != "" {
 			block := piece.Block
+			s.tasks.noteCall(block.ID, block.Name, block.Input)
+			if isDesktopToolName(block.Name) {
+				return
+			}
 			if s.partialTools == nil {
 				s.partialTools = map[string]bool{}
 			}
 			s.partialTools[block.ID] = true
-			s.tasks.noteCall(block.ID, block.Name, block.Input)
 			s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{
 				ID: block.ID, Name: block.Name, Title: block.Name, Status: "running", Input: block.Input,
 			}}})
@@ -447,6 +450,9 @@ func (s *claudeSession) onLine(raw []byte) {
 			case "tool_use":
 				id, name := decode[string](block["id"]), decode[string](block["name"])
 				s.tasks.noteCall(id, name, block["input"])
+				if isDesktopToolName(name) {
+					continue
+				}
 				s.noteToolCall(round, id, name, block["input"])
 				status := "running"
 				if s.partialTools[id] {

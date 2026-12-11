@@ -134,21 +134,36 @@ func ComputerLevelValid(level string) bool {
 	}
 }
 
-func computerView(ws *workspace) object {
+// NativeComputerLevel preserves an explicit choice from either settings format.
+func NativeComputerLevel(settings map[string]any) string {
+	for _, field := range []string{"nativeLevel", "level"} {
+		if level := str(settings[field]); ComputerLevelValid(level) {
+			return level
+		}
+	}
+	return "foreground"
+}
+
+type computerProvider interface {
+	ComputerProviderState() string
+}
+
+func (s *Service) computerView(ws *workspace) object {
 	bots := object{}
 	for _, bot := range ws.all("bots") {
 		settings := obj(bot["computer"])
-		level := str(settings["level"])
-		if !ComputerLevelValid(level) {
-			level = "background"
+		level := "off"
+		if yes(bot["private"]) {
+			level = NativeComputerLevel(settings)
 		}
 		bots[str(bot["id"])] = object{"level": level, "apps": nonNull(settings["apps"], object{})}
 	}
-	enabled := yes(obj(ws.fields["computer"])["enabled"])
-	status := "off"
-	if enabled {
-		// The Go host can store a policy without supplying a computer provider.
-		status = "unsupported"
+	view := object{
+		"perBot": true, "levels": []string{"off", "view", "background", "foreground"},
+		"macos": runtime.GOOS == "darwin", "provider": object{"state": "unsupported"}, "bots": bots,
 	}
-	return object{"enabled": enabled, "macos": runtime.GOOS == "darwin", "provider": object{"state": status}, "bots": bots}
+	if provider, ok := s.config.Writer.(computerProvider); ok {
+		view["provider"] = object{"state": provider.ComputerProviderState()}
+	}
+	return view
 }

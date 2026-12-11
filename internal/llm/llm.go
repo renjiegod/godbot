@@ -135,6 +135,9 @@ type Request struct {
 	SessionID string
 	// PinModel keeps a private tool result on the request's chosen model route.
 	PinModel bool
+	// PrivateToolImage means this request carries a tool image approved only for
+	// the selected provider and model.
+	PrivateToolImage bool
 	// Purpose classifies an auxiliary call (title, compaction, memory); empty for
 	// ordinary conversation requests.
 	Purpose string

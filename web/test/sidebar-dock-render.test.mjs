@@ -78,9 +78,9 @@ test('RemoteTeamSidebar renders the scoped roster with the shared tiles, rows, a
 })
 
 test('paired conversations use the standard toolbar order and bind only permitted actions', () => {
-  const bot = { id: 'b', name: 'Builder', model: 'local-codex-cli/default', engine: 'local-codex-cli', nativeAgent: 'local-codex-cli',
+  const bot = { id: 'b', name: 'Builder', private: true, model: 'local-codex-cli/default', engine: 'local-codex-cli', nativeAgent: 'local-codex-cli',
     conversations: [{ id: 'b', head: 'b', parts: ['b'] }, { id: 'older', head: 'older', parts: ['older'] }] }
-  const props = { bot, sessionId: 'b', engine: bot.engine, roster: { computer: { enabled: true } }, useSessions: select => select({ byId: {} }) }
+  const props = { bot, sessionId: 'b', engine: bot.engine, roster: { computer: { perBot: true, provider: { state: 'ready' } } }, useSessions: select => select({ byId: {} }) }
   const reason = 'Available directly on the target computer.'
   const render = (disabledReason, device) => renderToStaticMarkup(React.createElement(ConversationTools, {
     ...props, disabledReason, device, actions: { godbot: conversationToolBindings(null, disabledReason) },

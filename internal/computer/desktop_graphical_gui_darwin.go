@@ -32,12 +32,25 @@ var (
 // RunGraphicalComputer opens the graphical mode from the same Go program.
 // The expected certificate is compiled in by the graphical release builder.
 func RunGraphicalComputer(ctx context.Context, expectedSigner string) error {
-	if err := verifyGraphicalIdentity(expectedSigner); err != nil {
+	return runGraphicalComputer(ctx, expectedSigner, false)
+}
+
+// RunLocalWindowComputer opens only the signed Godbot.app's per-call picker.
+func RunLocalWindowComputer(ctx context.Context) error {
+	return runGraphicalComputer(ctx, desktopCLISigner, true)
+}
+
+func runGraphicalComputer(ctx context.Context, expectedSigner string, localApp bool) error {
+	selfSeal, err := verifyWindowAppIdentity(expectedSigner, localApp)
+	if err != nil {
 		return err
 	}
 	launch, observe, err := readMacObservationLaunch(os.LookupEnv)
 	if err != nil {
 		return err
+	}
+	if localApp && !observe {
+		return ErrBotWindowObservationUnavailable
 	}
 	handle := C.gbMacGraphicalLoopCreate()
 	if handle == nil {
@@ -50,24 +63,35 @@ func RunGraphicalComputer(ctx context.Context, expectedSigner string) error {
 		if err != nil {
 			return err
 		}
+		verify := func(conn *net.UnixConn, peer macObservationPeer) error {
+			if localApp {
+				peer.seal = selfSeal
+			}
+			return verifyMacObservationPeer(conn, peer)
+		}
 		return runMacObservationReview(ctx, loop, func(ctx context.Context, capture macObservationCapture) error {
-			return serveMacObservation(ctx, conn, launch.nonce, launch.hostPID, verifyMacObservationPeer, capture)
+			return serveMacObservation(ctx, conn, launch.nonce, launch.hostPID, verify, capture)
 		}, owner.observeBotFromCocoa, releaseMacReviewedWindow)
 	}
 	return runMacGraphicalLoop(ctx, loop, owner)
 }
 
-func verifyGraphicalIdentity(expectedSigner string) error {
+func verifyWindowAppIdentity(expectedSigner string, localApp bool) (macObservationSeal, error) {
+	var seal macObservationSeal
 	pin, err := hex.DecodeString(expectedSigner)
 	if err != nil || len(pin) != sha256.Size {
-		return errMacGraphicalSigner
+		return seal, errMacGraphicalSigner
 	}
 	var actual [sha256.Size]byte
-	if C.gbMacGraphicalIdentity((*C.uint8_t)(unsafe.Pointer(&actual[0]))) == 0 ||
-		subtle.ConstantTimeCompare(actual[:], pin) != 1 {
-		return errMacGraphicalBundle
+	role := C.int(0)
+	if localApp {
+		role = 1
 	}
-	return nil
+	if C.gbMacGraphicalIdentity(role, (*C.uint8_t)(&actual[0]), (*C.uint8_t)(&seal[0])) == 0 ||
+		subtle.ConstantTimeCompare(actual[:], pin) != 1 {
+		return macObservationSeal{}, errMacGraphicalBundle
+	}
+	return seal, nil
 }
 
 func verifyMacObservationPeer(conn *net.UnixConn, peer macObservationPeer) error {
@@ -106,12 +130,16 @@ func macObservationBundleSeal(app string) (macObservationSeal, error) {
 	return seal, nil
 }
 
-func launchMacObservationApp(app string, launch macObservationLaunch) (int, error) {
+func launchMacObservationApp(app string, launch macObservationLaunch, localApp bool) (int, error) {
 	path, socket, nonce := C.CString(app), C.CString(launch.socket), C.CString(launch.nonce)
 	defer C.free(unsafe.Pointer(path))
 	defer C.free(unsafe.Pointer(socket))
 	defer C.free(unsafe.Pointer(nonce))
-	pid := int(C.gbMacGraphicalObservationLaunch(path, socket, nonce, C.int(launch.hostPID)))
+	role := C.int(0)
+	if localApp {
+		role = 1
+	}
+	pid := int(C.gbMacGraphicalObservationLaunch(path, socket, nonce, C.int(launch.hostPID), role))
 	if pid <= 1 {
 		return 0, ErrBotWindowObservationUnavailable
 	}
@@ -147,10 +175,10 @@ func (loop macGraphicalCocoaLoop) runObservation(onAction func(macGraphicalActio
 	return nil
 }
 
-func (loop macGraphicalCocoaLoop) showObservation(bot string) {
+func (loop macGraphicalCocoaLoop) showObservation(bot string, mode macObservationReviewMode) {
 	label := C.CString(bot)
 	defer C.free(unsafe.Pointer(label))
-	C.gbMacGraphicalShowObservation(loop.handle, label)
+	C.gbMacGraphicalShowObservation(loop.handle, label, C.int(mode))
 }
 
 func (loop macGraphicalCocoaLoop) exit() {

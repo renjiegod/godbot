@@ -43,6 +43,23 @@ func graphicalComputerRequested(args []string, executable string) bool {
 
 func runGraphicalComputer(args []string, stderr io.Writer) (int, bool) {
 	defer runtime.UnlockOSThread()
+	if len(args) >= 2 && args[0] == "computer" && (args[1] == "local-window-permissions" || args[1] == "local-window-ui") {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		var err error
+		if args[1] == "local-window-permissions" {
+			err = computer.RunLocalWindowPermissions(ctx, args[2:], os.Stdout)
+		} else if len(args) == 2 {
+			err = computer.RunLocalWindowComputer(ctx)
+		} else {
+			err = computer.ErrBotWindowObservationUnavailable
+		}
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1, true
+		}
+		return 0, true
+	}
 	if len(args) >= 2 && args[0] == "computer" && args[1] == "graphical-permissions" {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

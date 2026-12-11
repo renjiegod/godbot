@@ -69,6 +69,7 @@ Bot 在私聊中运行时，如果当前回合可以接收补充，点 **插话*
 ## 更多用法
 
 - **用 Ego Browser 浏览网页**。当 Godbot 宿主能找到 `ego-browser` 时，Bot 私聊的 **网页浏览器** 默认选中 **Ego Browser**。点击 **打开执行环境** 后，Bot 可使用 Ego Browser 当前个人资料的登录状态。可在同一面板接管网页，也可选择隔离的服务器浏览器或已配置的容器。Bot 已保存的选择优先。
+- **让私密 Bot 操控本机窗口**。私密 Bot 默认允许申请前台操作。在 **Bot 详情 → 电脑** 可单独关闭或切换到仅查看、后台。Apple 芯片 Mac 上的签名版 Godbot.app 需要 macOS 14.2 或更新版本。所有者在聊天中批准，并在 Mac 上确认窗口和具体操作。[电脑操控说明](docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控)
 - **接手原生会话**。在 Claude Code、Codex 或 Antigravity 的聊天中打开 **原生 Agent**，使用同一会话的原生对话或终端，处理完再交还 Bot 聊天。[原生会话指南](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
 - **运行长任务和定时任务**。用 `/goal` 给 Bot 一个完成条件，在会话里跟踪进度并按需暂停或继续。为会话安排定时任务，或用工作流按验收结果串联多个 Bot。[自动化](docs/user-guide.zh-CN.md#自动化) · [工作流](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
 - **为 Bot 选择 Agent 路由**。在 Bot 详情选择固定 Agent 或按规则排序的 ACP 候选。已绑定的会话继续使用当前 Agent，只有任务提示尚未发出时才尝试下一候选。[路由、迁移与恢复](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
