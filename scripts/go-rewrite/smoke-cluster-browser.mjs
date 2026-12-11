@@ -28,17 +28,21 @@ async function assertDialogFits(dialog, message) {
 
 async function expectActiveWorkbench(page, picker) {
   const remote = workspace(page)
-  await remote.waitFor()
   await picker.waitFor({ state: 'hidden' })
+  // The lazy workspace can suspend again while the selected conversation loads.
+  await page.waitForFunction(() => {
+    const frame = document.querySelector('[data-godbot-remote-workbench]')
+    const center = frame?.querySelector(':scope > main.gb_centerCol')
+    const sidebar = document.querySelector('.bt-leftcol')
+    if (!center || !sidebar) return false
+    const centerBox = center.getBoundingClientRect()
+    const sidebarBox = sidebar.getBoundingClientRect()
+    return centerBox.width > 0 && sidebarBox.width > 0 && centerBox.left >= sidebarBox.right - 1
+  }, null, { timeout: 15000 })
   assert.ok(await remote.evaluate(element =>
     element.matches('.gb_frame') && !element.closest('dialog, [role="dialog"]') &&
     element.querySelector(':scope > main.gb_centerCol > header.gb_header') !== null),
   'the remote workbench must use the shared standalone frame outside any dialog')
-  assert.ok(await remote.evaluate(element => {
-    const sidebar = document.querySelector('.bt-leftcol')
-    const center = element.querySelector('.gb_centerCol')
-    return sidebar && center.getBoundingClientRect().left >= sidebar.getBoundingClientRect().right - 1
-  }), 'the shared center column must not sit underneath the sidebar')
   return remote
 }
 
@@ -71,7 +75,7 @@ export async function startBrowser() {
     return page
   }
 
-  async function createRemoteCard(controller, title, firstPeerId, secondInvitation) {
+  async function createRemoteCard(controller, title, first, second) {
     const localBot = await controller.team('create-bot', { name: 'Local workbench fixture' })
     const page = await open(controller, 1440)
     try {
@@ -85,7 +89,7 @@ export async function startBrowser() {
       await capture(page, 'desktop-local-workbench')
       await button(page, 'Remote Access').click()
       const workbenches = picker.locator('.gb-wb-saved')
-      const firstPeer = workbenches.getByRole('button', { name: /^Open workbench:/ })
+      const firstPeer = button(workbenches, 'Open workbench: ' + first.name)
       await firstPeer.waitFor()
       await capture(page, 'desktop-remote-access')
       await firstPeer.click()
@@ -100,23 +104,18 @@ export async function startBrowser() {
       await capture(page, 'desktop-remote-board')
 
       await button(page.locator('.gb-workspace-actions'), 'Remote Access').click()
-      await workbenches.getByText('Pair another workbench', { exact: true }).click()
-      const invitation = field(workbenches, 'Workbench invitation')
-      await invitation.waitFor()
-      await invitation.fill(secondInvitation).catch(() => { throw Error('Could not fill the remote workbench invitation') })
-      await button(picker, 'Check invitation').click()
-      await button(picker, 'Confirm pairing').click()
+      await button(workbenches, 'Open workbench: ' + second.name).click()
       await expectActiveWorkbench(page, picker)
       const switcher = select(page, 'Switch workbench')
       await switcher.waitFor()
-      assert.notEqual(await switcher.inputValue(), firstPeerId)
+      assert.equal(await switcher.inputValue(), second.id)
       await button(page, 'Work board').click()
       await remote.locator('.wb-shell .wb-empty-state').waitFor()
 
-      await switcher.selectOption(firstPeerId)
+      await switcher.selectOption(first.id)
       await expectActiveWorkbench(page, picker)
       await remote.locator('[data-chat-flow]').waitFor()
-      assert.equal(await switcher.inputValue(), firstPeerId)
+      assert.equal(await switcher.inputValue(), first.id)
       await button(page, 'Work board').click()
       await card.waitFor()
       await button(page, 'This device').click()
@@ -143,7 +142,7 @@ export async function startBrowser() {
       await button(page, 'Work board').click()
       await page.locator('.wb-shell:not([data-embedded]) .wb-head').waitFor()
       await capture(page, 'desktop-local-board')
-      console.log('PASS desktop shared chat and board, second pairing, isolated work items, and local conversation layout after Return')
+      console.log('PASS desktop shared chat and board, switching between account workbenches, isolated work items, and local conversation layout after Return')
     } finally {
       await page.context().close()
     }
@@ -203,37 +202,31 @@ export async function startBrowser() {
   async function verifyWorkbenchTerminal(controller, target) {
     const source = await open(controller, 1440)
     const picker = dialog(source, 'Remote Access')
-    const owner = await open(target, 390)
+    let owner = await open(target, 390)
     try {
       const ownerWorkbench = dialog(owner, 'Remote Access')
       const workbenches = ownerWorkbench.locator('.gb-wb-saved')
       const tools = ownerWorkbench.locator('.gb-wb-actions')
       await workbenches.getByRole('button', { name: /^Open workbench:/ }).waitFor()
-      await tools.getByText('Access to this workbench', { exact: true }).waitFor()
       await button(tools, 'Standalone devices').waitFor()
       await button(tools, 'Worker cluster').waitFor()
+      assert.equal(await ownerWorkbench.getByText('Pair another workbench', { exact: true }).count(), 0)
+      assert.equal(await ownerWorkbench.getByText('Access to this workbench', { exact: true }).count(), 0)
       await assertDialogFits(ownerWorkbench, 'Remote Access must fit a 390px viewport')
       await capture(owner, 'narrow-remote-access')
-      const pairing = workbenches.getByText('Pair another workbench', { exact: true })
-      await pairing.click()
-      await field(workbenches, 'Workbench invitation').waitFor()
-      await assertDialogFits(ownerWorkbench, 'Expanded workbench pairing must fit a 390px viewport')
-      await pairing.click()
       await tools.getByText('Terminal & desktop on this device', { exact: true }).click()
-      const enable = button(tools, 'Accept session requests from paired workbenches')
-      await enable.click()
-      await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
+      await button(tools, 'Enable unattended access').click()
+      await ownerWorkbench.getByText('Unattended access is on', { exact: true }).waitFor()
       await assertDialogFits(ownerWorkbench, 'Expanded session controls must fit a 390px viewport')
+      await owner.context().close()
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
-      const remote = await expectActiveWorkbench(source, picker)
+      await expectActiveWorkbench(source, picker)
       await button(source, 'Work board').click()
       await button(source, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       assert.equal(await button(session, 'Pair device').count(), 0)
       await button(session, 'Open terminal').click()
       await button(source.getByRole('alertdialog'), 'Continue').click()
-      await session.getByText(/^Waiting for approval on /).waitFor()
-      await button(ownerWorkbench, 'Approve session').click()
       const input = session.locator('.xterm-helper-textarea')
       await input.waitFor({ state: 'attached' })
       await source.waitForFunction(() => document.activeElement?.matches('.xterm-helper-textarea'))
@@ -245,8 +238,11 @@ export async function startBrowser() {
       await button(source.getByRole('alertdialog'), 'Continue').click()
       await session.waitFor({ state: 'hidden' })
       assert.equal(await button(source, 'Work board').getAttribute('aria-pressed'), 'true')
-      await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
-      console.log('PASS selected workbench opens a real approved PTY using its existing pairing and returns to its board')
+      owner = await open(target, 390)
+      const reopened = dialog(owner, 'Remote Access')
+      await reopened.getByText('Terminal & desktop on this device', { exact: true }).click()
+      await reopened.getByText('No remote sessions', { exact: true }).waitFor()
+      console.log('PASS account workbench opens a real PTY with the target browser closed and returns to its board')
     } finally {
       await source.context().close()
       await owner.context().close()
@@ -255,39 +251,32 @@ export async function startBrowser() {
 
   async function verifyWorkbenchDesktop(controller, target) {
     const source = await open(controller, 1440)
-    const owner = await open(target, 390)
+    let owner
     try {
-    const picker = dialog(source, 'Remote Access')
-      const ownerWorkbench = dialog(owner, 'Remote Access')
-      await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
-      await button(ownerWorkbench, 'Stop accepting session requests').waitFor()
+      const picker = dialog(source, 'Remote Access')
       await picker.getByRole('button', { name: /^Open workbench:/ }).click()
-      const remote = await expectActiveWorkbench(source, picker)
+      await expectActiveWorkbench(source, picker)
       await button(source, 'Terminal & desktop').click()
       const session = dialog(source, 'Terminal & desktop')
       await button(session, 'View desktop').click()
-      await session.getByText(/^Waiting for approval on /).waitFor()
       const image = session.getByRole('img', { name: 'Remote desktop' })
-      assert.equal(await image.count(), 0, 'a pending request must not show a frame')
-      await button(ownerWorkbench, 'Share primary display').click()
       await session.getByText('Live desktop', { exact: true }).waitFor()
       assert.ok(await image.evaluate(node => node.naturalWidth > 0 && node.naturalHeight > 0))
       await session.getByText('View only', { exact: true }).waitFor()
       await button(session, 'Request control').click()
-      await button(ownerWorkbench, 'Deny control').click()
-      await session.getByText('Control declined on the computer. You can keep viewing.', { exact: true }).waitFor()
-      await button(session, 'Request control').click()
-      await button(ownerWorkbench, 'Approve keyboard and pointer').click()
       await session.getByText('You have control', { exact: true }).waitFor()
+      owner = await open(target, 390)
+      const ownerWorkbench = dialog(owner, 'Remote Access')
+      await ownerWorkbench.getByText('Terminal & desktop on this device', { exact: true }).click()
       await button(ownerWorkbench, 'Revoke control').click()
       await session.getByText('View only', { exact: true }).waitFor()
-      await button(ownerWorkbench, 'Disconnect').click()
+      await button(ownerWorkbench, 'Turn off unattended access').click()
       await image.waitFor({ state: 'detached' })
-      await ownerWorkbench.getByText('No remote sessions', { exact: true }).waitFor()
-      console.log('PASS existing workbench pairing, rendered desktop frames, separate control consent and revocation, and owner disconnect')
+      await button(ownerWorkbench, 'Enable unattended access').waitFor()
+      console.log('PASS account workbench opens desktop frames and control with the target browser closed, and the target can revoke control and turn access off')
     } finally {
       await source.context().close()
-      await owner.context().close()
+      await owner?.context().close()
     }
   }
 

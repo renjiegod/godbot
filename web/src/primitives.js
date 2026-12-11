@@ -1,5 +1,33 @@
-import { createElement as h, Fragment, forwardRef, useMemo, useState } from 'react'
+import { createElement as h, Fragment, forwardRef, memo, useMemo, useState } from 'react'
 import { Lexer } from 'marked'
+
+const MAX_MARKDOWN_CACHE = 256
+const markdownTokenCache = new Map()
+
+function lexMarkdown(source, cacheable) {
+  if (cacheable) {
+    const cached = markdownTokenCache.get(source)
+    if (cached !== undefined) {
+      markdownTokenCache.delete(source)
+      markdownTokenCache.set(source, cached)
+      return cached
+    }
+  }
+  let tokens
+  try {
+    tokens = Lexer.lex(source, { gfm: true, breaks: true })
+  } catch {
+    tokens = [{ type: 'paragraph', raw: source, tokens: [{ type: 'text', text: source }] }]
+  }
+  if (cacheable) {
+    if (markdownTokenCache.size >= MAX_MARKDOWN_CACHE) {
+      const oldest = markdownTokenCache.keys().next().value
+      if (oldest !== undefined) markdownTokenCache.delete(oldest)
+    }
+    markdownTokenCache.set(source, tokens)
+  }
+  return tokens
+}
 
 export async function writeClipboard(text) {
   const value = String(text ?? '')
@@ -31,7 +59,7 @@ function safeHref(raw) {
   return SAFE_URL.test(trimmed) ? trimmed : undefined
 }
 
-function CodeBlock({ lang, text, labels }) {
+const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
   const [copied, setCopied] = useState(false)
   const copyLabel = labels?.code?.copyLabel ?? 'Copy'
   const copiedLabel = labels?.code?.copiedLabel ?? 'Copied'
@@ -47,7 +75,7 @@ function CodeBlock({ lang, text, labels }) {
       h('span', { className: 'gb-md-codelang' }, lang || 'text'),
       h('button', { type: 'button', className: 'gb-md-copy', onClick: onCopy }, copied ? copiedLabel : copyLabel)),
     h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
-}
+})
 
 function renderInline(tokens, keyPrefix, fileMentions) {
   if (!Array.isArray(tokens)) return null
@@ -142,21 +170,16 @@ function renderBlocks(tokens, labels, variant, fileMentions, keyPrefix = 'b') {
   })
 }
 
-export function MarkdownText({ text, streaming = false, labels, variant = 'default', fileMentions }) {
-  const tokens = useMemo(() => {
-    try {
-      return Lexer.lex(String(text ?? ''), { gfm: true, breaks: true })
-    } catch {
-      return [{ type: 'paragraph', raw: String(text ?? ''), tokens: [{ type: 'text', text: String(text ?? '') }] }]
-    }
-  }, [text])
+export const MarkdownText = memo(function MarkdownText({ text, streaming = false, labels, variant = 'default', fileMentions }) {
+  const source = String(text ?? '')
+  const tokens = useMemo(() => lexMarkdown(source, !streaming), [source, streaming])
   const blocks = useMemo(() => renderBlocks(tokens, labels, variant, fileMentions), [tokens, labels, variant, fileMentions])
   return h('div', {
     className: 'gb-markdown _markdown',
     'data-variant': variant,
     'data-streaming': streaming ? '' : undefined,
   }, blocks)
-}
+})
 
 export const Button = forwardRef(function Button({ className = '', variant = 'default', size = 'md', type = 'button', children, ...rest }, ref) {
   return h('button', {

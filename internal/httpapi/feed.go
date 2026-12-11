@@ -73,9 +73,9 @@ func (h *Hub) Publish(name string, value any) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	for r := range h.readers {
-		// This event refreshes the standalone Web panel. Existing SSE consumers
-		// and paired phones keep the event names in the frozen contract.
-		if name == "turn-end" && !r.standalone {
+		// Standalone-only events refresh the standalone Web shell without changing
+		// the event names seen by legacy SSE consumers and paired phones.
+		if (name == "turn-end" || name == "update") && !r.standalone {
 			continue
 		}
 		select {

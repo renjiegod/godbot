@@ -49,7 +49,7 @@ func (p *Phone) startAccountLocked() {
 				session.VerifyLink(device, relayaccount.Link{DeviceID: id, IdentityKey: key, Kind: kind, Role: "client", Signature: signature})
 		},
 		Handle: func(ctx context.Context, method string, params json.RawMessage, peer Request) (any, error) {
-			peer.accountRealm = realm
+			peer.AccountRealm = realm
 			return p.handle(ctx, method, params, peer)
 		},
 		OnReadyCount:   func(int) { p.accountReady(running) },

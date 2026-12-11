@@ -3,11 +3,14 @@
 // `ja`, `ko`, `es`, `fr` and `de` map them. Copy is looked up at render time and every
 // slot outlet re-renders on a language switch, so nothing caches a translated string.
 import { convertDict, convertHostErrors, toTraditional } from './locales/zh-tw.js'
-import { DSH_JA, HOST_ERRORS_JA, JA } from './locales/ja.js'
-import { DSH_KO, HOST_ERRORS_KO, KO } from './locales/ko.js'
-import { DSH_ES, HOST_ERRORS_ES, ES } from './locales/es.js'
-import { DSH_FR, HOST_ERRORS_FR, FR } from './locales/fr.js'
-import { DSH_DE, HOST_ERRORS_DE, DE } from './locales/de.js'
+import {
+  DSH_JA, HOST_ERRORS_JA, JA,
+  DSH_KO, HOST_ERRORS_KO, KO,
+  DSH_ES, HOST_ERRORS_ES, ES,
+  DSH_FR, HOST_ERRORS_FR, FR,
+  DSH_DE, HOST_ERRORS_DE, DE,
+  loadExtraLocale,
+} from './locales/packs.js'
 
 export const NAMESPACE = 'godbot'
 
@@ -1021,6 +1024,7 @@ const ZH = {
   'The DeepSeek account sign-in has expired.': 'DeepSeek 账号的登录失效了。',
   'Could not reach the model service.': '连不上模型服务。',
   'The agent took too long to respond.': 'Agent 回复超时。',
+  'Waiting for {tool} to finish': '等待 {tool} 完成',
   'The reply is taking longer than usual.': '回复时间比平时更长。',
   'Retrying the reply…': '正在重试回复…',
   'Too many requests. Wait a moment, then try again.': '请求太频繁，稍等一会儿再试。',
@@ -3173,9 +3177,30 @@ export function installLocale(locale) {
       syncing = false
     }
   }
+  const ensureExtraLocale = () => {
+    if (disposed || typeof loadExtraLocale !== 'function') return
+    const key = resolveLangKey(locale.getLocale?.()?.active)
+    if (!Object.hasOwn(DSH_LOCALE_PACKS, key)) return
+    void loadExtraLocale(key).then((pack) => {
+      if (disposed || !pack) return
+      if (pack.dict && DICTIONARY[key] !== pack.dict) {
+        DICTIONARY[key] = pack.dict
+        pushOff(locale.register(NAMESPACE, key, pack.dict))
+      }
+      if (pack.hostErrors) HOST_ERROR_TABLE[key] = pack.hostErrors
+      if (pack.dsh) {
+        DSH_LOCALE_PACKS[key] = pack.dsh
+        syncDshNamespaces()
+      }
+    }).catch(() => {})
+  }
   syncDshNamespaces()
+  ensureExtraLocale()
   if (typeof locale.subscribe === 'function') {
-    pushOff(locale.subscribe(syncDshNamespaces))
+    pushOff(locale.subscribe(() => {
+      syncDshNamespaces()
+      ensureExtraLocale()
+    }))
   }
 
   const origResolveText = typeof locale.resolveText === 'function' ? locale.resolveText.bind(locale) : null

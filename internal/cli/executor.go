@@ -88,6 +88,9 @@ type ExecutorConfig struct {
 	// Native receives the CLI's own tool calls of a running turn (the execution
 	// history the chat and turn-process read).
 	Native func(sessionID string, turn int64, tool ToolEvent)
+	// NativeQuestion waits for the owner to select a local choice ID. An empty
+	// response dismisses the question.
+	NativeQuestion func(ctx context.Context, sessionID string, request Request) string
 	// Observe sees every event of every conversation (context, tasks, sessions).
 	Observe func(sessionID string, e Event)
 	// Ended is called after a turn the CLI ran ended (the context check).
@@ -163,6 +166,8 @@ type liveTurn struct {
 	messages   []llm.Message
 	binding    Binding
 	abort      sync.Once
+	question   context.CancelFunc // while a native question waits for the owner
+	stopping   bool
 }
 
 type item struct {
@@ -556,6 +561,10 @@ func (x *Executor) abandonTurn(lt *liveTurn, cause error) {
 func (x *Executor) stopTurn(lt *liveTurn, cause error) {
 	sessionID := lt.sessionID
 	lt.mu.Lock()
+	lt.stopping = true
+	if lt.question != nil {
+		lt.question()
+	}
 	pending := lt.pending
 	lt.pending = map[string]pendingCall{}
 	ended := lt.ended
@@ -641,6 +650,9 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		return
 	}
 	if lt == nil || lt.background {
+		if e.Type == EventRequest && isACPQuestion(e.Request) {
+			_ = x.runner.Answer(context.Background(), sessionID, e.Request.ID, Answer{Cancel: true})
+		}
 		return
 	}
 	lt.mu.Lock()
@@ -649,17 +661,28 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 	if e.TurnID != "" && e.TurnID != id {
 		return
 	}
+	if e.Type == EventRequest && isACPQuestion(e.Request) {
+		x.bridgeACPQuestion(lt, *e.Request)
+		return
+	}
 	// Save receipts in protocol order so a late result can always find the
 	// running call it belongs to, independently of the active step's reader.
 	if e.Type == EventTool && e.Tool != nil && x.cfg.Native != nil && lt.turn > 0 {
 		x.cfg.Native(sessionID, lt.turn, *e.Tool)
 	}
 	switch e.Type {
+	case EventDone:
+		lt.mu.Lock()
+		if lt.question != nil {
+			lt.question()
+		}
+		lt.mu.Unlock()
+		lt.push(item{event: e})
 	case EventCompaction:
 		lt.mu.Lock()
 		lt.compacting = e.Compaction == "started"
 		lt.mu.Unlock()
-	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry, EventDone:
+	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry:
 		lt.push(item{event: e})
 	}
 }

@@ -202,6 +202,9 @@ func TestRealSSEConnection(t *testing.T) {
 	if err := h.Events().Publish("turn-end", map[string]string{"sessionId": "fixture"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.Events().Publish("update", map[string]any{}); err != nil {
+		t.Fatal(err)
+	}
 	if err := h.Events().Publish("revision", map[string]int{"revision": 32}); err != nil {
 		t.Fatal(err)
 	}
@@ -210,6 +213,9 @@ func TestRealSSEConnection(t *testing.T) {
 	}
 	if got := frame(webReader); got != "event: turn-end\ndata: {\"sessionId\":\"fixture\"}\n\n" {
 		t.Fatalf("wrong standalone turn end: %s", got)
+	}
+	if got := frame(webReader); got != "event: update\ndata: {}\n\n" {
+		t.Fatalf("wrong standalone update event: %s", got)
 	}
 	if got := <-phone; got.Name != "revision" {
 		t.Fatalf("unexpected paired client event: %s", got.Name)

@@ -281,6 +281,29 @@ async function main() {
     await page.locator('[data-reply-wait]').waitFor({ state: 'hidden' })
     await setReplyStatus('')
 
+    const setActiveTool = active => page.evaluate(async active => {
+      const res = await fetch('/__test/active-tool', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ active }),
+      })
+      if (!res.ok) throw new Error(`Fixture update failed: ${res.status}`)
+    }, active)
+    await setActiveTool(true)
+    await setReplyStatus('waiting')
+    const activeTool = page.locator('[data-active-tool="run_command"]')
+    await activeTool.getByText('Deploy to HK').waitFor()
+    assert.match(await activeTool.textContent(), /等待 run_command 完成/u)
+    await page.locator('[data-reply-wait="waiting"]').waitFor({ state: 'hidden' })
+    await page.reload()
+    await activeTool.waitFor()
+    await setReplyStatus('retrying')
+    await page.locator('[data-reply-wait="retrying"]').waitFor()
+    await activeTool.waitFor()
+    await setActiveTool(false)
+    await activeTool.waitFor({ state: 'hidden' })
+    await setReplyStatus('')
+
     const setStreamStage = stage => page.evaluate(async stage => {
       const res = await fetch('/__test/stream-reply', {
         method: 'POST',
@@ -426,6 +449,7 @@ async function main() {
         'sse-live-message-push',
         'sse-live-tool-count-and-settlement',
         'sse-reply-wait-retry-and-timeout',
+        'sse-unanchored-tool-wait-reload-and-settlement',
         'sse-stream-reconciles-with-chat-markdown-and-saved-reply',
         'group-room-chat-view',
         'settings-build-identity-theme-and-locale',

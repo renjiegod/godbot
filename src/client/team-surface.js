@@ -1,9 +1,10 @@
 import { createElement as h, useEffect, useState } from 'react'
+import { lazy, Suspense } from './team-ui/react-compat.js'
 import { apply as applyBot, inject as botServices } from './team-ui/index.js'
 import { earlierReports, reportSessionUsage, turnReport } from './team-report.js'
 import { NativeCommandReport } from './native-command-report.js'
-import { TerminalPanel } from './terminal-panel.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
+import { PageLoadingTransition } from './team-ui/loading-transition.js'
 import { conversationToolBindings } from './conversation-tools.js'
 import { AgentLogo } from './team-ui/agent-cards.js'
 import { AgentForm } from './team-ui/agent-form.js'
@@ -35,6 +36,7 @@ import { AutomationSetupPage } from './automation-setup.js'
 import automationStyle from './automation.css'
 import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './platform-settings.js'
 
+const LazyTerminalPanel = lazy(() => import('./lazy-terminals.js').then(mod => ({ default: mod.TerminalPanel })))
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
 const builtins = Object.entries(ENGINES).map(([route, { name, command }]) => ({ route, name, command }))
 export const TEAM_CONTROLS_CSS = `
@@ -342,9 +344,11 @@ function mountProduct(ctx, client, navigation, target, ready) {
       useNativeTerminalActive(client, botNativeTarget(bot, id, state), running, state?.nativeTerminals),
     nativePane(bot, id, state, close, mode, actions, workItemId) {
       const target = botNativeTarget(bot, id, state)
-      return target ? h(TerminalPanel, { client, target: { ...target, workItemId }, close, mode,
+      return target ? h(Suspense, {
+        fallback: h(PageLoadingTransition, { variant: 'panel', label: t('Loading…') }),
+      }, h(LazyTerminalPanel, { client, target: { ...target, workItemId }, close, mode,
         onModeChange: next => actions.showDetails(id, nativeTabs[next], workItemId),
-        openWork: id => actions.openWorkBoard({ id }) }) : h('p', { role: 'status' }, '请选择当前 Bot 的 CLI 会话。')
+        openWork: id => actions.openWorkBoard({ id }) })) : h('p', { role: 'status' }, '请选择当前 Bot 的 CLI 会话。')
     },
     useExecutionTools: (botId, sessionId, turn, enabled) => useExecutionTools(client, botId, sessionId, turn, enabled),
     inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => h(InlineExecution, {

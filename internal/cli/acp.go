@@ -9,6 +9,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -21,12 +22,39 @@ import (
 	"github.com/renjiegod/godbot/internal/llm"
 )
 
-const acpMCPServer = "godbot"
+const (
+	acpMCPServer    = "godbot"
+	acpAuthRequired = -32000
+)
 
 var (
 	acpAuthError    = regexp.MustCompile(`(?i)not signed in|not logged in|login required|unauthorized|authentication`)
 	acpTimeoutError = regexp.MustCompile(`(?i)timed out|timeout`)
 )
+
+// ACP reports authentication required by code. Keep the RPC reply for callers
+// that inspect it. Agents using legacy text still go through Classify.
+func acpSignInFailure(err error) error {
+	if err == nil || DeliveryUnknown(err) {
+		return nil
+	}
+	var existing *codedError
+	if errors.As(err, &existing) && existing.code == CodeSignIn {
+		return err
+	}
+	var rpcErr *RPCError
+	if errors.As(err, &rpcErr) && rpcErr.Code == acpAuthRequired {
+		return &codedError{code: CodeSignIn, msg: firstNonEmpty(err.Error(), "Authentication required"), cause: err}
+	}
+	return nil
+}
+
+func mapACPError(err error) error {
+	if auth := acpSignInFailure(err); auth != nil {
+		return auth
+	}
+	return err
+}
 
 // acpProto is one ACP agent process, which multiplexes sessions. Engines whose
 // CLI binds execution policy at startup keep workers for those settings.
@@ -152,6 +180,7 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 		err = coded(CodeExit, name+" closed while starting")
 	}
 	if err != nil {
+		err = mapACPError(err)
 		p.close(err)
 		a.mu.Lock()
 		if a.proc == proc {
@@ -239,6 +268,11 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	params := decode[acpUpdate](raw)
 	kind := decode[string](params.Update["sessionUpdate"])
 	a.mu.Lock()
+	s := a.sessionOf(params.SessionID)
+	if s != nil && (s.isDead || s.closingPrompt() != nil) {
+		a.mu.Unlock()
+		return
+	}
 	// An agent may list a session's commands before it answers session/new.
 	if kind == "available_commands_update" {
 		var commands []struct {
@@ -255,12 +289,13 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		a.mu.Unlock()
 		return
 	}
-	s := a.sessionOf(params.SessionID)
 	if s == nil {
 		a.mu.Unlock()
 		return
 	}
-	if s.strict && !s.isRunning && kind != "current_mode_update" && kind != "config_option_update" {
+	// session/load sends historical updates before it answers. Godbot already
+	// has the transcript, so only keep state needed to run the next prompt.
+	if (s.loading || s.strict && !s.isRunning) && kind != "current_mode_update" && kind != "config_option_update" {
 		a.mu.Unlock()
 		return
 	}
@@ -290,7 +325,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		exitCode := acpExitCode(call)
 		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name,
-			Title: describeCall(call), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
+			Title: describeCall(call), Summary: decode[string](acpInput(call)["toolSummary"]), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
 			Input: call["rawInput"], Output: call["rawOutput"], ExitCode: exitCode}}})
 	case kind == "plan":
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{Name: "plan", Status: "updated", Title: acpPlan(params.Update["entries"])}}})
@@ -358,10 +393,8 @@ func acpCompaction(status string) string {
 	return "failed"
 }
 
-// onRequest answers what the agent asks: a permission prompt becomes a Request;
-// a call to Godbot's own team server is allowed once here (the host already
-// narrowed what the Bot may call). The rest is refused: the client holds no
-// editor or terminal of its own.
+// onRequest handles permissions and Antigravity's native questions. A call to
+// Godbot's own team server is allowed once here, after host-side tool admission.
 func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(any, error)) {
 	if method != "session/request_permission" {
 		respond(nil, errMethodNotFound(method))
@@ -373,12 +406,14 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 		Options   []Option                   `json:"options"`
 	}
 	_ = json.Unmarshal(raw, &params)
+	toolID := decode[string](params.ToolCall["toolCallId"])
+	question := a.engine.Def.Route() == antigravityRoute && strings.HasPrefix(toolID, "interaction_")
 	a.mu.Lock()
 	s := a.sessionOf(params.SessionID)
-	blocked := s != nil && s.strict && !s.isRunning
+	blocked := s != nil && (s.isDead || s.closingPrompt() != nil || s.loading || (s.strict || question) && !s.isRunning)
 	var call map[string]json.RawMessage
 	if s != nil {
-		call = mergeCall(s.calls[decode[string](params.ToolCall["toolCallId"])], params.ToolCall)
+		call = mergeCall(s.calls[toolID], params.ToolCall)
 	}
 	a.mu.Unlock()
 	if s == nil {
@@ -386,7 +421,11 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 		return
 	}
 	if blocked {
-		respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
+		respond(acpCancelledPermission(), nil)
+		return
+	}
+	if question {
+		s.askAntigravityQuestion(call, params.Options, respond)
 		return
 	}
 	if s.strict {
@@ -394,17 +433,14 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 			return option.Kind != "allow_once" && option.Kind != "reject_once"
 		})
 		if len(params.Options) == 0 {
-			respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
+			respond(acpCancelledPermission(), nil)
 			return
 		}
-	}
-	selected := func(id string) any {
-		return map[string]any{"outcome": map[string]any{"outcome": "selected", "optionId": id}}
 	}
 	if ownToolCall(call) {
 		for _, option := range params.Options {
 			if option.Kind == "allow_once" {
-				respond(selected(option.ID), nil)
+				respond(acpSelectedPermission(option.ID), nil)
 				return
 			}
 		}
@@ -413,10 +449,10 @@ func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(an
 	ask(s.push, "", Request{Kind: RequestPermission, Action: action, Detail: acpDetail(call, action),
 		Options: params.Options, Changes: acpChangeKinds[decode[string](call["kind"])]}, func(answer *Answer) {
 		if answer == nil || answer.Decision == "" {
-			respond(map[string]any{"outcome": map[string]any{"outcome": "cancelled"}}, nil)
+			respond(acpCancelledPermission(), nil)
 			return
 		}
-		respond(selected(answer.Decision), nil)
+		respond(acpSelectedPermission(answer.Decision), nil)
 	})
 }
 
@@ -503,7 +539,9 @@ type acpSession struct {
 	sessionID     string
 	isDead        bool
 	released      bool
+	loading       bool // suppress history while the native session is being restored
 	isRunning     bool
+	pendingPrompt *acpPendingPrompt
 	strict        bool
 	strictOptions map[string]string
 	calls         map[string]map[string]json.RawMessage
@@ -603,15 +641,13 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 			return nil, coded(CodeError, "the agent has no supported transport for required Godbot tools")
 		}
 	}
-	s := &acpSession{proto: a, push: push, strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
+	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID,
+		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
 	a.mu.Lock()
 	a.sessionM[s] = true
 	a.mu.Unlock()
 	var reply json.RawMessage
 	if o.ResumeID != "" {
-		a.mu.Lock()
-		s.sessionID = o.ResumeID
-		a.mu.Unlock()
 		reply, err = a.load(ctx, p, o)
 	} else {
 		reply, err = a.newSession(ctx, p, o)
@@ -629,14 +665,22 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		return nil, coded(CodeError, "the agent did not confirm the requested ACP session")
 	}
 	a.mu.Lock()
+	if s.loading && listed.SessionID != "" && listed.SessionID != s.sessionID {
+		// Loading failed and the adapter created a replacement. Options sent
+		// while loading the old session do not describe the new one.
+		s.mode, s.configOptions = "", nil
+	}
 	s.sessionID = firstNonEmpty(listed.SessionID, s.sessionID)
-	s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
+	s.loading = false
+	if listed.ConfigOptions != nil {
+		s.configOptions = a.modelConfigOptions(listed.ConfigOptions)
+	}
 	if listed.Modes != nil {
 		s.mode = listed.Modes.CurrentModeID
 		for _, m := range listed.Modes.AvailableModes {
 			s.modes = append(s.modes, m.ID)
 		}
-	} else if option := configOptionOf(listed.ConfigOptions, "mode"); option != nil {
+	} else if option := configOptionOf(s.configOptions, "mode"); option != nil {
 		for _, value := range option.choices() {
 			s.modes = append(s.modes, value.nativeValue())
 		}
@@ -666,7 +710,10 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	// DSH uses its launch policy. Other agents map the preset to an ACP mode.
 	if o.Preset != "" && !dsh {
 		if mode := ACPMode(o.Preset, s.modes, a.engine.Def.Modes); mode != "" {
-			_ = s.setOption(ctx, "mode", mode)
+			if auth := acpSignInFailure(s.setOption(ctx, "mode", mode)); auth != nil {
+				_ = s.release(ctx, false)
+				return nil, auth
+			}
 		}
 	}
 	// A model the agent does not take fails the open: going on would answer with a
@@ -678,6 +725,9 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		}
 		if err := setModel(ctx, "model", o.Model); err != nil {
 			_ = s.release(ctx, false)
+			if auth := acpSignInFailure(err); auth != nil {
+				return nil, auth
+			}
 			return nil, coded(CodeModel, fmt.Sprintf("%s did not switch to the model %s: %v. Pick another model in the Bot's settings.", a.engine.Def.Name, o.Model, err))
 		}
 	}
@@ -706,6 +756,9 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 			return reply, nil
 		}
 		last = err
+		if auth := acpSignInFailure(err); auth != nil {
+			return nil, auth
+		}
 		if o.MCP == nil || acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) || i == len(ladder)-1 {
 			return nil, err
 		}
@@ -749,6 +802,9 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 			return reply, nil
 		}
 		last = err
+		if auth := acpSignInFailure(err); auth != nil {
+			return nil, auth
+		}
 		if acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) {
 			return nil, err
 		}
@@ -841,13 +897,20 @@ func (s *acpSession) setOption(ctx context.Context, category, value string) erro
 		}
 		return nil
 	}
+	if auth := acpSignInFailure(err); auth != nil {
+		return auth
+	}
 	// Agents from before configOptions take model and mode by the older requests.
 	if category == "model" && option == nil {
 		_, err2 := p.request(ctx, "session/set_model", map[string]any{"sessionId": id, "modelId": value}, 15*time.Second)
 		return err2
 	}
 	if category == "mode" {
-		if _, err2 := p.request(ctx, "session/set_mode", map[string]any{"sessionId": id, "modeId": value}, 15*time.Second); err2 == nil {
+		_, err2 := p.request(ctx, "session/set_mode", map[string]any{"sessionId": id, "modeId": value}, 15*time.Second)
+		if auth := acpSignInFailure(err2); auth != nil {
+			return auth
+		}
+		if err2 == nil {
 			a.mu.Lock()
 			s.mode = value
 			a.mu.Unlock()
@@ -955,25 +1018,27 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 		s.proto.mu.Unlock()
 		return coded(CodeError, "the ACP binding changed during dispatch")
 	}
+	waitCtx, cancelWait := context.WithCancel(context.Background())
+	call := &acpPendingPrompt{cancelWait: cancelWait}
 	s.isRunning = true
+	s.pendingPrompt = call
 	id := s.sessionID
 	s.proto.mu.Unlock()
 	// The prompt is on the wire before this returns, so a cancel sent next reaches
 	// the agent after it.
 	wait, err := p.send("session/prompt", map[string]any{"sessionId": id, "prompt": acpPrompt(input)})
 	if err != nil {
-		s.proto.mu.Lock()
-		s.isRunning = false
-		s.proto.mu.Unlock()
+		s.finishPendingPrompt(call)
 		return err
 	}
 	go func() {
-		reply, err := wait(context.Background(), 0)
-		s.proto.mu.Lock()
-		s.isRunning = false
-		s.proto.mu.Unlock()
+		reply, err := wait(waitCtx, 0)
+		if s.finishPendingPrompt(call) {
+			s.push(rawEvent{Event: Event{Type: EventDone}, reason: "interrupted"})
+			return
+		}
 		if err != nil {
-			s.push(rawEvent{Event: Event{Type: EventDone}, err: err})
+			s.push(rawEvent{Event: Event{Type: EventDone}, err: mapACPError(err)})
 			return
 		}
 		var result struct {
@@ -999,11 +1064,26 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 func (s *acpSession) steer(context.Context, []Input, string) error { return ErrSteerUnsupported }
 
 func (s *acpSession) cancel(context.Context) error {
-	p := s.proto.currentPeer()
+	a := s.proto
+	a.mu.Lock()
+	if s.released || s.isDead || s.closingPrompt() != nil {
+		a.mu.Unlock()
+		return nil
+	}
+	p, call, id := a.peer, s.pendingPrompt, s.sessionID
+	a.mu.Unlock()
 	if p == nil {
 		return nil
 	}
-	return p.notify("session/cancel", map[string]any{"sessionId": s.nativeID()})
+	if err := p.notify("session/cancel", map[string]any{"sessionId": id}); err != nil {
+		return err
+	}
+	a.mu.Lock()
+	if a.caps.close && a.peer == p && call != nil && s.pendingPrompt == call && call.timer == nil {
+		call.timer = time.AfterFunc(acpCancelGrace, func() { s.closeCancelledPrompt(p, call, id) })
+	}
+	a.mu.Unlock()
+	return nil
 }
 
 func (s *acpSession) remember() {
@@ -1026,12 +1106,20 @@ func (s *acpSession) release(ctx context.Context, _ bool) error {
 	s.released = true
 	delete(a.sessionM, s)
 	delete(a.commands, s.sessionID)
-	closeIt := a.caps.close && a.peer != nil && !s.isDead
+	closing := s.closingPrompt()
+	closeIt := a.caps.close && a.peer != nil && !s.isDead && closing == nil
 	p := a.peer
 	id := s.sessionID
 	empty := len(a.sessionM) == 0 && a.cwd != ""
 	a.mu.Unlock()
-	if closeIt {
+	if closing != nil {
+		closeCtx, cancel := context.WithTimeout(ctx, acpCloseWait)
+		select {
+		case <-closing:
+		case <-closeCtx.Done():
+		}
+		cancel()
+	} else if closeIt {
 		closeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		_, _ = p.request(closeCtx, "session/close", map[string]any{"sessionId": id}, 15*time.Second)
 		cancel()

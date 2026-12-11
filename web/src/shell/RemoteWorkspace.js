@@ -12,6 +12,7 @@ import { ErrorToast } from '../../../src/client/team-ui/feedback.js'
 import { isHex } from '../../../src/client/team-ui/inks.js'
 import { readPreferences } from '../../../src/client/team-ui/storage.js'
 import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversationLayout, widthOf } from '../../../src/client/team-ui/themes.js'
+import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
 import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
 import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
@@ -226,14 +227,16 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },
       t('Connecting to {name}…', { name: selection.opening.name || selection.opening.id })) : null,
     connectionError ? h('p', { className: 'gb-remote-notice bt-error', role: 'alert' }, hostText(connectionError)) : null,
-    !state ? h('div', { className: 'gb-sv-empty', role: 'status' }, connectionError ? t('Connection unavailable') : t('Connecting…'))
+    !state ? (connectionError
+      ? h('div', { className: 'gb-sv-empty', role: 'status' }, t('Connection unavailable'))
+      : h(PageLoadingTransition, { variant: 'boot', contained: true, title: peer.name || t('Remote workbench'), label: t('Connecting…') }))
       : showingBoard ? h(RemoteWorkBoard, {
         call, roster, revision, ...board, onNavigate: navigateBoard,
         writable: !state.readOnly && !connectionError && !selection.opening,
       })
         : target ? h(PairedSessionView, {
           key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
-          syncEnabled, syncEpoch, tailWake: revision,
+          syncEnabled, syncEpoch, tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
           paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,

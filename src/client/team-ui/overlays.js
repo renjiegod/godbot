@@ -1,5 +1,6 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense } from './react-compat.js'
 import { NotificationWatcher } from './notifications.js'
 import { createPortal } from 'react-dom'
 import { CommandPalette } from './palette.js'
@@ -7,17 +8,19 @@ import { GroupSearch } from './group-search.js'
 import { NewChat } from './new-chat.js'
 import { ExchangeDialog } from './exchange.js'
 import { VoiceMode } from './voice.js'
-import { SettingsDialog } from './settings.js'
+import { MemoryDialog } from './memory-panel.js'
 import { ContextMenu } from './context-menu.js'
 import { PANEL_LINGER_MS, BotPanel } from './browser-pane.js'
 import { frameLayout, FALLBACK_SIDEBAR_WIDTH } from './frame-layout.js'
-import { MemoryDialog } from './memory-panel.js'
 import { SectionContext } from './section-context.js'
 import { reducedMotion, useLinger } from './motion.js'
 import { OpeningCover, openingModel } from './opening.js'
+import { PageLoadingTransition } from './loading-transition.js'
+import { t } from './i18n.js'
 
 // How long a closing dialog or menu stays for its exit (see their [data-leaving] CSS).
-import { WorkBoard } from '../work-board.js'
+const LazyWorkBoard = lazy(() => import('../work-board.js').then(mod => ({ default: mod.WorkBoard })))
+const LazySettingsDialog = lazy(() => import('./settings.js').then(mod => ({ default: mod.SettingsDialog })))
 const DIALOG_EXIT_MS = 160
 const MENU_EXIT_MS = 120
 
@@ -72,8 +75,9 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
   // A Session the Host made a moment ago is not in the shell's list yet: the asked-for
   // Bot fills the conversation area instead of the chat that was there before.
   const opening = openingModel({ pending: ui.pendingOpen ?? null, current, roster })
+  const overlayFallback = h(PageLoadingTransition, { variant: 'panel', overlay: true, label: t('Loading…') })
   return h(Fragment, null,
-    ui.workBoard ? createPortal(h(WorkBoard, { key:ui.workBoard.token, initial:ui.workBoard, actions, roster, column:layout.column }), document.body) : null,
+    ui.workBoard ? createPortal(h(Suspense, { fallback: overlayFallback }, h(LazyWorkBoard, { key: ui.workBoard.token, initial: ui.workBoard, actions, roster, column: layout.column })), document.body) : null,
     h(NotificationWatcher, { key: 'godbot:notifications', useSessions, useSessionStatus, useRoster, useWork, actions }),
     opening ? createPortal(h(OpeningCover, { model: opening, column: layout.column }), document.body) : null,
     pane ? createPortal(h(BotPanel, { pane, leaving: shown === null, room: layout.room, overlay: layout.panel === 'overlay', roster, actions, useSessions, useSessionStatus, useActivity, useWork, useBrowserTabs, useBrowserPages, useBrowserHolds }), document.body) : null,
@@ -87,7 +91,7 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
     ui.backgroundTasks ? createPortal(actions.godbot.backgroundTasks?.(ui.backgroundTasks, useWork, actions, !!roster.readOnly), document.body) : null,
     ui.voice ? createPortal(h(VoiceMode, { key: ui.voice, sessionId: ui.voice, paneLeft: layout.column, roster, actions, useSessions, useSessionStatus }), document.body) : null,
     menu ? createPortal(h(ContextMenu, { key: `${menu.kind ?? ''}:${menu.id}:${menu.x}:${menu.y}`, menu, roster, actions, useWork, leaving: menuLeaving }), document.body) : null,
-    settings ? createPortal(h(SettingsDialog, { page: settings.page, id: settings.id, roster, actions, useUpdate, leaving: settingsLeaving }), document.body) : null,
+    settings ? createPortal(h(Suspense, { fallback: overlayFallback }, h(LazySettingsDialog, { page: settings.page, id: settings.id, roster, actions, useUpdate, leaving: settingsLeaving })), document.body) : null,
     section ? createPortal(h(SectionContext, { key: section.id, section, actions, readOnly: !!roster.readOnly, memoryEnabled: roster.memory !== false }), document.body) : null,
     owner ? createPortal(h(MemoryDialog, { key: owner.id, owner, actions, leaving: memoryLeaving }), document.body) : null)
 }

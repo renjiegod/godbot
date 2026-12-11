@@ -132,7 +132,7 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
   const [shown, leaving] = useLinger(open, 120)
   const button = useRef(null)
   const menu = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(Boolean(open))
   // The selector runs on every input change, so inputNow stays live for the key
   // handler while `ready` re-renders only when steerability flips.
   const inputNow = useRef(undefined)

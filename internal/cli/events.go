@@ -90,6 +90,7 @@ type ToolEvent struct {
 	ID        string          `json:"id,omitempty"`
 	Name      string          `json:"name"`
 	Title     string          `json:"title,omitempty"`
+	Summary   string          `json:"-"`      // provider-supplied display label for the live status
 	Status    string          `json:"status"` // running, completed, failed, interrupted, pending, updated
 	Input     json.RawMessage `json:"input,omitempty"`
 	Output    json.RawMessage `json:"output,omitempty"`
@@ -234,11 +235,13 @@ var (
 
 // codedError carries a failure code a driver already knows.
 type codedError struct {
-	code string
-	msg  string
+	code  string
+	msg   string
+	cause error
 }
 
 func (e *codedError) Error() string { return e.msg }
+func (e *codedError) Unwrap() error { return e.cause }
 
 func coded(code, msg string) error { return &codedError{code: code, msg: msg} }
 

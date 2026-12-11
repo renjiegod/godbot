@@ -242,7 +242,7 @@ export function installReadOnlyNavigationBridge(isReadOnly, onSelectPart) {
 }
 
 const FEED_TOPICS = [
-  'hello', 'revision', 'live', 'message', 'stream',
+  'hello', 'revision', 'live', 'update', 'message', 'stream',
   'chat-timeline', 'notice', 'room', 'work-board', 'work-board-discussion', 'turn-end',
 ]
 
@@ -280,7 +280,8 @@ export function createFeedClient({ onUnauthorized } = {}) {
   const connect = () => {
     if (closed || typeof EventSource !== 'function') return
     closeSource()
-    setState('connecting')
+    // Keep fallback polling active while retrying a known disconnection.
+    if (state !== 'disconnected') setState('connecting')
     const es = new EventSource(FEED_ROUTE, { withCredentials: true })
     source = es
     es.onopen = () => {
@@ -298,8 +299,14 @@ export function createFeedClient({ onUnauthorized } = {}) {
     es.onerror = () => {
       if (source !== es) return
       setState('disconnected')
+      // HTTP errors such as a proxy's 503 close EventSource permanently.
+      // Network errors leave it reconnecting on its own.
+      if (es.readyState === EventSource.CLOSED) {
+        clearTimeout(reconnectTimer)
+        reconnectTimer = setTimeout(connect, 3000)
+      }
       void checkSession().then((ok) => {
-        if (!ok && typeof onUnauthorized === 'function') {
+        if (source === es && !ok && typeof onUnauthorized === 'function') {
           close()
           onUnauthorized()
         }

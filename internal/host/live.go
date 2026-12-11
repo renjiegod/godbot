@@ -278,6 +278,7 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 		r.mu.Lock()
 		delete(r.running, sessionID)
 		r.mu.Unlock()
+		r.liveChanged()
 		if e.Type == session.TypeTurnEnd {
 			r.closeInterruptedAgentRoute(sessionID, eventTurn(e))
 			r.clearReplyWait(sessionID, eventTurn(e))
@@ -287,6 +288,8 @@ func (r *Runtime) onEvent(sessionID string, e session.Event) {
 			// A Bot conversation's turn closed: what its details panel's run stats wait for.
 			r.publish("turn-end", map[string]any{"sessionId": sessionID, "turn": eventTurn(e)})
 		}
+	case "tool/ptc-dispatch-start", "tool/ptc-dispatch":
+		r.liveChanged()
 	case session.TypeInboxSpliced:
 		// The queue a client shows changed (a message queued, steered or taken):
 		// it reads the session's state again.
@@ -550,7 +553,9 @@ func (r *Runtime) Live() map[string]any {
 	steered := map[string]any{}
 	delegated := map[string]any{}
 	background := map[string]any{}
-	replyWaits := map[string]string{}
+	replyWaits := object{}
+	activeTools := object{}
+	var redact func(string) string
 	for _, p := range working {
 		if d, ok := r.engine.Delegated(p.sessionID); ok && exchange[p.sessionID][d.Turn] {
 			delegated[p.sessionID] = delegatedView(d)
@@ -574,6 +579,14 @@ func (r *Runtime) Live() map[string]any {
 		if !waiting[p.sessionID] && !exchange[p.sessionID][view.Turn] {
 			if status := r.replyWaitStatus(p.sessionID, view.Turn); status != "" {
 				replyWaits[p.sessionID] = status
+			}
+			if view.Tool != "" {
+				if redact == nil {
+					redact = r.storedSecretRedactor()
+				}
+				if tool := team.ActiveToolStatus(view.Tool, view.ToolSummary, view.ToolSince, redact); tool != nil {
+					activeTools[p.sessionID] = tool
+				}
 			}
 		}
 		if view.Since != 0 {
@@ -630,7 +643,7 @@ func (r *Runtime) Live() map[string]any {
 		"capabilityStatuses": r.capabilityStatuses(),
 		"botGoalWaits":       r.goals.waitsView(),
 		"botGoals":           r.goals.viewsBySession(),
-		"work": map[string]any{"approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
+		"work": map[string]any{"activeTools": activeTools, "approvals": r.approvalsView(), "background": background, "bots": bots, "delegated": delegated,
 			"replyWaits": replyWaits, "rooms": rooms, "steered": steered, "turns": turnsView, "waiting": map[string]any{}},
 	}
 	if status := r.telegramIM.view(); len(status) > 0 {

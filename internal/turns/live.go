@@ -33,7 +33,10 @@ var blockingCodes = []string{"MISSING_CREDENTIAL", "INVALID_CREDENTIAL", "AUTH",
 	"ACCOUNT_SIGN_IN_REQUIRED", "ACCOUNT_SIGNED_OUT", "ACCOUNT_TOKEN_INVALID", "LOCAL_AGENT_MISSING",
 	"LOCAL_AGENT_SIGNIN", "LOCAL_AGENT_QUOTA", "LOCAL_AGENT_EXIT"}
 
-type call struct{ id, name, args string }
+type call struct {
+	id, name, args, summary string
+	since                   int64
+}
 
 type route struct {
 	Provider  string `json:"provider"`
@@ -157,8 +160,8 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 		e.noteSubagentStart(id, str("childId"), strings.TrimSpace(str("label")), event.Time)
 	case session.TypeToolCall:
 		name := str("name")
-		entry.calls = append(entry.calls, call{id: str("callId"), name: name, args: str("arguments")})
 		entry.lastToolAt = e.now()
+		entry.calls = append(entry.calls, call{id: str("callId"), name: name, args: str("arguments"), since: entry.lastToolAt})
 		if name != programTool {
 			entry.toolCount++
 			if rooms != nil && owner.Kind == GroupMember {
@@ -166,7 +169,7 @@ func (e *Engine) turnsStage(id string, owner Owner, event session.Event) {
 			}
 		}
 	case "tool/ptc-dispatch-start":
-		entry.calls = append(entry.calls, call{id: str("subCallId"), name: str("name")})
+		entry.calls = append(entry.calls, call{id: str("subCallId"), name: str("name"), since: e.now()})
 		entry.toolCount++
 		if rooms != nil && owner.Kind == GroupMember {
 			rooms.WorkRoomTurn(id, str("name"))
@@ -290,7 +293,7 @@ func (e *Engine) NoteNativeTool(sessionID, toolID, name string) {
 // NativeTrace is one report of a tool a local agent CLI runs by itself: it
 // started (running, pending), changed (an empty status, updated) or ended.
 type NativeTrace struct {
-	ID, Name, Status, Args string
+	ID, Name, Status, Args, Summary string
 }
 
 func nativeRunning(status string) bool {
@@ -333,12 +336,16 @@ func (e *Engine) TraceNativeTool(sessionID string, t NativeTrace) {
 			if t.Args != "" {
 				entry.native[at].args = t.Args
 			}
+			if t.Summary != "" {
+				entry.native[at].summary = t.Summary
+			}
 			return
 		}
 		if t.Name == "" || entry.nativeSeen[t.ID] && t.Status == "updated" {
 			return
 		}
-		entry.native = append(entry.native, call{id: t.ID, name: t.Name, args: t.Args})
+		entry.lastToolAt = e.now()
+		entry.native = append(entry.native, call{id: t.ID, name: t.Name, args: t.Args, summary: t.Summary, since: entry.lastToolAt})
 		if !entry.nativeSeen[t.ID] {
 			entry.markNative(t.ID)
 			entry.toolCount++
@@ -347,7 +354,6 @@ func (e *Engine) TraceNativeTool(sessionID string, t NativeTrace) {
 				rooms.WorkRoomTurn(sessionID, t.Name)
 			}
 		}
-		entry.lastToolAt = e.now()
 	}
 	if member {
 		rooms.TouchRoomTurn(sessionID)
@@ -363,14 +369,14 @@ func (entry *liveEntry) markNative(id string) {
 
 // runningTool is what the session does now: its newest Godbot tool call, else the
 // newest tool its CLI runs by itself.
-func (entry *liveEntry) runningTool() string {
+func (entry *liveEntry) runningTool() call {
 	if n := len(entry.calls); n > 0 {
-		return entry.calls[n-1].name
+		return entry.calls[n-1]
 	}
 	if n := len(entry.native); n > 0 {
-		return entry.native[n-1].name
+		return entry.native[n-1]
 	}
-	return ""
+	return call{}
 }
 
 func (entry *liveEntry) endCall(id string) {

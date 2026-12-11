@@ -25,7 +25,7 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork, viewed
   const [shownPlace, leaving] = useLinger(open ? place : null, MENU_EXIT_MS)
   const button = useRef(null)
   const menu = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(open)
   const entries = useBotSessionRows(bot, roster, useSessions)
   // The count the sidebar names for this Bot (bot-sessions.js backgroundRunning).
   const background = useWork ? useWork(work => backgroundRunning(bot, roster, work.turns)) : backgroundRunning(bot, roster, undefined)

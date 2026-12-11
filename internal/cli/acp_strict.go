@@ -123,7 +123,7 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 		}
 		raw, err := p.request(ctx, "session/set_config_option", map[string]any{"sessionId": id, "configId": option.ID, "value": value}, 15*time.Second)
 		if err != nil {
-			return fmt.Errorf("the ACP agent refused the selected %s: %w", category, err)
+			return fmt.Errorf("the ACP agent refused the selected %s: %w", category, mapACPError(err))
 		}
 		var reply struct {
 			ConfigOptions []acpConfigOption `json:"configOptions"`
@@ -175,7 +175,7 @@ func (s *acpSession) confirmStrictOption(ctx context.Context, category, value st
 
 func (s *acpSession) confirmLegacyStrictOption(ctx context.Context, p *peer, id, category, value, method, parameter string) error {
 	if _, err := p.request(ctx, method, map[string]any{"sessionId": id, parameter: value}, 15*time.Second); err != nil {
-		return fmt.Errorf("the ACP agent refused the selected %s: %w", category, err)
+		return fmt.Errorf("the ACP agent refused the selected %s: %w", category, mapACPError(err))
 	}
 	a := s.proto
 	a.mu.Lock()
