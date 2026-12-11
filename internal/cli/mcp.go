@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 )
 
@@ -57,6 +58,13 @@ type TeamCall struct {
 type TeamResult struct {
 	Text    string
 	IsError bool
+	image   *agent.ToolImage
+}
+
+func (result TeamResult) discardImage() {
+	if result.image != nil {
+		clear(result.image.Data)
+	}
 }
 
 // StartTeamServer listens on a random loopback port.
@@ -256,15 +264,30 @@ func (s *TeamServer) serveCall(w http.ResponseWriter, r *http.Request, m mcpMess
 			flusher.Flush()
 		}
 	}
-	done := make(chan TeamResult, 1)
-	go func() { done <- s.onCall(ctx, TeamCall{ID: callID, Name: params.Name, Arguments: params.Arguments}) }()
+	sendResult := func(result TeamResult) {
+		defer result.discardImage()
+		content := []map[string]any{{"type": "text", "text": result.Text}}
+		if image := result.image; image != nil && ctx.Err() == nil && image.Allowed() {
+			content = append(content, map[string]any{"type": "image", "mimeType": image.MediaType, "data": image.Data})
+		}
+		send(rpcReply(m.ID, map[string]any{"content": content, "isError": result.IsError}))
+	}
+	done := make(chan TeamResult)
+	go func() {
+		result := s.onCall(ctx, TeamCall{ID: callID, Name: params.Name, Arguments: params.Arguments})
+		select {
+		case done <- result:
+		case <-ctx.Done():
+			result.discardImage()
+		}
+	}()
 	ticker := time.NewTicker(mcpKeepalive)
 	defer ticker.Stop()
 	progress := 0
 	for {
 		select {
 		case result := <-done:
-			send(rpcReply(m.ID, map[string]any{"content": []map[string]string{{"type": "text", "text": result.Text}}, "isError": result.IsError}))
+			sendResult(result)
 			return
 		case <-ticker.C:
 			progress++
@@ -273,9 +296,9 @@ func (s *TeamServer) serveCall(w http.ResponseWriter, r *http.Request, m mcpMess
 		case <-ctx.Done():
 			select {
 			case result := <-done:
-				send(rpcReply(m.ID, map[string]any{"content": []map[string]string{{"type": "text", "text": result.Text}}, "isError": result.IsError}))
+				sendResult(result)
 			default:
-				send(rpcReply(m.ID, map[string]any{"content": []map[string]string{{"type": "text", "text": "the call was cancelled"}}, "isError": true}))
+				sendResult(TeamResult{Text: "the call was cancelled", IsError: true})
 			}
 			return
 		}

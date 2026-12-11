@@ -19,6 +19,7 @@ type macCocoaOwnerPick struct {
 	ctx    context.Context
 	result func(macOwnerPickResult)
 	closed chan struct{}
+	window string
 }
 
 func (picker *macOwnerPicker) pickFromCocoa(ctx context.Context, request macOwnerPickRequest, retainedOwnerWindow unsafe.Pointer) (macOwnerSelection, error) {
@@ -29,10 +30,10 @@ func (picker *macOwnerPicker) pickFromCocoa(ctx context.Context, request macOwne
 // native caller holds the Cocoa parent window until the driver has opened or
 // returned. The open handle then retains the parent through sheet cleanup.
 func macCocoaOwnerWindowDriver(retainedParent unsafe.Pointer) macOwnerPickDriver {
-	return macCocoaWindowPicker(retainedParent, "")
+	return macCocoaWindowPicker(retainedParent, macBotObservationRequest{})
 }
 
-func macCocoaWindowPicker(retainedParent unsafe.Pointer, bot string) macOwnerPickDriver {
+func macCocoaWindowPicker(retainedParent unsafe.Pointer, req macBotObservationRequest) macOwnerPickDriver {
 	return func(ctx context.Context, result func(macOwnerPickResult)) (func(), error) {
 		if retainedParent == nil || C.gbMacSCKSupported() == 0 {
 			return nil, errMacOwnerNoGUI
@@ -40,14 +41,23 @@ func macCocoaWindowPicker(retainedParent unsafe.Pointer, bot string) macOwnerPic
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		picker := &macCocoaOwnerPick{ctx: ctx, result: result, closed: make(chan struct{})}
+		picker := &macCocoaOwnerPick{ctx: ctx, result: result, closed: make(chan struct{}), window: req.Window}
 		token := cgo.NewHandle(picker)
 		var label *C.char
-		if bot != "" {
-			label = C.CString(bot)
+		if req.Bot != "" {
+			label = C.CString(req.Bot)
 			defer C.free(unsafe.Pointer(label))
 		}
-		handle := C.gbMacOwnerPickOpen(C.uintptr_t(token), retainedParent, label)
+		var action *C.char
+		var background C.int
+		if req.Action != nil {
+			action = C.CString(req.Action.approvalLabel())
+			defer C.free(unsafe.Pointer(action))
+			if req.Action.Background() {
+				background = 1
+			}
+		}
+		handle := C.gbMacOwnerPickOpen(C.uintptr_t(token), retainedParent, label, action, background)
 		if handle == nil {
 			token.Delete()
 			return nil, errMacOwnerNoGUI
@@ -65,8 +75,11 @@ func macCocoaWindowPicker(retainedParent unsafe.Pointer, bot string) macOwnerPic
 // and capture both process their callbacks on Cocoa's main queue.
 func (owner *macGraphicalOwner) observeBotFromCocoa(ctx context.Context, req macBotObservationRequest,
 	authorize func() macBotObservationGrant, retainedOwnerWindow unsafe.Pointer) (macWindowFrame, error) {
-	return owner.botObserver.observe(ctx, req, authorize, macCocoaWindowPicker(retainedOwnerWindow, req.Bot),
-		func(selection macOwnerSelection) macCaptureSource { return newMacScreenCaptureKitSource(selection) })
+	return owner.botObserver.observe(ctx, req, authorize, macCocoaWindowPicker(retainedOwnerWindow, req),
+		func(selection macOwnerSelection) macCaptureSource { return newMacScreenCaptureKitSource(selection) },
+		func(selection macOwnerSelection, permitted func() bool) (string, error) {
+			return prepareMacBotWindow(req, selection.identity, permitted)
+		})
 }
 
 func macCocoaOwnerPickForToken(token C.uintptr_t) *macCocoaOwnerPick {
@@ -75,11 +88,22 @@ func macCocoaOwnerPickForToken(token C.uintptr_t) *macCocoaOwnerPick {
 
 //export goGBSCKOwnerCanPick
 func goGBSCKOwnerCanPick(token C.uintptr_t) C.int {
-	if macCocoaOwnerPickForToken(token).ctx.Err() != nil {
+	picker := macCocoaOwnerPickForToken(token)
+	if picker.ctx.Err() != nil {
 		return 0
 	}
 	permissions, err := ProbeNativeDesktopPermissions()
-	if err != nil || permissions.Console != "unlocked" || !permissions.ScreenRecording {
+	if err != nil || permissions.Console != "unlocked" || !permissions.ScreenRecording ||
+		picker.window != "" && !permissions.Accessibility {
+		return 0
+	}
+	return 1
+}
+
+//export goGBSCKOwnerCanUseWindow
+func goGBSCKOwnerCanUseWindow(token C.uintptr_t, native *C.GBSCKWindowIdentity) C.int {
+	picker := macCocoaOwnerPickForToken(token)
+	if picker.window != "" && macBotWindowFingerprint(newMacSCKIdentity(native)) != picker.window {
 		return 0
 	}
 	return 1

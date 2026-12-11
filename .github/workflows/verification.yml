@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: renjiegod/godbot-app
-          ref: a98d520bec559fb738266bcd7a327e36cd50b7b4
+          ref: b17129ac368fa6809af9519fbbdbe56081570f04
           path: android
           persist-credentials: false
       - uses: actions/setup-node@v4

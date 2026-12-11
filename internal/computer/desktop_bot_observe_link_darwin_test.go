@@ -10,6 +10,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"reflect"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -113,7 +114,7 @@ func TestMacBotObservationLinkExactGrantAndSingleClaim(t *testing.T) {
 			return macWindowFrame{}, errMacBotObserveAuthority
 		}
 		started.Add(1)
-		return observer.observe(ctx, wanted, authorize, approveOwnerWindow(sourceWindow), source)
+		return observer.observe(ctx, wanted, authorize, approveOwnerWindow(sourceWindow), source, nil)
 	}
 	exchange := func(nonce string, expectedApp, expectedHost int) ([]byte, error, error) {
 		host, app := open()
@@ -165,7 +166,7 @@ func TestMacBotObservationLinkDiscardsFrameOnDisconnect(t *testing.T) {
 	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 255}
 	source := macObservationLinkFixtureFrame(t, pixels)
 	capture := func(ctx context.Context, req macBotObservationRequest, authorize func() macBotObservationGrant) (macWindowFrame, error) {
-		frame, err := observer.observe(ctx, req, authorize, approveOwnerWindow(macOwnerFixtureWindow(201, 440)), source)
+		frame, err := observer.observe(ctx, req, authorize, approveOwnerWindow(macOwnerFixtureWindow(201, 440)), source, nil)
 		if err != nil || !bytes.Equal(frame.bgra, pixels) {
 			t.Error("the fixture did not produce a frame")
 			return macWindowFrame{}, err
@@ -199,6 +200,91 @@ func TestMacBotObservationLinkDiscardsFrameOnDisconnect(t *testing.T) {
 	}
 }
 
+func TestMacBotWindowActionLinkSeparatesRefusalAndUncertainInput(t *testing.T) {
+	window := macOwnerFixtureWindow(201, 440)
+	fingerprint := macBotWindowFingerprintForProcess(window, 72)
+	baseRequest := macBotObservationRequest{
+		Bot: "bot-a", Session: "part-7", Turn: 18, Step: 4, Call: "call-3", Width: 2, Height: 1,
+		ReturnWindow: true, Window: fingerprint, Action: &BotWindowAction{Kind: "pressKey", Key: "Tab"},
+	}
+	open := macObservationSocket(t)
+	hostPeer, appPeer := macObservationFixturePeers()
+	pixels := []byte{1, 2, 3, 255, 4, 5, 6, 255}
+	capture := macObservationLinkFixtureFrame(t, pixels)
+	x, y := 0.3, 0.4
+
+	for _, test := range []struct {
+		name    string
+		action  BotWindowAction
+		refuse  bool
+		noFrame bool
+		err     error
+	}{
+		{name: "approved"},
+		{name: "background button", action: BotWindowAction{Kind: "pressElement", X: &x, Y: &y}},
+		{name: "background text", action: BotWindowAction{Kind: "setElementText", X: &x, Y: &y, Text: "abc"}},
+		{name: "foreground drag", action: BotWindowAction{Kind: "drag", X: &x, Y: &y, ToX: &y, ToY: &x}},
+		{name: "refused before input", refuse: true, err: ErrBotWindowActionRefused},
+		{name: "input posted before frame loss", noFrame: true, err: ErrBotWindowActionUnconfirmed},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			req := baseRequest
+			if test.action.Kind != "" {
+				req.Action = &test.action
+			}
+			host, app := open()
+			ticket, err := newMacObservationTicket(req, time.Now().Add(3*time.Second))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var observer macBotObserver
+			var posts int
+			served := make(chan error, 1)
+			go func() {
+				served <- serveMacObservation(t.Context(), app, ticket.nonce, 123, appPeer, func(ctx context.Context,
+					request macBotObservationRequest, authorize func() macBotObservationGrant) (macWindowFrame, error) {
+					approve := approveOwnerWindow(window)
+					if test.refuse {
+						approve = func(_ context.Context, send func(macOwnerPickResult)) (func(), error) {
+							send(macOwnerPickResult{err: errMacOwnerStopped})
+							return func() {}, nil
+						}
+					}
+					source := capture
+					if test.noFrame {
+						source = func(macOwnerSelection) macCaptureSource {
+							return macObservationTestSource(func(context.Context, macFrameWindow, func() error,
+								func(macFrameWindow, bool, unsafe.Pointer), func(error)) (func() error, error) {
+								return nil, errMacSCKStart
+							})
+						}
+					}
+					return observer.observe(ctx, request, authorize, approve, source,
+						func(selection macOwnerSelection, permitted func() bool) (string, error) {
+							if selection.identity != window || selection.scope != macBotInputScope || !permitted() ||
+								request.Window != fingerprint || !reflect.DeepEqual(request.Action, req.Action) {
+								return "", errMacBotObserveAuthority
+							}
+							posts++
+							return fingerprint, nil
+						})
+				})
+			}()
+			result, err := ticket.request(t.Context(), host, 321, hostPeer)
+			<-served
+			if !errors.Is(err, test.err) {
+				t.Fatalf("action error = %v, want %v", err, test.err)
+			}
+			if test.err == nil && (!bytes.Equal(result, pixels) || ticket.window != fingerprint) {
+				t.Fatal("the resulting frame or matching selected window was lost")
+			}
+			if test.refuse && posts != 0 || !test.refuse && posts != 1 {
+				t.Fatalf("action ran %d times", posts)
+			}
+		})
+	}
+}
+
 func TestMacBotObservationLinkCancellationRevokesPicker(t *testing.T) {
 	for _, mode := range []string{"host revoke", "unexpected data", "expiry"} {
 		t.Run(mode, func(t *testing.T) {
@@ -224,7 +310,7 @@ func TestMacBotObservationLinkCancellationRevokesPicker(t *testing.T) {
 				}, func(macOwnerSelection) macCaptureSource {
 					t.Error("a cancelled local approval created a capture source")
 					return nil
-				})
+				}, nil)
 			}
 			served := make(chan error, 1)
 			go func() { served <- serveMacObservation(t.Context(), app, ticket.nonce, 123, appPeer, capture) }()

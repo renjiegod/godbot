@@ -3,6 +3,7 @@
 #import <AppKit/AppKit.h>
 #import <Carbon/Carbon.h>
 #import <CoreGraphics/CoreGraphics.h>
+#include "desktop_bot_action_darwin.h"
 #include "_cgo_export.h"
 
 API_AVAILABLE(macos(14.2))
@@ -13,6 +14,8 @@ API_AVAILABLE(macos(14.2))
 @property(nonatomic, strong) NSPopUpButton *choices;
 @property(nonatomic, strong) NSButton *confirm;
 @property(nonatomic, copy) NSString *bot;
+@property(nonatomic, copy) NSString *action;
+@property(nonatomic) BOOL background;
 @property(nonatomic) BOOL closing;
 - (void)open;
 - (void)close;
@@ -35,7 +38,9 @@ API_AVAILABLE(macos(14.2))
     for (NSDictionary *window in windows) {
         GBSCKWindowIdentity selected;
         if (!gbMacSCKWindowSnapshot(window, &selected) || selected.window == ownerWindow ||
-            (self.bot && !gbMacSCKBotApplicationAllowed(selected.owner))) {
+            (self.bot && !gbMacSCKBotApplicationAllowed(selected.owner)) ||
+            (self.action && !gbMacBotWindowAppAllowed(selected.owner)) ||
+            !goGBSCKOwnerCanUseWindow(self.token, &selected)) {
             continue;
         }
         NSString *app = window[(__bridge NSString *)kCGWindowOwnerName] ?: @"Application";
@@ -83,7 +88,13 @@ API_AVAILABLE(macos(14.2))
 
     NSAlert *alert = [[NSAlert alloc] init];
     self.alert = alert;
-    if (self.bot) {
+    if (self.action) {
+        alert.messageText = @"Allow one window action?";
+        NSString *message = self.background ?
+            @"Bot %@ will perform the action below once in the selected window and receive one image.\n\n%@" :
+            @"Bot %@ will bring the selected window to the foreground, perform the action below once, and receive one image.\n\n%@";
+        alert.informativeText = [NSString stringWithFormat:message, self.bot, self.action];
+    } else if (self.bot) {
         alert.messageText = @"Allow one window observation?";
         alert.informativeText = [NSString stringWithFormat:
             @"Bot %@ can read one image of the selected window. The Bot cannot use the keyboard or pointer.", self.bot];
@@ -120,7 +131,9 @@ API_AVAILABLE(macos(14.2))
     GBSCKWindowIdentity listed, confirmed;
     [choice getValue:&listed size:sizeof(listed)];
     if (!gbMacSCKReadWindow(listed.window, &confirmed) || !gbMacSCKSameWindow(listed, confirmed) ||
-        (self.bot && !gbMacSCKBotApplicationAllowed(confirmed.owner))) {
+        (self.bot && !gbMacSCKBotApplicationAllowed(confirmed.owner)) ||
+        (self.action && !gbMacBotWindowAppAllowed(confirmed.owner)) ||
+        !goGBSCKOwnerCanUseWindow(self.token, &confirmed)) {
         [self deny:GBOwnerPickChanged];
         return;
     }
@@ -166,7 +179,7 @@ API_AVAILABLE(macos(14.2))
 }
 @end
 
-void *gbMacOwnerPickOpen(uintptr_t token, void *parent, const char *bot) {
+void *gbMacOwnerPickOpen(uintptr_t token, void *parent, const char *bot, const char *action, int background) {
     if (@available(macOS 14.2, *)) {
         GBMacOwnerPickSheet *sheet = [[GBMacOwnerPickSheet alloc] init];
         sheet.token = token;
@@ -174,6 +187,11 @@ void *gbMacOwnerPickOpen(uintptr_t token, void *parent, const char *bot) {
         if (bot) {
             sheet.bot = [NSString stringWithUTF8String:bot];
             if (sheet.bot.length == 0) return NULL;
+        }
+        if (action) {
+            sheet.action = [NSString stringWithUTF8String:action];
+            sheet.background = background != 0;
+            if (!sheet.bot.length || !sheet.action.length) return NULL;
         }
         void *retained = (__bridge_retained void *)sheet;
         dispatch_async(dispatch_get_main_queue(), ^{ [sheet open]; });

@@ -1585,6 +1585,13 @@
       "behavior": "The workbench settings omit the AG-UI registration page. The former settings link opens General.",
       "dataFormat": "Saved AG-UI entries and Bot model references remain readable.",
       "goTask": "GB-502 verifies the settings navigation, existing AG-UI execution and restart readback, and a cross-machine Bot exchange through the Web @ picker."
+    },
+    {
+      "delta": "8dd6970c698ceaead69a442f4c08b51d5a66b11a811fc305f3aa31d5f841e5b9",
+      "contract": "The shared client exposes computer control from Bot Details.",
+      "behavior": "Show the provider and permissions for the current Bot and apply changes to that Bot. Older hosts can still expose their legacy switch in the drawer.",
+      "dataFormat": "The Go computer view reports supported levels. A perBot flag selects the scoped mutation and paired Android uses the same team channel.",
+      "goTask": "GB-504 exercises the revised Workspace Capabilities browser case, the approved window and desktop tool path, and the paired Android computer settings flow."
     }
   ]
 }

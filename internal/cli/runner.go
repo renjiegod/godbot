@@ -188,6 +188,7 @@ type live struct {
 	model           string
 	preset          Preset
 	cwd             string
+	mcpURL          string
 	record          Record
 	handedBefore    string
 	turn            string
@@ -319,11 +320,10 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		lv.record = turn.Record
 		lv.record.Route = turn.Route
 	}
-	// A different preset or folder reopens the native session (resumed) while no
-	// turn runs in it; a different model switches the live session where the CLI
-	// can (Claude Code set_model, Codex thread/settings/update), else reopens it.
+	// Reopen the native session when its preset, folder or tool endpoint changes.
+	// A model change retunes the live session where the CLI supports it.
 	resetACP := def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
-	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || resetACP)
+	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || resetACP)
 	if liveClaude, ok := nativeOf[*claudeSession](lv.session); ok {
 		reopen = reopen || liveClaude.lifecycleSettingsChanged(turn.Effort, turn.Options)
 	}
@@ -492,6 +492,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		native := opened.NativeID()
 		lv.session = opened
 		lv.model, lv.preset, lv.cwd = turn.Model, turn.Preset, turn.Cwd
+		lv.mcpURL = mcpURL(turn.MCP)
 		// A resume that failed over to a new native session lost the conversation:
 		// it is replayed.
 		newSession = resume == "" || (native != "" && native != resume)
@@ -651,6 +652,13 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		d.Accepted(native)
 	}
 	return nil
+}
+
+func mcpURL(mcp *MCP) string {
+	if mcp == nil {
+		return ""
+	}
+	return mcp.URL
 }
 
 // SteerTarget is the native turn a conversation's Codex runs now, for a Bot inbox

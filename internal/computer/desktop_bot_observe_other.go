@@ -6,6 +6,8 @@ import "context"
 
 func botWindowObservationSupported() bool { return false }
 
+func localAppDesktopPermissions(string) *desktopPermissionAccess { return nil }
+
 func (*WebService) checkBotWindowObservation(context.Context) error {
 	return ErrBotWindowObservationUnavailable
 }

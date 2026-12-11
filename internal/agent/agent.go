@@ -163,8 +163,11 @@ type Config struct {
 	// ImageTools adds tools to built-in model steps that accept images.
 	// Native agent CLIs and their MCP catalogs use the regular toolset.
 	ImageTools func(*turns.Step) []Tool
-	Prompts    Prompts     // optional
-	Files      Attachments // optional
+	// DesktopTools adds window control tools for this admitted step. An empty
+	// externalRoute denotes the built-in model loop.
+	DesktopTools func(step *turns.Step, externalRoute string) []Tool
+	Prompts      Prompts     // optional
+	Files        Attachments // optional
 	// BeforeTool observes an admitted call before its body starts.
 	BeforeTool func(context.Context, ToolCall)
 	// Parts is the team's record of conversation parts. Without it no session is

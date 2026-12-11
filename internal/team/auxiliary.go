@@ -134,21 +134,48 @@ func ComputerLevelValid(level string) bool {
 	}
 }
 
-func computerView(ws *workspace) object {
+// NativeComputerLevel interprets the explicit Bot choice and the older host
+// switch. An inherited policy can only grant the original single-frame view.
+func NativeComputerLevel(settings map[string]any, legacyEnabled bool) (level string, explicit bool) {
+	if level = str(settings["nativeLevel"]); ComputerLevelValid(level) {
+		return level, true
+	}
+	if legacyEnabled && str(settings["level"]) != "off" {
+		return "view", false
+	}
+	return "off", false
+}
+
+type computerProvider interface {
+	ComputerProviderState() string
+}
+
+func (s *Service) computerView(ws *workspace) object {
 	bots := object{}
+	legacyEnabled := yes(obj(ws.fields["computer"])["enabled"])
+	enabled := legacyEnabled
+	provider, writable := s.config.Writer.(computerProvider)
 	for _, bot := range ws.all("bots") {
 		settings := obj(bot["computer"])
 		level := str(settings["level"])
 		if !ComputerLevelValid(level) {
 			level = "background"
 		}
+		if writable {
+			level, _ = NativeComputerLevel(settings, legacyEnabled)
+			enabled = enabled || level != "off"
+		}
 		bots[str(bot["id"])] = object{"level": level, "apps": nonNull(settings["apps"], object{})}
 	}
-	enabled := yes(obj(ws.fields["computer"])["enabled"])
 	status := "off"
 	if enabled {
-		// The Go host can store a policy without supplying a computer provider.
 		status = "unsupported"
 	}
-	return object{"enabled": enabled, "macos": runtime.GOOS == "darwin", "provider": object{"state": status}, "bots": bots}
+	view := object{"enabled": enabled, "macos": runtime.GOOS == "darwin", "provider": object{"state": status}, "bots": bots}
+	if writable {
+		view["perBot"] = true
+		view["levels"] = []string{"off", "view", "background", "foreground"}
+		view["provider"] = object{"state": provider.ComputerProviderState()}
+	}
+	return view
 }

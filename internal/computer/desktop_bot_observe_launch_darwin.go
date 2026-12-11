@@ -78,7 +78,8 @@ func (s *WebService) checkBotWindowObservation(ctx context.Context) error {
 
 func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObservationRequest) (BotWindowObservationResult, error) {
 	req := macBotObservationRequest{Bot: request.BotID, Session: request.SessionID, Turn: request.Turn,
-		Step: request.Step, Call: request.CallID, Width: macObservationWidth, Height: macObservationHeight}
+		Step: request.Step, Call: request.CallID, Width: macObservationWidth, Height: macObservationHeight,
+		ReturnWindow: true, Window: request.Window, Action: request.Action}
 	if !req.valid() {
 		return BotWindowObservationResult{}, errMacBotObserveAuthority
 	}
@@ -96,8 +97,11 @@ func (s *WebService) observeBotWindow(ctx context.Context, request BotWindowObse
 		return BotWindowObservationResult{}, err
 	}
 	return requestMacBotWindow(ctx, req, func(launch macObservationLaunch) (int, error) {
-		return launchMacObservationApp(path, launch)
+		return launchMacObservationApp(path, launch, access.localApp)
 	}, func(conn *net.UnixConn, peer macObservationPeer) error {
+		if access.localApp {
+			peer.identity, peer.signer = desktopCLIIdentity, desktopCLISigner
+		}
 		peer.seal = seal
 		return verifyMacObservationPeer(conn, peer)
 	})
@@ -129,7 +133,12 @@ func (a *desktopPermissionAccess) verifyObservationApplication(ctx context.Conte
 	if err != nil {
 		return "", macObservationSeal{}, ErrBotWindowObservationUnavailable
 	}
-	seal, err := app.observationSeal(ctx, a.verify)
+	var seal macObservationSeal
+	if a.localApp {
+		seal, err = localAppDesktopSeal(ctx, app.path)
+	} else {
+		seal, err = app.observationSeal(ctx, a.verify)
+	}
 	if err != nil {
 		return "", macObservationSeal{}, errors.Join(ErrBotWindowObservationUnavailable, ctx.Err())
 	}
@@ -225,7 +234,12 @@ func requestMacBotWindow(parent context.Context, req macBotObservationRequest,
 		if err != nil {
 			return BotWindowObservationResult{}, err
 		}
-		return encodeMacObservation(ctx, req.Width, req.Height, bgra)
+		frame, err := encodeMacObservation(ctx, req.Width, req.Height, bgra)
+		frame.Window = ticket.window
+		if req.Action != nil && err != nil {
+			return frame, errors.Join(ErrBotWindowActionUnconfirmed, err)
+		}
+		return frame, err
 	}
 }
 

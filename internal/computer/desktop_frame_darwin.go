@@ -66,8 +66,9 @@ type macFrameWindow struct {
 }
 
 type macWindowFrame struct {
-	window macFrameWindow
-	bgra   []byte
+	window    macFrameWindow
+	bgra      []byte
+	botWindow string
 }
 
 // copyMacWindowFrame copies a borrowed CMSampleBuffer into owned, dense BGRA

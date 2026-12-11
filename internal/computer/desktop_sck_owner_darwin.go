@@ -72,7 +72,7 @@ type macOwnerPicker struct {
 }
 
 func (picker *macOwnerPicker) pick(parent context.Context, req macOwnerPickRequest, driver macOwnerPickDriver) (macOwnerSelection, error) {
-	if (req.scope != "desktop.view" && req.scope != macBotObserveScope) || !requestID.MatchString(req.session) {
+	if (req.scope != "desktop.view" && req.scope != macBotObserveScope && req.scope != macBotInputScope) || !requestID.MatchString(req.session) {
 		return macOwnerSelection{}, errMacOwnerScope
 	}
 	if req.width < 1 || req.height < 1 || req.width > macFrameMaxSide || req.height > macFrameMaxSide {

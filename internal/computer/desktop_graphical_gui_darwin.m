@@ -10,13 +10,12 @@
 #include <sys/un.h>
 #include "_cgo_export.h"
 
-int gbMacGraphicalIdentity(uint8_t *digest) {
-    if (!pthread_main_np()) {
-        return 0;
-    }
+static BOOL GBGraphicalCodeDirectory(NSDictionary *info, uint8_t *seal);
+
+int gbMacGraphicalIdentity(int localApp, uint8_t *digest, uint8_t *seal) {
     @autoreleasepool {
         NSBundle *bundle = NSBundle.mainBundle;
-        NSString *identifier = @"io.github.renjiegod.godbot.computerhost";
+        NSString *identifier = localApp ? @"io.github.renjiegod.godbot" : @"io.github.renjiegod.godbot.computerhost";
         if (![bundle.bundleIdentifier isEqualToString:identifier] ||
             ![bundle.executableURL.lastPathComponent isEqualToString:@"godbot"] ||
             ![[bundle objectForInfoDictionaryKey:@"CFBundlePackageType"] isEqual:@"APPL"]) {
@@ -28,8 +27,9 @@ int gbMacGraphicalIdentity(uint8_t *digest) {
         SecRequirementRef requirement = NULL;
         CFDictionaryRef raw = NULL;
         int verified = 0;
+        NSString *requirementText = [NSString stringWithFormat:@"identifier \"%@\"", identifier];
         BOOL trusted =
-            SecRequirementCreateWithString(CFSTR("identifier \"io.github.renjiegod.godbot.computerhost\""),
+            SecRequirementCreateWithString((__bridge CFStringRef)requirementText,
                                            kSecCSDefaultFlags, &requirement) == errSecSuccess &&
             SecCodeCopySelf(kSecCSDefaultFlags, &running) == errSecSuccess &&
             SecCodeCheckValidity(running, kSecCSDefaultFlags, requirement) == errSecSuccess &&
@@ -40,7 +40,7 @@ int gbMacGraphicalIdentity(uint8_t *digest) {
             NSDictionary *information = (__bridge NSDictionary *)raw;
             NSArray *certificates = information[(__bridge NSString *)kSecCodeInfoCertificates];
             SecCertificateRef leaf = (__bridge SecCertificateRef)certificates.firstObject;
-            if (leaf && CFGetTypeID(leaf) == SecCertificateGetTypeID()) {
+            if (leaf && CFGetTypeID(leaf) == SecCertificateGetTypeID() && GBGraphicalCodeDirectory(information, seal)) {
                 CFDataRef data = SecCertificateCopyData(leaf);
                 CFIndex bytes = data ? CFDataGetLength(data) : 0;
                 if (bytes > 0 && bytes <= 128 * 1024) {
@@ -121,7 +121,7 @@ int gbMacGraphicalObservationSeal(const char *bundle, uint8_t *seal) {
     }
 }
 
-int gbMacGraphicalObservationLaunch(const char *bundle, const char *socket, const char *nonce, int hostPID) {
+int gbMacGraphicalObservationLaunch(const char *bundle, const char *socket, const char *nonce, int hostPID, int localApp) {
     if (@available(macOS 14.2, *)) {
         @autoreleasepool {
             NSURL *app = [NSURL fileURLWithPath:[NSString stringWithUTF8String:bundle] isDirectory:YES].URLByResolvingSymlinksInPath;
@@ -130,7 +130,7 @@ int gbMacGraphicalObservationLaunch(const char *bundle, const char *socket, cons
             options.createsNewApplicationInstance = YES;
             options.activates = NO;
             options.addsToRecentItems = NO;
-            options.arguments = @[@"computer", @"graphical"];
+            options.arguments = @[@"computer", localApp ? @"local-window-ui" : @"graphical"];
             options.environment = @{
                 @"GODBOT_MAC_OBSERVE_SOCKET" : [NSString stringWithUTF8String:socket],
                 @"GODBOT_MAC_OBSERVE_NONCE" : [NSString stringWithUTF8String:nonce],
@@ -196,6 +196,8 @@ int gbMacGraphicalOpenPrivacy(int pane, int requestAccess) {
 @property(nonatomic, strong) NSButton *reviewObservation;
 @property(nonatomic, copy) NSString *bot;
 @property(nonatomic) BOOL observingBot;
+@property(nonatomic) BOOL botInput;
+@property(nonatomic) BOOL botBackground;
 @property(nonatomic) BOOL ending;
 @property(nonatomic) BOOL ownsLoop;
 - (BOOL)run:(uintptr_t)token;
@@ -254,8 +256,10 @@ int gbMacGraphicalOpenPrivacy(int pane, int requestAccess) {
     self.stopSharing = [NSButton buttonWithTitle:@"Stop Sharing" target:self action:@selector(stopSharingClicked:)];
     NSArray<NSView *> *items = @[self.cancelSelection, self.stopSharing];
     if (self.bot) {
-        NSTextField *message = [NSTextField wrappingLabelWithString:[NSString stringWithFormat:
-            @"Bot %@ requested one image of a window. An approved image will be sent to that Bot's conversation.", self.bot]];
+        NSString *review = self.botInput ?
+            @"Bot %@ requested one action in a previously observed window. Review the action and window before allowing it." :
+            @"Bot %@ requested one image of a window. An approved image will be sent to that Bot's conversation.";
+        NSTextField *message = [NSTextField wrappingLabelWithString:[NSString stringWithFormat:review, self.bot]];
         self.reviewObservation = [NSButton buttonWithTitle:@"Choose Window…"
             target:self action:@selector(reviewObservationClicked:)];
         items = @[message, self.reviewObservation, self.cancelSelection];
@@ -279,8 +283,13 @@ int gbMacGraphicalOpenPrivacy(int pane, int requestAccess) {
     if (!self.ownsLoop || ![NSApp setActivationPolicy:NSApplicationActivationPolicyRegular]) return;
     self.window = [self ownerWindow];
     [self.window center];
-    [self.window makeKeyAndOrderFront:nil];
-    [NSApp activateIgnoringOtherApps:YES];
+    if (self.botBackground) {
+        [self.window orderFrontRegardless];
+        [NSApp requestUserAttention:NSInformationalRequest];
+    } else {
+        [self.window makeKeyAndOrderFront:nil];
+        [NSApp activateIgnoringOtherApps:YES];
+    }
 }
 
 - (BOOL)run:(uintptr_t)token {
@@ -353,11 +362,15 @@ int gbMacGraphicalObservationRun(void *handle, uintptr_t token) {
     }
 }
 
-void gbMacGraphicalShowObservation(void *handle, const char *bot) {
+void gbMacGraphicalShowObservation(void *handle, const char *bot, int mode) {
     @autoreleasepool {
         GBMacGraphicalApp *entry = (__bridge GBMacGraphicalApp *)handle;
         NSString *label = [NSString stringWithUTF8String:bot];
-        dispatch_async(dispatch_get_main_queue(), ^{ [entry showObservation:label]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            entry.botInput = mode != 0;
+            entry.botBackground = mode == 2;
+            [entry showObservation:label];
+        });
     }
 }
 

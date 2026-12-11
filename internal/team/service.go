@@ -496,7 +496,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)
 	case "computer-set-enabled":
-		return Success(computerView(v.workspace()))
+		return Success(s.computerView(v.workspace()))
 	case "set-main", "remove-agent", "delete-room", "section-delete", "section-order", "private-release",
 		"goal-draft", "goal-control", "task-note", "task-cancel":
 		// Reached only after the writer changed the team: the answer is its view.

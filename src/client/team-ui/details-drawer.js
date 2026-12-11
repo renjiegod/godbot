@@ -7,7 +7,7 @@ import { botState, BotMark, BotAvatar } from './mark.js'
 import { GlobeIcon, Favicon, PanelMenu, menuItemFor } from './browser-pane.js'
 import { drawerMenuKeys } from './side-model.js'
 import { useEscape } from './overlay-hooks.js'
-import { BotAvatarControl, BotManagementSettings, BotRuntimeSettings, InlineText } from './bot-settings.js'
+import { BotAvatarControl, BotManagementSettings, BotRuntimeSettings, InlineText, Switch } from './bot-settings.js'
 import { GroupSettingsForm, GroupTodos, ROOM_MODES, roomSubtitle, shownMode } from './group-settings.js'
 import { ModelMenu, modelOf } from './model-menu.js'
 import { FolderMenu } from './folder-menu.js'
@@ -364,7 +364,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
     h('div', { key: `body:${tab}`, className: 'bt-drawer-body', 'data-move': move },
       errorLine,
       room && tab === 'details' ? h(GroupOverview, { room, roster, actions, usage, useWork, openSettings: () => setView('settings') }) : null,
-      bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, sessionId, roster, actions, run, hooks: { useComputer } }) : null,
+      bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, roster, actions, run, hooks: { useComputer }, Switch }) : null,
       bot && tab === 'details' ? [
         h('button', { key: 'work', type: 'button', className: 'bt-soft', onClick: () => actions.openWorkBoard({ filters: { owner: bot.id } }) }, t('View Bot work')),
         h(RunStats, { key: 'stats', bot, part, actions }),

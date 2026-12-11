@@ -69,6 +69,11 @@ func (s *claudeSession) toolReceipt(block, details map[string]json.RawMessage) {
 	if call != nil {
 		name = call.name
 	}
+	// The team server already recorded the desktop receipt without pixels. Claude
+	// can echo its MCP image block in the native receipt.
+	if isDesktopToolName(name) {
+		return
+	}
 	status, output, exitCode := claudeToolResult(block, details, name)
 	text := firstNonEmpty(decode[string](block["content"]), string(block["content"]))
 	tool := &ToolEvent{ID: id, Name: "result", Title: text, Status: status, Output: output, ExitCode: exitCode}

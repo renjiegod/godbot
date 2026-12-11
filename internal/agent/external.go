@@ -13,6 +13,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
@@ -26,6 +27,8 @@ type External struct {
 	Provider, Model, Effort string
 	// PreserveFiles leaves file references for an external wire encoder.
 	PreserveFiles bool
+	// DesktopTools are the tools selected for this local CLI's admitted step.
+	DesktopTools []Tool
 	// Open opens the step's response over the conversation as a model would read
 	// it: the model view of the session, ending with this step's input.
 	Open func(ctx context.Context, messages []llm.Message) (llm.Stream, error)
@@ -42,6 +45,9 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	tools, err := x.toolsFor(ctx, sid)
 	if err != nil {
 		return 0, err
+	}
+	if len(ext.DesktopTools) > 0 {
+		tools = append(slices.Clone(tools), ext.DesktopTools...)
 	}
 	schemas := make([]llm.ToolSchema, 0, len(tools))
 	byName := map[string]Tool{}
@@ -70,7 +76,7 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	}
 	messages := x.projectAttachments(view, true, ext.PreserveFiles)
 	req := llm.Request{Provider: ext.Provider, Model: ext.Model, ReasoningEffort: ext.Effort, Messages: messages,
-		System: x.renderSystemPrompt(sid, true), Tools: schemas, SessionID: sid, ResolveImage: x.resolveImage}
+		System: x.renderSystemPrompt(sid, true), Tools: schemas, SessionID: sid, ResolveImage: x.resolveImage, PinModel: len(ext.DesktopTools) > 0}
 	a, failure, err := x.attempt(ctx, step, req, func(ctx context.Context) (llm.Stream, error) {
 		return step.External(ctx, req, func(ctx context.Context, req llm.Request) (llm.Stream, error) { return ext.Open(ctx, req.Messages) })
 	}, false)
@@ -101,6 +107,13 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	}
 	b := &batch{x: x, step: step, tools: byName, calls: calls, limit: x.cfg.MaxParallelToolCalls, results: map[string]ToolResult{}}
 	concluded, err := b.run(ctx)
+	defer func() {
+		for _, result := range b.results {
+			if image := result.DesktopImage; image != nil {
+				clear(image.Data)
+			}
+		}
+	}()
 	if ext.Results != nil {
 		ext.Results(b.results)
 	}
@@ -116,6 +129,15 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		return turns.StepCompleted, nil
 	}
 	return turns.StepContinue, nil
+}
+
+// DesktopToolsForStep resolves the local desktop tool set once for the admitted
+// step so the CLI and the executor agree on what can run.
+func (x *Executor) DesktopToolsForStep(step *turns.Step, externalRoute string) []Tool {
+	if x.cfg.DesktopTools == nil {
+		return nil
+	}
+	return x.cfg.DesktopTools(step, externalRoute)
 }
 
 // ResultText is a tool result's text, the way a CLI that made the call reads it.

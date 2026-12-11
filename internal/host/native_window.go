@@ -28,25 +28,30 @@ type botWindowObserver interface {
 }
 
 type nativeWindowPolicy struct {
-	global uint64
-	bots   map[string]uint64
-	holds  map[string]string
+	global  uint64
+	bots    map[string]uint64
+	holds   map[string]string
+	control map[string]nativeControlTurn
 }
 
 func (p *nativeWindowPolicy) revoke(botID string) {
 	if botID == "" {
 		p.global++
+		clear(p.control)
 		return
 	}
 	if p.bots == nil {
 		p.bots = map[string]uint64{}
 	}
 	p.bots[botID]++
+	delete(p.control, botID)
 }
 
 type nativeWindowPermit struct {
 	botID       string
 	global, bot uint64
+	level       string
+	explicit    bool
 }
 
 func (r *Runtime) nativeWindowObserver() botWindowObserver {
@@ -58,7 +63,7 @@ func (r *Runtime) nativeWindowObserver() botWindowObserver {
 }
 
 func nativeWindowOwner(ctx context.Context, caller team.Caller) bool {
-	return caller == team.BrowserOwner || caller == team.PhoneOwner && team.PhoneDevice(ctx) != ""
+	return caller == team.BrowserOwner || caller == team.PhoneOwner && team.PhoneDevice(ctx) != "" && !team.WorkbenchSession(ctx)
 }
 
 func nativeWindowOwnerInput(inputs []turns.Message) bool {
@@ -77,7 +82,7 @@ func nativeWindowOwnerInput(inputs []turns.Message) bool {
 // tool does not appear in the external agents' MCP catalog.
 func (r *Runtime) nativeWindowTools(step *turns.Step) []agent.Tool {
 	permit := r.nativeWindowPermit(step.SessionID)
-	if permit.botID == "" || r.nativeWindowObserver() == nil || !nativeWindowOwnerInput(step.Messages) {
+	if permit.botID == "" || permit.explicit || r.nativeWindowObserver() == nil || !nativeWindowOwnerInput(step.Messages) {
 		return nil
 	}
 	gateway := r.models.snapshot()
@@ -105,17 +110,27 @@ func (r *Runtime) nativeWindowBot(sessionID string) string {
 func (r *Runtime) nativeWindowPermit(sessionID string) nativeWindowPermit {
 	var permit nativeWindowPermit
 	r.read(func(st *teamState) {
-		owner := st.idx.owners[sessionID]
-		if owner.Kind != turns.PrivateChat || owner.Background || !browserProfileID.MatchString(owner.BotID) ||
-			r.windowPolicy.holds[owner.BotID] != "" || !yes(obj(st.fields["computer"])["enabled"]) {
-			return
-		}
-		bot := st.bot(owner.BotID)
-		if bot != nil && yes(bot["private"]) && currentPart(bot) == sessionID && str(obj(bot["computer"])["level"]) != "off" {
-			permit = nativeWindowPermit{botID: owner.BotID, global: r.windowPolicy.global, bot: r.windowPolicy.bots[owner.BotID]}
-		}
+		permit = r.nativeWindowPermitLocked(st, sessionID)
 	})
 	return permit
+}
+
+func (r *Runtime) nativeWindowPermitLocked(st *teamState, sessionID string) nativeWindowPermit {
+	owner := st.idx.owners[sessionID]
+	if owner.Kind != turns.PrivateChat || owner.Background || !browserProfileID.MatchString(owner.BotID) ||
+		r.windowPolicy.holds[owner.BotID] != "" {
+		return nativeWindowPermit{}
+	}
+	bot := st.bot(owner.BotID)
+	if bot == nil || !yes(bot["private"]) || currentPart(bot) != sessionID {
+		return nativeWindowPermit{}
+	}
+	level, explicit := team.NativeComputerLevel(obj(bot["computer"]), yes(obj(st.fields["computer"])["enabled"]))
+	if level == "off" {
+		return nativeWindowPermit{}
+	}
+	return nativeWindowPermit{botID: owner.BotID, global: r.windowPolicy.global, bot: r.windowPolicy.bots[owner.BotID],
+		level: level, explicit: explicit}
 }
 
 func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
@@ -141,7 +156,8 @@ func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, e
 		}
 		sessionID = currentPart(bot)
 		holdID = r.windowPolicy.holds[botID]
-		eligible := yes(obj(st.fields["computer"])["enabled"]) && str(obj(bot["computer"])["level"]) != "off"
+		level, _ := team.NativeComputerLevel(obj(bot["computer"]), yes(obj(st.fields["computer"])["enabled"]))
+		eligible := level != "off"
 		if canTakeover && eligible && holdID == "" && sessionID != "" && callID == "" {
 			if r.windowPolicy.holds == nil {
 				r.windowPolicy.holds = map[string]string{}
@@ -217,24 +233,50 @@ func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCal
 	if !allowed() {
 		return agent.ToolResult{}, refused("Local window observation was cancelled.")
 	}
+	const why = "允许此 Bot 请求读取一个本机窗口。在 Mac 上选窗并批准后，这一帧只发给本次调用的 Bot 模型，所有者的聊天记录只保留文字回复。"
+	frame, err := r.approveNativeWindow(parent, call, why, allowed, nil, computer.BotWindowObservationRequest{
+		BotID: botID, SessionID: call.SessionID, CallID: call.CallID, Turn: call.Turn, Step: call.Step,
+	})
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	defer clear(frame.PNG)
+	image, err := nativeWindowImage(frame)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	return agent.ToolResult{
+		Content:   []llm.Block{llm.Text("Use the attached frame only for this answer. If no image is attached, the window observation was not delivered.")},
+		NextImage: &agent.ToolImage{Image: image, Allowed: allowed},
+	}, nil
+}
+
+func (r *Runtime) approveNativeWindow(parent context.Context, call agent.ToolCall, reason string, allowed, prepare func() bool,
+	native computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
+	var empty computer.BotWindowObservationResult
+	cancelled := refused("Local window observation was cancelled.")
+	observer := r.nativeWindowObserver()
+	if observer == nil || !allowed() {
+		return empty, cancelled
+	}
 	if err := observer.CheckBotWindowObservation(parent); err != nil {
 		if !allowed() {
-			return agent.ToolResult{}, refused("Local window observation was cancelled.")
+			return empty, cancelled
 		}
 		if errors.Is(err, computer.ErrBotWindowObservationBusy) {
-			return agent.ToolResult{}, refused(nativeWindowBusy)
+			return empty, refused(nativeWindowBusy)
 		}
-		return agent.ToolResult{}, refused("The matching local Mac companion is unavailable.")
+		return empty, refused("The matching local Mac companion is unavailable.")
 	}
 
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
-	request := &desktopApproval{botID: botID, sessionID: call.SessionID, turn: call.Turn, cancel: cancel, nativeWindow: true}
+	request := &desktopApproval{botID: native.BotID, sessionID: call.SessionID, turn: call.Turn, cancel: cancel, nativeWindow: true}
 	pending := &r.desktopApprovals
 	pending.mu.Lock()
 	if ctx.Err() != nil || !allowed() {
 		pending.mu.Unlock()
-		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+		return empty, cancelled
 	}
 	if pending.pending == nil {
 		pending.pending = map[*desktopApproval]bool{}
@@ -249,50 +291,55 @@ func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCal
 		r.liveChanged()
 	}()
 
-	const why = "允许此 Bot 请求读取一个本机窗口。在 Mac 上选窗并批准后，这一帧只发给本次调用的 Bot 模型，所有者的聊天记录只保留文字回复。"
-	outcome := r.Ask(ctx, call, why)
+	outcome := r.Ask(ctx, call, reason)
 	if outcome == Cancelled || ctx.Err() != nil || !allowed() {
-		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+		return empty, cancelled
 	}
 	if outcome != AllowedOnce {
-		return agent.ToolResult{}, refused("Local window observation was not approved.")
+		return empty, refused("Local window observation was not approved.")
 	}
-	frame, err := observer.ObserveBotWindow(ctx, computer.BotWindowObservationRequest{
-		BotID: botID, SessionID: call.SessionID, CallID: call.CallID, Turn: call.Turn, Step: call.Step,
-	})
-	defer clear(frame.PNG)
-	if ctx.Err() != nil {
-		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+	if prepare != nil && !prepare() {
+		return empty, refused("The previous window selection expired. Observe the window again before taking an action.")
+	}
+	frame, err := observer.ObserveBotWindow(ctx, native)
+	if ctx.Err() != nil || !allowed() {
+		clear(frame.PNG)
+		return empty, cancelled
 	}
 	if errors.Is(err, computer.ErrBotWindowObservationBusy) {
-		if !allowed() {
-			return agent.ToolResult{}, refused("Local window observation was cancelled.")
-		}
-		return agent.ToolResult{}, refused(nativeWindowBusy)
+		clear(frame.PNG)
+		return empty, refused(nativeWindowBusy)
 	}
 	if errors.Is(err, computer.ErrBotWindowObservationUnavailable) {
-		return agent.ToolResult{}, refused("The matching local Mac companion is unavailable.")
+		clear(frame.PNG)
+		return empty, refused("The matching local Mac companion is unavailable.")
 	}
 	if err != nil {
-		return agent.ToolResult{}, refused("No local window was shared.")
+		clear(frame.PNG)
+		if native.Action != nil && errors.Is(err, computer.ErrBotWindowActionRefused) {
+			return empty, refused("Input was refused. No action was sent. Observe the selected window before requesting input again.")
+		}
+		if native.Action != nil {
+			return empty, refused("No updated frame was returned. Observe the window and check the result before trying any input again.")
+		}
+		return empty, refused("No local window was shared.")
 	}
 
 	pending.mu.Lock()
 	defer pending.mu.Unlock()
 	if !pending.pending[request] || ctx.Err() != nil || !allowed() {
-		return agent.ToolResult{}, refused("Local window observation was cancelled.")
+		clear(frame.PNG)
+		return empty, cancelled
 	}
+	return frame, nil
+}
+
+func nativeWindowImage(frame computer.BotWindowObservationResult) (llm.Image, error) {
 	mediaType, size, err := session.DetectImage(frame.PNG)
 	if err != nil || mediaType != "image/png" || size.Width != frame.Width || size.Height != frame.Height {
-		return agent.ToolResult{}, refused("The local companion returned an invalid window image.")
+		return llm.Image{}, refused("The local companion returned an invalid window image.")
 	}
-	return agent.ToolResult{
-		Content: []llm.Block{llm.Text("Use the attached frame only for this answer. If no image is attached, the window observation was not delivered.")},
-		NextImage: &agent.ToolImage{
-			Image:   llm.Image{MediaType: mediaType, Data: bytes.Clone(frame.PNG), Width: frame.Width, Height: frame.Height},
-			Allowed: allowed,
-		},
-	}, nil
+	return llm.Image{MediaType: mediaType, Data: bytes.Clone(frame.PNG), Width: frame.Width, Height: frame.Height}, nil
 }
 
 func (r *Runtime) cancelNativeWindows(botID string) {

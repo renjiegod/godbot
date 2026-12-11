@@ -266,7 +266,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     deleteBtw: (sessionId, cardId) => after(call('btw-delete', { sessionId, cardId })),
     answerApproval: (id, choice) => after(call('approval-answer', { id, choice })),
     computerSetEnabled: enabled => after(call('computer-set-enabled', { enabled })),
-    computerSetLevel: (botId, level) => after(call('computer-set-level', { botId, level })),
+    computerSetLevel: (botId, level, perBot = false) => after(call('computer-set-level', { botId, level, ...(perBot ? { perBot: true } : {}) })),
     computerRevokeApp: (botId, appKey) => after(call('computer-revoke-app', { botId, appKey })),
     computerProviderRetry: () => after(call('computer-provider-retry', {})),
     computerSystemStatus: () => call('computer-system-status', {}),

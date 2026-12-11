@@ -12,14 +12,20 @@ func (r *Runtime) setComputerEnabled(ctx context.Context, value any) error {
 		return invalid("Choose whether to allow computer use.")
 	}
 	err := r.change(ctx, func(st *teamState) error {
-		if yes(obj(st.fields["computer"])["enabled"]) == enabled {
-			return nil
-		}
 		if !enabled {
 			r.windowPolicy.revoke("")
+			for _, bot := range st.all("bots") {
+				settings := obj(bot["computer"])
+				if level, explicit := team.NativeComputerLevel(settings, false); explicit && level != "off" {
+					settings["nativeLevel"] = "off"
+					st.touchEntity("bots", str(bot["id"]))
+				}
+			}
 		}
-		st.objectField("computer")["enabled"] = enabled
-		st.touch("computer")
+		if yes(obj(st.fields["computer"])["enabled"]) != enabled {
+			st.objectField("computer")["enabled"] = enabled
+			st.touch("computer")
+		}
 		return nil
 	})
 	if err == nil && !enabled {
@@ -44,7 +50,9 @@ func (r *Runtime) setComputerLevel(ctx context.Context, botID, level string) err
 			}
 			delete(settings, "level")
 		} else {
-			if str(settings["level"]) == level {
+			nativeLevel, explicit := team.NativeComputerLevel(settings, false)
+			disableNative := level == "off" && explicit && nativeLevel != "off"
+			if str(settings["level"]) == level && !disableNative {
 				return nil
 			}
 			if level == "off" {
@@ -55,11 +63,45 @@ func (r *Runtime) setComputerLevel(ctx context.Context, botID, level string) err
 				bot["computer"] = settings
 			}
 			settings["level"] = level
+			if disableNative {
+				settings["nativeLevel"] = "off"
+			}
 		}
 		st.touchEntity("bots", botID)
 		return nil
 	})
 	if err == nil && level == "off" {
+		r.cancelNativeWindows(botID)
+	}
+	return err
+}
+
+func (r *Runtime) setNativeComputerLevel(ctx context.Context, botID, level string) error {
+	if !team.ComputerLevelValid(level) {
+		return invalid("Choose Off, View only, Background or Foreground.")
+	}
+	err := r.change(ctx, func(st *teamState) error {
+		bot := st.bot(botID)
+		if bot == nil {
+			return refused("Unknown Bot.")
+		}
+		settings := obj(bot["computer"])
+		if str(settings["nativeLevel"]) == level {
+			return nil
+		}
+		if settings == nil {
+			settings = object{}
+			bot["computer"] = settings
+		}
+		settings["nativeLevel"] = level
+		r.windowPolicy.revoke(botID)
+		if level == "off" {
+			delete(r.windowPolicy.holds, botID)
+		}
+		st.touchEntity("bots", botID)
+		return nil
+	})
+	if err == nil {
 		r.cancelNativeWindows(botID)
 	}
 	return err

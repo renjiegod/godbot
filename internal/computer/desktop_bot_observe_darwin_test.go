@@ -36,7 +36,7 @@ func TestMacBotObservationRequiresMatchingHostGrant(t *testing.T) {
 				t.Fatal("a mismatched host grant created a native source")
 				return nil
 			}
-			if frame, err := observer.observe(t.Context(), req, func() macBotObservationGrant { return grant }, approve, source); frame.bgra != nil ||
+			if frame, err := observer.observe(t.Context(), req, func() macBotObservationGrant { return grant }, approve, source, nil); frame.bgra != nil ||
 				!errors.Is(err, errMacBotObserveAuthority) {
 				t.Fatalf("mismatched grant returned frame or wrong error: %v", err)
 			}
@@ -52,7 +52,7 @@ func TestMacBotObservationRequiresMatchingHostGrant(t *testing.T) {
 		t.Fatal("denying local approval created a capture source")
 		return nil
 	}
-	if _, err := observer.observe(t.Context(), req, func() macBotObservationGrant { return grant }, deny, neverStart); !errors.Is(err, errMacOwnerStopped) {
+	if _, err := observer.observe(t.Context(), req, func() macBotObservationGrant { return grant }, deny, neverStart, nil); !errors.Is(err, errMacOwnerStopped) {
 		t.Fatalf("local denial = %v", err)
 	}
 	var picker macOwnerPicker
@@ -144,7 +144,7 @@ func TestMacBotObservationReturnsOnlySelectedFrameAndDrains(t *testing.T) {
 			})
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
-		frame, err := observer.observe(ctx, req, authorize, approveOwnerWindow(identity), source)
+		frame, err := observer.observe(ctx, req, authorize, approveOwnerWindow(identity), source, nil)
 		cancel()
 		if result.wantErr == nil && (err != nil || frame.window.id != identity.id || !bytes.Equal(frame.bgra, pixels)) {
 			t.Fatalf("selected frame was not delivered: %v", err)
@@ -163,7 +163,7 @@ func TestMacBotObservationReturnsOnlySelectedFrameAndDrains(t *testing.T) {
 		return nil
 	}
 	if _, err := observer.observe(t.Context(), req, func() macBotObservationGrant { return grant }, approveOwnerWindow(identity),
-		neverLaunch); !errors.Is(err, errMacSCKStop) {
+		neverLaunch, nil); !errors.Is(err, errMacSCKStop) {
 		t.Fatalf("unconfirmed native stop did not close further observation admission: %v", err)
 	}
 }
@@ -190,7 +190,7 @@ func TestMacBotObservationRevokesAndPreventsOverlappingRetry(t *testing.T) {
 	}
 	observed := make(chan error, 1)
 	go func() {
-		frame, err := observer.observe(t.Context(), req, authorize, approve, fx)
+		frame, err := observer.observe(t.Context(), req, authorize, approve, fx, nil)
 		if frame.bgra != nil {
 			t.Error("revoked source returned pixels")
 		}
@@ -200,7 +200,7 @@ func TestMacBotObservationRevokesAndPreventsOverlappingRetry(t *testing.T) {
 	stop := make(chan error, 1)
 	go func() { stop <- observer.cancelActive().wait(t.Context()) }()
 	waitMacCapture(t, stopping)
-	if _, err := observer.observe(t.Context(), req, authorize, approve, fx); !errors.Is(err, errMacOwnerBusy) {
+	if _, err := observer.observe(t.Context(), req, authorize, approve, fx, nil); !errors.Is(err, errMacOwnerBusy) {
 		t.Fatalf("overlapping capture was not rejected: %v", err)
 	}
 	select {
@@ -222,7 +222,7 @@ func TestMacBotObservationRevokesAndPreventsOverlappingRetry(t *testing.T) {
 			return nil, failedStart
 		})
 	}
-	if _, err := observer.observe(t.Context(), req, authorize, approve, retry); !errors.Is(err, failedStart) {
+	if _, err := observer.observe(t.Context(), req, authorize, approve, retry, nil); !errors.Is(err, failedStart) {
 		t.Fatalf("revoked operation prevented a fresh attempt: %v", err)
 	}
 }

@@ -20,6 +20,9 @@ const (
 	macObservationGrantLimit   = 4096
 	macObservationExchangeWait = 45 * time.Second
 	macObservationNonceBytes   = 64 // hex-encoded 256-bit challenge
+	macBotWindowFrame          = 'F'
+	macBotWindowRefused        = 'R'
+	macBotWindowUnknown        = 'U'
 )
 
 var (
@@ -45,6 +48,7 @@ type macObservationTicket struct {
 	nonce   string
 	grant   macObservationWireGrant
 	claimed atomic.Bool
+	window  string
 }
 
 func newMacObservationTicket(req macBotObservationRequest, expires time.Time) (*macObservationTicket, error) {
@@ -67,7 +71,7 @@ func validMacObservationExpiry(expires time.Time) bool {
 // ctx belongs to the exact live host call. Closing the connection on
 // revocation also withdraws the native owner's approval and capture.
 func (ticket *macObservationTicket) request(parent context.Context, conn *net.UnixConn, appPID int,
-	verify macObservationPeerVerifier) ([]byte, error) {
+	verify macObservationPeerVerifier) (_ []byte, resultErr error) {
 	if conn == nil {
 		return nil, errMacObservationLink
 	}
@@ -95,12 +99,40 @@ func (ticket *macObservationTicket) request(parent context.Context, conn *net.Un
 	if !ticket.claimed.CompareAndSwap(false, true) {
 		return nil, errMacObservationClaim
 	}
+	req := ticket.grant.Request
+	defer func() {
+		if req.Action != nil && resultErr != nil && !errors.Is(resultErr, ErrBotWindowActionRefused) {
+			resultErr = errors.Join(ErrBotWindowActionUnconfirmed, resultErr)
+		}
+	}()
 	if err := writeMacObservationGrant(conn, ticket.grant); err != nil {
 		return nil, errors.Join(errMacObservationLink, ctx.Err())
 	}
+	if req.ReturnWindow {
+		var code [1]byte
+		if _, err := io.ReadFull(conn, code[:]); err != nil {
+			return nil, errors.Join(errMacObservationLink, ctx.Err())
+		}
+		switch code[0] {
+		case macBotWindowRefused:
+			return nil, ErrBotWindowActionRefused
+		case macBotWindowUnknown:
+			return nil, ErrBotWindowActionUnconfirmed
+		case macBotWindowFrame:
+			var fingerprint [64]byte
+			if _, err := io.ReadFull(conn, fingerprint[:]); err != nil {
+				return nil, errors.Join(errMacObservationLink, ctx.Err())
+			}
+			ticket.window = string(fingerprint[:])
+			if !validMacBotWindowFingerprint(ticket.window) || req.Action != nil && ticket.window != req.Window {
+				return nil, errMacObservationLink
+			}
+		default:
+			return nil, errMacObservationLink
+		}
+	}
 	// The grant fixes the exact pixel count. No arbitrary length or filename
 	// can come back from the graphical process.
-	req := ticket.grant.Request
 	bgra := make([]byte, req.Width*req.Height*macFrameBytesPerPixel)
 	if _, err := io.ReadFull(conn, bgra); err != nil {
 		return nil, errors.Join(errMacObservationLink, ctx.Err())
@@ -171,6 +203,13 @@ func serveMacObservation(parent context.Context, conn *net.UnixConn, nonce strin
 		return macBotObservationGrant{request: grant.Request, expires: grant.Expires}
 	})
 	if err != nil {
+		if grant.Request.Action != nil && ctx.Err() == nil {
+			code := byte(macBotWindowRefused)
+			if errors.Is(err, ErrBotWindowActionUnconfirmed) {
+				code = macBotWindowUnknown
+			}
+			_, _ = conn.Write([]byte{code})
+		}
 		return err
 	}
 	if cause := context.Cause(ctx); cause != nil {
@@ -180,6 +219,14 @@ func serveMacObservation(parent context.Context, conn *net.UnixConn, nonce strin
 	if frame.window.width != req.Width || frame.window.height != req.Height ||
 		len(frame.bgra) != req.Width*req.Height*macFrameBytesPerPixel {
 		return errMacFrameData
+	}
+	if req.ReturnWindow {
+		if !validMacBotWindowFingerprint(frame.botWindow) || req.Action != nil && req.Window != frame.botWindow {
+			return errMacFrameData
+		}
+		if _, err := io.WriteString(conn, string(macBotWindowFrame)+frame.botWindow); err != nil {
+			return errors.Join(errMacObservationLink, context.Cause(ctx))
+		}
 	}
 	if _, err := conn.Write(frame.bgra); err != nil {
 		return errors.Join(errMacObservationLink, context.Cause(ctx))

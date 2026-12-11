@@ -216,12 +216,28 @@ func (r *Runtime) stopDesktopInput(ctx context.Context, caller team.Caller, body
 		}
 	}
 	approvals.mu.Unlock()
-	if len(stopped) == 0 {
-		return team.Failure("bot/stale", "There is no pending container desktop input to stop.")
+	var local []nativeControlScope
+	r.mu.Lock()
+	for id, control := range r.windowPolicy.control {
+		if all || id == botID {
+			local = append(local, control.scope)
+			r.windowPolicy.revoke(id)
+		}
 	}
+	r.mu.Unlock()
+	ended := len(stopped) > 0
 	for _, request := range stopped {
 		r.engine.StopPrivateTurn(request.botID, request.sessionID, request.turn)
 		request.cancel()
+	}
+	for _, scope := range local {
+		if turn, running := r.engine.Turn(scope.sessionID); running && turn.Turn == scope.turn {
+			r.engine.StopPrivateTurn(scope.permit.botID, scope.sessionID, scope.turn)
+			ended = true
+		}
+	}
+	if !ended {
+		return team.Failure("bot/stale", "There is no active desktop operation to stop.")
 	}
 	r.liveChanged()
 	return team.Success(true)

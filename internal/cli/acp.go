@@ -342,6 +342,9 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		if background {
 			break
 		}
+		if acpDesktopToolCall(call) {
+			break
+		}
 		exitCode := acpExitCode(call)
 		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name,
@@ -1340,6 +1343,17 @@ func ownToolCall(call map[string]json.RawMessage) bool {
 		strings.HasPrefix(name, "mcp__"+acpMCPServer+"__") || strings.HasPrefix(name, "mcp_"+acpMCPServer+"_") ||
 		strings.HasPrefix(name, acpMCPServer+"__") || strings.HasPrefix(name, acpMCPServer+":") || strings.HasPrefix(name, acpMCPServer+"/") ||
 		(name == "call_mcp_tool" && (is(input["ServerName"]) || is(args["ServerName"])))
+}
+
+func acpDesktopToolCall(call map[string]json.RawMessage) bool {
+	for _, fields := range []map[string]json.RawMessage{call, acpInput(call), decode[map[string]json.RawMessage](call["args"]), decode[map[string]json.RawMessage](call["_meta"])} {
+		for _, key := range []string{"name", "toolName", "ToolName", "title", "cognition.ai/permissionRule"} {
+			if isDesktopToolName(decode[string](fields[key])) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func newID() string { return uuid.NewString() }

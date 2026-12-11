@@ -48,7 +48,7 @@ type macScreenCaptureKitSource struct {
 // Its authority must still be maintained by the picker and the live session.
 func newMacScreenCaptureKitSource(approved macOwnerSelection) *macScreenCaptureKitSource {
 	return &macScreenCaptureKitSource{window: approved.capture.window, identity: approved.identity,
-		botObservation: approved.scope == macBotObserveScope, launch: launchMacSCK}
+		botObservation: approved.scope == macBotObserveScope || approved.scope == macBotInputScope, launch: launchMacSCK}
 }
 
 func (source *macScreenCaptureKitSource) begin(ctx context.Context, window macFrameWindow, permitted func() error,

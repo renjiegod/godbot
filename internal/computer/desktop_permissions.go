@@ -26,12 +26,20 @@ func (p DesktopPermission) valid() bool {
 var errDesktopPermissionsUnavailable = errors.New("System permissions are not available here")
 
 type desktopPermissionAccess struct {
+	localApp    bool
 	application func() (string, error)
 	installed   func() (desktopApplicationSnapshot, error)
 	acquire     func() (func(), error)
 	verify      func(context.Context, string) error
 	run         func(context.Context, string, ...string) ([]byte, error)
 	prompt      sync.Mutex
+}
+
+func (s *WebService) DesktopPermissionApplicationName() string {
+	if s.permissions != nil && s.permissions.localApp {
+		return "Godbot"
+	}
+	return "Godbot Computer Host"
 }
 
 func (a *desktopPermissionAccess) holdCompanion() (func(), error) {
@@ -185,6 +193,9 @@ func (a *desktopPermissionAccess) execute(ctx context.Context, wait time.Duratio
 		return nil, errDesktopPermissionsUnavailable
 	}
 	args := []string{"computer", "graphical-permissions", action}
+	if a.localApp {
+		args[1] = "local-window-permissions"
+	}
 	if permission != "" {
 		args = append(args, string(permission))
 	}

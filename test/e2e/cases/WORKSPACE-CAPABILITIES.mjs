@@ -146,7 +146,7 @@ async function recordDemo(host, ci, origin) {
   await until(async () => (await host.bot('state')).bots.find(bot => bot.id === ci.member.id).capabilities?.includes('verify-demo-form'), 'approved demonstration skill attached')
 }
 
-async function checkBrowserAndComputerDrawer(host, origin) {
+async function checkBrowserAndComputerDrawer(host, origin, botId) {
   const { page } = host
   const browserButton = page.getByRole('button', { name: '打开网页浏览器', exact: true })
   assert.equal(await browserButton.locator('svg path').count(), 3, 'browser header uses the globe icon')
@@ -179,19 +179,42 @@ async function checkBrowserAndComputerDrawer(host, origin) {
   await drawer.getByRole('button', { name: '交还给 Bot', exact: true }).click()
   await drawer.getByRole('button', { name: '关闭环境', exact: true }).click()
   await page.getByRole('tab', { name: '电脑', exact: true }).click()
-  await page.getByRole('button', { name: '允许 Bot 使用电脑', exact: true }).click()
+  const computerDrawer = page.locator('.gb-computer-drawer-pane')
+  const level = computerDrawer.getByLabel('电脑操控等级')
   const computerButton = page.locator('.gb-computer-btn')
-  await computerButton.waitFor()
-  assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
-  await page.locator('.gb-computer-drawer-pane').getByLabel('电脑操控等级').waitFor()
-  await openSettingsPage(host, '电脑操控')
-  const computerSwitch = page.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true })
-  await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'true', 'drawer enable is reflected in settings')
-  await computerSwitch.click()
-  await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'false', 'computer disabled in settings')
-  await page.locator('button.bt-settings-close:visible').click()
-  await computerButton.waitFor({ state: 'hidden' })
+  const before = (await host.bot('state')).computer
+  if (before.perBot === true) {
+    assert.equal(await level.inputValue(), before.bots[botId].level, 'drawer shows the host’s current Bot level')
+    assert.deepEqual(await level.locator('option').evaluateAll(options => options.map(option => option.value)), before.levels)
+    assert.equal(await computerDrawer.getByRole('switch').count(), 0, 'native control has no team-wide switch')
+    await computerDrawer.getByText('桌面执行器', { exact: true }).waitFor()
+    if (before.levels.includes('view')) {
+      await level.selectOption('view')
+      const after = await until(async () => {
+        const { computer } = await host.bot('state')
+        return computer.bots[botId].level === 'view' && computer
+      }, 'saved view-only level for this Bot')
+      assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== botId),
+        Object.entries(before.bots).filter(([id]) => id !== botId), 'the other Bots keep their levels')
+      await computerButton.waitFor()
+      assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
+      await level.selectOption('off')
+      await until(async () => (await host.bot('state')).computer.bots[botId].level === 'off', 'the selected Bot is off')
+      await computerButton.waitFor({ state: 'hidden' })
+    }
+  } else {
+    const computerSwitch = computerDrawer.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true })
+    await computerSwitch.click()
+    await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'true', 'computer enabled in Bot details')
+    await computerButton.waitFor()
+    await computerSwitch.click()
+    await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'false', 'computer disabled in Bot details')
+    await computerButton.waitFor({ state: 'hidden' })
+  }
   await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  await openSettingsPage(host, '通用')
+  assert.equal(await page.locator('.bt-settings-nav').getByRole('button', { name: '电脑操控', exact: true }).count(), 0)
+  await page.locator('button.bt-settings-close:visible').click()
 }
 
 async function exerciseAutomation(host, ci) {
@@ -332,7 +355,7 @@ export default async function capabilities({ makeHost, candidate, note }) {
     programModel(host)
     await configureCard(host, ci)
     note('component-published-and-answered')
-    await checkBrowserAndComputerDrawer(host, remote.origin)
+    await checkBrowserAndComputerDrawer(host, remote.origin, ci.member.id)
     note('browser-and-computer-drawer')
     await recordDemo(host, ci, remote.origin)
     note('demonstration-approved')

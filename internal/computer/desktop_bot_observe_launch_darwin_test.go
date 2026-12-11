@@ -68,7 +68,7 @@ func TestMacBotObservationLaunchUsesPrivateConnectionAndReturnsPNG(t *testing.T)
 				if request != req {
 					t.Error("the app received a different conversation or call")
 				}
-				return observer.observe(ctx, request, authorize, approveOwnerWindow(macOwnerFixtureWindow(201, 440)), source)
+				return observer.observe(ctx, request, authorize, approveOwnerWindow(macOwnerFixtureWindow(201, 440)), source, nil)
 			})
 		}()
 		return 321, nil
@@ -145,9 +145,14 @@ func TestMacBotObservationLaunchVerifiesSnapshotInsteadOfMutablePath(t *testing.
 }
 
 type macReviewLoopFixture struct {
-	shown  chan string
+	shown  chan macReviewFixtureRequest
 	ui     chan macReviewFixtureActions
 	closed chan struct{}
+}
+
+type macReviewFixtureRequest struct {
+	bot  string
+	mode macObservationReviewMode
 }
 
 type macReviewFixtureActions struct {
@@ -160,14 +165,22 @@ func (loop macReviewLoopFixture) runObservation(action func(macGraphicalAction),
 	<-loop.closed
 	return nil
 }
-func (loop macReviewLoopFixture) showObservation(bot string) { loop.shown <- bot }
-func (loop macReviewLoopFixture) exit()                      { close(loop.closed) }
+func (loop macReviewLoopFixture) showObservation(bot string, mode macObservationReviewMode) {
+	loop.shown <- macReviewFixtureRequest{bot, mode}
+}
+func (loop macReviewLoopFixture) exit() { close(loop.closed) }
 
 func TestMacBotObservationReviewOnlyChoosesAfterLocalClick(t *testing.T) {
-	for _, mode := range []string{"authenticate and click", "authenticate and cancel", "reject before opening"} {
+	for _, mode := range []string{"authenticate and click", "authenticate background and click", "authenticate and cancel", "reject before opening"} {
 		t.Run(mode, func(t *testing.T) {
-			loop := macReviewLoopFixture{make(chan string, 1), make(chan macReviewFixtureActions, 1), make(chan struct{})}
+			loop := macReviewLoopFixture{make(chan macReviewFixtureRequest, 1), make(chan macReviewFixtureActions, 1), make(chan struct{})}
 			call := macBotObservationRequest{Bot: "bot-a", Session: "part-7", Turn: 18, Step: 4, Call: "call-3", Width: 2, Height: 1}
+			reviewMode := macObservationReviewImage
+			if mode == "authenticate background and click" {
+				x, y := 0.3, 0.4
+				call.Action = &BotWindowAction{Kind: "pressElement", X: &x, Y: &y}
+				reviewMode = macObservationReviewBackground
+			}
 			started, released := make(chan struct{}, 1), make(chan unsafe.Pointer, 1)
 			serve := func(ctx context.Context, capture macObservationCapture) error {
 				if mode == "reject before opening" {
@@ -199,8 +212,8 @@ func TestMacBotObservationReviewOnlyChoosesAfterLocalClick(t *testing.T) {
 				}
 				return
 			}
-			if bot := <-loop.shown; bot != call.Bot || len(started) != 0 {
-				t.Fatalf("receiving a grant was allowed to open a window picker for %s", bot)
+			if shown := <-loop.shown; shown.bot != call.Bot || shown.mode != reviewMode || len(started) != 0 {
+				t.Fatalf("receiving a grant presented the wrong review or opened a picker: %+v", shown)
 			}
 			if mode == "authenticate and cancel" {
 				ui.stop(macGraphicalCancel)
