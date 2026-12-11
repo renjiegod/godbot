@@ -6,7 +6,7 @@ import { ChevronDownIcon, ChevronRightIcon } from './team-ui/icons.js'
 import { t } from './team-ui/i18n.js'
 import { observeToolGroups } from './tool-call-groups.js'
 import { emptyToolStore, executionTools, toolPollDelay } from './execution-tools.js'
-import { processSegments, runningCalls } from './execution-segments.js'
+import { isRunningCall, processSegments, runningCalls } from './execution-segments.js'
 import { skillNameFromPath, toolKind } from '../shared/tool-kind.js'
 import { ProcessIcon, processLabel } from './team-ui/process-activity.js'
 
@@ -81,6 +81,20 @@ export const executionStyle = `
 }
 .gb-tool-group.gb-execution-button[aria-expanded=true] { margin-bottom: 6px; }
 .gb-tool-group > svg { flex: none; width: 15px; height: 15px; color: var(--bt-ink-3); }
+.gb-tool-group:has(> .gb-tool-group-preview) { flex-wrap: wrap; }
+.gb-tool-group-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.gb-tool-group-preview > :is(.gb-execution-name, .gb-execution-target) {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-tool-group-preview > .gb-execution-name { max-inline-size: 12rem; }
 .gb-execution-list { display: grid; gap: 6px; min-width: 0; }
 .gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) {
   gap: 0;
@@ -570,10 +584,13 @@ function InlineToolRun({ target, running, events }) {
     return () => binding?.dispose()
   }, [botId, sessionId, turn])
 
-  const inProgress = running ? events.filter(event => event.status === 'running' || event.status === 'pending').length : 0
+  const active = running ? events.filter(isRunningCall) : []
+  const latest = active.at(-1)
+  const targetText = latest && targetOf(latest)
   const visible = !group || group.open === true
   return h('div', { ref: root, className: 'gb-execution-inline', hidden: group?.concealed,
-    'data-gb-tool-count': events.length, 'data-gb-tool-running': inProgress },
+    'data-gb-tool-count': events.length, 'data-gb-tool-running': active.length,
+    'data-gb-tool-name': latest?.name || latest?.id, 'data-gb-tool-target': typeof targetText === 'string' ? targetText : undefined },
   group?.count && h('button', { type: 'button', className: 'gb-execution-button gb-tool-group', 'aria-expanded': group.open,
     'data-gb-tool-group': '', onClick: event => {
       event.currentTarget.focus({ preventScroll: true })
@@ -581,7 +598,10 @@ function InlineToolRun({ target, running, events }) {
     } },
   h(group.open ? ChevronDownIcon : ChevronRightIcon),
   h('span', null, t('{count} tool calls', { count: group.count })),
-  group.running > 0 && h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: group.running }))),
+  group.running > 0 && h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: group.running })),
+  !group.open && group.toolName && h('span', { className: 'gb-tool-group-preview' },
+    h('bdi', { className: 'gb-execution-name', title: group.toolName }, group.toolName),
+    group.toolTarget && h('span', { className: 'gb-execution-target', title: group.toolTarget }, h('bdi', null, group.toolTarget)))),
   h(Rows, { events, target, running, visible }))
 }
 

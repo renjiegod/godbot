@@ -186,6 +186,12 @@ func main() {
 	var liveMu sync.Mutex
 	extraMainMsgs := []map[string]any{}
 	liveToolStatus := ""
+	liveToolStates := func(stage string) (first, second string) {
+		if stage == "second-running" {
+			return "completed", "running"
+		}
+		return stage, "completed"
+	}
 	var unanchoredToolSince int64
 	replyStatus := ""
 	streamStage := ""
@@ -198,7 +204,8 @@ func main() {
 		partsRunning, turns := map[string]any{}, map[string]any{}
 		replyWaits, activeTools := map[string]string{}, map[string]any{}
 		liveMu.Lock()
-		if unanchoredToolSince > 0 || liveToolStatus == "running" || replyStatus == "waiting" || replyStatus == "retrying" {
+		first, second := liveToolStates(liveToolStatus)
+		if unanchoredToolSince > 0 || first == "running" || second == "running" || replyStatus == "waiting" || replyStatus == "retrying" {
 			partsRunning["part-main-2"] = true
 			turns["part-main-2"] = map[string]any{"turn": 3}
 		}
@@ -397,15 +404,17 @@ func main() {
 		liveMu.Lock()
 		status := liveToolStatus
 		liveMu.Unlock()
+		first, second := liveToolStates(status)
 		forTurn := func(turn int) map[string]any {
 			events := []map[string]any{}
 			if turn == 3 && req.SessionID == "part-main-2" && status != "" {
 				events = append(events,
-					map[string]any{"type": "tool", "id": "tool-live-1", "status": status},
-					map[string]any{"type": "tool", "id": "tool-live-2", "status": "completed"},
+					map[string]any{"type": "tool", "id": "tool-live-0", "status": "completed"},
+					map[string]any{"type": "tool", "id": "tool-live-1", "status": first},
+					map[string]any{"type": "tool", "id": "tool-live-2", "status": second},
 				)
 			}
-			return map[string]any{"events": events, "running": len(events) > 0 && status == "running"}
+			return map[string]any{"events": events, "running": len(events) > 0 && (first == "running" || second == "running")}
 		}
 		if len(req.Turns) == 0 {
 			replyOK(w, forTurn(req.Turn))
@@ -505,9 +514,12 @@ func main() {
 			}
 			items = append(items, appended...)
 			if status != "" {
+				first, second := liveToolStates(status)
 				items = append(items,
-					map[string]any{"kind": "tool", "timelineId": "m-live-tool-1", "seq": 25, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-1", "name": "ReadFile", "text": "web/src/main.js", "status": status},
-					map[string]any{"kind": "tool", "timelineId": "m-live-tool-2", "seq": 26, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-2", "name": "ListFiles", "text": "web/src", "status": "completed"},
+					map[string]any{"kind": "tool", "timelineId": "m-live-tool-0", "seq": 25, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-0", "name": "Grep", "text": "imports", "status": "completed"},
+					map[string]any{"kind": "reasoning", "timelineId": "m-live-reasoning", "seq": 26, "sessionId": "part-main-2", "turn": 3, "text": "Check the entry point and the enclosing directory."},
+					map[string]any{"kind": "tool", "timelineId": "m-live-tool-1", "seq": 27, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-1", "name": "ReadFile", "text": "web/src/main.js", "status": first},
+					map[string]any{"kind": "tool", "timelineId": "m-live-tool-2", "seq": 28, "sessionId": "part-main-2", "turn": 3, "toolId": "tool-live-2", "name": "ListFiles", "text": "web/src", "status": second},
 				)
 			}
 			if reply == "failed" {
@@ -640,8 +652,8 @@ func main() {
 		var body struct {
 			Status string `json:"status"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || (body.Status != "running" && body.Status != "completed") {
-			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected a running or completed fixture status")
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || (body.Status != "running" && body.Status != "second-running" && body.Status != "completed") {
+			replyErr(w, http.StatusBadRequest, "bot/invalid", "Expected a live tool fixture stage")
 			return
 		}
 		liveMu.Lock()

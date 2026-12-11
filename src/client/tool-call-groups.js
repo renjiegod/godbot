@@ -45,7 +45,8 @@ function createLayout(flow) {
   function publish(member, view) {
     const last = member.view
     if (last === view || (last && view && last.open === view.open && last.count === view.count &&
-      last.running === view.running && last.concealed === view.concealed)) return
+      last.running === view.running && last.concealed === view.concealed &&
+      last.toolName === view.toolName && last.toolTarget === view.toolTarget)) return
     member.view = view
     member.publish(view)
   }
@@ -55,9 +56,15 @@ function createLayout(flow) {
     expanded.clear()
     for (const run of toolRuns(flow, members)) {
       let count = 0, running = 0
+      let toolName, toolTarget
       for (const { element } of run) {
-        count += Number(element.dataset.gbToolCount)
-        running += Number(element.dataset.gbToolRunning)
+        const { gbToolCount, gbToolRunning, gbToolName, gbToolTarget } = element.dataset
+        count += Number(gbToolCount)
+        running += Number(gbToolRunning)
+        if (gbToolName) {
+          toolName = gbToolName
+          toolTarget = gbToolTarget
+        }
       }
       if (count < 2) {
         run[0].grouped = false
@@ -72,7 +79,7 @@ function createLayout(flow) {
         (!member.grouped && (member.element.contains(focus) || member.element.querySelector('.gb-execution-tool[open]'))))
       if (open) expanded.add(first)
       for (const member of run) member.grouped = true
-      publish(first, { count, running, open })
+      publish(first, { count, running, open, toolName, toolTarget })
       for (const member of rest) publish(member, open ? null : concealed)
     }
   }
@@ -92,7 +99,7 @@ function createLayout(flow) {
   })
   observer.observe(flow, {
     childList: true, subtree: true,
-    attributeFilter: ['data-gb-tool-count', 'data-gb-tool-running'],
+    attributeFilter: ['data-gb-tool-count', 'data-gb-tool-running', 'data-gb-tool-name', 'data-gb-tool-target'],
   })
 
   return {
