@@ -1529,6 +1529,13 @@
       "behavior": "The legacy bundle and standalone Web assets contain the rebuilt schedule row styles.",
       "dataFormat": "Schedules use the existing contract and persisted fields.",
       "goTask": "GB-485 repeats conversation schedule verification on the integrated Go host."
+    },
+    {
+      "delta": "08e1add767abd21ef4bb9ca3fde0590ad2f2eb361a548e4414a2bb92d32807ce",
+      "contract": "A collapsed tool card in a Bot conversation shows the active call and its available summary.",
+      "behavior": "The preview follows the newest active call across adjacent transcript segments and clears when all calls settle.",
+      "dataFormat": "The preview uses the existing tool name, status, and summary fields.",
+      "goTask": "GB-491 verifies the collapsed preview, same-count handoff, expand and collapse, settlement, and narrow layout in the Go-backed browser fixture."
     }
   ]
 }
