@@ -68453,9 +68453,15 @@ function BotPanel({ pane, leaving, room: room2, overlay, roster, actions, useSes
   const [settling, setSettling] = (0, import_react90.useState)(false);
   const [width, setWidth] = (0, import_react90.useState)(savedWidth);
   const [dragging, setDragging] = (0, import_react90.useState)(false);
+  const stopResize = (0, import_react90.useRef)(null);
+  const canResize = !leaving && !overlay;
   const [resizing, setResizing] = (0, import_react90.useState)(false);
   const instant = dragging || resizing;
   const [reading, setReading] = (0, import_react90.useState)(false);
+  (0, import_react90.useLayoutEffect)(() => {
+    if (canResize) return () => stopResize.current?.();
+    setDragging(false);
+  }, [canResize]);
   const native = view === "details" && nativeMode(pane.tab);
   const sizeView = native ? "browser" : view;
   const defaultWidth = native ? Math.round(room2 / 2) : sizeView === "browser" ? DEFAULT_WIDTH : DETAILS_WIDTH;
@@ -68598,11 +68604,12 @@ function BotPanel({ pane, leaving, room: room2, overlay, roster, actions, useSes
   }, [instant, leaving]);
   (0, import_react90.useEffect)(() => flight.finish, []);
   const startResize = (event) => {
-    if (event.button !== 0 || leaving || overlay) return;
+    if (event.button !== 0 || !canResize || stopResize.current) return;
     event.preventDefault();
     const panel = root.current;
     const grip = event.currentTarget;
-    grip.setPointerCapture?.(event.pointerId);
+    const pointerId = event.pointerId;
+    grip.setPointerCapture?.(pointerId);
     const range = widthRange(sizeView, room2);
     const from = { x: event.clientX, width: panelWidth };
     let next = panelWidth;
@@ -68612,23 +68619,30 @@ function BotPanel({ pane, leaving, room: room2, overlay, roster, actions, useSes
     const columns2 = chatRoom.columns();
     for (const column2 of columns2) column2.style.setProperty("transition", "none", "important");
     const onMove = (move2) => {
+      if (move2.pointerId !== pointerId) return;
       next = fitWidth(from.width + from.x - move2.clientX, range);
       panel.style.width = `${next}px`;
       if (columns2.length === 0) chatRoom.setRight(next);
       for (const column2 of columns2) column2.style.setProperty("margin-right", `${next}px`, "important");
     };
     const ends = ["pointerup", "pointercancel", "lostpointercapture"];
-    const onEnd = (end) => {
-      if (end.type === "pointerup") onMove(end);
+    const cleanup = () => {
+      stopResize.current = null;
       grip.removeEventListener("pointermove", onMove);
       for (const name of ends) grip.removeEventListener(name, onEnd);
-      chatRoom.setRight(next);
+      if (grip.hasPointerCapture?.(pointerId)) grip.releasePointerCapture(pointerId);
       for (const column2 of columns2) {
         column2.style.removeProperty("margin-right");
         column2.style.removeProperty("transition");
       }
-      panel.style.setProperty("--bt-panel-w", `${next}px`);
       panel.style.removeProperty("width");
+    };
+    const onEnd = (end) => {
+      if (end.pointerId !== pointerId) return;
+      if (end.type === "pointerup") onMove(end);
+      chatRoom.setRight(next);
+      panel.style.setProperty("--bt-panel-w", `${next}px`);
+      cleanup();
       setDragging(false);
       if (next === from.width) return;
       setWidth(next);
@@ -68639,6 +68653,7 @@ function BotPanel({ pane, leaving, room: room2, overlay, roster, actions, useSes
     };
     grip.addEventListener("pointermove", onMove);
     for (const name of ends) grip.addEventListener(name, onEnd);
+    stopResize.current = cleanup;
   };
   const hasStrip = panelHasStrip(canBrowse, tabState.ids.length, sideChats.length);
   return (0, import_react90.createElement)(
@@ -68659,10 +68674,10 @@ function BotPanel({ pane, leaving, room: room2, overlay, roster, actions, useSes
         if (event.target === event.currentTarget) setLanded(true);
       }
     },
-    leaving || overlay ? null : (0, import_react90.createElement)("div", { className: "bt-panel-grip", role: "separator", "aria-orientation": "vertical", "aria-label": t("Resize panel"), onPointerDown: startResize }),
+    canResize ? (0, import_react90.createElement)("div", { className: "bt-panel-grip", role: "separator", "aria-orientation": "vertical", "aria-label": t("Resize panel"), onPointerDown: startResize }) : null,
     // Over the whole window while dragging: the cursor stays a resize cursor and the
     // pages underneath (the chat, the guest) see no pointer.
-    dragging ? (0, import_react_dom14.createPortal)((0, import_react90.createElement)("div", { className: "bt-drag-shield", "aria-hidden": true }), document.body) : null,
+    dragging && canResize ? (0, import_react_dom14.createPortal)((0, import_react90.createElement)("div", { className: "bt-drag-shield", "aria-hidden": true }), document.body) : null,
     hasStrip ? (0, import_react90.createElement)(PanelStrip, { bot, subject: pane.id, view, ids: tabState.ids, active: active2, sides: sideChats, side: pane.side, canBrowse, reading, onView: switchView, actions: panelActions, useBrowserPages }) : null,
     view === "browser" && bot ? (0, import_react90.createElement)(BrowserView, { key: `browser:${active2}`, bot, tabId: active2, leaving, landed: landed && !settling, actions, useBrowserPages, hold }) : view === "side" && sideChat ? (0, import_react90.createElement)("div", { key: `side:${sideChat.id}`, className: "bt-panel-view" }, (0, import_react90.createElement)(SideChatView, { subject: pane.id, chat: sideChat, roster, actions: panelActions })) : view === "work" ? (0, import_react90.createElement)(
       "div",

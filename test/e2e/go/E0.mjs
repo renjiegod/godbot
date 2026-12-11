@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { STORAGE } from '../../../src/client/team-ui/storage.js'
 import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
 import { greeted, replied, send } from './g2.mjs'
@@ -42,4 +43,57 @@ export default async function E0({ makeHost, candidate, note }) {
   assert.ok(efforts.length > 1, 'fixture model offers multiple reasoning levels')
   assert.ok(efforts.some(effort => effort.id !== defaultEffort), 'fixture has an alternative reasoning level')
   note('g2-chat-and-restart', { botId: bot.id, sessionId: before.sessionId, turn: turn.turn, fixtureModelCalls: a.model.calls.length, efforts: efforts.length })
+
+  await verifyPanelResize(a.page, note)
+}
+
+async function verifyPanelResize(page, note) {
+  const docked = { width: 950, height: 840 }
+  const narrow = { ...docked, width: 800 }
+  const details = page.locator('.bt-head .bt-pill')
+  const model = page.locator('.bt-head [data-gb-bot-model]')
+  const panel = page.locator('.bt-panel')
+  const grip = panel.locator('.bt-panel-grip')
+  const shield = page.locator('.bt-drag-shield')
+  const savedWidth = () => page.evaluate(key => localStorage.getItem(key), STORAGE.browserWidth)
+  const drag = async (distance) => {
+    await grip.click({ trial: true })
+    const box = await grip.boundingBox()
+    assert.ok(box, 'the docked panel has a resize handle')
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x - distance, y)
+    await shield.waitFor({ state: 'attached', timeout: 3000 })
+  }
+  await page.setViewportSize(docked)
+  await model.click()
+  const originalWidth = await savedWidth()
+  const panelWidth = (await panel.boundingBox())?.width
+  assert.ok(panelWidth, 'the details panel has a width')
+  try {
+    await drag(32)
+    await page.setViewportSize(narrow)
+    await page.locator('.bt-panel[data-overlay]').waitFor()
+    await grip.waitFor({ state: 'detached' })
+    await shield.waitFor({ state: 'detached', timeout: 3000 })
+    assert.equal(await panel.evaluate(node => node.style.width), '', 'the canceled drag releases its inline width')
+    assert.equal(await savedWidth(), originalWidth, 'the canceled drag leaves the saved width in place')
+  } finally {
+    await page.mouse.up()
+  }
+  await page.setViewportSize(docked)
+  try {
+    await drag(36)
+  } finally {
+    await page.mouse.up()
+  }
+  await shield.waitFor({ state: 'detached', timeout: 3000 })
+  assert.equal(await savedWidth(), String(panelWidth + 36), 'a completed drag saves the new width')
+  await details.click()
+  await panel.waitFor({ state: 'detached' })
+  await model.click()
+  await panel.getByRole('button', { name: /^(模型：|Model:)/u }).waitFor()
+  note('panel-controls-after-interrupted-resize', { from: docked.width, to: narrow.width, savedWidth: panelWidth + 36 })
 }
