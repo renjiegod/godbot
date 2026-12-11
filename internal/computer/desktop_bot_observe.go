@@ -72,7 +72,7 @@ func (action BotWindowAction) Validate() error {
 		valid = pointer && noDelta && action.Key == "" && botWindowText(action.Text)
 	}
 	if !valid || action.Kind != "drag" && !noDestination {
-		return errors.New("Invalid input for the selected local window")
+		return errors.New("invalid input for the selected local window")
 	}
 	return nil
 }
@@ -120,10 +120,10 @@ var ErrBotWindowObservationBusy = errors.New("The local window observation compa
 
 // ErrBotWindowActionUnconfirmed means input may have reached the app before the
 // result was lost. Check the window again before issuing the action another time.
-var ErrBotWindowActionUnconfirmed = errors.New("The local window action result was not confirmed")
+var ErrBotWindowActionUnconfirmed = errors.New("the local window action result was not confirmed")
 
 // ErrBotWindowActionRefused means the companion did not post the input.
-var ErrBotWindowActionRefused = errors.New("The local window action was refused")
+var ErrBotWindowActionRefused = errors.New("the local window action was refused")
 
 // BotWindowObservationConfigured reports platform support and an explicit
 // companion configuration. It does not inspect, start or grant a native provider.
