@@ -34,6 +34,7 @@ var workbenchSessionFields = map[string][]string{
 	"stage-image":             {"mediaType", "data"},
 	"stage-file":              {"name", "data"},
 	"file-text":               {"sessionId", "attachmentId"},
+	"markdown-image":          {"sessionId", "path", "offset", "version"},
 	"automation-view":         {"conversation"},
 	"automation-create":       {"conversation", "target", "trigger", "title", "instructions", "requestId", "checkOnly"},
 	"automation-change":       {"conversation", "source", "operation", "id", "sessionId", "updatedAt", "title", "instructions", "target", "when", "requestId"},
@@ -97,7 +98,7 @@ func serveWorkbenchSession(ctx context.Context, call func(context.Context, Calle
 		return result
 	}
 	state := obj(*result.Value)
-	if workbenchReadOnly(state) {
+	if endpoint != "markdown-image" && workbenchReadOnly(state) {
 		return Failure("bot/read-only", ReadOnlyReason)
 	}
 	if fault := validateWorkbenchSession(endpoint, fields, state); fault.Error != nil {
@@ -145,7 +146,7 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 	case "bot-directory", "workbench-session-state", "chat-queue-update", "chat-queue-steer",
 		"answer-question", "dismiss-question", "view-reply", "dismiss-view":
 		valid = workbenchChatTarget(state, part)
-	case "file-text":
+	case "file-text", "markdown-image":
 		valid = workbenchVisiblePart(state, part)
 	case "chat-input-status":
 		valid = sendRequestID.MatchString(str(fields["requestId"])) && workbenchVisiblePart(state, part)

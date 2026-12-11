@@ -1564,6 +1564,13 @@
       "behavior": "The rebuilt workbench exposes the native terminal control and returns the same session to chat on handback.",
       "dataFormat": "Native session bindings and tool previews use the existing fields.",
       "goTask": "GB-495 verifies PTY takeover, queued prompts, handback and background output on the integrated Go release candidate."
+    },
+    {
+      "delta": "468bd16c97cbb99a9c1ae6097c0eeb3c9f23adf0f735ba7b1b58f0956955fdd6",
+      "contract": "Published Markdown screenshots in paired workbench conversations are resolved by the source host.",
+      "behavior": "The paired Web renderer reads authenticated image chunks and verifies the resulting image. Local Web keeps its existing image URLs.",
+      "dataFormat": "Stored Markdown and snapshots retain the existing /tmp/ URLs. The negotiated workbench operation uses versioned file chunks.",
+      "goTask": "GB-498 exercises archived screenshot decoding and original bytes in REMOTE-COMPUTERS."
     }
   ]
 }

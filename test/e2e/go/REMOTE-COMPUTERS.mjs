@@ -1,7 +1,11 @@
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { workspaceChatHash } from '../../../src/team/workspace-routes.js'
+import { remoteWorkbenchHash } from '../../../web/src/shell/workbench-location.js'
 import { until } from '../host.mjs'
 import remoteComputers from '../cases/REMOTE-COMPUTERS.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
@@ -18,6 +22,7 @@ const earlierMessage = 'Earlier release checklist'
 const toolDetails = /^(View tool details|查看工具详情)$/u
 const workingDirectoryField = 'h4:text-is("工作目录") + pre'
 const avatar = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+const exec = promisify(execFile)
 
 export default async function remoteComputerChecks(context) {
   await remoteComputers(context)
@@ -45,7 +50,7 @@ else await import(${JSON.stringify(fixture.href)})
     }
     await owner.bot('phone-set', { on: true, server: relay.url })
     const offer = await owner.bot('phone-pair', { scope: 'workbench' })
-    await controller.rpc('workbench', { action: 'pair', offer: offer.pairing.uri })
+    const peer = await controller.rpc('workbench', { action: 'pair', offer: offer.pairing.uri })
 
     const sender = await owner.bot('create-bot', { name: 'Release requester', model: 'deepseek-official/deepseek-flash', workDir: owner.workspace })
     const worker = await owner.bot('create-bot', { name: 'Release Bot', model: 'local-codex-cli/gpt-5.1-codex', avatar: { image: avatar } })
@@ -233,11 +238,46 @@ else await import(${JSON.stringify(fixture.href)})
     await verifyPairedSessionOperations({ owner, controller, remote, sender, worker, note })
     await verifyPairedRollover({ owner, controller, remote, relay, codexLog, note })
     await verifyPairedSync({ owner, controller, remote, note })
+    await verifyPairedPublishedImage({ owner, controller, peer, note })
   } finally {
     await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish', 'paired-rollover-release']
       .map(flag => writeFile(join(owner.workspace, flag), '')))
     await relay.close()
   }
+}
+
+async function verifyPairedPublishedImage({ owner, controller, peer, note }) {
+  const original = Buffer.from(avatar.split(',')[1], 'base64')
+  const source = join(owner.root, `paired-screenshot-${randomUUID()}.png`)
+  await writeFile(source, original, { mode: 0o600 })
+  const { stdout } = await exec(owner.artifact.path, ['publish-image', source], {
+    env: { HOME: owner.home, GODBOT_HOME: owner.godbotHome, TMPDIR: owner.root },
+  })
+  await unlink(source)
+  const url = stdout.trim()
+  const label = 'Paired historical screenshot'
+  const bot = await owner.bot('create-bot', { name: 'Screenshot fixture', model: 'deepseek-official/deepseek-flash' })
+  await greeted(owner, bot)
+  const part = bot.sessionId ?? bot.id
+  const report = `Screenshot report\n\n![${label}](${url})`
+  owner.model.reply = () => report
+  await send(owner, part, 'Show the published screenshot.')
+  await replied(owner, bot, report)
+  await idle(owner, part)
+  const check = async (host, hash, src) => {
+    await host.page.goto(host.url + '/' + hash)
+    const image = await until(() => host.page.evaluate(async label => {
+      const node = [...document.querySelectorAll('[data-chat-flow] .gb-markdown img')].find(node => node.alt === label)
+      if (!node?.complete || !node.naturalWidth) return null
+      return { src: node.getAttribute('src'), bytes: Array.from(new Uint8Array(await (await fetch(node.src)).arrayBuffer())) }
+    }, label), 'the published screenshot decodes')
+    assert.ok(image.src.startsWith(src))
+    assert.deepEqual(Buffer.from(image.bytes), original)
+  }
+  await check(owner, workspaceChatHash(bot.id), url)
+  assert.ok(await owner.bot('bot-new-part', { botId: bot.id }))
+  await check(controller, remoteWorkbenchHash(peer.id, workspaceChatHash(bot.id, part)), 'blob:')
+  note('paired-workbench-published-image', { archivedPart: true, localAndRemoteBytesMatch: true, temporarySourceRemoved: true })
 }
 
 async function verifyPairedExchange({ owner, controller, remote, sender, worker, message, note }) {

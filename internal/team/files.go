@@ -21,6 +21,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/renjiegod/godbot/internal/publishedimage"
 )
 
 const wholeFileLimit = 16 << 20
@@ -386,7 +388,7 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 	return nil, fs.ErrPermission
 }
 
-func markdownImage(v *readView, body object) Reply {
+func markdownImage(v *readView, caller Caller, body object) Reply {
 	path := strings.TrimSpace(str(body["path"]))
 	if path == "" {
 		return Failure("bot/invalid", "No image named")
@@ -406,17 +408,39 @@ func markdownImage(v *readView, body object) Reply {
 	if len(v.workspace().allowedParts(sid)) == 0 {
 		return Failure("bot/not-found", "Unknown session")
 	}
-	f, err := v.openWorkspaceFile(sid, path)
-	if errors.Is(err, fs.ErrPermission) {
+	// A paired workbench can only read explicit publications. Browser and phone
+	// owners also have the existing workspace-relative Markdown image lookup.
+	workbench := caller == PhoneOwner && WorkbenchSession(v.ctx)
+	var f *os.File
+	var mime string
+	if caller.IsOwner() && v.home != nil && strings.HasPrefix(path, "/tmp/") {
+		f, mime, err = publishedimage.Open(v.home.Name(), path)
+	}
+	if f == nil && !workbench {
+		f, err = v.openWorkspaceFile(sid, path)
+		mime = imageMIME[strings.ToLower(filepath.Ext(path))]
+	}
+	if !workbench && errors.Is(err, fs.ErrPermission) {
 		return Failure("bot/forbidden", "Image outside workspace")
 	}
-	if err != nil {
+	if f == nil {
 		return Failure("bot/not-found", "Image not found")
 	}
 	defer f.Close()
-	mime := imageMIME[strings.ToLower(filepath.Ext(path))]
 	if mime == "" {
 		return Failure("bot/invalid", "Unsupported image format")
+	}
+	if workbench {
+		offset, ok := integer(body["offset"])
+		if !ok || offset < 0 {
+			return Failure("bot/invalid", "Invalid image offset")
+		}
+		info, err := f.Stat()
+		if err != nil {
+			return Failure("bot/not-found", "Image not found")
+		}
+		version := fmt.Sprintf("%x", sha256.Sum256([]byte(fileVersion(info))))
+		return fileReply(f, info.Size(), offset, true, body["version"], version, fileName(path), mime)
 	}
 	data, err := readLimited(f, markdownLimit)
 	if errors.Is(err, errTooLarge) {
