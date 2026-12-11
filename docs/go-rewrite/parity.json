@@ -1501,6 +1501,13 @@
       "behavior": "The Go host isolates restore replay, recovers stopped ACP sessions when close is supported, and presents Antigravity single-choice questions through its existing question interface.",
       "dataFormat": "The JavaScript changes are limited to test fixtures. The Go host preserves the existing persisted session and question formats.",
       "goTask": "GB-483 exercises ACP login, replay, stop recovery, and question responses with fixture and recorded agent traffic."
+    },
+    {
+      "delta": "30c8fe9c08df007b05b956ed1da4c6607545c026941a0a1120c135c49f082a1e",
+      "contract": "The shared update UI refreshes the restart choices on live work changes when a release is ready.",
+      "behavior": "An active turn exposes the restart-after-work option without resuming periodic checks on a connected feed.",
+      "dataFormat": "The client reads the existing update status and live notification without changing the feed or persisted formats.",
+      "goTask": "The strict UPDATE case verifies scheduling, cancellation, and rescheduling a verified archive while work is active."
     }
   ]
 }
