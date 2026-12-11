@@ -8,7 +8,7 @@ import { openBotChat, openFullTeam } from '../native-ui.mjs'
 import { createRemoteWorkItem } from '../remote-work-item.mjs'
 import { startRelay } from '../phone-relay.mjs'
 import { greeted, idle, lastUser, replied, send } from './g2.mjs'
-import { verifyPairedSessionOperations } from './workbench-session-operations.mjs'
+import { openInvitedWorkbench, verifyPairedSessionOperations } from './workbench-session-operations.mjs'
 import { verifyPairedRollover } from './workbench-rollover.mjs'
 import { verifyPairedSync } from './workbench-sync.mjs'
 
@@ -104,8 +104,7 @@ else await import(${JSON.stringify(fixture.href)})
     const input = await targetInput.innerText()
     assert.ok(targetDirectory.trim())
     await source.keyboard.press('Escape')
-    await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
-    await page.getByRole('button', { name: /^(Open workbench:|打开工作台)/u }).click()
+    await openInvitedWorkbench(page)
     await page.locator('.bt-leftcol').getByRole('button', { name: /Release Bot/u }).click()
     await remote.locator(`[data-session-id="${sessionId}"]`).waitFor()
     try {

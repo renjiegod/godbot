@@ -353,8 +353,8 @@ html, body, #root {
 }
 
 /* Skip layout and paint work for off-screen settled chat messages on long threads.
- * Streaming replies remain uncontained so live layout and scroll pinning stay exact. */
-.gb-sv-column > .bt-astack:not(:has(.gb-markdown[data-streaming])),
+ * Streaming replies keep their live layout. An active toolbar can extend below its message. */
+.gb-sv-column > .bt-astack:not(:hover, :focus-within):not(:has(.gb-markdown[data-streaming], .bt-tools[data-open])),
 .gb-sv-column > .bt-urow,
 .gb-sv-column > .bt-umsg,
 .gb-sv-column > .bt-group-msg {

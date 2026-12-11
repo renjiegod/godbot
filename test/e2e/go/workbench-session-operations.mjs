@@ -6,11 +6,18 @@ import { idle, send } from './g2.mjs'
 
 const pixel = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 
+export async function openInvitedWorkbench(page) {
+  await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
+  const heading = page.locator('summary').filter({ hasText: /^(Workbenches added by invitation|通过邀请添加的工作台)$/u })
+  const invitations = page.locator('details').filter({ has: heading })
+  if (await invitations.getAttribute('open') === null) await heading.click()
+  await invitations.getByRole('button', { name: /^(Open workbench:|打开工作台)/u }).click()
+}
+
 export async function verifyPairedSessionOperations({ owner, controller, remote, sender, note }) {
   const { page } = controller
   // The preceding navigation checks return the controller to its local board.
-  await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
-  await page.getByRole('button', { name: /^(Open workbench:|打开工作台)/u }).click()
+  await openInvitedWorkbench(page)
   await page.locator(`.bt-leftcol [data-bot-id="${sender.id}"]:visible`).click()
   const sourceBot = async () => (await owner.bot('state')).bots.find(bot => bot.id === sender.id)
   const sessionId = (await sourceBot()).sessionId
