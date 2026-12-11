@@ -1,4 +1,5 @@
 import { Fragment, createElement as h, useEffect, useRef, useState } from 'react'
+import { Icon } from './chat-ui.js'
 import { GitHubMark } from './team-ui/connector-marks.js'
 import { hostText, t } from './team-ui/i18n.js'
 import { reserveWindow } from './team-ui/open-window.js'
@@ -80,9 +81,11 @@ function Devices({ account, busy, onRename, onRevoke }) {
   const [edit, setEdit] = useState(null)
   const devices = account.devices ?? []
   return h('details', { className: 'gb-account-devices' },
-    h('summary', null, t('Manage devices')),
-    !devices.length && h('p', { className: 'gb-account-hint' }, t('No account devices are available.')),
-    h('ul', null, devices.map(device => {
+    h('summary', null,
+      h('span', null, t('Manage devices')),
+      devices.length > 0 && h('span', { className: 'gb-account-count', 'aria-hidden': true }, devices.length)),
+    !devices.length && h('p', { className: 'gb-account-hint gb-account-devices-empty' }, t('No account devices are available.')),
+    devices.length > 0 && h('ul', null, devices.map(device => {
       const current = account.deviceId === device.id
       const name = device.name || device.id
       const selected = confirm === device.id
@@ -91,18 +94,19 @@ function Devices({ account, busy, onRename, onRevoke }) {
       const canSave = !busy && draft && draft !== device.name
       return h('li', { key: device.id },
         h('div', { className: 'gb-account-device-row' },
-          h('div', null, h('strong', null, name),
-            h('div', { className: 'gb-account-hint' },
+          h('div', { className: 'gb-account-device-meta' },
+            h('strong', null, name),
+            h('div', { className: 'gb-account-hint gb-account-device-status', 'data-online': !!device.online },
               [current && t('This device'), t(device.online ? 'Online' : 'Offline')].filter(Boolean).join(' · '))),
           !editing && !selected && h('div', { className: 'gb-account-actions' },
             button(t('Rename'), () => {
               setConfirm(null)
               setEdit({ id: device.id, name: device.name || '' })
-            }, { disabled: busy, 'aria-label': t('Rename device {name}', { name }) }),
+            }, { className: 'gb-account-btn-xs', disabled: busy, 'aria-label': t('Rename device {name}', { name }) }),
             !current && button(t('Remove device'), () => {
               setEdit(null)
               setConfirm(device.id)
-            }, { disabled: busy, 'aria-label': t('Remove device {name}', { name }) }))),
+            }, { className: 'gb-account-btn-xs gb-account-btn-danger', disabled: busy, 'aria-label': t('Remove device {name}', { name }) }))),
         editing && h('form', {
           className: 'gb-account-device-edit', onSubmit: async event => {
             event.preventDefault()
@@ -114,15 +118,15 @@ function Devices({ account, busy, onRename, onRevoke }) {
           onChange: event => setEdit({ id: device.id, name: event.target.value }),
         })),
         h('div', { className: 'gb-account-actions' },
-          button(t('Cancel'), () => setEdit(null), { disabled: busy }),
-          h('button', { type: 'submit', className: 'gb-account-primary', disabled: !canSave }, t('Save')))),
+          button(t('Cancel'), () => setEdit(null), { className: 'gb-account-btn-xs', disabled: busy }),
+          h('button', { type: 'submit', className: 'gb-account-primary gb-account-btn-xs', disabled: !canSave }, t('Save')))),
         selected && h('div', { className: 'gb-account-confirm' },
           h('p', null, t('Remove {name} from your account? Its account sessions will end.', { name })),
           h('div', { className: 'gb-account-actions' },
-            button(t('Cancel'), () => setConfirm(null), { disabled: busy }),
+            button(t('Cancel'), () => setConfirm(null), { className: 'gb-account-btn-xs', disabled: busy }),
             button(t('Remove device'), async () => {
               if (await onRevoke(device.id)) setConfirm(null)
-            }, { disabled: busy }))))
+            }, { className: 'gb-account-btn-xs gb-account-btn-danger', disabled: busy }))))
     })))
 }
 
@@ -285,51 +289,56 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
     h('style', null, style),
     h('div', { className: 'gb-account-heading' },
       h('h3', null, t('Relay account')),
-      signedIn && button(t('Sign out'), () => void mutate('logout'), { disabled: !!busy })),
-    signedIn ? h(Fragment, null,
-      h('div', { className: 'gb-account-signed-in' }, h('strong', null,
-        account.provider === 'github' ? h(Fragment, null, h(GitHubMark), '@' + account.username) : account.username),
-        h('span', { className: 'gb-account-hint' }, account.server)),
-      h(Devices, {
-        key: account.deviceId, account, busy: !!busy,
-        onRename: (deviceId, name) => mutate('rename', { deviceId, name }),
-        onRevoke: deviceId => mutate('revoke', { deviceId }),
-      }))
-      : account ? h(Fragment, null,
-        h('p', { className: 'gb-account-hint' }, t('Sign in on your other devices to access their workbenches and available remote sessions.')),
-        h('form', { className: 'gb-account-form', onSubmit: submit },
-          h('label', { className: 'gb-account-relay' }, t('Relay server'), h('input', {
-            type: 'url', value: server, placeholder: 'wss://relay.example.org/v1/link', required: true, spellCheck: false,
-            disabled: !!busy, onChange: event => setEditingServer(event.target.value),
-          })),
-          (githubAvailable || busy === 'github') && h('div', { className: 'gb-account-github' },
-            busy === 'github' ? h(Fragment, null,
-              h('p', { role: 'status', className: 'gb-account-hint' }, t('Finish signing in in your browser.')),
-              h('div', { className: 'gb-account-actions' },
-                authorizationURL && h('a', {
-                  href: authorizationURL, target: '_blank', rel: 'noopener noreferrer',
-                }, t('Open GitHub sign-in')),
-                button(t('Cancel'), () => finishGithub(githubFlow.current, null)))) :
-              button(h(Fragment, null, h(GitHubMark), t('Sign in with GitHub')), () => void startGithub(), {
-                className: 'gb-account-github-button', disabled: !!busy,
-              })),
-          h('label', null, t('Username'), h('input', {
-            type: 'text', value: username, autoComplete: 'username', required: true, spellCheck: false, autoCapitalize: 'none',
-            disabled: !!busy, onChange: event => setUsername(event.target.value),
-          })),
-          h('label', null, t('Password'), h('input', {
-            key: registering ? 'new' : 'current', type: 'password', name: 'password', required: true,
-            autoComplete: registering ? 'new-password' : 'current-password', disabled: !!busy,
-          })),
-          h('div', { className: 'gb-account-actions' },
-            h('button', { type: 'submit', className: 'gb-account-primary', disabled: !!busy },
-              t(registering ? 'Create account' : 'Sign in')),
-            button(t(registering ? 'Use an existing account' : 'Create an account'), () => {
-              setRegistering(value => !value)
-              setError('')
-            }, { disabled: !!busy }))))
-        : !loadError && h('p', { role: 'status' }, t('Connecting…')),
-    (error || loadError || account?.error) && h('p', { role: 'alert', className: 'gb-account-error' },
-      error || loadError || hostText(account.error)),
-    !account && loadError && button(t('Retry'), () => setRevision(value => value + 1)))
+      signedIn && button(t('Sign out'), () => void mutate('logout'), { className: 'gb-account-btn-xs', disabled: !!busy })),
+    h('div', { className: 'gb-account-card' },
+      signedIn ? h(Fragment, null,
+        h('div', { className: 'gb-account-signed-in' },
+          h('span', { className: 'gb-account-badge' },
+            account.provider === 'github' ? h(GitHubMark) : h(Icon, { name: 'globe', size: 16 })),
+          h('div', { className: 'gb-account-identity' },
+            h('strong', null, account.provider === 'github' ? '@' + account.username : account.username),
+            h('span', { className: 'gb-account-hint gb-account-server' }, account.server))),
+        h(Devices, {
+          key: account.deviceId, account, busy: !!busy,
+          onRename: (deviceId, name) => mutate('rename', { deviceId, name }),
+          onRevoke: deviceId => mutate('revoke', { deviceId }),
+        }))
+        : account ? h(Fragment, null,
+          h('p', { className: 'gb-account-hint' }, t('Sign in on your other devices to access their workbenches and available remote sessions.')),
+          h('form', { className: 'gb-account-form', onSubmit: submit },
+            h('label', { className: 'gb-account-relay' }, t('Relay server'), h('input', {
+              type: 'url', value: server, placeholder: 'wss://relay.example.org/v1/link', required: true, spellCheck: false,
+              disabled: !!busy, onChange: event => setEditingServer(event.target.value),
+            })),
+            (githubAvailable || busy === 'github') && h('div', { className: 'gb-account-github' },
+              busy === 'github' ? h(Fragment, null,
+                h('p', { role: 'status', className: 'gb-account-hint' }, t('Finish signing in in your browser.')),
+                h('div', { className: 'gb-account-actions' },
+                  authorizationURL && h('a', {
+                    href: authorizationURL, target: '_blank', rel: 'noopener noreferrer',
+                  }, t('Open GitHub sign-in')),
+                  button(t('Cancel'), () => finishGithub(githubFlow.current, null)))) :
+                button(h(Fragment, null, h(GitHubMark), t('Sign in with GitHub')), () => void startGithub(), {
+                  className: 'gb-account-github-button', disabled: !!busy,
+                })),
+            h('label', null, t('Username'), h('input', {
+              type: 'text', value: username, autoComplete: 'username', required: true, spellCheck: false, autoCapitalize: 'none',
+              disabled: !!busy, onChange: event => setUsername(event.target.value),
+            })),
+            h('label', null, t('Password'), h('input', {
+              key: registering ? 'new' : 'current', type: 'password', name: 'password', required: true,
+              autoComplete: registering ? 'new-password' : 'current-password', disabled: !!busy,
+            })),
+            h('div', { className: 'gb-account-actions' },
+              h('button', { type: 'submit', className: 'gb-account-primary', disabled: !!busy },
+                t(registering ? 'Create account' : 'Sign in')),
+              button(t(registering ? 'Use an existing account' : 'Create an account'), () => {
+                setRegistering(value => !value)
+                setError('')
+              }, { disabled: !!busy }))))
+          : !loadError && h('p', { role: 'status', className: 'gb-account-hint' }, t('Connecting…')),
+      (error || loadError || account?.error) && h('p', { role: 'alert', className: 'gb-account-error' },
+        error || loadError || hostText(account.error)),
+      !account && loadError && h('div', { className: 'gb-account-actions' },
+        button(t('Retry'), () => setRevision(value => value + 1)))))
 }

@@ -18288,6 +18288,7 @@ var init_chat_ui = __esm({
       chat: ["M4 4h16v13H9l-5 4Z"],
       more: ["M5 12h.1M12 12h.1M19 12h.1"],
       down: ["m6 9 6 6 6-6"],
+      right: ["m9 6 6 6-6 6"],
       sliders: ["M4 7h8m4 0h4M4 17h3m4 0h9", "M12 4v6m-5 4v6"],
       send: ["M12 19V5m-6 6 6-6 6 6"],
       stop: ["M7 7h10v10H7z"],
@@ -18561,7 +18562,7 @@ var init_open_window = __esm({
 var relay_account_default;
 var init_relay_account = __esm({
   "src/client/relay-account.css"() {
-    relay_account_default = ".gb-account {\n  display: grid;\n  gap: 10px;\n  min-width: 0;\n  padding: 12px;\n  border: 1px solid var(--bt-line);\n  border-radius: 10px;\n  color: var(--bt-ink);\n  background: var(--bt-card);\n}\n.gb-account h3 { margin: 0; font-size: 16px; }\n.gb-account p { margin: 0; }\n.gb-account-heading, .gb-account-actions, .gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n.gb-account-heading, .gb-account-device-row { justify-content: space-between; }\n.gb-account-device-row > div, .gb-account-signed-in { min-width: 0; overflow-wrap: anywhere; }\n.gb-account-signed-in { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }\n.gb-account-hint { color: var(--bt-ink-2); font-size: 12px; }\n.gb-account-error { color: var(--bt-danger); overflow-wrap: anywhere; }\n.gb-account-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }\n.gb-account-form label, .gb-account-device-edit label { display: grid; min-width: 0; gap: 5px; }\n.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) { grid-column: 1 / -1; }\n.gb-account-github { display: grid; gap: 8px; }\n.gb-account :is(.gb-account-github-button, .gb-account-signed-in strong) {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 7px;\n}\n.gb-account-github-button > svg, .gb-account-signed-in strong > svg { flex-shrink: 0; }\n.gb-account-github a { color: var(--bt-ink); text-decoration: underline; text-underline-offset: 3px; }\n.gb-account :is(input, button) {\n  min-width: 0;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 8px;\n  background: var(--bt-card);\n  color: inherit;\n  font: inherit;\n}\n.gb-account button { cursor: pointer; }\n.gb-account button:hover:not(:disabled) { background: var(--bt-hover); }\n.gb-account button:disabled { opacity: .55; cursor: default; }\n.gb-account button.gb-account-primary { background: var(--bt-accent); color: var(--bt-accent-ink); border-color: var(--bt-accent); }\n.gb-account button.gb-account-primary:hover:not(:disabled) { background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink)); }\n.gb-account-devices > summary { cursor: pointer; padding-block: 4px; }\n.gb-account-devices ul { list-style: none; padding: 0; margin: 5px 0 0; }\n.gb-account-devices li { border-top: 1px solid var(--bt-line); padding-block: 8px; }\n.gb-account-confirm, .gb-account-device-edit { display: grid; gap: 8px; margin-top: 6px; }\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button) { min-height: 42px; }\n}\n";
+    relay_account_default = ".gb-account {\n  display: grid;\n  gap: 8px;\n  min-width: 0;\n  color: var(--bt-ink);\n}\n\n.gb-account h3 {\n  margin: 0;\n  padding-inline: 2px;\n  font-size: 13px;\n  line-height: 18px;\n  font-weight: 600;\n  color: var(--bt-ink-2);\n}\n\n.gb-account p { margin: 0; }\n\n.gb-account-card {\n  display: grid;\n  gap: 12px;\n  min-width: 0;\n  padding: 14px 16px;\n  border: 0.5px solid var(--bt-glass-rim, var(--bt-line-2));\n  border-radius: 14px;\n  background: var(--bt-card);\n  box-shadow: var(--bt-card-shadow);\n}\n\n.gb-account-heading,\n.gb-account-actions,\n.gb-account-device-row {\n  display: flex;\n  flex-wrap: wrap;\n  align-items: center;\n  gap: 8px;\n}\n\n.gb-account-heading {\n  justify-content: space-between;\n  min-height: 28px;\n}\n\n.gb-account-device-row {\n  justify-content: space-between;\n}\n\n.gb-account-device-meta {\n  display: grid;\n  gap: 2px;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.gb-account-device-meta strong {\n  font-size: 13px;\n  font-weight: 550;\n}\n\n.gb-account-device-status {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n}\n\n.gb-account-device-status::before {\n  content: '';\n  width: 6px;\n  height: 6px;\n  border-radius: 50%;\n  background: var(--bt-ink-3);\n  flex: none;\n}\n\n.gb-account-device-status[data-online='true']::before {\n  background: var(--bt-green, #00c972);\n}\n\n.gb-account-signed-in {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  min-width: 0;\n  padding: 10px 12px;\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--bt-sidebar) 82%, var(--bt-card));\n  border: 0.5px solid var(--bt-line);\n}\n\n.gb-account-badge {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 34px;\n  height: 34px;\n  border-radius: 9px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: inset 0 0 0 0.5px var(--bt-line);\n}\n\n.gb-account-identity {\n  display: grid;\n  gap: 2px;\n  min-width: 0;\n  overflow-wrap: anywhere;\n}\n\n.gb-account-identity strong {\n  font-size: 13.5px;\n  line-height: 1.3;\n  font-weight: 600;\n}\n\n.gb-account-hint {\n  color: var(--bt-ink-2);\n  font-size: 12px;\n  line-height: 1.45;\n}\n\n.gb-account-server {\n  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);\n  font-size: 11.5px;\n}\n\n.gb-account-error {\n  padding: 8px 11px;\n  border-radius: 8px;\n  background: var(--bt-danger-soft);\n  color: var(--bt-danger);\n  font-size: 12.5px;\n  overflow-wrap: anywhere;\n}\n\n.gb-account-form {\n  display: grid;\n  grid-template-columns: repeat(2, minmax(0, 1fr));\n  gap: 10px;\n}\n\n.gb-account-form label,\n.gb-account-device-edit label {\n  display: grid;\n  min-width: 0;\n  gap: 5px;\n  font-size: 12.5px;\n  font-weight: 500;\n  color: var(--bt-ink-2);\n}\n\n.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) {\n  grid-column: 1 / -1;\n}\n\n.gb-account-github {\n  display: grid;\n  gap: 8px;\n}\n\n.gb-account .gb-account-github-button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 8px;\n  width: 100%;\n  font-weight: 550;\n}\n\n.gb-account-github-button > svg,\n.gb-account-badge > svg {\n  flex-shrink: 0;\n}\n\n.gb-account-github a {\n  color: var(--bt-accent);\n  font-size: 13px;\n  font-weight: 500;\n  text-decoration: underline;\n  text-underline-offset: 3px;\n}\n\n.gb-account input {\n  min-width: 0;\n  min-height: 36px;\n  padding: 6px 11px;\n  border: 0.5px solid var(--bt-line-2);\n  border-radius: 9px;\n  background: var(--bt-main);\n  color: var(--bt-ink);\n  font: inherit;\n  font-size: 13px;\n}\n\n.gb-account button {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  min-width: 0;\n  min-height: 34px;\n  padding: 5px 13px;\n  border: 0.5px solid var(--bt-line-2);\n  border-radius: 9px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  font: inherit;\n  font-size: 13px;\n  font-weight: 500;\n  cursor: pointer;\n  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;\n}\n\n.gb-account button.gb-account-btn-xs {\n  min-height: 28px;\n  padding: 3px 10px;\n  border-radius: 8px;\n  font-size: 12px;\n}\n\n.gb-account button:hover:not(:disabled) {\n  background: var(--bt-hover);\n}\n\n.gb-account button:disabled {\n  opacity: 0.48;\n  cursor: default;\n}\n\n.gb-account button.gb-account-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink, #fff);\n  border-color: transparent;\n  font-weight: 550;\n}\n\n.gb-account button.gb-account-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--bt-accent) 88%, #000);\n}\n\n.gb-account button.gb-account-btn-danger:hover:not(:disabled) {\n  background: var(--bt-danger-soft);\n  border-color: color-mix(in srgb, var(--bt-danger) 28%, transparent);\n  color: var(--bt-danger);\n}\n\n.gb-account-devices {\n  border-top: 0.5px solid var(--bt-line);\n  padding-top: 10px;\n}\n\n.gb-account-devices > summary {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 4px 2px;\n  font-size: 12.5px;\n  font-weight: 550;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n  list-style: none;\n  user-select: none;\n}\n\n.gb-account-devices > summary::-webkit-details-marker {\n  display: none;\n}\n\n.gb-account-devices > summary:hover {\n  color: var(--bt-ink);\n}\n\n.gb-account-count {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  min-width: 18px;\n  height: 18px;\n  padding: 0 5px;\n  border-radius: 999px;\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n  font-size: 11px;\n  font-weight: 550;\n  font-variant-numeric: tabular-nums;\n}\n\n.gb-account-devices > summary::after {\n  content: '';\n  width: 6px;\n  height: 6px;\n  border-right: 1.5px solid currentColor;\n  border-bottom: 1.5px solid currentColor;\n  transform: rotate(45deg) translateY(-1px);\n  margin-inline: auto 4px;\n  flex: none;\n  transition: transform 0.14s ease;\n}\n\n.gb-account-devices[open] > summary::after {\n  transform: rotate(-135deg) translateY(-1px);\n}\n\n.gb-account-devices-empty {\n  padding-top: 8px;\n}\n\n.gb-account-devices ul {\n  list-style: none;\n  padding: 0;\n  margin: 8px 0 0;\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--bt-sidebar) 68%, var(--bt-card));\n  border: 0.5px solid var(--bt-line);\n}\n\n.gb-account-devices li {\n  padding: 9px 11px;\n}\n\n.gb-account-devices li + li {\n  border-top: 0.5px solid var(--bt-line);\n}\n\n.gb-account-confirm,\n.gb-account-device-edit {\n  display: grid;\n  gap: 8px;\n  margin-top: 8px;\n  padding-top: 8px;\n  border-top: 0.5px solid var(--bt-line);\n}\n\n@media (max-width: 530px) {\n  .gb-account-form { grid-template-columns: 1fr; }\n  .gb-account :is(input, button:not(.gb-account-btn-xs)) { min-height: 38px; }\n}\n";
   }
 });
 
@@ -18637,9 +18638,14 @@ function Devices({ account, busy, onRename, onRevoke }) {
   return (0, import_react6.createElement)(
     "details",
     { className: "gb-account-devices" },
-    (0, import_react6.createElement)("summary", null, t("Manage devices")),
-    !devices.length && (0, import_react6.createElement)("p", { className: "gb-account-hint" }, t("No account devices are available.")),
-    (0, import_react6.createElement)("ul", null, devices.map((device) => {
+    (0, import_react6.createElement)(
+      "summary",
+      null,
+      (0, import_react6.createElement)("span", null, t("Manage devices")),
+      devices.length > 0 && (0, import_react6.createElement)("span", { className: "gb-account-count", "aria-hidden": true }, devices.length)
+    ),
+    !devices.length && (0, import_react6.createElement)("p", { className: "gb-account-hint gb-account-devices-empty" }, t("No account devices are available.")),
+    devices.length > 0 && (0, import_react6.createElement)("ul", null, devices.map((device) => {
       const current2 = account.deviceId === device.id;
       const name = device.name || device.id;
       const selected = confirm2 === device.id;
@@ -18654,11 +18660,11 @@ function Devices({ account, busy, onRename, onRevoke }) {
           { className: "gb-account-device-row" },
           (0, import_react6.createElement)(
             "div",
-            null,
+            { className: "gb-account-device-meta" },
             (0, import_react6.createElement)("strong", null, name),
             (0, import_react6.createElement)(
               "div",
-              { className: "gb-account-hint" },
+              { className: "gb-account-hint gb-account-device-status", "data-online": !!device.online },
               [current2 && t("This device"), t(device.online ? "Online" : "Offline")].filter(Boolean).join(" · ")
             )
           ),
@@ -18668,11 +18674,11 @@ function Devices({ account, busy, onRename, onRevoke }) {
             button(t("Rename"), () => {
               setConfirm(null);
               setEdit({ id: device.id, name: device.name || "" });
-            }, { disabled: busy, "aria-label": t("Rename device {name}", { name }) }),
+            }, { className: "gb-account-btn-xs", disabled: busy, "aria-label": t("Rename device {name}", { name }) }),
             !current2 && button(t("Remove device"), () => {
               setEdit(null);
               setConfirm(device.id);
-            }, { disabled: busy, "aria-label": t("Remove device {name}", { name }) })
+            }, { className: "gb-account-btn-xs gb-account-btn-danger", disabled: busy, "aria-label": t("Remove device {name}", { name }) })
           )
         ),
         editing && (0, import_react6.createElement)(
@@ -18695,8 +18701,8 @@ function Devices({ account, busy, onRename, onRevoke }) {
           (0, import_react6.createElement)(
             "div",
             { className: "gb-account-actions" },
-            button(t("Cancel"), () => setEdit(null), { disabled: busy }),
-            (0, import_react6.createElement)("button", { type: "submit", className: "gb-account-primary", disabled: !canSave }, t("Save"))
+            button(t("Cancel"), () => setEdit(null), { className: "gb-account-btn-xs", disabled: busy }),
+            (0, import_react6.createElement)("button", { type: "submit", className: "gb-account-primary gb-account-btn-xs", disabled: !canSave }, t("Save"))
           )
         ),
         selected && (0, import_react6.createElement)(
@@ -18706,10 +18712,10 @@ function Devices({ account, busy, onRename, onRevoke }) {
           (0, import_react6.createElement)(
             "div",
             { className: "gb-account-actions" },
-            button(t("Cancel"), () => setConfirm(null), { disabled: busy }),
+            button(t("Cancel"), () => setConfirm(null), { className: "gb-account-btn-xs", disabled: busy }),
             button(t("Remove device"), async () => {
               if (await onRevoke(device.id)) setConfirm(null);
-            }, { disabled: busy })
+            }, { className: "gb-account-btn-xs gb-account-btn-danger", disabled: busy })
           )
         )
       );
@@ -18878,111 +18884,125 @@ function RelayAccountPanel({ initialServer = "", onChanged }) {
       "div",
       { className: "gb-account-heading" },
       (0, import_react6.createElement)("h3", null, t("Relay account")),
-      signedIn && button(t("Sign out"), () => void mutate("logout"), { disabled: !!busy })
+      signedIn && button(t("Sign out"), () => void mutate("logout"), { className: "gb-account-btn-xs", disabled: !!busy })
     ),
-    signedIn ? (0, import_react6.createElement)(
-      import_react6.Fragment,
-      null,
-      (0, import_react6.createElement)(
-        "div",
-        { className: "gb-account-signed-in" },
-        (0, import_react6.createElement)(
-          "strong",
-          null,
-          account.provider === "github" ? (0, import_react6.createElement)(import_react6.Fragment, null, (0, import_react6.createElement)(GitHubMark), "@" + account.username) : account.username
-        ),
-        (0, import_react6.createElement)("span", { className: "gb-account-hint" }, account.server)
-      ),
-      (0, import_react6.createElement)(Devices, {
-        key: account.deviceId,
-        account,
-        busy: !!busy,
-        onRename: (deviceId, name) => mutate("rename", { deviceId, name }),
-        onRevoke: (deviceId) => mutate("revoke", { deviceId })
-      })
-    ) : account ? (0, import_react6.createElement)(
-      import_react6.Fragment,
-      null,
-      (0, import_react6.createElement)("p", { className: "gb-account-hint" }, t("Sign in on your other devices to access their workbenches and available remote sessions.")),
-      (0, import_react6.createElement)(
-        "form",
-        { className: "gb-account-form", onSubmit: submit2 },
-        (0, import_react6.createElement)("label", { className: "gb-account-relay" }, t("Relay server"), (0, import_react6.createElement)("input", {
-          type: "url",
-          value: server,
-          placeholder: "wss://relay.example.org/v1/link",
-          required: true,
-          spellCheck: false,
-          disabled: !!busy,
-          onChange: (event) => setEditingServer(event.target.value)
-        })),
-        (githubAvailable || busy === "github") && (0, import_react6.createElement)(
-          "div",
-          { className: "gb-account-github" },
-          busy === "github" ? (0, import_react6.createElement)(
-            import_react6.Fragment,
-            null,
-            (0, import_react6.createElement)("p", { role: "status", className: "gb-account-hint" }, t("Finish signing in in your browser.")),
-            (0, import_react6.createElement)(
-              "div",
-              { className: "gb-account-actions" },
-              authorizationURL && (0, import_react6.createElement)("a", {
-                href: authorizationURL,
-                target: "_blank",
-                rel: "noopener noreferrer"
-              }, t("Open GitHub sign-in")),
-              button(t("Cancel"), () => finishGithub(githubFlow.current, null))
-            )
-          ) : button((0, import_react6.createElement)(import_react6.Fragment, null, (0, import_react6.createElement)(GitHubMark), t("Sign in with GitHub")), () => void startGithub(), {
-            className: "gb-account-github-button",
-            disabled: !!busy
-          })
-        ),
-        (0, import_react6.createElement)("label", null, t("Username"), (0, import_react6.createElement)("input", {
-          type: "text",
-          value: username,
-          autoComplete: "username",
-          required: true,
-          spellCheck: false,
-          autoCapitalize: "none",
-          disabled: !!busy,
-          onChange: (event) => setUsername(event.target.value)
-        })),
-        (0, import_react6.createElement)("label", null, t("Password"), (0, import_react6.createElement)("input", {
-          key: registering ? "new" : "current",
-          type: "password",
-          name: "password",
-          required: true,
-          autoComplete: registering ? "new-password" : "current-password",
-          disabled: !!busy
-        })),
+    (0, import_react6.createElement)(
+      "div",
+      { className: "gb-account-card" },
+      signedIn ? (0, import_react6.createElement)(
+        import_react6.Fragment,
+        null,
         (0, import_react6.createElement)(
           "div",
-          { className: "gb-account-actions" },
+          { className: "gb-account-signed-in" },
           (0, import_react6.createElement)(
-            "button",
-            { type: "submit", className: "gb-account-primary", disabled: !!busy },
-            t(registering ? "Create account" : "Sign in")
+            "span",
+            { className: "gb-account-badge" },
+            account.provider === "github" ? (0, import_react6.createElement)(GitHubMark) : (0, import_react6.createElement)(Icon, { name: "globe", size: 16 })
           ),
-          button(t(registering ? "Use an existing account" : "Create an account"), () => {
-            setRegistering((value) => !value);
-            setError("");
-          }, { disabled: !!busy })
+          (0, import_react6.createElement)(
+            "div",
+            { className: "gb-account-identity" },
+            (0, import_react6.createElement)("strong", null, account.provider === "github" ? "@" + account.username : account.username),
+            (0, import_react6.createElement)("span", { className: "gb-account-hint gb-account-server" }, account.server)
+          )
+        ),
+        (0, import_react6.createElement)(Devices, {
+          key: account.deviceId,
+          account,
+          busy: !!busy,
+          onRename: (deviceId, name) => mutate("rename", { deviceId, name }),
+          onRevoke: (deviceId) => mutate("revoke", { deviceId })
+        })
+      ) : account ? (0, import_react6.createElement)(
+        import_react6.Fragment,
+        null,
+        (0, import_react6.createElement)("p", { className: "gb-account-hint" }, t("Sign in on your other devices to access their workbenches and available remote sessions.")),
+        (0, import_react6.createElement)(
+          "form",
+          { className: "gb-account-form", onSubmit: submit2 },
+          (0, import_react6.createElement)("label", { className: "gb-account-relay" }, t("Relay server"), (0, import_react6.createElement)("input", {
+            type: "url",
+            value: server,
+            placeholder: "wss://relay.example.org/v1/link",
+            required: true,
+            spellCheck: false,
+            disabled: !!busy,
+            onChange: (event) => setEditingServer(event.target.value)
+          })),
+          (githubAvailable || busy === "github") && (0, import_react6.createElement)(
+            "div",
+            { className: "gb-account-github" },
+            busy === "github" ? (0, import_react6.createElement)(
+              import_react6.Fragment,
+              null,
+              (0, import_react6.createElement)("p", { role: "status", className: "gb-account-hint" }, t("Finish signing in in your browser.")),
+              (0, import_react6.createElement)(
+                "div",
+                { className: "gb-account-actions" },
+                authorizationURL && (0, import_react6.createElement)("a", {
+                  href: authorizationURL,
+                  target: "_blank",
+                  rel: "noopener noreferrer"
+                }, t("Open GitHub sign-in")),
+                button(t("Cancel"), () => finishGithub(githubFlow.current, null))
+              )
+            ) : button((0, import_react6.createElement)(import_react6.Fragment, null, (0, import_react6.createElement)(GitHubMark), t("Sign in with GitHub")), () => void startGithub(), {
+              className: "gb-account-github-button",
+              disabled: !!busy
+            })
+          ),
+          (0, import_react6.createElement)("label", null, t("Username"), (0, import_react6.createElement)("input", {
+            type: "text",
+            value: username,
+            autoComplete: "username",
+            required: true,
+            spellCheck: false,
+            autoCapitalize: "none",
+            disabled: !!busy,
+            onChange: (event) => setUsername(event.target.value)
+          })),
+          (0, import_react6.createElement)("label", null, t("Password"), (0, import_react6.createElement)("input", {
+            key: registering ? "new" : "current",
+            type: "password",
+            name: "password",
+            required: true,
+            autoComplete: registering ? "new-password" : "current-password",
+            disabled: !!busy
+          })),
+          (0, import_react6.createElement)(
+            "div",
+            { className: "gb-account-actions" },
+            (0, import_react6.createElement)(
+              "button",
+              { type: "submit", className: "gb-account-primary", disabled: !!busy },
+              t(registering ? "Create account" : "Sign in")
+            ),
+            button(t(registering ? "Use an existing account" : "Create an account"), () => {
+              setRegistering((value) => !value);
+              setError("");
+            }, { disabled: !!busy })
+          )
         )
+      ) : !loadError && (0, import_react6.createElement)("p", { role: "status", className: "gb-account-hint" }, t("Connecting…")),
+      (error || loadError || account?.error) && (0, import_react6.createElement)(
+        "p",
+        { role: "alert", className: "gb-account-error" },
+        error || loadError || hostText(account.error)
+      ),
+      !account && loadError && (0, import_react6.createElement)(
+        "div",
+        { className: "gb-account-actions" },
+        button(t("Retry"), () => setRevision((value) => value + 1))
       )
-    ) : !loadError && (0, import_react6.createElement)("p", { role: "status" }, t("Connecting…")),
-    (error || loadError || account?.error) && (0, import_react6.createElement)(
-      "p",
-      { role: "alert", className: "gb-account-error" },
-      error || loadError || hostText(account.error)
-    ),
-    !account && loadError && button(t("Retry"), () => setRevision((value) => value + 1))
+    )
   );
 }
 var import_react6, accountChanges, button;
 var init_relay_account2 = __esm({
   "src/client/relay-account.js"() {
     import_react6 = require("react");
+    init_chat_ui();
     init_connector_marks();
     init_i18n();
     init_open_window();
@@ -36230,6 +36250,24 @@ var init_machine_copy = __esm({
       "Workbenches added by invitation": ["通过邀请添加的工作台", "招待で追加したワークベンチ", "초대로 추가한 작업 공간", "Espacios de trabajo añadidos por invitación", "Espaces de travail ajoutés sur invitation", "Per Einladung hinzugefügte Arbeitsbereiche"],
       "Access granted by invitation": ["通过邀请授予的访问权限", "招待で許可したアクセス", "초대로 부여한 접근 권한", "Acceso concedido por invitación", "Accès accordés sur invitation", "Per Einladung erteilte Zugriffe"],
       "Standalone devices": ["独立设备", "スタンドアロン端末", "독립형 기기", "Dispositivos independientes", "Appareils autonomes", "Eigenständige Geräte"],
+      "More connections": ["更多连接", "その他の接続", "기타 연결", "Más conexiones", "Autres connexions", "Weitere Verbindungen"],
+      "System permissions": ["系统权限", "システムの権限", "시스템 권한", "Permisos del sistema", "Autorisations système", "Systemberechtigungen"],
+      "Connect to standalone Computer Host desktops and terminals": [
+        "连接独立 Computer Host 的桌面与终端",
+        "スタンドアロンの Computer Host のデスクトップとターミナルに接続",
+        "독립형 Computer Host의 데스크톱 및 터미널에 연결",
+        "Conectar con escritorios y terminales de Computer Host independientes",
+        "Se connecter aux bureaux et terminaux d’un Computer Host autonome",
+        "Mit Desktops und Terminals eigenständiger Computer Hosts verbinden"
+      ],
+      "Manage remote worker nodes and dispatch board tasks": [
+        "管理远程工作节点并派发看板任务",
+        "リモートワーカーノードを管理し、ボードのタスクを割り当て",
+        "원격 워커 노드를 관리하고 보드 작업을 배정",
+        "Gestionar nodos remotos y asignar tareas del tablero",
+        "Gérer les nœuds distants et répartir les tâches du tableau",
+        "Remote-Worker-Knoten verwalten und Board-Aufgaben verteilen"
+      ],
       Devices: ["设备", "端末", "기기", "Dispositivos", "Appareils", "Geräte"],
       "Remote devices": ["远程设备", "リモート端末", "원격 기기", "Dispositivos remotos", "Appareils distants", "Remote-Geräte"],
       "Worker cluster": ["工作节点", "ワーカークラスター", "워커 클러스터", "Clúster de nodos", "Cluster de nœuds", "Worker-Cluster"],
@@ -79543,211 +79581,638 @@ function observeWorkbench(read, delay, onWake = () => {
 }
 
 // src/client/remote-workbenches.css
-var remote_workbenches_default = `.gb-workbenches {
+var remote_workbenches_default = `.gb-modal:has(.gb-workbenches) {
+  --gb-modal-width: 68rem;
+  background: var(--bt-main);
+}
+
+.gb-modal:has(.gb-workbenches) .gb-modal-head {
+  background: var(--bt-card);
+  padding: 14px var(--gb-modal-gutter);
+}
+
+.gb-modal:has(.gb-workbenches) .gb-modal-body {
+  padding: 18px var(--gb-modal-gutter) 24px;
+}
+
+.gb-workbenches {
   min-width: 0;
   color: var(--bt-ink);
 }
-.gb-workbenches h3 { margin: 0; font-size: 16px; }
+
+.gb-workbenches h3 {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--bt-ink-2);
+}
+
 .gb-workbenches :is(button, input, select, textarea) {
   min-width: 0;
-  min-height: 38px;
-  padding: 7px 11px;
-  border: 1px solid var(--bt-line-2);
-  border-radius: 8px;
+  min-height: 34px;
+  padding: 6px 13px;
+  border: 0.5px solid var(--bt-line-2);
+  border-radius: 9px;
   background: var(--bt-card);
   color: inherit;
   font: inherit;
+  font-size: 13px;
 }
-.gb-workbenches label { display: grid; gap: 5px; min-width: 0; }
+
+.gb-workbenches :is(input, select, textarea) {
+  background: var(--bt-main);
+}
+
+.gb-workbenches label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--bt-ink-2);
+}
+
 .gb-workbenches button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: 6px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;
 }
-.gb-workbenches button:hover:not(:disabled) { background: var(--bt-hover); }
-.gb-workbenches button:disabled { opacity: .55; cursor: default; }
+
+.gb-workbenches .gb-wb-btn-sm {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+
+.gb-workbenches .gb-wb-btn-xs {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.gb-workbenches button:hover:not(:disabled) {
+  background: var(--bt-hover);
+}
+
+.gb-workbenches button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
 .gb-workbenches button[aria-pressed="true"] {
-  border-color: var(--bt-accent);
+  border-color: color-mix(in srgb, var(--bt-accent) 45%, transparent);
   background: var(--bt-accent-soft);
-  font-weight: 650;
-}
-.gb-workbenches .gb-wb-primary {
-  border-color: var(--bt-accent);
-  background: var(--bt-accent);
-  color: var(--bt-accent-ink);
+  color: var(--bt-ink);
   font-weight: 600;
 }
-.gb-workbenches .gb-wb-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--bt-accent) 86%, var(--bt-ink));
+
+.gb-workbenches .gb-wb-primary {
+  border-color: transparent;
+  background: var(--bt-accent);
+  color: var(--bt-accent-ink, #fff);
+  font-weight: 560;
 }
-.gb-workbenches .gb-wb-subtle { border-color: transparent; color: var(--bt-ink-2); }
-.gb-workbenches .gb-wb-destructive { color: var(--bt-danger); }
-.gb-wb-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+.gb-workbenches .gb-wb-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bt-accent) 88%, #000);
+}
+
+.gb-workbenches .gb-wb-soft-accent {
+  border-color: color-mix(in srgb, var(--bt-accent) 26%, transparent);
+  background: var(--bt-accent-soft);
+  color: var(--bt-accent);
+  font-weight: 560;
+}
+
+.gb-workbenches .gb-wb-soft-accent:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bt-accent) 20%, transparent);
+}
+
+.gb-workbenches .gb-wb-subtle {
+  border-color: transparent;
+  background: transparent;
+  color: var(--bt-ink-2);
+}
+
+.gb-workbenches .gb-wb-destructive {
+  border-color: color-mix(in srgb, var(--bt-danger) 24%, transparent);
+  background: var(--bt-danger-soft);
+  color: var(--bt-danger);
+}
+
+.gb-workbenches .gb-wb-destructive:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bt-danger) 22%, transparent);
+}
+
+.gb-wb-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
 .gb-wb-home {
   display: grid;
-  grid-template: 'saved device' auto 'account device' 1fr / minmax(0, 1.5fr) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+  gap: 20px;
   align-items: start;
 }
-.gb-wb-home:not(:has(> .gb-account)) { grid-template-rows: auto 0; row-gap: 0; }
-.gb-wb-saved { grid-area: saved; }
-.gb-wb-actions { grid-area: device; }
-.gb-wb-home > .gb-account { grid-area: account; min-width: 0; }
-.gb-wb-surface {
+
+.gb-wb-col-main,
+.gb-wb-actions {
   display: grid;
   align-content: start;
+  gap: 18px;
   min-width: 0;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--bt-line);
-  border-radius: 12px;
-  background: var(--bt-main);
 }
-.gb-wb-local {
+
+.gb-wb-section {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.gb-wb-sec-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 28px;
+  padding-inline: 2px;
 }
+
+.gb-wb-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--bt-tag-bg);
+  color: var(--bt-ink-2);
+  font-size: 11px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-wb-card {
+  display: grid;
+  min-width: 0;
+  border: 0.5px solid var(--bt-glass-rim, var(--bt-line-2));
+  border-radius: 14px;
+  background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
+  overflow: hidden;
+}
+
 .gb-wb-active {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  padding: 12px;
+  padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--bt-accent) 25%, var(--bt-line));
-  border-radius: 10px;
+  border-radius: 12px;
   background: color-mix(in srgb, var(--bt-accent) 7%, var(--bt-card));
 }
-.gb-wb-identity { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.gb-wb-identity h3 { font-size: 20px; }
-.gb-wb-identity strong { display: block; }
+
+.gb-wb-identity {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.gb-wb-active .gb-wb-identity h3 {
+  font-size: 18px;
+  line-height: 1.25;
+  color: var(--bt-ink);
+}
+
+.gb-wb-peer-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gb-wb-peer-meta strong {
+  display: block;
+  font-size: 13.5px;
+  line-height: 1.35;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .gb-wb-device-icon {
   display: grid;
   flex: none;
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  background: var(--bt-hover);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bt-sidebar) 85%, var(--bt-hover));
   color: var(--bt-ink-2);
+  box-shadow: inset 0 0 0 0.5px var(--bt-line);
 }
+
+.gb-wb-device-icon[data-online] {
+  background: color-mix(in srgb, var(--bt-accent) 12%, transparent);
+  color: var(--bt-accent);
+  box-shadow: none;
+}
+
 .gb-wb-active .gb-wb-device-icon {
   background: var(--bt-accent-soft);
   color: var(--bt-accent);
 }
-.gb-wb-muted, .gb-workbenches code { color: var(--bt-ink-2); font-size: 12px; }
-.gb-workbenches code { overflow-wrap: anywhere; }
-.gb-workbenches .gb-wb-empty {
-  padding: 14px 12px;
-  border-radius: 8px;
-  background: var(--bt-card);
+
+.gb-wb-muted,
+.gb-workbenches code {
+  color: var(--bt-ink-2);
+  font-size: 12px;
+}
+
+.gb-workbenches code {
+  overflow-wrap: anywhere;
+}
+
+.gb-wb-peers-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 16px;
+  font-size: 13px;
   color: var(--bt-ink-2);
 }
-.gb-wb-peer-list, .gb-wb-incoming-list, .gb-wb-cards { margin: 0; padding: 0; list-style: none; }
-.gb-wb-peer-list { display: grid; gap: 8px; }
+
+.gb-wb-empty-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+}
+
+.gb-workbenches .gb-wb-empty {
+  color: var(--bt-ink-2);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.gb-wb-peer-list,
+.gb-wb-incoming-list,
+.gb-wb-cards {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gb-wb-peer-list {
+  display: grid;
+}
+
 .gb-wb-peer-list > li {
   min-width: 0;
-  padding: 10px;
-  border: 1px solid var(--bt-line);
-  border-radius: 10px;
-  background: var(--bt-card);
+  padding: 12px 15px;
+  transition: background-color 0.12s ease;
 }
-.gb-wb-peer-list > li[aria-current] { border-color: var(--bt-accent); }
-.gb-wb-peer-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.gb-wb-peer-row > .gb-wb-identity { flex: 1 1 12rem; }
-.gb-wb-peer-row .gb-wb-identity > div { min-width: 0; }
+
+.gb-wb-peer-list > li + li {
+  border-top: 0.5px solid var(--bt-line);
+}
+
+.gb-wb-peer-list > li[aria-current] {
+  background: color-mix(in srgb, var(--bt-accent) 6%, var(--bt-card));
+}
+
+.gb-wb-peer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.gb-wb-peer-row > .gb-wb-identity {
+  flex: 1 1 11rem;
+}
+
+.gb-wb-availability {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .gb-wb-availability::before {
   content: '';
-  display: inline-block;
+  flex: none;
   width: 6px;
   height: 6px;
-  margin-inline-end: 6px;
   border-radius: 50%;
-  background: currentColor;
-  vertical-align: 2px;
+  background: var(--bt-ink-3);
 }
-.gb-wb-availability[data-online='true']::before { color: var(--bt-success, #22804c); }
-.gb-wb-confirm, .gb-wb-review, .gb-workbenches .gb-wb-notice {
+
+.gb-wb-availability[data-online='true'] {
+  color: color-mix(in srgb, var(--bt-green, #00c972) 65%, var(--bt-ink-2));
+}
+
+.gb-wb-availability[data-online='true']::before {
+  background: var(--bt-green, #00c972);
+}
+
+.gb-wb-confirm,
+.gb-wb-review,
+.gb-workbenches .gb-wb-notice {
   display: grid;
   gap: 8px;
-  padding: 10px;
-  border: 1px solid var(--bt-line);
-  border-radius: 8px;
-  background: var(--bt-hover);
+  padding: 10px 12px;
+  border: 0.5px solid var(--bt-line-2);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bt-sidebar) 80%, var(--bt-card));
 }
-.gb-wb-confirm { margin-top: 8px; }
+
+.gb-workbenches .gb-wb-notice[role='alert'] {
+  margin-bottom: 14px;
+  border-color: color-mix(in srgb, var(--bt-danger) 28%, transparent);
+  background: var(--bt-danger-soft);
+  color: var(--bt-danger);
+}
+
+.gb-wb-confirm {
+  margin-top: 10px;
+}
+
 .gb-wb-disclosure {
   min-width: 0;
-  border: 1px solid var(--bt-line);
-  border-radius: 10px;
+  border: 0.5px solid var(--bt-glass-rim, var(--bt-line-2));
+  border-radius: 12px;
   background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
 }
+
+.gb-wb-card-disclosure {
+  border: 0;
+  border-top: 0.5px solid var(--bt-line);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.gb-wb-card-disclosure-only {
+  border-top: 0;
+}
+
 .gb-wb-disclosure > summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 11px;
+  padding: 11px 14px;
   min-height: 42px;
-  font-weight: 600;
+  font-size: 13px;
+  font-weight: 560;
   cursor: pointer;
   list-style: none;
+  user-select: none;
 }
-.gb-wb-disclosure > summary::-webkit-details-marker { display: none; }
-.gb-wb-disclosure > summary svg, .gb-wb-tools svg { flex: none; }
+
+.gb-wb-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gb-wb-disclosure > summary svg,
+.gb-wb-tools svg {
+  flex: none;
+}
+
 .gb-wb-disclosure > summary::after {
   content: '';
   width: 6px;
   height: 6px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
-  margin-inline-start: auto;
+  border-right: 1.5px solid var(--bt-ink-2);
+  border-bottom: 1.5px solid var(--bt-ink-2);
+  transform: rotate(45deg) translateY(-1px);
+  margin-inline: auto 4px;
   flex: none;
+  transition: transform 0.14s ease;
 }
-.gb-wb-disclosure[open] > summary::after { transform: rotate(225deg); }
-.gb-wb-disclosure > :is(form, .gb-wb-access) { display: grid; gap: 10px; padding: 0 11px 11px; }
-.gb-wb-pair { border-color: color-mix(in srgb, var(--bt-accent) 35%, var(--bt-line)); }
-.gb-wb-pair > summary { color: var(--bt-accent); }
-.gb-wb-incoming-list > li { padding: 8px 0; border-top: 1px solid var(--bt-line); }
+
+.gb-wb-disclosure[open] > summary::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.gb-wb-disclosure > :is(form, .gb-wb-access) {
+  display: grid;
+  gap: 10px;
+  padding: 0 14px 14px;
+}
+
+.gb-wb-disclosure > .gb-wb-invited-wrap {
+  padding: 0;
+  border-top: 0.5px solid var(--bt-line);
+}
+
+.gb-wb-pair {
+  border-color: color-mix(in srgb, var(--bt-accent) 32%, var(--bt-line));
+}
+
+.gb-wb-pair > summary {
+  color: var(--bt-accent);
+}
+
+.gb-wb-incoming-list > li {
+  padding: 9px 0;
+  border-top: 0.5px solid var(--bt-line);
+}
+
 .gb-wb-tools {
   display: grid;
-  gap: 8px;
-  padding-top: 12px;
-  border-top: 1px solid var(--bt-line);
 }
-.gb-wb-tools button { justify-content: flex-start; text-align: start; }
 
-.gb-wb-target { display: grid; gap: 12px; }
-.gb-wb-connection { display: flex; align-items: center; gap: 6px; color: var(--bt-ink-2); font-size: 12px; }
-.gb-wb-connection::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.gb-wb-connection[data-state='connected']::before { color: var(--bt-success, #22804c); }
-.gb-wb-connection[data-state='error']::before { color: var(--bt-danger); }
-.gb-wb-switch { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
-.gb-wb-switch > label { flex: 0 1 240px; }
-.gb-wb-switch > .gb-wb-nav { margin-inline-start: auto; }
-.gb-wb-target-body { min-width: 0; border-top: 1px solid var(--bt-line); padding-top: 12px; }
-.gb-wb-target-body label { margin-block: 8px; }
-.gb-wb-refresh { margin-inline-start: auto; }
-.gb-wb-cards li { margin-block: 8px; }
-.gb-wb-cards button { max-width: 100%; text-align: start; }
-.gb-wb-messages { list-style: none; padding: 0; max-height: 36vh; overflow: auto; }
-.gb-wb-messages li { padding: 6px 0; border-top: 1px solid var(--bt-line); }
-.gb-wb-messages p { margin: 3px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.gb-wb-form { margin-block: 10px; }
-.gb-wb-form textarea { min-height: 64px; resize: vertical; }
+.gb-workbenches .gb-wb-tool-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  padding: 11px 15px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+}
 
-@media (max-width: 695px) {
-  .gb-wb-home { grid-template: 'saved' 'device' 'account' / minmax(0, 1fr); gap: 12px; }
-  .gb-wb-home:not(:has(> .gb-account)) { grid-template: 'saved' 'device' / minmax(0, 1fr); row-gap: 12px; }
-  .gb-wb-surface { padding: 12px; }
-  .gb-workbenches button, .gb-workbenches select { min-height: 42px; }
-  .gb-wb-switch > label { flex-basis: 100%; }
-  .gb-wb-switch > .gb-wb-nav { margin-inline-start: 0; }
+.gb-workbenches .gb-wb-tool-row + .gb-wb-tool-row {
+  border-top: 0.5px solid var(--bt-line);
+}
+
+.gb-workbenches .gb-wb-tool-row:hover:not(:disabled) {
+  background: var(--bt-hover);
+}
+
+.gb-wb-tool-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+}
+
+.gb-wb-tool-copy {
+  display: grid;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.gb-wb-tool-copy strong {
+  font-size: 13.5px;
+  line-height: 1.3;
+  font-weight: 560;
+  color: var(--bt-ink);
+}
+
+.gb-wb-tool-desc {
+  font-size: 12px;
+  line-height: 1.4;
+  font-weight: 400;
+  color: var(--bt-ink-2);
+}
+
+.gb-wb-tool-chevron {
+  display: inline-flex;
+  color: var(--bt-ink-3);
+  transition: transform 0.14s ease, color 0.14s ease;
+}
+
+.gb-workbenches .gb-wb-tool-row:hover:not(:disabled) .gb-wb-tool-chevron {
+  transform: translateX(2px);
+  color: var(--bt-ink-2);
+}
+
+.gb-wb-target {
+  display: grid;
+  gap: 14px;
+}
+
+.gb-wb-connection {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bt-ink-2);
+  font-size: 12px;
+}
+
+.gb-wb-connection::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gb-wb-connection[data-state='connected']::before {
+  color: var(--bt-green, #00c972);
+}
+
+.gb-wb-connection[data-state='error']::before {
+  color: var(--bt-danger);
+}
+
+.gb-wb-switch {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.gb-wb-switch > label {
+  flex: 0 1 240px;
+}
+
+.gb-wb-switch > .gb-wb-nav {
+  margin-inline-start: auto;
+}
+
+.gb-wb-target-body {
+  min-width: 0;
+  border-top: 0.5px solid var(--bt-line);
+  padding-top: 12px;
+}
+
+.gb-wb-target-body label {
+  margin-block: 8px;
+}
+
+.gb-wb-refresh {
+  margin-inline-start: auto;
+}
+
+.gb-wb-cards li {
+  margin-block: 8px;
+}
+
+.gb-wb-cards button {
+  max-width: 100%;
+  text-align: start;
+  white-space: normal;
+}
+
+.gb-wb-messages {
+  list-style: none;
+  padding: 0;
+  max-height: 36vh;
+  overflow: auto;
+}
+
+.gb-wb-messages li {
+  padding: 6px 0;
+  border-top: 0.5px solid var(--bt-line);
+}
+
+.gb-wb-messages p {
+  margin: 3px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.gb-wb-form {
+  margin-block: 10px;
+}
+
+.gb-wb-form textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+
+@media (max-width: 760px) {
+  .gb-wb-home {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .gb-workbenches :is(button:not(.gb-wb-btn-xs, .gb-wb-host-finder, .gb-wb-tool-row), select) {
+    min-height: 38px;
+  }
+  .gb-wb-switch > label {
+    flex-basis: 100%;
+  }
+  .gb-wb-switch > .gb-wb-nav {
+    margin-inline-start: 0;
+  }
 }
 `;
 
@@ -80085,16 +80550,27 @@ function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close,
   return (0, import_react129.createElement)(
     import_react129.Fragment,
     null,
-    (0, import_react129.createElement)(Status, { result: peers }),
-    peers.error && button11(t("Refresh"), refreshPeers),
+    (peers.error || peers.value == null) && (0, import_react129.createElement)(
+      "div",
+      { className: "gb-wb-peers-status" },
+      (0, import_react129.createElement)(Status, { result: peers }),
+      peers.error && button11(t("Refresh"), refreshPeers, { className: "gb-wb-btn-xs" })
+    ),
     peers.value?.length === 0 && (0, import_react129.createElement)(
-      "p",
-      { className: "gb-wb-empty" },
-      m(accountUI ? "Workbenches on the same relay account appear here." : "No paired workbenches yet.")
+      "div",
+      { className: "gb-wb-empty-wrap" },
+      (0, import_react129.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react129.createElement)(Icon, { name: "monitor", size: 18 })),
+      (0, import_react129.createElement)(
+        "p",
+        { className: "gb-wb-empty" },
+        m(accountUI ? "Workbenches on the same relay account appear here." : "No paired workbenches yet.")
+      )
     ),
     peers.value?.length > 0 && (0, import_react129.createElement)("ul", { className: "gb-wb-peer-list" }, peers.value.map((peer) => {
       const name = peer.name || peer.id;
       const current2 = peer.id === activePeer?.id;
+      const online = peer.account ? !!peer.online : true;
+      const actionable = current2 || online;
       return (0, import_react129.createElement)(
         "li",
         { key: peer.id, "aria-current": current2 || void 0 },
@@ -80104,23 +80580,32 @@ function WorkbenchPeers({ peers, opening, open, refreshPeers, activePeer, close,
           (0, import_react129.createElement)(
             "div",
             { className: "gb-wb-identity" },
-            (0, import_react129.createElement)("span", { className: "gb-wb-device-icon" }, (0, import_react129.createElement)(Icon, { name: "monitor", size: 20 })),
-            (0, import_react129.createElement)("div", null, (0, import_react129.createElement)("strong", null, name), peer.account ? (0, import_react129.createElement)(
+            (0, import_react129.createElement)(
               "span",
-              { className: "gb-wb-muted gb-wb-availability", "data-online": !!peer.online },
-              t(peer.online ? "On your account · online" : "On your account · offline")
-            ) : (0, import_react129.createElement)("code", null, peer.fingerprint))
+              { className: "gb-wb-device-icon", "data-online": actionable || void 0 },
+              (0, import_react129.createElement)(Icon, { name: "monitor", size: 18 })
+            ),
+            (0, import_react129.createElement)(
+              "div",
+              { className: "gb-wb-peer-meta" },
+              (0, import_react129.createElement)("strong", { title: name }, name),
+              peer.account ? (0, import_react129.createElement)(
+                "span",
+                { className: "gb-wb-muted gb-wb-availability", "data-online": !!peer.online },
+                t(peer.online ? "On your account · online" : "On your account · offline")
+              ) : (0, import_react129.createElement)("code", null, peer.fingerprint)
+            )
           ),
           (0, import_react129.createElement)(
             "div",
             { className: "gb-wb-nav" },
             button11(t(opening?.id === peer.id ? "Connecting…" : current2 ? "Return to workbench" : "Open workbench"), current2 ? close : () => open(peer.id), {
-              className: "gb-wb-peer-open gb-wb-primary",
+              className: actionable ? "gb-wb-peer-open gb-wb-primary gb-wb-btn-sm" : "gb-wb-peer-open gb-wb-btn-sm",
               disabled: disabled || !current2 && peer.account && !peer.online,
               "aria-label": current2 ? void 0 : t("Open workbench: {name}", { name })
             }),
             !peer.account && button11(t("Forget"), () => forget(peer), {
-              className: "gb-wb-subtle",
+              className: "gb-wb-subtle gb-wb-btn-xs",
               disabled,
               "aria-label": t("Forget {name}", { name })
             })
@@ -80172,7 +80657,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     (0, import_react129.createElement)(
       "div",
       { className: "gb-wb-nav" },
-      button11(t("Cancel"), () => setConfirm(null), { disabled }),
+      button11(t("Cancel"), () => setConfirm(null), { className: "gb-wb-btn-xs", disabled }),
       button11(t("Confirm"), () => run2(async () => {
         if (confirm2.incoming) {
           await call("phone-remove", { id: peer.id });
@@ -80182,7 +80667,7 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
           refreshPeers();
         }
         setConfirm(null);
-      }), { className: "gb-wb-destructive", disabled })
+      }), { className: "gb-wb-destructive gb-wb-btn-xs", disabled })
     )
   );
   const submitOffer = (e) => {
@@ -80207,6 +80692,8 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
     forget: (peer) => setConfirm({ peer, incoming: false }),
     confirmForget: (peer) => !confirm2?.incoming && confirmation(peer)
   };
+  const showInboundAccess = !accountUI || incoming.length > 0;
+  const showLocalSection = Boolean(localSessions || showInboundAccess || activePeer);
   return (0, import_react129.createElement)(
     import_react129.Fragment,
     null,
@@ -80215,122 +80702,182 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
       "div",
       { className: "gb-wb-home" },
       (0, import_react129.createElement)(
-        "section",
-        { className: "gb-wb-saved gb-wb-surface", "aria-labelledby": savedHeading },
-        (0, import_react129.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
-        (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: accountPeers, accountUI }),
-        invitedPeers?.length > 0 && (0, import_react129.createElement)(
-          "details",
-          { className: "gb-wb-disclosure" },
-          (0, import_react129.createElement)("summary", null, m("Workbenches added by invitation")),
+        "div",
+        { className: "gb-wb-col-main" },
+        (0, import_react129.createElement)(
+          "section",
+          { className: "gb-wb-saved gb-wb-section", "aria-labelledby": savedHeading },
           (0, import_react129.createElement)(
             "div",
-            { className: "gb-wb-access" },
-            (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: { value: invitedPeers } })
-          )
-        ),
-        !accountUI && (0, import_react129.createElement)(
-          "details",
-          { className: "gb-wb-disclosure gb-wb-pair" },
-          (0, import_react129.createElement)("summary", null, (0, import_react129.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
-          (0, import_react129.createElement)(
-            "form",
-            { onSubmit: submitOffer },
-            (0, import_react129.createElement)("label", null, t("Workbench invitation"), (0, import_react129.createElement)("input", {
-              type: "password",
-              autoComplete: "off",
-              spellCheck: false,
-              value: offer,
-              disabled,
-              onChange: (e) => {
-                setOffer(e.target.value);
-                setReview(null);
-              }
-            })),
-            review && (0, import_react129.createElement)(
-              "div",
-              { className: "gb-wb-review" },
-              (0, import_react129.createElement)("p", null, t("Compare this fingerprint in the remote workbench.")),
-              (0, import_react129.createElement)("strong", null, review.name || review.id),
-              (0, import_react129.createElement)("code", null, review.fingerprint)
-            ),
-            (0, import_react129.createElement)(
-              "button",
-              { type: "submit", className: "gb-wb-primary", disabled: disabled || !offer.trim() },
-              t(review ? "Confirm pairing" : "Check invitation")
-            )
-          )
-        )
-      ),
-      (0, import_react129.createElement)(
-        "aside",
-        { className: "gb-wb-actions gb-wb-surface", "aria-labelledby": localHeading },
-        (0, import_react129.createElement)(
-          "div",
-          { className: "gb-wb-local" },
-          (0, import_react129.createElement)("h3", { id: localHeading }, m("This device")),
-          activePeer && button11(t("Return to workbench"), goLocal || close, { disabled })
-        ),
-        localSessions,
-        (!accountUI || incoming.length > 0) && (0, import_react129.createElement)(
-          "details",
-          { className: "gb-wb-disclosure" },
-          (0, import_react129.createElement)(
-            "summary",
-            null,
-            (0, import_react129.createElement)(Icon, { name: "sliders", size: 16 }),
-            m(accountUI ? "Access granted by invitation" : "Access to this workbench")
+            { className: "gb-wb-sec-head" },
+            (0, import_react129.createElement)("h3", { id: savedHeading }, accountUI ? m("Workbenches") : t("Paired workbenches")),
+            accountPeers.value?.length > 0 && (0, import_react129.createElement)("span", { className: "gb-wb-count", "aria-hidden": true }, accountPeers.value.length)
           ),
           (0, import_react129.createElement)(
             "div",
-            { className: "gb-wb-access" },
-            (0, import_react129.createElement)(Status, { result: inbound }),
-            (0, import_react129.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
-            !accountUI && inbound.value && (inbound.value.on ? button11(t("Create workbench invitation"), () => run2(async () => {
-              const result = await call("phone-pair", { scope: "workbench" });
-              setCopied(false);
-              setInvitation(result.pairing);
-            }), { disabled }) : button11(t("Enable team link"), () => run2(async () => {
-              await call("phone-set", { on: true });
-              setRefresh((n) => n + 1);
-            }), { disabled })),
-            invitation && (0, import_react129.createElement)(
+            { className: "gb-wb-card" },
+            (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: accountPeers, accountUI })
+          ),
+          invitedPeers?.length > 0 && (0, import_react129.createElement)(
+            "details",
+            { className: "gb-wb-disclosure" },
+            (0, import_react129.createElement)("summary", null, (0, import_react129.createElement)("span", null, m("Workbenches added by invitation"))),
+            (0, import_react129.createElement)(
               "div",
-              { className: "gb-wb-review" },
-              (0, import_react129.createElement)("label", null, t("One-time invitation"), (0, import_react129.createElement)("input", {
+              { className: "gb-wb-access gb-wb-invited-wrap" },
+              (0, import_react129.createElement)(WorkbenchPeers, { ...peerList, peers: { value: invitedPeers } })
+            )
+          ),
+          !accountUI && (0, import_react129.createElement)(
+            "details",
+            { className: "gb-wb-disclosure gb-wb-pair" },
+            (0, import_react129.createElement)("summary", null, (0, import_react129.createElement)(Icon, { name: "add", size: 16 }), t("Pair another workbench")),
+            (0, import_react129.createElement)(
+              "form",
+              { onSubmit: submitOffer },
+              (0, import_react129.createElement)("label", null, t("Workbench invitation"), (0, import_react129.createElement)("input", {
                 type: "password",
-                value: invitation.uri,
-                readOnly: true,
                 autoComplete: "off",
-                onFocus: (e) => e.target.select()
+                spellCheck: false,
+                value: offer,
+                disabled,
+                onChange: (e) => {
+                  setOffer(e.target.value);
+                  setReview(null);
+                }
               })),
-              (0, import_react129.createElement)("code", null, invitation.fingerprint),
-              button11(copied ? t("Copied") : t("Copy"), () => run2(async () => {
-                if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
-                setCopied(true);
-              }), { disabled })
-            ),
-            incoming.length > 0 && (0, import_react129.createElement)("ul", { className: "gb-wb-incoming-list" }, incoming.map((peer) => (0, import_react129.createElement)(
-              "li",
-              { key: peer.id },
+              review && (0, import_react129.createElement)(
+                "div",
+                { className: "gb-wb-review" },
+                (0, import_react129.createElement)("p", null, t("Compare this fingerprint in the remote workbench.")),
+                (0, import_react129.createElement)("strong", null, review.name || review.id),
+                (0, import_react129.createElement)("code", null, review.fingerprint)
+              ),
+              (0, import_react129.createElement)(
+                "button",
+                { type: "submit", className: "gb-wb-primary gb-wb-btn-sm", disabled: disabled || !offer.trim() },
+                t(review ? "Confirm pairing" : "Check invitation")
+              )
+            )
+          )
+        ),
+        accountUI && (0, import_react129.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })
+      ),
+      (0, import_react129.createElement)(
+        "aside",
+        { className: "gb-wb-actions", "aria-labelledby": localHeading },
+        showLocalSection && (0, import_react129.createElement)(
+          "div",
+          { className: "gb-wb-section" },
+          (0, import_react129.createElement)(
+            "div",
+            { className: "gb-wb-sec-head" },
+            (0, import_react129.createElement)("h3", { id: localHeading }, m("This device")),
+            activePeer && button11(t("Return to workbench"), goLocal || close, { className: "gb-wb-btn-xs", disabled })
+          ),
+          (localSessions || showInboundAccess) && (0, import_react129.createElement)(
+            "div",
+            { className: "gb-wb-card" },
+            localSessions,
+            showInboundAccess && (0, import_react129.createElement)(
+              "details",
+              { className: localSessions ? "gb-wb-disclosure gb-wb-card-disclosure" : "gb-wb-disclosure gb-wb-card-disclosure gb-wb-card-disclosure-only" },
+              (0, import_react129.createElement)(
+                "summary",
+                null,
+                (0, import_react129.createElement)(Icon, { name: "sliders", size: 15 }),
+                (0, import_react129.createElement)("span", null, m(accountUI ? "Access granted by invitation" : "Access to this workbench"))
+              ),
               (0, import_react129.createElement)(
                 "div",
-                { className: "gb-wb-peer-row" },
-                (0, import_react129.createElement)("strong", null, peer.name || peer.id),
-                button11(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { disabled })
-              ),
-              confirm2?.incoming && confirmation(peer)
-            )))
+                { className: "gb-wb-access" },
+                (0, import_react129.createElement)(Status, { result: inbound }),
+                (0, import_react129.createElement)("p", { className: "gb-wb-muted" }, t("Paired workbenches can read conversations, send messages, and create or comment on work items.")),
+                !accountUI && inbound.value && (inbound.value.on ? button11(t("Create workbench invitation"), () => run2(async () => {
+                  const result = await call("phone-pair", { scope: "workbench" });
+                  setCopied(false);
+                  setInvitation(result.pairing);
+                }), { className: "gb-wb-btn-sm", disabled }) : button11(t("Enable team link"), () => run2(async () => {
+                  await call("phone-set", { on: true });
+                  setRefresh((n) => n + 1);
+                }), { className: "gb-wb-btn-sm", disabled })),
+                invitation && (0, import_react129.createElement)(
+                  "div",
+                  { className: "gb-wb-review" },
+                  (0, import_react129.createElement)("label", null, t("One-time invitation"), (0, import_react129.createElement)("input", {
+                    type: "password",
+                    value: invitation.uri,
+                    readOnly: true,
+                    autoComplete: "off",
+                    onFocus: (e) => e.target.select()
+                  })),
+                  (0, import_react129.createElement)("code", null, invitation.fingerprint),
+                  button11(copied ? t("Copied") : t("Copy"), () => run2(async () => {
+                    if (!await (0, import_godbot_client_primitives14.writeClipboard)(invitation.uri)) throw new Error(t("Could not copy the invitation. Select and copy the field instead."));
+                    setCopied(true);
+                  }), { className: "gb-wb-btn-xs", disabled })
+                ),
+                incoming.length > 0 && (0, import_react129.createElement)("ul", { className: "gb-wb-incoming-list" }, incoming.map((peer) => (0, import_react129.createElement)(
+                  "li",
+                  { key: peer.id },
+                  (0, import_react129.createElement)(
+                    "div",
+                    { className: "gb-wb-peer-row" },
+                    (0, import_react129.createElement)("strong", null, peer.name || peer.id),
+                    button11(t("Revoke access"), () => setConfirm({ peer, incoming: true }), { className: "gb-wb-btn-xs", disabled })
+                  ),
+                  confirm2?.incoming && confirmation(peer)
+                )))
+              )
+            )
           )
         ),
         (launchDesktop || launchCluster) && (0, import_react129.createElement)(
           "div",
-          { className: "gb-wb-tools" },
-          launchDesktop && button11((0, import_react129.createElement)(import_react129.Fragment, null, (0, import_react129.createElement)(Icon, { name: "terminal", size: 16 }), m("Standalone devices")), launchDesktop, { disabled }),
-          launchCluster && button11((0, import_react129.createElement)(import_react129.Fragment, null, (0, import_react129.createElement)(Icon, { name: "board", size: 16 }), m("Worker cluster")), launchCluster, { disabled })
+          { className: "gb-wb-section" },
+          (0, import_react129.createElement)(
+            "div",
+            { className: "gb-wb-sec-head" },
+            (0, import_react129.createElement)("h3", { id: showLocalSection ? void 0 : localHeading }, m("More connections"))
+          ),
+          (0, import_react129.createElement)(
+            "div",
+            { className: "gb-wb-card gb-wb-tools" },
+            launchDesktop && button11(
+              (0, import_react129.createElement)(
+                import_react129.Fragment,
+                null,
+                (0, import_react129.createElement)("span", { className: "gb-wb-device-icon gb-wb-tool-icon" }, (0, import_react129.createElement)(Icon, { name: "terminal", size: 16 })),
+                (0, import_react129.createElement)(
+                  "span",
+                  { className: "gb-wb-tool-copy" },
+                  (0, import_react129.createElement)("strong", null, m("Standalone devices")),
+                  (0, import_react129.createElement)("span", { className: "gb-wb-tool-desc" }, m("Connect to standalone Computer Host desktops and terminals"))
+                ),
+                (0, import_react129.createElement)("span", { className: "gb-wb-tool-chevron" }, (0, import_react129.createElement)(Icon, { name: "right", size: 15 }))
+              ),
+              launchDesktop,
+              { className: "gb-wb-tool-row", "aria-label": m("Standalone devices"), disabled }
+            ),
+            launchCluster && button11(
+              (0, import_react129.createElement)(
+                import_react129.Fragment,
+                null,
+                (0, import_react129.createElement)("span", { className: "gb-wb-device-icon gb-wb-tool-icon" }, (0, import_react129.createElement)(Icon, { name: "board", size: 16 })),
+                (0, import_react129.createElement)(
+                  "span",
+                  { className: "gb-wb-tool-copy" },
+                  (0, import_react129.createElement)("strong", null, m("Worker cluster")),
+                  (0, import_react129.createElement)("span", { className: "gb-wb-tool-desc" }, m("Manage remote worker nodes and dispatch board tasks"))
+                ),
+                (0, import_react129.createElement)("span", { className: "gb-wb-tool-chevron" }, (0, import_react129.createElement)(Icon, { name: "right", size: 15 }))
+              ),
+              launchCluster,
+              { className: "gb-wb-tool-row", "aria-label": m("Worker cluster"), disabled }
+            )
+          )
         )
-      ),
-      accountUI && (0, import_react129.createElement)(RelayAccountPanel, { initialServer: inbound.value?.server, onChanged: refreshPeers })
+      )
     )
   );
 }
@@ -80518,6 +81065,7 @@ init_loading_transition();
 
 // src/client/machine-local-host.js
 var import_react130 = require("react");
+init_chat_ui();
 init_machine_copy();
 var button12 = (text2, fn2, props = {}) => (0, import_react130.createElement)("button", { type: "button", onClick: fn2, ...props }, m(text2));
 var errors2 = {
@@ -80637,29 +81185,52 @@ function LocalMachineHost({ client, heading: heading2 }) {
   const manageable = !headless || host?.headlessManage === true;
   const canEnable = manageable && !stopping && !starting && (!managed || !host.running);
   const canPair = (managed || headless && external) && !starting && !stopping && host?.online;
+  const lifecycleState = host?.online ? "ready" : managed || starting || stopping ? "pending" : "off";
   return (0, import_react130.createElement)(
     "section",
     { className: "gb-local-host", "aria-label": m("This device") },
     (0, import_react130.createElement)(
       "div",
       { className: "gb-machine-title" },
-      (0, import_react130.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This device")),
-      button12("Check again", () => request4("status"), { disabled: busy })
+      (0, import_react130.createElement)(
+        "div",
+        { className: "gb-machine-header-identity" },
+        (0, import_react130.createElement)(
+          "span",
+          { className: "gb-machine-card-icon", "data-ready": host?.online || void 0 },
+          (0, import_react130.createElement)(Icon, { name: "sliders", size: 19 })
+        ),
+        (0, import_react130.createElement)(
+          "div",
+          { className: "gb-machine-header-copy" },
+          (0, import_react130.createElement)("h3", { tabIndex: -1, ref: heading2 }, m("This device"))
+        )
+      ),
+      button12("Check again", () => request4("status"), { className: "gb-machine-btn-xs", disabled: busy })
     ),
     error && (0, import_react130.createElement)("p", { role: "alert", className: "gb-error" }, m(error)),
-    !host && !error && (0, import_react130.createElement)("p", { role: "status" }, m("Checking…")),
-    host && !host.supported && (0, import_react130.createElement)("p", null, m("Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.")),
+    !host && !error && (0, import_react130.createElement)("p", { role: "status", className: "gb-machine-muted" }, m("Checking…")),
+    host && !host.supported && (0, import_react130.createElement)(
+      "div",
+      { className: "gb-machine-ready" },
+      (0, import_react130.createElement)("p", { className: "gb-machine-muted" }, m("Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer."))
+    ),
     host?.supported && (0, import_react130.createElement)(
       "div",
       { className: "gb-local-host-body" },
       (0, import_react130.createElement)(
         "div",
         { className: "gb-machine-ready" },
-        (0, import_react130.createElement)("h4", { role: "status" }, m(pending === "enable" ? "Preparing the host…" : pending === "disable" ? "Turning off remote access…" : lifecycle)),
-        (0, import_react130.createElement)("p", null, m(headless ? manageable ? "Paired devices can request terminal sessions on this computer." : "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it." : external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
+        (0, import_react130.createElement)(
+          "h4",
+          { role: "status", className: "gb-local-host-lifecycle", "data-state": lifecycleState },
+          m(pending === "enable" ? "Preparing the host…" : pending === "disable" ? "Turning off remote access…" : lifecycle)
+        ),
+        (0, import_react130.createElement)("p", { className: "gb-machine-muted" }, m(headless ? manageable ? "Paired devices can request terminal sessions on this computer." : "The headless Computer Host accepts terminal requests. Use godbot computer to start or stop it." : external ? "Godbot can manage the existing host with its current relay and paired devices." : "Pair a device to request a desktop or terminal session on this Mac.")),
         manageable && (0, import_react130.createElement)(
           "form",
           {
+            className: "gb-local-host-form",
             onSubmit: (event) => {
               event.preventDefault();
               if (!busy && canEnable && relay.trim())
@@ -80668,8 +81239,8 @@ function LocalMachineHost({ client, heading: heading2 }) {
           },
           (0, import_react130.createElement)(
             "label",
-            null,
-            m("Relay server"),
+            { className: "gb-machine-field" },
+            (0, import_react130.createElement)("span", null, m("Relay server")),
             (0, import_react130.createElement)("input", {
               type: "url",
               value: relay,
@@ -80708,18 +81279,22 @@ function LocalMachineHost({ client, heading: heading2 }) {
         { className: "gb-machine-ready" },
         (0, import_react130.createElement)(
           "div",
-          { className: "gb-machine-title" },
+          { className: "gb-machine-ready-head" },
           (0, import_react130.createElement)("h4", null, m("Permissions")),
-          button12("Open macOS permissions", () => request4("open-permissions"), { disabled: busy || starting || !host.running || !host.installed })
+          button12("Open macOS permissions", () => request4("open-permissions"), { className: "gb-machine-btn-xs", disabled: busy || starting || !host.running || !host.installed })
         ),
         (0, import_react130.createElement)(
           "dl",
-          { className: "gb-machine-stats" },
+          { className: "gb-machine-stats gb-local-host-perm-grid" },
           [["Screen Recording", host.desktop], ["Accessibility", host.control]].map(([label2, available]) => (0, import_react130.createElement)(
             "div",
             { key: label2, className: "gb-local-host-permission" },
             (0, import_react130.createElement)("dt", null, m(label2)),
-            (0, import_react130.createElement)("dd", null, m(!host.running ? "Not checked" : available ? "Available now" : "Unavailable now"))
+            (0, import_react130.createElement)(
+              "dd",
+              { "data-ready": host.running && available || void 0 },
+              m(!host.running ? "Not checked" : available ? "Available now" : "Unavailable now")
+            )
           ))
         )
       ),
@@ -80727,19 +81302,23 @@ function LocalMachineHost({ client, heading: heading2 }) {
         "div",
         { className: "gb-machine-ready" },
         (0, import_react130.createElement)("h4", null, m("Pair another device")),
-        (0, import_react130.createElement)("p", null, m("On the other device, open Remote Access and paste the pairing link.")),
-        host.fingerprint && (0, import_react130.createElement)("p", null, m("Host fingerprint"), " · ", (0, import_react130.createElement)("code", null, host.fingerprint)),
+        (0, import_react130.createElement)("p", { className: "gb-machine-muted" }, m("On the other device, open Remote Access and paste the pairing link.")),
+        host.fingerprint && (0, import_react130.createElement)("p", { className: "gb-machine-muted" }, m("Host fingerprint"), " · ", (0, import_react130.createElement)("code", null, host.fingerprint)),
         expires ? (0, import_react130.createElement)(
           "div",
           { className: "gb-local-host-actions" },
           button12("Copy pairing link", copy2, { disabled: busy, className: "gb-machine-primary" }),
           (0, import_react130.createElement)(
             "span",
-            { role: "status" },
+            { role: "status", className: "gb-machine-muted" },
             copied ? m("Copied") + " · " : "",
             m("Expires at {time}", { time: new Date(expires).toLocaleTimeString() })
           )
-        ) : button12("Create pairing link", () => request4("pair"), { disabled: busy, className: "gb-machine-primary" })
+        ) : (0, import_react130.createElement)(
+          "div",
+          { className: "gb-local-host-actions" },
+          button12("Create pairing link", () => request4("pair"), { disabled: busy, className: "gb-machine-primary" })
+        )
       )
     ),
     confirmOff && (0, import_react130.createElement)(MachineConfirmation, {
@@ -81274,7 +81853,7 @@ function MachineDesktop({
 init_machine_copy();
 
 // src/client/remote-computers.css
-var remote_computers_default = ".gb-modal:has(.gb-machines) {\n  width: min(1200px, 96vw);\n  max-width: 96vw;\n  color: var(--bt-ink);\n  background: var(--bt-main);\n  border: 1px solid var(--bt-line-2);\n}\n.gb-modal:has(.gb-machines) .gb-modal-body {\n  padding: 0;\n  overflow: auto;\n}\n.gb-machines {\n  --gb-machine-control-line: color-mix(in srgb, var(--bt-ink) 62%, var(--bt-card));\n  display: grid;\n  grid-template-columns: minmax(165px, 22%) minmax(0, 1fr);\n  min-height: min(64vh, 600px);\n  color: var(--bt-ink);\n  font: var(--bt-font);\n}\n.gb-machines[data-workbench] {\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: 1fr;\n}\n.gb-machines h3 {\n  font-size: clamp(21px, 2.1vw, 32px);\n  font-weight: 650;\n  line-height: 1.15;\n  margin: 0;\n}\n.gb-machines h4 {\n  font-size: 17px;\n  margin: 0 0 8px;\n}\n.gb-machines p {\n  font-size: 14px;\n  line-height: 1.5;\n}\n.gb-machines button,\n.gb-machines select {\n  min-height: 38px;\n  cursor: pointer;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 6px 12px;\n  font: inherit;\n}\n.gb-machines button:disabled {\n  opacity: 0.55;\n  cursor: default;\n}\n.gb-machines button:focus-visible,\n.gb-machines select:focus-visible,\n.gb-machines input:focus-visible {\n  outline: 2px solid var(--bt-ink);\n  outline-offset: 2px;\n}\n.gb-machine-list {\n  background: var(--bt-sidebar);\n  padding: 17px 12px;\n  border-inline-end: 1px solid var(--bt-line);\n  display: flex;\n  flex-direction: column;\n  gap: 5px;\n  overflow: auto;\n}\n.gb-machine-wide-nav {\n  display: grid;\n  min-height: 0;\n}\n.gb-machine-compact-nav {\n  display: none;\n}\n.gb-machine-drawer {\n  position: fixed;\n  inset: auto 0 0;\n  width: min(100%, 42rem);\n  max-height: 75dvh;\n  box-sizing: border-box;\n  margin: 0 auto;\n  padding: 12px 12px max(12px, env(safe-area-inset-bottom));\n  border: 1px solid var(--bt-line-2);\n  border-radius: 16px 16px 0 0;\n  color: var(--bt-ink);\n  background: var(--bt-sidebar);\n  overflow: auto;\n}\n.gb-machine-drawer::backdrop {\n  background: #10171266;\n}\n.gb-machine-drawer .gb-machine-list {\n  border: 0;\n}\n.gb-machine-list > button span {\n  min-width: 0;\n}\n.gb-machine-list-title,\n.gb-machine-title,\n.gb-machine-bar,\n.gb-machine-buttons {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-list-title {\n  padding: 0 4px 10px;\n}\n.gb-machine-list > button {\n  display: flex;\n  align-items: center;\n  gap: 10px;\n  text-align: start;\n  background: transparent;\n  border-color: transparent;\n  overflow-wrap: anywhere;\n}\n.gb-machine-list > button.selected {\n  background: var(--bt-card);\n  border-color: var(--bt-accent);\n}\n.gb-machines small {\n  display: block;\n  color: color-mix(in srgb, var(--bt-ink) 78%, var(--bt-card));\n  margin-top: 4px;\n  font-size: 12px;\n}\n.gb-machine-work {\n  padding: clamp(14px, 2.5vw, 32px);\n  min-width: 0;\n}\n.gb-machine-empty,\n.gb-machine-form,\n.gb-machine-ready {\n  margin: 20px 0;\n  padding: clamp(15px, 2vw, 25px);\n  border: 1px solid var(--bt-line);\n  border-radius: 14px;\n  background: var(--bt-card);\n}\n.gb-machine-empty {\n  text-align: center;\n}\n.gb-machine-empty > .gb-icon {\n  margin: 12px auto;\n}\n.gb-machines .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n  font-weight: 620;\n  border: 1px solid transparent;\n}\n.gb-machine-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));\n  gap: 12px;\n}\n.gb-machine-cards > div {\n  display: grid;\n  align-content: start;\n  gap: 8px;\n  border: 1px solid var(--bt-line);\n  border-radius: 12px;\n  padding: 16px;\n}\n.gb-machine-cards p {\n  min-height: 40px;\n  margin: 0;\n}\n.gb-machine-cards h4 {\n  margin: 0;\n}\n.gb-machines details,\n.gb-machine-desktop,\n.gb-machine-term {\n  margin-top: 16px;\n}\n.gb-machines summary {\n  cursor: pointer;\n}\n.gb-machine-form input,\n.gb-machine-desktop input {\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  color: inherit;\n  background: var(--bt-card);\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  padding: 8px;\n}\n.gb-machine-confirm,\n.gb-machine-status {\n  padding: 12px;\n  border-radius: 8px;\n  background: var(--bt-bubble);\n  margin-bottom: 14px;\n  overflow-wrap: anywhere;\n}\n.gb-machine-confirm p {\n  margin-top: 0;\n}\n.gb-machine-confirm button {\n  margin-right: 8px;\n}\n.gb-machine-desktop {\n  background: #181d1b;\n  color: #f3f3f0;\n  border-radius: 12px;\n  overflow: hidden;\n}\n.gb-machine-desktop .gb-machine-bar {\n  padding: 8px 12px;\n}\n.gb-machine-desktop .gb-machine-bar button,\n.gb-machine-desktop select {\n  background: #323934;\n  color: #f3f3f0;\n  border-color: #90998f;\n}\n.gb-machine-desktop :is(button, select, input):focus-visible,\n.gb-machine-term .gb-machine-jump:focus-visible {\n  outline-color: #f2ad82;\n}\n.gb-machine-bar strong {\n  margin-inline-end: auto;\n}\n.gb-machine-video-window {\n  height: min(47vh, 540px);\n  background: #070a08;\n  overflow: auto;\n  position: relative;\n}\n.gb-machine-video-window :is(video, img) {\n  display: block;\n  object-fit: contain;\n  outline-offset: -3px;\n  touch-action: none;\n}\n.gb-machine-video-window :is(video, img):focus-visible {\n  outline: 3px solid #f2ad82;\n}\n.gb-machine-desktop:fullscreen {\n  display: flex;\n  flex-direction: column;\n  box-sizing: border-box;\n  margin: 0;\n  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)\n    env(safe-area-inset-left);\n  overflow: auto;\n}\n.gb-machine-desktop:fullscreen .gb-machine-video-window {\n  flex: 1 0 25vh;\n  min-height: 0;\n  height: auto;\n}\n.gb-machine-desktop form,\n.gb-machine-desktop > p {\n  padding: 0 12px;\n}\n.gb-machine-term {\n  position: relative;\n  background: #171c1a;\n  border-radius: 10px;\n  padding: 10px;\n}\n.gb-machine-term .gb-machine-jump {\n  position: absolute;\n  right: 22px;\n  bottom: 12px;\n}\n.gb-machine-term-box {\n  height: clamp(200px, 46vh, 540px);\n}\n.gb-machine-term-box .xterm {\n  height: 100%;\n}\n@media (max-width: 720px) {\n  .gb-machines {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto 1fr;\n  }\n  .gb-machines[data-workbench] { grid-template-rows: 1fr; }\n  .gb-machine-wide-nav {\n    display: none;\n  }\n  .gb-machine-compact-nav {\n    display: block;\n    padding: 8px 12px 0;\n  }\n  .gb-machines button,\n  .gb-machines select {\n    min-height: 44px;\n  }\n  .gb-machine-work {\n    padding: 12px;\n  }\n  .gb-machine-video-window {\n    height: 35vh;\n  }\n  .gb-machine-cards p {\n    min-height: 0;\n  }\n}\n\n.gb-machine-desktop form {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  margin-bottom: 12px;\n}\n.gb-machine-desktop form input {\n  margin: 0;\n  background: #252c27;\n  border-color: #90998f;\n  color: #f4f6ed;\n}\n.gb-machine-desktop .gb-machine-send-text {\n  color: #eee;\n  background: #323934;\n  white-space: nowrap;\n}\n.gb-machine-desktop .gb-machine-bar .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink);\n}\n.gb-machine-desktop .gb-machine-bar > strong {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n}\n.gb-machine-desktop .gb-machine-bar > strong::before {\n  content: '';\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #84cf97;\n}\n.gb-machine-desktop > p {\n  color: #c4d0c7;\n}\n.gb-machine-desktop > p[role='status'] {\n  color: #ffd39c;\n}\n\n.gb-machine-details {\n  padding: 0 12px 12px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n.gb-machine-details p {\n  margin: 0;\n  color: #d7e0d8;\n}\n.gb-machine-stats {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 3px 12px;\n  margin: 0;\n}\n.gb-machine-stats dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n.gb-machine-details label {\n  font-size: 13px;\n}\n\n.gb-machine-confirm {\n  max-width: min(440px, 90vw);\n  padding: 20px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 12px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: 0 12px 40px #0003;\n  margin: auto;\n}\n.gb-machine-confirm::backdrop {\n  background: #10171266;\n}\n.gb-machine-modes {\n  display: inline-flex;\n  margin: 12px 0 0;\n  border: 1px solid var(--bt-line-2);\n  padding: 2px;\n  gap: 2px;\n  border-radius: 9px;\n}\n.gb-machine-modes button {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  border: 0;\n  background: transparent;\n}\n.gb-machine-modes button[aria-pressed='true'] {\n  background: var(--bt-bubble);\n  font-weight: 640;\n}\n\n.gb-machine-list > .gb-local-host-nav {\n  margin-bottom: 8px;\n}\n.gb-local-host .gb-machine-ready {\n  margin: 14px 0 0;\n}\n.gb-local-host form label {\n  display: block;\n  font-size: 14px;\n  font-weight: 600;\n}\n.gb-local-host input {\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 42px;\n  margin: 5px 0 12px;\n  padding: 8px;\n  border: 1px solid var(--gb-machine-control-line);\n  border-radius: 8px;\n  background: var(--bt-main);\n  color: inherit;\n  font: inherit;\n}\n.gb-local-host input[readonly] {\n  background: var(--bt-card);\n}\n.gb-local-host-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px 14px;\n}\n.gb-local-host-permission {\n  display: contents;\n}\n.gb-local-host .gb-machine-stats {\n  margin-top: 8px;\n  gap: 6px 20px;\n}\n.gb-local-host h4 {\n  margin: 0;\n}\n";
+var remote_computers_default = ".gb-modal:has(.gb-machines) {\n  --gb-modal-width: 66rem;\n  color: var(--bt-ink);\n  background: var(--bt-main);\n  border: 1px solid var(--bt-line-2);\n}\n\n.gb-modal:has(.gb-machines) .gb-modal-head {\n  background: var(--bt-card);\n  padding: 13px var(--gb-modal-gutter);\n}\n\n.gb-modal:has(.gb-machines) .gb-modal-body {\n  padding: 0;\n  overflow: auto;\n}\n\n.gb-machines {\n  --gb-machine-control-line: var(--bt-line-2);\n  display: grid;\n  grid-template-columns: minmax(232px, 260px) minmax(0, 1fr);\n  min-height: min(64vh, 580px);\n  color: var(--bt-ink);\n  font: var(--bt-font);\n}\n\n.gb-machines[data-workbench] {\n  grid-template-columns: minmax(0, 1fr);\n  grid-template-rows: 1fr;\n}\n\n.gb-machines h3 {\n  font-size: 18px;\n  font-weight: 600;\n  line-height: 1.3;\n  letter-spacing: -0.01em;\n  margin: 0;\n}\n\n.gb-machines h4 {\n  font-size: 14.5px;\n  font-weight: 600;\n  line-height: 1.35;\n  margin: 0;\n}\n\n.gb-machines p {\n  font-size: 13.5px;\n  line-height: 1.55;\n  margin: 0;\n}\n\n.gb-machine-muted {\n  color: var(--bt-ink-2);\n}\n\n.gb-machines button,\n.gb-machines select {\n  display: inline-flex;\n  align-items: center;\n  justify-content: center;\n  gap: 6px;\n  min-height: 34px;\n  cursor: pointer;\n  color: inherit;\n  background: var(--bt-card);\n  border: 0.5px solid var(--gb-machine-control-line);\n  border-radius: 9px;\n  padding: 5px 13px;\n  font: inherit;\n  font-size: 13px;\n  font-weight: 500;\n  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease, opacity 0.12s ease;\n}\n\n.gb-machines button:hover:not(:disabled) {\n  background: var(--bt-hover);\n}\n\n.gb-machines .gb-machine-btn-xs {\n  min-height: 29px;\n  padding: 3px 10px;\n  border-radius: 8px;\n  font-size: 12px;\n}\n\n.gb-machines button:disabled {\n  opacity: 0.48;\n  cursor: default;\n}\n\n.gb-machines button:focus-visible,\n.gb-machines select:focus-visible,\n.gb-machines input:focus-visible {\n  outline: 2px solid var(--bt-accent);\n  outline-offset: 2px;\n}\n\n/* Sidebar navigation rail */\n.gb-machine-list {\n  background: color-mix(in srgb, var(--bt-sidebar) 90%, var(--bt-main));\n  padding: 14px 10px;\n  border-inline-end: 0.5px solid var(--bt-line);\n  display: flex;\n  flex-direction: column;\n  gap: 3px;\n  min-width: 0;\n  overflow-y: auto;\n  overflow-x: hidden;\n  scrollbar-width: thin;\n}\n\n.gb-machine-wide-nav {\n  display: grid;\n  min-width: 0;\n  min-height: 0;\n}\n\n.gb-machine-compact-nav {\n  display: none;\n}\n\n.gb-machine-drawer {\n  position: fixed;\n  inset: auto 0 0;\n  width: min(100%, 42rem);\n  max-height: 75dvh;\n  box-sizing: border-box;\n  margin: 0 auto;\n  padding: 12px 12px max(12px, env(safe-area-inset-bottom));\n  border: 1px solid var(--bt-line-2);\n  border-radius: 16px 16px 0 0;\n  color: var(--bt-ink);\n  background: var(--bt-sidebar);\n  overflow-y: auto;\n  overflow-x: hidden;\n}\n\n.gb-machine-drawer::backdrop {\n  background: #10171266;\n}\n\n.gb-machine-drawer .gb-machine-list {\n  border: 0;\n  padding: 4px 0 10px;\n}\n\n.gb-machine-list-rule {\n  height: 0.5px;\n  margin: 8px 6px;\n  background: var(--bt-line);\n  flex: none;\n}\n\n.gb-machine-list-title,\n.gb-machine-title,\n.gb-machine-bar,\n.gb-machine-buttons,\n.gb-machine-ready-head {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px 12px;\n  flex-wrap: wrap;\n}\n\n.gb-machine-list-title {\n  padding: 2px 6px 6px;\n  flex-wrap: nowrap;\n}\n\n.gb-machine-list-title > strong {\n  font-size: 11.5px;\n  font-weight: 600;\n  color: var(--bt-ink-2);\n  letter-spacing: 0.01em;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.gb-machines .gb-machine-add-btn {\n  flex: none;\n  width: 28px;\n  height: 28px;\n  min-height: 28px;\n  padding: 0;\n  border-radius: 8px;\n  border-color: var(--bt-line-2);\n  background: var(--bt-card);\n  color: var(--bt-ink-2);\n  box-shadow: var(--bt-card-shadow);\n}\n\n.gb-machines .gb-machine-add-btn:hover:not(:disabled) {\n  background: var(--bt-hover);\n  color: var(--bt-ink);\n}\n\n.gb-machine-list > button {\n  display: flex;\n  align-items: center;\n  justify-content: flex-start;\n  gap: 10px;\n  width: 100%;\n  min-width: 0;\n  min-height: 40px;\n  padding: 8px 10px;\n  border-radius: 10px;\n  text-align: start;\n  white-space: normal;\n  background: transparent;\n  border-color: transparent;\n  box-shadow: none;\n}\n\n.gb-machine-list > button:hover:not(:disabled) {\n  background: var(--bt-hover);\n}\n\n.gb-machine-list > button.selected {\n  background: var(--bt-nav-thumb-bg, var(--bt-card));\n  border-color: var(--bt-line);\n  box-shadow: var(--bt-nav-thumb-shadow, var(--bt-card-shadow));\n}\n\n.gb-machine-nav-icon {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 32px;\n  height: 32px;\n  border-radius: 8px;\n  background: color-mix(in srgb, var(--bt-card) 82%, var(--bt-hover));\n  color: var(--bt-ink-2);\n  box-shadow: inset 0 0 0 0.5px var(--bt-line);\n}\n\n.gb-machine-nav-icon[data-online],\n.gb-machine-list > button.selected .gb-machine-nav-icon {\n  background: color-mix(in srgb, var(--bt-accent) 13%, transparent);\n  color: var(--bt-accent);\n  box-shadow: none;\n}\n\n.gb-machine-nav-copy {\n  display: grid;\n  gap: 2px;\n  flex: 1;\n  min-width: 0;\n}\n\n.gb-machine-nav-copy > strong {\n  display: block;\n  font-size: 13px;\n  line-height: 1.3;\n  font-weight: 550;\n  color: var(--bt-ink);\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.gb-machines small {\n  display: block;\n  color: var(--bt-ink-2);\n  font-size: 11.5px;\n  line-height: 1.35;\n}\n\n.gb-machine-nav-copy > small {\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.gb-machine-reachability {\n  display: flex !important;\n  align-items: center;\n  gap: 5px;\n}\n\n.gb-machine-reachability[data-state]::before {\n  content: '';\n  flex: none;\n  width: 5.5px;\n  height: 5.5px;\n  border-radius: 50%;\n  background: var(--bt-ink-3);\n}\n\n.gb-machine-reachability[data-state='online'] {\n  color: color-mix(in srgb, var(--bt-green, #00c972) 65%, var(--bt-ink-2));\n}\n\n.gb-machine-reachability[data-state='online']::before {\n  background: var(--bt-green, #00c972);\n}\n\n/* Main workspace panel */\n.gb-machine-work {\n  display: flex;\n  flex-direction: column;\n  gap: 14px;\n  padding: clamp(16px, 2.4vw, 28px);\n  min-width: 0;\n  background: var(--bt-main);\n}\n\n.gb-machine-detail-stack {\n  display: grid;\n  gap: 14px;\n  min-width: 0;\n}\n\n.gb-machine-header-identity {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n  min-width: 0;\n}\n\n.gb-machine-header-copy {\n  display: grid;\n  gap: 2px;\n  min-width: 0;\n}\n\n.gb-machine-empty,\n.gb-machine-form,\n.gb-machine-ready,\n.gb-machine-probe-card {\n  padding: clamp(16px, 2vw, 24px);\n  border: 0.5px solid var(--bt-glass-rim, var(--bt-line-2));\n  border-radius: 14px;\n  background: var(--bt-card);\n  box-shadow: var(--bt-card-shadow);\n}\n\n.gb-machine-empty {\n  display: flex;\n  flex-direction: column;\n  align-items: center;\n  justify-content: center;\n  gap: 10px;\n  max-width: 440px;\n  width: 100%;\n  margin: auto;\n  padding: 36px 28px;\n  text-align: center;\n}\n\n.gb-machine-empty p {\n  max-width: 34ch;\n}\n\n.gb-machine-empty > button {\n  margin-top: 6px;\n  padding-inline: 18px;\n}\n\n.gb-machine-hero-icon {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 46px;\n  height: 46px;\n  border-radius: 13px;\n  background: color-mix(in srgb, var(--bt-accent) 11%, var(--bt-sidebar));\n  color: var(--bt-accent);\n}\n\n.gb-machine-form {\n  display: grid;\n  gap: 14px;\n  max-width: 480px;\n  width: 100%;\n  margin: auto;\n  padding: 24px;\n}\n\n.gb-machine-form-head {\n  display: flex;\n  align-items: center;\n  gap: 12px;\n}\n\n.gb-machine-form-head .gb-machine-hero-icon {\n  width: 38px;\n  height: 38px;\n  border-radius: 10px;\n}\n\n.gb-machine-review-box {\n  display: grid;\n  gap: 6px;\n  padding: 12px 14px;\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--bt-sidebar) 80%, var(--bt-card));\n  border: 0.5px solid var(--bt-line);\n}\n\n.gb-machine-review-server {\n  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);\n  font-size: 12px;\n  color: var(--bt-ink-2);\n}\n\n.gb-machine-review-box code {\n  display: inline-block;\n  margin-top: 2px;\n  padding: 2px 6px;\n  border-radius: 6px;\n  background: var(--bt-card);\n  overflow-wrap: anywhere;\n}\n\n.gb-machine-field {\n  display: grid;\n  gap: 6px;\n  font-size: 12.5px;\n  font-weight: 550;\n  color: var(--bt-ink-2);\n}\n\n.gb-machine-form-actions {\n  justify-content: flex-end;\n  padding-top: 4px;\n}\n\n.gb-machine-ready,\n.gb-machine-probe-card {\n  display: grid;\n  gap: 14px;\n}\n\n.gb-machine-probe-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n}\n\n.gb-machines .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink, #fff);\n  font-weight: 560;\n  border-color: transparent;\n}\n\n.gb-machines .gb-machine-primary:hover:not(:disabled) {\n  background: color-mix(in srgb, var(--bt-accent) 88%, #000);\n}\n\n.gb-machines .gb-machine-danger-subtle:hover:not(:disabled) {\n  background: var(--bt-danger-soft);\n  border-color: color-mix(in srgb, var(--bt-danger) 28%, transparent);\n  color: var(--bt-danger);\n}\n\n.gb-machine-cards {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));\n  gap: 12px;\n}\n\n.gb-machine-mode-card {\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  gap: 10px;\n  border: 0.5px solid var(--bt-line-2);\n  border-radius: 12px;\n  padding: 16px;\n  background: color-mix(in srgb, var(--bt-sidebar) 52%, var(--bt-card));\n}\n\n.gb-machine-card-icon {\n  display: grid;\n  place-items: center;\n  flex: none;\n  width: 38px;\n  height: 38px;\n  border-radius: 10px;\n  background: color-mix(in srgb, var(--bt-sidebar) 90%, var(--bt-hover));\n  color: var(--bt-ink-2);\n  box-shadow: inset 0 0 0 0.5px var(--bt-line);\n}\n\n.gb-machine-card-icon[data-ready] {\n  background: color-mix(in srgb, var(--bt-accent) 13%, transparent);\n  color: var(--bt-accent);\n  box-shadow: none;\n}\n\n.gb-machine-mode-card p {\n  flex: 1;\n  font-size: 13px;\n  color: var(--bt-ink-2);\n}\n\n.gb-machine-mode-card h4 {\n  margin: 0;\n}\n\n.gb-machine-meta-details {\n  border-top: 0.5px solid var(--bt-line);\n  padding-top: 12px;\n}\n\n.gb-machine-meta-details > summary {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  font-size: 12.5px;\n  font-weight: 550;\n  color: var(--bt-ink-2);\n  cursor: pointer;\n  list-style: none;\n  user-select: none;\n}\n\n.gb-machine-meta-details > summary::-webkit-details-marker {\n  display: none;\n}\n\n.gb-machine-meta-details > summary:hover {\n  color: var(--bt-ink);\n}\n\n.gb-machine-meta-details > summary::after {\n  content: '';\n  width: 6px;\n  height: 6px;\n  border-right: 1.5px solid currentColor;\n  border-bottom: 1.5px solid currentColor;\n  transform: rotate(45deg) translateY(-1px);\n  margin-inline: auto 4px;\n  flex: none;\n  transition: transform 0.14s ease;\n}\n\n.gb-machine-meta-details[open] > summary::after {\n  transform: rotate(-135deg) translateY(-1px);\n}\n\n.gb-machine-meta-body {\n  display: grid;\n  gap: 8px;\n  padding-top: 10px;\n  font-size: 12.5px;\n}\n\n.gb-machine-meta-body p {\n  font-size: 12.5px;\n}\n\n.gb-machine-meta-code {\n  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);\n  color: var(--bt-ink-2);\n}\n\n.gb-machine-checkbox {\n  display: inline-flex;\n  align-items: center;\n  gap: 7px;\n  font-size: 12.5px;\n  cursor: pointer;\n}\n\n.gb-machine-meta-actions {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 8px;\n  padding-top: 4px;\n}\n\n.gb-machines summary {\n  cursor: pointer;\n}\n\n.gb-machine-form input,\n.gb-machine-desktop input {\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 38px;\n  color: inherit;\n  background: var(--bt-main);\n  border: 0.5px solid var(--gb-machine-control-line);\n  border-radius: 9px;\n  padding: 7px 11px;\n  font: inherit;\n  font-size: 13px;\n}\n\n.gb-machine-status {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n  padding: 10px 14px;\n  border-radius: 10px;\n  border: 0.5px solid var(--bt-line-2);\n  background: var(--bt-card);\n  color: var(--bt-ink-2);\n  font-size: 13px;\n  overflow-wrap: anywhere;\n}\n\n.gb-machine-status::before {\n  content: '';\n  flex: none;\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: var(--bt-warn, #8a5a00);\n}\n\n.gb-machine-desktop {\n  background: #181d1b;\n  color: #f3f3f0;\n  border-radius: 12px;\n  overflow: hidden;\n}\n\n.gb-machine-desktop .gb-machine-bar {\n  padding: 8px 12px;\n}\n\n.gb-machine-desktop .gb-machine-bar button,\n.gb-machine-desktop select {\n  background: #323934;\n  color: #f3f3f0;\n  border-color: #90998f;\n}\n\n.gb-machine-desktop :is(button, select, input):focus-visible,\n.gb-machine-term .gb-machine-jump:focus-visible {\n  outline-color: #f2ad82;\n}\n\n.gb-machine-bar strong {\n  margin-inline-end: auto;\n}\n\n.gb-machine-video-window {\n  height: min(47vh, 540px);\n  background: #070a08;\n  overflow: auto;\n  position: relative;\n}\n\n.gb-machine-video-window :is(video, img) {\n  display: block;\n  object-fit: contain;\n  outline-offset: -3px;\n  touch-action: none;\n}\n\n.gb-machine-video-window :is(video, img):focus-visible {\n  outline: 3px solid #f2ad82;\n}\n\n.gb-machine-desktop:fullscreen {\n  display: flex;\n  flex-direction: column;\n  box-sizing: border-box;\n  margin: 0;\n  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)\n    env(safe-area-inset-left);\n  overflow: auto;\n}\n\n.gb-machine-desktop:fullscreen .gb-machine-video-window {\n  flex: 1 0 25vh;\n  min-height: 0;\n  height: auto;\n}\n\n.gb-machine-desktop form,\n.gb-machine-desktop > p {\n  padding: 0 12px;\n}\n\n.gb-machine-term {\n  position: relative;\n  background: #171c1a;\n  border-radius: 10px;\n  padding: 10px;\n}\n\n.gb-machine-term .gb-machine-jump {\n  position: absolute;\n  right: 22px;\n  bottom: 12px;\n}\n\n.gb-machine-term-box {\n  height: clamp(200px, 46vh, 540px);\n}\n\n.gb-machine-term-box .xterm {\n  height: 100%;\n}\n\n@media (max-width: 720px) {\n  .gb-machines {\n    grid-template-columns: 1fr;\n    grid-template-rows: auto 1fr;\n  }\n  .gb-machines[data-workbench] { grid-template-rows: 1fr; }\n  .gb-machine-wide-nav {\n    display: none;\n  }\n  .gb-machine-compact-nav {\n    display: block;\n    padding: 10px 14px 0;\n  }\n  .gb-machines :is(button:not(.gb-machine-add-btn, .gb-machine-btn-xs), select) {\n    min-height: 40px;\n  }\n  .gb-machine-work {\n    padding: 14px;\n  }\n  .gb-machine-video-window {\n    height: 35vh;\n  }\n}\n\n.gb-machine-desktop form {\n  display: flex;\n  gap: 8px;\n  align-items: center;\n  margin-bottom: 12px;\n}\n\n.gb-machine-desktop form input {\n  margin: 0;\n  background: #252c27;\n  border-color: #90998f;\n  color: #f4f6ed;\n}\n\n.gb-machine-desktop .gb-machine-send-text {\n  color: #eee;\n  background: #323934;\n  white-space: nowrap;\n}\n\n.gb-machine-desktop .gb-machine-bar .gb-machine-primary {\n  background: var(--bt-accent);\n  color: var(--bt-accent-ink, #fff);\n}\n\n.gb-machine-desktop .gb-machine-bar > strong {\n  display: flex;\n  align-items: center;\n  gap: 7px;\n}\n\n.gb-machine-desktop .gb-machine-bar > strong::before {\n  content: '';\n  width: 7px;\n  height: 7px;\n  border-radius: 50%;\n  background: #84cf97;\n}\n\n.gb-machine-desktop > p {\n  color: #c4d0c7;\n}\n\n.gb-machine-desktop > p[role='status'] {\n  color: #ffd39c;\n}\n\n.gb-machine-details {\n  padding: 0 12px 12px;\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 8px;\n  flex-wrap: wrap;\n}\n\n.gb-machine-details p {\n  margin: 0;\n  color: #d7e0d8;\n}\n\n.gb-machine-stats {\n  display: grid;\n  grid-template-columns: auto minmax(0, 1fr);\n  gap: 4px 12px;\n  margin: 0;\n}\n\n.gb-machine-stats dd {\n  margin: 0;\n  overflow-wrap: anywhere;\n}\n\n.gb-machine-details label {\n  font-size: 13px;\n}\n\n.gb-machine-confirm {\n  max-width: min(440px, 90vw);\n  padding: 20px;\n  border: 1px solid var(--bt-line-2);\n  border-radius: 14px;\n  background: var(--bt-card);\n  color: var(--bt-ink);\n  box-shadow: var(--bt-dialog-shadow, 0 12px 40px #0003);\n  margin: auto;\n}\n\n.gb-machine-confirm p {\n  margin-bottom: 14px;\n}\n\n.gb-machine-confirm button {\n  margin-right: 8px;\n}\n\n.gb-machine-confirm::backdrop {\n  background: #10171266;\n}\n\n.gb-machine-modes {\n  display: inline-flex;\n  justify-self: start;\n  border: 0.5px solid var(--bt-line-2);\n  background: var(--bt-sidebar);\n  padding: 3px;\n  gap: 3px;\n  border-radius: 10px;\n}\n\n.gb-machine-modes button {\n  display: inline-flex;\n  align-items: center;\n  gap: 6px;\n  min-height: 30px;\n  padding: 4px 12px;\n  border: 0;\n  border-radius: 7px;\n  background: transparent;\n}\n\n.gb-machine-modes button[aria-pressed='true'] {\n  background: var(--bt-card);\n  box-shadow: var(--bt-card-shadow);\n  font-weight: 600;\n}\n\n/* Local host settings pane */\n.gb-local-host,\n.gb-local-host-body,\n.gb-local-host-form {\n  display: grid;\n  gap: 14px;\n  min-width: 0;\n}\n\n.gb-local-host-lifecycle {\n  display: flex;\n  align-items: center;\n  gap: 8px;\n}\n\n.gb-local-host-lifecycle::before {\n  content: '';\n  flex: none;\n  width: 8px;\n  height: 8px;\n  border-radius: 50%;\n  background: var(--bt-ink-3);\n}\n\n.gb-local-host-lifecycle[data-state='ready']::before {\n  background: var(--bt-green, #00c972);\n}\n\n.gb-local-host-lifecycle[data-state='pending']::before {\n  background: var(--bt-warn, #8a5a00);\n}\n\n.gb-local-host input {\n  display: block;\n  box-sizing: border-box;\n  width: 100%;\n  min-height: 38px;\n  padding: 7px 11px;\n  border: 0.5px solid var(--gb-machine-control-line);\n  border-radius: 9px;\n  background: var(--bt-main);\n  color: inherit;\n  font: inherit;\n  font-size: 13px;\n}\n\n.gb-local-host input[readonly] {\n  background: color-mix(in srgb, var(--bt-sidebar) 75%, var(--bt-card));\n}\n\n.gb-local-host-actions {\n  display: flex;\n  align-items: center;\n  flex-wrap: wrap;\n  gap: 8px 12px;\n}\n\n.gb-local-host-perm-grid {\n  display: grid;\n  grid-template-columns: 1fr;\n  gap: 0;\n  border-radius: 10px;\n  border: 0.5px solid var(--bt-line);\n  background: color-mix(in srgb, var(--bt-sidebar) 68%, var(--bt-card));\n  overflow: hidden;\n}\n\n.gb-local-host-permission {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 12px;\n  padding: 10px 13px;\n  font-size: 13px;\n}\n\n.gb-local-host-permission + .gb-local-host-permission {\n  border-top: 0.5px solid var(--bt-line);\n}\n\n.gb-local-host-permission dt {\n  font-weight: 500;\n}\n\n.gb-local-host-permission dd {\n  padding: 2px 8px;\n  border-radius: 999px;\n  background: var(--bt-tag-bg);\n  color: var(--bt-ink-2);\n  font-size: 11.5px;\n  font-weight: 500;\n}\n\n.gb-local-host-permission dd[data-ready] {\n  background: color-mix(in srgb, var(--bt-green, #00c972) 14%, transparent);\n  color: color-mix(in srgb, var(--bt-green, #00c972) 72%, var(--bt-ink));\n}\n\n.gb-local-host h4 {\n  margin: 0;\n}\n";
 
 // src/client/remote-computers.js
 var LazyMachineTerminal = lazy2(() => Promise.resolve().then(() => (init_lazy_terminals(), lazy_terminals_exports)).then((mod) => ({ default: mod.MachineTerminal })));
@@ -81422,7 +82001,8 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   (0, import_react132.useEffect)(() => {
     const suspend = () => {
       if (document.hidden) {
-        void drop(m("Session ended when this tab went into the background"));
+        const hadSession = Boolean(current2.current.session && current2.current.session.state !== "exited");
+        void drop(hadSession ? m("Session ended when this tab went into the background") : "");
         leave();
         update({ hello: null, busy: false });
       }
@@ -81667,21 +82247,26 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     return (0, import_react132.createElement)(
       "section",
       { className: "gb-machine-form" },
-      (0, import_react132.createElement)("h3", null, review ? m("Trust this device?") : m("Pair a device")),
+      (0, import_react132.createElement)(
+        "div",
+        { className: "gb-machine-form-head" },
+        (0, import_react132.createElement)("span", { className: "gb-machine-hero-icon" }, (0, import_react132.createElement)(Icon, { name: "add", size: 20 })),
+        (0, import_react132.createElement)("h3", null, review ? m("Trust this device?") : m("Pair a device"))
+      ),
       review ? (0, import_react132.createElement)(
-        import_react132.Fragment,
-        null,
-        (0, import_react132.createElement)("p", null, review.name),
-        (0, import_react132.createElement)("p", null, review.server),
+        "div",
+        { className: "gb-machine-review-box" },
+        (0, import_react132.createElement)("strong", null, review.name),
+        (0, import_react132.createElement)("span", { className: "gb-machine-review-server" }, review.server),
         (0, import_react132.createElement)("p", null, m("Compare this fingerprint on the computer: "), (0, import_react132.createElement)("code", null, review.fingerprint))
       ) : (0, import_react132.createElement)(
         import_react132.Fragment,
         null,
-        (0, import_react132.createElement)("p", null, m("Create a pairing offer in Godbot Computer Host on the target, then paste it here.")),
+        (0, import_react132.createElement)("p", { className: "gb-machine-muted" }, m("Create a pairing offer in Godbot Computer Host on the target, then paste it here.")),
         (0, import_react132.createElement)(
           "label",
-          null,
-          m("Pairing offer"),
+          { className: "gb-machine-field" },
+          (0, import_react132.createElement)("span", null, m("Pairing offer")),
           (0, import_react132.createElement)("input", {
             type: "password",
             value: offer,
@@ -81694,7 +82279,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       ),
       (0, import_react132.createElement)(
         "div",
-        { className: "gb-machine-buttons" },
+        { className: "gb-machine-buttons gb-machine-form-actions" },
         button13(
           m("Cancel"),
           () => {
@@ -81721,24 +82306,29 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     if (workbench) return null;
     return (0, import_react132.createElement)(
       "details",
-      null,
+      { className: "gb-machine-meta-details" },
       (0, import_react132.createElement)("summary", null, m("Device details")),
-      (0, import_react132.createElement)("p", null, machine.server),
-      (0, import_react132.createElement)("p", null, m("Host fingerprint") + " · ", machine.fingerprint),
-      machine.lastSeen && (0, import_react132.createElement)("p", null, m("Last connected") + " · " + new Date(machine.lastSeen).toLocaleString()),
-      (0, import_react132.createElement)("p", null, machine.account === true ? t("Manage access to this device in your Godbot account.") : m("To revoke this controller, remove it from Paired controllers on the computer.")),
       (0, import_react132.createElement)(
-        "label",
-        null,
-        (0, import_react132.createElement)("input", { type: "checkbox", checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
-        " " + m("Require TURN for desktop video")
-      ),
-      machine.account !== true && (0, import_react132.createElement)(
         "div",
-        null,
-        button13(
-          m("Forget device"),
-          () => confirm2(m("Forget {name} on this controller?", { name: machine.name }), forget)
+        { className: "gb-machine-meta-body" },
+        machine.server && (0, import_react132.createElement)("p", { className: "gb-machine-meta-code" }, machine.server),
+        machine.fingerprint && (0, import_react132.createElement)("p", null, m("Host fingerprint") + " · ", (0, import_react132.createElement)("code", null, machine.fingerprint)),
+        machine.lastSeen && (0, import_react132.createElement)("p", null, m("Last connected") + " · " + new Date(machine.lastSeen).toLocaleString()),
+        (0, import_react132.createElement)("p", { className: "gb-machine-muted" }, machine.account === true ? t("Manage access to this device in your Godbot account.") : m("To revoke this controller, remove it from Paired controllers on the computer.")),
+        (0, import_react132.createElement)(
+          "label",
+          { className: "gb-machine-checkbox" },
+          (0, import_react132.createElement)("input", { type: "checkbox", checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
+          (0, import_react132.createElement)("span", null, m("Require TURN for desktop video"))
+        ),
+        machine.account !== true && (0, import_react132.createElement)(
+          "div",
+          { className: "gb-machine-meta-actions" },
+          button13(
+            m("Forget device"),
+            () => confirm2(m("Forget {name} on this controller?", { name: machine.name }), forget),
+            { className: "gb-machine-danger-subtle" }
+          )
         )
       )
     );
@@ -81747,24 +82337,33 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
     if (!hello)
       return (0, import_react132.createElement)(
         "section",
-        { className: "gb-machine-empty" },
+        { className: "gb-machine-probe-card" },
         (0, import_react132.createElement)(
           "p",
-          null,
+          { className: "gb-machine-muted" },
           busy ? m("Connecting to {name}…", { name: machine.name }) : m("Check availability to see the modes supported by this host.")
         ),
-        busy ? button13(m("Cancel"), () => {
-          void drop(m("Request canceled"));
-          void local("leave").catch(() => {
-          });
-        }) : !workbench && view.recovery?.unpaired && machine.account !== true ? button13(m("Pair again"), pairPage, { disabled: busy }) : view.recovery?.mode === "desktop" ? button13(m("Retry desktop"), () => start("desktop", true), { disabled: busy }) : button13(m(view.recovery ? "Reconnect" : "Check availability"), () => connect(machine), {
-          disabled: busy
-        }),
+        (0, import_react132.createElement)(
+          "div",
+          { className: "gb-machine-probe-actions" },
+          busy ? button13(m("Cancel"), () => {
+            void drop(m("Request canceled"));
+            void local("leave").catch(() => {
+            });
+          }) : !workbench && view.recovery?.unpaired && machine.account !== true ? button13(m("Pair again"), pairPage, { className: "gb-machine-primary", disabled: busy }) : view.recovery?.mode === "desktop" ? button13(m("Retry desktop"), () => start("desktop", true), { className: "gb-machine-primary", disabled: busy }) : button13(m(view.recovery ? "Reconnect" : "Check availability"), () => connect(machine), {
+            className: "gb-machine-primary",
+            disabled: busy
+          })
+        ),
         view.recovery?.reason && (0, import_react132.createElement)(
           "details",
-          null,
+          { className: "gb-machine-meta-details" },
           (0, import_react132.createElement)("summary", null, m("Session details")),
-          (0, import_react132.createElement)("p", null, endMessage(view.recovery.reason))
+          (0, import_react132.createElement)(
+            "div",
+            { className: "gb-machine-meta-body" },
+            (0, import_react132.createElement)("p", null, endMessage(view.recovery.reason))
+          )
         ),
         machineDetails()
       );
@@ -81772,15 +82371,23 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       return (0, import_react132.createElement)(
         "section",
         { className: "gb-machine-ready" },
-        (0, import_react132.createElement)("h4", null, m("Available sessions")),
-        button13(m("Check again"), () => connect(machine), { disabled: busy }),
+        (0, import_react132.createElement)(
+          "div",
+          { className: "gb-machine-ready-head" },
+          (0, import_react132.createElement)("h4", null, m("Available sessions")),
+          button13(m("Check again"), () => connect(machine), { className: "gb-machine-btn-xs", disabled: busy })
+        ),
         (0, import_react132.createElement)(
           "div",
           { className: "gb-machine-cards" },
           (0, import_react132.createElement)(
             "div",
-            null,
-            (0, import_react132.createElement)(Icon, { name: "monitor", size: 24 }),
+            { className: "gb-machine-mode-card" },
+            (0, import_react132.createElement)(
+              "span",
+              { className: "gb-machine-card-icon", "data-ready": hello.desktop || void 0 },
+              (0, import_react132.createElement)(Icon, { name: "monitor", size: 20 })
+            ),
             (0, import_react132.createElement)("h4", null, m("Desktop")),
             (0, import_react132.createElement)(
               "p",
@@ -81789,13 +82396,17 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
             ),
             button13(m("View desktop"), () => start("desktop"), {
               disabled: busy || !hello.desktop,
-              className: "gb-machine-primary"
+              className: hello.desktop ? "gb-machine-primary" : void 0
             })
           ),
           (0, import_react132.createElement)(
             "div",
-            null,
-            (0, import_react132.createElement)(Icon, { name: "terminal", size: 24 }),
+            { className: "gb-machine-mode-card" },
+            (0, import_react132.createElement)(
+              "span",
+              { className: "gb-machine-card-icon", "data-ready": hello.terminal || void 0 },
+              (0, import_react132.createElement)(Icon, { name: "terminal", size: 20 })
+            ),
             (0, import_react132.createElement)("h4", null, m("Terminal")),
             (0, import_react132.createElement)(
               "p",
@@ -81808,7 +82419,10 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
                 m("Open a shell as {account} on {name}?", { account: hello.account, name: machine.name }),
                 () => start("terminal")
               ),
-              { disabled: busy || !hello.terminal }
+              {
+                disabled: busy || !hello.terminal,
+                className: hello.terminal && !hello.desktop ? "gb-machine-primary" : void 0
+              }
             )
           )
         ),
@@ -81818,6 +82432,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       return (0, import_react132.createElement)(
         "section",
         { className: "gb-machine-empty", role: "status" },
+        (0, import_react132.createElement)("span", { className: "gb-machine-hero-icon" }, (0, import_react132.createElement)(Icon, { name: "clock", size: 22 })),
         (0, import_react132.createElement)("h4", null, m("Waiting for approval on {name}", { name: machine.name })),
         button13(m("Cancel request"), () => void drop(m("Request canceled")))
       );
@@ -81875,42 +82490,79 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
   const savedList = () => (0, import_react132.createElement)(
     "nav",
     { className: "gb-machine-list", "aria-label": m("Saved devices") },
+    button13(
+      (0, import_react132.createElement)(
+        import_react132.Fragment,
+        null,
+        (0, import_react132.createElement)("span", { className: "gb-machine-nav-icon" }, (0, import_react132.createElement)(Icon, { name: "sliders", size: 16 })),
+        (0, import_react132.createElement)("span", { className: "gb-machine-nav-copy" }, (0, import_react132.createElement)("strong", null, m("This device")))
+      ),
+      thisComputer,
+      {
+        className: view.thisComputer ? "selected gb-local-host-nav" : "gb-local-host-nav",
+        "aria-current": view.thisComputer ? "page" : void 0,
+        disabled: busy
+      }
+    ),
+    !back2 && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button13(
+      (0, import_react132.createElement)(
+        import_react132.Fragment,
+        null,
+        (0, import_react132.createElement)("span", { className: "gb-machine-nav-icon" }, (0, import_react132.createElement)(Icon, { name: "board", size: 16 })),
+        (0, import_react132.createElement)("span", { className: "gb-machine-nav-copy" }, (0, import_react132.createElement)("strong", null, t("Remote workbenches")))
+      ),
+      () => {
+        setDrawer(false);
+        setWorkbenches(true);
+      },
+      { className: "gb-local-host-nav", disabled: busy || !!session && !exited }
+    ),
+    (0, import_react132.createElement)("div", { className: "gb-machine-list-rule", "aria-hidden": true }),
     (0, import_react132.createElement)(
       "div",
       { className: "gb-machine-list-title" },
       (0, import_react132.createElement)("strong", null, m("Remote devices")),
-      button13("+", add, { title: m("Pair device"), "aria-label": m("Pair device"), disabled: busy })
+      button13((0, import_react132.createElement)(Icon, { name: "add", size: 15 }), add, {
+        className: "gb-machine-add-btn",
+        title: m("Pair device"),
+        "aria-label": m("Pair device"),
+        disabled: busy
+      })
     ),
-    button13((0, import_react132.createElement)(import_react132.Fragment, null, (0, import_react132.createElement)(Icon, { name: "sliders" }), m("This device")), thisComputer, {
-      className: view.thisComputer ? "selected gb-local-host-nav" : "gb-local-host-nav",
-      "aria-current": view.thisComputer ? "page" : void 0,
-      disabled: busy
-    }),
-    !back2 && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === "standalone" && button13(t("Remote workbenches"), () => {
-      setDrawer(false);
-      setWorkbenches(true);
-    }, { disabled: busy || !!session && !exited }),
     view.machines.map((item) => {
-      const currentHello = id === item.id && !view.pairing ? hello : null;
+      const selected = id === item.id && !view.pairing && !view.thisComputer;
+      const currentHello = selected ? hello : null;
       const facts = currentHello || item;
       const modes = [facts.desktop && m("Desktop"), facts.terminal && m("Terminal")].filter(Boolean);
-      const reachability = currentHello && session && !exited ? m("Connected") : item.account === true ? t(item.online ? "On your account · online" : "On your account · offline") : item.lastSeen ? m("Last connected") + " · " + new Date(item.lastSeen).toLocaleString() : m("Check availability");
+      const activeSession = Boolean(currentHello && session && !exited);
+      const online = activeSession || (item.account === true ? !!item.online : Boolean(currentHello));
+      const reachability = activeSession ? m("Connected") : item.account === true ? t(item.online ? "On your account · online" : "On your account · offline") : item.lastSeen ? m("Last connected") + " · " + new Date(item.lastSeen).toLocaleString() : m("Check availability");
+      const name = item.name || item.id;
+      const meta = [item.os, ...modes].filter(Boolean).join(" · ");
       return (0, import_react132.createElement)(
         "button",
         {
           key: item.id,
-          className: id === item.id ? "selected" : "",
-          "aria-current": id === item.id ? "true" : void 0,
+          className: selected ? "selected gb-machine-item" : "gb-machine-item",
+          "aria-current": selected ? "true" : void 0,
           disabled: busy || item.account === true && !item.online,
+          title: name,
           onClick: () => switchMachine(item)
         },
-        (0, import_react132.createElement)(Icon, { name: "monitor" }),
         (0, import_react132.createElement)(
           "span",
-          null,
-          (0, import_react132.createElement)("strong", null, item.name || item.id),
-          (0, import_react132.createElement)("small", null, [item.os, ...modes].filter(Boolean).join(" · ")),
-          (0, import_react132.createElement)("small", null, reachability)
+          { className: "gb-machine-nav-icon", "data-online": online || void 0 },
+          (0, import_react132.createElement)(Icon, { name: "monitor", size: 16 })
+        ),
+        (0, import_react132.createElement)(
+          "span",
+          { className: "gb-machine-nav-copy" },
+          (0, import_react132.createElement)("strong", null, name),
+          meta && (0, import_react132.createElement)("small", null, meta),
+          (0, import_react132.createElement)("small", {
+            className: "gb-machine-reachability",
+            "data-state": activeSession || item.account === true && item.online ? "online" : item.account === true ? "offline" : void 0
+          }, reachability)
         )
       );
     })
@@ -81921,9 +82573,11 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       title: m(workbench ? "Terminal & desktop" : back2 ? "Standalone devices" : "Remote Access"),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back2 && button13(m(workbench ? "Back to Remote Workbench" : "Back to Remote Access"), () => askLeave(back2), {
-        className: "gb-computer-controls-back"
-      })
+      headerAside: back2 && button13(
+        (0, import_react132.createElement)(import_react132.Fragment, null, (0, import_react132.createElement)(Icon, { name: "back", size: 14 }), m(workbench ? "Back to Remote Workbench" : "Back to Remote Access")),
+        () => askLeave(back2),
+        { className: "gb-computer-controls-back" }
+      )
     },
     (0, import_react132.createElement)("style", null, remote_computers_default),
     workbenches && (0, import_react132.createElement)(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
@@ -81934,7 +82588,7 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
       !workbench && (0, import_react132.createElement)(
         "div",
         { className: "gb-machine-compact-nav" },
-        button13(m("Devices"), () => setDrawer(true), {
+        button13((0, import_react132.createElement)(import_react132.Fragment, null, (0, import_react132.createElement)(Icon, { name: "monitor", size: 15 }), m("Devices")), () => setDrawer(true), {
           "aria-expanded": drawer,
           "aria-haspopup": "dialog"
         })
@@ -81956,32 +82610,41 @@ function RemoteComputerSessions({ client, close, back: back2, workbench, callWor
         view.thisComputer ? (0, import_react132.createElement)(LocalMachineHost, { client, heading: heading2 }) : view.pairing ? pairing() : !machine ? (0, import_react132.createElement)(
           "section",
           { className: "gb-machine-empty" },
-          (0, import_react132.createElement)(Icon, { name: "monitor", size: 36 }),
+          (0, import_react132.createElement)("span", { className: "gb-machine-hero-icon" }, (0, import_react132.createElement)(Icon, { name: "monitor", size: 22 })),
           (0, import_react132.createElement)(
             "h3",
             { tabIndex: -1, ref: heading2 },
             view.machines.length ? m("Select a device") : m("Pair your first device")
           ),
-          (0, import_react132.createElement)("p", null, m("View a desktop or open a terminal on a paired Mac or Linux computer.")),
+          (0, import_react132.createElement)("p", { className: "gb-machine-muted" }, m("View a desktop or open a terminal on a paired Mac or Linux computer.")),
           button13(m("Pair device"), add, { className: "gb-machine-primary" })
         ) : (0, import_react132.createElement)(
-          import_react132.Fragment,
-          null,
+          "div",
+          { className: "gb-machine-detail-stack" },
           (0, import_react132.createElement)(
             "div",
             { className: "gb-machine-title" },
             (0, import_react132.createElement)(
               "div",
-              null,
-              (0, import_react132.createElement)("h3", { tabIndex: -1, ref: heading2 }, machine.name || m("Computer")),
+              { className: "gb-machine-header-identity" },
               (0, import_react132.createElement)(
-                "small",
-                null,
-                [
-                  hello?.os || machine.os,
-                  hello?.account || machine.account,
-                  hello && session && !exited ? m("Connected") : hello ? m("Available at last check") : m("Saved device")
-                ].filter(Boolean).join(" · ")
+                "span",
+                { className: "gb-machine-card-icon", "data-ready": Boolean(hello) || void 0 },
+                (0, import_react132.createElement)(Icon, { name: "monitor", size: 20 })
+              ),
+              (0, import_react132.createElement)(
+                "div",
+                { className: "gb-machine-header-copy" },
+                (0, import_react132.createElement)("h3", { tabIndex: -1, ref: heading2 }, machine.name || m("Computer")),
+                (0, import_react132.createElement)(
+                  "small",
+                  null,
+                  [
+                    hello?.os || machine.os,
+                    typeof (hello?.account ?? machine.account) === "string" && (hello?.account || machine.account),
+                    hello && session && !exited ? m("Connected") : hello ? m("Available at last check") : m("Saved device")
+                  ].filter(Boolean).join(" · ")
+                )
               )
             ),
             session && button13(exited ? m("Back to device") : m("Disconnect"), () => void drop(""))
