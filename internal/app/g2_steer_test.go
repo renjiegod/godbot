@@ -343,7 +343,9 @@ func TestChatSendMode(t *testing.T) {
 		t.Fatalf("the send interrupted the original turn: %+v", turns)
 	}
 	close(release)
-	h.idle(part)
+	until(t, "the original turn and three queued turns end", func() bool {
+		return len(turnEnds(h.events(part))) >= 4
+	})
 	events := chatSendEvents(h.events(part))
 	mustEqual(t, "same-turn inputs", userMessagesOf(events, state.Turn), [][2]any{
 		{int64(1), "Hold the first step"}, {int64(2), "Add this to the current job"},
