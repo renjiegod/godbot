@@ -523,10 +523,16 @@ export function apply(ctx, godbot) {
       if (!isSseConnected() && Date.now() - checkedAt > 60_000) void loop()
     }
     let seenHello = isSseConnected()
-    const offFeed = feed?.subscribe(['update', 'hello'], (_payload, topic) => {
+    const offFeed = feed?.subscribe(['update', 'hello', 'live'], (_payload, topic) => {
       if (topic === 'hello' && !seenHello) {
         seenHello = true
         return
+      }
+      if (topic === 'live') {
+        // Work can start or finish after an update becomes ready. Refresh the
+        // restart choices even when the updater's own state has not changed.
+        const { canRestartDsh, restart } = update.getSnapshot()
+        if (!canRestartDsh || restart?.phase) return
       }
       void loop()
     })

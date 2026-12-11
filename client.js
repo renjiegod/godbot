@@ -72867,10 +72867,14 @@ function apply(ctx, godbot) {
       if (!isSseConnected() && Date.now() - checkedAt > 6e4) void loop();
     };
     let seenHello = isSseConnected();
-    const offFeed = feed?.subscribe(["update", "hello"], (_payload, topic) => {
+    const offFeed = feed?.subscribe(["update", "hello", "live"], (_payload, topic) => {
       if (topic === "hello" && !seenHello) {
         seenHello = true;
         return;
+      }
+      if (topic === "live") {
+        const { canRestartDsh, restart } = update.getSnapshot();
+        if (!canRestartDsh || restart?.phase) return;
       }
       void loop();
     });
