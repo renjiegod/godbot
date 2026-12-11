@@ -1557,6 +1557,13 @@
       "behavior": "The Go host verifies the bound OpenCode session and checks the owner, directory and access before handing control to the terminal. OpenCode 2.x background replies appear after the native assistant message completes.",
       "dataFormat": "Native terminal leases accept an OpenCode ses_ identifier. A background inbox source can carry a completed native reply for display in its own turn.",
       "goTask": "GB-41 verifies native session takeover and handback, and checks that a gated shell completion produces one reply in the original chat even with slow deltas."
+    },
+    {
+      "delta": "1612bc9baa28cdd14609a511afec2a9d5a2bb0cd690ead90e6008951433e27f5",
+      "contract": "The bound OpenCode session can be opened in its native terminal while the workbench retains the latest stable tool previews.",
+      "behavior": "The rebuilt workbench exposes the native terminal control and returns the same session to chat on handback.",
+      "dataFormat": "Native session bindings and tool previews use the existing fields.",
+      "goTask": "GB-495 verifies PTY takeover, queued prompts, handback and background output on the integrated Go release candidate."
     }
   ]
 }
