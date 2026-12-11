@@ -241,8 +241,8 @@ async function main() {
     assert.equal(sseResp, 200)
     await page.locator('text=Live pushed message via Go SSE').waitFor({ state: 'visible', timeout: 8000 })
 
-    // The first call settles while the same second call remains at the tail.
-    // The grouped disclosure stays open and reflects the live receipt.
+    // The group's first row is in a separate transcript segment. Its collapsed
+    // header follows the running call across the group even when the count stays put.
     const setToolStatus = status => page.evaluate(async status => {
       const res = await fetch('/__test/live-tools', {
         method: 'POST',
@@ -254,15 +254,40 @@ async function main() {
     await setToolStatus('running')
     const liveTool = page.locator('[data-gb-execution-tool="tool-live-1"]')
     const liveRun = page.locator('.gb-execution-inline').filter({ has: liveTool })
-    const liveGroup = liveRun.locator('[data-gb-tool-group]')
-    await liveRun.and(page.locator('[data-gb-tool-running="1"]')).waitFor()
-    assert.match(await liveGroup.textContent(), /1 (?:项进行中|running)/u)
+    const groupStart = page.locator('.gb-execution-inline').filter({ has: page.locator('[data-gb-execution-tool="tool-live-0"]') })
+    const liveGroup = groupStart.locator('[data-gb-tool-group]')
+    const preview = liveGroup.locator('.gb-tool-group-preview')
+    await preview.filter({ hasText: 'web/src/main.js' }).waitFor()
+    assert.equal(await liveGroup.getAttribute('aria-expanded'), 'false')
+    assert.match(await liveGroup.textContent(), /3 (?:次工具调用|tool calls).*1 (?:项进行中|running)/u)
+    assert.match(await preview.textContent(), /ReadFile/u)
+    assert.equal(await liveTool.isVisible(), false)
+    assert.equal(await groupStart.getAttribute('data-gb-tool-running'), '0')
+
+    await page.setViewportSize({ width: 390, height: 844 })
+    assert.ok(await liveGroup.evaluate(button => {
+      const card = button.getBoundingClientRect()
+      const column = button.closest('.gb-sv-column').getBoundingClientRect()
+      return card.left >= column.left && card.right <= column.right
+    }), 'collapsed live tool card should fit the narrow transcript')
+    await page.setViewportSize({ width: 1440, height: 900 })
+
     await liveGroup.click()
+    await preview.waitFor({ state: 'hidden' })
     await liveTool.and(page.locator('[data-status="running"]')).waitFor()
+    await liveGroup.click()
+    await preview.filter({ hasText: 'web/src/main.js' }).waitFor()
+
+    await setToolStatus('second-running')
+    await preview.filter({ hasText: 'ListFiles' }).waitFor()
+    assert.match(await liveGroup.textContent(), /1 (?:项进行中|running)/u)
+    assert.equal(await liveGroup.getAttribute('aria-expanded'), 'false')
+
     await setToolStatus('completed')
-    await liveTool.and(page.locator('[data-status="completed"]')).waitFor()
+    await preview.waitFor({ state: 'hidden' })
+    await liveGroup.click()
     await liveRun.and(page.locator('[data-gb-tool-running="0"]')).waitFor()
-    assert.equal(await liveGroup.getAttribute('aria-expanded'), 'true')
+    await liveTool.and(page.locator('[data-status="completed"]')).waitFor()
 
     const setReplyStatus = status => page.evaluate(async status => {
       const res = await fetch('/__test/reply-status', {
