@@ -46520,7 +46520,7 @@ function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false,
             shown === "phone" ? (0, import_react65.createElement)(PhonePage, { roster, actions, Section: SetSection, Row: SetRow }) : null,
             shown === "browser" ? (0, import_react65.createElement)(BrowserPage, { roster, actions, run: run2, Section: SetSection, Row: SetRow }) : null,
             shown === "tasks" || usageLimits ? actions.godbot.taskSettings(usageLimits ? "limits" : shown, shown === "tasks" ? id : null, actions, roster.readOnly) : null,
-            ["automation", "remote-agents", "governance", "components"].includes(shown) ? actions.godbot.platformSettings(shown, roster, actions, id, { Section: SetSection, Row: SetRow, Switch }) : null,
+            ["automation", "governance", "components"].includes(shown) ? actions.godbot.platformSettings(shown, roster, actions, id, { Section: SetSection, Row: SetRow, Switch }) : null,
             shown === "secrets" ? (0, import_react65.createElement)(SecretsPage, { roster, actions, run: run2, Section: SetSection }) : null,
             shown === "feedback" ? (0, import_react65.createElement)(FeedbackPage, { actions, run: run2, Section: SetSection, Row: SetRow }) : null,
             shown === "about" ? (0, import_react65.createElement)(AboutPage, { useUpdate, actions, run: run2, Section: SetSection, Row: SetRow }) : null
@@ -46572,7 +46572,7 @@ var init_settings = __esm({
     init_dsh_platform();
     init_i18n();
     capitalize2 = (word2) => word2[0].toUpperCase() + word2.slice(1);
-    SETTINGS_PAGES = [["general", "General"], ["models", "Models"], ["local-agents", "Local agents"], ["sandboxes", "Sandboxes"], ["bots", "Bots"], ["bot-models", "Bot models"], ["groups", "Group chats"], ["connectors", "Connectors"], ["im", "IM"], ["phone", "Phone"], ["capabilities", "Capabilities"], ["browser", "Browser"], ["computer", "Computer use"], ["tasks", "Task board"], ["automation", "Automation"], ["usage", "Usage"], ["remote-agents", "远程 Agent"], ["governance", "执行策略"], ["components", "业务组件"], ["secrets", "Secrets"], ["feedback", "Feedback"], ["about", "About Godbot"]];
+    SETTINGS_PAGES = [["general", "General"], ["models", "Models"], ["local-agents", "Local agents"], ["sandboxes", "Sandboxes"], ["bots", "Bots"], ["bot-models", "Bot models"], ["groups", "Group chats"], ["connectors", "Connectors"], ["im", "IM"], ["phone", "Phone"], ["capabilities", "Capabilities"], ["browser", "Browser"], ["computer", "Computer use"], ["tasks", "Task board"], ["automation", "Automation"], ["usage", "Usage"], ["governance", "执行策略"], ["components", "业务组件"], ["secrets", "Secrets"], ["feedback", "Feedback"], ["about", "About Godbot"]];
     LAST_PAGES = /* @__PURE__ */ new Set(["feedback", "about"]);
     MERGED_SECTIONS = /* @__PURE__ */ new Set(["general", "models"]);
     LOOK_ITEMS = ["appearance", "font-size"];
@@ -46581,7 +46581,7 @@ var init_settings = __esm({
     dshPages = (dsh) => (dsh?.sections ?? []).filter((row2) => row2.id !== "" && !MERGED_SECTIONS.has(row2.id));
     hasSection = (dsh, id) => (dsh?.sections ?? []).some((row2) => row2.id === id);
     dshItem = (dsh, id) => (0, import_react65.createElement)("div", { key: id, className: "bt-dsh-item", "data-item": id }, dsh.renderSlot("settings.general.item", {}, { only: id }));
-    PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, "bot-models": import_godbot_client_primitives5.IconPersonalizationOutlineMedium, "local-agents": TerminalIcon, sandboxes: import_godbot_client_primitives5.IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, "remote-agents": TerminalIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon };
+    PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, "bot-models": import_godbot_client_primitives5.IconPersonalizationOutlineMedium, "local-agents": TerminalIcon, sandboxes: import_godbot_client_primitives5.IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon };
     MEMORY_SIZES = [
       { scope: "group", label: "Group memory size", size: 12e3 },
       { scope: "bot", label: "Bot memory size", size: 8e3 },
@@ -85921,143 +85921,6 @@ function GovernanceSettings({ client, roster, Section: CustomSection, Row: Custo
     )
   );
 }
-function RemoteAgentSettings({ client, roster, actions, Section: CustomSection, Row: CustomRow }) {
-  const Section3 = CustomSection ?? DefaultSection;
-  const Row4 = CustomRow ?? DefaultRow;
-  const { data, busy, error, perform } = useSettingsData(client, "remote-agents");
-  const [selected, setSelected] = (0, import_react144.useState)("");
-  const item = data?.agents.find((agent) => agent.id === selected);
-  const locked = Boolean(roster.readOnly) || busy || !data;
-  return (0, import_react144.createElement)(
-    "div",
-    { className: "bt-settings-form" },
-    error && (0, import_react144.createElement)("p", { role: "alert", className: "bt-danger", style: { margin: "0 0 12px" } }, error),
-    data && (0, import_react144.createElement)(
-      Section3,
-      { title: "远程 Agent 列表" },
-      (0, import_react144.createElement)(
-        Row4,
-        { label: "选择 Agent", hint: "选择已有 Agent 进行配置，或注册新 Agent" },
-        (0, import_react144.createElement)(
-          "select",
-          {
-            className: "bt-select",
-            "aria-label": "远程 Agent",
-            value: selected,
-            onChange: (event) => setSelected(event.target.value)
-          },
-          (0, import_react144.createElement)("option", { value: "" }, "注册远程 Agent"),
-          ...data.agents.map((agent) => (0, import_react144.createElement)("option", { key: agent.id, value: agent.id }, agent.name))
-        )
-      )
-    ),
-    (0, import_react144.createElement)(
-      "form",
-      {
-        key: toJson(item),
-        className: "bt-automation-form",
-        onSubmit: (event) => {
-          event.preventDefault();
-          const element = event.currentTarget;
-          const form = new FormData(element);
-          const token = form.get("token").trim();
-          const input4 = {
-            id: item?.id,
-            name: form.get("name"),
-            endpoint: form.get("endpoint"),
-            ...form.has("clear") ? { token: "" } : token ? { token } : {}
-          };
-          void perform("save", input4, (value, update) => {
-            setSelected(item?.id ?? value.agents.at(-1)?.id ?? "");
-            element.reset();
-            update(value);
-          });
-        }
-      },
-      (0, import_react144.createElement)(
-        Section3,
-        { title: item ? "编辑远程 Agent" : "注册远程 Agent" },
-        (0, import_react144.createElement)(
-          "fieldset",
-          { disabled: locked, style: { border: 0, padding: 0, margin: 0, display: "contents" } },
-          (0, import_react144.createElement)(
-            Row4,
-            { label: "名称", hint: "设置该远程 Agent 在团队中展示的名称" },
-            (0, import_react144.createElement)("input", {
-              name: "name",
-              className: "bt-input",
-              "aria-label": "名称",
-              defaultValue: item?.name,
-              required: true,
-              maxLength: 100
-            })
-          ),
-          (0, import_react144.createElement)(
-            Row4,
-            { label: "AG-UI 运行地址", hint: "兼容 AG-UI 协议的服务端点 URL" },
-            (0, import_react144.createElement)("input", {
-              name: "endpoint",
-              type: "url",
-              className: "bt-input",
-              "aria-label": "AG-UI 运行地址",
-              defaultValue: item?.endpoint,
-              required: true,
-              placeholder: "https://agent.example.com/ag-ui"
-            })
-          ),
-          (0, import_react144.createElement)(
-            Row4,
-            { label: "Bearer 凭据", hint: item?.usesToken ? "已配置凭据，留空则保留" : "访问该端点所需的 Authorization Bearer Token（可选）" },
-            (0, import_react144.createElement)("input", {
-              name: "token",
-              type: "password",
-              className: "bt-input",
-              "aria-label": "Bearer 凭据",
-              autoComplete: "off",
-              placeholder: item?.usesToken ? "已配置，留空保留" : "可选"
-            })
-          ),
-          item?.usesToken && (0, import_react144.createElement)(
-            Row4,
-            { label: "清除凭据", hint: "保存时清除已有凭据" },
-            (0, import_react144.createElement)(
-              "label",
-              { className: "bt-browser-action-choice" },
-              (0, import_react144.createElement)("input", { name: "clear", type: "checkbox" }),
-              "清除已有凭据"
-            )
-          ),
-          (0, import_react144.createElement)(
-            "div",
-            { className: "bt-automation-form-foot" },
-            (0, import_react144.createElement)("button", { type: "submit", className: "bt-send bt-soft-sm" }, item ? "保存" : "注册"),
-            item && (0, import_react144.createElement)("button", {
-              type: "button",
-              className: "bt-soft bt-soft-sm bt-danger",
-              onClick: () => perform("remove", { id: item.id }, (value, update) => {
-                setSelected("");
-                update(value);
-              })
-            }, "移除")
-          )
-        )
-      )
-    ),
-    item && (0, import_react144.createElement)(
-      Section3,
-      { title: "使用引导" },
-      (0, import_react144.createElement)(
-        Row4,
-        { label: "在 Bot 中启用", hint: `在 Bot 的模型设置中选择「${item.name}」` },
-        (0, import_react144.createElement)("button", {
-          type: "button",
-          className: "bt-soft bt-soft-sm",
-          onClick: () => actions.openSettings("bots")
-        }, "打开 Bot 设置")
-      )
-    )
-  );
-}
 
 // src/client/team-surface.js
 var LazyTerminalPanel = lazy2(() => Promise.resolve().then(() => (init_lazy_terminals(), lazy_terminals_exports)).then((mod) => ({ default: mod.TerminalPanel })));
@@ -86426,7 +86289,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     conversationSchedules: (props) => (0, import_react145.createElement)(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster2, actions, initial2, ui3 = {}) {
       if (page === "automation") return (0, import_react145.createElement)(AutomationSetupPage, { key: JSON.stringify(initial2), client, roster: roster2, actions, initial: initial2 });
-      const pages = { components: ComponentSettings, governance: GovernanceSettings, "remote-agents": RemoteAgentSettings };
+      const pages = { components: ComponentSettings, governance: GovernanceSettings };
       return (0, import_react145.createElement)("div", { className: "gb-platform" }, (0, import_react145.createElement)(pages[page], { client, roster: roster2, actions, initial: initial2, ...ui3 }));
     },
     useProviderChoices: (wanted, call3) => useProviderChoices(wanted, call3, client),
