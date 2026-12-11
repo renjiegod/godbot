@@ -20051,11 +20051,16 @@ var init_handoff_card = __esm({
 
 // src/client/team-ui/computer.js
 function levelId(computer, bot) {
-  const level = computer?.bots?.[bot.id]?.level ?? bot.computer?.level;
-  return LEVELS.some(([id]) => id === level) ? level : computer?.perBot === true ? "off" : "background";
+  const perBot = computer?.perBot === true;
+  if (perBot && bot.private !== true || standaloneHost && !perBot) return "off";
+  const level = computer?.bots?.[bot.id]?.level ?? (perBot ? bot.computer?.nativeLevel : void 0) ?? bot.computer?.level;
+  return LEVELS.some(([id]) => id === level) ? level : perBot ? "foreground" : "background";
 }
 function computerEnabled(computer, bot) {
-  return levelId(computer, bot) !== "off" && (computer?.perBot === true || computer?.enabled === true);
+  if (computer?.perBot === true) {
+    return ["loading", "ready"].includes(computer.provider?.state) && levelId(computer, bot) !== "off";
+  }
+  return !standaloneHost && computer?.enabled === true && levelId(computer, bot) !== "off";
 }
 function LevelPicker({ computer, bot, actions, run: run2, disabled }) {
   const [saving, setSaving] = (0, import_react17.useState)(false);
@@ -20436,13 +20441,16 @@ function ComputerHeaderButton({ bot, sessionId, actions, useComputer, disabledRe
   );
 }
 function ComputerDrawerPane({ bot, roster, actions, run: run2, hooks, Switch: Switch2 }) {
-  const computer = roster.computer ?? { enabled: false };
+  const computer = roster.computer ?? {};
   const perBot = computer.perBot === true;
+  const native = standaloneHost || perBot;
   const readOnly = Boolean(roster.readOnly);
-  const main = perBot && isMainOf(roster, bot.id);
-  const enabled = !main && computerEnabled(computer, bot);
+  const main = native && isMainOf(roster, bot.id);
+  const eligible = !native || !main && bot.private === true;
+  const enabled = eligible && computerEnabled(computer, bot);
   const apps = Object.entries(computer.bots?.[bot.id]?.apps ?? bot.computer?.apps ?? {});
-  const legacySwitch = !perBot && actions.computerSetEnabled;
+  const legacySwitch = !native && actions.computerSetEnabled;
+  const legacyEnabled = !native && computer.enabled === true;
   return (0, import_react17.createElement)(
     "div",
     { className: "gb-computer-drawer-pane" },
@@ -20465,11 +20473,11 @@ function ComputerDrawerPane({ bot, roster, actions, run: run2, hooks, Switch: Sw
         "div",
         { className: "bt-kv" },
         (0, import_react17.createElement)("span", null, t("Computer use level")),
-        (0, import_react17.createElement)(LevelPicker, { computer, bot, actions, run: run2, disabled: main || readOnly || !perBot && !computer.enabled })
+        (0, import_react17.createElement)(LevelPicker, { computer, bot, actions, run: run2, disabled: readOnly || !eligible || !(perBot || legacyEnabled) })
       ),
-      perBot ? (0, import_react17.createElement)("p", { className: "bt-set-hint" }, t(main ? "Desktop access requires a private Bot. Open another Bot's details to set it up." : bot.private === true ? "Desktop access is available in this Bot's own private chat." : "Enable {setting} in Bot details to use desktop access.", { setting: t("Private") })) : null
+      native ? (0, import_react17.createElement)("p", { className: "bt-set-hint" }, t(main ? "Desktop access requires a private Bot. Open another Bot's details to set it up." : bot.private === true ? "Desktop access is available in this Bot's own private chat." : "Enable {setting} in Bot details to use desktop access.", { setting: t("Private") })) : null
     ),
-    perBot || computer.enabled ? (0, import_react17.createElement)(ComputerProvider, { computer, actions, run: run2, readOnly }) : null,
+    perBot || legacyEnabled ? (0, import_react17.createElement)(ComputerProvider, { computer, actions, run: run2, readOnly }) : native ? (0, import_react17.createElement)("p", { className: "bt-set-hint", role: "status" }, t(PROVIDER_TEXT.unsupported)) : null,
     apps.length > 0 ? (0, import_react17.createElement)(
       "div",
       { className: "gb-computer-settings" },
@@ -20541,6 +20549,7 @@ var init_computer = __esm({
     init_sources();
     init_cell_empty();
     init_characters();
+    init_dsh_platform();
     init_i18n();
     init_text();
     LEVELS = [

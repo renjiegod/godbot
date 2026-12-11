@@ -87,7 +87,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			case <-ctx.Done():
 			}
 		}
-		return computer.BotWindowObservationResult{PNG: bytes.Clone(encoded.Bytes()), Width: 2, Height: 2}, nil
+		return computer.BotWindowObservationResult{Window: strings.Repeat("a", 64), PNG: bytes.Clone(encoded.Bytes()), Width: 2, Height: 2}, nil
 	}}
 	r, err := Open(ctx, Config{Home: home, ComputerService: observer,
 		Keys: VaultKeys{Home: home, Env: func(name string) (string, bool) { return "fixture-key", name == "FIXTURE_KEY" }}})
@@ -118,14 +118,14 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			t.Fatalf("%s failed: %+v", endpoint, answer.Error)
 		}
 	}
-	ownerCall("computer-set-enabled", object{"enabled": true})
 	ownerCall("update-bot", object{"id": botID, "private": true, "permission": "workspace-write"})
+	ownerCall("computer-set-level", object{"botId": botID, "level": "view", "perBot": true})
 	external, err := r.set.Tools(ctx, sid)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, tool := range external {
-		if tool.Definition().Name == nativeWindowToolName {
+		if tool.Definition().Name == nativeDesktopToolName {
 			t.Fatal("the local observation tool appeared in the shared tool catalog")
 		}
 	}
@@ -144,31 +144,31 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			return "Other session."
 		}
 		if strings.Contains(req.LastUserInput(), allowedCall) && strings.Contains(req.LastUserInput(), `"type":"image"`) {
-			if len(req.ToolNames()) != 0 {
-				t.Error("the frame request offered follow-up tools")
+			if !slices.Equal(req.ToolNames(), []string{nativeDesktopToolName}) {
+				t.Errorf("unexpected tools on a model request containing a frame: %v", req.ToolNames())
 			}
 			return privateText
 		}
-		if !slices.Contains(req.ToolNames(), nativeWindowToolName) {
+		if !slices.Contains(req.ToolNames(), nativeDesktopToolName) {
 			return "Window unavailable."
 		}
 		switch input := req.LastUserInput(); {
 		case strings.Contains(input, allowPrompt):
-			return []map[string]any{fakemessages.ToolUse(allowedCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(allowedCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, cancelPrompt):
-			return []map[string]any{fakemessages.ToolUse(cancelledCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(cancelledCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, rotatePrompt):
-			return []map[string]any{fakemessages.ToolUse(rotatedCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(rotatedCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, takePrompt):
-			return []map[string]any{fakemessages.ToolUse(takenCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(takenCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, missingPrompt):
-			return []map[string]any{fakemessages.ToolUse(missingCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(missingCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, busyPrompt):
-			return []map[string]any{fakemessages.ToolUse(busyCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(busyCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, busyAfterApprovalPrompt):
-			return []map[string]any{fakemessages.ToolUse(busyAfterApprovalCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(busyAfterApprovalCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, deniedPrompt):
-			return []map[string]any{fakemessages.ToolUse(deniedCall, nativeWindowToolName, object{})}
+			return []map[string]any{fakemessages.ToolUse(deniedCall, nativeDesktopToolName, object{})}
 		default:
 			return "Finished."
 		}
@@ -194,7 +194,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 		waitFor("window approval", func() bool {
 			for _, raw := range r.approvalsView() {
 				card := obj(raw)
-				if card["tool"] == nativeWindowToolName && card["sessionId"] == sid && card["answerable"] == true {
+				if card["tool"] == nativeDesktopToolName && card["sessionId"] == sid && card["answerable"] == true {
 					result = card
 					return true
 				}
@@ -303,7 +303,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	waitFor("untrusted model request", func() bool {
 		for _, req := range model.Calls() {
 			if strings.Contains(req.LastUserInput(), remotePrompt) {
-				if slices.Contains(req.ToolNames(), nativeWindowToolName) || strings.Contains(string(req.Body), encodedFrame) ||
+				if slices.Contains(req.ToolNames(), nativeDesktopToolName) || strings.Contains(string(req.Body), encodedFrame) ||
 					strings.Contains(string(req.Body), privateText) {
 					t.Fatal("an untrusted prompt obtained a capture, image, or its private description")
 				}
@@ -326,8 +326,8 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	waitFor("revoked turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
 	ownerCall("computer-set-level", object{"botId": botID, "level": "view"})
 	permit := r.nativeWindowPermit(sid)
-	ownerCall("computer-set-enabled", object{"enabled": false})
-	ownerCall("computer-set-enabled", object{"enabled": true})
+	ownerCall("computer-set-level", object{"botId": botID, "level": "off"})
+	ownerCall("computer-set-level", object{"botId": botID, "level": "view"})
 	if reopened := r.nativeWindowPermit(sid); reopened.botID != permit.botID || reopened == permit {
 		t.Fatal("re-enabling computer use reused the earlier permit")
 	}
@@ -381,7 +381,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 		count := 0
 		for _, req := range model.Calls() {
 			if req.Session() == sid && strings.Contains(req.LastUserInput(), marker) {
-				if slices.Contains(req.ToolNames(), nativeWindowToolName) {
+				if slices.Contains(req.ToolNames(), nativeDesktopToolName) {
 					t.Fatal("a follow-up obtained authority to request another window")
 				}
 				count++

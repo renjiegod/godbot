@@ -201,19 +201,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Computer settings require the profile owner."), true
 		}
 		if endpoint == "computer-set-enabled" {
-			if err := r.setComputerEnabled(ctx, body["enabled"]); err != nil {
-				return reply(nil, err), true
-			}
-			// The read path returns the settings view after the write.
-			return team.Reply{}, false
+			return team.Failure("bot/refused", "Set computer access in each Bot's details."), true
 		}
 		if endpoint == "computer-revoke-app" {
 			return reply(true, r.revokeComputerApp(ctx, str(body["botId"]), str(body["appKey"]))), true
 		}
-		if yes(body["perBot"]) {
-			return reply(true, r.setNativeComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
-		}
-		return reply(true, r.setComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
+		return reply(true, r.setNativeComputerLevel(ctx, str(body["botId"]), str(body["level"]))), true
 	case "computer-stop":
 		return r.stopDesktopInput(ctx, caller, body), true
 	case "computer-takeover", "computer-handback", "computer-hold-answer":

@@ -134,16 +134,14 @@ func ComputerLevelValid(level string) bool {
 	}
 }
 
-// NativeComputerLevel interprets the explicit Bot choice and the older host
-// switch. An inherited policy can only grant the original single-frame view.
-func NativeComputerLevel(settings map[string]any, legacyEnabled bool) (level string, explicit bool) {
-	if level = str(settings["nativeLevel"]); ComputerLevelValid(level) {
-		return level, true
+// NativeComputerLevel preserves an explicit choice from either settings format.
+func NativeComputerLevel(settings map[string]any) string {
+	for _, field := range []string{"nativeLevel", "level"} {
+		if level := str(settings[field]); ComputerLevelValid(level) {
+			return level
+		}
 	}
-	if legacyEnabled && str(settings["level"]) != "off" {
-		return "view", false
-	}
-	return "off", false
+	return "foreground"
 }
 
 type computerProvider interface {
@@ -152,29 +150,19 @@ type computerProvider interface {
 
 func (s *Service) computerView(ws *workspace) object {
 	bots := object{}
-	legacyEnabled := yes(obj(ws.fields["computer"])["enabled"])
-	enabled := legacyEnabled
-	provider, writable := s.config.Writer.(computerProvider)
 	for _, bot := range ws.all("bots") {
 		settings := obj(bot["computer"])
-		level := str(settings["level"])
-		if !ComputerLevelValid(level) {
-			level = "background"
-		}
-		if writable {
-			level, _ = NativeComputerLevel(settings, legacyEnabled)
-			enabled = enabled || level != "off"
+		level := "off"
+		if yes(bot["private"]) {
+			level = NativeComputerLevel(settings)
 		}
 		bots[str(bot["id"])] = object{"level": level, "apps": nonNull(settings["apps"], object{})}
 	}
-	status := "off"
-	if enabled {
-		status = "unsupported"
+	view := object{
+		"perBot": true, "levels": []string{"off", "view", "background", "foreground"},
+		"macos": runtime.GOOS == "darwin", "provider": object{"state": "unsupported"}, "bots": bots,
 	}
-	view := object{"enabled": enabled, "macos": runtime.GOOS == "darwin", "provider": object{"state": status}, "bots": bots}
-	if writable {
-		view["perBot"] = true
-		view["levels"] = []string{"off", "view", "background", "foreground"}
+	if provider, ok := s.config.Writer.(computerProvider); ok {
 		view["provider"] = object{"state": provider.ComputerProviderState()}
 	}
 	return view

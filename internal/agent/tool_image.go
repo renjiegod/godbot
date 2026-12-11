@@ -89,6 +89,7 @@ func (images *nextToolImages) apply(req *llm.Request) bool {
 		return false
 	}
 	req.PinModel = true
+	req.PrivateToolImage = true
 	if images.observeOnly {
 		req.Tools = nil
 	}

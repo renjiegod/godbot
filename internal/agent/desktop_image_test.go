@@ -40,6 +40,9 @@ func TestDesktopImageIsScopedToOneModelRequest(t *testing.T) {
 				if block.Type != llm.BlockImage {
 					continue
 				}
+				if !req.PrivateToolImage || !req.PinModel {
+					t.Error("the desktop frame request can switch model routes")
+				}
 				image, err := req.ResolveImage(t.Context(), block.Attachment)
 				if err == nil {
 					captured = bytes.Clone(image.Data)
@@ -52,6 +55,9 @@ func TestDesktopImageIsScopedToOneModelRequest(t *testing.T) {
 					llm.ToolCall("unrelated", "unrelated_tool", `{}`),
 				}}, true
 			}
+		}
+		if req.PrivateToolImage {
+			t.Error("request without a frame was marked private")
 		}
 		return reply{}, false
 	}

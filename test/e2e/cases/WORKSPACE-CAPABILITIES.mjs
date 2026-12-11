@@ -185,37 +185,50 @@ async function checkBrowserAndComputerDrawer(host, origin, botId) {
   const level = computerDrawer.getByLabel('电脑操控等级')
   const computerButton = page.locator('.gb-computer-btn')
   const state = await host.bot('state')
+  let computerBotId
   if (state.computer.perBot === true) {
     const original = state.bots.find(bot => bot.id === botId)
     assert.ok(state.mainBotIds.includes(botId), 'the current fixture starts on its main Bot')
     assert.equal(await level.isDisabled(), true, 'the main Bot cannot claim a private window')
     await page.getByRole('button', { name: '关闭详情', exact: true }).click()
-    const workDir = join(host.root, 'window-fixture-work')
-    await mkdir(workDir)
-    const target = await host.bot('create-bot', { name: 'Window fixture Bot', workDir })
-    await host.bot('update-bot', { id: target.id, private: true })
+    const newPrivateBot = async name => {
+      const workDir = join(host.root, name)
+      await mkdir(workDir)
+      const bot = await host.bot('create-bot', { name, workDir })
+      await host.bot('update-bot', { id: bot.id, private: true })
+      return bot
+    }
+    const target = await newPrivateBot('Window fixture Bot')
+    const other = await newPrivateBot('Other window fixture Bot')
+    computerBotId = target.id
     await openBotChat(host, target)
     await page.locator('.bt-head .bt-pill').click()
     await page.getByRole('tab', { name: '电脑', exact: true }).click()
     const before = (await host.bot('state')).computer
-    assert.equal(await level.inputValue(), before.bots[target.id].level, 'drawer shows the host’s current Bot level')
+    assert.equal(before.bots[target.id].level, 'foreground', 'a private Bot defaults to foreground')
+    assert.equal(before.bots[other.id].level, 'foreground', 'the second private Bot also defaults to foreground')
+    assert.equal(await level.inputValue(), 'foreground', 'the drawer shows the default foreground level')
     assert.deepEqual(await level.locator('option').evaluateAll(options => options.map(option => option.value)), before.levels)
     assert.equal(await computerDrawer.getByRole('switch').count(), 0, 'native control has no team-wide switch')
     await computerDrawer.getByText('桌面执行器', { exact: true }).waitFor()
-    if (before.levels.includes('view')) {
-      await level.selectOption('view')
-      const after = await until(async () => {
-        const { computer } = await host.bot('state')
-        return computer.bots[target.id].level === 'view' && computer
-      }, 'saved view-only level for this Bot')
-      assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== target.id),
-        Object.entries(before.bots).filter(([id]) => id !== target.id), 'the other Bots keep their levels')
+    if (['loading', 'ready'].includes(before.provider.state)) {
       await computerButton.waitFor()
       assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
-      await level.selectOption('off')
-      await until(async () => (await host.bot('state')).computer.bots[target.id].level === 'off', 'the selected Bot is off')
+    } else {
       await computerButton.waitFor({ state: 'hidden' })
+      const unavailable = before.provider.state === 'missing' ? '需要兼容的已签名 Godbot 桌面应用。' : '此平台不支持电脑操控'
+      await computerDrawer.getByText(unavailable, { exact: true }).waitFor()
     }
+    await level.selectOption('view')
+    await until(async () => (await host.bot('state')).computer.bots[target.id].level === 'view', 'saved view-only level for this Bot')
+    await level.selectOption('off')
+    const after = await until(async () => {
+      const { computer } = await host.bot('state')
+      return computer.bots[target.id].level === 'off' && computer
+    }, 'the selected Bot is off')
+    assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== target.id),
+      Object.entries(before.bots).filter(([id]) => id !== target.id), 'the other Bots keep their levels')
+    await computerButton.waitFor({ state: 'hidden' })
     await page.getByRole('button', { name: '关闭详情', exact: true }).click()
     await openBotChat(host, original)
   } else {
@@ -229,8 +242,11 @@ async function checkBrowserAndComputerDrawer(host, origin, botId) {
     await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   }
   await openSettingsPage(host, '通用')
-  assert.equal(await page.locator('.bt-settings-nav').getByRole('button', { name: '电脑操控', exact: true }).count(), 0)
+  const settings = page.getByRole('dialog', { name: '设置', exact: true })
+  assert.equal(await settings.getByRole('button', { name: '电脑操控', exact: true }).count(), 0)
+  assert.equal(await settings.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true }).count(), 0)
   await page.locator('button.bt-settings-close:visible').click()
+  return computerBotId
 }
 
 async function exerciseAutomation(host, ci) {
@@ -371,7 +387,7 @@ export default async function capabilities({ makeHost, candidate, note }) {
     programModel(host)
     await configureCard(host, ci)
     note('component-published-and-answered')
-    await checkBrowserAndComputerDrawer(host, remote.origin, ci.member.id)
+    const computerBotId = await checkBrowserAndComputerDrawer(host, remote.origin, ci.member.id)
     note('browser-and-computer-drawer')
     await recordDemo(host, ci, remote.origin)
     note('demonstration-approved')
@@ -386,6 +402,7 @@ export default async function capabilities({ makeHost, candidate, note }) {
     assert.ok((await ci.owner('components.list')).components.some(row => row.name === 'platform-review' && row.published?.version === 1))
     assert.ok((await ci.owner('remote-agents.list')).agents.some(row => row.endpoint === remote.origin + '/agent'))
     assert.ok((await ci.owner('remote-agents.events', { sessionId: remoteSession })).events.some(row => row.kind === 'finished'))
+    if (computerBotId) assert.equal((await host.bot('state')).computer.bots[computerBotId].level, 'off')
     const { records } = await ci.owner('browser.teaching.list', { botId: ci.member.id, sessionId: ci.member.sessionId ?? ci.member.id })
     assert.equal(records.length, 1)
     note('saved-configuration-and-activity-survived-host-restart')

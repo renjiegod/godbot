@@ -127,8 +127,7 @@ var writeAnswers = map[string]bool{
 	"set-main": true, "provider-key": true, "provider-add": true, "provider-models-save": true, "provider-remove": true,
 	"delete-room": true, "section-delete": true, "section-order": true, "private-release": true,
 	"goal-draft": true, "goal-control": true, "task-note": true, "task-cancel": true,
-	"computer-set-enabled": true,
-	"view-reply":           true, "dismiss-view": true,
+	"view-reply": true, "dismiss-view": true,
 	"set-agent-route": true,
 }
 
@@ -495,8 +494,6 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		"diagnostics", "diagnostics-log", "diagnostics-clear", "approval-answer", "computer-system-status",
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)
-	case "computer-set-enabled":
-		return Success(s.computerView(v.workspace()))
 	case "set-main", "remove-agent", "delete-room", "section-delete", "section-order", "private-release",
 		"goal-draft", "goal-control", "task-note", "task-cancel":
 		// Reached only after the writer changed the team: the answer is its view.

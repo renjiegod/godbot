@@ -37,7 +37,7 @@ func isNativeDesktopTool(name string) bool {
 
 func (r *Runtime) nativeDesktopTools(step *turns.Step, externalRoute string) []agent.Tool {
 	permit := r.nativeWindowPermit(step.SessionID)
-	if permit.botID == "" || !permit.explicit || r.nativeWindowObserver() == nil {
+	if permit.botID == "" || r.nativeWindowObserver() == nil {
 		return nil
 	}
 	scope := nativeControlScope{permit: permit, sessionID: step.SessionID, turn: step.Turn,

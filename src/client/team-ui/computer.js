@@ -5,6 +5,7 @@ import { useDockHold } from './card-hold.js'
 import { heldCardKey, isMainOf } from './sources.js'
 import { CellEmpty } from './cell-empty.js'
 import { lookOf } from './characters.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 import { toolArgs } from './text.js'
 
@@ -20,12 +21,17 @@ export const LEVELS = [
   ['foreground', 'Foreground'],
 ]
 function levelId(computer, bot) {
-  const level = computer?.bots?.[bot.id]?.level ?? bot.computer?.level
-  return LEVELS.some(([id]) => id === level) ? level : computer?.perBot === true ? 'off' : 'background'
+  const perBot = computer?.perBot === true
+  if ((perBot && bot.private !== true) || (standaloneHost && !perBot)) return 'off'
+  const level = computer?.bots?.[bot.id]?.level ?? (perBot ? bot.computer?.nativeLevel : undefined) ?? bot.computer?.level
+  return LEVELS.some(([id]) => id === level) ? level : perBot ? 'foreground' : 'background'
 }
 
 export function computerEnabled(computer, bot) {
-  return levelId(computer, bot) !== 'off' && (computer?.perBot === true || computer?.enabled === true)
+  if (computer?.perBot === true) {
+    return ['loading', 'ready'].includes(computer.provider?.state) && levelId(computer, bot) !== 'off'
+  }
+  return !standaloneHost && computer?.enabled === true && levelId(computer, bot) !== 'off'
 }
 
 function LevelPicker({ computer, bot, actions, run, disabled }) {
@@ -354,13 +360,16 @@ export function ComputerHeaderButton({ bot, sessionId, actions, useComputer, dis
 }
 
 export function ComputerDrawerPane({ bot, roster, actions, run, hooks, Switch }) {
-  const computer = roster.computer ?? { enabled: false }
+  const computer = roster.computer ?? {}
   const perBot = computer.perBot === true
+  const native = standaloneHost || perBot
   const readOnly = Boolean(roster.readOnly)
-  const main = perBot && isMainOf(roster, bot.id)
-  const enabled = !main && computerEnabled(computer, bot)
+  const main = native && isMainOf(roster, bot.id)
+  const eligible = !native || (!main && bot.private === true)
+  const enabled = eligible && computerEnabled(computer, bot)
   const apps = Object.entries(computer.bots?.[bot.id]?.apps ?? bot.computer?.apps ?? {})
-  const legacySwitch = !perBot && actions.computerSetEnabled
+  const legacySwitch = !native && actions.computerSetEnabled
+  const legacyEnabled = !native && computer.enabled === true
   return h('div', { className: 'gb-computer-drawer-pane' },
     h('div', { className: 'gb-computer-settings' },
       h('div', { className: 'bt-section-title' }, t('Computer use')),
@@ -372,12 +381,13 @@ export function ComputerDrawerPane({ bot, roster, actions, run, hooks, Switch })
         })) : null,
       h('div', { className: 'bt-kv' },
         h('span', null, t('Computer use level')),
-        h(LevelPicker, { computer, bot, actions, run, disabled: main || readOnly || (!perBot && !computer.enabled) })),
-      perBot ? h('p', { className: 'bt-set-hint' }, t(main
+        h(LevelPicker, { computer, bot, actions, run, disabled: readOnly || !eligible || !(perBot || legacyEnabled) })),
+      native ? h('p', { className: 'bt-set-hint' }, t(main
         ? "Desktop access requires a private Bot. Open another Bot's details to set it up."
         : bot.private === true ? "Desktop access is available in this Bot's own private chat."
           : 'Enable {setting} in Bot details to use desktop access.', { setting: t('Private') })) : null),
-    perBot || computer.enabled ? h(ComputerProvider, { computer, actions, run, readOnly }) : null,
+    perBot || legacyEnabled ? h(ComputerProvider, { computer, actions, run, readOnly })
+      : native ? h('p', { className: 'bt-set-hint', role: 'status' }, t(PROVIDER_TEXT.unsupported)) : null,
     apps.length > 0 ? h('div', { className: 'gb-computer-settings' },
       h('div', { className: 'bt-section-title' }, t('Allowed apps')),
       apps.map(([key, app]) => h('div', { key, className: 'bt-kv' },

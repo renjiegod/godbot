@@ -5,14 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"sync/atomic"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
-	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -28,18 +26,12 @@ type botWindowObserver interface {
 }
 
 type nativeWindowPolicy struct {
-	global  uint64
 	bots    map[string]uint64
 	holds   map[string]string
 	control map[string]nativeControlTurn
 }
 
 func (p *nativeWindowPolicy) revoke(botID string) {
-	if botID == "" {
-		p.global++
-		clear(p.control)
-		return
-	}
 	if p.bots == nil {
 		p.bots = map[string]uint64{}
 	}
@@ -48,10 +40,9 @@ func (p *nativeWindowPolicy) revoke(botID string) {
 }
 
 type nativeWindowPermit struct {
-	botID       string
-	global, bot uint64
-	level       string
-	explicit    bool
+	botID string
+	bot   uint64
+	level string
 }
 
 func (r *Runtime) nativeWindowObserver() botWindowObserver {
@@ -78,30 +69,6 @@ func nativeWindowOwnerInput(inputs []turns.Message) bool {
 	return len(inputs) != 0
 }
 
-// The built-in model loop can return an image to its current tool call. This
-// tool does not appear in the external agents' MCP catalog.
-func (r *Runtime) nativeWindowTools(step *turns.Step) []agent.Tool {
-	permit := r.nativeWindowPermit(step.SessionID)
-	if permit.botID == "" || permit.explicit || r.nativeWindowObserver() == nil || !nativeWindowOwnerInput(step.Messages) {
-		return nil
-	}
-	gateway := r.models.snapshot()
-	var claimed atomic.Bool
-	return []agent.Tool{agent.ToolFunc{Schema: llm.ToolSchema{
-		Name:        nativeWindowToolName,
-		Description: "Ask the owner to pick one local Mac window and share one frame in this conversation. The owner separately approves in the local app.",
-		Parameters:  json.RawMessage(`{"type":"object","properties":{},"additionalProperties":false}`),
-	}, Run: func(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-		if call.SessionID != step.SessionID || call.Turn != step.Turn || call.Step != step.Number {
-			return agent.ToolResult{}, refused("Local window observation requires the original owner message.")
-		}
-		if !claimed.CompareAndSwap(false, true) {
-			return agent.ToolResult{}, refused("Only one local observation can be requested from an owner message.")
-		}
-		return r.observeNativeWindow(ctx, call, permit, gateway)
-	}}}
-}
-
 // Read policy and current part under the same state lock.
 func (r *Runtime) nativeWindowBot(sessionID string) string {
 	return r.nativeWindowPermit(sessionID).botID
@@ -125,12 +92,11 @@ func (r *Runtime) nativeWindowPermitLocked(st *teamState, sessionID string) nati
 	if bot == nil || !yes(bot["private"]) || currentPart(bot) != sessionID {
 		return nativeWindowPermit{}
 	}
-	level, explicit := team.NativeComputerLevel(obj(bot["computer"]), yes(obj(st.fields["computer"])["enabled"]))
+	level := team.NativeComputerLevel(obj(bot["computer"]))
 	if level == "off" {
 		return nativeWindowPermit{}
 	}
-	return nativeWindowPermit{botID: owner.BotID, global: r.windowPolicy.global, bot: r.windowPolicy.bots[owner.BotID],
-		level: level, explicit: explicit}
+	return nativeWindowPermit{botID: owner.BotID, bot: r.windowPolicy.bots[owner.BotID], level: level}
 }
 
 func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
@@ -156,7 +122,7 @@ func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, e
 		}
 		sessionID = currentPart(bot)
 		holdID = r.windowPolicy.holds[botID]
-		level, _ := team.NativeComputerLevel(obj(bot["computer"]), yes(obj(st.fields["computer"])["enabled"]))
+		level := team.NativeComputerLevel(obj(bot["computer"]))
 		eligible := level != "off"
 		if canTakeover && eligible && holdID == "" && sessionID != "" && callID == "" {
 			if r.windowPolicy.holds == nil {
@@ -213,42 +179,6 @@ func (r *Runtime) nativeWindowControl(ctx context.Context, caller team.Caller, e
 	r.mu.Unlock()
 	r.liveChanged()
 	return team.Success(true)
-}
-
-func (r *Runtime) observeNativeWindow(parent context.Context, call agent.ToolCall, permit nativeWindowPermit, gateway *agent.Gateway) (agent.ToolResult, error) {
-	observer, botID := r.nativeWindowObserver(), permit.botID
-	if observer == nil || gateway == nil || botID == "" || call.Turn < 1 || call.Step < 1 || call.CallID == "" {
-		return agent.ToolResult{}, refused("Local window observation requires an enabled, currently active Bot private chat.")
-	}
-	var args object
-	if json.Unmarshal(call.Arguments, &args) != nil || args == nil || len(args) != 0 {
-		return agent.ToolResult{}, invalid("The local window observation tool takes no arguments.")
-	}
-	action := tools.Action{SessionID: call.SessionID, BotID: botID, Name: call.Name, ReadOnly: true,
-		Origin: r.engine.CurrentOrigin(call.SessionID)}
-	allowed := func() bool {
-		return parent.Err() == nil && r.nativeWindowPermit(call.SessionID) == permit && r.models.snapshot() == gateway &&
-			tools.Decide(r.executionPolicies(), action).Decision != "deny"
-	}
-	if !allowed() {
-		return agent.ToolResult{}, refused("Local window observation was cancelled.")
-	}
-	const why = "允许此 Bot 请求读取一个本机窗口。在 Mac 上选窗并批准后，这一帧只发给本次调用的 Bot 模型，所有者的聊天记录只保留文字回复。"
-	frame, err := r.approveNativeWindow(parent, call, why, allowed, nil, computer.BotWindowObservationRequest{
-		BotID: botID, SessionID: call.SessionID, CallID: call.CallID, Turn: call.Turn, Step: call.Step,
-	})
-	if err != nil {
-		return agent.ToolResult{}, err
-	}
-	defer clear(frame.PNG)
-	image, err := nativeWindowImage(frame)
-	if err != nil {
-		return agent.ToolResult{}, err
-	}
-	return agent.ToolResult{
-		Content:   []llm.Block{llm.Text("Use the attached frame only for this answer. If no image is attached, the window observation was not delivered.")},
-		NextImage: &agent.ToolImage{Image: image, Allowed: allowed},
-	}, nil
 }
 
 func (r *Runtime) approveNativeWindow(parent context.Context, call agent.ToolCall, reason string, allowed, prepare func() bool,

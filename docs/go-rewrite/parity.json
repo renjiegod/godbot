@@ -1599,6 +1599,13 @@
       "behavior": "A Main Bot cannot become private. The browser check exercises both the Main Bot restriction and the separate private Bot.",
       "dataFormat": "Computer access uses the same per-Bot channel fields.",
       "goTask": "GB-504 verifies both Bots in the strict standalone browser case."
+    },
+    {
+      "delta": "9cecd59d7653c6f2679da10c1f21d3a6d98837f3d69b7f3cdedea620e0f44e9a",
+      "contract": "Go and Android offer local computer use from each private Bot’s details.",
+      "behavior": "Private Bots default to foreground access. Explicit Bot modes are preserved and the owner approves each window action.",
+      "dataFormat": "The per-Bot computer mode is authoritative. The Go host stops accepting team-wide computer access changes.",
+      "goTask": "GB-506 exercises default foreground approval, scoped opt-out, restart persistence, and Web and paired Android readback."
     }
   ]
 }

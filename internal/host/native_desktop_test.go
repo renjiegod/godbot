@@ -80,7 +80,6 @@ func TestNativeDesktopCarriesTheApprovedWindowThroughTheOwnerTurn(t *testing.T) 
 		}
 	}
 	ownerCall("update-bot", object{"id": botID, "private": true, "permission": "workspace-write"})
-	ownerCall("computer-set-level", object{"botId": botID, "level": "background", "perBot": true})
 	model.Respond(func(_ context.Context, req fakemessages.Call) any {
 		input := req.LastUserInput()
 		if strings.Contains(input, remote) {
@@ -97,7 +96,7 @@ func TestNativeDesktopCarriesTheApprovedWindowThroughTheOwnerTurn(t *testing.T) 
 				return answer
 			}
 			return []map[string]any{fakemessages.ToolUse(inputCall, nativeDesktopToolName, object{
-				"action": object{"kind": "pressElement", "x": 0.4, "y": 0.6},
+				"action": object{"kind": "click", "x": 0.4, "y": 0.6},
 			})}
 		}
 		if strings.Contains(input, prompt) && slices.Contains(req.ToolNames(), nativeDesktopToolName) {
@@ -143,7 +142,7 @@ func TestNativeDesktopCarriesTheApprovedWindowThroughTheOwnerTurn(t *testing.T) 
 	ownerCall("send", object{"sessionId": sid, "text": prompt})
 	first, second := approve(), approve()
 	if first.CallID != observeCall || first.Action != nil || first.Window != "" ||
-		second.CallID != inputCall || second.Window != window || second.Action == nil || !second.Action.Background() ||
+		second.CallID != inputCall || second.Window != window || second.Action == nil || second.Action.Kind != "click" ||
 		first.Turn != second.Turn || second.Step <= first.Step || second.BotID != botID || second.SessionID != sid {
 		t.Fatalf("action did not use the previous window from the same owner turn: %+v %+v", first, second)
 	}

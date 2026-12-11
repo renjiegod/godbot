@@ -324,7 +324,6 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		Routes:           routes{r},
 		Models:           models,
 		Tools:            r.tools,
-		ImageTools:       r.nativeWindowTools,
 		DesktopTools:     r.nativeDesktopTools,
 		BeforeTool:       r.beforeWorkspaceTool,
 		Prompts:          prompts{r},
