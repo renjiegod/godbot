@@ -34,7 +34,14 @@ func quotaFailure(err error) *llm.Failure {
 
 func (m budgetModels) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) {
 	b := m.r.budgets
-	if b == nil || req.PrivateToolImage || req.SessionID == "" || req.Purpose != "" || !validRoute(req.Provider, req.Model) || m.r.automaticAgentRoute(req.SessionID) {
+	if b == nil || req.SessionID == "" || req.Purpose != "" || !validRoute(req.Provider, req.Model) || m.r.automaticAgentRoute(req.SessionID) {
+		return m.models.Stream(ctx, req)
+	}
+	if req.PrivateToolImage {
+		// This request cannot use the backup, so bill it to the chosen route.
+		b.mu.Lock()
+		delete(b.selected, req.SessionID)
+		b.mu.Unlock()
 		return m.models.Stream(ctx, req)
 	}
 	owner := b.owner(req.SessionID)

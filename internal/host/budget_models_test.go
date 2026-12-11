@@ -52,5 +52,11 @@ func TestBudgetModelKeepsPrivateToolImagesOnTheirRoute(t *testing.T) {
 	check(false, backupErr, primary+"/"+model, backup+"/"+model)
 	// A quota hold can route future ordinary requests straight to the backup.
 	check(true, quotaErr, primary+"/"+model)
+	r.budgets.mu.Lock()
+	_, billedToBackup := r.budgets.selected[req.SessionID]
+	r.budgets.mu.Unlock()
+	if billedToBackup {
+		t.Fatal("a private image request was billed to the backup route")
+	}
 	check(false, backupErr, backup+"/"+model)
 }
