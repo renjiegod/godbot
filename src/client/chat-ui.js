@@ -12,6 +12,7 @@ const glyphs = {
   chat: ['M4 4h16v13H9l-5 4Z'],
   more: ['M5 12h.1M12 12h.1M19 12h.1'],
   down: ['m6 9 6 6 6-6'],
+  right: ['m9 6 6 6-6 6'],
   sliders: ['M4 7h8m4 0h4M4 17h3m4 0h9', 'M12 4v6m-5 4v6'],
   send: ['M12 19V5m-6 6 6-6 6 6'],
   stop: ['M7 7h10v10H7z'],
