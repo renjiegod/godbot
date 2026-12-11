@@ -4,13 +4,12 @@ import { m } from './machine-copy.js'
 import style from './workbench-machine-host.css'
 
 export function WorkbenchMachineHost({ client }) {
-  const [open, setOpen] = useState(false)
   const [state, setState] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   useEffect(() => {
-    if (!open || busy) return
+    if (busy) return
     let active = true
     let timer
     async function load() {
@@ -24,11 +23,11 @@ export function WorkbenchMachineHost({ client }) {
       } catch (error) {
         if (active) setError(error.message || String(error))
       }
-      if (active) timer = setTimeout(load, 1400)
+      if (active) timer = setTimeout(load, 1800)
     }
     void load()
     return () => { active = false; clearTimeout(timer) }
-  }, [client, open, busy])
+  }, [client, busy])
 
   async function act(action, id) {
     setBusy(true)
@@ -47,14 +46,17 @@ export function WorkbenchMachineHost({ client }) {
   const { enabled, unattended, unattendedConfigured, accountReady, desktopPermissions: permissions } = state?.status ?? {}
   const sessions = state?.sessions ?? []
   function permission(label, granted, pane, settingsLabel) {
-    return h('li', { className: 'gb-wb-host-item' },
-      h('div', { className: 'gb-wb-host-item-head', role: 'status' },
-        h('strong', null, m(label)),
+    return h('li', { className: 'gb-wb-host-perm-row' },
+      h('div', { className: 'gb-wb-host-perm-info', role: 'status' },
+        h('span', { className: 'gb-wb-host-perm-name' }, m(label)),
         h('span', { className: 'gb-wb-host-state', 'data-state': granted ? 'ready' : 'pending' },
           m(granted ? 'Granted' : 'Permission needed'))),
-      !granted && h('div', { className: 'gb-wb-nav' },
-        button('Request permission', 'desktop-permission', pane, { 'aria-label': m('Request permission') + ' · ' + m(label) }),
-        button(settingsLabel, 'desktop-settings', pane)))
+      !granted && h('div', { className: 'gb-wb-host-perm-actions' },
+        button('Request permission', 'desktop-permission', pane, {
+          className: 'gb-wb-btn-xs gb-wb-soft-accent',
+          'aria-label': m('Request permission') + ' · ' + m(label),
+        }),
+        button(settingsLabel, 'desktop-settings', pane, { className: 'gb-wb-btn-xs' })))
   }
   function row(session) {
     const id = session.sessionId
@@ -62,54 +64,72 @@ export function WorkbenchMachineHost({ client }) {
     const desktop = session.mode === 'desktop'
     const connection = pending ? 'Waiting for approval' : 'Connected'
     return h('li', { key: id, className: 'gb-wb-host-item', 'data-pending': pending || undefined },
-      h('div', { className: 'gb-wb-host-item-head', role: 'status' },
-        h('div', { className: 'gb-wb-host-session' },
-          h(Icon, { name: desktop ? 'monitor' : 'terminal', size: 16 }),
+      h('div', { className: 'gb-wb-host-item-head' },
+        h('div', { className: 'gb-wb-host-session', role: 'status' },
+          h('span', { className: 'gb-wb-host-session-icon' },
+            h(Icon, { name: desktop ? 'monitor' : 'terminal', size: 15 })),
           h('div', null,
             h('strong', null, session.controller || session.deviceId),
             h('small', { className: 'gb-wb-muted' }, m(desktop ? 'Desktop' : 'Terminal')))),
-        h('span', { className: 'gb-wb-host-state', 'data-state': pending ? 'pending' : 'ready' },
-          m(connection))),
-      pending
-        ? h('div', { className: 'gb-wb-nav' },
-          button(desktop ? 'Share primary display' : 'Approve session', 'approve', id, { className: 'gb-wb-primary' }),
-          button('Deny session', 'deny', id))
-        : h(Fragment, null,
-          session.controlRequestId && h('div', { className: 'gb-wb-host-control' },
-            h('strong', null, m('Keyboard and pointer control')),
-            h('div', { className: 'gb-wb-nav' },
-              button('Approve keyboard and pointer', 'approve-control', session.controlRequestId),
-              button('Deny control', 'deny-control', session.controlRequestId))),
-          h('div', { className: 'gb-wb-nav' },
-            session.control && button('Revoke control', 'revoke-control', id),
-            button('Disconnect', 'stop', id, { className: 'gb-wb-destructive' }))))
-  }
-  return h('details', { className: 'gb-wb-disclosure', onToggle: event => setOpen(event.currentTarget.open) },
-    h('summary', null, h(Icon, { name: 'terminal', size: 16 }), m('Terminal & desktop on this device')),
-    open && h('div', { className: 'gb-wb-access gb-wb-host-access' },
-      h('style', null, style),
-      (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, m((actionError || error).replace(/^bot\/refused · /u, ''))),
-      !state && !error && h('p', { role: 'status' }, m('Checking…')),
-      state?.status.supported && h(Fragment, null,
-        enabled && h('p', { role: 'status' }, m(unattended ? 'Unattended access is on'
-          : unattendedConfigured ? 'Unattended access is paused' : 'Sessions require individual approval')),
-        h('p', { className: 'gb-wb-muted' }, m(accountReady
-          ? 'When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.'
-          : 'Sign in to a relay account to enable unattended access.')),
+        h('div', { className: 'gb-wb-host-item-actions' },
+          h('span', { role: 'status', className: 'gb-wb-host-state', 'data-state': pending ? 'pending' : 'ready' },
+            m(connection)),
+          !pending && session.control && button('Revoke control', 'revoke-control', id, { className: 'gb-wb-btn-xs' }),
+          !pending && button('Disconnect', 'stop', id, { className: 'gb-wb-destructive gb-wb-btn-xs' }))),
+      pending && h('div', { className: 'gb-wb-nav' },
+        button(desktop ? 'Share primary display' : 'Approve session', 'approve', id, { className: 'gb-wb-primary gb-wb-btn-xs' }),
+        button('Deny session', 'deny', id, { className: 'gb-wb-btn-xs' })),
+      !pending && session.controlRequestId && h('div', { className: 'gb-wb-host-control' },
+        h('strong', null, m('Keyboard and pointer control')),
         h('div', { className: 'gb-wb-nav' },
-          !unattended && button('Enable unattended access', 'enable-unattended', undefined, { disabled: busy || !accountReady }),
-          enabled && button(unattendedConfigured ? 'Turn off unattended access' : 'Stop accepting session requests', 'disable'))),
-      enabled && state.status.desktopSupported && state.status.desktopReason &&
-        h('p', { role: 'status' }, m(state.status.desktopReason)),
-      permissions?.console === 'unlocked' && h(Fragment, null,
-        h('ul', { className: 'gb-wb-host-list' },
-          permission('Screen Recording', permissions.screenRecordingAvailable, 'screen', 'Open Screen Recording settings'),
-          permission('Keyboard and pointer control', permissions.accessibilityAvailable, 'accessibility', 'Open Accessibility settings')),
-        h('div', { className: 'gb-wb-nav' }, button('Show Godbot in Finder', 'desktop-reveal'))),
-      !permissions && enabled && state.status.desktopReason === 'Allow Screen Recording for Godbot on the target Mac' &&
-        button('Open Screen Recording settings', 'desktop-settings', 'screen'),
-      !permissions && enabled && state.status.desktop && !state.status.control &&
-        button('Open Accessibility settings', 'desktop-settings', 'accessibility'),
-      enabled && sessions.length === 0 && h('p', { role: 'status' }, m('No remote sessions')),
-      enabled && sessions.length > 0 && h('ul', { className: 'gb-wb-host-list' }, sessions.map(row))))
+          button('Approve keyboard and pointer', 'approve-control', session.controlRequestId, { className: 'gb-wb-primary gb-wb-btn-xs' }),
+          button('Deny control', 'deny-control', session.controlRequestId, { className: 'gb-wb-btn-xs' }))))
+  }
+  return h('div', { className: 'gb-wb-host-access' },
+    h('style', null, style),
+    h('div', { className: 'gb-wb-host-top' },
+      h('div', { className: 'gb-wb-host-heading' },
+        h('span', { className: 'gb-wb-device-icon gb-wb-host-badge', 'data-active': unattended || undefined },
+          h(Icon, { name: 'terminal', size: 17 })),
+        h('div', { className: 'gb-wb-host-titles' },
+          h('strong', { className: 'gb-wb-host-title' }, m('Terminal & desktop on this device')),
+          enabled && h('span', {
+            role: 'status',
+            className: 'gb-wb-host-state',
+            'data-state': unattended ? 'ready' : 'pending',
+          }, m(unattended ? 'Unattended access is on'
+            : unattendedConfigured ? 'Unattended access is paused' : 'Sessions require individual approval')))),
+      state?.status.supported && h('div', { className: 'gb-wb-host-cta' },
+        !unattended && button('Enable unattended access', 'enable-unattended', undefined, {
+          className: 'gb-wb-primary gb-wb-btn-sm',
+          disabled: busy || !accountReady,
+        }),
+        enabled && button(unattendedConfigured ? 'Turn off unattended access' : 'Stop accepting session requests', 'disable', undefined, {
+          className: 'gb-wb-btn-sm',
+        }))),
+    (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, m((actionError || error).replace(/^bot\/refused · /u, ''))),
+    !state && !error && h('p', { role: 'status', className: 'gb-wb-muted' }, m('Checking…')),
+    state?.status.supported && h('p', { className: 'gb-wb-muted gb-wb-host-desc' }, m(accountReady
+      ? 'When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.'
+      : 'Sign in to a relay account to enable unattended access.')),
+    enabled && state.status.desktopSupported && state.status.desktopReason &&
+      h('p', { role: 'status', className: 'gb-wb-host-note' }, m(state.status.desktopReason)),
+    permissions?.console === 'unlocked' && h('div', { className: 'gb-wb-host-perms' },
+      h('div', { className: 'gb-wb-host-subhead' },
+        h('span', { className: 'gb-wb-host-sublabel' }, m('System permissions')),
+        h('button', {
+          type: 'button',
+          className: 'gb-wb-host-finder',
+          disabled: busy,
+          onClick: () => void act('desktop-reveal'),
+        }, h(Icon, { name: 'folder', size: 13 }), m('Show Godbot in Finder'))),
+      h('ul', { className: 'gb-wb-host-perm-list' },
+        permission('Screen Recording', permissions.screenRecordingAvailable, 'screen', 'Open Screen Recording settings'),
+        permission('Keyboard and pointer control', permissions.accessibilityAvailable, 'accessibility', 'Open Accessibility settings'))),
+    !permissions && enabled && state.status.desktopReason === 'Allow Screen Recording for Godbot on the target Mac' &&
+      h('div', { className: 'gb-wb-nav' }, button('Open Screen Recording settings', 'desktop-settings', 'screen', { className: 'gb-wb-btn-xs' })),
+    !permissions && enabled && state.status.desktop && !state.status.control &&
+      h('div', { className: 'gb-wb-nav' }, button('Open Accessibility settings', 'desktop-settings', 'accessibility', { className: 'gb-wb-btn-xs' })),
+    enabled && sessions.length === 0 && h('p', { role: 'status', className: 'gb-wb-host-idle' }, m('No remote sessions')),
+    enabled && sessions.length > 0 && h('ul', { className: 'gb-wb-host-list' }, sessions.map(row)))
 }

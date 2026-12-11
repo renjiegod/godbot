@@ -1566,6 +1566,13 @@
       "goTask": "GB-495 verifies PTY takeover, queued prompts, handback and background output on the integrated Go release candidate."
     },
     {
+      "delta": "078f01d55149aa87671fa3b2b7042136da6e3fd53f52aa09b602019481066fb9",
+      "contract": "Remote Access, Standalone devices, and Worker cluster dialogs share a flat card layout with direct local session controls and truncated left-aligned device navigation.",
+      "behavior": "Unattended terminal and desktop controls and macOS permissions render directly without an extra accordion step, standalone device navigation prevents horizontal overflow, and idle tab backgrounding does not display a session-ended banner.",
+      "dataFormat": "All workbench, relay account, machine host, and standalone computer RPC payloads remain unchanged.",
+      "goTask": "GB-496 verifies multi-state browser layouts at 1440px and 390px, smoke-account browser flows, and the strict Go REMOTE-COMPUTERS E2E suite."
+    },
+    {
       "delta": "468bd16c97cbb99a9c1ae6097c0eeb3c9f23adf0f735ba7b1b58f0956955fdd6",
       "contract": "Published Markdown screenshots in paired workbench conversations are resolved by the source host.",
       "behavior": "The paired Web renderer reads authenticated image chunks and verifies the resulting image. Local Web keeps its existing image URLs.",

@@ -144,17 +144,25 @@ html, body, #root {
 }
 
 .gb-computer-controls-back {
-  background: var(--bt-card);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 11px;
+  background: var(--bt-btn-fill, var(--bt-hover));
   border: 0.5px solid var(--bt-line-2);
-  border-radius: var(--bt-btn-r, 10px);
-  color: var(--bt-ink);
+  border-radius: 9px;
+  color: var(--bt-ink-2);
   cursor: pointer;
   font: inherit;
-  padding: 5px 10px;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.gb-computer-controls-back:hover {
+.gb-computer-controls-back:hover:not(:disabled) {
   background: var(--bt-hover);
+  color: var(--bt-ink);
 }
 
 /* Login screen */

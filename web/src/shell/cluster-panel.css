@@ -1,5 +1,11 @@
 .gb-modal:has(.cluster-control) {
-  --gb-modal-width: 42rem;
+  --gb-modal-width: 46rem;
+  background: var(--bt-main);
+}
+
+.gb-modal:has(.cluster-control) .gb-modal-head {
+  background: var(--bt-card);
+  padding: 13px var(--gb-modal-gutter);
 }
 
 .cluster-control,

@@ -156,7 +156,8 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
   useEffect(() => {
     const suspend = () => {
       if (document.hidden) {
-        void drop(m('Session ended when this tab went into the background'))
+        const hadSession = Boolean(current.current.session && current.current.session.state !== 'exited')
+        void drop(hadSession ? m('Session ended when this tab went into the background') : '')
         leave()
         update({ hello: null, busy: false })
       }
@@ -405,23 +406,25 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
     return h(
       'section',
       { className: 'gb-machine-form' },
-      h('h3', null, review ? m('Trust this device?') : m('Pair a device')),
+      h('div', { className: 'gb-machine-form-head' },
+        h('span', { className: 'gb-machine-hero-icon' }, h(Icon, { name: 'add', size: 20 })),
+        h('h3', null, review ? m('Trust this device?') : m('Pair a device'))),
       review
         ? h(
-            Fragment,
-            null,
-            h('p', null, review.name),
-            h('p', null, review.server),
+            'div',
+            { className: 'gb-machine-review-box' },
+            h('strong', null, review.name),
+            h('span', { className: 'gb-machine-review-server' }, review.server),
             h('p', null, m('Compare this fingerprint on the computer: '), h('code', null, review.fingerprint)),
           )
         : h(
             Fragment,
             null,
-            h('p', null, m('Create a pairing offer in Godbot Computer Host on the target, then paste it here.')),
+            h('p', { className: 'gb-machine-muted' }, m('Create a pairing offer in Godbot Computer Host on the target, then paste it here.')),
             h(
               'label',
-              null,
-              m('Pairing offer'),
+              { className: 'gb-machine-field' },
+              h('span', null, m('Pairing offer')),
               h('input', {
                 type: 'password',
                 value: offer,
@@ -434,7 +437,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
           ),
       h(
         'div',
-        { className: 'gb-machine-buttons' },
+        { className: 'gb-machine-buttons gb-machine-form-actions' },
         button(
           m('Cancel'),
           () => {
@@ -464,59 +467,63 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
     if (workbench) return null
     return h(
       'details',
-      null,
+      { className: 'gb-machine-meta-details' },
       h('summary', null, m('Device details')),
-      h('p', null, machine.server),
-      h('p', null, m('Host fingerprint') + ' · ', machine.fingerprint),
-      machine.lastSeen && h('p', null, m('Last connected') + ' · ' + new Date(machine.lastSeen).toLocaleString()),
-      h('p', null, machine.account === true
-        ? t('Manage access to this device in your Godbot account.')
-        : m('To revoke this controller, remove it from Paired controllers on the computer.')),
-      h(
-        'label',
-        null,
-        h('input', { type: 'checkbox', checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
-        ' ' + m('Require TURN for desktop video'),
-      ),
-      machine.account !== true && h(
-        'div',
-        null,
-        button(m('Forget device'), () =>
-          confirm(m('Forget {name} on this controller?', { name: machine.name }), forget),
+      h('div', { className: 'gb-machine-meta-body' },
+        machine.server && h('p', { className: 'gb-machine-meta-code' }, machine.server),
+        machine.fingerprint && h('p', null, m('Host fingerprint') + ' · ', h('code', null, machine.fingerprint)),
+        machine.lastSeen && h('p', null, m('Last connected') + ' · ' + new Date(machine.lastSeen).toLocaleString()),
+        h('p', { className: 'gb-machine-muted' }, machine.account === true
+          ? t('Manage access to this device in your Godbot account.')
+          : m('To revoke this controller, remove it from Paired controllers on the computer.')),
+        h(
+          'label',
+          { className: 'gb-machine-checkbox' },
+          h('input', { type: 'checkbox', checked: relayOnly, onChange: (e) => setRelayOnly(e.target.checked) }),
+          h('span', null, m('Require TURN for desktop video')),
         ),
-      ),
+        machine.account !== true && h(
+          'div',
+          { className: 'gb-machine-meta-actions' },
+          button(m('Forget device'), () =>
+            confirm(m('Forget {name} on this controller?', { name: machine.name }), forget),
+          { className: 'gb-machine-danger-subtle' }),
+        )),
     )
   }
   function sessionPane() {
     if (!hello)
       return h(
         'section',
-        { className: 'gb-machine-empty' },
+        { className: 'gb-machine-probe-card' },
         h(
           'p',
-          null,
+          { className: 'gb-machine-muted' },
           busy
             ? m('Connecting to {name}…', { name: machine.name })
             : m('Check availability to see the modes supported by this host.'),
         ),
-        busy
-          ? button(m('Cancel'), () => {
-              void drop(m('Request canceled'))
-              void local('leave').catch(() => {})
-            })
-          : !workbench && view.recovery?.unpaired && machine.account !== true
-            ? button(m('Pair again'), pairPage, { disabled: busy })
-            : view.recovery?.mode === 'desktop'
-              ? button(m('Retry desktop'), () => start('desktop', true), { disabled: busy })
-              : button(m(view.recovery ? 'Reconnect' : 'Check availability'), () => connect(machine), {
-                  disabled: busy,
-                }),
+        h('div', { className: 'gb-machine-probe-actions' },
+          busy
+            ? button(m('Cancel'), () => {
+                void drop(m('Request canceled'))
+                void local('leave').catch(() => {})
+              })
+            : !workbench && view.recovery?.unpaired && machine.account !== true
+              ? button(m('Pair again'), pairPage, { className: 'gb-machine-primary', disabled: busy })
+              : view.recovery?.mode === 'desktop'
+                ? button(m('Retry desktop'), () => start('desktop', true), { className: 'gb-machine-primary', disabled: busy })
+                : button(m(view.recovery ? 'Reconnect' : 'Check availability'), () => connect(machine), {
+                    className: 'gb-machine-primary',
+                    disabled: busy,
+                  })),
         view.recovery?.reason &&
           h(
             'details',
-            null,
+            { className: 'gb-machine-meta-details' },
             h('summary', null, m('Session details')),
-            h('p', null, endMessage(view.recovery.reason)),
+            h('div', { className: 'gb-machine-meta-body' },
+              h('p', null, endMessage(view.recovery.reason))),
           ),
         machineDetails(),
       )
@@ -524,15 +531,17 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       return h(
         'section',
         { className: 'gb-machine-ready' },
-        h('h4', null, m('Available sessions')),
-        button(m('Check again'), () => connect(machine), { disabled: busy }),
+        h('div', { className: 'gb-machine-ready-head' },
+          h('h4', null, m('Available sessions')),
+          button(m('Check again'), () => connect(machine), { className: 'gb-machine-btn-xs', disabled: busy })),
         h(
           'div',
           { className: 'gb-machine-cards' },
           h(
             'div',
-            null,
-            h(Icon, { name: 'monitor', size: 24 }),
+            { className: 'gb-machine-mode-card' },
+            h('span', { className: 'gb-machine-card-icon', 'data-ready': hello.desktop || undefined },
+              h(Icon, { name: 'monitor', size: 20 })),
             h('h4', null, m('Desktop')),
             h(
               'p',
@@ -543,13 +552,14 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
             ),
             button(m('View desktop'), () => start('desktop'), {
               disabled: busy || !hello.desktop,
-              className: 'gb-machine-primary',
+              className: hello.desktop ? 'gb-machine-primary' : undefined,
             }),
           ),
           h(
             'div',
-            null,
-            h(Icon, { name: 'terminal', size: 24 }),
+            { className: 'gb-machine-mode-card' },
+            h('span', { className: 'gb-machine-card-icon', 'data-ready': hello.terminal || undefined },
+              h(Icon, { name: 'terminal', size: 20 })),
             h('h4', null, m('Terminal')),
             h(
               'p',
@@ -565,7 +575,10 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
                   m('Open a shell as {account} on {name}?', { account: hello.account, name: machine.name }),
                   () => start('terminal'),
                 ),
-              { disabled: busy || !hello.terminal },
+              {
+                disabled: busy || !hello.terminal,
+                className: hello.terminal && !hello.desktop ? 'gb-machine-primary' : undefined,
+              },
             ),
           ),
         ),
@@ -575,6 +588,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       return h(
         'section',
         { className: 'gb-machine-empty', role: 'status' },
+        h('span', { className: 'gb-machine-hero-icon' }, h(Icon, { name: 'clock', size: 22 })),
         h('h4', null, m('Waiting for approval on {name}', { name: machine.name })),
         button(m('Cancel request'), () => void drop(m('Request canceled'))),
       )
@@ -635,47 +649,75 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
     h(
       'nav',
       { className: 'gb-machine-list', 'aria-label': m('Saved devices') },
+      button(
+        h(Fragment, null,
+          h('span', { className: 'gb-machine-nav-icon' }, h(Icon, { name: 'sliders', size: 16 })),
+          h('span', { className: 'gb-machine-nav-copy' }, h('strong', null, m('This device')))),
+        thisComputer,
+        {
+          className: view.thisComputer ? 'selected gb-local-host-nav' : 'gb-local-host-nav',
+          'aria-current': view.thisComputer ? 'page' : undefined,
+          disabled: busy,
+        },
+      ),
+      !back && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === 'standalone' &&
+        button(
+          h(Fragment, null,
+            h('span', { className: 'gb-machine-nav-icon' }, h(Icon, { name: 'board', size: 16 })),
+            h('span', { className: 'gb-machine-nav-copy' }, h('strong', null, t('Remote workbenches')))),
+          () => { setDrawer(false); setWorkbenches(true) },
+          { className: 'gb-local-host-nav', disabled: busy || (!!session && !exited) },
+        ),
+      h('div', { className: 'gb-machine-list-rule', 'aria-hidden': true }),
       h(
         'div',
         { className: 'gb-machine-list-title' },
         h('strong', null, m('Remote devices')),
-        button('+', add, { title: m('Pair device'), 'aria-label': m('Pair device'), disabled: busy }),
+        button(h(Icon, { name: 'add', size: 15 }), add, {
+          className: 'gb-machine-add-btn',
+          title: m('Pair device'),
+          'aria-label': m('Pair device'),
+          disabled: busy,
+        }),
       ),
-      button(h(Fragment, null, h(Icon, { name: 'sliders' }), m('This device')), thisComputer, {
-        className: view.thisComputer ? 'selected gb-local-host-nav' : 'gb-local-host-nav',
-        'aria-current': view.thisComputer ? 'page' : undefined,
-        disabled: busy,
-      }),
-      !back && globalThis.window?.__GODBOT_HOST_IDENTITY__?.mode === 'standalone' &&
-        button(t('Remote workbenches'), () => { setDrawer(false); setWorkbenches(true) }, { disabled: busy || (!!session && !exited) }),
       view.machines.map((item) => {
-        const currentHello = id === item.id && !view.pairing ? hello : null
+        const selected = id === item.id && !view.pairing && !view.thisComputer
+        const currentHello = selected ? hello : null
         const facts = currentHello || item
         const modes = [facts.desktop && m('Desktop'), facts.terminal && m('Terminal')].filter(Boolean)
+        const activeSession = Boolean(currentHello && session && !exited)
+        const online = activeSession || (item.account === true ? !!item.online : Boolean(currentHello))
         const reachability =
-          currentHello && session && !exited
+          activeSession
             ? m('Connected')
             : item.account === true
               ? t(item.online ? 'On your account · online' : 'On your account · offline')
               : item.lastSeen
                 ? m('Last connected') + ' · ' + new Date(item.lastSeen).toLocaleString()
                 : m('Check availability')
+        const name = item.name || item.id
+        const meta = [item.os, ...modes].filter(Boolean).join(' · ')
         return h(
           'button',
           {
             key: item.id,
-            className: id === item.id ? 'selected' : '',
-            'aria-current': id === item.id ? 'true' : undefined,
+            className: selected ? 'selected gb-machine-item' : 'gb-machine-item',
+            'aria-current': selected ? 'true' : undefined,
             disabled: busy || item.account === true && !item.online,
+            title: name,
             onClick: () => switchMachine(item),
           },
-          h(Icon, { name: 'monitor' }),
+          h('span', { className: 'gb-machine-nav-icon', 'data-online': online || undefined },
+            h(Icon, { name: 'monitor', size: 16 })),
           h(
             'span',
-            null,
-            h('strong', null, item.name || item.id),
-            h('small', null, [item.os, ...modes].filter(Boolean).join(' · ')),
-            h('small', null, reachability),
+            { className: 'gb-machine-nav-copy' },
+            h('strong', null, name),
+            meta && h('small', null, meta),
+            h('small', {
+              className: 'gb-machine-reachability',
+              'data-state': activeSession || (item.account === true && item.online) ? 'online' : item.account === true ? 'offline' : undefined,
+            }, reachability),
           ),
         )
       }),
@@ -686,9 +728,11 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       title: m(workbench ? 'Terminal & desktop' : back ? 'Standalone devices' : 'Remote Access'),
       wide: true,
       close: () => askLeave(close),
-      headerAside: back && button(m(workbench ? 'Back to Remote Workbench' : 'Back to Remote Access'), () => askLeave(back), {
-        className: 'gb-computer-controls-back',
-      }),
+      headerAside: back && button(
+        h(Fragment, null, h(Icon, { name: 'back', size: 14 }), m(workbench ? 'Back to Remote Workbench' : 'Back to Remote Access')),
+        () => askLeave(back),
+        { className: 'gb-computer-controls-back' },
+      ),
     },
     h('style', null, style),
     workbenches && h(RemoteWorkbenches, { close: () => setWorkbenches(false) }),
@@ -699,7 +743,7 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
       !workbench && h(
         'div',
         { className: 'gb-machine-compact-nav' },
-        button(m('Devices'), () => setDrawer(true), {
+        button(h(Fragment, null, h(Icon, { name: 'monitor', size: 15 }), m('Devices')), () => setDrawer(true), {
           'aria-expanded': drawer,
           'aria-haspopup': 'dialog',
         }),
@@ -727,39 +771,45 @@ export function RemoteComputerSessions({ client, close, back, workbench, callWor
             ? h(
                 'section',
                 { className: 'gb-machine-empty' },
-                h(Icon, { name: 'monitor', size: 36 }),
+                h('span', { className: 'gb-machine-hero-icon' }, h(Icon, { name: 'monitor', size: 22 })),
                 h(
                   'h3',
                   { tabIndex: -1, ref: heading },
                   view.machines.length ? m('Select a device') : m('Pair your first device'),
                 ),
-                h('p', null, m('View a desktop or open a terminal on a paired Mac or Linux computer.')),
+                h('p', { className: 'gb-machine-muted' }, m('View a desktop or open a terminal on a paired Mac or Linux computer.')),
                 button(m('Pair device'), add, { className: 'gb-machine-primary' }),
               )
             : h(
-                Fragment,
-                null,
+                'div',
+                { className: 'gb-machine-detail-stack' },
                 h(
                   'div',
                   { className: 'gb-machine-title' },
                   h(
                     'div',
-                    null,
-                    h('h3', { tabIndex: -1, ref: heading }, machine.name || m('Computer')),
+                    { className: 'gb-machine-header-identity' },
+                    h('span', { className: 'gb-machine-card-icon', 'data-ready': Boolean(hello) || undefined },
+                      h(Icon, { name: 'monitor', size: 20 })),
                     h(
-                      'small',
-                      null,
-                      [
-                        hello?.os || machine.os,
-                        hello?.account || machine.account,
-                        hello && session && !exited
-                          ? m('Connected')
-                          : hello
-                            ? m('Available at last check')
-                            : m('Saved device'),
-                      ]
-                        .filter(Boolean)
-                        .join(' · '),
+                      'div',
+                      { className: 'gb-machine-header-copy' },
+                      h('h3', { tabIndex: -1, ref: heading }, machine.name || m('Computer')),
+                      h(
+                        'small',
+                        null,
+                        [
+                          hello?.os || machine.os,
+                          typeof (hello?.account ?? machine.account) === 'string' && (hello?.account || machine.account),
+                          hello && session && !exited
+                            ? m('Connected')
+                            : hello
+                              ? m('Available at last check')
+                              : m('Saved device'),
+                        ]
+                          .filter(Boolean)
+                          .join(' · '),
+                      ),
                     ),
                   ),
                   session && button(exited ? m('Back to device') : m('Disconnect'), () => void drop('')),
