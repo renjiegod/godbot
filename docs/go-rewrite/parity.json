@@ -1508,6 +1508,13 @@
       "behavior": "An active turn exposes the restart-after-work option without resuming periodic checks on a connected feed.",
       "dataFormat": "The client reads the existing update status and live notification without changing the feed or persisted formats.",
       "goTask": "The strict UPDATE case verifies scheduling, cancellation, and rescheduling a verified archive while work is active."
+    },
+    {
+      "delta": "ffa572cc348d6ed135488e0473cdc978d1ea0292ba758e81cf265823e660ff15",
+      "contract": "The paired workbench fixtures open saved manual peers from the invitation section of Remote Access.",
+      "behavior": "The standalone conversation keeps its toolbar clickable during hover, focus and menu use while preserving off-screen paint optimization.",
+      "dataFormat": "The workbench fixtures use the existing pairing records, and the toolbar change is limited to CSS.",
+      "goTask": "The strict remote workbench and conversation toolbar cases cover both flows at their current entry points."
     }
   ]
 }
