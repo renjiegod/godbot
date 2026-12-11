@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID, createHmac } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { ciTeam } from '../automation-client.mjs'
 import { until } from '../host.mjs'
 import { openBotChat, openSettingsPage } from '../native-ui.mjs'
@@ -182,9 +184,21 @@ async function checkBrowserAndComputerDrawer(host, origin, botId) {
   const computerDrawer = page.locator('.gb-computer-drawer-pane')
   const level = computerDrawer.getByLabel('电脑操控等级')
   const computerButton = page.locator('.gb-computer-btn')
-  const before = (await host.bot('state')).computer
-  if (before.perBot === true) {
-    assert.equal(await level.inputValue(), before.bots[botId].level, 'drawer shows the host’s current Bot level')
+  const state = await host.bot('state')
+  if (state.computer.perBot === true) {
+    const original = state.bots.find(bot => bot.id === botId)
+    assert.ok(state.mainBotIds.includes(botId), 'the current fixture starts on its main Bot')
+    assert.equal(await level.isDisabled(), true, 'the main Bot cannot claim a private window')
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+    const workDir = join(host.root, 'window-fixture-work')
+    await mkdir(workDir)
+    const target = await host.bot('create-bot', { name: 'Window fixture Bot', workDir })
+    await host.bot('update-bot', { id: target.id, private: true })
+    await openBotChat(host, target)
+    await page.locator('.bt-head .bt-pill').click()
+    await page.getByRole('tab', { name: '电脑', exact: true }).click()
+    const before = (await host.bot('state')).computer
+    assert.equal(await level.inputValue(), before.bots[target.id].level, 'drawer shows the host’s current Bot level')
     assert.deepEqual(await level.locator('option').evaluateAll(options => options.map(option => option.value)), before.levels)
     assert.equal(await computerDrawer.getByRole('switch').count(), 0, 'native control has no team-wide switch')
     await computerDrawer.getByText('桌面执行器', { exact: true }).waitFor()
@@ -192,16 +206,18 @@ async function checkBrowserAndComputerDrawer(host, origin, botId) {
       await level.selectOption('view')
       const after = await until(async () => {
         const { computer } = await host.bot('state')
-        return computer.bots[botId].level === 'view' && computer
+        return computer.bots[target.id].level === 'view' && computer
       }, 'saved view-only level for this Bot')
-      assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== botId),
-        Object.entries(before.bots).filter(([id]) => id !== botId), 'the other Bots keep their levels')
+      assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== target.id),
+        Object.entries(before.bots).filter(([id]) => id !== target.id), 'the other Bots keep their levels')
       await computerButton.waitFor()
       assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
       await level.selectOption('off')
-      await until(async () => (await host.bot('state')).computer.bots[botId].level === 'off', 'the selected Bot is off')
+      await until(async () => (await host.bot('state')).computer.bots[target.id].level === 'off', 'the selected Bot is off')
       await computerButton.waitFor({ state: 'hidden' })
     }
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+    await openBotChat(host, original)
   } else {
     const computerSwitch = computerDrawer.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true })
     await computerSwitch.click()
@@ -210,8 +226,8 @@ async function checkBrowserAndComputerDrawer(host, origin, botId) {
     await computerSwitch.click()
     await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'false', 'computer disabled in Bot details')
     await computerButton.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   }
-  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
   await openSettingsPage(host, '通用')
   assert.equal(await page.locator('.bt-settings-nav').getByRole('button', { name: '电脑操控', exact: true }).count(), 0)
   await page.locator('button.bt-settings-close:visible').click()

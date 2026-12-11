@@ -1592,6 +1592,13 @@
       "behavior": "Show the provider and permissions for the current Bot and apply changes to that Bot. Older hosts can still expose their legacy switch in the drawer.",
       "dataFormat": "The Go computer view reports supported levels. A perBot flag selects the scoped mutation and paired Android uses the same team channel.",
       "goTask": "GB-504 exercises the revised Workspace Capabilities browser case, the approved window and desktop tool path, and the paired Android computer settings flow."
+    },
+    {
+      "delta": "84ccaf413b579c6ce0c00f86a11a60620a987f0f837b718fe7c4aa35398ee57f",
+      "contract": "A private Bot can change its own computer level in the details drawer.",
+      "behavior": "A Main Bot cannot become private. The browser check exercises both the Main Bot restriction and the separate private Bot.",
+      "dataFormat": "Computer access uses the same per-Bot channel fields.",
+      "goTask": "GB-504 verifies both Bots in the strict standalone browser case."
     }
   ]
 }
