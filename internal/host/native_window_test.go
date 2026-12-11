@@ -71,6 +71,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const busyCall = "toolu_local_window_busy"
 	const busyAfterApprovalCall = "toolu_local_window_busy_after_approval"
 	const deniedCall = "toolu_local_window_denied"
+	const policyDeniedCall = "toolu_local_window_policy_denied"
 	requests := make(chan computer.BotWindowObservationRequest, 4)
 	gatewayRotated := make(chan struct{})
 	observer := &fixtureWindowObserver{observe: func(ctx context.Context, req computer.BotWindowObservationRequest) (computer.BotWindowObservationResult, error) {
@@ -137,6 +138,7 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 	const busyPrompt = "Request observation while another window selection is open"
 	const busyAfterApprovalPrompt = "Request observation that competes with a companion update after approval"
 	const deniedPrompt = "Request observation the owner will deny"
+	const policyDeniedPrompt = "Request an observation denied by the saved legacy policy"
 	const remotePrompt = "Try to request a frame from an untrusted prompt"
 	const privateText = "Private fixture pixel description"
 	model.Respond(func(_ context.Context, req fakemessages.Call) any {
@@ -169,6 +171,8 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 			return []map[string]any{fakemessages.ToolUse(busyAfterApprovalCall, nativeDesktopToolName, object{})}
 		case strings.Contains(input, deniedPrompt):
 			return []map[string]any{fakemessages.ToolUse(deniedCall, nativeDesktopToolName, object{})}
+		case strings.Contains(input, policyDeniedPrompt):
+			return []map[string]any{fakemessages.ToolUse(policyDeniedCall, nativeDesktopToolName, object{})}
 		default:
 			return "Finished."
 		}
@@ -229,6 +233,21 @@ func TestNativeWindowToolOwnerAndRevocation(t *testing.T) {
 		})
 		return result
 	}
+	if err := r.changeExecutionRule(ctx, object{"action": "governance.save", "rule": object{
+		"name": "Previously blocked observation", "tool": nativeWindowToolName, "botId": botID, "origin": "any", "effect": "deny",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	ownerCall("send", object{"sessionId": sid, "text": policyDeniedPrompt})
+	if result := resultFor(policyDeniedCall); !strings.Contains(result, "Local window control is unavailable for this turn.") ||
+		len(r.approvalsView()) != 0 || len(requests) != 0 {
+		t.Fatalf("the existing observation deny did not fence the combined tool: %s", result)
+	}
+	waitFor("policy-denied turn to finish", func() bool { _, running := r.engine.Turn(sid); return !running })
+	if err := r.changeExecutionRule(ctx, object{"action": "governance.remove", "id": r.executionPolicies()[0].ID}); err != nil {
+		t.Fatal(err)
+	}
+
 	observer.unavailable.Store(true)
 	ownerCall("send", object{"sessionId": sid, "text": missingPrompt})
 	if result := resultFor(missingCall); !strings.Contains(result, "matching local Mac companion is unavailable") {

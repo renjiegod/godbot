@@ -120,6 +120,10 @@ func (r *Runtime) runNativeDesktop(parent context.Context, call agent.ToolCall, 
 	botID := scope.permit.botID
 	policyAction := tools.Action{SessionID: call.SessionID, BotID: botID, Name: call.Name, ReadOnly: args.Action == nil,
 		Origin: r.engine.CurrentOrigin(call.SessionID)}
+	// Each action can return a frame, so existing rules for window observation
+	// also apply to the combined tool.
+	legacyObservation := policyAction
+	legacyObservation.Name, legacyObservation.ReadOnly = nativeWindowToolName, true
 	allowed := func() bool {
 		if parent.Err() != nil || r.models.snapshot() != scope.gateway {
 			return false
@@ -131,7 +135,12 @@ func (r *Runtime) runNativeDesktop(parent context.Context, call agent.ToolCall, 
 		r.mu.Lock()
 		validScope := r.nativeWindowPermitLocked(r.st, call.SessionID) == scope.permit && r.windowPolicy.control[botID].scope == scope
 		r.mu.Unlock()
-		return validScope && tools.Decide(r.executionPolicies(), policyAction).Decision != "deny"
+		if !validScope {
+			return false
+		}
+		rules := r.executionPolicies()
+		return tools.Decide(rules, policyAction).Decision != "deny" &&
+			tools.Decide(rules, legacyObservation).Decision != "deny"
 	}
 	if !allowed() {
 		return agent.ToolResult{}, refused("Local window control is unavailable for this turn.")
