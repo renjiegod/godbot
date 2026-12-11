@@ -1515,6 +1515,13 @@
       "behavior": "The standalone conversation keeps its toolbar clickable during hover, focus and menu use while preserving off-screen paint optimization.",
       "dataFormat": "The workbench fixtures use the existing pairing records, and the toolbar change is limited to CSS.",
       "goTask": "The strict remote workbench and conversation toolbar cases cover both flows at their current entry points."
+    },
+    {
+      "delta": "53941abf531e485e2acae613cdc3734ae9bc0537548c276694363139fc3c1aae",
+      "contract": "The standalone Web offers the native terminal for an OpenCode Bot on its current conversation.",
+      "behavior": "The Go host verifies the bound OpenCode session and checks the owner, directory and access before handing control to the terminal. OpenCode 2.x background replies appear after the native assistant message completes.",
+      "dataFormat": "Native terminal leases accept an OpenCode ses_ identifier. A background inbox source can carry a completed native reply for display in its own turn.",
+      "goTask": "GB-41 verifies native session takeover and handback, and checks that a gated shell completion produces one reply in the original chat even with slow deltas."
     }
   ]
 }
