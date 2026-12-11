@@ -178,7 +178,7 @@ func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset age
 		Bind: func(_ context.Context, sessionID string) (Binding, bool) {
 			return Binding{Route: route, Model: "default", Preset: WorkspaceWrite, Cwd: cwd}, sessionID == h.sid
 		},
-		Background: func(sessionID, nativeTurn string) bool {
+		Background: func(sessionID, nativeTurn, _ string) bool {
 			source, _ := json.Marshal(map[string]string{"kind": "bot", "form": "background", "role": BackgroundRole, "background": nativeTurn})
 			message := llm.Message{ID: uuid.NewString(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(BackgroundNote)}, Source: source}
 			go func() { _ = h.engine.Followup(context.Background(), sessionID, message) }()

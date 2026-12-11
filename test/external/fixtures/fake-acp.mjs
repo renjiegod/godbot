@@ -51,6 +51,19 @@ const stateFile = opencodeEfforts && process.env.OPENCODE_DB === ':memory:'
   ? undefined
   : process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
 const promptLog = process.argv.find(arg => arg.startsWith('--prompt-log='))?.slice('--prompt-log='.length)
+const openCodeBackground = process.env.FAKE_OPENCODE_BACKGROUND
+if (openCodeBackground && process.argv.includes('session.message.get')) {
+  if (!process.argv.includes('sessionID=ses_fixture') || !process.argv.includes('messageID=msg_background')) process.exit(1)
+  const released = existsSync(openCodeBackground + '.release')
+  if (!released) writeFileSync(openCodeBackground + '.checked', '')
+  console.log(JSON.stringify({ data: {
+    id: 'msg_background',
+    type: 'assistant',
+    time: released ? { completed: Date.now() } : {},
+    content: released ? [{ type: 'text', text: 'OpenCode background finished' }] : [],
+  } }))
+  process.exit(0)
+}
 const disconnectOn = process.argv.find(arg => arg.startsWith('--disconnect-on='))?.slice('--disconnect-on='.length)
 const omitMcpCaps = process.argv.includes('--omit-mcp-caps')
 const rejectHttpMcp = process.argv.includes('--reject-http-mcp')
@@ -208,6 +221,22 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'usage_update', used: session.used, size: WINDOW, _meta: meta })
     update(sessionId, { sessionUpdate: 'usage_update', used: session.used, size: WINDOW, _meta: { ...meta, 'cognition.ai/subagent_context': { parentAgentId: 'root' } } })
     reply(requestId, { stopReason: 'end_turn', usage: { totalTokens: session.used, inputTokens: session.used - 30, outputTokens: 30, cachedReadTokens: 9_000 } })
+  }
+  if (text.includes('opencode background fixture')) {
+    const chunk = (target, messageId, text) =>
+      update(target, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } })
+    chunk(sessionId, 'msg_foreground', 'OpenCode foreground finished')
+    reply(requestId, { stopReason: 'end_turn' })
+    // OpenCode 2.5 sends only message chunks after the prompt response.
+    chunk(sessionId, 'msg_background', 'OpenCode background ')
+    chunk('ses_unbound', 'msg_unbound', 'Unbound session reply')
+    while (openCodeBackground && !existsSync(openCodeBackground + '.release')) await delay(25)
+    chunk(sessionId, 'msg_background', 'finished')
+    return
+  }
+  if (text.includes('opencode fixture follow-up')) {
+    finish('OpenCode follow-up finished')
+    return
   }
   const goalAttempt = /Objective: Verify the ACP goal fixture\.[\s\S]*?attempt_id "([^"]+)"/u.exec(text)?.[1]
   if (goalAttempt) {
@@ -442,7 +471,8 @@ process.stdin.on('data', (chunk) => {
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
           sessionCapabilities: { close: {} },
         }
-        reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [] })
+        const agentInfo = openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
+        reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [], agentInfo })
         break
       }
       case 'cursor/list_available_models': {
@@ -464,7 +494,8 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         const defaultThought = String(params.cwd ?? '').includes('low-ws') ? 'low' : 'medium'
-        const session = { id: uuidSessions ? randomUUID() : `acp-${++nextId}`, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        const idPrefix = openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
+        const session = { id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
         if (opencodeEfforts) {
           session.model = openCodeDefaultModel
           session.thoughtLevel = openCodeModels[session.model].efforts[0]

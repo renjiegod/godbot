@@ -3,8 +3,13 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/cli"
 )
 
 // A chat its terminal holds: a second terminal is refused, a turn waits until
@@ -105,5 +110,53 @@ func TestTerminalLaunchArguments(t *testing.T) {
 		if _, err := terminalArgsFor(&lease); err == nil {
 			t.Fatalf("%+v was launched", lease)
 		}
+	}
+}
+
+func TestOpenCodeTerminalResumesOnlyBoundSession(t *testing.T) {
+	dir, err := realDir(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "opencode")
+	script := `#!/bin/sh
+case "$*" in
+  "--version") printf '%s\n' "$VERSION" ;;
+  "session list --format json"|"--standalone api session.get --param sessionID=ses_d9d2fb3b7fferHhzVMte8Qmsom") printf '%s\n' "$SESSION" ;;
+  *) exit 1 ;;
+esac
+`
+	if err := os.WriteFile(path, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	const nativeID = "ses_d9d2fb3b7fferHhzVMte8Qmsom"
+	lease := terminalLease{route: cli.OpenCodeRoute, cwd: dir, nativeID: nativeID, model: "fixture/model", effort: "high"}
+	for _, tt := range []struct {
+		name    string
+		version string
+		record  any
+		want    []string
+	}{
+		{"v1", "1.19.6", []object{{"id": nativeID, "directory": dir}}, []string{"--session", nativeID, "--model", "fixture/model"}},
+		{"v2", "opencode v2.5.0", object{"data": object{"id": nativeID, "location": object{"directory": dir}}},
+			[]string{"--standalone", "mini", "--session", nativeID, "--model", "fixture/model#high"}},
+		{"missing", "opencode v2.5.0", object{}, nil},
+		{"different session", "opencode v2.5.0", object{"data": object{"id": "ses_different", "location": object{"directory": dir}}}, nil},
+		{"different directory", "opencode v2.5.0", object{"data": object{"id": nativeID, "location": object{"directory": t.TempDir()}}}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args, err := openCodeTerminalArgs(t.Context(), &lease, path, []string{"VERSION=" + tt.version, "SESSION=" + string(mustJSON(tt.record))})
+			if (err != nil) != (tt.want == nil) || !slices.Equal(args, tt.want) {
+				t.Fatalf("launch arguments %q, err %v, want %q", args, err, tt.want)
+			}
+		})
+	}
+	for _, id := range []string{"ses_", "--session", "ses_../../outside", "0f8fad5b-d9cb-469f-a165-70867728950e"} {
+		if validTerminalNativeID(cli.OpenCodeRoute, id) {
+			t.Fatalf("%q was accepted for OpenCode", id)
+		}
+	}
+	if validTerminalNativeID("local-codex-cli", nativeID) {
+		t.Fatal("a native OpenCode session ID was accepted for Codex")
 	}
 }

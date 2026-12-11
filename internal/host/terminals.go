@@ -25,7 +25,12 @@ import (
 
 // The routes whose CLI the owner can take over in a terminal, and the program each
 // runs (terminal-launch.js commands).
-var terminalCommands = map[string]string{"local-claude-code": "claude", "local-codex-cli": "codex", "local-antigravity": "agy"}
+var terminalCommands = map[string]string{
+	"local-claude-code": "claude",
+	"local-codex-cli":   "codex",
+	"local-antigravity": "agy",
+	cli.OpenCodeRoute:   "opencode",
+}
 
 var (
 	nativeUUID   = regexp.MustCompile(`^[a-fA-F\d]{8}(?:-[a-fA-F\d]{4}){3}-[a-fA-F\d]{12}$`)
@@ -215,7 +220,7 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 			return
 		}
 		id := str(record["cliSessionId"])
-		if record == nil || !nativeUUID.MatchString(id) || !filepath.IsAbs(str(record["cwd"])) {
+		if record == nil || !validTerminalNativeID(terminalRoute, id) || !filepath.IsAbs(str(record["cwd"])) {
 			err = refused("该 Bot 尚未建立原生会话，请先在聊天中发送一条消息。")
 			return
 		}
@@ -230,13 +235,18 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 	return out, err
 }
 
-func (b *botTerminals) preset(part string) (string, error) {
+func (b *botTerminals) preset(part, route string) (string, error) {
 	preset := teamView{b.r}.PermissionPreset(part)
 	if preset == "read-only" {
 		return "", refused("此 Bot 使用宿主强制的只读工作区。")
 	}
 	if preset != "workspace-write" && preset != "danger-full-access" {
 		return "", refused("交互终端无法维持此会话的权限设置。")
+	}
+	// OpenCode's terminal uses its own project and agent permissions. The
+	// workspace preset cannot delegate Godbot's approval policy to that process.
+	if route == cli.OpenCodeRoute && preset == "workspace-write" {
+		return "", refused("接管 OpenCode 原生终端需要此 Bot 的完整访问权限。")
 	}
 	return preset, nil
 }
@@ -303,7 +313,7 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 	if err != nil {
 		return nil, err
 	}
-	if _, err := b.preset(part); err != nil {
+	if _, err := b.preset(part, owner.route); err != nil {
 		return nil, err
 	}
 	if err := b.idle(ctx, part); err != nil {
@@ -328,7 +338,7 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 	if err != nil || latest != owner {
 		return nil, refused(terminalBusy)
 	}
-	preset, err := b.preset(part)
+	preset, err := b.preset(part, owner.route)
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +370,7 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 		if err != nil || now != owner {
 			return false
 		}
-		if p, err := b.preset(part); err != nil || p != preset {
+		if p, err := b.preset(part, owner.route); err != nil || p != preset {
 			return false
 		}
 		dir, err := realDir(r.cwdFor(part))
@@ -395,11 +405,7 @@ func (b *botTerminals) sandboxTarget(ctx context.Context, owner terminalOwner) (
 // launch is how the terminal starts the Bot's CLI on its native session
 // (terminal-launch.js buildTerminalLaunch): resumed, with the Bot's model,
 // effort and the permission mode its preset stands for.
-func (b *botTerminals) launch(lease *terminalLease) (path string, args []string, env []string, err error) {
-	args, err = terminalArgsFor(lease)
-	if err != nil {
-		return "", nil, nil, err
-	}
+func (b *botTerminals) launch(ctx context.Context, lease *terminalLease) (path string, args []string, env []string, err error) {
 	command := terminalCommands[lease.route]
 	def, ok := cli.Lookup(lease.route, nil)
 	if !ok {
@@ -421,7 +427,12 @@ func (b *botTerminals) launch(lease *terminalLease) (path string, args []string,
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return path, args, env, nil
+	if lease.route == cli.OpenCodeRoute {
+		args, err = openCodeTerminalArgs(ctx, lease, path, env)
+	} else {
+		args, err = terminalArgsFor(lease)
+	}
+	return path, args, env, err
 }
 
 // terminalArgsFor is the CLI's arguments for the terminal: the native session
@@ -431,7 +442,7 @@ func terminalArgsFor(lease *terminalLease) (args []string, err error) {
 	if command == "" {
 		return nil, refused("当前 Agent 不支持原生终端。")
 	}
-	if lease.nativeID != "" && !nativeUUID.MatchString(lease.nativeID) {
+	if lease.nativeID != "" && !validTerminalNativeID(lease.route, lease.nativeID) {
 		return nil, refused("恢复原生会话需要该 Bot 绑定的完整会话 UUID。")
 	}
 	if lease.nativeID != "" {
@@ -448,20 +459,11 @@ func terminalArgsFor(lease *terminalLease) (args []string, err error) {
 	if command == "codex" {
 		args = append(args, "--no-daemon")
 	}
-	option := func(value string) (string, error) {
-		if value == "" || value == "default" {
-			return "", nil
-		}
-		if strings.TrimSpace(value) != value || strings.HasPrefix(value, "-") || len(value) > 256 || strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
-			return "", refused("Invalid native terminal option")
-		}
-		return value, nil
-	}
-	model, err := option(lease.model)
+	model, err := terminalOption(lease.model)
 	if err != nil {
 		return nil, err
 	}
-	effort, err := option(lease.effort)
+	effort, err := terminalOption(lease.effort)
 	if err != nil {
 		return nil, err
 	}
@@ -494,6 +496,16 @@ func terminalArgsFor(lease *terminalLease) (args []string, err error) {
 		}
 	}
 	return args, nil
+}
+
+func terminalOption(value string) (string, error) {
+	if value == "" || value == "default" {
+		return "", nil
+	}
+	if strings.TrimSpace(value) != value || strings.HasPrefix(value, "-") || len(value) > 256 || strings.ContainsFunc(value, func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+		return "", refused("Invalid native terminal option")
+	}
+	return value, nil
 }
 
 // --- the terminals ------------------------------------------------------------------
@@ -623,10 +635,14 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 		cleanup = func() error { return stop(true) }
 		abort = func() error { return stop(false) }
 	} else {
-		path, args, env, err = b.launch(lease)
+		path, args, env, err = b.launch(ctx, lease)
 		if err != nil {
 			b.releaseClaim(lease.part, lease.claim)
 			return nil, err
+		}
+		if !lease.stillCurrent() {
+			b.releaseClaim(lease.part, lease.claim)
+			return nil, refused(terminalBusy)
 		}
 	}
 	entry := &terminalEntry{key: key, id: uuid.NewString(), agent: lease.route, cwd: lease.cwd, nativeID: lease.nativeID,
@@ -691,6 +707,10 @@ func (b *botTerminals) write(id, data string) (any, error) {
 	entry := b.entry(id)
 	if entry == nil {
 		return nil, refused("Terminal session does not exist")
+	}
+	if entry.agent == cli.OpenCodeRoute && !entry.lease.stillCurrent() {
+		b.close(id)
+		return nil, refused("OpenCode 原生会话的绑定或权限已改变，控制权已交还。")
 	}
 	if entry.requestedWork != "" && entry.workRef == "" && !entry.term.Exited() && len(data) <= 256*1024 &&
 		strings.ContainsFunc(data, func(r rune) bool { return r > 0x20 }) && !cli.DeviceReply(data) {

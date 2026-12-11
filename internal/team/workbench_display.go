@@ -93,7 +93,7 @@ func addWorkbenchDisplay(view, state object) {
 			}
 			if str(obj(entity["agentRouting"])["mode"]) != "auto" {
 				switch native {
-				case "local-claude-code", "local-codex-cli", "local-antigravity":
+				case "local-claude-code", "local-codex-cli", "local-antigravity", "local-opencode":
 					row["nativeAgent"] = native
 				}
 			}

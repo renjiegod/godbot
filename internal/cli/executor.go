@@ -84,7 +84,7 @@ type ExecutorConfig struct {
 	Listed func(sessionID string, names []string)
 	// Background opens a turn of its own for what a CLI said by itself
 	// (deliverBackground); false when the session cannot show one.
-	Background func(sessionID, nativeTurnID string) bool
+	Background func(sessionID, nativeTurnID, reply string) bool
 	// Native receives the CLI's own tool calls of a running turn (the execution
 	// history the chat and turn-process read).
 	Native func(sessionID string, turn int64, tool ToolEvent)
@@ -625,6 +625,12 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		return
 	}
 	if e.Type == EventBackground && e.Background != nil {
+		if e.Background.Of == "reply" {
+			if x.cfg.Background != nil {
+				x.cfg.Background(sessionID, e.NativeTurnID, e.Background.Text)
+			}
+			return
+		}
 		// One turn of Godbot's shows one turn of the CLI's own: it opens at the
 		// first words and ends with the CLI's result.
 		x.mu.Lock()
@@ -641,7 +647,7 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 			return
 		}
 		if open && e.Background.Of == "text" && x.cfg.Background != nil {
-			x.cfg.Background(sessionID, e.NativeTurnID)
+			x.cfg.Background(sessionID, e.NativeTurnID, "")
 		} else if open {
 			x.mu.Lock()
 			delete(x.shown, sessionID)
