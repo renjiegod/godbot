@@ -34,7 +34,7 @@ import { mainSession, sessionSelection } from './navigation.js'
 import { bindTeamSlashSource, teamSlashSource } from './team-slash.js'
 import { AutomationSetupPage } from './automation-setup.js'
 import automationStyle from './automation.css'
-import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './platform-settings.js'
+import { ComponentSettings, GovernanceSettings } from './platform-settings.js'
 
 const LazyTerminalPanel = lazy(() => import('./lazy-terminals.js').then(mod => ({ default: mod.TerminalPanel })))
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
@@ -377,7 +377,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     conversationSchedules: props => h(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster, actions, initial, ui = {}) {
       if (page === 'automation') return h(AutomationSetupPage, { key: JSON.stringify(initial), client, roster, actions, initial })
-      const pages = { components: ComponentSettings, governance: GovernanceSettings, 'remote-agents': RemoteAgentSettings }
+      const pages = { components: ComponentSettings, governance: GovernanceSettings }
       return h('div', { className: 'gb-platform' }, h(pages[page], { client, roster, actions, initial, ...ui }))
     },
     useProviderChoices: (wanted, call) => useProviderChoices(wanted, call, client),

@@ -81,6 +81,7 @@ function programModel(host) {
 async function configureCard(host, ci) {
   const { page } = host
   await openSettingsPage(host, '业务组件')
+  assert.equal(await page.locator('.bt-settings-nav').getByRole('button', { name: '远程 Agent', exact: true }).count(), 0)
   const card = {
     title: '发布验收',
     parameters: { summary: 'string' },
@@ -278,11 +279,10 @@ async function exerciseAutomation(host, ci) {
 
 async function exerciseRemote(host, ci, fixture) {
   const { page } = host
-  await openSettingsPage(host, '远程 Agent')
-  await page.getByLabel('名称', { exact: true }).fill('Fixture AG-UI')
-  await page.getByLabel('AG-UI 运行地址').fill(fixture.origin + '/agent')
-  await page.getByRole('button', { name: '注册', exact: true }).click()
-  const remote = await until(async () => (await ci.owner('remote-agents.list')).agents.find(row => row.name === 'Fixture AG-UI'), 'registered route')
+  const name = 'Fixture AG-UI'
+  const { agents } = await ci.owner('remote-agents.save', { name, endpoint: fixture.origin + '/agent' })
+  const remote = agents.find(agent => agent.name === name)
+  assert.ok(remote?.route, 'configured AG-UI route')
   await page.locator('button.bt-settings-close:visible').click()
   const bot = await ci.extra('Remote fixture Bot')
   await host.bot('update-bot', { id: bot.id, model: remote.route, changeEngine: true })

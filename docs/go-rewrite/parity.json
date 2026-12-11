@@ -1578,6 +1578,13 @@
       "behavior": "The paired Web renderer reads authenticated image chunks and verifies the resulting image. Local Web keeps its existing image URLs.",
       "dataFormat": "Stored Markdown and snapshots retain the existing /tmp/ URLs. The negotiated workbench operation uses versioned file chunks.",
       "goTask": "GB-498 exercises archived screenshot decoding and original bytes in REMOTE-COMPUTERS."
+    },
+    {
+      "delta": "5ff7f0a83107f3234d39205a1073c1f08f236739dcbcd7dad4d6d37e44eb8583",
+      "contract": "Existing AG-UI routes and cross-machine Bot messaging use their existing APIs.",
+      "behavior": "The workbench settings omit the AG-UI registration page. The former settings link opens General.",
+      "dataFormat": "Saved AG-UI entries and Bot model references remain readable.",
+      "goTask": "GB-502 verifies the settings navigation, existing AG-UI execution and restart readback, and a cross-machine Bot exchange through the Web @ picker."
     }
   ]
 }
