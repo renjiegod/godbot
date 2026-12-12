@@ -1,0 +1,99 @@
+package app
+
+import (
+	"encoding/base64"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/session"
+	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
+)
+
+func stageChatFile(t *testing.T, h *g2Host, name, content string) string {
+	t.Helper()
+	var staged struct{ ID string }
+	h.call("stage-file", map[string]string{"name": name, "data": base64.StdEncoding.EncodeToString([]byte(content))}, &staged)
+	if staged.ID == "" {
+		t.Fatal("no staged file ID")
+	}
+	return staged.ID
+}
+
+func TestChatFilesReachTheModelAndRemainAvailable(t *testing.T) {
+	h := newG2Host(t)
+	h.start()
+	part := h.part(lead.id)
+	const csv = "item,quantity\nTea,2\n"
+	files := []string{stageChatFile(t, h, "orders.csv", csv), stageChatFile(t, h, "empty.txt", "")}
+	var image struct{ ID string }
+	h.call("stage-image", map[string]string{"mediaType": "image/png", "data": pixelPNG}, &image)
+	if r := h.try("send", map[string]any{"sessionId": part, "files": []string{image.ID}}); r.OK || r.Error.Code != "bot/stale" {
+		t.Fatalf("an image stage used as a file answered %+v", r)
+	}
+	h.call("send", map[string]any{"sessionId": part, "files": files, "images": []string{image.ID}}, nil)
+
+	calls := h.model.Wait(t, "both file handles reach the model", func(calls []fakemessages.Call) bool {
+		return slices.ContainsFunc(calls, func(c fakemessages.Call) bool {
+			prompt := c.LastUserInput()
+			return strings.Contains(prompt, "orders.csv") && strings.Contains(prompt, "empty.txt") && strings.Contains(prompt, `"type":"image"`)
+		})
+	})
+	if prompt := calls[len(calls)-1].LastUserInput(); !strings.Contains(prompt, "verbatim read-only copy") {
+		t.Fatalf("the model did not receive a saved file location: %s", prompt)
+	}
+	h.idle(part)
+
+	type row struct {
+		Kind  string
+		Files []session.FileRef
+	}
+	var page struct{ Items []row }
+	h.call("chat", map[string]string{"botId": lead.id}, &page)
+	at := slices.IndexFunc(page.Items, func(item row) bool { return item.Kind == "user" && len(item.Files) > 0 })
+	if at < 0 || len(page.Items[at].Files) != 2 {
+		t.Fatalf("the attachments did not persist in the conversation: %+v", page.Items)
+	}
+	for i, original := range []struct{ name, data string }{{"orders.csv", csv}, {"empty.txt", ""}} {
+		file := page.Items[at].Files[i]
+		var saved struct {
+			Name  string
+			Bytes string
+		}
+		h.call("file-download", map[string]string{"sessionId": part, "attachmentId": file.AttachmentID}, &saved)
+		if file.Name != original.name || file.Bytes != int64(len(original.data)) ||
+			saved.Name != original.name || saved.Bytes != base64.StdEncoding.EncodeToString([]byte(original.data)) {
+			t.Fatalf("persisted attachment differs from %q: %+v %+v", original.name, file, saved)
+		}
+	}
+	if r := h.try("send", map[string]any{"sessionId": part, "files": files}); r.OK || r.Error.Code != "bot/stale" {
+		t.Fatalf("files sent twice answered %+v", r)
+	}
+}
+
+func TestChatFilesReachNativeCLI(t *testing.T) {
+	seen := map[cli.Kind]bool{}
+	for _, def := range cli.Builtin() {
+		if seen[def.Kind] {
+			continue
+		}
+		seen[def.Kind] = true
+		t.Run(def.Route(), func(t *testing.T) {
+			bot := seedBot{id: "bot-file", name: "Fixture Agent", model: def.Route() + "/default", main: true}
+			h := newG2Host(t, bot)
+			_, prompts := setupFreshConversationCLI(t, h, def)
+			h.startChild()
+			part := h.part(bot.id)
+			for _, name := range []string{"first.bin", "second.bin"} {
+				id := stageChatFile(t, h, name, "\x00\xff")
+				h.call("send", map[string]any{"sessionId": part, "files": []string{id}}, nil)
+				until(t, "the native CLI receives "+name, func() bool {
+					return slices.ContainsFunc(prompts(), func(prompt string) bool {
+						return strings.Contains(prompt, name) && strings.Contains(prompt, "verbatim read-only copy")
+					})
+				})
+			}
+		})
+	}
+}

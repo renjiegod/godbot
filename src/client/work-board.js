@@ -1,8 +1,8 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
-import { CloseIcon, PlusIcon } from './team-ui/icons.js'
-import { writeClipboard } from './team-ui/dsh-primitives.js'
+import { writeClipboard } from '#godbot-client-primitives'
+import { MIN_CHAT, RAIL_WIDTH } from './team-ui/frame-layout.js'
 import {
   actionNames,
   boardInput,
@@ -11,15 +11,16 @@ import {
   phaseNames,
   sourceNames,
   useWorkBoard,
-} from '../host/team-runtime/shared/work-board.js'
-import style from './work-board.css'
+} from '../shared/work-board.js'
+import { BoardDrawer, BoardEmpty, BoardHeading, BoardLoading, BoardShell } from './work-board-frame.js'
 import { BoardAnchor } from './work-board-anchor.js'
 import { assigneeChoices, BoardLayouts, PlanningFields, useBoardControls } from './work-board-management.js'
 import { MiniIcon } from './work-board-ui.js'
 import { FilterBar } from './work-board-search.js'
 import { BoardLists, dropCommand, dropTargets, quickCreateStatus, WorkCard } from './work-board-lists.js'
 import { WorkItemDetail } from './work-board-drawer.js'
-import { filterLink, priorities, viewDisplay } from '../team/work-board-planning.js'
+import { priorities, viewDisplay } from '../team/work-board-planning.js'
+import { workBoardPageHash } from '../team/workspace-routes.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
 
 const button = (label, onClick, props = {}) => h('button', { type: 'button', onClick, ...props }, label)
@@ -55,7 +56,13 @@ function prefs() {
 function subscribe(fn) {
   const events = new EventSource('api/godbot/team/feed')
   for (const topic of ['work-board', 'revision', 'hello', 'live', 'work-board-discussion']) {
-    events.addEventListener(topic, (event) => fn(topic, topic === 'work-board-discussion' ? JSON.parse(event.data) : undefined))
+    events.addEventListener(topic, (event) => {
+      let payload
+      if (topic === 'work-board-discussion') {
+        try { payload = JSON.parse(event.data) } catch { return }
+      }
+      fn(topic, payload)
+    })
   }
   return () => events.close()
 }
@@ -248,21 +255,30 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
     return () => clearTimeout(timer)
   }, [notice])
   const readOnly = !!(roster.readOnly || view?.readOnly || !reachable)
+  const navigate = (target, replace = false) => {
+    const hash = workBoardPageHash(target)
+    if (actions.locationRoute) actions.locationRoute.navigate(hash, { replace })
+    else if (location.hash !== hash) history.replaceState(history.state, '', hash)
+  }
+  const selectedRoute = typeof selection === 'string' ? { id: selection, comment: commentFocus } : selection ?? {}
+  const routedFilters = { owner: filter.owner, room: filter.room, source: filter.source, section: filter.section,
+    tab: filter.tab === 'all' && !initial.filters?.tab && !viewId ? undefined : filter.tab }
   const resetFilters = () => {
+    navigate({ ...selectedRoute, filters: { tab: 'all' } })
     setViewId('')
     setFilter({ ...defaultFilters })
   }
-  const applyView = saved => {
+  const applyView = (saved, fromHistory = false) => {
     setViewId(saved?.id ?? '')
-    setFilter({ ...defaultFilters, ...saved?.filters })
+    setFilter({ ...defaultFilters, ...saved?.filters, ...(fromHistory ? initial.filters : null) })
     setDisplay(viewDisplay(saved?.display))
-    history.replaceState(history.state, '', saved?.visibility === 'shared' ? filterLink(saved.id) : '#/godbot/work')
+    if (!fromHistory) navigate({ ...selectedRoute, viewId: saved?.id })
   }
   useEffect(() => {
     if (!initial.viewId || !view?.catalog || last.current === initial.viewId) return
     last.current = initial.viewId
-    const saved = view.catalog.views.find(row => row.id === initial.viewId && row.visibility === 'shared')
-    if (saved) applyView(saved)
+    const saved = view.catalog.views.find(row => row.id === initial.viewId && !row.archived)
+    if (saved) applyView(saved, true)
     else setManagementError(t('The saved view is unavailable.'))
   }, [view?.catalog, initial.viewId])
   useEffect(() => {
@@ -270,20 +286,15 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       localStorage.setItem(storageKey, JSON.stringify({ ...display, ui, filters: { ...filter, search: '' } }))
     } catch {}
   }, [display, filter, ui])
-  const route = (id, comment = null) =>
-    history.replaceState(
-      history.state,
-      '',
-      location.pathname + location.search + (id ? '#/godbot/work/' + id + (comment ? '/comment/' + comment : '') : viewId ? filterLink(viewId) : '#/godbot/work'),
-    )
-  const pick = (id, focus = true) => {
+  const route = (id, comment = null, replace = false) => navigate({ id, comment, viewId, filters: routedFilters }, replace)
+  const pick = (id, focus = true, updateLocation = true) => {
     if (focus && !panel.current?.contains(document.activeElement)) opener.current = document.activeElement
     setForm(null)
     setAnchor(null)
     setSelection(id)
     setQuote(null)
     setCommentFocus(null)
-    route(typeof id === 'string' ? id : null)
+    if (updateLocation) route(typeof id === 'string' ? id : null)
   }
   const closeDetail = () => {
     if (anchor) {
@@ -386,9 +397,9 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
     setForm(createForm(options))
   }
   function openComment(id, commentId) {
-    if (item?.id !== id) pick(id)
+    if (item?.id !== id) pick(id, true, false)
     setCommentFocus(commentId)
-    history.replaceState(history.state, '', '#/godbot/work/' + id + '/comment/' + commentId)
+    route(id, commentId)
   }
   function annotate(selected) {
     setQuote(selected)
@@ -397,7 +408,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   async function copy(kind) {
     if (!item) return
     try {
-      await writeClipboard(kind === 'id' ? item.id : new URL('#/godbot/work/' + item.id, location.href).href)
+      await writeClipboard(kind === 'id' ? item.id : new URL(workBoardPageHash({ id: item.id }), location.href).href)
       setNotice(t(kind === 'id' ? 'Copied {id}' : 'Link copied', { id: item.id }))
     } catch (cause) {
       setNotice(cause.message)
@@ -464,49 +475,35 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
   const freshBoard =
     Object.keys(defaultFilters).every((k) => filter[k] === defaultFilters[k]) && !view?.counts.history
   useEffect(() => {
-    if (!selection || !item || last.current === item.id) return
-    last.current = item.id
-    route(item.id, commentFocus)
+    if (selection?.taskId && item) route(item.id, commentFocus, true)
   }, [selection, item, commentFocus])
   const toggleList = phase => setUi(old => ({ ...old, collapsed: { ...old.collapsed, [phase]: !old.collapsed[phase] } }))
   const statusLists = ['list', 'board'].includes(layout) && display.groupBy === 'phase'
+  // The viewport can resize before the sidebar publishes its new column width.
+  const left = ui.focus ? 0 : `min(${column}px, max(${RAIL_WIDTH}px, calc(100% - ${MIN_CHAT}px)))`
 
   return h(
-    'section',
-    { className: 'wb-shell', style: { left: ui.focus ? 0 : column }, 'aria-label': t('Work board'), 'data-focus': ui.focus || undefined,
+    BoardShell,
+    { style: { left }, 'data-focus': ui.focus || undefined,
       'data-drawer': open || undefined, 'data-wide-drawer': open && ui.wide || undefined },
-    h('style', null, style),
     h(
       'div',
       { className: 'wb-main', 'data-fill': statusLists && layout === 'board' || undefined },
-      h(
-        'header',
-        { className: 'wb-head' },
-        h('div', { className: 'wb-head-left' },
-          h('h1', null, t('Work board')),
-          h(
-            'nav',
-            { className: 'wb-tabs' },
-            ...Object.entries({ all: 'All work', mine: 'Needs my action', history: 'History' }).map(([k, v]) =>
-              button(
-                [h('span', { key: 't' }, t(v)), h('span', { key: 'c', className: 'wb-tab-badge' }, view?.counts[k] ?? '…')],
-                () => setFilter(old => ({ ...old, tab: k })),
-                { key: k, 'aria-pressed': filter.tab === k },
-              ),
-            ),
-          )),
-        h('div', { className: 'wb-head-right' },
-          button(
-            [h(PlusIcon, { key: 'i' }), h('span', { key: 'l' }, t('New work item'))],
-            () => {
-              if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement
-              setAnchor(null)
-              setForm(createForm())
-            },
-            { className: 'wb-primary', disabled: readOnly },
-          ),
-          button(h(CloseIcon), actions.closeWorkBoard, { className: 'wb-icon-close', 'aria-label': t('Close work board') })),
-      ),
+      h(BoardHeading, {
+        tabs: { all: 'All work', mine: 'Needs my action', history: 'History' },
+        counts: view?.counts, selected: filter.tab, readOnly,
+        onSelect: tab => {
+          if (tab === filter.tab) return
+          setFilter(old => ({ ...old, tab }))
+          navigate({ ...selectedRoute, viewId, filters: { ...routedFilters, tab } })
+        },
+        onCreate: () => {
+          if (!panel.current?.contains(document.activeElement)) opener.current = document.activeElement
+          setAnchor(null)
+          setForm(createForm())
+        },
+        onClose: actions.closeWorkBoard,
+      }, !readOnly && actions?.godbot?.clusterButton?.({})),
       h(
         'div',
         { className: 'wb-toolbar' },
@@ -516,19 +513,9 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
       ),
       boardMgmt.popover,
       roster.readOnly || view?.readOnly ? h('p', { role: 'status', className: 'wb-callout', 'data-tone': 'info' }, t('Read only')) : null,
-      !view && !error ? h('div', { role: 'status', className: 'wb-loading' },
-        ...['todo', 'doing', 'attention', 'review', 'done'].map(phase => h('div', { key: phase, className: 'wb-skeleton-lane', 'aria-hidden': true },
-          h('span', null), h('span', null), h('span', null))),
-        h('span', { className: 'wb-visually-hidden' }, t('Loading…'))) : null,
-      view && cards.every((c) => !c.total)
-        ? h(
-            'div',
-            { className: 'wb-empty-state' },
-            h('span', null, freshBoard ? t('No work items yet') : t('No matching work items')),
-            freshBoard
-              ? button(t('Create the first work item'), () => setForm(createForm()), { className: 'wb-btn', disabled: readOnly })
-              : button(t('Clear filters'), resetFilters, { className: 'wb-btn' }),
-          )
+      !view && !error ? h(BoardLoading) : null,
+      view && cards.every(c => !c.total)
+        ? h(BoardEmpty, { fresh: freshBoard, readOnly, onCreate: () => setForm(createForm()), onClear: resetFilters })
         : null,
       view ? statusLists ? h(BoardLists, {
         columns: cards, layout, collapsed: ui.collapsed, toggle: toggleList, renderCard, more, readOnly, busy,
@@ -537,57 +524,41 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
         open: pick, more, toggle, enabled: selecting, selected: checked }) : null,
     ),
     open
-      ? h(
-          'section',
-          {
-            className: 'wb-detail',
-            ref: panel,
-            role: 'dialog',
-            'aria-label': item?.id && !form ? t('Work item {id}', { id: item.id }) : t('Work item'),
-            'data-wide': ui.wide || undefined,
-            tabIndex: -1,
-          },
-          h(
-            'header',
-            null,
-            h('div', { className: 'wb-detail-head-meta' },
-              item?.id && !form?.op?.startsWith('create')
-                ? button([h('span', { key: 'i' }, item.id)], () => void copy('id'), {
-                    className: 'wb-ref', title: t('Copy work item ID'), 'aria-label': t('Copy work item ID {id}', { id: item.id }) })
-                : h('span', { className: 'wb-card-id' }, t('Work item')),
-              item && !form ? button(h(MiniIcon, { kind: 'link' }), () => void copy('link'), {
-                className: 'wb-icon-btn', title: t('Copy link'), 'aria-label': t('Copy link') }) : null,
-              item && !form ? h('span', { className: 'wb-chip' }, label(sourceNames, item.source)) : null,
-              notice ? h('span', { className: 'wb-copied', role: 'status' }, notice) : null),
-            h('div', { className: 'wb-detail-head-tools' },
-              button(h(MiniIcon, { kind: ui.wide ? 'collapse' : 'expand' }), () => setUi(old => ({ ...old, wide: !old.wide })), {
-                className: 'wb-icon-btn wb-expand', title: t(ui.wide ? 'Collapse panel' : 'Expand panel'),
-                'aria-label': t(ui.wide ? 'Collapse panel' : 'Expand panel'), 'aria-pressed': ui.wide }),
-              button(h(CloseIcon), closeDetail, { className: 'wb-icon-close', 'aria-label': t('Close') })),
-          ),
-          h('div', { className: 'wb-detail-scroll' },
-            anchor && item
-              ? h('div', { className: 'wb-detail-anchor' }, h(BoardAnchor, { anchor, actions, back: () => setAnchor(null) }))
-              : form
-                ? h(Editor, {
-                    form,
-                    setForm,
-                    view,
-                    busy,
-                    offline: readOnly,
-                    onSubmit: submit,
-                    onBack: closeDetail,
-                    item,
-                  })
-                : !item
-                  ? h('p', { className: 'wb-subtext' }, t('Loading…'))
-                  : h(WorkItemDetail, {
-                      item, view, roster, readOnly, busy, wide: ui.wide, act: edit, begin, pick, seed, openComment,
-                      original, actions, terminalTarget, continueInTerminal, earlier, subscribe, commentFocus, quote,
-                      annotate, addLabelFilter, copy, activity: ui.activity,
-                      setActivity: activity => setUi(old => ({ ...old, activity })),
-                    }),
-          ),
+      ? h(BoardDrawer, {
+          panel, id: !form && item?.id, wide: ui.wide, onClose: closeDetail,
+          toggleWidth: () => setUi(old => ({ ...old, wide: !old.wide })),
+          meta: [
+            item?.id && !form?.op?.startsWith('create')
+              ? button([h('span', { key: 'i' }, item.id)], () => void copy('id'), {
+                  key: 'id', className: 'wb-ref', title: t('Copy work item ID'), 'aria-label': t('Copy work item ID {id}', { id: item.id }) })
+              : h('span', { key: 'id', className: 'wb-card-id' }, t('Work item')),
+            item && !form ? button(h(MiniIcon, { kind: 'link' }), () => void copy('link'), {
+              key: 'link', className: 'wb-icon-btn', title: t('Copy link'), 'aria-label': t('Copy link') }) : null,
+            item && !form ? h('span', { key: 'source', className: 'wb-chip' }, label(sourceNames, item.source)) : null,
+            notice ? h('span', { key: 'notice', className: 'wb-copied', role: 'status' }, notice) : null,
+          ],
+        },
+          anchor && item
+            ? h('div', { className: 'wb-detail-anchor' }, h(BoardAnchor, { anchor, actions, back: () => setAnchor(null) }))
+            : form
+              ? h(Editor, {
+                  form,
+                  setForm,
+                  view,
+                  busy,
+                  offline: readOnly,
+                  onSubmit: submit,
+                  onBack: closeDetail,
+                  item,
+                })
+              : !item
+                ? h('p', { className: 'wb-subtext' }, t('Loading…'))
+                : h(WorkItemDetail, {
+                    item, view, roster, readOnly, busy, wide: ui.wide, act: edit, begin, pick, seed, openComment,
+                    original, actions, terminalTarget, continueInTerminal, earlier, subscribe, commentFocus, quote,
+                    annotate, addLabelFilter, copy, activity: ui.activity,
+                    setActivity: activity => setUi(old => ({ ...old, activity })),
+                  }),
         )
       : null,
     !open && notice ? h('div', { className: 'wb-toast', role: 'status' }, notice) : null,

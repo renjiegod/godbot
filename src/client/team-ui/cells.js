@@ -1,8 +1,9 @@
-import { readComponentReceipt } from '../../host/team-runtime/shared/component-receipt.js'
+import { readComponentReceipt } from '../../shared/component-receipt.js'
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo } from './react-compat.js'
 import { createPortal } from 'react-dom'
-import { MarkdownText, writeClipboard } from './dsh-primitives.js'
+import { MarkdownText, writeClipboard } from '#godbot-client-primitives'
 import { inkText } from './inks.js'
 import { linkMentions, mentionTarget, dayLabel, contentText, currentPart, stripHeader, stripToolCallTags, isHiddenTurn, isRelayContext, relaysBefore, relayPart, commRunOf, toolName, toolArgs, reminderPrompts, elapsedLabel, clockLabel, messageClock } from './text.js'
 import { SmileIcon, ReplyIcon, DotsIcon, CheckIcon, DownloadIcon, CopyIcon, GoalIcon, MemoryIcon } from './icons.js'
@@ -21,49 +22,84 @@ import { call } from './api.js'
 import { failureLabel } from './diagnostics.js'
 import { withoutEmptyParts } from './part-dividers.js'
 import { turnReasoning, thinkingStep, opensReply, stepActivity, stepProcess } from './turn-reasoning.js'
-import { parseReplies, relayRange, stackReplies } from '../../host/team-runtime/shared/group-replies.js'
-import { bindToolSlots, toolSlots, workToolItemId } from '../../host/team-runtime/shared/tool-timeline.js'
+import { parseReplies, relayRange, stackReplies } from '../../shared/group-replies.js'
+import { bindToolSlots, toolSlots, workToolItemId } from '../../shared/tool-timeline.js'
 import { FOLD_AT, FOLD_HUGE, stripLongNote, useFold } from './fold.js'
 import { ReplyGuide } from './reading.js'
 import { noHover, useViewport, viewBottom } from './motion.js'
 import { BtwCardView } from './btw.js'
 import { partIndexOf, withBtwRows } from './btw-model.js'
-import { ViaTag } from './user-message.js'
+import { MessageAttachments, ViaTag } from './user-message.js'
 import { layoutOf, thinkingShown, usesConversationLayout } from './themes.js'
 import { ProcessIcon, processLabel } from './process-activity.js'
-import { skillNameFromPath, toolKind } from '../../host/team-runtime/shared/tool-kind.js'
-import { commandLabel } from '../../host/team-runtime/tool-activity.js'
+import { skillNameFromPath, toolKind } from '../../shared/tool-kind.js'
+import { commandLabel } from '../../shared/tool-activity.js'
 import { hasProcess, workAt } from './member-work-model.js'
-import { canBeUpdateRestart, turnOutcome } from '../../host/team-runtime/shared/turn-outcome.js'
-import { hasPrivateRequestTools } from '../../host/team-runtime/shared/inbox-delivery.js'
+import { canBeUpdateRestart, turnOutcome } from '../../shared/turn-outcome.js'
+import { hasPrivateRequestTools } from '../../shared/inbox-delivery.js'
+import { chatItemKey } from './chat-row-key.js'
 
 export { clockLabel }
 
 // -------------------------------------------------------------------------
 // Chat cells
 
+const NO_FOLD = { chars: Infinity, lines: Infinity }
+const EMPTY_PICKED = Object.freeze([])
+
+function sameStringList(a, b) {
+  if (a === b) return true
+  if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+  for (let i = 0; i < a.length; i += 1) {
+    if (a[i] !== b[i]) return false
+  }
+  return true
+}
+
+function sameBubblesProps(prev, next) {
+  return prev.nativeReport === next.nativeReport
+    && sameStringList(prev.texts, next.texts)
+    && prev.roster === next.roster
+    && prev.selfId === next.selfId
+    && prev.actions === next.actions
+    && prev.streaming === next.streaming
+    && prev.sessionId === next.sessionId
+    && prev.msgKey === next.msgKey
+    && prev.useUi === next.useUi
+    && prev.lead === next.lead
+    && prev.mentions === next.mentions
+    && prev.fold === next.fold
+    && prev.whole === next.whole
+    && prev.time === next.time
+    && prev.textInteractionSource === next.textInteractionSource
+    && prev.processBefore === next.processBefore
+    && prev.variant === next.variant
+}
 
 // `lead` (a sender avatar in group chats) sits beside the last bubble, in the same
 // row, so it lines up with the bubble whether or not reactions hang below it.
 // `fold`: past what a bubble folds (fold.js); `whole`: the last text is only the start
 // of its message (see useFold). `time` marks the bubbles' message below them; a caller
 // whose own head already shows one (the flat speaker line, the group name row) leaves it unset.
-export function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact' }) {
-  const onClick = (event) => {
+export const Bubbles = memo(function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact' }) {
+  const onClick = useCallback((event) => {
     const target = mentionTarget(event)
     if (target === null) return
     event.preventDefault()
     event.stopPropagation()
     actions.openSession(target)
-  }
-  const cleaned = nativeReport ? (processBefore?.size ? texts : [texts.join('\n\n')]) : texts.map(stripToolCallTags).filter(text => text.trim() !== '')
+  }, [actions])
+  const cleaned = useMemo(
+    () => (nativeReport ? (processBefore?.size ? texts : [texts.join('\n\n')]) : texts.map(stripToolCallTags).filter(text => text.trim() !== '')),
+    [nativeReport, processBefore?.size, texts],
+  )
   const reactions = useUi ? useUi(state => (msgKey ? state.reactions?.[msgKey] ?? null : null)) : null
   const rows = cleaned.flatMap((text, index) => {
     const last = index === cleaned.length - 1
     return [...(processBefore?.get(index) ?? []), h(Bubble, {
       key: index, text, index, roster, selfId, actions, sessionId, msgKey, mentions, nativeReport, variant,
-      fold: nativeReport ? { chars: Infinity, lines: Infinity } : fold, textInteractionSource,
-      picked: msgKey ? reactions?.[index] ?? [] : [],
+      fold: nativeReport ? NO_FOLD : fold, textInteractionSource,
+      picked: msgKey ? reactions?.[index] ?? EMPTY_PICKED : EMPTY_PICKED,
       live: streaming && last,
       lead: lead && last ? lead : null,
       whole: last ? whole : undefined,
@@ -72,7 +108,7 @@ export function Bubbles({ nativeReport, texts, roster, selfId, actions, streamin
   rows.push(...(processBefore?.get(cleaned.length) ?? []))
   return h('div', { className: 'bt-astack', 'data-lead': lead ? '' : undefined, onClickCapture: onClick }, rows,
     Number.isFinite(time) ? h('div', { className: 'bt-utime', title: clockLabel(time) }, messageClock(time)) : null)
-}
+}, sameBubblesProps)
 
 // A folded message's last code block shows only its start; Godbot draws its own
 // copy control for it, bound to the whole block. DSH's and the app's copy
@@ -106,11 +142,15 @@ const foldArea = (body, code, codeHead, actions) => (code === undefined ? body
     h('pre', { className: 'bt-fold-pre' }, h('code', null, codeHead)),
     h(FoldCodeCopy, { code, actions })))
 
-function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
+const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
   const { shown, folded, control, code, codeHead } = useFold(text, { limit: fold, whole, live })
   const key = msgKey ? `${msgKey}:${index}` : undefined
+  const linkedText = useMemo(
+    () => (nativeReport || shown === '' ? '' : linkMentions(shown, roster.bots, selfId)),
+    [nativeReport, shown, roster.bots, selfId],
+  )
   const body = nativeReport ? actions.godbot.renderReport(nativeReport, text, roster.byId[selfId], sessionId)
-    : shown === '' ? null : h(MarkdownText, { text: linkMentions(shown, roster.bots, selfId), streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
+    : shown === '' ? null : h(MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
   const row = useRef(null)
   // Touch has no hover: a tap on the bubble opens its tools, a tap elsewhere
   // closes them. Interactive targets keep their own meaning.
@@ -129,11 +169,11 @@ function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId,
         control ? h('div', { className: 'bt-fold-body' }, area) : area,
         control),
       h(ReplyGuide, { box: bubble, active: !live && !folded }),
-      live ? null : h(MessageTools, { text: folded ? text : shown, name: roster.byId[selfId]?.name ?? t('Bot'), sessionId, react: key ? emoji => actions.toggleReaction(msgKey, index, emoji) : undefined, actions, open: toolsOpen })),
+      live ? null : h(MessageTools, { text: folded ? text : shown, name: roster.byId[selfId]?.name ?? t('Bot'), sessionId, react: key && actions?.toggleReaction ? emoji => actions.toggleReaction(msgKey, index, emoji) : undefined, actions, open: toolsOpen })),
     picked.length ? h('div', { className: 'bt-reacts' }, picked.map(emoji => h('button', {
       key: emoji, type: 'button', className: 'bt-react', 'aria-label': t('Remove reaction {emoji}', { emoji }), onClick: () => actions.toggleReaction(msgKey, index, emoji),
     }, emoji))) : null)
-}
+})
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏']
 // Half the reaction strip: six 32px buttons at 2px gaps plus its own padding and
@@ -165,7 +205,7 @@ function MessageTools({ text, name, sessionId, react, actions, open: tapped }) {
   const [copied, setCopied] = useState(false)
   const tools = useRef(null)
   const pop = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(panel !== null)
   const close = () => setPanel(null)
   useDismiss(panel !== null, close, [tools, pop])
   const open = (kind, event) => { if (panel?.kind === kind) { close(); return } setPanel({ kind, node: event.currentTarget }) }
@@ -191,7 +231,7 @@ function MessageTools({ text, name, sessionId, react, actions, open: tapped }) {
   const item = (label, Icon, run) => h('button', { key: label, type: 'button', role: 'menuitem', onClick: () => { close(); run() } }, h(Icon), label)
   return h('div', { ref: tools, className: 'bt-tools', 'data-open': panel !== null || tapped || undefined },
     react ? h('button', { type: 'button', className: 'bt-tool', 'aria-label': t('Add reaction'), title: t('Add reaction'), 'aria-expanded': panel?.kind === 'react', onClick: event => open('react', event) }, h(SmileIcon)) : null,
-    sessionId ? h('button', { type: 'button', className: 'bt-tool', 'aria-label': t('Reply'), title: t('Reply'), onClick: () => actions.quote(sessionId, text) }, h(ReplyIcon)) : null,
+    sessionId && actions?.quote ? h('button', { type: 'button', className: 'bt-tool', 'aria-label': t('Reply'), title: t('Reply'), onClick: () => actions.quote(sessionId, text) }, h(ReplyIcon)) : null,
     h('button', { type: 'button', className: 'bt-tool', 'aria-label': t('More message actions'), title: t('More'), 'aria-haspopup': 'menu', 'aria-expanded': panel?.kind === 'more', onClick: event => open('more', event) }, copied ? h(CheckIcon) : h(DotsIcon)),
     panel?.kind === 'react' ? createPortal(h('div', { ref: pop, className: 'bt-react-strip', role: 'menu', 'aria-label': t('Reactions'), style: place },
       REACTIONS.map(emoji => h('button', { key: emoji, type: 'button', role: 'menuitem', 'aria-label': emoji, onClick: () => { close(); react(emoji) } }, emoji))), document.body) : null,
@@ -224,7 +264,7 @@ function useThinkingMs({ sessionId, turn, settledSteps, skip }) {
 // A live turn's row moves to the step that reasons now, so whether the reader opened it
 // and where they scrolled is kept per turn (`viewKey`), not per row.
 const rowViews = new Map()
-export function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource, preview }) {
+export const ThinkingRow = memo(function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource, preview }) {
   const box = useRef(null)
   const view = useRef(rowViews.get(viewKey))
   const atEnd = useRef(view.current?.atEnd ?? true)
@@ -261,7 +301,7 @@ export function ThinkingRow({ text, live, at, ms, viewKey, textInteractionSource
       live && at !== undefined ? h(Elapsed, { at, className: 'bt-think-time' }) : null,
       !live && ms !== undefined ? h('span', { className: 'bt-think-time' }, `· ${elapsedLabel(Math.max(1000, ms))}`) : null),
     h('div', { ref: box, className: 'bt-think-text', role: 'region', 'aria-label': title, tabIndex: 0, 'data-fade': fade, 'data-text-interaction-source': textInteractionSource && !live ? '' : undefined, onScroll: measure }, text))
-}
+})
 
 function appendProcess(rows, index, element) {
   const at = rows.get(index)
@@ -406,8 +446,8 @@ function delegatedInOwnChat(roster, sessionId, triggers, contexts) {
     && !source.handoff && !source.roomId && !source.senderRoomId
 }
 
-function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
-  if (whole && bots.length === 1) {
+const EventLine = memo(function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
+  if (whole && onOpen && bots.length === 1) {
     return h('div', { className: 'bt-event' },
       h('button', { type: 'button', className: 'bt-event-whole', title: bots[0].name, onClick: () => onOpen?.(bots[0]) },
         h('span', null, prefix), h(BotMark, { bot: bots[0], size: 16 }), h('span', { className: 'bt-event-name' }, bots[0].name)))
@@ -416,11 +456,12 @@ function EventLine({ prefix, bots, joiner = t('and'), onOpen, whole = false }) {
   parts.push(h('span', { key: 'p' }, prefix))
   bots.forEach((bot, index) => {
     if (index > 0) parts.push(h('span', { key: `j${index}` }, joiner))
-    parts.push(h('button', { key: bot.id ?? index, type: 'button', onClick: () => onOpen?.(bot) },
+    const props = { key: bot.id ?? index, className: onOpen ? undefined : 'bt-event-name' }
+    parts.push(h(onOpen ? 'button' : 'span', onOpen ? { ...props, type: 'button', onClick: () => onOpen(bot) } : props,
       h(BotMark, { bot, size: 16 }), bot.name))
   })
   return h('div', { className: 'bt-event' }, parts)
-}
+})
 
 // The flat layout's head over a Bot's reply in its own chat: avatar, name, time.
 function SpeakerHead({ bot, time }) {
@@ -479,7 +520,7 @@ export function claimLines(claims) {
   return lines
 }
 
-export function GroupMessage({ bot, text, texts = [text], room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
+export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [text], room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -509,7 +550,7 @@ export function GroupMessage({ bot, text, texts = [text], room, sessionId, roste
     h(Bubbles, { texts, roster, selfId: bot.id, actions, sessionId: quoteSession, msgKey, useUi, lead: flat ? null : lead, whole, textInteractionSource: true }),
     changes === undefined ? null : h(ChangesCard, { changes, actions }),
     claimLines(claims).map(line => h('div', { key: line.kind + line.text, className: `bt-claim bt-claim-${line.kind}`, role: 'status', title: line.detail ?? undefined }, line.text)))
-}
+})
 
 // A centered event line that names a group chat and opens it.
 function GroupEvent({ prefix, room, name, roster, actions }) {
@@ -587,13 +628,13 @@ function MemoryEvent({ sessionId, scope, tool, result, failed, code, roster, act
 // Where a part begins. `start`: a session of its own, a New session the user started;
 // else the conversation goes on in a fresh part with a handoff note, its earlier
 // messages above the line.
-function PartLine({ time, start = false, fresh = false }) {
+const PartLine = memo(function PartLine({ time, start = false, fresh = false }) {
   const when = Number.isFinite(time) ? dayLabel(time) : undefined
   return h('div', { className: 'bt-part-line', role: 'separator', 'data-fresh': fresh || undefined, title: start ? undefined : t('The conversation goes on in a fresh session with a handoff note. The messages above stay here.') },
     h('span', null, start
       ? (when ? t('New session · {time}', { time: when }) : t('New session'))
       : (when ? t('Context handed over · {time}', { time: when }) : t('Context handed over'))))
-}
+})
 
 const scrollParent = (node) => {
   for (let at = node.parentElement; at; at = at.parentElement) {
@@ -602,16 +643,18 @@ const scrollParent = (node) => {
   return null
 }
 
-function EarlierUser({ row, actions }) {
+const EarlierUser = memo(function EarlierUser({ row, actions }) {
   const { shown, folded, control, code, codeHead } = useFold(row.text ?? '')
   const body = row.text && shown !== '' ? h(MarkdownText, { text: shown, labels: mdLabels(), variant: 'compact' }) : null
   const area = foldArea(body, code, codeHead, actions)
-  return h('div', { className: 'bt-urow' }, h('div', { className: 'bt-ububble', 'data-folded': folded || undefined, 'data-text-interaction-source': body || code !== undefined ? '' : undefined },
-    control ? h('div', { className: 'bt-fold-body' }, area) : area,
-    control,
-    row.images ? h('span', { className: 'bt-uimages', 'data-text-interaction-exclude': '' }, row.images === 1 ? t('1 image') : t('{count} images', { count: row.images })) : null),
+  return h('div', { className: 'bt-urow' },
+    row.files?.length ? h(MessageAttachments, { attachments: row.files.map(attachment => ({ type: 'file', attachment })) }) : null,
+    body || code !== undefined || row.images ? h('div', { className: 'bt-ububble', 'data-folded': folded || undefined, 'data-text-interaction-source': body || code !== undefined ? '' : undefined },
+      control ? h('div', { className: 'bt-fold-body' }, area) : area,
+      control,
+      row.images ? h('span', { className: 'bt-uimages', 'data-text-interaction-exclude': '' }, row.images === 1 ? t('1 image') : t('{count} images', { count: row.images })) : null) : null,
     row.via ? h('div', { className: 'bt-utime' }, h(ViaTag, { via: row.via }), Number.isFinite(row.time) ? messageClock(row.time) : null) : null)
-}
+})
 
 // The earlier parts of a session, above its current part as one conversation: parts a
 // long conversation moved on to by itself, in a Bot's own chat or a group's. Pages load
@@ -685,7 +728,10 @@ function EarlierParts({ sessionId, roster, actions }) {
     pages: current.pages.map(page => ({ ...page, btw: page.btw.filter(card => card?.id !== cardId) })),
   }))
   const loaded = []
-  for (const page of view.pages) loaded.push(...withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw))
+  for (const page of view.pages) {
+    const rows = withBtwRows(actions.godbot.earlierReports(page.items, roster.byId[sessionId]), page.btw)
+    loaded.push(...rows.map(item => ({ ...item, historyPart: page.partIndex })))
+  }
   const complete = !view.loading && !view.failed && !view.cursor
   const items = withoutEmptyParts(loaded, { complete })
   // The column's own opening time belongs to this part, not to the earlier messages
@@ -703,10 +749,9 @@ function EarlierParts({ sessionId, roster, actions }) {
 
 // Where a New session of a Bot's own chat begins. Sessions show apart, as DSH shows
 // its own: nothing of an earlier session is drawn above this line or carried into it.
-// Every one of them stays in the session lists, which open it again: the top bar's
-// (session-menu.js) and the details panel's (details-drawer.js BotSessions).
-function PartStart({ sessionId, source, time, roster }) {
-  const bot = roster.byId[sessionId]
+// Every one of them stays in the session list, which opens it again: the top bar's
+// (session-menu.js).
+export function PartStart({ sessionId, source, time, roster, bot = roster.byId[sessionId] }) {
   const opening = source.opening === true
   // A New session nobody has talked in yet says what it is under its line.
   const fresh = currentPart(bot) === sessionId && roster.newSessions?.[bot.id] === 'empty'
@@ -721,7 +766,11 @@ function PartStart({ sessionId, source, time, roster }) {
 // A Bot chat's entries as the host lists them (the `earlier` and `chat` endpoints): the
 // Bot's messages in a row are one block, and a thin line marks where a part begins.
 // `clock` adds the time separators: one above the first entry, and one after each pause.
-export function ChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete }) {
+export function ChatRows(props) {
+  return renderChatRows(props)
+}
+
+export function renderChatRows({ items, sessionId, roster, actions, useUi, clock = false, onBtwDelete, fallbackPrefix = '' }) {
   const selfId = roster.byId[sessionId]?.id
   const rows = []
   for (const item of items) {
@@ -729,12 +778,12 @@ export function ChatRows({ items, sessionId, roster, actions, useUi, clock = fal
     if (item.kind === 'bot' && last?.kind === 'bot' && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text)
       last.end = item.time
-    } else rows.push(item.kind === 'bot' ? { kind: 'bot', nativeReport: item.nativeReport, texts: [item.text], time: item.time, end: item.time } : item)
+      last.live = item.live
+    } else rows.push(item.kind === 'bot' ? { ...item, texts: [item.text], end: item.time } : item)
   }
   let before
   return rows.flatMap((row, index) => {
-    // Pages are prepended, so a row keeps its distance from the end.
-    const key = rows.length - index
+    const key = chatItemKey(row) ?? `${fallbackPrefix}legacy:${rows.length - index}`
     const shown = chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete })
     // A part's first entry shows its time under the part's line, as a chat's first one does.
     if (row.kind === 'divider') {
@@ -760,7 +809,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
     // A display-only view replays from the blueprint the host kept on the call.
     case 'view': return h(WidgetCell, { key, sessionId, callId: row.callId, args: { text: name => name === 'title' ? row.title : undefined, value: name => name === 'view' ? row.view : undefined }, done: true, isError: false, roster, actions })
     case 'bot': {
-      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${row.time}` : undefined, useUi, fold: FOLD_HUGE, textInteractionSource: true })
+      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${row.time}` : undefined, useUi, streaming: row.live, fold: FOLD_HUGE, textInteractionSource: true })
       const speaker = layoutOf(roster.prefs) === 'flat' ? roster.byId[selfId] : undefined
       return speaker ? h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles) : bubbles
     }
@@ -770,7 +819,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       const poster = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
       return h(GroupMessage, {
         key, bot: poster, text: row.file ? stripLongNote(row.text) : row.text, texts: row.texts, room: roster.roomsById[sessionId], sessionId, roster, actions,
-        msgKey: `${sessionId}:post:${row.seq ?? row.time}`, time: row.time, duration: row.duration, claims: row.claims, changes: row.changes, work: row.work,
+        msgKey: `${sessionId}:post:${row.seq ?? row.time}`, useUi, time: row.time, duration: row.duration, claims: row.claims, changes: row.changes, work: row.work,
         whole: row.file ? { length: row.length, load: () => actions.fileText(row.file) } : undefined,
       })
     }
@@ -782,10 +831,12 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       return h(RelayEvent, { key, reply, bot: speaker, sessionId, actions })
     }
     case 'event': {
+      if (row.role === 'background') return h('div', { key, className: 'bt-event' }, t('A background task reported back'))
       if (row.role === 'report') return h(GroupEvent, { key, prefix: t('Replies from'), room: roster.roomsById[row.roomId], name: t('a group chat'), roster, actions })
       const other = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
-      const prefix = { stopped: t('Stopped by'), reply: t('Reply from') }[row.role] ?? t('Message from')
-      return h(EventLine, { key, prefix, bots: [other], onOpen: () => { if (selfId && other.id) actions.openExchange(selfId, other.id) }, whole: true })
+      if (row.role === 'message-failed') return h('div', { key, className: 'bt-event' }, t("Couldn't message {name}", { name: other.name }))
+      const prefix = { stopped: t('Stopped by'), reply: t('Reply from'), messaged: t('Messaged') }[row.role] ?? t('Message from')
+      return h(EventLine, { key, prefix, bots: [other], onOpen: selfId && other.id && actions.openExchange ? () => actions.openExchange(selfId, other.id) : undefined, whole: true })
     }
     default: return null
   }
@@ -989,7 +1040,7 @@ function DelegatedTurnDetails({ actions, botId, sessionId, turn, useTurnTriggers
 }
 
 export function DelegatedToolsButton({ actions, botId, sessionId, turn }) {
-  if (!botId || !Number.isSafeInteger(turn)) return null
+  if (!botId || !Number.isSafeInteger(turn) || !actions?.openDelegatedTools) return null
   return h('button', { type: 'button', className: 'bt-delegated-tools', 'aria-haspopup': 'dialog',
     'data-gb-delegated-turn': turn, onClick: () => actions.openDelegatedTools({ botId, sessionId, turn }) },
   t('View tool details'))
@@ -1089,7 +1140,7 @@ export function Shimmer({ children }) {
 
 // The time since `at`, from 1s. It ticks on its own whole seconds, so its parent does
 // not render again each second.
-export function Elapsed({ at, className }) {
+export function Elapsed({ at, ...props }) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     let timer = 0
@@ -1101,7 +1152,7 @@ export function Elapsed({ at, className }) {
     tick()
     return () => clearTimeout(timer)
   }, [at])
-  return h('span', { className }, `· ${elapsedLabel(Math.max(1000, now - at))}`)
+  return h('span', props, `· ${elapsedLabel(Math.max(1000, now - at))}`)
 }
 
 // Status phrases. A running tool names what it does; otherwise one
@@ -1230,10 +1281,11 @@ function RelayEvent({ reply, bot, sessionId, actions }) {
     // group's details.
     const open = reply.kind === 'working' && actions.showMemberWork
       ? () => actions.showMemberWork(sessionId, bot.id, workAt(reply.work))
-      : () => actions.showDetails(sessionId)
+      : actions.showDetails ? () => actions.showDetails(sessionId) : undefined
+    const label = t(reply.kind === 'working' ? '{name} started on it' : '{name} paused for your approval', { name: bot.name })
     return h('div', { className: 'bt-event' },
-      h('button', { type: 'button', className: 'bt-event-whole', onClick: open, title: reply.kind === 'working' ? t('View process') : undefined },
-        h(BotMark, { bot, size: 16 }), h('span', { className: 'bt-event-name' }, t(reply.kind === 'working' ? '{name} started on it' : '{name} paused for your approval', { name: bot.name }))))
+      open ? h('button', { type: 'button', className: 'bt-event-whole', onClick: open, title: reply.kind === 'working' ? t('View process') : undefined },
+        h(BotMark, { bot, size: 16 }), h('span', { className: 'bt-event-name' }, label)) : label)
   }
   if (reply.kind === 'folder') {
     return h('div', { className: 'bt-event' }, reply.text)

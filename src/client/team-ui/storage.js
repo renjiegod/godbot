@@ -12,6 +12,11 @@ export const STORAGE = {
   notify: 'godbot:notify',
 }
 
+export function readPreferences() {
+  try { return JSON.parse(localStorage.getItem(STORAGE.prefs) ?? '{}') ?? {} }
+  catch { return {} }
+}
+
 const migrationKey = 'godbot:storage-v1'
 const previousPrefixes = ['ds-bot:', 'dsh-bot:', 'dsh-bot-team:']
 

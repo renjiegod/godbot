@@ -3,12 +3,16 @@ import { countCards, heldCardKey } from './sources.js'
 import { noteClientError } from './diagnostics.js'
 import { workAt } from './member-work-model.js'
 import { batchedGroupRows } from './group-rows.js'
+import { foldSection } from './section-view.js'
+import { standaloneHost } from '#godbot-client-platform'
+import { BUILTIN_AGENT } from './agent-routes.js'
+import { settingsPageHash, workBoardPageHash } from '../../team/workspace-routes.js'
 
 // The actions every window that draws the Bot views shares: dialogs and panels (the `ui`
 // source), requests to the host, and the notes the transcript keeps. The shell around the
 // views adds navigation and its own panels. `after` reads the team again once a request
 // is done; `partFor` maps a Bot id, or any part of its chat, to its current part.
-export function teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded }) {
+export function teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute }) {
   const groupRows = batchedGroupRows(call)
   // A memory is a Bot's or a group chat's; both are opened by id.
   const memoryOf = id => (roster.getSnapshot().roomsById[id] ? { roomId: id } : { botId: id })
@@ -28,9 +32,14 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     ui.set(state => ({ ...state, details: sessionId, view: 'side', side: chatId ?? null, renaming: false, tab: null, panelYield: yieldTo(state, 'side') }))
   }
   // `id` can identify a detail page or the Bot that opened the capability library.
-  const openSettings = (page = 'general', id = null) => {
-    leaveWorkBoardUrl()
-    if (page === 'schedules') {
+  const openSettings = (page = 'general', id = null, { fromHistory = false } = {}) => {
+    if (standaloneHost && page === 'models') {
+      page = 'local-agents'
+      id = BUILTIN_AGENT.route
+    } else if (standaloneHost && page === 'bot-models') {
+      page = 'bots'
+      id = null
+    } else if (page === 'schedules') {
       page = 'automation'
       if (typeof id === 'string') id = id.startsWith('bot:') || id.startsWith('room:')
         ? { scope: id.slice(id.indexOf(':') + 1) } : { kind: 'message', id }
@@ -38,17 +47,29 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
       page = 'automation'
       id = null
     }
-    ui.set(state => ({ ...state, workBoard:null,settings: { page, id }, menu: null, palette: null, newChat: null }))
+    if (!fromHistory) {
+      if (locationRoute) locationRoute.navigate(settingsPageHash(page, id))
+      else leaveWorkBoardUrl()
+    }
+    ui.set(state => ({ ...state, workBoard: null, settings: { page, id }, menu: null, palette: null, newChat: null }))
   }
   return {
-    openWorkBoard: (initial = {}) => {
-      const hash = '#/godbot/work' + (initial.id ? '/' + initial.id + (initial.comment ? '/comment/' + initial.comment : '') : '')
-      if (typeof window !== 'undefined' && location.hash !== hash) history.pushState(history.state, '', hash)
-      ui.set(state => ({ ...state, workBoard: { ...initial, token: Date.now() }, settings: null,
+    locationRoute,
+    openWorkBoard: (initial = {}, { fromHistory = false } = {}) => {
+      const hash = workBoardPageHash(initial)
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.navigate(hash)
+        else if (typeof window !== 'undefined' && location.hash !== hash) history.pushState(history.state, '', hash)
+      }
+      ui.set(state => ({ ...state, workBoard: { ...initial, token: (state.workBoard?.token ?? 0) + 1 }, settings: null,
         menu: null, details: null, sectionContext: null, leftDrawer: false }))
     },
-    closeWorkBoard: () => {
-      leaveWorkBoardUrl()
+    closeWorkBoard: ({ fromHistory = false } = {}) => {
+      if (!ui.getSnapshot().workBoard) return
+      if (!fromHistory) {
+        if (locationRoute) locationRoute.close()
+        else leaveWorkBoardUrl()
+      }
       ui.set(state => ({ ...state, workBoard: null }))
     },
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
@@ -100,7 +121,8 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     },
     showDetails: (id, tab = null, terminalWorkItem = null) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab, terminalWorkItem, panelYield: yieldTo(state, 'details') })) },
     openBotDetails: id => {
-      leaveWorkBoardUrl()
+      if (locationRoute && (ui.getSnapshot().workBoard || ui.getSnapshot().settings)) locationRoute.close()
+      else if (!locationRoute) leaveWorkBoardUrl()
       ui.set(state => ({ ...state, details: id, view: 'details', renaming: false, tab: null,
         terminalWorkItem: null, workBoard: null, settings: null, menu: null, palette: null, newChat: null,
         leftDrawer: false, panelYield: yieldTo(state, 'details') }))
@@ -117,12 +139,15 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     // Opening the conversation would move focus to its composer and blur the name field.
     renameBot: (id) => { ui.set(state => ({ ...state, details: id, view: 'details', renaming: true, tab: null, panelYield: yieldTo(state, 'details') })) },
     openSettings,
-    // Godbot's own Models page: the providers DSH serves, their keys and models.
     openModels: () => openSettings('models'),
-    closeSettings: () => { ui.set(state => (state.settings ? { ...state, settings: null } : state)) },
+    closeSettings: ({ fromHistory = false } = {}) => {
+      if (!ui.getSnapshot().settings) return
+      if (!fromHistory) locationRoute?.close()
+      ui.set(state => ({ ...state, settings: null }))
+    },
     openMemory: (id) => { ui.set(state => ({ ...state, memory: id, menu: null, palette: null })) },
     closeMemory: () => { ui.set(state => (state.memory ? { ...state, memory: null } : state)) },
-    openConnectors: () => { ui.set(state => ({ ...state, settings: { page: 'connectors', id: null }, menu: null, palette: null, newChat: null })) },
+    openConnectors: () => openSettings('connectors'),
     setPanelView: (view) => {
       if (view !== 'details' && view !== 'browser' && view !== 'side') return
       ui.set(state => (state.details && state.view !== view ? { ...state, view, panelYield: yieldTo(state, view) } : state))
@@ -176,6 +201,18 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     closeSectionContext: () => ui.set(state => ({ ...state, sectionContext: null })),
     sectionMemory: (method, id, body = {}) => call(method, { ...body, sectionId: id, scope: 'section' }),
     saveSection: payload => after(call('section-save', payload)),
+    // A read-only host keeps its section settings: this window folds and opens the
+    // section on its own. A writable host saves the fold for every window.
+    toggleSection: (id, collapsed) => {
+      if (roster.getSnapshot().readOnly) {
+        ui.set(state => {
+          const sectionView = foldSection(state.sectionView, id, collapsed)
+          return sectionView === state.sectionView ? state : { ...state, sectionView }
+        })
+        return Promise.resolve()
+      }
+      return after(call('section-save', { id, collapsed }))
+    },
     reorderSections: ids => after(call('section-order', { ids })),
     deleteSection: id => after(call('section-delete', { id })),
     beginSectionRename: id => ui.set(state => ({ ...state, renameSection: id })),
@@ -192,13 +229,14 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     createRoom: (members, options = {}) => after(call('create-room', { members, ...options })),
     afterSandboxBinding: after,
     updateBot: (id, patch) => after(call('update-bot', { id, ...patch })),
+    setAgentRoute: (id, sessionId, profileId) => after(call('set-agent-route', { id, sessionId, profileId })),
     // Give up one wait the Bot has on a hand-off that will not come back.
     abandonWork: id => after(call('abandon-work', { id })),
     refreshModels: () => after(call('models')).catch(() => {}),
     // One local agent's models: the first look starts its CLI, later ones read what it said.
     agentModels: route => after(call('local-agent-models', { route })).catch(() => {}),
     efforts: ref => call('efforts', { ref }),
-    // Model providers and their API keys; DSH keeps them, and a key only travels to the host.
+    // The host keeps provider configuration and API keys.
     providers: () => call('providers'),
     setProviderKey: (provider, value) => after(call('provider-key', { provider, value })),
     addProvider: body => after(call('provider-add', body)),
@@ -228,7 +266,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     deleteBtw: (sessionId, cardId) => after(call('btw-delete', { sessionId, cardId })),
     answerApproval: (id, choice) => after(call('approval-answer', { id, choice })),
     computerSetEnabled: enabled => after(call('computer-set-enabled', { enabled })),
-    computerSetLevel: (botId, level) => after(call('computer-set-level', { botId, level })),
+    computerSetLevel: (botId, level, perBot = false) => after(call('computer-set-level', { botId, level, ...(perBot ? { perBot: true } : {}) })),
     computerRevokeApp: (botId, appKey) => after(call('computer-revoke-app', { botId, appKey })),
     computerProviderRetry: () => after(call('computer-provider-retry', {})),
     computerSystemStatus: () => call('computer-system-status', {}),

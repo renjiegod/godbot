@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID, createHmac } from 'node:crypto'
+import { mkdir } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { join } from 'node:path'
 import { ciTeam } from '../automation-client.mjs'
 import { until } from '../host.mjs'
 import { openBotChat, openSettingsPage } from '../native-ui.mjs'
@@ -81,6 +83,7 @@ function programModel(host) {
 async function configureCard(host, ci) {
   const { page } = host
   await openSettingsPage(host, '业务组件')
+  assert.equal(await page.locator('.bt-settings-nav').getByRole('button', { name: '远程 Agent', exact: true }).count(), 0)
   const card = {
     title: '发布验收',
     parameters: { summary: 'string' },
@@ -145,7 +148,7 @@ async function recordDemo(host, ci, origin) {
   await until(async () => (await host.bot('state')).bots.find(bot => bot.id === ci.member.id).capabilities?.includes('verify-demo-form'), 'approved demonstration skill attached')
 }
 
-async function checkBrowserAndComputerDrawer(host, origin) {
+async function checkBrowserAndComputerDrawer(host, origin, botId) {
   const { page } = host
   const browserButton = page.getByRole('button', { name: '打开网页浏览器', exact: true })
   assert.equal(await browserButton.locator('svg path').count(), 3, 'browser header uses the globe icon')
@@ -178,19 +181,72 @@ async function checkBrowserAndComputerDrawer(host, origin) {
   await drawer.getByRole('button', { name: '交还给 Bot', exact: true }).click()
   await drawer.getByRole('button', { name: '关闭环境', exact: true }).click()
   await page.getByRole('tab', { name: '电脑', exact: true }).click()
-  await page.getByRole('button', { name: '允许 Bot 使用电脑', exact: true }).click()
+  const computerDrawer = page.locator('.gb-computer-drawer-pane')
+  const level = computerDrawer.getByLabel('电脑操控等级')
   const computerButton = page.locator('.gb-computer-btn')
-  await computerButton.waitFor()
-  assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
-  await page.locator('.gb-computer-drawer-pane').getByLabel('电脑操控等级').waitFor()
-  await openSettingsPage(host, '电脑操控')
-  const computerSwitch = page.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true })
-  await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'true', 'drawer enable is reflected in settings')
-  await computerSwitch.click()
-  await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'false', 'computer disabled in settings')
+  const state = await host.bot('state')
+  let computerBotId
+  if (state.computer.perBot === true) {
+    const original = state.bots.find(bot => bot.id === botId)
+    assert.ok(state.mainBotIds.includes(botId), 'the current fixture starts on its main Bot')
+    assert.equal(await level.isDisabled(), true, 'the main Bot cannot claim a private window')
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+    const newPrivateBot = async name => {
+      const workDir = join(host.root, name)
+      await mkdir(workDir)
+      const bot = await host.bot('create-bot', { name, workDir })
+      await host.bot('update-bot', { id: bot.id, private: true })
+      return bot
+    }
+    const target = await newPrivateBot('Window fixture Bot')
+    const other = await newPrivateBot('Other window fixture Bot')
+    computerBotId = target.id
+    await openBotChat(host, target)
+    await page.locator('.bt-head .bt-pill').click()
+    await page.getByRole('tab', { name: '电脑', exact: true }).click()
+    const before = (await host.bot('state')).computer
+    assert.equal(before.bots[target.id].level, 'foreground', 'a private Bot defaults to foreground')
+    assert.equal(before.bots[other.id].level, 'foreground', 'the second private Bot also defaults to foreground')
+    assert.equal(await level.inputValue(), 'foreground', 'the drawer shows the default foreground level')
+    assert.deepEqual(await level.locator('option').evaluateAll(options => options.map(option => option.value)), before.levels)
+    assert.equal(await computerDrawer.getByRole('switch').count(), 0, 'native control has no team-wide switch')
+    await computerDrawer.getByText('桌面执行器', { exact: true }).waitFor()
+    if (['loading', 'ready'].includes(before.provider.state)) {
+      await computerButton.waitFor()
+      assert.equal(await computerButton.locator('svg path').count(), 1, 'computer header uses the monitor icon')
+    } else {
+      await computerButton.waitFor({ state: 'hidden' })
+      const unavailable = before.provider.state === 'missing' ? '需要兼容的已签名 Godbot 桌面应用。' : '此平台不支持电脑操控'
+      await computerDrawer.getByText(unavailable, { exact: true }).waitFor()
+    }
+    await level.selectOption('view')
+    await until(async () => (await host.bot('state')).computer.bots[target.id].level === 'view', 'saved view-only level for this Bot')
+    await level.selectOption('off')
+    const after = await until(async () => {
+      const { computer } = await host.bot('state')
+      return computer.bots[target.id].level === 'off' && computer
+    }, 'the selected Bot is off')
+    assert.deepEqual(Object.entries(after.bots).filter(([id]) => id !== target.id),
+      Object.entries(before.bots).filter(([id]) => id !== target.id), 'the other Bots keep their levels')
+    await computerButton.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+    await openBotChat(host, original)
+  } else {
+    const computerSwitch = computerDrawer.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true })
+    await computerSwitch.click()
+    await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'true', 'computer enabled in Bot details')
+    await computerButton.waitFor()
+    await computerSwitch.click()
+    await until(async () => (await computerSwitch.getAttribute('aria-checked')) === 'false', 'computer disabled in Bot details')
+    await computerButton.waitFor({ state: 'hidden' })
+    await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  }
+  await openSettingsPage(host, '通用')
+  const settings = page.getByRole('dialog', { name: '设置', exact: true })
+  assert.equal(await settings.getByRole('button', { name: '电脑操控', exact: true }).count(), 0)
+  assert.equal(await settings.getByRole('switch', { name: '允许 Bot 使用电脑', exact: true }).count(), 0)
   await page.locator('button.bt-settings-close:visible').click()
-  await computerButton.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: '关闭详情', exact: true }).click()
+  return computerBotId
 }
 
 async function exerciseAutomation(host, ci) {
@@ -278,11 +334,10 @@ async function exerciseAutomation(host, ci) {
 
 async function exerciseRemote(host, ci, fixture) {
   const { page } = host
-  await openSettingsPage(host, '远程 Agent')
-  await page.getByLabel('名称', { exact: true }).fill('Fixture AG-UI')
-  await page.getByLabel('AG-UI 运行地址').fill(fixture.origin + '/agent')
-  await page.getByRole('button', { name: '注册', exact: true }).click()
-  const remote = await until(async () => (await ci.owner('remote-agents.list')).agents.find(row => row.name === 'Fixture AG-UI'), 'registered route')
+  const name = 'Fixture AG-UI'
+  const { agents } = await ci.owner('remote-agents.save', { name, endpoint: fixture.origin + '/agent' })
+  const remote = agents.find(agent => agent.name === name)
+  assert.ok(remote?.route, 'configured AG-UI route')
   await page.locator('button.bt-settings-close:visible').click()
   const bot = await ci.extra('Remote fixture Bot')
   await host.bot('update-bot', { id: bot.id, model: remote.route, changeEngine: true })
@@ -332,7 +387,7 @@ export default async function capabilities({ makeHost, candidate, note }) {
     programModel(host)
     await configureCard(host, ci)
     note('component-published-and-answered')
-    await checkBrowserAndComputerDrawer(host, remote.origin)
+    const computerBotId = await checkBrowserAndComputerDrawer(host, remote.origin, ci.member.id)
     note('browser-and-computer-drawer')
     await recordDemo(host, ci, remote.origin)
     note('demonstration-approved')
@@ -347,6 +402,7 @@ export default async function capabilities({ makeHost, candidate, note }) {
     assert.ok((await ci.owner('components.list')).components.some(row => row.name === 'platform-review' && row.published?.version === 1))
     assert.ok((await ci.owner('remote-agents.list')).agents.some(row => row.endpoint === remote.origin + '/agent'))
     assert.ok((await ci.owner('remote-agents.events', { sessionId: remoteSession })).events.some(row => row.kind === 'finished'))
+    if (computerBotId) assert.equal((await host.bot('state')).computer.bots[computerBotId].level, 'off')
     const { records } = await ci.owner('browser.teaching.list', { botId: ci.member.id, sessionId: ci.member.sessionId ?? ci.member.id })
     assert.equal(records.length, 1)
     note('saved-configuration-and-activity-survived-host-restart')

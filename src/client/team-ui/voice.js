@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { stripHeader } from './text.js'
 import { MicIcon, CloseIcon } from './icons.js'
 import { BotMark, RoomAvatar } from './mark.js'
@@ -100,15 +100,23 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
   const waiting = useRef(null)
   const reply = useRef(lastReply)
   reply.current = lastReply
-  // Bumped on pause and close, so a transcript that arrives later is dropped.
   const turn = useRef(0)
-  const close = () => { turn.current += 1; window.speechSynthesis?.cancel(); actions.closeVoice() }
+  const transcription = useRef(null)
+  const cancelTurn = useCallback(() => {
+    turn.current += 1
+    transcription.current?.abort()
+    transcription.current = null
+    window.speechSynthesis?.cancel()
+  }, [])
+  useLayoutEffect(() => cancelTurn, [sessionId, cancelTurn])
+  const close = () => { cancelTurn(); actions.closeVoice() }
   useEscape(close)
   const submit = (text) => {
+    const own = turn.current
     setHeard(text)
     setPhase('thinking')
     waiting.current = reply.current.split('|')[0]
-    void actions.send(sessionId, text.trim()).catch(() => setPhase('listening'))
+    void actions.send(sessionId, text.trim()).catch(() => { if (turn.current === own) setPhase('listening') })
   }
   const dictation = useDictation((text, final) => {
     setHeard(text)
@@ -152,21 +160,31 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
     const detect = turnDetector()
     const limit = Math.max(1, catalog.maxDurationSeconds - 1) * 1000
     const finish = async (current) => {
+      if (turn.current !== own) { current.cancel(); return }
+      // The recording effect stops during transcription. The request belongs to the voice turn.
+      const controller = new AbortController()
+      transcription.current = controller
+      const { signal } = controller
+      signal.addEventListener('abort', current.cancel, { once: true })
       setPhase('transcribing')
       try {
         const wave = await current.finish(catalog.maxDurationSeconds)
-        const text = wave ? await transcribeWave(speech, catalog, wave, new AbortController().signal) : ''
-        if (turn.current !== own) return
+        if (signal.aborted) return
+        const text = wave ? await transcribeWave(speech, catalog, wave, signal) : ''
+        if (signal.aborted) return
         if (text) submit(text)
         else setPhase('listening')
       } catch (error) {
-        if (turn.current !== own) return
+        if (signal.aborted) return
         setNote(t(CAPTURE_NOTES[error?.kind] ?? "Couldn't hear that"))
         setPhase('listening')
+      } finally {
+        signal.removeEventListener('abort', current.cancel)
+        if (transcription.current === controller) transcription.current = null
       }
     }
     openCapture().then((opened) => {
-      if (stopped) { opened.cancel(); return }
+      if (stopped || turn.current !== own) { opened.cancel(); return }
       capture = opened
       const began = performance.now()
       const tick = () => {
@@ -188,7 +206,7 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
       }
       tick()
     }, (error) => {
-      if (stopped) return
+      if (stopped || turn.current !== own) return
       setNote(t(CAPTURE_NOTES[error?.kind] ?? "Couldn't hear that"))
       setPhase('paused')
     })
@@ -198,7 +216,7 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
       capture?.cancel()
       setServiceLevel(0)
     }
-  }, [speech, catalog, listen, cycle])
+  }, [speech, catalog, listen, cycle, sessionId])
   useEffect(() => {
     if (phase !== 'thinking' || running || waiting.current === null) return undefined
     const count = lastReply.slice(0, lastReply.indexOf('|'))
@@ -212,7 +230,10 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
       if (!window.speechSynthesis || !spoken) { setPhase('listening'); return }
       const utterance = new SpeechSynthesisUtterance(spoken)
       utterance.lang = /[\u3400-\u9fff]/.test(spoken) ? 'zh-CN' : 'en-US'
-      utterance.onend = () => setPhase(current => (current === 'speaking' ? 'listening' : current))
+      const own = turn.current
+      utterance.onend = () => {
+        if (turn.current === own) setPhase(current => (current === 'speaking' ? 'listening' : current))
+      }
       utterance.onerror = utterance.onend
       setPhase('speaking')
       window.speechSynthesis.cancel()
@@ -229,15 +250,13 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
         speak(text)
       })
   }, [phase, running, lastReply])
-  useEffect(() => () => window.speechSynthesis?.cancel(), [])
   const micLevel = useMicLevel(!speech && phase === 'listening' && dictation.listening)
   const level = speech ? serviceLevel : micLevel
   const markState = phase === 'thinking' || phase === 'transcribing' ? 'thinking' : phase === 'speaking' ? 'sending' : 'idle'
   const blocked = phase === 'unsupported' || phase === 'setup' || phase === 'starting' || phase === 'preparing'
   const togglePause = () => {
     if (phase === 'paused') { setPhase('listening'); return }
-    turn.current += 1
-    window.speechSynthesis?.cancel()
+    cancelTurn()
     setPhase('paused')
   }
   // A 'preparing' phase follows the speech Remote's own catalog until the
@@ -268,10 +287,10 @@ export function VoiceMode({ sessionId, paneLeft, roster, actions, useSessions, u
   const openSetup = phase === 'setup' ? actions.voiceSetup(catalog?.selection?.providerId) : null
   const startSetup = () => {
     if (openSetup?.navigate) { close(); openSetup.navigate(); return }
-    turn.current += 1
+    const own = ++turn.current
     setPhase('preparing')
     void Promise.resolve(openSetup.prepare()).then((started) => {
-      if (started === false) { setPhase('setup'); setNote(t("Couldn't prepare voice input")) }
+      if (turn.current === own && started === false) { setPhase('setup'); setNote(t("Couldn't prepare voice input")) }
     })
   }
   const caption = phase === 'speaking' ? said : heard

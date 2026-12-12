@@ -27,6 +27,7 @@ function sandbox(prefix = 'godbot-contracts-') {
   cpSync(join(root, 'package.json'), join(dir, 'package.json'))
   symlinkSync(join(root, 'src/client'), join(dir, 'src/client'))
   symlinkSync(join(root, 'src/team'), join(dir, 'src/team'))
+  symlinkSync(join(root, 'src/shared'), join(dir, 'src/shared'))
   mkdirSync(join(dir, 'test'))
   symlinkSync(join(root, 'test/e2e'), join(dir, 'test/e2e'))
   return dir
@@ -42,15 +43,18 @@ function edit(dir, file, from, to) {
 const driftOf = dir => check({ root: dir })
 const lines = drift => Object.values(drift).flat().join('\n')
 
-describe('contract counts at the 0.2.71 baseline', () => {
+describe('contract counts from the 0.2.71 baseline', () => {
   const contract = extract(root)
-  test('team channel: 212 endpoints, 61 answer on a read-only host', () => {
+  test('team channel: 212 baseline endpoints and browser-only migration controls', () => {
     const endpoints = contract['team-channel'].endpoints
-    assert.equal(endpoints.length, 212)
+    const migration = endpoints.filter(entry => entry.name.startsWith('migration-'))
+    assert.equal(endpoints.length - migration.length, 212)
+    assert.deepEqual(migration.map(entry => entry.name), ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings'])
+    for (const entry of migration) assert.deepEqual(entry.transports, ['web'])
     assert.equal(endpoints.filter(entry => entry.readOnly).length, 61)
     assert.equal(endpoints.filter(entry => entry.name.startsWith('computer-')).length, 16)
     assert.deepEqual(endpoints.filter(entry => !entry.transports.includes('phone-link')).map(entry => entry.name).sort(),
-      ['phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
+      ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings', 'phone-pair', 'phone-pair-cancel', 'phone-remove', 'phone-set', 'update-restart', 'update-restart-cancel'])
   })
   test('typert: 13 godbot methods and godbotTeam call/feed', () => {
     const [godbot, team] = contract.rpc.namespaces

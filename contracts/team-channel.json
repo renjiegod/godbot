@@ -2,7 +2,7 @@
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
     "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@eb0204c"
+    "appCallersFrom": "renjiegod/godbot-app@b17129a"
   },
   "route": {
     "method": "POST",
@@ -16,6 +16,7 @@
     "bot/forbidden",
     "bot/internal",
     "bot/invalid",
+    "bot/migration-busy",
     "bot/not-found",
     "bot/read-only",
     "bot/refused",
@@ -843,7 +844,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {
@@ -869,7 +871,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {
@@ -896,7 +899,8 @@
       ],
       "callers": [
         "web",
-        "app"
+        "app",
+        "e2e"
       ]
     },
     {
@@ -909,7 +913,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "app"
       ]
     },
     {
@@ -2068,6 +2073,54 @@
       ]
     },
     {
+      "name": "migration-preview-start",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-preview-status",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-preview-stop",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
+      "name": "migration-readings",
+      "source": "src/host/team-runtime/core/channel.js#handle (browser only)",
+      "readOnly": false,
+      "transports": [
+        "web"
+      ],
+      "callers": [
+        "web",
+        "e2e"
+      ]
+    },
+    {
       "name": "models",
       "source": "src/host/team-runtime/core/channel.js#handle",
       "readOnly": true,
@@ -2866,6 +2919,7 @@
       ],
       "callers": [
         "web",
+        "app",
         "e2e"
       ]
     },

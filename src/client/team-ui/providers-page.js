@@ -1,7 +1,6 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-// The Models page of a window that has no DSH settings of its own: the model providers
-// DSH serves, with their API keys and models, and the providers it can add. DSH keeps
-// all of it; a key only ever travels from these inputs to the host.
+// Model API providers and the models the host can serve. A key only travels
+// from these inputs to the host.
 import { createElement as h, useEffect, useState } from 'react'
 import { CheckIcon, ChevronRightIcon, PlusIcon, TrashIcon } from './icons.js'
 import { KeyIcon, MaskedInput } from './secret-card.js'
@@ -126,7 +125,7 @@ export function fallbacksFor(provider, draft, roster) {
   return { switching, failed, local }
 }
 
-export function ProvidersPage({ actions, run, roster, Section, advanced = null }) {
+export function ProvidersPage({ actions, run, roster, advanced = null }) {
   const [view, setView] = useState(null)
   const [open, setOpen] = useState(null)
   const [adding, setAdding] = useState(false)
@@ -134,15 +133,18 @@ export function ProvidersPage({ actions, run, roster, Section, advanced = null }
   const apply = promise => run(translated(promise).then((next) => { if (next?.providers) setView(next) }))
   useEffect(() => { void apply(actions.providers()) }, [])
   if (view === null) return null
-  if (!view.available) return h('p', { className: 'bt-set-hint' }, t('This DSH cannot set up model providers.'))
-  const addBtn = adding ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon', onClick: () => setAdding(true) }, h(PlusIcon), t('Add a provider'))
+  if (!view.available) return h('p', { className: 'bt-set-hint' }, t('This host cannot set up model providers.'))
+  const addBtn = adding || roster.readOnly ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon', onClick: () => setAdding(true) }, h(PlusIcon), t('Add a provider'))
+  const title = h('h3', null, t('Model providers · {count}', { count: view.providers.length }))
   return [
-    h(Section, { key: 'list', title: t('Model providers · {count}', { count: view.providers.length }), action: addBtn },
-      view.providers.map(provider => h(ProviderRow, {
-        key: provider.id, provider, apply, actions, roster, revision: view.revision,
-        open: open === provider.id, onToggle: () => setOpen(open === provider.id ? null : provider.id),
-      })),
-      adding ? h(AddProvider, { key: 'add', view, apply, actions, onDone: () => setAdding(false) }) : null),
+    h('section', { key: 'list', className: 'bt-set-section', 'data-model-providers': '' },
+      addBtn ? h('div', { className: 'bt-la-sec-head' }, title, addBtn) : title,
+      h('div', { className: 'bt-set-card' },
+        view.providers.map(provider => h(ProviderRow, {
+          key: provider.id, provider, apply, actions, roster, revision: view.revision,
+          open: open === provider.id, onToggle: () => setOpen(open === provider.id ? null : provider.id),
+        })),
+        adding && !roster.readOnly ? h(AddProvider, { key: 'add', view, apply, actions, onDone: () => setAdding(false) }) : null)),
     // DSH's own Models page: each model's context, output, inputs, thinking levels and order.
     advanced ? h('div', { key: 'advanced', className: 'bt-set-card' },
       h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-advanced', onClick: advanced },
@@ -172,7 +174,7 @@ export function ProviderRow({ provider, apply, actions, roster, revision, open, 
   const state = keyState(provider.key)
   const shown = provider.models.slice(0, SHOWN_MODELS)
   const hint = provider.error ?? (provider.models.length === 0 ? t('No models') : t('{count} models', { count: provider.models.length }))
-  const canRefresh = provider.refreshable === true
+  const canRefresh = provider.refreshable === true && !roster.readOnly
   const refresh = () => {
     if (!canRefresh || refreshing) return
     setRefreshing(true)
@@ -242,10 +244,10 @@ export function ProviderRow({ provider, apply, actions, roster, revision, open, 
         h('span', { className: 'bt-set-hint', 'data-error': provider.error ? '' : undefined }, hint)),
       state ? h('span', { className: 'bt-set-control' }, h('span', { className: 'bt-provider-state', 'data-state': state[0] }, state[1])) : null),
     open ? h('div', { className: 'bt-secret-edit' },
-      provider.key?.writable ? h(KeyEditor, { provider, apply, actions }) : null,
+      provider.key?.writable && !roster.readOnly ? h(KeyEditor, { provider, apply, actions }) : null,
       provider.key && !provider.key.writable ? h('div', { className: 'bt-set-hint' }, t('This key comes from outside Godbot, such as an environment variable, and cannot be changed here.')) : null,
       modelsBlock,
-      provider.removable ? h('div', { className: 'bt-secret-row-actions' },
+      provider.removable && !roster.readOnly ? h('div', { className: 'bt-secret-row-actions' },
         confirm
           ? [
               h('span', { key: 'q', className: 'bt-set-hint' }, t('Remove {name}? Bots on its models need another model.', { name: provider.name })),

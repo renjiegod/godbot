@@ -5,6 +5,7 @@ import { GodbotModal } from './modal.js'
 import { pendingRequests } from './model.js'
 import { ChevronRightIcon, ClockIcon, PlusIcon } from './team-ui/icons.js'
 import { t } from './team-ui/i18n.js'
+import { settingsPageHash } from '../team/workspace-routes.js'
 
 const statuses = { scheduled: 'Active', active: 'Active', overdue: 'Overdue', paused: 'Paused', finished: 'Finished' }
 const runStatuses = {
@@ -71,8 +72,7 @@ function RunHistory({ client, item, actions, onNavigate }) {
       h('p', { className: 'bt-set-hint' }, t(data.earlierRecordsPruned ? 'Older runs expired.' : 'The host has no older delivery records.')))
 }
 
-function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate }) {
-  const [history, setHistory] = useState(false)
+function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate, history, setHistory }) {
   const [confirm, setConfirm] = useState(false)
   const paused = item.status === 'paused'
   const scheduled = isScheduled(item)
@@ -104,7 +104,7 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         }, { disabled: busy || item.executionActive || cooling }),
         item.source === 'github' && !readOnly && action('Check events', () => onChange('poll'), { disabled: busy || paused }),
         !readOnly && item.status !== 'finished' && action(paused ? 'Resume automation' : 'Pause', () => onChange(paused ? 'resume' : 'pause'), { disabled: busy }),
-        scheduled && action('Run history', () => setHistory(open => !open), { 'aria-expanded': history }),
+        scheduled && action('Run history', () => setHistory(!history), { 'aria-expanded': history }),
         scheduled && !readOnly && action('Delete', () => setConfirm(true), { disabled: busy || confirm, className: 'bt-soft bt-soft-sm bt-danger' })),
       confirm && !readOnly && h('div', { className: 'gb-auto-actions' },
         h('span', null, t(item.source === 'message' ? 'Delete this automation and its delivery history?' : 'Delete this automation? Assigned tasks stay on the task board.')),
@@ -115,10 +115,11 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
 
 export function AutomationSetupPage({ client, roster, actions, initial, conversation, panel, open, close }) {
   const [view, setView] = useState(null)
-  const [filter, setFilter] = useState('all')
+  const [filter, setFilter] = useState(() => Object.hasOwn(filterLabels, initial?.tab) ? initial.tab : 'all')
   const [targetFilter, setTargetFilter] = useState(initial?.scope ?? '')
   const [editor, setEditor] = useState(initial?.kind ? {} : null)
-  const [expanded, setExpanded] = useState(null)
+  const [expanded, setExpanded] = useState(initial?.item ?? null)
+  const [history, setHistory] = useState(initial?.history === '1')
   const [runVersion, setRunVersion] = useState(0)
   const [loadError, setLoadError] = useState('')
   const [error, setError] = useState('')
@@ -186,6 +187,11 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
     .sort((a, b) => (a.nextAt == null ? Infinity : new Date(a.nextAt).getTime()) -
       (b.nextAt == null ? Infinity : new Date(b.nextAt).getTime()) || a.title.localeCompare(b.title))
   const openPlugins = () => { close?.(); actions.openSettings('dsh', 'plugins') }
+  const locate = ({ tab = filter, scope = targetFilter, item = expanded, showHistory = history } = {}) => {
+    if (!conversation) actions.locationRoute?.navigate(settingsPageHash('automation', {
+      tab: tab === 'all' ? '' : tab, scope, item, history: item && showHistory ? '1' : '',
+    }))
+  }
 
   async function mutate(operation, item, fields = {}) {
     if (inFlight.current || readOnly) return
@@ -203,15 +209,24 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
       ledger.complete(ticket)
       if (!mounted.current) return
       if (operation === 'create') {
+        const nextScope = targetFilter === fields.target.id ? targetFilter : ''
+        const nextItem = (result.mode === 'messages' ? 'message' : result.mode === 'routines' ? 'routine' : fields.trigger.kind) + '/' + result.id
         setFilter('all')
-        if (targetFilter && targetFilter !== fields.target.id) setTargetFilter('')
-        setExpanded((result.mode === 'messages' ? 'message' : result.mode === 'routines' ? 'routine' : fields.trigger.kind) + '/' + result.id)
+        setTargetFilter(nextScope)
+        setExpanded(nextItem)
+        setHistory(false)
+        locate({ tab: 'all', scope: nextScope, item: nextItem, showHistory: false })
         if (result.secret) setIssued(result)
       } else if (operation === 'update' && fields.target) {
         if (filter !== 'all' && fields.target.kind !== filter) setFilter(fields.target.kind)
         if (targetFilter && targetFilter !== fields.target.id) setTargetFilter(fields.target.id)
       }
       if (operation === 'run') setRunVersion(version => version + 1)
+      if (operation === 'delete' && itemKey(item) === expanded) {
+        setExpanded(null)
+        setHistory(false)
+        locate({ item: null, showHistory: false })
+      }
       if (operation === 'create' || operation === 'update') setEditor(null)
       setNotice(t(notices[operation]))
     } catch (cause) {
@@ -256,12 +271,18 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
         h('div', { className: 'gb-auto-toolbar' },
           !conversation && h('div', { className: 'gb-auto-filters', role: 'group', 'aria-label': t('Filter automations') },
             Object.entries(filterLabels).map(([key, label]) => h('button', {
-              key, type: 'button', 'aria-pressed': filter === key, onClick: () => setFilter(key),
+              key, type: 'button', 'aria-pressed': filter === key, onClick: () => {
+                if (filter === key) return
+                setFilter(key)
+                setExpanded(null)
+                setHistory(false)
+                locate({ tab: key, item: null, showHistory: false })
+              },
             }, t(label)))),
           !readOnly && (!conversation || view.available) && h('button', { type: 'button', className: 'bt-send bt-soft-sm gb-auto-new', onClick: () => showEditor({}) },
             h(PlusIcon), t('New automation'))),
         targetFilter && h('div', { className: 'gb-auto-actions' }, h('span', { className: 'bt-set-hint' }, labels.get(targetFilter) ?? targetFilter),
-          action('Clear target filter', () => setTargetFilter(''))),
+          action('Clear target filter', () => { setTargetFilter(''); locate({ scope: '' }) })),
         !view.available && (filter === 'all' || filter === 'message') && h('div', { className: 'gb-auto-actions' },
           h('span', { className: 'bt-set-hint' }, t('Switch on Automation tasks on the Plugins page in Settings.')), action('Open Plugins', openPlugins)),
         rows.length ? h('div', { className: 'bt-set-card gb-auto-list' }, rows.map(item => {
@@ -272,7 +293,14 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
           return h(AutomationRow, { key, item, name: conversation ? null : name, client, actions, busy, readOnly, expanded: expanded === key,
             latestRun: expanded === key ? runVersion : 0,
             onNavigate: close,
-            onToggle: () => setExpanded(expanded === key ? null : key), onEdit: () => showEditor({ item }),
+            onToggle: () => {
+              const next = expanded === key ? null : key
+              setExpanded(next)
+              setHistory(false)
+              locate({ item: next, showHistory: false })
+            },
+            onEdit: () => showEditor({ item }), history: expanded === key && history,
+            setHistory: showHistory => { setHistory(showHistory); locate({ showHistory }) },
             onChange: op => mutate(op, item) })
         })) : h('div', { className: 'bt-set-card gb-auto-empty' }, h(ClockIcon), h('p', null,
           t(conversation ? 'No scheduled tasks in this conversation.'

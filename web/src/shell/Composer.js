@@ -1,0 +1,1056 @@
+import { createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { call as callTeam } from '../../../src/client/team-ui/api.js'
+import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
+import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
+import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
+import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
+import { QuestionDock } from '../../../src/client/team-ui/questions.js'
+import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
+import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
+import { ArrowUpIcon, ClockIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
+import { ComposerPlus, quoteLine } from '../../../src/client/team-ui/composer.js'
+import { BotMark } from '../../../src/client/team-ui/mark.js'
+import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
+import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
+import { submitSide } from '../../../src/client/team-ui/side-model.js'
+import {
+  acceptsImage,
+  approvalsFor,
+  bytesToBase64,
+  clipboardFiles,
+  draftCanSteer,
+  draftEmpty,
+  enterQueues,
+  enterSends,
+  goalInvocation,
+  goalNote,
+  goalSurface,
+  MAX_DRAFT_ATTACHMENTS,
+  MAX_STAGE_BYTES,
+  mentionGroups,
+  mentionPattern,
+  mentionRuns,
+  menuKey,
+  newRequestId,
+  remoteMentionRuns,
+  scaledSize,
+  sendPayload,
+  STAGED_TYPES,
+  slashMenu,
+  submission,
+  triggerAt,
+} from './composer-model.js'
+
+const keepFocus = event => event.preventDefault()
+
+const remoteDeliveryLabels = {
+  accepted: 'Message accepted. Waiting for progress…',
+  queued: 'Waiting for the current turn',
+  moving: 'Organizing the conversation…',
+  running: 'Message is being processed…',
+  completed: 'Message processed. Syncing the conversation…',
+  failed: 'The message could not be processed.',
+  checking: 'Checking whether the message arrived…',
+  unknown: 'Waiting to confirm delivery…',
+  reconnecting: 'Reconnecting to check delivery…',
+}
+
+function sendResultUncertain(error) {
+  return !error?.code || error.code === 'bot/transport-uncertain'
+}
+
+// The send button reads as the DSH composer's does ("发送消息" in Chinese), not as
+// the team's shorter "Send" of other surfaces.
+const sendLabel = () => (language().toLowerCase().startsWith('zh') ? '发送消息' : 'Send message')
+const sendModeLabels = {
+  steer: ['Steer', 'Send to current turn'],
+  queue: ['Queue', 'Queue message'],
+}
+
+function StopIcon() {
+  return h('svg', { width: 14, height: 14, viewBox: '0 0 14 14', 'aria-hidden': true },
+    h('rect', { x: 2, y: 2, width: 10, height: 10, rx: 2, fill: 'currentColor' }))
+}
+
+// --- the editable box ----------------------------------------------------------------------
+
+// The box's text as the user sees it: line breaks from <br> and from the blocks a
+// browser makes on Enter.
+function nodeText(node, serialize = false) {
+  let out = ''
+  const walk = (current) => {
+    for (const child of current.childNodes) {
+      if (serialize && child.nodeType === 1 && child.hasAttribute(REMOTE_REF)) out += child.getAttribute(REMOTE_REF)
+      else if (child.nodeType === 3) out += child.nodeValue
+      else if (child.nodeName === 'BR') out += '\n'
+      else if (child.nodeType === 1) {
+        const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+        if (block && out !== '' && !out.endsWith('\n')) out += '\n'
+        walk(child)
+      }
+    }
+  }
+  walk(node)
+  return out
+}
+
+function readBox(box) {
+  if (!box) return ''
+  const text = nodeText(box, true)
+  // A lone trailing <br> is the browser's placeholder for an empty last line.
+  return box.lastChild?.nodeName === 'BR' && text.endsWith('\n') ? text.slice(0, -1) : text
+}
+
+function writeBox(box, text) {
+  if (!box) return
+  box.textContent = ''
+  const lines = String(text ?? '').split('\n')
+  lines.forEach((line, index) => {
+    if (index > 0) box.appendChild(document.createElement('br'))
+    for (const run of remoteMentionRuns(line)) {
+      box.appendChild(run.label ? botChip(run.label, run.text) : document.createTextNode(run.text))
+    }
+  })
+  if (text && text.endsWith('\n')) box.appendChild(document.createElement('br'))
+}
+
+function textBeforeCaret(box) {
+  const selection = window.getSelection?.()
+  if (!box || !selection || selection.rangeCount === 0) return null
+  const range = selection.getRangeAt(0)
+  if (!box.contains(range.endContainer)) return null
+  const before = document.createRange()
+  before.selectNodeContents(box)
+  before.setEnd(range.endContainer, range.endOffset)
+  const holder = document.createElement('div')
+  holder.appendChild(before.cloneContents())
+  return nodeText(holder)
+}
+
+function placeCaretAtEnd(box) {
+  const selection = window.getSelection?.()
+  if (!box || !selection) return
+  const range = document.createRange()
+  range.selectNodeContents(box)
+  range.collapse(false)
+  selection.removeAllRanges()
+  selection.addRange(range)
+}
+
+// The caret as a point in a text node: a browser can leave it on the box between
+// two children, after the text just typed.
+function caretInText(range) {
+  let node = range.endContainer
+  let offset = range.endOffset
+  if (node.nodeType === 1) {
+    const before = node.childNodes[offset - 1]
+    if (before?.nodeType !== 3) return { node, offset }
+    node = before
+    offset = before.nodeValue.length
+  }
+  return { node, offset }
+}
+
+// Replace the `length` characters before the caret (the "@query" being typed) with
+// `text`, as typing would, so undo and the input event behave.
+function replaceBeforeCaret(box, length, text) {
+  const selection = window.getSelection?.()
+  if (selection && selection.rangeCount > 0) {
+    const { node, offset } = caretInText(selection.getRangeAt(0))
+    if (box.contains(node) && node.nodeType === 3 && offset >= length) {
+      const replace = document.createRange()
+      replace.setStart(node, offset - length)
+      replace.setEnd(node, offset)
+      selection.removeAllRanges()
+      selection.addRange(replace)
+    }
+  }
+  if (!document.execCommand?.('insertText', false, text)) {
+    writeBox(box, readBox(box) + text)
+    placeCaretAtEnd(box)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+// --- mentions ------------------------------------------------------------------------------
+
+// A Bot picked from the menu stands as a chip; a name typed out in full is marked as
+// a reference. Local chips serialize as "@Name" and remote chips carry the tool target.
+const CHIP = 'data-composer-chip'
+const TEXT_REF = 'data-composer-text-ref'
+const REMOTE_REF = 'data-remote-bot-mention'
+function isChip(node) {
+  return node?.nodeType === 1 && node.hasAttribute(CHIP)
+}
+
+// The box as segments: chips as they are, everything else as text with its line breaks.
+function boxSegments(box) {
+  const segments = []
+  const pushText = (text) => {
+    const last = segments.at(-1)
+    if (last && last.chip === undefined) last.text += text
+    else segments.push({ text })
+  }
+  function collect(parent) {
+    for (const child of parent.childNodes) {
+      if (isChip(child)) segments.push({ chip: child, text: child.textContent })
+      else if (child.nodeType === 3) pushText(child.nodeValue)
+      else if (child.nodeName === 'BR') pushText('\n')
+      else if (child.nodeType === 1) {
+        const block = child.nodeName === 'DIV' || child.nodeName === 'P'
+        const before = segments.at(-1)
+        if (block && before && before.text !== '' && !before.text.endsWith('\n')) pushText('\n')
+        collect(child)
+      }
+    }
+  }
+  collect(box)
+  return segments
+}
+
+function caretOffset(box) {
+  const before = textBeforeCaret(box)
+  return before === null ? null : remoteMentionRuns(before).reduce((n, run) => n + (run.label ? 1 + run.label.length : run.text.length), 0)
+}
+
+function placeCaretAt(box, offset) {
+  const selection = window.getSelection?.()
+  if (!selection) return
+  let left = offset
+  const range = document.createRange()
+  for (const child of box.childNodes) {
+    const text = child.nodeName === 'BR' ? '\n' : child.textContent
+    if (left <= text.length && !(child.nodeName === 'BR' && left === 1)) {
+      if (child.nodeType === 3) range.setStart(child, left)
+      else if (isChip(child) || child.nodeName === 'BR') {
+        if (left === 0) range.setStartBefore(child)
+        else range.setStartAfter(child)
+      } else if (child.firstChild?.nodeType === 3) range.setStart(child.firstChild, left)
+      else range.setStartAfter(child)
+      range.collapse(true)
+      selection.removeAllRanges()
+      selection.addRange(range)
+      return
+    }
+    left -= text.length
+  }
+  placeCaretAtEnd(box)
+}
+
+// Marks the names typed out in full; the caret stays where it was. Nothing changes
+// while the text already shows as it should.
+function markMentions(box, pattern) {
+  if (!box) return
+  const desired = []
+  for (const segment of boxSegments(box)) {
+    if (segment.chip) { desired.push(segment); continue }
+    segment.text.split('\n').forEach((line, index) => {
+      if (index > 0) desired.push({ br: true })
+      for (const part of remoteMentionRuns(line)) {
+        if (part.label) desired.push({ chip: botChip(part.label, part.text) })
+        else desired.push(...mentionRuns(part.text, pattern))
+      }
+    })
+  }
+  const nodes = [...box.childNodes].filter(node => node.nodeType !== 3 || node.nodeValue !== '')
+  const same = nodes.length === desired.length && nodes.every((node, index) => {
+    const want = desired[index]
+    if (want.chip) return node === want.chip
+    if (want.br) return node.nodeName === 'BR'
+    if (want.ref) return node.nodeType === 1 && node.hasAttribute(TEXT_REF) && node.textContent === want.text
+    return node.nodeType === 3 && node.nodeValue === want.text
+  })
+  if (same) return
+  const offset = box.contains(window.getSelection?.()?.anchorNode ?? null) ? caretOffset(box) : null
+  box.textContent = ''
+  for (const want of desired) {
+    if (want.chip) box.appendChild(want.chip)
+    else if (want.br) box.appendChild(document.createElement('br'))
+    else if (want.ref) {
+      const ref = document.createElement('span')
+      ref.setAttribute(TEXT_REF, '')
+      ref.className = 'gb-cmp-ref'
+      ref.textContent = want.text
+      box.appendChild(ref)
+    } else if (want.text !== '') box.appendChild(document.createTextNode(want.text))
+  }
+  if (box.lastChild?.nodeName === 'BR') box.appendChild(document.createElement('br'))
+  if (offset !== null) placeCaretAt(box, offset)
+}
+
+function botChip(name, token) {
+  const chip = document.createElement('span')
+  chip.setAttribute(CHIP, 'godbot')
+  if (token) chip.setAttribute(REMOTE_REF, token)
+  chip.setAttribute('contenteditable', 'false')
+  chip.className = 'gb-cmp-chip-wrap'
+  const label = document.createElement('span')
+  label.className = 'gb-cmp-chip'
+  label.title = name
+  label.textContent = '@' + name
+  chip.appendChild(label)
+  return chip
+}
+
+// Replaces the "@query" before the caret with a chip for the Bot picked.
+function insertChip(box, length, name, token) {
+  const selection = window.getSelection?.()
+  if (!selection || selection.rangeCount === 0) return false
+  const { node, offset } = caretInText(selection.getRangeAt(0))
+  if (!box.contains(node) || node.nodeType !== 3 || offset < length) return false
+  const target = document.createRange()
+  target.setStart(node, offset - length)
+  target.setEnd(node, offset)
+  target.deleteContents()
+  const space = document.createTextNode(' ')
+  target.insertNode(space)
+  target.insertNode(botChip(name, token))
+  const after = document.createRange()
+  after.setStart(space, 1)
+  after.collapse(true)
+  selection.removeAllRanges()
+  selection.addRange(after)
+  box.dispatchEvent(new Event('input', { bubbles: true }))
+  return true
+}
+
+// Copy the stable address along with the user's selection, including multiline drafts.
+function copyRemoteMention(event, box) {
+  const selection = window.getSelection?.()
+  if (!event.clipboardData || !selection?.rangeCount || selection.isCollapsed) return
+  const range = selection.getRangeAt(0)
+  if (!box.contains(range.commonAncestorContainer)) return
+  const fragment = range.cloneContents()
+  if (!fragment.querySelector(`[${REMOTE_REF}]`)) return
+  event.preventDefault()
+  event.clipboardData.setData('text/plain', nodeText(fragment, true))
+  if (event.type === 'cut' && !document.execCommand?.('delete')) {
+    range.deleteContents()
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+function replaceAll(box, text) {
+  box.focus()
+  const selection = window.getSelection?.()
+  if (selection) {
+    const range = document.createRange()
+    range.selectNodeContents(box)
+    selection.removeAllRanges()
+    selection.addRange(range)
+  }
+  if (!document.execCommand?.('insertText', false, text)) {
+    writeBox(box, text)
+    placeCaretAtEnd(box)
+    box.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+}
+
+// --- photos ---------------------------------------------------------------------------------
+
+function blobOf(canvas, type, quality) {
+  return new Promise((resolve, reject) => canvas.toBlob(blob => (blob ? resolve(blob) : reject(new Error('encode'))), type, quality))
+}
+
+// A photo the host can stage: under the request limit, scaled down as JPEG when it is not.
+async function preparePhoto(file) {
+  if (!acceptsImage(file)) throw new Error('只能发送 JPEG、PNG、WebP 或 GIF 照片。')
+  let blob = file
+  let mediaType = file.type
+  if (file.size > MAX_STAGE_BYTES) {
+    if (file.type === 'image/gif') throw new Error('这张照片太大，无法发送。')
+    const bitmap = await createImageBitmap(file)
+    let { width, height } = scaledSize(bitmap.width, bitmap.height, file.size)
+    let quality = 0.86
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      canvas.getContext('2d').drawImage(bitmap, 0, 0, width, height)
+      blob = await blobOf(canvas, 'image/jpeg', quality)
+      if (blob.size <= MAX_STAGE_BYTES) break
+      width = Math.max(1, Math.round(width * 0.8))
+      height = Math.max(1, Math.round(height * 0.8))
+      quality = Math.max(0.6, quality - 0.08)
+    }
+    bitmap.close?.()
+    mediaType = 'image/jpeg'
+    if (blob.size > MAX_STAGE_BYTES) throw new Error('这张照片太大，无法发送。')
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  return {
+    type: 'image',
+    key: newRequestId(),
+    name: file.name || 'image',
+    mediaType,
+    data: bytesToBase64(bytes),
+    bytes: bytes.length,
+    blob,
+  }
+}
+
+const photoPreview = photo => ({ ...photo, previewUrl: URL.createObjectURL(photo.blob) })
+const withPreview = attachment => attachment.type === 'image' ? photoPreview(attachment) : attachment
+
+function prepareFile(file) {
+  if (file.size > MAX_STAGE_BYTES) throw new Error(t('Files can be up to 1.45 MB each.'))
+  return { type: 'file', key: newRequestId(), name: file.name, bytes: file.size, file }
+}
+
+function DraftAttachment({ attachment, remove }) {
+  const photo = attachment.type === 'image'
+  const label = photo ? t('Remove photo') : t('Remove {name}', { name: attachment.name })
+  return h('div', { className: photo ? 'gb-cmp-tile' : 'gb-cmp-file', title: attachment.name },
+    photo ? h('img', { src: attachment.previewUrl, alt: attachment.name }) : h('span', null, attachment.name),
+    h('button', {
+      type: 'button', className: photo ? 'gb-cmp-tile-x' : 'gb-cmp-file-x', 'aria-label': label, title: label,
+      onMouseDown: keepFocus, onClick: () => remove(attachment.key),
+    }, h(CloseIcon)))
+}
+
+// --- docks above the card ------------------------------------------------------------------
+
+function ApprovalDock({ approvals, roster, actions }) {
+  if (approvals.length === 0) return null
+  return h('div', { className: 'gb-cmp-approvals', 'data-approval-dock': '' },
+    approvals.map(approval => h(ApprovalCard, {
+      key: approval.id,
+      approval,
+      bot: roster.byId?.[approval.botId] ?? { id: approval.botId, name: t('A Bot') },
+      actions,
+      answerHere: true,
+    })))
+}
+
+function MenuRow({ id, row, active, onPick, onHover }) {
+  return h('div', {
+    id, role: 'option',
+    className: 'gb-cmp-option',
+    'aria-selected': active,
+    'data-active': active || undefined,
+    onMouseDown: keepFocus,
+    onMouseEnter: onHover,
+    onClick: onPick,
+  },
+  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: row.bot, size: 18 })) : null,
+  h('span', { className: 'gb-cmp-option-label' }, row.label),
+  row.description ? h('span', { className: 'gb-cmp-option-desc' }, row.description) : null)
+}
+
+// --- the composer ---------------------------------------------------------------------------
+
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, canAttachFiles = true, disabled = false, connectionError, trackDelivery = false }) {
+  const sessionId = target.sessionId
+  const localCommands = call === callTeam
+  const boxRef = useRef(null)
+  const fileRef = useRef(null)
+  const composingRef = useRef(false)
+  const [menu, setMenu] = useState(null)
+  const [directory, setDirectory] = useState(null)
+  const menuId = useId()
+  const menuRef = useRef(null)
+  const [busy, setBusyState] = useState(false)
+  // A send still on its way holds the next one: Enter pressed before its answer is
+  // back submits once it is (a busy host answers a send after the model already
+  // has it). The refs see the latest state from any closure.
+  const busyRef = useRef(false)
+  const queuedRef = useRef(null)
+  const submitRef = useRef(null)
+  const sendAttempt = useRef(null)
+  const setBusy = (value) => {
+    busyRef.current = value
+    setBusyState(value)
+    if (!value && queuedRef.current) {
+      const queued = queuedRef.current
+      queuedRef.current = null
+      setTimeout(queued, 0)
+    }
+  }
+  const [stopping, setStopping] = useState(false)
+  const [note, setNote] = useState('')
+  const [preparing, setPreparing] = useState(0)
+  // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
+  const [command, setCommand] = useState(null)
+  const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
+  const quote = useUi?.(state => state.quote?.sessionId === sessionId ? state.quote : null)
+  const { running, steerTurn, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
+  const work = useWork(value => value)
+  const approvals = useMemo(() => approvalsFor(work, target), [work, target])
+  const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
+
+  // Each conversation keeps its own draft in the box.
+  useLayoutEffect(() => {
+    const box = boxRef.current
+    const saved = drafts.get(draftId)
+    writeBox(box, saved.text)
+    // Restore the editing position when returning to an unfinished draft.
+    if (box && !draftEmpty(saved) && matchMedia('(pointer: fine)').matches) {
+      box.focus({ preventScroll: true })
+      placeCaretAtEnd(box)
+    }
+    markNames()
+    setMenu(null)
+    setNote('')
+    setCommand(null)
+  }, [draftId])
+
+  useEffect(() => {
+    const box = boxRef.current
+    if (!quote || disabled || !box) return
+    actions.clearQuote(quote.token)
+    const text = quoteLine(quote.text) + drafts.get(draftId).text
+    drafts.set(draftId, { text })
+    writeBox(box, text)
+    box.focus()
+    placeCaretAtEnd(box)
+  }, [quote, disabled, actions, drafts, draftId])
+
+  useEffect(() => {
+    if (!note) return undefined
+    const timer = setTimeout(() => setNote(''), 4000)
+    return () => clearTimeout(timer)
+  }, [note])
+
+  const closeMenu = () => setMenu(null)
+
+  const refreshMenu = useCallback(() => {
+    const box = boxRef.current
+    if (!box || composingRef.current) return
+    const text = readBox(box)
+    const before = textBeforeCaret(box)
+    const hit = before === null ? null : triggerAt(before, text)
+    if (!hit) { setMenu(null); return }
+    setMenu(prev => ({ ...hit, index: prev?.trigger === hit.trigger && prev.query === hit.query ? prev.index : 0 }))
+  }, [])
+
+  const discover = menu?.trigger === '@' && target.kind === 'bot'
+  useEffect(() => {
+    if (!discover) { setDirectory(null); return undefined }
+    const controller = new AbortController()
+    setDirectory({ loading: true })
+    void call('bot-directory', { sessionId }, controller.signal, { quiet: true }).then(result => {
+      if (!controller.signal.aborted) setDirectory(result ?? {})
+    }).catch(error => {
+      if (!controller.signal.aborted) setDirectory({ error: hostText(error.message) })
+    })
+    return () => controller.abort()
+  }, [call, discover, sessionId])
+
+  const groups = useMemo(() => menu?.trigger === '@' ? mentionGroups(roster, sessionId, menu.query, directory) : [],
+    [menu?.trigger, menu?.query, roster, sessionId, directory])
+  const rows = useMemo(() => menu?.trigger === '/' && localCommands ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
+    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, localCommands, rosterStore, actions, sessionId, groups])
+  const activeIndex = Math.min(menu?.index ?? 0, rows.length - 1)
+  useLayoutEffect(() => {
+    const list = menuRef.current
+    const option = list?.querySelector('[aria-selected="true"]')
+    if (!option) return
+    const bounds = list.getBoundingClientRect()
+    const active = option.getBoundingClientRect()
+    if (active.bottom > bounds.bottom) list.scrollTop += active.bottom - bounds.bottom
+    else if (active.top < bounds.top) list.scrollTop -= bounds.top - active.top
+  }, [activeIndex, groups])
+
+  const markNames = useCallback(() => {
+    if (composingRef.current) return
+    const names = (mentionRows(rosterStore.getSnapshot(), sessionId) ?? []).filter(row => row.bot).map(row => row.bot.name)
+    markMentions(boxRef.current, mentionPattern(names))
+  }, [rosterStore, sessionId])
+
+  const onInput = () => {
+    markNames()
+    drafts.set(draftId, { text: readBox(boxRef.current) })
+    refreshMenu()
+  }
+
+  const pick = (row) => {
+    const box = boxRef.current
+    if (!box || !menu) return
+    if (menu.trigger === '@') {
+      if (!row.bot || !insertChip(box, menu.length, row.chipLabel || row.bot.name, row.token)) replaceBeforeCaret(box, menu.length, row.insert)
+    } else if (row.command) {
+      replaceAll(box, '')
+      drafts.set(draftId, { text: '' })
+      setCommand(row.command)
+      box.focus()
+    } else if (row.run) {
+      replaceAll(box, '')
+      drafts.set(draftId, { text: '' })
+      row.run()
+    } else if (row.insert) {
+      replaceAll(box, row.insert)
+    }
+    setMenu(null)
+  }
+
+  const addAttachments = async (files) => {
+    if (disabled) return
+    const list = [...(files ?? [])]
+    if (list.length === 0) return
+    const full = () => drafts.get(draftId).attachments.length >= MAX_DRAFT_ATTACHMENTS
+    const limit = () => setNote(t('A message can have up to {count} attachments.', { count: MAX_DRAFT_ATTACHMENTS }))
+    setPreparing(count => count + 1)
+    try {
+      for (const file of list) {
+        if (full()) { limit(); return }
+        try {
+          const photo = acceptsImage(file)
+          if (!photo && !canAttachFiles) {
+            setNote(t('Update Godbot on the remote computer to attach files.'))
+            continue
+          }
+          const attachment = photo ? await preparePhoto(file) : prepareFile(file)
+          if (full()) { limit(); return }
+          drafts.set(draftId, previous => ({ attachments: [...previous.attachments, withPreview(attachment)] }))
+        } catch (error) {
+          setNote(hostText(error?.message ?? 'Could not read the attachment.'))
+        }
+      }
+    } finally {
+      setPreparing(count => count - 1)
+    }
+  }
+
+  const removeAttachment = key => {
+    drafts.set(draftId, prev => ({ attachments: prev.attachments.filter(attachment => attachment.key !== key) }))
+  }
+
+  const steerSession = useMemo(() => ({
+    projections: { faceOf: () => ({ getSnapshot: () => live.store.getSnapshot().inbox }) },
+    updateQueue: live.updateQueue,
+  }), [live])
+
+  const steer = async () => {
+    if (await steerQueued(steerSession) === 'failed') {
+      actions.reportError(new Error(t('Couldn’t steer the queued messages. Try again.')), 'steer-queue')
+    }
+    live.refresh()
+  }
+
+  // `/goal …` runs the Bot conversation's goal command instead of sending a message.
+  const runGoal = async (input, current) => {
+    setBusy(true)
+    drafts.clear(draftId)
+    writeBox(boxRef.current, '')
+    setCommand(null)
+    setMenu(null)
+    try {
+      const goal = await call('bot-goal-command', { botId: target.botId, sessionId, input, requestId: newRequestId() })
+      setNote(goalNote(input, goal))
+    } catch (error) {
+      if (draftEmpty(drafts.get(draftId))) {
+        drafts.set(draftId, current)
+        writeBox(boxRef.current, current.text)
+      }
+      actions.reportError(error, 'goal')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const send = async (request, current) => {
+    const { requestId, attachments } = request
+    setBusy(true)
+    let sending = false
+    try {
+      const imageIds = []
+      const fileIds = []
+      for (const attachment of attachments) {
+        if (attachment.type === 'image') {
+          const { mediaType, data } = attachment
+          const staged = await call('stage-image', { mediaType, data })
+          imageIds.push(staged.id)
+        } else {
+          const data = bytesToBase64(new Uint8Array(await attachment.file.arrayBuffer()))
+          const staged = await call('stage-file', { name: attachment.name, data })
+          fileIds.push(staged.id)
+        }
+      }
+      sending = true
+      const sendPart = request.mode === 'steer' ? request.sessionId : live.store.getSnapshot().sessionId
+      await call('send', sendPayload({ ...request, sessionId: sendPart }, imageIds, fileIds))
+      if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
+      live.markSent(requestId)
+      if (request.mode === 'steer') void live.refresh()
+      onSent?.()
+    } catch (error) {
+      if (trackDelivery && sending && sendResultUncertain(error)) {
+        if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
+        live.markUncertain(requestId, () => send(request, current))
+        onSent?.()
+        return
+      }
+      live.dropPending(requestId)
+      // Restore the draft unless the user already started another one.
+      if (draftEmpty(drafts.get(draftId))) {
+        drafts.set(draftId, { text: current.text, attachments: current.attachments.map(withPreview) })
+        writeBox(boxRef.current, current.text)
+      }
+      actions.reportError(error, 'send')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const submit = async (mode, expectedTurn) => {
+    if (disabled || preparing) return
+    if (busyRef.current) {
+      queuedRef.current = () => { void submitRef.current?.(mode, expectedTurn) }
+      return
+    }
+    const current = drafts.get(draftId)
+    if (localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
+      const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
+      if (typed !== null && current.attachments.length === 0) {
+        await runGoal(typed, current)
+        return
+      }
+    }
+    const state = live.store.getSnapshot()
+    const boundTurn = mode === 'steer' && state.sessionId === sessionId && state.steerTurn === expectedTurn ? expectedTurn : null
+    const plan = submission(current, { sessionId: state.sessionId, running: state.running, steerTurn: boundTurn, mode, allowSide: localCommands })
+    if (plan.kind === 'empty') return
+    if (plan.kind === 'side') {
+      setBusy(true)
+      try {
+        await submitSide({
+          call, roster: rosterStore.getSnapshot(), sessionId, args: plan.args, attachments: plan.attachments,
+          open: chatId => actions.openSideChat?.(sessionId, chatId),
+        })
+        drafts.clear(draftId)
+        writeBox(boxRef.current, '')
+      } catch (error) {
+        actions.reportError(error, 'side')
+      } finally {
+        setBusy(false)
+      }
+      return
+    }
+    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key)])
+    if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
+    const { requestId } = sendAttempt.current
+    const entry = {
+      requestId,
+      sessionId: plan.sessionId,
+      ...(trackDelivery ? { trackDelivery: true } : {}),
+      text: plan.text,
+      placement: plan.placement,
+      mode: plan.mode,
+      at: Date.now(),
+      sent: false,
+      // The pending projection owns its URLs. Clearing or restoring a draft cannot invalidate it.
+      attachments: plan.attachments.map(attachment => attachment.type === 'image'
+        ? { type: 'image', value: { previewUrl: URL.createObjectURL(attachment.blob) } }
+        : { type: 'file', value: { attachmentId: attachment.key, name: attachment.name, bytes: attachment.bytes } }),
+    }
+    onSending?.()
+    live.addPending(entry)
+    drafts.clear(draftId)
+    writeBox(boxRef.current, '')
+    setMenu(null)
+    await send({ ...plan, requestId }, current)
+  }
+
+  submitRef.current = submit
+
+  const stop = async () => {
+    if (disabled || stopping) return
+    setStopping(true)
+    try {
+      if (target.kind === 'room') await actions.stopRoomWork(target.roomId)
+      else await actions.stopChat(target.botId, sessionId)
+    } catch (error) {
+      actions.reportError(error, 'stop')
+    } finally {
+      setStopping(false)
+      live.refresh()
+    }
+  }
+
+  const onKeyDown = (event) => {
+    if (menu) {
+      const intent = menuKey(event, rows.length)
+      if (intent === 'dismiss') { event.preventDefault(); closeMenu(); return }
+      if (intent === 'next' || intent === 'previous') {
+        event.preventDefault()
+        const step = intent === 'next' ? 1 : -1
+        setMenu(prev => prev && ({ ...prev, index: (activeIndex + step + rows.length) % rows.length }))
+        return
+      }
+      if (intent === 'pick') {
+        event.preventDefault()
+        pick(rows[activeIndex])
+        return
+      }
+    }
+    if (event.key === 'Backspace' && command && readBox(boxRef.current) === '') {
+      event.preventDefault()
+      setCommand(null)
+      return
+    }
+    if (event.key !== 'Enter') return
+    if (event.isComposing || event.keyCode === 229) return
+    if (canSteerDraft && enterQueues(event)) {
+      event.preventDefault()
+      void submit('queue')
+      return
+    }
+    if (!enterSends(event, roster.prefs)) {
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        event.preventDefault()
+        document.execCommand?.('insertLineBreak')
+      }
+      return
+    }
+    event.preventDefault()
+    if (preparing) return
+    const current = drafts.get(draftId)
+    const input = { phase: 'plain', draft: current.text, attachmentIds: current.attachments.map(attachment => attachment.key), queue: queue?.['next-turn'] ?? [] }
+    if (waitingForTurn && enterSteers(event, input)) {
+      void steer()
+      return
+    }
+    void submit(primaryMode, steerTurn)
+  }
+
+  const onPaste = (event) => {
+    if (disabled || event.defaultPrevented) return
+    const files = clipboardFiles(event.clipboardData)
+    if (files.length > 0) {
+      event.preventDefault()
+      void addAttachments(files)
+      return
+    }
+    const text = event.clipboardData?.getData('text/plain')
+    if (typeof text === 'string') {
+      event.preventDefault()
+      if (!document.execCommand?.('insertText', false, text)) {
+        writeBox(boxRef.current, readBox(boxRef.current) + text)
+        onInput()
+      }
+    }
+  }
+
+  const onDrop = (event) => {
+    const files = [...(event.dataTransfer?.files ?? [])]
+    if (files.length === 0) return
+    event.preventDefault()
+    void addAttachments(files)
+  }
+
+  const empty = draftEmpty(draft)
+  const canSteerDraft = !command && draftCanSteer(draft, { running, steerTurn })
+  const primaryMode = !running || command || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
+  const sendDisabled = disabled || empty || busy || preparing > 0
+  const name = owner?.name ?? ''
+  const placeholder = name ? t('Message {name}', { name }) : t('Send message')
+  const inChat = pendingSubmissions.filter(entry => entry.placement === 'transcript')
+  const waitingForTurn = running && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user' &&
+    !inChat.some(entry => entry.requestId === row.source.rpcId))
+  const steerReady = empty && waitingForTurn
+  const delivery = pendingSubmissions.findLast(entry => entry.trackDelivery && entry.delivery)
+  const deliveryStatus = delivery && (connectionError ? 'reconnecting' : delivery.delivery)
+  const steerWaiting = deliveryStatus
+    ? deliveryStatus === 'accepted' && delivery.mode === 'steer' && !delivery.inTranscript
+    : inChat.some(entry => entry.mode === 'steer' && entry.sent)
+  const sendStatus = steerWaiting ? t('Waiting for the Bot to read this message')
+    : deliveryStatus ? t(remoteDeliveryLabels[deliveryStatus])
+    : waitingForTurn ? t('Waiting for the current turn')
+      : inChat.some(entry => entry.sent) ? t(localCommands ? 'Message accepted. Starting…' : remoteDeliveryLabels.accepted)
+        : inChat.length > 0 ? t('Sending…') : null
+  const retrySend = deliveryStatus === 'unknown' && delivery.retry
+
+  const menuNote = discover && (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
+  const showMenu = Boolean(menu && (groups.length || rows.length || menuNote))
+  let optionIndex = 0
+  function renderOption(row) {
+    const index = optionIndex++
+    return h(MenuRow, { key: row.key, id: `${menuId}-${index}`, row, active: index === activeIndex,
+      onHover: () => setMenu(prev => prev && ({ ...prev, index })), onPick: () => pick(row) })
+  }
+
+  return h('div', { className: 'gb-cmp-stack' },
+    !disabled && h(ApprovalDock, { approvals, roster, actions }),
+    !disabled && h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && h(LearningDock, { sessionId, useRoster, actions }),
+    !disabled && h(QueueDock, {
+      useSession: live.useSession,
+      useProjection: live.useProjection,
+      updateQueue: live.updateQueue,
+      loadImage: () => Promise.reject(new Error('unavailable')),
+      actions,
+    }),
+    h(ComposerCard, {
+      running,
+      'aria-disabled': disabled || undefined,
+      onDragOver: (event) => { if ([...(event.dataTransfer?.types ?? [])].includes('Files')) event.preventDefault() },
+      onDrop,
+    },
+    showMenu ? h('div', {
+      ref: menuRef, id: menuId, className: 'gb-cmp-menu',
+      role: 'listbox',
+      'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
+      'data-trigger': menu.trigger,
+    }, menu.trigger === '@' ? groups.map(group => h('div', {
+      key: group.key, role: 'group', 'aria-label': [group.machine, group.section].filter(Boolean).join(' · '),
+    }, h('div', { className: 'gb-cmp-option-group', 'aria-hidden': true },
+      h('strong', null, group.machine), group.section ? ' · ' + group.section : null),
+    group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption))) : rows.map(renderOption),
+    menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote) : null) : null,
+    draft.attachments.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
+      h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
+        draft.attachments.map(attachment => h(DraftAttachment, { key: attachment.key, attachment, remove: removeAttachment })))) : null,
+    command ? h('div', { className: 'gb-cmp-commandline' },
+      h('span', { className: 'gb-cmp-command', 'data-composer-command': command },
+        '/' + command,
+        h('button', {
+          type: 'button', className: 'gb-cmp-command-x', 'aria-label': t('Remove'), title: t('Remove'),
+          onMouseDown: keepFocus, onClick: () => { setCommand(null); boxRef.current?.focus() },
+        }, h(CloseIcon)))) : null,
+    h('div', {
+      ref: boxRef,
+      className: 'gb-cmp-box',
+      contentEditable: !disabled,
+      suppressContentEditableWarning: true,
+      role: 'textbox',
+      'aria-multiline': true,
+      'aria-label': placeholder,
+      'aria-autocomplete': 'list',
+      'aria-expanded': showMenu,
+      'aria-controls': showMenu ? menuId : undefined,
+      'aria-activedescendant': showMenu && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined,
+      spellCheck: true,
+      'data-placeholder': command === 'goal' ? t('Describe the goal. The Bot keeps working until it is done') : steerReady ? t('Press Enter to steer queued messages') : placeholder,
+      'data-empty': draft.text === '' ? '' : undefined,
+      onInput,
+      onKeyDown,
+      onKeyUp: (event) => { if (event.key.startsWith('Arrow') && !menu) refreshMenu() },
+      onClick: refreshMenu,
+      onBlur: () => setTimeout(() => setMenu(null), 120),
+      onPaste,
+      onCopy: event => copyRemoteMention(event, boxRef.current),
+      onCut: event => copyRemoteMention(event, boxRef.current),
+      onCompositionStart: (event) => { composingRef.current = true; event.currentTarget.setAttribute('data-composer-composing', '') },
+      onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
+    }),
+    h('div', { className: 'gb-cmp-row' },
+      h('div', { className: 'gb-cmp-left' },
+        // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
+        // that opens the conversation's schedules, as in the DSH shell's composer.
+        !disabled && actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
+        localCommands && target.kind === 'bot' && useUi ? h(BotGoalChip, { sessionId, useRoster, useUi, actions }) : null,
+        h('button', {
+          type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),
+          disabled, onMouseDown: keepFocus, onClick: () => fileRef.current?.click(),
+        }, h(PaperclipIcon)),
+        h('input', {
+          ref: fileRef, type: 'file', accept: canAttachFiles ? undefined : [...STAGED_TYPES].join(','), multiple: true, hidden: true,
+          onChange: (event) => { void addAttachments(event.target.files); event.target.value = '' },
+        }),
+        note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
+          : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))
+            : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
+            title: sendStatus }, sendStatus) : null,
+        retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
+          onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
+      h('div', { className: 'gb-cmp-right' },
+        running ? h('button', {
+          type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
+          'data-gb-stop': '', onMouseDown: keepFocus, onClick: () => { void stop() },
+        }, h(StopIcon)) : null,
+        canSteerDraft ? h('button', {
+          type: 'button', className: 'gb-soft gb-soft-sm gb-cmp-queue', 'aria-label': t('Queue message'),
+          'aria-keyshortcuts': 'Meta+Enter Control+Enter', title: t('Queue message'), disabled: sendDisabled,
+          onMouseDown: keepFocus, onClick: () => { void submit('queue') },
+        }, t('Queue')) : null,
+        !running || !empty ? h(SendButton, { mode: primaryMode, disabled: sendDisabled, onSend: () => { void submit(primaryMode, steerTurn) } }) : null))))
+}
+
+function ComposerCard({ running, children, ...props }) {
+  return h('div', {
+    className: 'gb_card gb-sv-composer-card gb-cmp-card',
+    'data-composer-card': '',
+    'data-writable': '',
+    'data-running': running || undefined,
+    ...props,
+  }, children)
+}
+
+function SendButton({ disabled, onSend, mode, type = 'button' }) {
+  const labels = sendModeLabels[mode]
+  const label = labels ? t(labels[1]) : sendLabel()
+  return h('button', {
+    type, className: 'gb-cmp-send', 'data-send-mode': mode, 'aria-label': label, title: label, disabled,
+    onMouseDown: keepFocus, onClick: onSend,
+  }, labels ? t(labels[0]) : h(ArrowUpIcon))
+}
+
+// The workbench grant sends text. Reuse the editor and send affordance with
+// the remote request callback, without binding the local queue or attachments.
+export function TextComposer({ name, prefs, disabled, send, onSending, onSent, running, disabledReason }) {
+  const [text, setText] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const writing = useRef(false)
+  const attempt = useRef(null)
+  const label = name ? t('Message {name}', { name }) : t('Send message')
+  const submit = async event => {
+    event.preventDefault()
+    const value = text.trim()
+    if (disabled || writing.current || !value) return
+    if (attempt.current?.text !== value) attempt.current = { text: value, id: newRequestId() }
+    writing.current = true
+    setBusy(true)
+    setError('')
+    try {
+      onSending?.()
+      await send(value, attempt.current.id)
+      attempt.current = null
+      setText('')
+      onSent()
+    } catch (err) {
+      setError(hostText(err?.message || String(err)))
+    } finally {
+      writing.current = false
+      setBusy(false)
+    }
+  }
+  return h('div', { className: 'gb-cmp-stack' }, h(ComposerCard, { 'data-text-composer': '', running },
+    h('form', { className: 'gb-cmp-textform', onSubmit: submit },
+      h('textarea', {
+        className: 'gb-cmp-box', rows: 1, 'aria-label': label, placeholder: label,
+        value: text, disabled: disabled || busy, onChange: event => setText(event.target.value),
+        onKeyDown: event => { if (enterSends(event.nativeEvent, prefs)) void submit(event) },
+      }),
+      h('div', { className: 'gb-cmp-row' },
+        h('div', { className: 'gb-cmp-left' },
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'bt-plus', 'aria-label': t('Add'), title: disabledReason }, h(PlusIcon)),
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'), title: disabledReason },
+            h(ClockIcon, { size: 14 }), h('span', null, t('Scheduled task'))),
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: disabledReason }, h(PaperclipIcon)),
+          error ? h('span', { className: 'gb-cmp-note', role: 'alert' }, error)
+            : busy ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Sending…')) : null),
+        h('div', { className: 'gb-cmp-right' },
+          running && h('button', { type: 'button', disabled: true, className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: disabledReason }, h(StopIcon)),
+          (!running || text.trim()) && h(SendButton, { type: 'submit', disabled: disabled || busy || !text.trim() }))))))
+}
+
+// The read-only seat: a read-only host, an earlier part (its banner leads back to the
+// current one), or an imported DSH Agent session.
+export function ReadOnlyComposer({ mode, roster }) {
+  const note = mode === 'read-only'
+    ? (roster.readOnly ? hostText(roster.readOnly) : '当前工作台为只读预览模式，P2 阶段接入对话写入能力。')
+    : mode === 'archived'
+      ? '这是较早的会话片段，回到当前会话后可以继续发送消息。'
+      : '导入的 DSH Agent 会话只能查看。'
+  return h('div', { className: 'gb_card gb-sv-composer-card', 'data-composer-card': '', 'data-readonly': mode },
+    h('div', { className: 'gb-sv-readonly-row' },
+      h('span', { className: 'gb-sv-readonly-badge' }, '只读模式'),
+      h('span', { className: 'gb-sv-readonly-note' }, note)))
+}
+
+export function ComposerSeat({ mode, children }) {
+  return h('div', { className: 'gb_root gb-sv-composer-wrap', 'data-composer-seat': '', 'data-composer-mode': mode }, children)
+}
+
