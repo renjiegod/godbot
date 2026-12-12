@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
@@ -677,4 +678,22 @@ test('a name typed out in full after @ is marked as a mention, the longest name 
   ])
   assert.deepEqual(mentionRuns('mail@Publisherx', pattern), [{ text: 'mail@Publisherx' }])
   assert.deepEqual(mentionRuns('plain', null), [{ text: 'plain' }])
+})
+
+test('standalone composer card stays stacked above the toolbar when body[data-gb-conversation] is absent', () => {
+  const css = readFileSync(new URL('../src/shell/shell.css', import.meta.url), 'utf8')
+  const cardRule = css.match(/\.gb-cmp-stack\s*>\s*\[data-composer-card\]\.gb-cmp-card\s*\{([^}]*)\}/)
+  assert.ok(cardRule, 'expected higher-specificity rule for .gb-cmp-stack > [data-composer-card].gb-cmp-card')
+  assert.match(cardRule[1], /flex-direction:\s*column\s*!important/)
+  assert.match(cardRule[1], /flex-wrap:\s*nowrap\s*!important/)
+  assert.match(cardRule[1], /align-items:\s*stretch\s*!important/)
+
+  const boxRule = css.match(/\.gb-cmp-box\s*\{([^}]*)\}/)
+  assert.ok(boxRule)
+  assert.match(boxRule[1], /position:\s*relative/)
+  assert.match(boxRule[1], /width:\s*100%/)
+
+  const rowRule = css.match(/\.gb-cmp-row\s*\{([^}]*)\}/)
+  assert.ok(rowRule)
+  assert.match(rowRule[1], /width:\s*100%/)
 })

@@ -861,12 +861,19 @@ html, body, #root {
   margin-top: 4px;
 }
 
-.gb-cmp-card {
+/* The shared DSH composer stylesheet forces [data-composer-card] into a single-row
+   pill; the standalone composer stacks its editor above the toolbar row in every
+   chat mode (group chats, flat/bubble layouts, and conversation layout). */
+.gb-cmp-card,
+.gb-cmp-stack > [data-composer-card].gb-cmp-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 6px !important;
   padding: 10px 12px 8px !important;
+  border-radius: 18px !important;
 }
 
 .gb-cmp-card[data-running] {
@@ -874,6 +881,9 @@ html, body, #root {
 }
 
 .gb-cmp-box {
+  position: relative;
+  width: 100%;
+  min-width: 0;
   min-height: 24px;
   max-height: 40vh;
   overflow-y: auto;
@@ -910,8 +920,12 @@ html, body, #root {
 .gb-cmp-box[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
+  inset: 2px 2px auto 2px;
   pointer-events: none;
   color: var(--bt-ink-3, var(--dsw-alias-label-tertiary));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .gb-cmp-row {
@@ -919,6 +933,8 @@ html, body, #root {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .gb-cmp-left,
@@ -927,6 +943,17 @@ html, body, #root {
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.gb-cmp-left > .bt-plus {
+  width: 32px;
+  height: 32px;
+}
+
+.gb-cmp-left > :is(.gb-auto-chat-chip, .bt-goal-chip) {
+  height: 32px;
+  margin-inline: 0;
+  border-radius: 999px;
 }
 
 .gb-cmp-icon,
