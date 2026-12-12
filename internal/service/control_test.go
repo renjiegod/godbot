@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 )
 
 type unknownLaunchAgent struct{}
@@ -74,6 +75,72 @@ func TestLaunchAgentStartStopAndRecovery(t *testing.T) {
 	if err != nil || !bytes.Equal(definition, after) {
 		t.Fatalf("lifecycle commands changed the service definition: %v", err)
 	}
+}
+
+func TestLaunchAgentRestartWaitsForRemoval(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		bootedOut := false
+		probesAfterBootout := 0
+		bootstrapped := false
+		manager := Manager{
+			GOOS: "darwin",
+			Dir:  t.TempDir(),
+			Run: func(_ string, args ...string) error {
+				switch args[0] {
+				case "bootout":
+					bootedOut = true
+				case "bootstrap":
+					if probesAfterBootout != 3 {
+						t.Fatalf("bootstrap ran before removal was observed after %d probes", probesAfterBootout)
+					}
+					bootstrapped = true
+				default:
+					t.Fatalf("unexpected launchctl command: %v", args)
+				}
+				return nil
+			},
+			Output: func(string, ...string) ([]byte, error) {
+				if !bootedOut {
+					return []byte("state = running\n"), nil
+				}
+				probesAfterBootout++
+				if probesAfterBootout < 3 {
+					return []byte("state = SIGTERMed\n"), nil
+				}
+				return nil, unknownLaunchAgent{}
+			},
+		}
+		if err := os.WriteFile(manager.File(), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.Restart(); err != nil || !bootstrapped {
+			t.Fatalf("restart did not bootstrap the removed agent: %v", err)
+		}
+	})
+}
+
+func TestLaunchAgentRestartTimesOutIfStillLoaded(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		manager := Manager{
+			GOOS: "darwin",
+			Dir:  t.TempDir(),
+			Run: func(_ string, args ...string) error {
+				if args[0] != "bootout" {
+					t.Fatalf("unexpected launchctl command while agent remains loaded: %v", args)
+				}
+				return nil
+			},
+			Output: func(string, ...string) ([]byte, error) {
+				return []byte("state = SIGTERMed\n"), nil
+			},
+		}
+		if err := os.WriteFile(manager.File(), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := manager.Restart(); err == nil || !strings.Contains(err.Error(), "timed out waiting for Godbot LaunchAgent removal") {
+			t.Fatalf("expected a removal timeout, got %v", err)
+		}
+	})
 }
 
 func TestSystemdControlUsesTheExistingUserUnit(t *testing.T) {

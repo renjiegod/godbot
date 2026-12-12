@@ -41,13 +41,23 @@ func TestInstallRunsThePlatformManager(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux"} {
 		t.Run(goos, func(t *testing.T) {
 			var calls []string
+			launchAgentLoaded := false
 			m := Manager{
 				GOOS: goos, Dir: t.TempDir(),
 				Run: func(name string, args ...string) error {
 					calls = append(calls, name+" "+strings.Join(args, " "))
+					switch args[0] {
+					case "bootstrap":
+						launchAgentLoaded = true
+					case "bootout":
+						launchAgentLoaded = false
+					}
 					return nil
 				},
 				Output: func(string, ...string) ([]byte, error) {
+					if goos == "darwin" && !launchAgentLoaded {
+						return nil, unknownLaunchAgent{}
+					}
 					return []byte("\tstate = running\n"), nil
 				},
 			}

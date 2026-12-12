@@ -8,6 +8,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 )
 
 type State string
@@ -42,6 +43,29 @@ func (m Manager) launchAgent() (loaded, running bool, err error) {
 		}
 	}
 	return true, false, nil
+}
+
+func (m Manager) restartLaunchAgent() error {
+	if err := m.Stop(); err != nil {
+		return err
+	}
+
+	// bootout can return while launchd is still waiting for the old job to exit.
+	// The managed supervisor can spend up to 10 seconds waiting for its worker.
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		loaded, _, err := m.launchAgent()
+		if err != nil {
+			return err
+		}
+		if !loaded {
+			return m.Run("launchctl", "bootstrap", domain(), m.File())
+		}
+		if !time.Now().Before(deadline) {
+			return errors.New("timed out waiting for Godbot LaunchAgent removal")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // State reports the installed service's current state.

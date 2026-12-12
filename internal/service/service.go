@@ -281,10 +281,7 @@ func (m Manager) Restart() error {
 		return errors.New("the service is not installed")
 	}
 	if m.GOOS == "darwin" {
-		if err := m.Stop(); err != nil {
-			return err
-		}
-		return m.Run("launchctl", "bootstrap", domain(), m.File())
+		return m.restartLaunchAgent()
 	}
 	return m.Run("systemctl", "--user", "restart", Label+".service")
 }
