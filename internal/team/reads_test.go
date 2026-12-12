@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -105,6 +106,12 @@ func TestCatalogUsesPersistedNativeRoutes(t *testing.T) {
 	if !strings.Contains(key, `["local-codex-cli/preferred",false,null,null,null]`) ||
 		!strings.Contains(key, `["local-claude-code/alternate",false,null,null,null]`) {
 		t.Fatalf("missing stored models from the frozen key: %q", key)
+	}
+	listed := obj(value(t, call(t, s, BrowserOwner, "models", object{"includeModels": true})))
+	state := obj(value(t, call(t, s, BrowserOwner, "state", object{})))
+	if len(catalog) != 1 || listed["modelsKey"] != key || listed["defaultModel"] != state["defaultModel"] ||
+		!reflect.DeepEqual(listed["models"], state["models"]) {
+		t.Fatalf("opt-in catalog should match state without changing the default reply: %+v", listed)
 	}
 	providers := objects(obj(value(t, call(t, s, BrowserOwner, "providers", object{})))["providers"])
 	if len(providers) != 1 || len(objects(providers[0]["declaredModels"])) != 2 ||

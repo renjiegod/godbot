@@ -486,7 +486,11 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		return avatar(v.workspace(), str(body["botId"]))
 	case "models":
 		catalog, defaultModel := v.catalog()
-		return Success(object{"modelsKey": modelsKey(catalog, defaultModel)})
+		value := object{"modelsKey": modelsKey(catalog, defaultModel)}
+		if body["includeModels"] == true {
+			value["models"], value["defaultModel"] = catalog, defaultModel
+		}
+		return Success(value)
 	case "efforts":
 		return efforts(v, str(body["ref"]))
 	case "providers", "provider-models", "local-agents", "local-agent-models", "repo-stars",
