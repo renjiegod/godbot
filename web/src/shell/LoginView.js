@@ -5,6 +5,7 @@ import { webIconUrl } from '../platform.js'
 import { accountLogin, redeemLoginToken } from '../transport/http-client.js'
 
 function LinkLogin({ onAuthenticated }) {
+  const field = useRef(null)
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -24,19 +25,30 @@ function LinkLogin({ onAuthenticated }) {
     }
   }
 
-  return h('details', { className: 'gb-login-recovery' },
+  useEffect(() => {
+    const input = field.current
+    if (!error || !input?.closest('details[open]')) return
+    // Do not steal focus from another sign-in method after a slow response.
+    if (document.activeElement === document.body || input.form.contains(document.activeElement)) input.select()
+  }, [error])
+
+  return h('details', { className: 'gb-login-recovery',
+    onToggle: event => { if (event.currentTarget.open) field.current?.focus() },
+  },
     h('summary', null, '使用本机登录链接'),
     h('form', { className: 'gb-login-form', onSubmit: submit },
       h('label', { className: 'gb-login-label' }, '一次性登录链接或令牌',
         h('input', {
-          type: 'password',
+          ref: field, type: 'password',
+          'aria-invalid': !!error,
+          'aria-describedby': error ? 'gb-link-error' : undefined,
           className: 'gb-login-input',
           value: input,
-          onChange: e => setInput(e.target.value),
+          onChange: e => { setInput(e.target.value); setError('') },
           autoComplete: 'off',
           disabled: busy,
         })),
-      error && h('div', { className: 'gb-login-error', role: 'alert' }, error),
+      error && h('div', { className: 'gb-login-error', id: 'gb-link-error', role: 'alert' }, error),
       h('button', {
         type: 'submit', className: 'gb-login-submit', disabled: busy || !input.trim(),
       }, busy ? '正在验证…' : '进入工作台')))
@@ -63,7 +75,7 @@ function PasswordLogin({ onAuthenticated }) {
     }
   }
 
-  return h('form', { className: 'gb-login-form', onSubmit: submit },
+  return h('form', { className: 'gb-login-form', onSubmit: submit, onInput: () => setError('') },
     h('label', { className: 'gb-login-label' }, 'Godbot 用户名',
       h('input', {
         className: 'gb-login-input', name: 'username', autoComplete: 'username', autoCapitalize: 'none',
@@ -154,6 +166,7 @@ function GitHubLogin({ onAuthenticated }) {
 
 export function LoginView({ onAuthenticated, initialError = '' }) {
   const [account, setAccount] = useState(null)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -164,7 +177,7 @@ export function LoginView({ onAuthenticated, initialError = '' }) {
       if (!controller.signal.aborted) setError(failure.message)
     })
     return () => controller.abort()
-  }, [])
+  }, [attempt])
 
   return h('div', { className: 'gb-theme gb-login-screen', 'data-godbot-login': '' },
     h('main', { className: 'gb-login-card' },
@@ -174,11 +187,14 @@ export function LoginView({ onAuthenticated, initialError = '' }) {
           h('h1', null, 'Godbot'),
           h('p', { className: 'gb-login-sub' }, '登录工作台'))),
       initialError && h('div', { className: 'gb-login-error', role: 'alert' }, initialError),
-      error && h('div', { className: 'gb-login-error', role: 'alert' }, error),
+      error && h('div', { className: 'gb-login-error', role: 'alert' }, error,
+        h('button', { type: 'button', className: 'gb-login-retry',
+          onClick: () => { setError(''); setAttempt(value => value + 1) },
+        }, '重试')),
       account === null && !error && h('div', { className: 'gb-login-desc' },
         h(PageLoadingTransition, { variant: 'inline', label: '正在检查账号登录…' })),
       account?.provider === '' && account.canLink && h('p', { className: 'gb-login-desc' },
-        '首次设置请在宿主电脑运行 ', h('code', null, 'godbot open'), '，然后在远程访问中关联 Godbot 账号。'),
+        '在宿主电脑运行 ', h('code', null, 'godbot open'), ' 打开工作台。首次登录后，可在「远程访问」中关联 Godbot 账号。'),
       account?.provider === 'password' && h(PasswordLogin, { onAuthenticated }),
       account?.provider === 'github' && h(GitHubLogin, { onAuthenticated }),
       h(LinkLogin, { onAuthenticated })))

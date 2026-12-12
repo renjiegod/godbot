@@ -1620,6 +1620,13 @@
       "behavior": "The release merge rebuilds the shared client with both the computer settings and the latest model rows, loading state, and errors.",
       "dataFormat": "Computer permissions and model catalog requests keep their existing team channel fields.",
       "goTask": "GB-512 validates the integrated Bot Details with AGENT-MODEL-OPTIONS and paired Android model changes."
+    },
+    {
+      "delta": "8ac475de2e5c4fc5673fb9bd8e66d5199bc266477e61a1beef15c30be892567c",
+      "contract": "Local and paired chats share the responsive header and composer. Settings, board filters, automation and sharing retain their existing operations.",
+      "behavior": "IME confirmation leaves drafts intact. Narrow layouts keep actions reachable. Settings and filters support keyboard navigation. Shared resources keep the active editor and review drafts during live updates.",
+      "dataFormat": "No change to team RPCs, login or transfer endpoints, stored preferences or share permissions.",
+      "goTask": "GB-544 checks the Go Web suite, including CHAT-SEND-MODE, the E11 sharing flow, standalone browser tests and paired account workbenches."
     }
   ]
 }

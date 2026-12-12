@@ -1,5 +1,6 @@
 import { Fragment, createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from './chat-ui.js'
+import { RelayAccountPanel } from './relay-account.js'
 import { GodbotModal } from './modal.js'
 import { writeText } from './team-ui/copy-id.js'
 import { dateLocale, hostText, t } from './team-ui/i18n.js'
@@ -35,6 +36,9 @@ async function request(path, { method = 'GET', data, body, signal } = {}) {
     else message = typeof reply?.error === 'string' ? hostText(reply.error) : t('Could not reach file transfer.')
     const failure = new Error(message)
     failure.status = response.status
+    // 403 is also used for a revoked device. Offer sign-in only for the
+    // host's signed-out reply, keeping other failures visible.
+    failure.signedOut = response.status === 403 && reply?.error === 'Sign in to your Godbot account to use File Transfer.'
     throw failure
   }
   return reply
@@ -514,8 +518,18 @@ function TransferWorkspace({ state, feed, refresh }) {
     }))
 }
 
+function TransferSignIn({ refresh }) {
+  const [open, setOpen] = useState(false)
+  if (open) return h(RelayAccountPanel, { onChanged: refresh })
+  return h('div', { className: 'gb-transfer-sign-in' },
+    h(Icon, { name: 'transfer', size: 26 }),
+    h('p', { role: 'status' }, t('Sign in to your Godbot account to use file transfer.')),
+    action(t('Sign in'), () => setOpen(true), { className: 'gb-modal-primary' }))
+}
+
 export function TransferDialog({ close }) {
   const [state, setState] = useState(null)
+  const [signedOut, setSignedOut] = useState(false)
   const [feed, setFeed] = useState(null)
   const [error, setError] = useState('')
   const lifetime = useRef(null)
@@ -531,8 +545,11 @@ export function TransferDialog({ close }) {
       if (!next?.deviceId) {
         setState(null)
         setFeed(null)
-        throw new Error(t('Sign in to your Godbot account to use file transfer.'))
+        setSignedOut(true)
+        setError('')
+        return
       }
+      setSignedOut(false)
       const key = next.accountId + '/' + next.deviceId
       setState(next)
       const latest = await request('/items', { signal })
@@ -545,7 +562,8 @@ export function TransferDialog({ close }) {
         setState(null)
         setFeed(null)
       }
-      setError(failure.message)
+      setSignedOut(!!failure.signedOut)
+      setError(failure.signedOut ? '' : failure.message)
     }
   }, [])
 
@@ -565,7 +583,8 @@ export function TransferDialog({ close }) {
   return h(GodbotModal, { title: t('File Transfer Assistant'), close, closeLabel: t('Close') },
     h('style', null, style + imageMenuStyle),
     error && note(error, true),
-    !state && !error && note(t('Loading…')),
+    signedOut && h(TransferSignIn, { refresh }),
+    !state && !error && !signedOut && note(t('Loading…')),
     state && h(TransferWorkspace, { key, state, feed: feed?.key === key ? feed.value : null, refresh }))
 }
 

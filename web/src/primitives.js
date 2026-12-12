@@ -1,4 +1,4 @@
-import { createElement as h, Fragment, forwardRef, memo, useContext, useMemo, useState } from 'react'
+import { createElement as h, Fragment, forwardRef, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Lexer } from 'marked'
 import { WorkbenchMarkdownImage, WorkbenchMarkdownImages } from './workbench-images.js'
 
@@ -46,10 +46,12 @@ export async function writeClipboard(text) {
   area.style.top = '-9999px'
   area.style.opacity = '0'
   document.body.appendChild(area)
+  const focused = document.activeElement
   area.select()
   let copied = false
   try { copied = document.execCommand('copy') } catch { copied = false }
   area.remove()
+  focused?.focus?.({ preventScroll: true })
   return copied
 }
 
@@ -61,20 +63,25 @@ function safeHref(raw) {
 }
 
 const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
-  const [copied, setCopied] = useState(false)
+  const [status, setStatus] = useState('')
+  const timer = useRef()
+  useEffect(() => () => clearTimeout(timer.current), [])
   const copyLabel = labels?.code?.copyLabel ?? 'Copy'
   const copiedLabel = labels?.code?.copiedLabel ?? 'Copied'
   const onCopy = () => {
     void writeClipboard(text).then((ok) => {
-      if (!ok) return
-      setCopied(true)
-      setTimeout(() => setCopied(false), 1200)
+      clearTimeout(timer.current)
+      setStatus(ok ? 'copied' : 'failed')
+      timer.current = setTimeout(() => setStatus(''), ok ? 1600 : 5000)
     })
   }
   return h('div', { className: 'gb-md-codewrap' },
     h('div', { className: 'gb-md-codebar' },
       h('span', { className: 'gb-md-codelang' }, lang || 'text'),
-      h('button', { type: 'button', className: 'gb-md-copy', onClick: onCopy }, copied ? copiedLabel : copyLabel)),
+      h('button', { type: 'button', className: 'gb-md-copy', 'aria-live': 'polite',
+        'data-copied': status === 'copied' || undefined, onClick: onCopy }, status === 'copied' ? copiedLabel : copyLabel)),
+    status === 'failed' && h('div', { className: 'gb-md-copy-error', role: 'alert' },
+      labels?.code?.failedLabel ?? 'Copy failed. Select the text to copy it.'),
     h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
 })
 

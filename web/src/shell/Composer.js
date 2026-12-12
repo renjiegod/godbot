@@ -768,6 +768,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const onKeyDown = (event) => {
+    // React does not forward isComposing to its synthetic keyboard event.
+    // The IME owns Enter, arrows and Escape even when a command menu is open.
+    if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (menu) {
       const intent = menuKey(event, rows.length)
       if (intent === 'dismiss') { event.preventDefault(); closeMenu(); return }
@@ -789,7 +792,6 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       return
     }
     if (event.key !== 'Enter') return
-    if (event.isComposing || event.keyCode === 229) return
     if (canSteerDraft && enterQueues(event)) {
       event.preventDefault()
       void submit('queue')
@@ -934,6 +936,13 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onCompositionStart: (event) => { composingRef.current = true; event.currentTarget.setAttribute('data-composer-composing', '') },
       onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
     }),
+    (note || preparing || sendStatus || retrySend) && h('div', { className: 'gb-cmp-feedback' },
+      note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
+        : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))
+          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
+          title: sendStatus }, sendStatus) : null,
+      retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
+        onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
     h('div', { className: 'gb-cmp-row' },
       h('div', { className: 'gb-cmp-left' },
         // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
@@ -947,13 +956,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         h('input', {
           ref: fileRef, type: 'file', accept: canAttachFiles ? undefined : [...STAGED_TYPES].join(','), multiple: true, hidden: true,
           onChange: (event) => { void addAttachments(event.target.files); event.target.value = '' },
-        }),
-        note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
-          : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))
-            : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
-            title: sendStatus }, sendStatus) : null,
-        retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
-          onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
+        })),
       h('div', { className: 'gb-cmp-right' },
         running ? h('button', {
           type: 'button', className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: t('Stop'), disabled: disabled || stopping,
@@ -1023,14 +1026,14 @@ export function TextComposer({ name, prefs, disabled, send, onSending, onSent, r
         value: text, disabled: disabled || busy, onChange: event => setText(event.target.value),
         onKeyDown: event => { if (enterSends(event.nativeEvent, prefs)) void submit(event) },
       }),
+      error ? h('span', { className: 'gb-cmp-note', role: 'alert' }, error)
+        : busy ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Sending…')) : null,
       h('div', { className: 'gb-cmp-row' },
         h('div', { className: 'gb-cmp-left' },
           disabledReason && h('button', { type: 'button', disabled: true, className: 'bt-plus', 'aria-label': t('Add'), title: disabledReason }, h(PlusIcon)),
           disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'), title: disabledReason },
             h(ClockIcon, { size: 14 }), h('span', null, t('Scheduled task'))),
-          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: disabledReason }, h(PaperclipIcon)),
-          error ? h('span', { className: 'gb-cmp-note', role: 'alert' }, error)
-            : busy ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Sending…')) : null),
+          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: disabledReason }, h(PaperclipIcon))),
         h('div', { className: 'gb-cmp-right' },
           running && h('button', { type: 'button', disabled: true, className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: disabledReason }, h(StopIcon)),
           (!running || text.trim()) && h(SendButton, { type: 'submit', disabled: disabled || busy || !text.trim() }))))))
@@ -1040,7 +1043,7 @@ export function TextComposer({ name, prefs, disabled, send, onSending, onSent, r
 // current one), or an imported DSH Agent session.
 export function ReadOnlyComposer({ mode, roster }) {
   const note = mode === 'read-only'
-    ? (roster.readOnly ? hostText(roster.readOnly) : '当前工作台为只读预览模式，P2 阶段接入对话写入能力。')
+    ? (roster.readOnly ? hostText(roster.readOnly) : '当前工作台仅支持查看消息。')
     : mode === 'archived'
       ? '这是较早的会话片段，回到当前会话后可以继续发送消息。'
       : '导入的 DSH Agent 会话只能查看。'

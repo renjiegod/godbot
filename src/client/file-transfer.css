@@ -1,3 +1,15 @@
+.gb-transfer-sign-in {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  padding: 16px 0;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--bt-ink-2);
+}
+.gb-transfer-sign-in > svg { color: var(--bt-accent); }
+.gb-transfer-sign-in button { min-width: 7rem; min-height: 38px; }
+
 .gb-modal:has(.gb-transfer-panel) {
   --gb-modal-width: 51rem;
   --transfer-canvas: var(--bt-sidebar, var(--bt-hover));

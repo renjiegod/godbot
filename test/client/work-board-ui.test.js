@@ -166,6 +166,25 @@ test('the filter bar shows one token per active filter and offers the remaining 
   assert.ok(keys.find(key => key.key === 'dueBefore').date)
 })
 
+test('a closed filter box can reopen from the keyboard without taking keys from search or IME', () => {
+  const input = value => search.FilterBar({ filter: { search: value } }).children.find(node => node?.type === 'input').props
+  const keyHandled = (props, key, isComposing = false) => {
+    let handled = false
+    props.onKeyDown({ key, nativeEvent: { isComposing }, preventDefault() { handled = true } })
+    return handled
+  }
+  const empty = input('')
+  assert.equal(empty['aria-expanded'], false)
+  assert.equal(empty['aria-controls'], undefined)
+  assert.equal(empty['aria-activedescendant'], undefined)
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    assert.equal(keyHandled(empty, key), true)
+    assert.equal(keyHandled(empty, key, true), false)
+    assert.equal(keyHandled(input('title'), key), false)
+  }
+  assert.equal(keyHandled(empty, 'Tab'), false)
+})
+
 test('labels split scope::value and keep one hue per scope', () => {
   const { labelParts, labelHue } = planning
   assert.deepEqual(labelParts('priority::high'), { scope: 'priority', value: 'high' })
