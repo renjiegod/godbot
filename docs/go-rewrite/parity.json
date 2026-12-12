@@ -1613,6 +1613,13 @@
       "behavior": "The Go host refreshes the requested CLI catalog. The picker uses the returned rows and shows the latest loading or error state.",
       "dataFormat": "The model RPCs accept optional fresh and includeModels fields. Existing callers retain their response formats.",
       "goTask": "GB-512 exercises catalog changes and out-of-order responses in the Go AGENT-MODEL-OPTIONS browser case."
+    },
+    {
+      "delta": "c7d5953387162a24a2786f85f17bd99746e3fc71d865b8ba29c12a1701757e2f",
+      "contract": "The combined Bot Details drawer keeps per-Bot computer settings and refreshes the active model catalog.",
+      "behavior": "The release merge rebuilds the shared client with both the computer settings and the latest model rows, loading state, and errors.",
+      "dataFormat": "Computer permissions and model catalog requests keep their existing team channel fields.",
+      "goTask": "GB-512 validates the integrated Bot Details with AGENT-MODEL-OPTIONS and paired Android model changes."
     }
   ]
 }
