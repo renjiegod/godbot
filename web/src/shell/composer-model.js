@@ -1,0 +1,385 @@
+// The standalone shell's writable composer, without React: which composer a
+// conversation gets, the per-chat drafts, the "@" and "/" menus, what a send
+// carries, and the queue the host reports. The DSH shell draws its own composer;
+// this one speaks the team channel (`send`, `stage-image`, `stage-file`, `stop-chat`) and the
+// session controller methods (`session/state`, `session/updateQueue`) directly.
+import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
+import { commandEntries } from '../../../src/client/team-ui/command-actions.js'
+import { sendsOnEnter } from '../../../src/client/team-ui/enter-key.js'
+import { t } from '../../../src/client/team-ui/i18n.js'
+import { parseSideLine, sideQueryMatches, sideSurface, SIDE_TOKEN } from '../../../src/client/team-ui/side-model.js'
+import { slashQuery } from '../../../src/client/slash-input.js'
+
+// The photo types `stage-image` keeps (internal/host stagedTypes, core/channel.js).
+export const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
+// A team request body is capped at 2 MiB (internal/httpapi maxBody); its base64
+// grows an attachment by a third, so a larger photo is scaled down before staging.
+export const MAX_STAGE_BYTES = 1_450_000
+export const MAX_DRAFT_ATTACHMENTS = 8
+export const WORKBENCH_CHAT_FILES = 'workbench-chat-files-v1'
+
+// Which composer a conversation shows: a host that names a read-only reason keeps the
+// read-only badge; an earlier part, a DSH Agent session and a missing target read only.
+export function composerMode(roster, target) {
+  if (!roster?.ready || !target) return 'none'
+  if (roster.readOnly) return 'read-only'
+  if (target.kind === 'agent') return 'agent'
+  if (target.isArchivedPart) return 'archived'
+  return 'writable'
+}
+
+// The conversation the composer writes to and the ids its requests name.
+export function composerTarget(target) {
+  if (!target) return null
+  if (target.kind === 'room') return { kind: 'room', sessionId: target.sessionId, roomId: target.roomId, ownerId: target.roomId }
+  return { kind: 'bot', sessionId: target.sessionId, botId: target.botId, ownerId: target.botId }
+}
+
+// Whether a turn runs in the conversation: the host's partsRunning for a Bot's chat,
+// its group work for a group.
+export function isRunning(roster, work, target) {
+  if (!target) return false
+  if (roster?.partsRunning?.[target.sessionId] === true) return true
+  if (target.kind === 'bot') return work?.turns?.[target.sessionId] !== undefined
+  const here = work?.rooms?.[target.roomId]
+  return Array.isArray(here) && here.length > 0
+}
+
+// The approval cards this conversation waits on.
+export function approvalsFor(work, target) {
+  if (!target) return []
+  const all = Array.isArray(work?.approvals) ? work.approvals : []
+  return target.kind === 'room'
+    ? all.filter(entry => entry?.roomId === target.roomId)
+    : all.filter(entry => entry?.roomId === undefined && (entry?.sessionId === target.sessionId || (entry?.sessionId === undefined && entry?.botId === target.botId)))
+}
+
+// --- drafts --------------------------------------------------------------------------
+
+const EMPTY_DRAFT = Object.freeze({ text: '', attachments: Object.freeze([]) })
+
+function revokeRemovedPreviews(previous, next) {
+  for (const { previewUrl } of previous) {
+    if (previewUrl && !next.some(file => file.previewUrl === previewUrl)) URL.revokeObjectURL(previewUrl)
+  }
+}
+
+// One draft per conversation, kept while the window is open: text and attachments stay
+// when the user opens another chat and comes back (DRAFT-ATTACHMENTS).
+export function createDraftStore() {
+  const drafts = new Map()
+  const listeners = new Set()
+  const notify = () => { for (const fn of [...listeners]) fn() }
+  return {
+    get: id => drafts.get(id) ?? EMPTY_DRAFT,
+    set(id, patch) {
+      if (!id) return
+      const prev = drafts.get(id) ?? EMPTY_DRAFT
+      const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
+      if (next.attachments !== prev.attachments) revokeRemovedPreviews(prev.attachments, next.attachments)
+      if (next.text === '' && next.attachments.length === 0) drafts.delete(id)
+      else drafts.set(id, next)
+      notify()
+    },
+    clear(id) {
+      const prev = drafts.get(id)
+      if (prev === undefined) return
+      drafts.delete(id)
+      revokeRemovedPreviews(prev.attachments, EMPTY_DRAFT.attachments)
+      notify()
+    },
+    subscribe(fn) {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
+    },
+  }
+}
+
+export const draftEmpty = draft => (draft?.text ?? '').trim() === '' && (draft?.attachments?.length ?? 0) === 0
+
+// --- the "@" and "/" menus -------------------------------------------------------------
+
+// The menu the caret is in: "@query" after a space or at the start, or a draft that is
+// only a leading "/command".
+export function triggerAt(beforeCaret, draft) {
+  const slash = slashQuery(draft)
+  if (slash !== null) return { trigger: '/', query: slash }
+  const mention = /(^|\s)@([^\s@]*)$/u.exec(beforeCaret ?? '')
+  if (mention) return { trigger: '@', query: mention[2], length: mention[2].length + 1 }
+  return null
+}
+
+// Remote mentions keep a stable tool target when a draft is restored, copied or sent.
+const REMOTE_TARGET = /^godbot:\/\/bot\/[^\s/()]+\/[^\s/()]+$/u
+const REMOTE_TOKEN = /@\[((?:\\[\\[\]]|[^\\[\]\r\n])+)\]\((godbot:\/\/bot\/[^\s/()]+\/[^\s/()]+)\)/gu
+
+export function remoteMentionRuns(text) {
+  const runs = []
+  let offset = 0
+  for (const match of text.matchAll(REMOTE_TOKEN)) {
+    if (match.index > offset) runs.push({ text: text.slice(offset, match.index) })
+    runs.push({ text: match[0], label: match[1].replace(/\\([\\[\]])/gu, '$1') })
+    offset = match.index + match[0].length
+  }
+  if (offset < text.length) runs.push({ text: text.slice(offset) })
+  return runs
+}
+
+function addBotOption(groups, machine, sectionId, sectionName, row) {
+  const key = JSON.stringify([machine.id, sectionId])
+  if (!groups.has(key)) groups.set(key, { key, machine: machine.name, section: sectionName, rows: [] })
+  groups.get(key).rows.push(row)
+}
+
+// Each option belongs to one machine and one roster section. A room keeps its
+// existing membership and Everyone semantics, even when a directory is present.
+export function mentionGroups(roster, sessionId, query = '', directory) {
+  const local = mentionRows(roster, sessionId)
+  if (!local) return []
+  const groups = new Map()
+  const needle = query.trim().toLowerCase()
+  const matches = (...labels) => labels.some(label => String(label || '').toLowerCase().includes(needle))
+  const localMachine = { id: '', name: directory?.machineName ? `${directory.machineName} · ${t('This device')}` : t('This device') }
+  const sections = new Map((roster.sections ?? []).map(section => [section.id, section.name]))
+  for (const row of local) {
+    const section = sections.get(row.bot?.sectionId) || (row.room ? row.room.name : t('Ungrouped'))
+    if (!matches(localMachine.name, section, row.bot?.name, row.bot?.role) &&
+        !(row.room && mentionRows(roster, sessionId, needle)?.some(candidate => candidate.room))) continue
+    addBotOption(groups, localMachine, row.room ? `room:${row.room.id}` : row.bot?.sectionId ?? '', section, {
+      key: row.bot ? `bot:${row.bot.id}` : 'everyone',
+      label: row.bot ? row.bot.name : t('Everyone'),
+      description: row.bot?.role || (row.room ? t('{count} members', { count: row.room.members.length }) : ''),
+      bot: row.bot, insert: row.text,
+    })
+  }
+  if (roster.roomsById?.[sessionId]) return [...groups.values()]
+  const machines = Array.isArray(directory?.machines) ? directory.machines : []
+  const counts = new Map()
+  for (const machine of machines) counts.set(machine.name, (counts.get(machine.name) ?? 0) + 1)
+  for (const entry of machines) {
+    const machine = { id: entry.id, name: counts.get(entry.name) > 1 ? `${entry.name} · ${entry.id.slice(-6)}` : entry.name }
+    if (!entry.bots?.length || entry.error) {
+      if (matches(machine.name)) {
+        const key = JSON.stringify([entry.id])
+        const unavailable = /\boffline\b/i.test(entry.error ?? '') ? t('Offline') : t('Bots unavailable')
+        groups.set(key, { key, machine: machine.name, rows: [], status: entry.error ? unavailable : t('No Bots on this machine'), error: entry.error })
+      }
+      if (entry.error) continue
+    }
+    for (const bot of entry.bots ?? []) {
+      const section = bot.sectionName || t('Ungrouped')
+      if (!matches(machine.name, section, bot.name, bot.role) || !REMOTE_TARGET.test(bot.target)) continue
+      const label = `${bot.name} · ${machine.name}`
+      const escaped = label.replace(/[\\[\]]/gu, '\\$&')
+      const token = `@[${escaped}](${bot.target})`
+      addBotOption(groups, machine, bot.sectionId ?? '', section, {
+        key: bot.target, label: bot.name, bot: { id: bot.id, name: bot.name }, description: bot.role || '', chipLabel: label, token, insert: token + ' ',
+      })
+    }
+  }
+  return [...groups.values()]
+}
+
+export function mentionMenu(roster, sessionId, query, directory) {
+  return mentionGroups(roster, sessionId, query, directory).flatMap(group => group.rows)
+}
+
+// "/" rows: Godbot's own actions in a Bot's chat or a group chat, as the DSH shell's
+// menu adds them (command-actions.js, side-chat.js). Each row either fills the
+// composer (`insert`) or acts at once (`run`).
+export function slashMenu({ roster, actions, sessionId, query }) {
+  const snapshot = roster.getSnapshot()
+  const needle = String(query ?? '').toLowerCase()
+  const session = { sessionId }
+  const rows = []
+  // A Bot conversation's own goal leads the menu: picking it puts the goal command
+  // in the composer, and what is typed after it is the objective (agent-commands.js).
+  if (goalSurface(snapshot, sessionId) && 'goal'.startsWith(needle)) {
+    rows.push({ key: 'goal', label: t('Goal'), description: t('Set or view this Bot conversation’s goal'), command: 'goal' })
+  }
+  if (sideSurface(snapshot, sessionId) === 'bot' && sideQueryMatches(needle)) {
+    rows.push({ key: 'side', label: '/side', description: t('Ask without interrupting'), insert: SIDE_TOKEN })
+  }
+  const entries = commandEntries({ roster, actions })
+  for (const entry of entries.contributions) {
+    if (!entry.available(session) || !entry.name.startsWith(needle)) continue
+    rows.push({ key: entry.name, label: '/' + entry.name, description: entry.description(), run: () => entry.ui.run(session) })
+  }
+  for (const entry of entries.decorations) {
+    if (!entry.available(session) || !entry.name.startsWith(needle)) continue
+    rows.push({ key: entry.name, label: '/' + entry.name, description: t('Set a goal'), run: () => entry.ui.run(session) })
+  }
+  return rows
+}
+
+// Whether a composer writes to a Bot's own conversation, where /goal is the Bot's.
+export function goalSurface(snapshot, sessionId) {
+  return Boolean(snapshot?.byId?.[sessionId]) && !snapshot?.roomsById?.[sessionId]
+}
+
+// A typed `/goal …` in a Bot's conversation: the command's input, or null.
+export function goalInvocation(text) {
+  const match = /^\/goal(?:\s+([\s\S]*))?$/u.exec(String(text ?? '').trim())
+  return match ? (match[1] ?? '').trim() : null
+}
+
+// What `/goal` did, for the composer's note (agent-commands.js goalResult).
+const GOAL_DONE = { start: 'Goal started', edit: 'Goal updated', pause: 'Goal paused', resume: 'Goal resumed', stop: 'Goal ended' }
+export function goalNote(input, goal) {
+  if (!goal) return t('No goal yet. Use /goal <objective> to start one.')
+  const action = /^edit\s/iu.test(input) ? 'edit' : ['pause', 'resume', 'stop'].includes(input.trim().toLowerCase()) ? input.trim().toLowerCase() : input.trim() === '' ? '' : 'start'
+  return t(GOAL_DONE[action] ?? 'Goal')
+}
+
+// Arrow keys move, Enter and Tab pick, Escape closes; a key the menu does not own goes
+// to the composer.
+export function menuKey(event, count) {
+  if (event.isComposing || event.keyCode === 229 || event.altKey || event.ctrlKey || event.metaKey) return null
+  if (event.key === 'Escape') return 'dismiss'
+  if (count === 0) return null
+  if (event.key === 'ArrowDown') return 'next'
+  if (event.key === 'ArrowUp') return 'previous'
+  if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) return 'pick'
+  return null
+}
+
+// --- sending ---------------------------------------------------------------------------
+
+// Plain Enter sends while the preference sends on Enter; Shift+Enter, IME confirmation
+// and a modified Enter never do.
+export function enterSends(event, prefs) {
+  return event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey &&
+    !event.isComposing && event.keyCode !== 229 && sendsOnEnter(prefs)
+}
+
+export function enterQueues(event) {
+  return event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+    !event.getModifierState?.('AltGraph') && !event.isComposing && event.keyCode !== 229 && !event.repeat
+}
+
+export function draftCanSteer(draft, { running, steerTurn }) {
+  return running && Number.isSafeInteger(steerTurn) && steerTurn > 0 && !draftEmpty(draft) &&
+    (draft.attachments?.length ?? 0) === 0 && !/^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(draft.text.trimStart())
+}
+
+// A steer follows the turn that was visible when the user sent the draft.
+export function submission(draft, { sessionId, running, steerTurn, mode, allowSide = true }) {
+  const text = String(draft?.text ?? '').replace(/\s+$/u, '')
+  const attachments = draft?.attachments ?? []
+  if (text.trim() === '' && attachments.length === 0) return { kind: 'empty' }
+  const side = allowSide && parseSideLine(text)
+  if (side) return { kind: 'side', sessionId, args: side.args, attachments }
+  const steer = mode !== 'queue' && draftCanSteer({ text, attachments }, { running, steerTurn })
+  return { kind: 'send', sessionId, text, attachments, placement: running && !steer ? 'queued' : 'transcript',
+    ...(steer ? { mode: 'steer', expectedTurn: steerTurn } : mode === 'queue' ? { mode } : {}) }
+}
+
+// The `send` payload once attachments are staged. The request id makes a retried send
+// count once (SEM-REQ-006).
+export function sendPayload({ sessionId, text, requestId, mode, expectedTurn }, imageIds = [], fileIds = []) {
+  return {
+    sessionId,
+    text,
+    requestId,
+    ...(mode ? { mode } : {}),
+    ...(mode === 'steer' ? { expectedTurn } : {}),
+    ...(imageIds.length > 0 ? { images: imageIds } : {}),
+    ...(fileIds.length > 0 ? { files: fileIds } : {}),
+  }
+}
+
+// --- the queue ------------------------------------------------------------------------
+
+// session/state's waiting inputs as the inbox projection the queue dock reads.
+export function queueProjection(state) {
+  const queue = state?.queue ?? {}
+  const rows = [...(Array.isArray(queue.nextTurn) ? queue.nextTurn : [])]
+  return { 'next-turn': rows.map(row => ({ ...row, content: Array.isArray(row?.content) ? row.content : [] })) }
+}
+
+// An idle inbox can briefly hold the first send before the turn claims it. The
+// transcript preview stays until chat shows it or an active turn confirms a queue.
+export function settleSubmissions(pending, { queue = [], items = [], turnRunning = true } = {}) {
+  const queued = new Set(queue.flatMap(row => (row?.source?.rpcId ? [row.source.rpcId] : [])))
+  const displayed = new Set(items.filter(item => item?.kind === 'user' && item.requestId).map(item => item.requestId))
+  return pending.filter((entry) => {
+    if (entry.trackDelivery) return entry.delivery !== 'completed' || !(entry.inTranscript || displayed.has(entry.requestId))
+    if (!entry.sent) return true
+    if (queued.has(entry.requestId) && (entry.placement === 'queued' || entry.mode === 'steer' || turnRunning)) return false
+    const shown = items.some(item => {
+      if (item?.kind !== 'user') return false
+      if (item.requestId) return item.requestId === entry.requestId
+      // Group chat and older hosts can report a transcript row without a request ID.
+      return typeof item.text === 'string' && item.text.trim() === entry.text.trim() &&
+        (!Number.isFinite(entry.at) || !Number.isFinite(item.time) || item.time >= entry.at - 5000)
+    })
+    return !shown
+  })
+}
+
+// A new request id; crypto.randomUUID where the browser has it.
+export function newRequestId() {
+  const uuid = globalThis.crypto?.randomUUID?.()
+  return uuid ?? `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+// --- photos ------------------------------------------------------------------------------
+
+export function acceptsImage(file) {
+  return Boolean(file) && STAGED_TYPES.has(file.type)
+}
+
+export function clipboardFiles(clipboard) {
+  const files = Array.from(clipboard?.files ?? [])
+  if (files.length > 0) return files
+  return Array.from(clipboard?.items ?? [])
+    .filter(item => item.kind === 'file')
+    .map(item => item.getAsFile())
+    .filter(Boolean)
+}
+
+// Base64 of a byte array, in chunks so a large photo does not overflow the call stack.
+export function bytesToBase64(bytes) {
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
+}
+
+// The size a photo is drawn at so it fits under the stage limit: scaled by the
+// square root of the byte ratio, never up, and to at most 2048 px on its long side.
+export function scaledSize(width, height, bytes, limit = MAX_STAGE_BYTES) {
+  const long = Math.max(width, height)
+  let scale = Math.min(1, 2048 / Math.max(1, long))
+  if (bytes > limit) scale = Math.min(scale, Math.sqrt(limit / bytes) * 0.9)
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) }
+}
+
+// A name typed out in full after "@" is a mention the composer marks (the DSH
+// composer's text reference); a run ends at a space or punctuation.
+const MENTION_END = '(?=$|[\\s,.;:!?，。；：！？、)）\\]】])'
+
+function escapeRegExp(text) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+// The pattern of a typed mention of one of these names, the longest first.
+export function mentionPattern(names) {
+  const list = [...new Set(names.filter(name => typeof name === 'string' && name.trim() !== ''))]
+    .sort((a, b) => b.length - a.length)
+  return list.length === 0 ? null : new RegExp('@(?:' + list.map(escapeRegExp).join('|') + ')' + MENTION_END, 'gu')
+}
+
+// Typed text split into plain runs and mention references.
+export function mentionRuns(text, pattern) {
+  if (!pattern || !text) return text ? [{ text }] : []
+  const runs = []
+  let last = 0
+  pattern.lastIndex = 0
+  for (const match of text.matchAll(pattern)) {
+    if (match.index > last) runs.push({ text: text.slice(last, match.index) })
+    runs.push({ text: match[0], ref: true })
+    last = match.index + match[0].length
+  }
+  if (last < text.length) runs.push({ text: text.slice(last) })
+  return runs
+}

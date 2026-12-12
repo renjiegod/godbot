@@ -1,4 +1,4 @@
-import { MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
+import { MarkdownText } from '#godbot-client-primitives'
 import { createElement as h, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon } from './chat-ui.js'
 import { GodbotModal } from './modal.js'
@@ -6,8 +6,8 @@ import { ChevronDownIcon, ChevronRightIcon } from './team-ui/icons.js'
 import { t } from './team-ui/i18n.js'
 import { observeToolGroups } from './tool-call-groups.js'
 import { emptyToolStore, executionTools, toolPollDelay } from './execution-tools.js'
-import { processSegments, runningCalls } from './execution-segments.js'
-import { skillNameFromPath, toolKind } from '../host/team-runtime/shared/tool-kind.js'
+import { isRunningCall, processSegments, runningCalls } from './execution-segments.js'
+import { skillNameFromPath, toolKind } from '../shared/tool-kind.js'
 import { ProcessIcon, processLabel } from './team-ui/process-activity.js'
 
 const labels = {
@@ -19,6 +19,33 @@ const labels = {
   interrupted: '已中断',
 }
 const markdownLabels = { code: { copyLabel: '复制', copiedLabel: '已复制' }, footnotes: '脚注' }
+const agentActions = {
+  spawnAgent: 'Call an agent',
+  sendInput: 'Send input to agent',
+  sendMessage: 'Send message to agent',
+  followupTask: 'Send follow-up task',
+  interruptAgent: 'Interrupt agent',
+  listAgents: 'List agents',
+  wait: 'Wait for agents',
+  closeAgent: 'Close agent',
+  resumeAgent: 'Resume agent',
+  interacted: 'Send input to agent',
+}
+const agentStatuses = {
+  pendingInit: 'Pending',
+  pending: 'Pending',
+  waiting: 'Waiting',
+  running: 'Running',
+  completed: 'Completed',
+  interrupted: 'Interrupted',
+  errored: 'Failed',
+  failed: 'Failed',
+  declined: 'Declined',
+  shutdown: 'Closed',
+  closed: 'Closed',
+  notFound: 'Agent not found',
+}
+const activeAgentStatuses = new Set(['pending', 'pendingInit', 'waiting', 'running'])
 
 export const executionStyle = `
 .gb-execution-inline { align-self: stretch; min-width: 0; margin: 2px 0; color: var(--bt-ink); font-size: 13px; line-height: 1.5; }
@@ -54,6 +81,20 @@ export const executionStyle = `
 }
 .gb-tool-group.gb-execution-button[aria-expanded=true] { margin-bottom: 6px; }
 .gb-tool-group > svg { flex: none; width: 15px; height: 15px; color: var(--bt-ink-3); }
+.gb-tool-group:has(> .gb-tool-group-preview) { flex-wrap: wrap; }
+.gb-tool-group-preview {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.gb-tool-group-preview > :is(.gb-execution-name, .gb-execution-target) {
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-tool-group-preview > .gb-execution-name { max-inline-size: 12rem; }
 .gb-execution-list { display: grid; gap: 6px; min-width: 0; }
 .gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) {
   gap: 0;
@@ -211,13 +252,16 @@ export const executionStyle = `
   line-height: 17px;
   font-weight: 500;
 }
-.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-state {
+.gb-execution-tool:is([data-status=running], [data-status=pending]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=running], [data-agent-status=pendingInit], [data-agent-status=waiting]) {
   background: var(--bt-accent-soft, color-mix(in srgb, var(--bt-accent) 12%, transparent));
   color: var(--bt-accent);
 }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state,
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]),
 .gb-execution-error { color: var(--bt-danger); }
-.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-state {
+.gb-execution-tool:is([data-status=failed], [data-status=interrupted]) .gb-execution-trail .gb-execution-state,
+.gb-execution-state:is([data-agent-status=errored], [data-agent-status=failed], [data-agent-status=interrupted], [data-agent-status=notFound]) {
   background: var(--bt-danger-soft, color-mix(in srgb, var(--bt-danger) 12%, transparent));
 }
 .gb-execution-exit {
@@ -248,6 +292,15 @@ export const executionStyle = `
   min-width: 0;
 }
 .gb-execution-body h4 { margin: 0 0 4px; font-size: 12px; font-weight: 600; color: var(--bt-ink-2); }
+.gb-execution-agent { display: grid; gap: 8px; min-width: 0; }
+.gb-execution-agents { display: grid; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.gb-execution-agents > li { min-width: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); }
+.gb-execution-agent-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 10px; }
+.gb-execution-agent-heading strong,
+.gb-execution-agent-id { min-width: 0; overflow-wrap: anywhere; }
+.gb-execution-agent-id { display: block; color: var(--bt-ink-2); font-size: 11px; }
+.gb-execution-agent-message { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; }
+.gb-execution-agents .gb-execution-agent-message { margin-top: 6px; }
 .gb-execution-code { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; box-sizing: border-box; margin: 0; padding: 8px 10px; border: 0.5px solid var(--bt-line); border-radius: 8px; background: var(--bt-main); font: 12px/1.5 ui-monospace, monospace; }
 .gb-execution-code [data-diff=add] { color: var(--bt-green, #177246); }
 .gb-execution-code [data-diff=remove] { color: var(--bt-danger); }
@@ -296,7 +349,8 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
         } else quiet += 1
         const inProgress = toolId == null
           ? data.running || data.turns?.some(item => item.running)
-          : data.events?.some(item => item.status === 'running' || item.status === 'pending')
+          : data.events?.some(item => item.status === 'running' || item.status === 'pending' ||
+            item.agent?.agents?.some(agent => activeAgentStatuses.has(agent.status)))
         if (running || live && inProgress) timer = setTimeout(load, toolPollDelay(quiet))
       } catch {
         if (disposed) return
@@ -314,10 +368,10 @@ function useExecution(client, botId, sessionId, { turn, toolId, scope, expanded 
 }
 
 // A turn can render tools in several assistant and host-tool cells; they share one store.
-export function useExecutionTools(client, botId, sessionId, turn, enabled) {
+export function useExecutionTools(client, botId, sessionId, turn, enabled, withTurnState = false) {
   const key = JSON.stringify([botId, sessionId, turn])
   const store = useMemo(() => (enabled ? executionTools(client, botId, sessionId, turn) : emptyToolStore), [client, key, enabled])
-  return useSyncExternalStore(store.subscribe, store.read)
+  return useSyncExternalStore(store.subscribe, withTurnState ? store.readWithTurnState : store.read)
 }
 
 function press(text, onClick, props) {
@@ -400,22 +454,55 @@ function ToolOutput({ value, truncated }) {
     Object.keys(rest).length > 0 && h(Code, { value: rest })))
 }
 
+function AgentDetails({ agent, truncated, loaded }) {
+  const { model, reasoningEffort, prompt } = agent ?? {}
+  const agents = agent?.agents ?? []
+  return h('div', { className: 'gb-execution-agent' },
+    prompt && h(TraceField, { label: t('Agent prompt') },
+      h('p', { className: 'gb-execution-agent-message' }, prompt)),
+    model && h(TraceField, { label: t('Model') }, h('bdi', null, model)),
+    reasoningEffort && h(TraceField, { label: t('Reasoning effort') }, reasoningEffort),
+    agents.length > 0 && h(TraceField, { label: t('Agents') },
+      h('ul', { className: 'gb-execution-agents' }, agents.map(({ threadId, path, status, message }) =>
+        h('li', { key: threadId },
+          h('div', { className: 'gb-execution-agent-heading' },
+            h('strong', null, h('bdi', null, path || threadId)),
+            status && h('span', { className: 'gb-execution-state', 'data-agent-status': status },
+              Object.hasOwn(agentStatuses, status) ? t(agentStatuses[status]) : status)),
+          path && h('bdi', { className: 'gb-execution-agent-id' }, threadId),
+          message && h('p', { className: 'gb-execution-agent-message' }, message))))),
+    loaded && !prompt && !model && !reasoningEffort && agents.length === 0 && !truncated &&
+      h('p', { className: 'gb-execution-note' }, t('No agent details recorded')),
+    truncated && h('p', { className: 'gb-execution-note' }, t('Agent details were truncated')))
+}
+
 function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const [expanded, setExpanded] = useState(initiallyOpen)
   const { client, botId, sessionId, turn, scope, openWorkItem } = target
-  const live = running && (event.status === 'running' || event.status === 'pending')
-  const fetchable = typeof event.id === 'string' && event.id !== ''
+  const live = running && (event.agent != null || event.status === 'running' || event.status === 'pending')
+  const fetchable = Boolean(client) && typeof event.id === 'string' && event.id !== ''
   const readDetail = visible && fetchable && expanded
   const info = useExecution(client, botId, sessionId, { turn, toolId: event.id, scope, expanded: readDetail,
-    running: readDetail && live })
+    running: readDetail && live, live: readDetail && event.agent != null })
   const detail = { ...event, ...info.data?.events?.[0] }
   const status = event.status ?? detail.status
-  const statusLabel = !running && (status === 'running' || status === 'pending')
-    ? '终态未记录' : labels[status] ?? '状态未报告'
   const targetText = targetOf(detail)
-  const activityKind = detail.activityKind ?? toolKind(detail.name, targetText)
+  const activityKind = toolKind(detail.name, targetText, detail.activityKind)
+  const agent = detail.agent
+  const isAgent = activityKind === 'agent'
+  const finalStatusMissing = !running && (status === 'running' || status === 'pending')
+  const reportedAgentStatus = Object.hasOwn(agentStatuses, status) ? agentStatuses[status] : 'Status not reported'
+  const statusLabel = isAgent
+    ? t(finalStatusMissing ? 'Final status unavailable' : reportedAgentStatus)
+    : finalStatusMissing ? '终态未记录' : labels[status] ?? '状态未报告'
+  const agentAction = agent && Object.hasOwn(agentActions, agent.action) ? t(agentActions[agent.action]) : null
+  const recipients = agent?.agents ?? []
+  const agentTarget = recipients.length > 1 ? t('{count} agents', { count: recipients.length })
+    : recipients[0]?.path || recipients[0]?.threadId
+  const agentDetails = isAgent && (agent || (detail.input == null && detail.output == null))
   const skill = detail.input?.skill ?? detail.input?.name ?? skillNameFromPath(targetText)
-  const toolTarget = activityKind === 'skill' ? skill ?? targetText : targetText
+  const toolTarget = isAgent ? agentTarget ?? detail.target
+    : activityKind === 'skill' ? skill ?? targetText : targetText
   const locations = Array.isArray(detail.locations) ? detail.locations.map(locationText).filter(Boolean) : []
   const truncated = key => detail.truncatedFields?.includes(key)
   const durationLabel = Number.isFinite(detail.durationMs)
@@ -425,7 +512,7 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
   const output = detail.output ?? detail.outputDelta
   const changes = detail.changes != null || /^(?:Edit|MultiEdit|Write|WriteFile|ApplyPatch|apply_patch|FileChange)$/iu.test(detail.name ?? '')
   const heading = [
-    h('span', { key: 'action', className: 'gb-execution-action' }, h(ProcessIcon, { kind: activityKind }), processLabel(activityKind)),
+    h('span', { key: 'action', className: 'gb-execution-action' }, h(ProcessIcon, { kind: activityKind }), agentAction ?? processLabel(activityKind)),
     h('span', { key: 'name', className: 'gb-execution-name' }, detail.name || event.id || '工具'),
     typeof toolTarget === 'string' && h('span', { key: 'target', className: 'gb-execution-meta gb-execution-target', title: toolTarget }, h('bdi', null, toolTarget)),
     h('span', { key: 'trail', className: 'gb-execution-trail' },
@@ -447,10 +534,14 @@ function ToolRow({ event, target, running, visible, initiallyOpen = false }) {
     detail.cwd && h(TraceField, { label: '工作目录', truncated: truncated('cwd') }, h(Code, { value: detail.cwd })),
     detail.locations != null && h(TraceField, { label: '位置', truncated: truncated('locations') },
       h(Code, { value: Array.isArray(detail.locations) ? locations.join('\n') : detail.locations })),
-    h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' })),
-    h(ToolOutput, { value: output, truncated: truncated('output') }),
+    detail.summaryOnly && h('p', { className: 'gb-execution-note' },
+      t('Full tool input and output are available on the target computer.')),
+    !detail.summaryOnly && (agentDetails
+      ? h(AgentDetails, { agent, truncated: agent?.truncated || truncated('agent'), loaded: Boolean(info.data) })
+      : h(TraceField, { label: '输入', truncated: truncated('input') }, h(Code, { value: detail.input, empty: '未记录工具输入' }))),
+    !detail.summaryOnly && (!agentDetails || output != null) && h(ToolOutput, { value: output, truncated: truncated('output') }),
     detail.error != null && h(TraceField, { label: '错误', truncated: truncated('error') }, h(Code, { value: detail.error })),
-    changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
+    !detail.summaryOnly && changes && h(TraceField, { label: '文件变更', truncated: truncated('changes') }, detail.changes == null
       ? h('p', { className: 'gb-execution-note' }, '未记录文件差异')
       : h(FileChanges, { changes: detail.changes }))))
   const workItemId = event.workItemId
@@ -474,6 +565,8 @@ function Rows({ events, target, running, transcript = false, visible = true, ini
   }))
 }
 
+export { Rows as ExecutionRows }
+
 export function InlineExecution({ running, events, ...target }) {
   return processSegments(events).map(segment => segment.type === 'tools'
     ? h(InlineToolRun, { key: segment.key, target, running, events: segment.events })
@@ -481,20 +574,23 @@ export function InlineExecution({ running, events, ...target }) {
 }
 
 function InlineToolRun({ target, running, events }) {
-  const { sessionId, turn } = target
+  const { botId, sessionId, turn } = target
   const root = useRef(null)
   const disclosure = useRef(null)
   const [group, setGroup] = useState(null)
   useLayoutEffect(() => {
-    const binding = observeToolGroups(root.current, turn, setGroup)
+    const binding = observeToolGroups(root.current, JSON.stringify([botId, sessionId, turn]), setGroup)
     disclosure.current = binding
     return () => binding?.dispose()
-  }, [sessionId, turn])
+  }, [botId, sessionId, turn])
 
-  const inProgress = running ? events.filter(event => event.status === 'running' || event.status === 'pending').length : 0
+  const active = running ? events.filter(isRunningCall) : []
+  const latest = active.at(-1)
+  const targetText = latest && targetOf(latest)
   const visible = !group || group.open === true
   return h('div', { ref: root, className: 'gb-execution-inline', hidden: group?.concealed,
-    'data-gb-tool-count': events.length, 'data-gb-tool-running': inProgress },
+    'data-gb-tool-count': events.length, 'data-gb-tool-running': active.length,
+    'data-gb-tool-name': latest?.name || latest?.id, 'data-gb-tool-target': typeof targetText === 'string' ? targetText : undefined },
   group?.count && h('button', { type: 'button', className: 'gb-execution-button gb-tool-group', 'aria-expanded': group.open,
     'data-gb-tool-group': '', onClick: event => {
       event.currentTarget.focus({ preventScroll: true })
@@ -502,7 +598,10 @@ function InlineToolRun({ target, running, events }) {
     } },
   h(group.open ? ChevronDownIcon : ChevronRightIcon),
   h('span', null, t('{count} tool calls', { count: group.count })),
-  group.running > 0 && h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: group.running }))),
+  group.running > 0 && h('span', { className: 'gb-execution-meta' }, t('{count} running', { count: group.running })),
+  !group.open && group.toolName && h('span', { className: 'gb-tool-group-preview' },
+    h('bdi', { className: 'gb-execution-name', title: group.toolName }, group.toolName),
+    group.toolTarget && h('span', { className: 'gb-execution-target', title: group.toolTarget }, h('bdi', null, group.toolTarget)))),
   h(Rows, { events, target, running, visible }))
 }
 
@@ -543,7 +642,7 @@ export function ExecutionProcess({ client, botId, sessionId, turn, running, open
 }
 
 export function DelegatedToolsDialog({ client, botId, sessionId, turn, useWork, close }) {
-  const running = useWork(work => work.delegated?.[sessionId]?.turn === turn)
+  const running = useWork?.(work => work.delegated?.[sessionId]?.turn === turn) ?? false
   const scope = 'delegated'
   const info = useExecution(client, botId, sessionId, { turn, scope, running, live: true })
   const { data } = info

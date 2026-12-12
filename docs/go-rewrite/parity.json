@@ -94,6 +94,1497 @@
       "behavior": "The comparator allows an initializing workspace to appear empty and checks each subsequent materialized roster.",
       "dataFormat": "The recorder retains the initial probe alongside subsequent reads.",
       "goTask": "P0.3 supplies reproducible startup and roster checks for G1."
+    },
+    {
+      "delta": "f92e1f2b088de03d3ff4fe6e4778280bcd2e34d7cbeaace0bbf308667654168c",
+      "contract": "The additional reference covers twenty public read-only policy entries absent from the release scenarios.",
+      "behavior": "The JS harness captures and replays their real data, empty and refused responses against isolated dependencies.",
+      "dataFormat": "The checked-in reference records JSON request and response samples with case coverage.",
+      "goTask": "G1 compares the Go read handlers with the combined 61-endpoint JS reference."
+    },
+    {
+      "delta": "2bd6bbc423eedfccf60bf92175ae38ed9ca8d0e4876c64a48f125c6fa7a8efb9",
+      "contract": "Supplemental read samples now carry a retrievable synthetic input for Go replay.",
+      "behavior": "An optional export writes the stopped JS fixture and its normalized request metadata for a later isolated import.",
+      "dataFormat": "Developer-only exports include the dsh and work trees and the request alias mapping.",
+      "goTask": "G1 runs the standalone read handler against the recorded fixture."
+    },
+    {
+      "delta": "900bcc253d7c14c31c641339b1b7904aae759e2793b3e8c309789a32e43b310b",
+      "contract": "No endpoint changes. The client keeps the existing state field partActivity and calls section-save only on a writable host.",
+      "behavior": "On a read-only host the sidebar folds and opens sections in the window without writing them. A writable JS host still saves each fold; the DSH shell keeps ordering its sidebar by its own session list.",
+      "dataFormat": "None; section settings and stored state are unchanged.",
+      "goTask": "G1 read-only navigation: the standalone Web shell orders Bots by partActivity, which the Go host computes like DSH's session list."
+    },
+    {
+      "delta": "ba61dbe459668b1a32e639a8a7312ff48295f127c681ca15a133195a80a4a6e6",
+      "contract": "No endpoint changes.",
+      "behavior": "Folds a read-only window made are dropped when the host's read-only state changes, and a move a read-only host refuses no longer opens the section. A writable JS host behaves as before.",
+      "dataFormat": "None.",
+      "goTask": "G1 read-only navigation: the standalone shell orders a Bot's parts only by the host's partActivity, which the Go host takes from the user's last prompt in sequence like DSH's session list."
+    },
+    {
+      "delta": "2a8276a7261183e735655ae8d65741dd8e3116c2e2720391c4682cac2ca5e9b2",
+      "contract": "The frozen cases and the published 0.2.71 API are unchanged; the release suite gains G2-STEER, a steered model-routed private chat recorded on the published 0.2.71 archive, and the frozen corpus index lists it as its 48th case.",
+      "behavior": "The e2e runner can build and drive the Go host (--host go, test/e2e/go-host.mjs): the G2 suite runs BOT-RESTART-RESUME and G2-STEER unchanged and the G2 parts of ten more cases, and replays model requests against the JS goldens. JS runs keep their behavior.",
+      "dataFormat": "Adds G2-STEER.json.gz to contracts/golden/release-v0.2.71 and its index entry, and G2-STEER to the release cases of five endpoints in the read-only coverage; no stored-data format changes.",
+      "goTask": "Closes the e2e half of gate G2 (P2 e2e wiring): the Go host passes BOT-RESTART-RESUME and G2-STEER in full with matching model requests, and the G2 parts of E0, CONVERSATION-TOOLS, DRAFT-ATTACHMENTS, NEW-SESSION, WORKSPACE-CAPABILITIES, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX, E4, BOT-USER-FOLLOWUP and E5."
+    },
+    {
+      "delta": "eb35537285526ee908267925bf4e299709eb32604afb6ec7965127ee6dc9b0f9",
+      "contract": "No endpoint changes. The shared ApprovalCard is exported and takes an optional answerHere prop; client.js and the host build ID are rebuilt from it.",
+      "behavior": "Unchanged in the DSH shell: without answerHere a Bot's own-chat approval still opens that chat and a group approval is answered in the details panel. The standalone Web shell passes answerHere to answer own-chat approvals above its composer with approval-answer.",
+      "dataFormat": "None; approval cards, team state and stored data are unchanged.",
+      "goTask": "P2.7 writable Web shell: the standalone composer answers the Go host's work.approvals cards in place, beside send, stage-image, stop-chat, answer-question and the session/state and session/updateQueue queue methods."
+    },
+    {
+      "delta": "fff0b1aab8fa552ddd7e0e2a4404f8aab56455e5507d665e20741340da40d972",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner accepts --suite g3 and the G3 case ids on --host go (test/e2e/go-g3.mjs).",
+      "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts; --suite g3, or a single --case, runs the frozen files of E1, AGENT-MODEL-OPTIONS, LOCAL-SIGNIN, BOT-RESTART-RESUME, DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP, Bots on the fake local agent CLIs; L-CLAUDE and L-CODEX can run there by --case and stay out of the suite.",
+      "dataFormat": "None; no stored data or golden traces change.",
+      "goTask": "Gate G3 (P3 host wiring): CLI Bots as turn executors on the writable Go host; AGENT-MODEL-OPTIONS, LOCAL-SIGNIN and BOT-RESTART-RESUME pass unchanged, and the cases that need P4 (MCP connectors, message_bot) report the line they stop at."
+    },
+    {
+      "delta": "d7d9d9697ab3caf2c0d7fa951a11a3c183c0fc91c9ad8524de209dad7ccae6fb",
+      "contract": "The frozen cases and the published 0.2.71 API are unchanged; the e2e runner gains a p4-1 suite for the Go host.",
+      "behavior": "scripts/e2e.mjs --host go accepts --suite p4-1, which runs the frozen group and handoff cases (BOT-HANDOFF-ROUTING, BOT-CONVERSATION-REFERENCE, BOT-MESSAGE-ROUTING, E9, BOT-FAILOVER-SECTIONS) whole from their unchanged files; the G2 suite and JS runs keep their behavior.",
+      "dataFormat": "None; no golden, fixture or stored-data format changes.",
+      "goTask": "P4.1 group chats and Bot-to-Bot delivery on the writable Go host: the frozen handoff and routing cases run unchanged against message_bot, the persistent Bot inbox, conversation routing and group rounds."
+    },
+    {
+      "delta": "8d831393e0e91d3a1a93c4b635320a30655dcab5e8fc8741b431a3fdb350366c",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go now offers the g2, g3 and p4-1 suites side by side; go-g2.mjs keeps exporting goP41Cases and the runner composes the suites.",
+      "behavior": "JS runs are unchanged. On --host go, --suite g2 runs the G2 parts; --suite g3 and --suite p4-1, or a single --case, run the frozen files that G3 or P4.1 lists (G3's entry wins for a case both list).",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: P4.1 group chats and the Bot inbox merged onto the G3 host (go-p4-integration)."
+    },
+    {
+      "delta": "5a19c23dc57db91a9bf8cc7b71a9494aa7ee86a24493522a765831565bb3d68e",
+      "contract": "No frozen case, endpoint or golden changes. Only the notes of the Go host's case lists change (test/e2e/go-g2.mjs E4, test/e2e/go-g3.mjs E1, L-CLAUDE, L-CODEX): where each frozen file now stops.",
+      "behavior": "JS runs are unchanged. On --host go the same files run; E1 and E4 now pass their tickets MCP connector part and stop later (E1.mjs:152 message_bot, E4.mjs:16 task board), as the notes say.",
+      "dataFormat": "None; no stored data or golden traces change.",
+      "goTask": "P6 connectors: the MCP connector client, its management endpoints, OAuth and the CLI bridge on the writable Go host (docs/go-rewrite/connectors.md)."
+    },
+    {
+      "delta": "30330199bfbacca050f027f01fccf4036b16caf5afb338ea9019d27311926323",
+      "contract": "No frozen case, endpoint or golden changes; the Go case notes in test/e2e/go-g2.mjs and go-g3.mjs carry both branches' notes.",
+      "behavior": "JS runs are unchanged. On --host go the g2, g3 and p4-1 suites run as before; E1 now gets through its connector part on the Go host.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: MCP connectors (P6, go-p6-connectors) merged onto G3 + P4.1 (go-p4-integration)."
+    },
+    {
+      "delta": "6d77e9702f112c151ea286f388bd18df3e583a62654c9f402d534ac23c503d25",
+      "contract": "No frozen case, endpoint, golden or CLI contract changes. The e2e runner accepts the P4.5 case ids on --host go (test/e2e/go-p45.mjs); the Go host driver puts a launcher of the Go build's godbot command where the JS install kept bin/godbot.mjs.",
+      "behavior": "JS runs are unchanged. On --host go, a single --case runs the frozen files of E4, E4-FULL, E5, E6, E8, E10, E11, E17 and WORKSPACE-CAPABILITIES (--suite g2 still runs the G2 parts of E4, E5 and WORKSPACE-CAPABILITIES), and E8-WORKSPACE runs E8 without its task assignment (test/e2e/go/E8.mjs). The frozen cases' ci.cli, ci.mcp and workspace calls run the Go command.",
+      "dataFormat": "None; no stored data or golden traces change. The Go workspace backup writes the JS dsh-godbot-workspace/v2 bundle.",
+      "goTask": "P4.5 command line and backup: godbot run/wait/inspect/export/mcp match bin/godbot.mjs, godbot mcp --bridge is the ACP stdio MCP bridge, godbot workspace backup/restore/recover/rollback reads and writes v2 bundles (docs/go-rewrite/commands.md)."
+    },
+    {
+      "delta": "158fcd7d28cef8379973b515910e84f2e1090d872f28f6f1feb7e0e65fbf0c74",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-5 suite (test/e2e/go-p45.mjs) beside g2, g3 and p4-1; a single --case runs the frozen file that G3, P4.1 or P4.5 lists.",
+      "behavior": "JS runs are unchanged. On --host go, --suite g2 still runs the G2 parts of E4, E5 and WORKSPACE-CAPABILITIES; any other run takes their P4.5 entries (frozen files through the Go command line).",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: command line and workspace backup (P4.5, go-p4-5-cli) merged onto G3 + P4.1 + MCP connectors (go-p4-integration)."
+    },
+    {
+      "delta": "5e6cd9109894b26f7ac726e1bfbc5aa0dcc3f7e6fce387e43e26bb66ff6d7bcf",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner accepts --suite p4-4 and the P4.4 case ids on --host go (test/e2e/go-p4-4.mjs). The Go Web shell's composer renders the shared ComposerPlus, so the conversation schedules chip and the + menu's Scheduled task item are where the frozen CONVERSATION-SCHEDULES case looks for them ([data-composer-card] .gb-auto-chat-chip, .bt-plus).",
+      "behavior": "JS runs are unchanged. On --host go, --suite p4-4 runs CONVERSATION-SCHEDULES, E14, E6, E5 and E4 from their frozen files and reports where each stops. In the Go Web shell a Bot or group conversation shows its schedules chip and the team's + menu (files, a goal, a scheduled task) beside the attach button.",
+      "dataFormat": "None in the JS host. The Go host keeps conversation schedules in the dsh schedule unit (dsh_storages schedule, dsh v2 format) and routines, grants, webhooks and GitHub sources in the records collections the JS host used.",
+      "goTask": "P4.4 scheduling and automation: one scheduler (internal/schedule) for conversation schedules, routines and GitHub polls with latest-only catch-up; the automation API, its grants and HMAC webhooks; the schedule endpoints, the Automation page's dispatch actions and the automation tool on the writable host."
+    },
+    {
+      "delta": "44d6683eaefb7039e97c1bf11fc0416e2530bee93fae1b467202ef71d36b01c1",
+      "contract": "No frozen case, endpoint or golden changes. test/e2e/go-p4-4.mjs registers E6, E5 and E4 for --host go.",
+      "behavior": "JS runs are unchanged. On --host go the automation cases run their frozen files and report their first stop.",
+      "dataFormat": "None.",
+      "goTask": "P4.4: the task board view the CI credentials sit on (team-workspace.management), the e2e receipt commit gate and the writable host's automation listener."
+    },
+    {
+      "delta": "33e5bbf76b3dd83396df7dc873cc680a19f0abf767ef7a2f9d5a3792a0155a22",
+      "contract": "No frozen case, endpoint or golden changes. The Go host driver copies this checkout's bin/godbot.mjs to where the JS package installed the CLI (host.home/profiles/web/node_modules/dsh-godbot/bin), the path automation-client.mjs runs; the P4.4 registry records each case's stop.",
+      "behavior": "JS runs are unchanged. On --host go the automation cases call the Go host's automation API through the frozen JS CLI until godbot run (P4.5) replaces it.",
+      "dataFormat": "None.",
+      "goTask": "P4.4: run E5, E6 and E4 against the Go host's automation API with the CLI they call; P4.5 moves the cases to godbot run."
+    },
+    {
+      "delta": "2317ac66806206c9d2f4e3832ef274f37a139af35bf03a44f8d402c5e8faa532",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-4 suite (test/e2e/go-p4-4.mjs) beside g2, g3, p4-1 and p4-5; the Go driver keeps installing the Go command line where the JS package put bin/godbot.mjs.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3, P4.1, P4.4 or P4.5 lists (P4.4's notes win for E4, E5 and E6).",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: scheduling and automation (P4.4, go-p4-4-schedule) merged onto G3 + P4.1 + connectors + P4.5 + P7."
+    },
+    {
+      "delta": "9cd9f7660f457ee365743994b501bdb193a5058cb8abd9d38b3070ba436c5f46",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains the p4-2 suite (go-g2.mjs exports goP42Cases: BOT-GOALS, BOT-SKILLS, COMMAND-QUIET, BOT-MANAGEMENT, BOT-FAILOVER-SECTIONS with the steps where each stops). The Go web shell's composer gains the Bot goal chip and /goal; its feed client listens to a new turn-end event of the Go host. The internal/llm conformance test counts fixture calls before a case's first request.",
+      "behavior": "JS runs and the JS client are unchanged. On the Go host the web composer runs /goal through bot-goal-command, lists the goal first in the / menu, queues an Enter pressed before the previous send is answered, and the details panel re-reads run stats when a turn ends.",
+      "dataFormat": "None for the JS host; the Go host writes the JS formats (memory files and journal, state.botGoals, capabilities, bot.disabledSkills, learning/state.json).",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
+    },
+    {
+      "delta": "7ba6aeed71f4c92a295f05626cd0e8f9007ef923e4a8ac4b06b70f4cb7ff6735",
+      "contract": "No frozen case, endpoint or golden changes: go-g2.mjs records BOT-FAILOVER-SECTIONS' first stop on the Go host at line 220.",
+      "behavior": "None for the JS host; the Go host tells a Bot its learning cards (godbot-learning context) and its read path shows a started goal attempt as running.",
+      "dataFormat": "None.",
+      "goTask": "P4.2 goals, memory and skills (go-p4-2-memory)."
+    },
+    {
+      "delta": "9c5aafe65f7ec4d1e58257ba1a8e6163426837b9fc1324fc642e1014c508c36d",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-2 suite (goP42Cases in test/e2e/go-g2.mjs) beside g2, g3, p4-1, p4-4 and p4-5.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3, P4.1, P4.2, P4.4 or P4.5 lists.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: goals, memory and skills (P4.2, go-p4-2-memory) merged onto G3 + P4.1 + connectors + P4.5 + P7 + P4.4."
+    },
+    {
+      "delta": "f4662581cfa24a92fb35bd594cdc6381b3bb41afe1c602658f485c929c4e90f0",
+      "contract": "No frozen case, endpoint, golden or JS host change. The e2e runner gains the p4-3 suite on --host go (test/e2e/go-p43.mjs); the Go host driver links <home>/godbot/web/godbot.sqlite3 to the Go home's godbot.db so a case that seeds the JS tables while the host is stopped (WORK-BOARD-SCALE) writes the same tables.",
+      "behavior": "JS runs are unchanged. On --host go, --suite p4-3 or a single board or workflow --case runs the frozen files on the writable Go host.",
+      "dataFormat": "None; the Go host writes records and board_* rows in the JS formats and no fixtures or golden traces change.",
+      "goTask": "P4.3 work board and workflows (go-p4-3-board)."
+    },
+    {
+      "delta": "4bb40d88ec0fc869f84c2ffbbac26b3f3dd10226810b5baa3b9cb227163cb63f",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-3 suite (test/e2e/go-p43.mjs) beside g2, g3, p4-1, p4-2, p4-4 and p4-5.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that G3 or a P4 step lists.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: work board and workflows (P4.3, go-p4-3-board) merged onto G3 + P4.1 + P4.2 + P4.4 + P4.5 + connectors + P7."
+    },
+    {
+      "delta": "cccc029ad7077e968b798bcfd9bf86795942ed9fdeb4d6620cf546521bdc6b80",
+      "contract": "No frozen case, endpoint or golden changes. The Go host's e2e driver also offers the JS host's <home>/godbot/web/team-workspace/state.json as a view of the stopped host's team fields, as it already did for inflight.json; the G3 suite notes drop the P4 stops.",
+      "behavior": "JS runs are unchanged. On --host go, a stopped host leaves state.json (team_fields as one object) and a field a case changed there goes back into godbot.db before the next start; DELEGATED-TOOL-DETAILS, BOT-DELIVERY-INBOX and BOT-USER-FOLLOWUP run whole from their frozen files.",
+      "dataFormat": "None; the file is a test view of godbot.db, written only by the e2e driver; no stored data, fixtures or golden traces change.",
+      "goTask": "G3 closeout: the persistent Bot inbox delivers into local agent CLI turns (native Codex steer, receipts, restart reconciliation, delegated progress) on the writable Go host."
+    },
+    {
+      "delta": "32ccb415be139854c28c49a9b015937e5fd29329283aad83c06cf66956cb83bf",
+      "contract": "No frozen case, endpoint or golden changes. The Go case notes (test/e2e/go-g3.mjs) and the Go driver's state.json mirror carry both branches; the web e2e browser test clicks the tool-details toggle only when it exists.",
+      "behavior": "JS runs are unchanged. On --host go the g3 suite runs the G3 closeout's frozen cases beside the P4 suites.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: G3 closeout (go-g3-closeout, CLI Bots and the Bot inbox, E9 mention chip) merged onto G3 + P4.1–P4.5 + connectors + P7."
+    },
+    {
+      "delta": "99ae134be7c8ebf384eb00034eb452038b6425230af3c6ab88685160d66e1ff6",
+      "contract": "No frozen case, endpoint or golden changes; only E1's note in test/e2e/go-g3.mjs changes.",
+      "behavior": "JS runs are unchanged. On --host go E1 still runs its frozen file; the note names its new first stop (E1.mjs:182).",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 integration: record E1's stop after the connectors and the G3 closeout merged."
+    },
+    {
+      "delta": "1c6f2ffbd2e95630c5d5acaf368aa9ccc0d0b1c7c5e31cf55f6f9ae93e55401a",
+      "contract": "No frozen case, endpoint, golden or JS host change. The Go-host e2e registries (test/e2e/go-p4-4.mjs, go-p45.mjs) record where each automation case stops now that the Go host starts Bot task and workflow runs on its work board: E4, E5, E6, E8, E17 and CONVERSATION-SCHEDULES carry no stop; E14, E4-FULL, E11 and WORKSPACE-CAPABILITIES name their new first stop.",
+      "behavior": "JS runs are unchanged. On --host go the registries only annotate the report (rest); the frozen files run as before.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 automation runs on the work board (go-p4-runs): schedule.Runs on the writable host."
+    },
+    {
+      "delta": "df7e35f9c39bb8f3f4e9d62e9356ad5ea93730e257b91628eab79ed80fb33f4e",
+      "contract": "No frozen case, endpoint or golden changes. scripts/e2e.mjs gains --suite web on --host go, listing the Web shell and chat surface cases in test/e2e/go-web.mjs; test/e2e/go/E13-AGENTS.mjs runs the parts of the frozen E13 that need no sandbox account, with its actions and assertions unchanged.",
+      "behavior": "JS runs are unchanged. On --host go, --suite web (and --case for its ids) runs NEW-SESSION, DRAFT-ATTACHMENTS, CONVERSATION-TOOLS, E13, E13-AGENTS, BACKGROUND-REPLY, E2 and SANDBOX-ACCOUNT-SWITCH, each case noting where it stops.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4 Web shell and chat surface (G4): native terminal takeover (dsh terminal RPCs), custom ACP agents and local-agent-usage on the writable Go host."
+    },
+    {
+      "delta": "a09192b1ac22b3e8f635f85ef8281b40247c90e66d186c83f5dd2d1e4ab4efb8",
+      "contract": "No frozen case, endpoint or golden changes. The Go case notes (test/e2e/go-g2.mjs rest) move BOT-FAILOVER-SECTIONS's first stop from :220 to :275.",
+      "behavior": "JS runs are unchanged. On --host go the Go Web shell draws a group chat's rows as the DSH shell's group Session (user rows .bt-umsg, member messages with .bt-group-work, round event lines), and a member's failed round turn hands the user's task to backup Bots in the same group.",
+      "dataFormat": "Group book lines and member posts written by the Go host carry work {sessionId, turn, tools}, the field JS group lines already carry; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.1/P4.3 leftovers (go-p4-groups-2): WORK-BOARD group chat view and ROOM-BACKUP failover."
+    },
+    {
+      "delta": "a6a0192a51507dc1fbef82806640c31a44963f8dd07e506333b654805c5cd52e",
+      "contract": "No frozen case, endpoint or golden changes. The e2e runner on --host go gains a p4-6 suite (test/e2e/go-p46.mjs: E7, E15, NEW-SESSION-HANDOFF, TURN-OUTCOMES, and BOT-MANAGEMENT and E11 by name); the rest notes of BOT-MANAGEMENT (go-g2.mjs) and E11 (go-p45.mjs) name where they now stop.",
+      "behavior": "JS runs are unchanged. On --host go a single --case runs the frozen file that a G3 or P4 step lists; E7's fixture clock (GODBOT_E2E_EPOCH) reaches the Go host as a GODBOT_TEST=1 seam.",
+      "dataFormat": "None; no stored data, fixtures or golden traces change.",
+      "goTask": "P4.6 usage and budgets (go-p4-6-usage): usage receipts, budget.view/configure, held work, quota fallback."
+    },
+    {
+      "delta": "89cd9228e6a288e73e7d094aa54c556171f7be9b830c8618f20b29039836b45e",
+      "contract": "Usage budgets and standalone Web cases remain independently selectable.",
+      "behavior": "Usage limits gate all routed turns before native chat admission.",
+      "dataFormat": "Budget receipts persist through host shutdown.",
+      "goTask": "P4.6 integration."
+    },
+    {
+      "delta": "6335346620ecfd77dc73e9006648f574ce4aa6640438452023ba889e3fed9e75",
+      "contract": "The JS release roster remains the reference for strict Go runs.",
+      "behavior": "Each Go release case runs its complete file or records a blocking reason.",
+      "dataFormat": "Reports retain candidate and per-case provenance.",
+      "goTask": "P4 and P8 verification."
+    },
+    {
+      "delta": "aa11ce6356997f7cac4b53a9be6b20c1d5bbfe63cc2164639392a1238d3c97de",
+      "contract": "Work-board routes and card actions carry the same requests.",
+      "behavior": "A CSS viewport bound applies until the sidebar sends its resized geometry.",
+      "dataFormat": "No stored layout preference changes.",
+      "goTask": "P4 narrow work-board acceptance."
+    },
+    {
+      "delta": "780b2b0763d523a02790559a61c53ff2d494f06bd1980fd7a10704152e0f5766",
+      "contract": "The E14 check follows the current automation link and checks the same task ID.",
+      "behavior": "Android cases can run against an isolated Go host and relay.",
+      "dataFormat": "Evidence preserves the candidate build identity.",
+      "goTask": "P4 and P5 compatibility verification."
+    },
+    {
+      "delta": "7005af1481c60e323b5b7aa3c5dc77e0db80585aa0d944179359604c37184589",
+      "contract": "Registers TURN-OUTCOMES on the Go e2e runner without changing the frozen case or golden.",
+      "behavior": "The Go host classifies interrupted Claude turns, keeps late receipts and captured text in the original turn, and exposes completion timings when requested by the standalone Web shell.",
+      "dataFormat": "The Web shell opts into turn-completion rows. The existing mobile response shape and the persistence schema stay compatible.",
+      "goTask": "G4 closeout: local Claude turn outcomes and late tool receipts."
+    },
+    {
+      "delta": "328377b621ab62936de84d53b3968427790e01f7fa6134323a9e6e78a0365bf6",
+      "contract": "Registers NEW-SESSION-HANDOFF on the Go e2e runner without changing the frozen case or golden.",
+      "behavior": "The Go host respects CLI self-compaction and hands a conversation on at a stopping point or after a failed steward decision past the hard line. It asks for a note using bounded chat history in a separate read-only CLI session. A compact decision waits for native self-compaction.",
+      "dataFormat": "The existing part, conversation and handoff-note formats are reused.",
+      "goTask": "G4 closeout: local CLI context stewardship and handoff."
+    },
+    {
+      "delta": "efa31dca962e3abdbae05f78507b4b707ed0836b5b20da9a57893237a2b77a3d",
+      "contract": "Adds the authenticated browser-only migration-readings endpoint, with an e2e case using the packaged JS host and Go verifier. The prior 212 endpoint entries, Android capabilities and frozen goldens keep their contract.",
+      "behavior": "The JS bridge collects all pages of Bot and group chats and board cards, schedules, per-scope memory and per-Bot usage through its read APIs. Migration verify compares a staged Go home before cutover.",
+      "dataFormat": "Schema 1 private migration-readings.json is sealed by the snapshot manifest and retained as verification evidence. The report lists counts and fixed codes.",
+      "goTask": "P7 bridge readout export and comparison, including legacy structural check and rejection of altered or missing bridge evidence."
+    },
+    {
+      "delta": "a05ac00decfb6ec2ad264ac139a8f8ba854884474e6f79093051815ddbbb7c1b",
+      "contract": "The authenticated JS bridge readout and existing client routes coexist.",
+      "behavior": "Go verifies snapshot-bound readouts and shares the runtime vault on opt-in migration.",
+      "dataFormat": "Snapshots keep private readouts and vault references separate.",
+      "goTask": "P7 migration verification."
+    },
+    {
+      "delta": "dfdc25cad82b6076880f15da549cdcdf91f82b835e979af49437fdcc2bbc087a",
+      "contract": "Android owner automation endpoints use the same scheduler as Web.",
+      "behavior": "E14 closes the board after checking the matching task.",
+      "dataFormat": "Schedule ownership and persisted request shape are shared.",
+      "goTask": "P4 scheduling and P5 Android verification."
+    },
+    {
+      "delta": "b039cd06f4200cc7fe36c2b5d56f862521d4323888187c6163be8ce478c19914",
+      "contract": "The standalone owner browser can read New-session metadata, opt into direct delegation and reasoning rows, batch execution.history onlyTools, and open structured inline tool receipts. The mobile chat and detail contracts are unchanged. Frozen E1, NEW-SESSION and DRAFT-ATTACHMENTS cases are unchanged.",
+      "behavior": "Go standalone restores a returning draft’s caret, draws the new-session divider and renders inline CLI tools and reasoning in transcript order. The shared tool row also recognizes skill file reads when the receipt reports a read.",
+      "dataFormat": "No schema, fixture or golden changes. Go native receipt writes preserve the original Claude tool name and store ACP file diffs using existing execution-history fields.",
+      "goTask": "G3 E1 and G4 standalone Web chat parity (GB-181)."
+    },
+    {
+      "delta": "a0a6670559f804c7b626d69bbdb5172e9751e2c2697578ac8c4db3ac2db8c2d5",
+      "contract": "Browser owner tool details and turn presentation share private delegation rules.",
+      "behavior": "Standalone chat surfaces full receipts, reasoning, draft restore and session-opening markers.",
+      "dataFormat": "Phone chat and persisted session data retain existing visibility defaults.",
+      "goTask": "P3 and P4 browser parity."
+    },
+    {
+      "delta": "c7afba2c67e339a07c43fc46b1d191590e25d5af0162602786381e5388eab872",
+      "contract": "The Go host reports live task summaries under work.background, reads live task output, and accepts background-stop from profile owners. The Web shell opts into backgroundEvents on bot chat. The BACKGROUND-REPLY frozen case is unchanged.",
+      "behavior": "The Go shell marks notices unread when their part is away, labels autonomous task replies, and lists, tails and stops background tasks through the shared task controls. Opening or starting a conversation preserves a different part with background work.",
+      "dataFormat": "No schema change. The task summary converts the native task timestamp to epoch milliseconds.",
+      "goTask": "P4 Web shell background-reply, task output and stop parity (GB-181)."
+    },
+    {
+      "delta": "939b580f0ef486e8a83a3915476a8cef96581c374891b073596f5bbea1cd6eda",
+      "contract": "The standalone browser uses the same background task control and notices contracts.",
+      "behavior": "Background work stays visible and interruptible after switching sessions.",
+      "dataFormat": "Persisted task and chat data keep existing shapes.",
+      "goTask": "P4 background reply compatibility."
+    },
+    {
+      "delta": "47f288052b1fc9347cc4e6a3ee525d70bdec18ff5eb30b418843165e51547e3e",
+      "contract": "Adds authenticated browser-only migration preview start, status and stop. The Go CLI adds migrate preview. The 0.3.x JS About page offers migration export and an opt-in candidate preview.",
+      "behavior": "The bridge copies and hashes a locally provisioned candidate, exports current readings, starts an isolated read-only Go workspace after verification, and closes the process and temporary copy on request or host shutdown.",
+      "dataFormat": "The staged snapshot and home are private temporary data. Browser status gives counts and the one-time local login, without reporting workspace content or credential values.",
+      "goTask": "P7 staged migration preview and authenticated Net/Browser acceptance, before installed-service cutover."
+    },
+    {
+      "delta": "1d8e02e66cc9dbcafbcebdf190e30ae2cadfe9a6eae334a0f01b8021ce749b30",
+      "contract": "Keeps the existing preview and migration contracts. The preview e2e follows the actual one-time-login redirect, and the migration e2e invokes the interruption suite on the packaged 0.3.x profile.",
+      "behavior": "A browser click begins navigation with the original login token before the About control switches to a normal link. The isolated bridge fixture is reimported after every checkpoint interruption.",
+      "dataFormat": "No change to stored formats.",
+      "goTask": "P7 actual About click acceptance and fourth-generation fixture resume verification."
+    },
+    {
+      "delta": "855726775432a332b0fc016839eb37598124ee7161e2f60dfd9c5a7ba1525e4a",
+      "contract": "The bridge About entry can stage and authenticate an isolated read-only Go host.",
+      "behavior": "The browser redeems a one-time login before the preview link changes.",
+      "dataFormat": "Legacy source stays intact and bridge fixture imports resume.",
+      "goTask": "P7 bridge user entry."
+    },
+    {
+      "delta": "a0581b9f644dbb04f04e5e092bc865f53f97daca0c4100e8745cbbe566b03fa5",
+      "contract": "Adds the Go-native UPDATE case for an isolated signed feed. The JS host retains its frozen UPDATE and team wire endpoints. The strict Go release suite still blocks on managed automatic restart and failed-start rollback.",
+      "behavior": "The writable Go host retains update mode, stages a signed archive, checks work and terminal activity before activation, and keeps a recoverable fixed binary receipt. The standalone case verifies explicit restart and rollback.",
+      "dataFormat": "The imported update-settings document stores mode. versions/state.json accepts a pending version and SHA-256 to recover an interrupted activation.",
+      "goTask": "P7 signed in-process updater, persistent options, activation gate and local restart/rollback evidence."
+    },
+    {
+      "delta": "eed26e4768635facfa9d54b81f6f4442668e9756156005ba914d7d3d64616c71",
+      "contract": "No frozen case, JS runtime, endpoint, golden or CLI contract changes.",
+      "behavior": "The Go-host acceptance registry removes the obsolete E4-FULL stop after the frozen Bot- and group-bound full-team CI case passes.",
+      "dataFormat": "No data format change.",
+      "goTask": "G4 full-team CI runs and the Work Board (GB-186)."
+    },
+    {
+      "delta": "fb9ac7b701797c7a5dce3b71ff6fb429cfb7a9e10682d30309386a53f48b49d7",
+      "contract": "No API shape changes.",
+      "behavior": "Exercise the standalone startup recovery flow and the same conversation, model and settings checks. The JS shell continues to run its DSH-specific paint checks. The Android board check selects the exact user message in either rendered chat.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 E0 and paired board conversation"
+    },
+    {
+      "delta": "a18625da107a218f3f140b59f6c333624e856e652207d87cacd9b374509f8184",
+      "contract": "No frozen case, JS runtime, endpoint, golden or CLI changes.",
+      "behavior": "The Go-host acceptance registry clears the E15 stop after the frozen local and sandbox account usage and quota journey passes.",
+      "dataFormat": "No data format change.",
+      "goTask": "G4 and G6 local-agent usage and quota (GB-186)."
+    },
+    {
+      "delta": "e9709117272c27ba517eb81fb74be539a9f2f3f8918e50b7bf0bbdcb68830031",
+      "contract": "Go inline timeline adds botTarget to message_bot receipts.",
+      "behavior": "Click a sent message to open the existing Bot exchange and read its durable delivery state.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 PHONE-BOT-DELIVERIES"
+    },
+    {
+      "delta": "669bc95cdeec211fa4b072af139d413e5917a045d18b6f5aa64f9015e1e23749",
+      "contract": "No API shape changes.",
+      "behavior": "Rebuild the bundled browser asset for the shared delivery row.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 PHONE-BOT-DELIVERIES"
+    },
+    {
+      "delta": "9e68642951d24593a714c8046f570275bdeb618246239d3af83d17040f912f95",
+      "contract": "No deployed endpoint shape changes.",
+      "behavior": "The frozen E12 and UPGRADE-PREVIOUS checks migrate an actual staged JS profile with the Go CLI before exercising the new writable host.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 archived migration"
+    },
+    {
+      "delta": "90862a771c6d703d131c0c55fcb11e015d2c910b609df133ec9731167eede669",
+      "contract": "The strict Go release suite selects the rewritten native UPDATE case. The frozen JS UPDATE case and team API shape are unchanged. The service CLI supports an opt-in managed launcher.",
+      "behavior": "A managed update drains admission and returns a worker restart request. A supervisor confirms the version at a live HTTP boundary. Two failed starts before that boundary restore the previous binary and suppress the failed release.",
+      "dataFormat": "The version receipt tracks pending boot health, attempt counts and the rejected version. The private readiness and lifetime pipes carry no workspace contents.",
+      "goTask": "P7 isolated managed activation, verified boot, automatic two-failure rollback and retained-workspace E2E."
+    },
+    {
+      "delta": "f5a5a17885b5576e0548936380280e610c01396b9ecc2986a3d34283a9dd32eb",
+      "contract": "Go-managed update checks exercise the standalone host supervisor and its signed fixtures.",
+      "behavior": "Drain active work, restart after activation, and roll back after two unconfirmed starts.",
+      "dataFormat": "Record boot confirmation and bounded rollback attempts.",
+      "goTask": "GB-186 managed Go host UPDATE"
+    },
+    {
+      "delta": "6dec9454e42e8b66cf982624f5c4122d07569b04099e7116b6bcc289c28696d7",
+      "contract": "The previous official JS package now runs through Go migration in the strict roster.",
+      "behavior": "Expose the shared work capsule in standalone Web and use managed startup for the standalone installer.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 UPGRADE-PREVIOUS and PHONE-MEMBER-WORK"
+    },
+    {
+      "delta": "f4c3036a9cca98daa5e709a0521b15b4804b3d175ab6759cab7e4aea83f33f7c",
+      "contract": "Runs the unchanged SANDBOX-ACCOUNT-SWITCH case on a writable Go host.",
+      "behavior": "In the isolated sandbox fixtures, the Go test driver projects committed Bot and native session rows into the JS state file and applies the stopped fixture’s account and switch-mark edits directly to SQLite. The production host verifies native terminal ownership, keeps prior history, and starts the selected account on a new part.",
+      "dataFormat": "The test-only state.json view keeps legacy Bot, native binding and switch-marker spelling. The running host reads and writes its existing SQLite rows.",
+      "goTask": "P6 external Antigravity sandbox chat, terminal handoff, owner account changes and interrupted-switch recovery."
+    },
+    {
+      "delta": "999e16bef44550d462778ef0aed33d2a593a5a0472c1d6a4df40ee099ba7f371",
+      "contract": "Use the durable SQLite runtime rows for the sandbox switch fixture.",
+      "behavior": "Keep the Web draft in the same conversation during a sandbox account change while preserving focus and work controls.",
+      "dataFormat": "No data format changes outside the sandbox runtime records.",
+      "goTask": "GB-186 SANDBOX-ACCOUNT-SWITCH"
+    },
+    {
+      "delta": "40661f34b57233a38ade9af1c6dcdce1263c4d6eb71c402b0b8ca9b609e87b76",
+      "contract": "Keeps the frozen WORKSPACE-CAPABILITIES case unchanged. Its original business-component phase runs on the Go host.",
+      "behavior": "The owner saves, publishes and grants a component. The Bot opens the granted form inside the user chat and the validated owner reply resumes the session. The next frozen phase stops at the Bot browser.",
+      "dataFormat": "No change to the acceptance or golden report format.",
+      "goTask": "GB-186 workspace business-component parity and exact frozen blocker tracking."
+    },
+    {
+      "delta": "6edf5240fe69eaa230cade7040b844e15fc53cb2a9106bea9ce2e6797b1c9d3c",
+      "contract": "The Go E2E runner accepts a four-platform candidate manifest and the trusted public publisher key.",
+      "behavior": "Run the verified packaged executable and compare its binary digest, version, build ID and Web digest. UPDATE records a separate same-commit test-signed build.",
+      "dataFormat": "Candidate metadata records all asset and executable digests. New Go evidence fields bind the test to the archive and manifest.",
+      "goTask": "GB-186 standalone artifact verification and strict candidate identity"
+    },
+    {
+      "delta": "1c8671a9620ab4d861d343bfab560816749ea9a67755e14502a9610d3ffd98fb",
+      "contract": "Check a prebuilt Go host's manifest, byte digest, version and served Web hash.",
+      "behavior": "Run strict isolates on the supplied Go archive and record the ephemeral UPDATE fixture separately.",
+      "dataFormat": "No host data format changes.",
+      "goTask": "GB-186 host archive verification"
+    },
+    {
+      "delta": "bf73f24ed7f4d064d523cf2c5bad31c65a5fcdad3c82594c2779644517644fa6",
+      "contract": "No endpoint changes.",
+      "behavior": "Use the previous JS package only in the two Go migration scenarios; regular Go scenarios use the Go executable.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 strict Go release roster"
+    },
+    {
+      "delta": "f8d9540f6b574c653e3107de14c375b16328c8100876f9d457e19a91e070be87",
+      "contract": "No API shape changes.",
+      "behavior": "The isolated Android page harness can use the exact signed Go artefact.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 Android page verification"
+    },
+    {
+      "delta": "1f4acedc79dbe1af4bd2730cb57900e95138b48e07c1f207fe1a3bcd68e427f2",
+      "contract": "No API shape changes.",
+      "behavior": "Group chat keeps the work-process link visible on consecutive replies by the same member.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 PHONE-MEMBER-WORK completed process entry."
+    },
+    {
+      "delta": "aeb545f99af0944a32e61988038d4a9df329f9470d699af5169d6c04fa18f5ef",
+      "contract": "Frozen JavaScript contracts are unchanged.",
+      "behavior": "The Go-only fixture applies the existing browser lease setting and uses the selected Chromium executable.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-186 G6 isolated local browser."
+    },
+    {
+      "delta": "5f5f556a3d3c46d01c1141e04f608d701b43253943cfbb4e38f8280b6663306f",
+      "contract": "Frozen cases unchanged.",
+      "behavior": "The evidence registry tracks the previously verified local browser, desktop settings and demonstration phases.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 G6 frozen phase observations."
+    },
+    {
+      "delta": "1131236e7e8893fc499ace9b057ce3d46c6e89f064690428bf4ec780e0c40b74",
+      "contract": "No frozen JavaScript paths are changed.",
+      "behavior": "The Go-only E10 fixture passes the selected local container image to the host.",
+      "dataFormat": "No stored data format changes.",
+      "goTask": "GB-186 G6 container browser and virtual desktop."
+    },
+    {
+      "delta": "8909a5c643bb88d246de056491dea0f0fbc1955ab3d2cf633eb32d6917d69659",
+      "contract": "Frozen cases unchanged.",
+      "behavior": "Record completed local and Docker browser coverage in the Go fixture registry.",
+      "dataFormat": "No data format changes.",
+      "goTask": "GB-186 G6 E10 evidence."
+    },
+    {
+      "delta": "322b036192f153660e1dbcd50f29117b76f9482eb896871f98135ee4ef560542",
+      "contract": "Avatar import keeps its per-photo result schema and fits the Go team endpoint request limit.",
+      "behavior": "Send at most 12 photos per request so full-size client avatars fit in the 2 MiB request.",
+      "dataFormat": "The existing avatar library index and content-addressed image paths are preserved.",
+      "goTask": "GB-190 frozen avatar import, selection and deletion."
+    },
+    {
+      "delta": "38d94da3b90f978e2450d268ac92675b0a2c1c68fa23d7462b382c017353b677",
+      "contract": "Run the unchanged WORKSPACE-CAPABILITIES scenario on the Go host.",
+      "behavior": "Check configured AG-UI agents, owner automation controls, stop and restart using the frozen assertions.",
+      "dataFormat": "No frozen JS data changes.",
+      "goTask": "GB-190 governance and AG-UI strict regression."
+    },
+    {
+      "delta": "171f0fa9c519cc8330d9cd30e665f95dfe199bbd2283b7e2120b3478c0420dd8",
+      "contract": "The computer management fixture supports the existing JS and standalone Go browser transports.",
+      "behavior": "Intercept the owner management call in either transport while keeping the panel assertions.",
+      "dataFormat": "No frozen JS data changes.",
+      "goTask": "GB-190 browser remote computer controls."
+    },
+    {
+      "delta": "3e6175c66a32c5b949cd1be5632be0a779d42a0ec8277f09693eff87da85b218",
+      "contract": "Keep the frozen remote computer UI and pairing assertions across candidate kinds.",
+      "behavior": "Start a second isolated Go host from the same archive candidate and use its owner Unix socket.",
+      "dataFormat": "No changes to the JS machine API or stored data.",
+      "goTask": "GB-190 remote computer headless strict test."
+    },
+    {
+      "delta": "d4e9cf80d0d93dade6b9b06e0fe7dd268226da180b2ed8e2612df2596eb775e7",
+      "contract": "The local computer status response uses the status field.",
+      "behavior": "Wait for the isolated target to reach the relay via the legacy field.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 remote computer launch check."
+    },
+    {
+      "delta": "a94cadf42faba4381f9069eece343a1d3f23424a5551925c052afdffaf997c91",
+      "contract": "Keep the Android attachment filename and original-byte assertions.",
+      "behavior": "Select the fixture file through the Android device-storage picker.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 Android discussion attachment strict test."
+    },
+    {
+      "delta": "b80380fd32d006cab1a010b08e08a5cd96b088d408d51e63665defdb949b33c1",
+      "contract": "No attachment API changes.",
+      "behavior": "Wait for the Android picker to show the device's Download folder before selecting the file.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 Android picker navigation."
+    },
+    {
+      "delta": "914c79f06b319d5bb35964b34d8097b0ed3460fb2f4993eadd5eead7ddd3e329",
+      "contract": "The phone fixture can exercise a change between actual registered workspaces.",
+      "behavior": "Register a distinct temporary workspace so the UI selects and writes a real alternate directory.",
+      "dataFormat": "Only temporary test setup data changes.",
+      "goTask": "GB-190 cross-client directory selection."
+    },
+    {
+      "delta": "e24652c399003acd6f16bef93e63fe4552344b2c8c77878a30838968b0953a9d",
+      "contract": "Keep the official Android smoke assertions.",
+      "behavior": "Use the explicitly selected emulator and shared ADB resolver for those assertions.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 isolated Android smoke device selection."
+    },
+    {
+      "delta": "269e64999cf77856ecaebe559a7c34b14c2563186eac52d8664cd6e3254e388c",
+      "contract": "The owner computer panel also handles an externally managed headless host.",
+      "behavior": "Display status and let the owner copy a new pairing offer. Existing locally managed installs keep their controls.",
+      "dataFormat": "Local management status can include running, headless and managed fields.",
+      "goTask": "GB-190 owner view of a configured headless computer host."
+    },
+    {
+      "delta": "a8e0354ee33568a868ab58c5bbddbec0f15864094e1f120e73bc182e041dd866",
+      "contract": "The same release scenarios can capture normalized observations from a packaged Go host.",
+      "behavior": "Store traces in a new report directory without rerecording or replacing the frozen JS goldens.",
+      "dataFormat": "Existing per-case traces with capture mode in the report.",
+      "goTask": "GB-190 frozen endpoint runtime coverage inventory."
+    },
+    {
+      "delta": "f1b8360ebd299bf0e1c114e0c55904f9116cb5d0100117671d16bfe3ffb3c367",
+      "contract": "Android discussion proves the host received the selected file's original bytes and filename.",
+      "behavior": "Wait for DocumentsUI navigation and confirmation states before checking the attachment.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 make the Android discussion attachment test deterministic."
+    },
+    {
+      "delta": "a2156e05c9531f4fe254e0a42cbe8927a9712493e2c6ac4fd6abe2e64faa0f3b",
+      "contract": "Sandbox setup can show prerequisite issues and the state of registered Lima VMs.",
+      "behavior": "Render specific prerequisite or configuration issues and use the existing controls only when the host offers management actions.",
+      "dataFormat": "Read-only setup status gains issue details without changing account or VM records.",
+      "goTask": "GB-190 Lima preflight and registered VM status."
+    },
+    {
+      "delta": "e65082b5935325637031329c0cec955acf8216712b35f4bf4854c58a001aa740",
+      "contract": "The local computer panel keeps the enable, disable, and pairing actions for a supported host.",
+      "behavior": "Poll while a managed terminal service waits to stop or when a status request is temporarily busy.",
+      "dataFormat": "The standalone host persists only its own pending stop intent.",
+      "goTask": "GB-190 Web owner management of the standalone terminal service."
+    },
+    {
+      "delta": "be081058ea0070f6d1bfd9097a8437be78b0dfe49756ae6416743d1993cd6d44",
+      "contract": "The macOS helper checks permissions through its own signing identity.",
+      "behavior": "Verify a pinned desktop archive before invoking the existing read-only permission probe.",
+      "dataFormat": "The CLI reports Screen Recording and Accessibility status without persisting desktop state.",
+      "goTask": "GB-190 native desktop permission evidence."
+    },
+    {
+      "delta": "78bedb653c53a6b329de8738c1135c7922465fa4320e621f38c602dce85eca5c",
+      "contract": "The frozen macOS helper exposes its coordinator protocol and publisher-key fingerprint.",
+      "behavior": "Report the actual signed helper's bridge and whether it accepts the standalone Go host.",
+      "dataFormat": "The diagnostic includes the reported protocol, fingerprint and compatibility.",
+      "goTask": "GB-190 identify the native macOS signing and coordinator gap."
+    },
+    {
+      "delta": "06b0c1c5fbe90963f73e63ae96b940793460d897df25d8fc689836ba57603503",
+      "contract": "An owner can stop a pending Computer use action from paired chat.",
+      "behavior": "The Go container desktop cancels the pending action, releases its approval and stops the original turn before input can run.",
+      "dataFormat": "The existing live Bot IDs identify the active request. The original turn records its stopped outcome.",
+      "goTask": "GB-190 pending container desktop stop interoperability."
+    },
+    {
+      "delta": "16ba3cd796c642341f0368330043d963898fb8d6b172a28a3f4513d169a64fe4",
+      "contract": "A cancelled approval rejects a late owner answer.",
+      "behavior": "Assert the endpoint's error code in the Web wire reply.",
+      "dataFormat": "Existing approval response.",
+      "goTask": "GB-190 paired desktop stop regression evidence."
+    },
+    {
+      "delta": "074f3068d2cac1d1b5c843fe6a36d405341a71b97119520d9552309fc7d1e552",
+      "contract": "The existing turn status projection exposes a stopped outcome when requested.",
+      "behavior": "The paired desktop stop fixture opts in to the turn status projection.",
+      "dataFormat": "Existing chat response.",
+      "goTask": "GB-190 check the original stopped turn."
+    },
+    {
+      "delta": "c8db7d8631abef0491c086826b605eae4cc7cd4dcbdb8760f4f3172ebabe4588",
+      "contract": "Keep the frozen scenario rosters and their environment requirements.",
+      "behavior": "Register the paired container stop as an individually runnable Go case.",
+      "dataFormat": "No stored data changes.",
+      "goTask": "GB-190 isolate the additional Docker and relay regression."
+    },
+    {
+      "delta": "552b35777ee350db6ca82e44231fb1edabde41b4d2756d9e824b690543540813",
+      "contract": "An authenticated owner browser can request a restart for a verified managed update and cancel it before activation.",
+      "behavior": "Wait for turns, jobs and terminals to finish. The Go browser chooses the idle-only operation and can cancel before the restart begins.",
+      "dataFormat": "The response uses the current feed boot and an in-memory restart ticket. The persisted update and rollback format stays unchanged.",
+      "goTask": "GB-190 managed browser restart parity and strict UPDATE coverage."
+    },
+    {
+      "delta": "3680b1eefbf37f520fe2109313b9a121ae3401f3975a7d0eb61213c76564c9b9",
+      "contract": "An owner in the current browser can continue after a managed host worker restarts.",
+      "behavior": "Reuse the browser session only through the private supervisor channel and at the fixed listening address.",
+      "dataFormat": "The supervisor keeps its browser session in memory. A full supervisor restart invalidates older cookies.",
+      "goTask": "GB-190 real browser reconnect after a managed update."
+    },
+    {
+      "delta": "75a9d7870aca261fc58b8ad244d693eb106bd276cbb4ea37d5417d77c4e8ffeb",
+      "contract": "An owner can configure app-password mail, and each Bot can be disabled independently.",
+      "behavior": "Validate IMAP and SMTP login before saving a mailbox. Expose read-only search to permitted Bots. The Web reports unavailable sending controls without attempting delivery.",
+      "dataFormat": "Mailbox state keeps an opaque password revision. The credential is stored through the encrypted team secret provider.",
+      "goTask": "GB-190 isolated mail connector authentication and search parity."
+    },
+    {
+      "delta": "9703a25dd3039efac321af50289b7a8d67bca8876de5920e0cff11b691cfb6ae",
+      "contract": "The sandbox settings page explains its available Lima lifecycle actions.",
+      "behavior": "Show Stop for eligible registered instances and explain that creation and startup are unavailable.",
+      "dataFormat": "The page continues to read the existing per-instance actions field.",
+      "goTask": "GB-190 expose the guarded stop action for registered Lima instances."
+    },
+    {
+      "delta": "b7629a65c9a2097bb31faf58d81bc2a5bb5c3bf01c02760c101d94814fad9ebd",
+      "contract": "The sandbox settings page explains startup for registered Lima instances.",
+      "behavior": "Offer Start for eligible registered Apple Silicon VZ instances and report the verified guest state after startup.",
+      "dataFormat": "The page continues to read the existing per-instance actions and runtime status.",
+      "goTask": "GB-190 expose guarded startup for registered Lima instances."
+    },
+    {
+      "delta": "102b68569ca7d7854832777fe08739ea69b968a1bc26efb4e76198ed5211633a",
+      "contract": "The Go Web group card opens a recorded workspace change review by its session and sequence.",
+      "behavior": "Show changed files, text hunks, and unavailable, binary or oversized states.",
+      "dataFormat": "Read existing workspace summary and diff responses without changing their payloads.",
+      "goTask": "GB-190 make captured workspace changes visible from the original group card."
+    },
+    {
+      "delta": "41423af66a1648f26f7e51cd576fb3b2f84d54a9a5c077de6b89e5b0c6cf4639",
+      "contract": "The Web browser owner can answer an imported mail approval.",
+      "behavior": "Commit one explicit send approval before submitting mail and show the Message-ID if acceptance remains unconfirmed.",
+      "dataFormat": "Mail cards carry a durable delivery status and optional Message-ID.",
+      "goTask": "GB-190 recover imported mail approvals with a persisted submission outcome."
+    },
+    {
+      "delta": "30a0da57878af9be70c3d2992c2ca190f7894b7b3b687a4c8b803e8ffc19c1a7",
+      "contract": "The group review explains when an oversized file cannot be previewed.",
+      "behavior": "Reuse the existing file preview text in the workspace review dialog.",
+      "dataFormat": "The change response is unchanged.",
+      "goTask": "GB-190 reuse the file preview translation in group review."
+    },
+    {
+      "delta": "2f42a6055b04c1aad6cf031f1f772bb97addab8169bbbbcff1a68fe01cf6d71f",
+      "contract": "The test model keeps a fixture connection available at the scheduled E17 trigger.",
+      "behavior": "Use a longer idle timeout on the local test provider.",
+      "dataFormat": "Fixture model responses are unchanged.",
+      "goTask": "GB-190 keep E17 focused on the scheduled workflow."
+    },
+    {
+      "delta": "6189d0b173b16529b33aa91bfc0922364cbc6b0942762f008b9aa659ddb41947",
+      "contract": "The existing computer permission status and Grant action can use the verified managed macOS companion.",
+      "behavior": "Show the companion's own privacy status in a separate section and refresh after focus or a permission request. A local user confirms before the companion opens a fixed System Settings pane.",
+      "dataFormat": "The status response optionally identifies the managed companion and console availability. Stored team data and the frozen endpoint roster are unchanged.",
+      "goTask": "GB-190 preserve the owner-facing macOS permission and open-settings behavior."
+    },
+    {
+      "delta": "5719633ec15d8304d5ef756750750fed6582cfce0c76d7c6eda41513840e93b7",
+      "contract": "The frozen E11 case keeps the personal invitation, attachment, task review, approval and revocation flow.",
+      "behavior": "The Go test driver forwards the explicit sharing fixture switch. The host pairs that switch with test mode before exposing compatibility sharing routes.",
+      "dataFormat": "The fixture switch is process configuration. The legacy scenario and its request and response shapes remain unchanged.",
+      "goTask": "GB-190 run the recovered shared workspace flow through the original E11 case."
+    },
+    {
+      "delta": "5fb713083c1372db6ce29fe2469c3c7595c8e79cbddb2d26dca0d50f1806f755",
+      "contract": "The phone fixture can record authenticated results for the contract's named team endpoints over a loopback relay.",
+      "behavior": "Explicit receipt mode supplies the frozen endpoint allowlist and an isolated file to the foreground Go host. The ordinary phone path keeps its existing requests and responses.",
+      "dataFormat": "The private JSONL artifact stores endpoint names, success and a bounded error code. The phone wire format is unchanged.",
+      "goTask": "GB-190 attribute observed Android requests to authenticated receipts from the exact host archive."
+    },
+    {
+      "delta": "4ec018bc13301d271c336ba842f670ba414b53dc0de4e3f0ddc0326c55ca772d",
+      "contract": "The merged Go fixture driver accepts the existing sharing switch and the isolated phone relay override.",
+      "behavior": "The merge retains both options. Go startup binds the optional share listener and independently opens the guarded phone receipt recorder when requested.",
+      "dataFormat": "Both fixture inputs and the existing reply formats are retained.",
+      "goTask": "GB-190 replay E11 after integrating the signed host baseline and authenticated phone observation."
+    },
+    {
+      "delta": "7d0a4f40a8cd4cc55ba58a7cb2af27ef789557307e96065e8601878ac36957bb",
+      "contract": "The unchanged E11 case can use a dedicated share listener on a writable Go host.",
+      "behavior": "The explicitly selected test path passes an ephemeral loopback address and uses the ordinary share listener. The Go host validates the address and keeps owner routes separate.",
+      "dataFormat": "The process accepts an optional listener address. Sharing records and API response shapes are unchanged by the driver change.",
+      "goTask": "GB-190 prove the original sharing journey through the normal isolated listener path."
+    },
+    {
+      "delta": "74c23cd46f6f4ef3010389364a6515e9d4764730c67fb1550368159704d0c1b0",
+      "contract": "The native Computer Host documentation records the archive-free Go macOS desktop status command.",
+      "behavior": "A cgo Go process preflights its own console, Screen Recording and Accessibility. The archive probe remains available and neither mode requests access or starts capture.",
+      "dataFormat": "The native command returns console state, two permission booleans and an optional reason. The archived helper response is preserved.",
+      "goTask": "GB-190 diagnose the Go executable's TCC and graphical session independently of the legacy signed helper."
+    },
+    {
+      "delta": "02add15d89d78ece1c206951137c318b48f4d16c955fdbb908434d976457d086",
+      "contract": "The Go companion plist retains the Computer Host bundle identifier and declares the Go executable and macOS 14.2 requirement.",
+      "behavior": "A native Go build separates graphical launch from the headless CLI. It checks the running bundle and pinned signer before the Cocoa event loop. The source and injected tests cover the entry and local controls.",
+      "dataFormat": "The new application blueprint adds bundle metadata. The team and link records are unchanged.",
+      "goTask": "GB-190 prepare the same-build Mac graphical entry. Real signed startup and TCC continuity require a formal companion and an authorized graphical session."
+    },
+    {
+      "delta": "e46f5a3312685a65b5fd4280d93c7cf14bfce3c86577e0ef4cf0859dff1ce780",
+      "contract": "The Go release driver keeps the original BUNDLED-COMPUTER-HOST assertions and accepts a matching signed companion archive.",
+      "behavior": "It verifies the companion and host identities before launching the case and passes the prepared path only to the case-owned target. Missing input and failed verification have explicit outcomes.",
+      "dataFormat": "The report can retain the verified companion proof. The frozen case and application protocols are unchanged.",
+      "goTask": "GB-190 enforce the bundled Computer Host release gate. Guard tests and invalid-archive rejection are verified. The positive formal companion run remains pending."
+    },
+    {
+      "delta": "416795f24c18e748d1d29f4c6f7ea8da7e02a4f5ebb207f06e8aec9a0154d896",
+      "contract": "The frozen E11 Go run opts in to its own foreground share listener.",
+      "behavior": "The Go runner selects an ephemeral loopback listener for E11 without requiring a suite-wide environment variable. Other cases keep their existing listener options.",
+      "dataFormat": "The scenario, HTTP payloads, and stored records are unchanged.",
+      "goTask": "GB-190 make the sharing acceptance run reproducible without applying its foreground listener to the managed update case."
+    },
+    {
+      "delta": "9f77988906a27c4ee974d73ce08642bb1c87fac0ab41b0203dec95f878a9fcf5",
+      "contract": "PHONE-AUTOMATION verifies that a Web pause reaches the Android assignment and an Android resume reaches Web.",
+      "behavior": "The fixture waits for the confirmed paused status with the assignment filter active before opening the row. Taps use positions within the Android viewport.",
+      "dataFormat": "The automation endpoints and the application under test are unchanged.",
+      "goTask": "GB-190 keep the bidirectional schedule acceptance stable when pausing reorders the list."
+    },
+    {
+      "delta": "c0251339dad2e12f445e07fd8c76515c8b62671200ab320efe2645e605983e3d",
+      "contract": "The managed macOS companion can provide a local window frame for an owner-approved private Bot call.",
+      "behavior": "The owner approves in chat and then chooses a window in the companion. The host submits one frame to the active image-capable model call.",
+      "dataFormat": "The companion bundle declares its capture usage. The frame is transient and the conversation retains the model's text response.",
+      "goTask": "GB-190 record the Go local window approval path and its companion metadata."
+    },
+    {
+      "delta": "470830306aab34d8c5f4cf8dd0cfdb4532312579104906155de3db802ad83a4b",
+      "contract": "Go and JS E2E hosts clean up their owned process groups.",
+      "behavior": "Both test drivers reuse the same exit-aware shutdown and wait for confirmed process exit.",
+      "dataFormat": "The test runner uses the existing process handle and leaves host wire and session data formats unchanged.",
+      "goTask": "GB-190 make isolated host cleanup reliable after a test."
+    },
+    {
+      "delta": "f26331c62ae4fda518d10cd79d7665731c423ab274df30e226d7b83a46721494",
+      "contract": "The standalone Go installer and updater use the dedicated Go release repository.",
+      "behavior": "The Go UPDATE fixture answers on the same repository path that the Go updater requests.",
+      "dataFormat": "Go keeps version tags, platform archive names and signed checksum formats. The JS plugin feed remains separate.",
+      "goTask": "GB-195 verify standalone Go update behavior on the dedicated channel."
+    },
+    {
+      "delta": "05b15e906b5326388891b2f1909b1d7fabc97c425c081d38d835308bcae7a3ba",
+      "contract": "Godbot Web displays live activity after the current transcript and before the composer.",
+      "behavior": "The standalone session keeps an activity mount after the message rows. The shared indicator uses that mount as new rows arrive.",
+      "dataFormat": "The mount is a DOM element. The transcript uses its existing timeline records.",
+      "goTask": "The standalone browser regression inserts a tool row during an active turn and checks where the indicator renders."
+    },
+    {
+      "delta": "63599fade72e0895a495c7cd5f70cf034f128c7b9f4daa4052f5ab446df230fc",
+      "contract": "Inline tool calls group within the same Bot, session and turn.",
+      "behavior": "The standalone Go Web app uses the shared compact tool summary and details. It preserves live counts, work links, delegation details and interrupted runs.",
+      "dataFormat": "The grouping key is transient browser state derived from the existing Bot ID, session ID and turn.",
+      "goTask": "GB-203 align Go Web tool-call rendering and verify it through the isolated browser."
+    },
+    {
+      "delta": "81086f4724bcef31ed59cf518539ffdca717a054ac6eea80028a89a5f1213326",
+      "contract": "The current chat shows inline tool groups and keeps the live activity indicator below the transcript.",
+      "behavior": "Rebuild the shared client with both the activity placement and tool-call rendering changes.",
+      "dataFormat": "The rebuilt client still renders the existing chat timeline records.",
+      "goTask": "Verify the activity placement and tool grouping together on the Go host."
+    },
+    {
+      "delta": "451ac518b94c3ad380d39d823255627cb79b53fc10a0c2f5ae50d183dea718d1",
+      "contract": "The live activity indicator follows inline tool calls in the transcript.",
+      "behavior": "The browser regression waits for the shared inline tool row and verifies its position relative to the activity indicator.",
+      "dataFormat": "The regression reads the existing tool count data attribute from the rendered transcript.",
+      "goTask": "Run CHAT-ACTIVITY-POSITION against the signed Go host candidate."
+    },
+    {
+      "delta": "ef964a23c4952d373c9c8ecc826bf0843d628dfd677c61f4886d4d0c0376b96d",
+      "contract": "The About page can check for updates when a standalone Go release is staged and after an in-place upgrade.",
+      "behavior": "The shared About page shows the manual check alongside the staged update controls. After activation it reports the check result, including when automatic updates are off.",
+      "dataFormat": "The page uses the existing update-check endpoint and its checking, checkedAt and checkFailed fields.",
+      "goTask": "GB-209 exercise both About page checks in the strict Go UPDATE browser case."
+    },
+    {
+      "delta": "6e0d266bb8880ba120c7ef431e34987f167bd4215867bb0d4feaa167f703eea3",
+      "contract": "The expanded Go Web upgrade notice offers restart as soon as the owner can schedule a staged update.",
+      "behavior": "The card shows the existing restart, waiting, cancellation and error controls. The compact rail exposes them in its update popover.",
+      "dataFormat": "The card uses the existing update-check restart capability and status fields.",
+      "goTask": "GB-211 verify direct restart, cancellation, compact access, idle activation and browser reload in the strict Go UPDATE case."
+    },
+    {
+      "delta": "898df4b000186231e3e3a4910b77bdc991368f4ce7353688987d189e085bc3c7",
+      "contract": "Go updates use the source repository release list while DSH retains its GitHub Latest download.",
+      "behavior": "The strict Go update fixture offers a DSH release and checks that the updater selects the signed platform archive.",
+      "dataFormat": "The test uses GitHub release metadata with separate names for the DSH plugin package and Go platform archive.",
+      "goTask": "GB-214 run the strict Go UPDATE case and verify the two public upgrade hops with signed release assets."
+    },
+    {
+      "delta": "8f18b0ad75e7a82002f4e720ec263b2a2c660e63e8e3bbc4e68527ffb527fe3a",
+      "contract": "General settings can place the standalone color scheme control first under Appearance.",
+      "behavior": "The standalone shell synchronizes shell and workspace colors when the browser switches between Light, Dark and System.",
+      "dataFormat": "The browser keeps the existing color scheme preference and the host keeps the shared team theme.",
+      "goTask": "GB-215 verify forced Light on a dark system, reload persistence, System changes and login colors in the Go browser suite."
+    },
+    {
+      "delta": "df6d7399369de65a19a473b00029c89b9e9dda889ced043a308103b63f1b3818",
+      "contract": "Web, Android and the legacy plugin consume the same client and sandbox helpers.",
+      "behavior": "Shared modules have a standalone source path; Go link verification loads the TypeScript implementation directly.",
+      "dataFormat": "The shared helper bytes and phone wire format carry over.",
+      "goTask": "GB-220 verify shared clients, the legacy package and the Go phone link after removing the plugin dependency."
+    },
+    {
+      "delta": "1218f1a703697b13da4f07280fcbc2ff93cdedf291b16779723f8250a5e52c21",
+      "contract": "The Web workbench and the legacy plugin select their own browser platform and share the same UI.",
+      "behavior": "The standalone Web build resolves its own modules and checks that legacy host inputs stay out of its bundle.",
+      "dataFormat": "The module split preserves browser asset URLs and the existing team channel.",
+      "goTask": "GB-220 build both Web variants and exercise the standalone client."
+    },
+    {
+      "delta": "d092f516355bc90e2334d95f2eb00b13645f866a1210b392fbfb31c38083a38b",
+      "contract": "Godbot keeps the v1.1.11 appearance settings when building the standalone client.",
+      "behavior": "The contract test fixture includes the shared modules and both browser bundles are rebuilt from the combined sources.",
+      "dataFormat": "The move preserves the existing settings, contracts and file formats.",
+      "goTask": "GB-220 verify the merged Web bundle, contract fixture and legacy package."
+    },
+    {
+      "delta": "fd1005d8fd49caa5b0ef9884020bad032f09fed6a62f22338333a77aa9bdeb93",
+      "contract": "An authenticated owner browser can immediately restart a managed Go host with a verified update.",
+      "behavior": "The idle restart skips the idle interval. Active work requires confirmation to interrupt, and the owner can still schedule or cancel a restart.",
+      "dataFormat": "The existing update-restart endpoint accepts mode now and an explicit interruption flag. The supervisor uses the existing boot and rollback receipts.",
+      "goTask": "GB-225 verify immediate activation, active-turn recovery, browser reload and scheduled restart in the strict Go UPDATE case."
+    },
+    {
+      "delta": "adb18117c506c43e91c7405aa440f26c43ad7cec5f3962cdce3324db00dac72d",
+      "contract": "The standalone workbench offers immediate restart for verified Go updates.",
+      "behavior": "Both browser bundles use the v1.1.12 restart controls, including confirmation before interrupting active work.",
+      "dataFormat": "The update-restart request preserves the mode and explicit interruption flag.",
+      "goTask": "GB-220 verify both browser builds and the immediate restart controls on the v1.1.12 baseline."
+    },
+    {
+      "delta": "a9d100f6c9679939d7f6bf7e7e761ecf36bb551aa642e15ec3c6e30068377ab6",
+      "contract": "Go workbench and cluster invitations use separate link v1 identities and grants. Existing phone and computer pairing are preserved.",
+      "behavior": "The browser owner can operate a paired peer team and queue shared-board work on enrolled workers. Worker-side action profiles and durable receipts constrain execution and recovery.",
+      "dataFormat": "The Go host stores workbench grants on paired identities and cluster attempts, evidence and artifacts in workspace SQLite. Local worker receipts are isolated by coordinator and attempt.",
+      "goTask": "GB-231 verify reciprocal workbench messaging, isolated state, parallel board jobs, relay loss, replay, artifact integrity and revocation."
+    },
+    {
+      "delta": "020b2be622372b0b956393784fd87fa6d8ca5ce7b6abaf23859f109c9a4b4207",
+      "contract": "Use the Go v1.1.13 standalone platform adapter for the remote workbench and cluster controls.",
+      "behavior": "Pairing, shared board, worker receipts and artifact download remain available in the separately bundled Go interface.",
+      "dataFormat": "The platform adapter merge changes generated client assets without changing the new cluster schema or the pairing frame format.",
+      "goTask": "GB-231 rebuild both clients and retest the combined release candidate with three isolated hosts."
+    },
+    {
+      "delta": "cb3b04c87f7ac2be4437f8fc5c922a261bbd433898b01b424a998f2cdf708eb5",
+      "contract": "No endpoint, RPC method, link constant or stored format changes: the details panel keeps the conversation's ID and its copy button, and the host's bot-open-part and bot-new-part calls are unchanged.",
+      "behavior": "The Bot details panel no longer lists the Bot's sessions and starts no session; the chat's top bar keeps the session menu beside New session, and the e2e case drives the sessions through it.",
+      "dataFormat": "Nothing stored changes: the panel only stopped drawing the session list the host already reports.",
+      "goTask": "GB-218 verify the standalone details panel shows no Sessions section and that the chat's session menu still opens, switches and copies a session ID."
+    },
+    {
+      "delta": "886c36c9cd798b10c700367e3e9c4499fa3aa2a7fddd0d8379eb0b0b74857de3",
+      "contract": "The Go end-to-end harness signs in through the local owner command for managed workers and accepts startup login links from older hosts.",
+      "behavior": "Managed readiness uses the reported loopback address and requests a fresh sign-in link after a worker restart when needed.",
+      "dataFormat": "The harness accepts both startup line formats. The legacy JavaScript runtime and its persisted data are unaffected.",
+      "goTask": "GB-243 verify managed startup and restart, signed upgrade and rollback with the strict Go release suite."
+    },
+    {
+      "delta": "a81962a4f41bc1e1b9a15710b43e7a2e82ab7a2f50c8511241bf07c005e14685",
+      "contract": "The Go host publishes per-session reply wait state and saves a timeout as a failed turn outcome.",
+      "behavior": "The Web client displays the host's wait and retry notices and resolves TIMEOUT to the localized failure message.",
+      "dataFormat": "The host adds work.replyWaits to live state and uses TIMEOUT in the existing turn outcome format.",
+      "goTask": "Godbot Go v1.1.19 agent reply lifecycle and native timeout acceptance."
+    },
+    {
+      "delta": "05a3584343b52b33f23915dfdf4281475f1be8c04bd2ff631f852522eeaa903d",
+      "contract": "Integrate the v1.1.16 Web conversation controls with agent reply waits.",
+      "behavior": "Conversation creation and switching keep the v1.1.16 entry points while reply notices follow the active session.",
+      "dataFormat": "The integration keeps the existing conversation selection contract and the v1.1.19 reply state.",
+      "goTask": "Verify session creation and reply wait recovery on the integrated Go host."
+    },
+    {
+      "delta": "692bf059e3802aaf383460d696b6eb773de8b2c87c2227ef2601bb277881a368",
+      "contract": "The standalone Go sidebar opens paired workbenches, terminal and desktop sessions, and worker management from Computers. Board cards can open worker dispatch with their own ID.",
+      "behavior": "The browser identifies the active workbench and switches directly between verified peers. The cluster panel exposes enrollment, dispatch and verified results, using the existing role checks and scoped invitations.",
+      "dataFormat": "Workbench, Computer Host, and worker invitation formats, RPC payloads, and stored grants are unchanged.",
+      "goTask": "GB-250 verify remote workbench switching and scoped writes, worker enrollment and dispatch at 390 px, and the existing terminal flow with isolated Go hosts and a loopback relay."
+    },
+    {
+      "delta": "fe10abc5509d4de43a209959cf9483d1e14845a733525e948f7eec7537204fe0",
+      "contract": "The Web workbench opens paired workbenches, terminal and desktop sessions, and workers from Remote Access. Board cards offer Dispatch to worker.",
+      "behavior": "Navigation, device pairing, and worker dispatch use the new copy. The underlying workbench switching, permissions, and job operations are unchanged.",
+      "dataFormat": "Pairing links, RPC payloads, device identifiers, and stored grants keep their existing formats.",
+      "goTask": "GB-252 verify the renamed entry points in the three-host browser smoke and strict Go remote device case."
+    },
+    {
+      "delta": "6622659bd788ec33bd2270621178cbdf8771640810d8901d5fa3fcaf6382d68b",
+      "contract": "The standalone Go host advertises agent-routing and accepts owner-only routing updates and conversation selections through the existing team channel. Older DSH hosts continue to advertise their legacy capabilities.",
+      "behavior": "Web and Android display the host's fixed or automatic route, ordered candidates and conversation binding. Go retires legacy Bot failover and tries a different ACP candidate only before dispatch.",
+      "dataFormat": "The Go host stores a versioned Bot routing configuration, inactive migration drafts and durable ACP turn records. Legacy policy and history are readable. Link v1 framing is preserved.",
+      "goTask": "GB-256 verify migration, persistence, restart without prompt replay, Web controls, and paired Android readback."
+    },
+    {
+      "delta": "751c3905ee91ce65018f9a7eb666fb1746c7877c9d9ed65a4d315ae264eb7c09",
+      "contract": "The Go host can advertise Ego Browser as the default environment for a Bot's existing private-chat browser tools and viewer.",
+      "behavior": "The owner panel shows the active-profile notice before opening Ego Browser. The shared viewer reflects native takeover and restores the frame when control returns. Saved Chromium and container targets take precedence.",
+      "dataFormat": "The existing Bot browser target and viewer status fields accept ego and external control. Older hosts still advertise their existing browser targets.",
+      "goTask": "GB-258 verify the default selection, real Ego Browser tool execution, owner enablement, takeover, and the isolated Chromium regression."
+    },
+    {
+      "delta": "6c27ac66c6eb0df796fcb23c55ddd09ccc2170c60fba97778226b69e9c2954ac",
+      "contract": "The Go workbench owner can sign in to a relay account and discover verified workbench and Computer Host identities. Link v1 negotiates account.devices.v1 for account connections.",
+      "behavior": "Same-account devices use their signed directory entries and keep the normal terminal and desktop consent. Existing workbench, phone and computer invitations continue to work.",
+      "dataFormat": "The Go host saves the revocable account session and scoped link identities in private files. The relay returns membership proofs and never receives Noise private keys or application plaintext.",
+      "goTask": "GB-261 verify the three-host account smoke, Android and Web write readback, account revocation, relay and host recovery, and existing manual pairing."
+    },
+    {
+      "delta": "dbf2fe032581bed08a0cb5fc83aa388eb40df35d9d31a5be1362d841f9a91aed",
+      "contract": "The signed-in Web owner can start GitHub OAuth on a configured relay and finish its one-time sign-in from the same host. Android can use the equivalent relay account API.",
+      "behavior": "GitHub authorizes a device in the browser. The relay verifies the immutable GitHub user ID and signs the originating device's declared identity keys. The devices then use the existing protected workbench and computer connections.",
+      "dataFormat": "The existing private relay account file can store the github provider marker. The OAuth browser callback carries no relay session credential and no GitHub token is retained.",
+      "goTask": "GB-263 verify PKCE, cancellation, retry, same-account discovery, rename, revocation and password compatibility with a disposable upstream and real relay."
+    },
+    {
+      "delta": "ec60c6047311c84e1c85610dd455400c8a70a4bf2a03e01767c62d819e65354e",
+      "contract": "The isolated relay launcher accepts fixture configuration for the GitHub OAuth smoke.",
+      "behavior": "The browser smoke can authorize a test profile and verify discovered workbenches alongside the existing password smoke.",
+      "dataFormat": "The smoke uses temporary credentials and workspaces and reads the normal account HTTP and WebSocket responses.",
+      "goTask": "GB-263 run the isolated GitHub and password browser flows and check denial, cancel, identity rename, approval and revocation."
+    },
+    {
+      "delta": "a361db3e6ed44785a9e6df85fb4e6e229b74bb21ba2aea5d6f4bae5df734a44a",
+      "contract": "Queued card replies use the existing inbox source and reply payload.",
+      "behavior": "The Web queue previews the submitted choices, question and wait status. Card replies keep the remove and steer controls. Composer messages still use the normal text preview and editor.",
+      "dataFormat": "Queue rows and conversation history retain the existing stored and wire formats.",
+      "goTask": "Improve the Go workbench preview of queued card replies."
+    },
+    {
+      "delta": "026f46440b5e84d189ce99d64a0f1c4a560e532fc0a3a60de64e2116dce72978",
+      "contract": "The Web queue reads the same card reply fields.",
+      "behavior": "Question and answer lines wrap at narrow viewport widths, including long words.",
+      "dataFormat": "This is a Web layout change.",
+      "goTask": "Keep queued card replies readable on narrow screens."
+    },
+    {
+      "delta": "03bcf6f49b7c6fd3f1f266163fca55e20de39c36a3573699ccb59bca5bdec4f8",
+      "contract": "Standalone Web owners can open the relay account panel from the bottom of the sidebar.",
+      "behavior": "The expanded sidebar shows Account with a profile icon. The rail shows the icon with an accessible Account label. Both open the existing relay sign-in and device controls.",
+      "dataFormat": "The sidebar entry uses the existing relay account RPC and stored session format.",
+      "goTask": "GB-271 verify desktop and narrow layouts, keyboard dismissal, GitHub provider discovery, and same-account workbench access."
+    },
+    {
+      "delta": "769dc244d0ffccd12bda25b4891cb5a473c1f1e56a84982f1bf24638e6ee7c27",
+      "contract": "The Go host starts a manually opened conversation on its first message. The standalone Web composer can request message IDs in chat reads. Legacy feed and session state response formats are preserved.",
+      "behavior": "The new conversation opens idle and accepts its first message immediately. Older active conversations continue in the background. The Web composer distinguishes startup from a message waiting behind an active turn.",
+      "dataFormat": "The Go host keeps new conversation divider metadata in a record keyed by session ID. Older session histories keep their legacy divider marker.",
+      "goTask": "GB-276 verify the first turn across all Agent routes, automatic handoff in Chromium, and the signed Android client's first send through a paired Go host."
+    },
+    {
+      "delta": "32a44325cd8b9e912e077210470e8aefe612940dcf3ceefe3f2ba932c8461c25",
+      "contract": "The standalone account RPC can rename an enrolled device through the relay directory.",
+      "behavior": "The Web account launcher is icon-only with an accessible label. Owners can edit any device on the account. Remote workbench titles refresh without replacing the active connection.",
+      "dataFormat": "The account directory name changes in place and keeps the same account device ID and signed link identities.",
+      "goTask": "GB-275 verify desktop and narrow launcher, Web and Android rename readback, relay restart, account separation, and retained remote sessions."
+    },
+    {
+      "delta": "30ec0effadcf781f2afe69c32653df5dc7d5fcece6bc879eee75f2d835c421cf",
+      "contract": "The integrated Web client keeps both the account device rename flow and first-message conversation behavior.",
+      "behavior": "The rebuilt browser bundles keep the account launcher controls, update remote workbench names, and send the first message from an idle new conversation.",
+      "dataFormat": "The merge preserves both changes to the relay account and conversation records.",
+      "goTask": "GB-275 and GB-276 verify the integrated account controls and first-message behavior in one signed Go release."
+    },
+    {
+      "delta": "a7bb92070a3304171040729520859732729c89411167f6b6e18b14d80630e264",
+      "contract": "Existing execution history and tool detail reads can return optional Codex agent metadata. Previews expose operation and participant status, and authorized detail reads can also expose prompts and results.",
+      "behavior": "Web and paired Android can expand Codex agent operations. Codex v2 results arriving after the parent turn ends update the corresponding tool card.",
+      "dataFormat": "Tool receipts can store an optional agent object. Authorized detail reads can recover missing fields in an older receipt from the matching item in local Codex history.",
+      "goTask": "GB-284 verify Codex v1 and v2 details, late outcomes, and retained history in Go and paired Android, including CODEX-AGENT-DETAILS on the signed Go candidate."
+    },
+    {
+      "delta": "4ea85e1b0773e6f93e7f4fc69d936b9063c46a645ddc71aad0f73a335ee52d67",
+      "contract": "A paired workbench can request a terminal using its existing encrypted link.",
+      "behavior": "The target owner explicitly enables requests and approves each workbench session. The Go host starts the PTY within its main service.",
+      "dataFormat": "Workbench remote control has local opt-in and audit records. Pairing keys and the relay protocol retain their existing formats.",
+      "goTask": "GB-283 verify an approved PTY over the paired Web and Android connection and return to the same workbench."
+    },
+    {
+      "delta": "4b439fa0f85854d44e9afa9fc2f5bf631128ee748a52c4adaf4b2d0415f87193",
+      "contract": "Approved desktop sessions can advertise workbench-frames-v1 for JPEG frames and input on the paired RPC connection.",
+      "behavior": "The Go host starts primary display capture only after owner approval. The owner separately approves and can revoke keyboard and pointer control.",
+      "dataFormat": "JPEG frames are transient. The existing workbench control audit records desktop consent and teardown events.",
+      "goTask": "GB-286 verify native macOS capabilities, live desktop behavior, input consent and revocation, and the Web and Android viewers."
+    },
+    {
+      "delta": "b19e1af430b8a09018c985efb82d7f849346d03c9b63624c52a8d4b8cf2a1fb8",
+      "contract": "Remote session closure uses the existing reason codes.",
+      "behavior": "The viewer explains target disconnects and lost transport with localized status text.",
+      "dataFormat": "The status response and persisted records keep their existing formats.",
+      "goTask": "GB-286 verify viewer feedback after the target disconnects."
+    },
+    {
+      "delta": "665970a90874365627f362e717186cb1344c98f87e926d70d7e10baaa76863a4",
+      "contract": "Extends the Go owner-only Remote Workbench host status with macOS permission readback and explicit permission and Finder actions.",
+      "behavior": "The local panel shows recording and input permission status and asks the running macOS host to open the requested permission prompt or reveal its app in Finder.",
+      "dataFormat": "Adds optional desktopPermissions to owner status. Workbench pairing and remote session transport are unchanged.",
+      "goTask": "GB-297 installs and updates a signed macOS application for the existing Go executable and its CLI."
+    },
+    {
+      "delta": "2bfb2f09fb792331b0b46ee3b635d7a8a330e3e5520b89ad8f08e1afe9cf8ee7",
+      "contract": "Web and standalone Go browser shell preserve all existing RPC, link, and team-channel endpoints without wire or API changes.",
+      "behavior": "Moves workspace utilities (Remote Access, Inbox, Work Board, Automations) into the bottom .bt-side-dock above the footer, omits the DSH back button in standalone mode, and applies unified --bt-btn-* tonal squircle button styling across Web and embedded Go assets.",
+      "dataFormat": "No persisted state, session, or wire format changes; only client theme tokens, styles, shell layout, and rebuilt Web assets are updated.",
+      "goTask": "GB-285 verify unified bottom-utility-dock sidebar and tonal squircle button layer across standalone Go Web assets and paired Android."
+    },
+    {
+      "delta": "ed5901703005914161a188af296becc9bfc53330760e7fd2f8a54e026043deb2",
+      "contract": "The browser uses the existing scoped workbench reads and writes and the same approval flow for terminal and desktop sessions.",
+      "behavior": "Selecting a paired or account device switches the standalone Web main view to that workbench. The local workspace and device picker are dismissed while the selected target supplies its own conversations and board.",
+      "dataFormat": "The active target is browser view state. Pairing and team records retain their formats.",
+      "goTask": "GB-309 verify switching, local selection restoration, target chat and board writes, Chinese navigation, and returning from an approved PTY in isolated Go workbenches."
+    },
+    {
+      "delta": "ccb01b147c1a9a8c9b221e33b30b34430ebf6f6252f5c48be14d6d850f84e4d8",
+      "contract": "The browser acceptance helper selects the Settings launcher when the Plugins launcher is visible.",
+      "behavior": "The provider settings test opens the existing settings dialog or legacy menu and checks the same navigation and provider controls.",
+      "dataFormat": "This change affects test selectors only.",
+      "goTask": "GB-312 verify E0 on both Linux DSH versions and run the complete Go release suite."
+    },
+    {
+      "delta": "b927fe0869cfff8171c17741929bdb49572048d4c825cfa599ec3ed933e2e3a7",
+      "contract": "The standalone Web file transfer assistant uses owner-authenticated Go endpoints to verify account devices, exchange content, and read receipts. Transfer availability depends on relay support.",
+      "behavior": "Hosts and Android devices on the same relay account verify each other's codes, then send files, images, text, or links to verified recipients. Recipients can collect transfers after the sender goes offline, and interrupted file transfers can resume.",
+      "dataFormat": "The Go host stores per-account transfer identity and progress locally. The relay stores encrypted chunks, recipient envelopes, and receipt and expiry metadata. Each completed upload retains the account's retention period at completion.",
+      "goTask": "GB-311 verifies mutual trust, offline transfer, byte-for-byte original files, interrupted upload and download, account retention, and per-device receipts across the Go workbench, relay, and Android."
+    },
+    {
+      "delta": "e0438b2be802292c0208dfcd01e50ab28ec3f456cc410f683841f04d414f6beb",
+      "contract": "The Go host exposes the directory of authorized workbenches for Bot mentions and tool calls. Delivery and replies use the paired encrypted connection.",
+      "behavior": "The Web and paired Android distinguish Bots with the same name by machine and group. A remote Bot receives a message once and the reply returns to the source conversation.",
+      "dataFormat": "The Go host persists delivery receipts and a retryable outbox. Bot IDs are scoped to the target workbench and reply references identify the source conversation.",
+      "goTask": "GB-315 verifies cross-workbench mentions and tool delivery, source-conversation replies, permissions, retries, and older host compatibility."
+    },
+    {
+      "delta": "38d07ca7e38fbe871d5070947548b47e6f63a10b22d949da463bc98da330aca6",
+      "contract": "Remote Access uses the existing workbench pairing, local owner approval, and device and worker navigation APIs.",
+      "behavior": "Web groups saved and account workbenches, gives narrow screens a dedicated pairing flow, and shows local terminal and desktop approval and permission states alongside separate device and worker entries.",
+      "dataFormat": "Pairing, local consent and persisted workbench records retain their existing formats.",
+      "goTask": "GB-326 verifies manual and account pairing, switching and revocation, approved PTY access, desktop permission feedback, and worker dispatch in isolated Go workbenches."
+    },
+    {
+      "delta": "520a45deeed8ca114b29d333043250318d0cb71d63f24eeed042a9a6453b7b30",
+      "contract": "The File Transfer assistant uses the authenticated relay directory to discover other devices on the same account and register local keys at sign-in.",
+      "behavior": "Web opens a conversation with a selected account device. People can send text and files directly and see delivery receipts, and can also choose all devices.",
+      "dataFormat": "Transfer envelopes, signatures, receipts, and retention keep their existing formats. Previously saved device keys remain pinned.",
+      "goTask": "GB-328 verifies first-contact delivery, offline files, restart and resume, changed device keys, account isolation, and revocation."
+    },
+    {
+      "delta": "28ef3980c98f67a731180b528c5cce4722901eaaa4bb668b0d514c0a58788707",
+      "contract": "The icon is a native macOS app resource. The JS client and its APIs keep their existing branding and behavior.",
+      "behavior": "macOS displays the Godbot raccoon logo when it resolves the signed Go application bundle icon.",
+      "dataFormat": "Signed macOS host archives carry Godbot.icns inside the sealed app. The updated Go reader accepts both bundle layouts.",
+      "goTask": "GB-332 verifies native icon rendering, the app signature, and upgrade and rollback across both layouts."
+    },
+    {
+      "delta": "1e335a6d82212b0c508e5dd1a07180875934b54edbc72c9bfdedf9ba68797607",
+      "contract": "The Go workbench and paired Android use the existing model provider and individual Bot settings endpoints.",
+      "behavior": "Godbot appears alongside other agents. Its settings contain provider configuration, which is also available when creating a Bot. The Go workbench drops the separate Models and Bot models settings entries.",
+      "dataFormat": "The built-in agent is a client choice. Host storage and execution continue to use the provider/model reference.",
+      "goTask": "GB-330 verifies unified agent setup in E13, persisted provider settings over the phone link, and provider changes visible in Web and Android."
+    },
+    {
+      "delta": "dd32062fd1e2dc1ccd5806697422bb7e4d88b5b593fd8cf8510ee1c0276a6d19",
+      "contract": "The built-in agent uses the existing provider and Bot settings APIs alongside the authenticated File Transfer assistant.",
+      "behavior": "The rebuilt clients open provider settings from Local agents and the Bot form, and preserve the account device view in File Transfer.",
+      "dataFormat": "Provider and model references, saved keys, and transfer envelopes retain their published formats.",
+      "goTask": "The GB-330 release verifies the combined Web build and paired Android provider flow on the stable Go host."
+    },
+    {
+      "delta": "bf9dd92efebd9238d447efd27648fbdb53b6e4c2c038fe14f1c692b0e9cea2bc",
+      "contract": "The standalone Web owner opens the existing account panel from the Account button.",
+      "behavior": "The expanded sidebar and collapsed rail show the linked GitHub avatar, with an account icon available when the image is unavailable.",
+      "dataFormat": "The owner-only account RPC supplies the GitHub username from the saved relay session.",
+      "goTask": "Verify the avatar, account dialog, and icon fallback in the standalone Go workbench."
+    },
+    {
+      "delta": "4935c8ae803c80f2d81398f5d5d8a07875179de29c298df8f8f1e4d13ee732f3",
+      "contract": "The Go host uses the existing read_bot_skill and save_bot_skill tools for personal skills.",
+      "behavior": "Built-in and native CLI Bots get instructions to locate their personal skill directory even when it is empty, and to read and save complete skill files.",
+      "dataFormat": "Personal skills retain the existing SKILL.md format with name and description in YAML frontmatter.",
+      "goTask": "GB-360 verifies discovery and the edit workflow in BOT-SKILLS on the signed Go candidate."
+    },
+    {
+      "delta": "6fef3f4eae670a1dd345fa0a871723628dfbf9963c89cf677f38b40dc8828b63",
+      "contract": "The sidebar context menu reads the current roster and handoff waits through the existing stores.",
+      "behavior": "If a Bot is removed while its context menu is open, the menu disappears and the workbench remains interactive. A Bot that is waiting on a handoff can still give up the wait from the menu.",
+      "dataFormat": "The roster and work stores retain their existing formats.",
+      "goTask": "GB-394 exercises the same mounted menu when the roster removes its Bot in the standalone Web shell."
+    },
+    {
+      "delta": "7f14eecd5d0a86b9ea438dc87d480f5ae4bca66bc634eaf45175a22dfedf9831",
+      "contract": "The Web workbench uses the existing paired-workbench state, chat, send, board and discussion endpoints.",
+      "behavior": "The Go Web workbench renders remote conversations and work items in the local workspace frame with the shared sidebar, transcript, composer and board. The remote toolbar shows the paired device and connection controls.",
+      "dataFormat": "Existing workspace records, pairing records and wire payloads are reused.",
+      "goTask": "GB-403 exercises remote chat and work-board writes, peer switching, narrow sidebar navigation, and target-approved terminal access in isolated Go hosts."
+    },
+    {
+      "delta": "4941a0037bc811f5a20e3a596286303be9cb1421a2603a803694e60afdb3fb53",
+      "contract": "The standalone Web workbench restores paired device and view routes from browser history. Remote card links use the existing board-view endpoint with an optional work item ID.",
+      "behavior": "Local and remote chats, work items, and supported workspace panels can reopen from a link, reload, or browser history. Older paired hosts resolve remote cards through their existing board pages.",
+      "dataFormat": "The URL carries device and view identifiers. Existing pairing records and workbench grants remain the authority for accessing a destination.",
+      "goTask": "GB-411 verifies navigation across isolated Go hosts and the test relay, including exact archived parts, old-host card links, login, and browser history."
+    },
+    {
+      "delta": "7060991908f3dbb76e2f7c45644a3ac6736c159feea7d6f7e8dd6a7561a4776d",
+      "contract": "The paired Go workbench requests roster presentation and execution status through the existing scoped state endpoint.",
+      "behavior": "The Web sidebar follows the target workbench's sections and ordering. The sidebar and chat show activity for running Bot turns, group members and background conversations.",
+      "dataFormat": "The liveStatus option adds sidebar and activity fields to the workbench state response. Older callers retain the original response shape.",
+      "goTask": "GB-412 checks running Bot and group turns through the real paired-workbench link, including narrow layout, local return and reply completion. Go tests verify the scoped background status and compatibility."
+    },
+    {
+      "delta": "ebd9e111a39512d9a0a590601f8a1deda9988a7a0e227d5f63165046c849fc49",
+      "contract": "The paired Go workbench combines the live state projection with the URL-based navigation introduced in GB-411.",
+      "behavior": "The device, work board, and selected conversation retain their URL navigation. The roster and current conversation show the target host's live execution state.",
+      "dataFormat": "Workbench routing uses existing URL identifiers. Live status remains opt-in on the existing scoped state endpoint.",
+      "goTask": "GB-415 verifies the integrated Go release with signed-host manual pairing and same-account browser tests."
+    },
+    {
+      "delta": "7383cd5f8e4d4eb698ee0044014a97399008b6c72e1b1ce2db8577f4c41261ac",
+      "contract": "The browser acceptance helper uses the settings URL to identify a settings page that is being restored.",
+      "behavior": "After reloading a settings URL, the helper waits for the settings navigation before selecting the requested page.",
+      "dataFormat": "E16 reads saved workflow records through the existing task board API.",
+      "goTask": "E16 verifies that the workflow editor remains reachable after a settings reload and that its saved workflow is available."
+    },
+    {
+      "delta": "bbf5ca3b8f304c06f8336a130080e880a11b2c61651ee77ac32c660e50ddf10d",
+      "contract": "The browser acceptance helper uses the settings URL to identify when navigation back to the workspace closes settings.",
+      "behavior": "Opening the workspace from a settings URL waits for the closing settings overlay to disappear.",
+      "dataFormat": "The helper reads the canonical settings URL and E16 reads the workflow and team template through existing APIs.",
+      "goTask": "E16 checks workflow history and then exports and imports a team template from the workspace inbox."
+    },
+    {
+      "delta": "4227ed8e6d57c80424ef16a70b45d601ed44ddd351096d0bf0dba09dc6f1a676",
+      "contract": "Browser acceptance recognizes the settings routes supported by the workbench. Go fixture restarts consume a complete journal snapshot.",
+      "behavior": "The settings helper waits for the restored navigation or the visible launcher. The Go fixture serializes journal writes and drains the last write when stopping.",
+      "dataFormat": "The Go fixture mirrors the existing JSON journal to a temporary file before replacing the snapshot.",
+      "goTask": "E16 exercises task workflows restored after refresh and restart, followed by team template export and import."
+    },
+    {
+      "delta": "727b2b3bf2922a0927c46506a81d14104a308264acc34b421d9431a6ba714a47",
+      "contract": "The standalone Go workbench reloads the current chat page on feed updates. The shared chat renderer passes through the live flag on the last Bot text block.",
+      "behavior": "The Web transcript shows one growing reply and renders its Markdown from the full block. On completion the saved page replaces the live text in the transcript.",
+      "dataFormat": "The renderer reads the existing chat live flag. The Go host sends the same feed events and preserves the existing message format.",
+      "goTask": "GB-417 verifies one reply during overlapping updates, split Markdown links, reload during generation, and a single saved answer."
+    },
+    {
+      "delta": "ba8c363ee67f54a9dd251148d14ea3f1249dc4de3e8d5ce6299e9eab7e2d069b",
+      "contract": "Paired conversations use the local session renderer, tool controls, toolbar and sidebar with a target-bound transport.",
+      "behavior": "Opening or refreshing a running paired conversation shows the target's existing and incoming replies, grouped tool status, and delegated progress. Shared menus, styles and narrow layouts track the local workbench.",
+      "dataFormat": "The workbench timeline projects authorized chat rows, stable part cursors and tool summaries. Display preferences and roster avatars are read from the selected peer.",
+      "goTask": "REMOTE-COMPUTERS compares the local and paired views of one active delegation, including streaming Markdown, tools, refresh, navigation, targeted writes, and desktop and narrow controls."
+    },
+    {
+      "delta": "8a668046a209e0eab3471988737b755cd405330a6a91197b9fbf6dd22d8bbfe3",
+      "contract": "The local and paired workbenches use the same narrow conversation header styles.",
+      "behavior": "Long model names wrap inside their control on narrow screens. The header keeps the Bot name and conversation actions reachable.",
+      "dataFormat": "The model badge continues to read the existing model name and effort fields.",
+      "goTask": "E0 checks that the full fixture model name fits its control at 430px. REMOTE-COMPUTERS checks the shared header layout."
+    },
+    {
+      "delta": "857d8716fe78fdaa9d8b854a60520a5721cdb4ad1ca4f8cdab626cec412df400",
+      "contract": "The authenticated transfer feed marks image candidates and serves verified raster previews alongside original downloads.",
+      "behavior": "The workbench displays incoming and outgoing transfers in a conversation with inline images. Images can be copied or saved through their context menu.",
+      "dataFormat": "The previewable flag is optional. Previously sent and received items use their existing encrypted metadata and file bytes.",
+      "goTask": "GB-422 verifies the conversation and image actions across isolated Godbot hosts and a relay."
+    },
+    {
+      "delta": "2d2dba7ee76ee776f6d3dad8c154fb8ef48d26fa5f8d230b57760464f0cc78c6",
+      "contract": "The shared workspace mounts the transfer conversation with the selected peer's transport and the existing authenticated preview endpoint.",
+      "behavior": "The paired workspace retains its shared conversation controls while the transfer panel shows chat history and inline images.",
+      "dataFormat": "Existing paired-workbench requests and transfer metadata remain compatible with the optional image preview flag.",
+      "goTask": "The integrated host runs REMOTE-COMPUTERS and the Go transfer preview and Web image tests."
+    },
+    {
+      "delta": "f906eab454fef98e8818b63814d333620722c6a88014ccbc6709f4d0123e02a3",
+      "contract": "The profile browser uses the existing folder-pick RPC when folders advertises native, and saves a chosen path using team-workspace.",
+      "behavior": "Clicking the team workspace opens the host folder chooser on supported desktops. Cancel keeps the saved workspace. The folder menu remains available when the host advertises browse.",
+      "dataFormat": "The picker uses the existing native capability and returns a path or null. The workspace records retain their existing format.",
+      "goTask": "GB-426 verify the real macOS dialog, cancellation, and folder persistence on the signed Go release."
+    },
+    {
+      "delta": "641773f4c668e431b14f3098a4c30b2fcd0b19f01ff04c80ee053c858d06611d",
+      "contract": "Paired Web sessions use the local composer, toolbar and detail cards, with requests bound to the selected target.",
+      "behavior": "An authorized paired workbench can read tool inputs, outputs and file changes, open Bot exchanges, answer interaction cards, and operate the target conversation through the shared controls.",
+      "dataFormat": "The workbench session capability adds scoped controls and detail fields to existing requests. Older targets retain their existing wire format and controls.",
+      "goTask": "GB-428 extends REMOTE-COMPUTERS with local and paired receipt comparison, target-side readback for session operations, and 390px layout checks."
+    },
+    {
+      "delta": "2abf4838b14ded7a975dd040ad772f9715d7695d9b509085b8c7425b70db35ec",
+      "contract": "The integrated host keeps the native folder chooser and paired session controls available through their existing settings and conversation entry points.",
+      "behavior": "Both changes ship together with rebuilt shared and Go Web assets.",
+      "dataFormat": "The integrated host preserves the existing workspace path and paired session request formats.",
+      "goTask": "Verify both changes against the same signed Go release candidate."
+    },
+    {
+      "delta": "48be893a50da682be7675ee46ab2c4ad83ee0972c8885b5c67b3aa0b6776bd59",
+      "contract": "The transfer image renderer uses the existing authenticated preview and original download endpoints.",
+      "behavior": "Double-clicking an inline transfer image opens a larger preview. Escape and the close control return to the conversation.",
+      "dataFormat": "The preview reads existing transfer metadata and image bytes.",
+      "goTask": "GB-422 checks received and sent images, keyboard controls, copying and original downloads."
+    },
+    {
+      "delta": "47c3f5bceb0c66f44c96559dcb8e78a4c189ac1036ebe1009f4ef1d2b0312dea",
+      "contract": "File transfer conversation styles are scoped to the conversation dialog.",
+      "behavior": "Inline previews and their enlarged view fit the transfer dialog at narrow widths.",
+      "dataFormat": "The transfer records retain their existing format.",
+      "goTask": "GB-422 checks the transfer dialog at 390px and the image preview at desktop width."
+    },
+    {
+      "delta": "60735661da225e17984849794dd282b5b27486b67af70b6e52be0b84b0f57782",
+      "contract": "The rebuilt Web bundles include transfer image zoom, native folder selection, and paired conversation controls.",
+      "behavior": "The transfer dialog opens enlarged images alongside the existing workbench settings and paired session actions.",
+      "dataFormat": "The integrated changes preserve the existing transfer and workspace formats.",
+      "goTask": "Verify the transfer dialog and the existing workbench controls on the same signed Go candidate."
+    },
+    {
+      "delta": "7fc741bb0ce84aca4c21a5f037269fd00fb587cbc6f3e106dcd63c7fb90b0c19",
+      "contract": "The paired-session fixture supplies file-change data only to the paired-session scenario.",
+      "behavior": "Other delegated-tool cases continue to exercise their single Shell tool transition.",
+      "dataFormat": "Production payloads are unchanged.",
+      "goTask": "Run the paired-session and delegated-tool cases in the strict Go suite."
+    },
+    {
+      "delta": "2794462671beb65935cff0639b042033c1d4d765e6a2782df5ce3288a8b5f6db",
+      "contract": "The roster subscribes to the same host feed and state fields.",
+      "behavior": "Send and reconnect wake the roster directly. Local session metadata projects once per roster change.",
+      "dataFormat": "The host state payload and per-session metadata are preserved.",
+      "goTask": "GB-434 checks session switching and live refresh in the standalone Web shell."
+    },
+    {
+      "delta": "c18278443fcb40fe6de9e19ba66d92fdeff0c282aa1ac2fe66c920cef47c9ae9",
+      "contract": "The link codecs retain byte encoding and the existing strict and lenient decode paths.",
+      "behavior": "Voice requests, photo previews, native browser views and review timers follow their owners' lifetimes.",
+      "dataFormat": "The frames, attachments and persisted drafts retain their existing formats.",
+      "goTask": "GB-434 tests canceled view creation, photo ownership and frame decoding after errors."
+    },
+    {
+      "delta": "41728ecfae640c62aa977a718b57739e84099ca283bac75ba7fa9fa69b049ae0",
+      "contract": "The Web chat uses the host's existing history pages and row IDs.",
+      "behavior": "Tail refresh preserves earlier pages and their cursor. Expanding a message retains its state when other rows arrive.",
+      "dataFormat": "Pagination cursors and stored messages retain their existing formats.",
+      "goTask": "GB-434 verifies live group history, session switches and stable message rows in Chrome."
+    },
+    {
+      "delta": "d4202c3aeb0d4d4124f87dd1756524c94d10d14c7f961d0e0d5aedc82028894f",
+      "contract": "The generated Web and TypeScript link bundles match their reviewed sources.",
+      "behavior": "The rebuilt assets deliver the GB-434 fixes on the v1.1.60 source baseline.",
+      "dataFormat": "The build refreshes asset bytes and the build fingerprint.",
+      "goTask": "Verify the rebuilt Web assets and shared link before preparing the signed Go release."
+    },
+    {
+      "delta": "47bb4d3b585bb787f14aca21ff59f810f44cbf231e8e38c5911d7c2b4c1ba168",
+      "contract": "Web and Android use the host's per-model reasoning catalog and the existing Bot effort setting.",
+      "behavior": "OpenCode validates its own model variants, retains explicit effort across turns and replays the chat when returning to the CLI's automatic level.",
+      "dataFormat": "Bot settings retain the existing effort field. The Go native session record optionally stores its last explicit OpenCode variant.",
+      "goTask": "GB-438 verifies Web creation, two-way Android settings, and provider requests after effort changes and host restart with OpenCode 1.19.6."
+    },
+    {
+      "delta": "8d2d4a65b3e94d9e603c0dfb7d126cf70b766e7355ddfc8dfc3a82ff06fa7769",
+      "contract": "Go paired workbenches negotiate chat-input-status. Send keeps its boolean receipt and explicit history URLs keep their part.",
+      "behavior": "Active remote conversations follow their new part. The composer recovers the original receipt after a lost acknowledgment, and waiting inputs survive an interrupted rollover.",
+      "dataFormat": "Optional partInputs journal entries preserve the original request ID and the committed transfer destination. Earlier records remain readable.",
+      "goTask": "GB-440 verifies automatic rollover, relay reconnect, repeated send, durable input transfer, and the waiting-user handoff budget."
+    },
+    {
+      "delta": "022cfefca215b3677d483199a6333ee54287be215417eae2a63ed6878c49c180",
+      "contract": "Go paired workbenches negotiate workbench-sync-v1 for conditional state and chat reads on the existing encrypted RPC.",
+      "behavior": "The foreground view waits for authorized changes and reuses unchanged state and chat rows. Older peers keep their polling behavior.",
+      "dataFormat": "Optional snapshot tokens, row fingerprints, and changed positions apply to the current projection. History pagination and send receipts keep their existing formats.",
+      "goTask": "GB-445 compares paired relay load and display latency, verifies mixed versions, and checks chat, delegated tool activity, historical links, and rollover recovery."
+    },
+    {
+      "delta": "e33474c6dfca4799a3df0f337506fc27c44f2aaeb79c9441ebd62af7b82f9a06",
+      "contract": "Web and Android read the new Bot's permission from the existing team channel. Approval fixtures explicitly select Workspace permission.",
+      "behavior": "The Go host starts new Bots and their first sessions with Full access. Owners can change a Bot's permission in Details.",
+      "dataFormat": "New Bot records and sessions store the full-access preset using the existing permission field and session events.",
+      "goTask": "GB-457 verifies initial session permissions, owner access, and cross-client permission changes."
+    },
+    {
+      "delta": "58eb504e46b2fa6e01b92b7135840da1dfca6e25e6252baf056c82c69c698c76",
+      "contract": "Web Bot and group composers accept pasted documents through the shared attachment flow. Compatible paired hosts negotiate chat file support.",
+      "behavior": "The Go host preserves the original bytes, provides readable paths to CLI agents, and includes document parts with current input for compatible AG-UI agents.",
+      "dataFormat": "Chat history uses existing mobile file references. Messages accept up to eight attachments and documents up to 1,450,000 bytes.",
+      "goTask": "GB-461 verifies mixed clipboard content, byte-for-byte history readback across paired hosts, isolated CLI cleanup, and AG-UI document delivery."
+    },
+    {
+      "delta": "800761ec7dc52efe44780d766e59b59f5c0f9ac075a6845227ddabeca7901e4d",
+      "contract": "Web onboarding, Bot creation and engine switching use the same model, thinking level and model option controls as Bot settings.",
+      "behavior": "The Go host advertises native model and reasoning choices, validates each pick, and applies it before dispatch. Restoring a default follows the CLI configuration.",
+      "dataFormat": "Both clients use the existing model, effort and modelOptions fields. ACP session records retain applied option IDs for restoring defaults after restart.",
+      "goTask": "GB-464 verifies Web setup and restart, paired Android creation and settings, and native model controls in Antigravity, OpenCode, Codex and Claude Code."
+    },
+    {
+      "delta": "02f70156b42015edbd0cda697292aaa990ec9bfea499919d00a5815386f7e46b",
+      "contract": "The shared local Agent picker offers the Cursor CLI model catalog and DeepSeek Harness via ACP.",
+      "behavior": "The Go host reads agent-specific model and reasoning capabilities, applies the selected settings before a turn, and resumes compatible native conversations.",
+      "dataFormat": "Both clients use existing model and modelOptions fields. Cursor accepts previously saved variant IDs, and DSH stores its creation preset in the native session record.",
+      "goTask": "GB-466 verifies native catalogs, model settings, session isolation and paired Web and Android setting readback."
+    },
+    {
+      "delta": "b321dacec47665a2c6b0bd688913f281fb7961a86c1afb1d393afbba92dc92d5",
+      "contract": "Cursor models can offer a Thinking switch alongside separately named reasoning levels.",
+      "behavior": "The Go host displays and applies the two choices independently and resolves older bracketed model IDs with or without parameters.",
+      "dataFormat": "The named level remains in effort and the switch uses modelOptions.thinking with its native choice ID.",
+      "goTask": "GB-466 verifies the two controls together and retains compatibility with older Cursor picks."
+    },
+    {
+      "delta": "e3deebaa4211561acef329b5cdd33d1c01c6635aec8258a8d62a40c7cbb07256",
+      "contract": "The release suite checks the provider usage inventory for each host runtime.",
+      "behavior": "E15 expects the Go host to list DeepSeek Harness alongside the shared local Agent providers.",
+      "dataFormat": "The provider route remains local-dsh in the existing usage response.",
+      "goTask": "GB-467 verifies the Go provider inventory on the signed release candidate."
+    },
+    {
+      "delta": "30d166e93fb710e342293355b9c12b18cf6d5f9c9a92016148d70f683fbe254c",
+      "contract": "The provider usage overview lists the same providers as the host usage API.",
+      "behavior": "E15 uses one provider inventory for its API and overview checks on both host runtimes.",
+      "dataFormat": "The usage response and overview provider identifiers stay the same.",
+      "goTask": "GB-467 checks Go DSH in the API and overview provider inventory."
+    },
+    {
+      "delta": "720a2fad876bf658466bf030c78d784002d0e529d23fc1a88c178867b72a981c",
+      "contract": "The Go host advertises chat-send-mode and accepts optional mode and expectedTurn on team send. Existing clients retain their send receipt and queue behavior.",
+      "behavior": "Web and Android send to a supported running turn or queue a separate turn. Go checks the current part, turn, and executor before admitting a steer.",
+      "dataFormat": "The existing inbox journal and request IDs persist sent inputs. A composer steer records an optional chatSteer flag in its message source.",
+      "goTask": "GB-468 verifies same-turn delivery, native Codex steering, FIFO fallback, paired workbench rollover, and Android interoperability."
+    },
+    {
+      "delta": "e6b750d23cb80ab3c6a54401024719e9c2b95151de2e56be2300cf5deecff30b",
+      "contract": "Web discovers Go workbenches through the relay account and manages unattended access on the target.",
+      "behavior": "After target opt-in, authenticated devices on the same relay account can use the terminal and desktop without local approval for each session.",
+      "dataFormat": "The Go host stores the authorized relay account realm in the local workbench settings. Existing session messages and legacy settings remain readable.",
+      "goTask": "GB-478 verifies account isolation, a live unattended terminal, desktop permission checks, and device revocation."
+    },
+    {
+      "delta": "53eb8a145fe52c0eefb3d40fd617e7946ac2fc6af5a910355fd96dad9d108c7c",
+      "contract": "Existing team and workspace APIs remain available during navigation.",
+      "behavior": "Web defers editor and terminal modules and preserves session state during loading transitions.",
+      "dataFormat": "Team object and cache formats are unchanged.",
+      "goTask": "GB-472 verifies deferred browser module loading, rendering, and session transitions."
+    },
+    {
+      "delta": "e4424bcc9614ab92d130664e222708e67f740836b1029f9919eb18d7e7b0f93c",
+      "contract": "The team feed carries revision hints and clients continue to use the team API for reads.",
+      "behavior": "Web sync follows SSE while connected and polls when the feed is interrupted.",
+      "dataFormat": "Team snapshots and reconnect cursors use existing keys and revisions.",
+      "goTask": "GB-475 verifies idle request counts, live state changes, fallback, and feed recovery."
+    },
+    {
+      "delta": "a88d5a888af1df0e1cad047897f5418fb129a9b8ad1a025383b4e950e0ae3775",
+      "contract": "The release retains chat send modes and shared team APIs with the SSE feed.",
+      "behavior": "The merged host retains release update checks, applies provider status changes, and includes the rebuilt Web clients.",
+      "dataFormat": "Existing team and release records remain compatible.",
+      "goTask": "Combined GB-468, GB-472, and GB-475 release baseline, including update and feed tests."
+    },
+    {
+      "delta": "96e96e3efbb9d990f4131964b9f6007a44a0c8b0899362085adf9bbf97dcec50",
+      "contract": "The integrated workbench uses existing team revisions and the relay account session APIs.",
+      "behavior": "The rebuilt Web clients combine same-account remote access, lazy loading, and SSE team sync.",
+      "dataFormat": "The Go host preserves existing team and account settings while storing the optional unattended realm.",
+      "goTask": "GB-479 qualifies the final integrated Web and Go host release."
+    },
+    {
+      "delta": "e41d2708bd3965f217028e04380592f63f374856b9e67c6edc618b4e4842253e",
+      "contract": "The Go host live work response includes active tool status by conversation part.",
+      "behavior": "The standalone Web shows the running tool and elapsed time while native tools run, including after reload. Shared client translations supply the status label.",
+      "dataFormat": "The optional live field adds a tool name, start time and an authorized display label. Stored formats are unchanged.",
+      "goTask": "Expose the active tool independently of saved conversation timeline rows."
+    },
+    {
+      "delta": "0d082e894a8bca1814d978838bd5329a8d42fce581f57ad53feb367481e48360",
+      "contract": "Local and paired Web conversations use the existing live work projection to show active tools and reply status.",
+      "behavior": "The viewed conversation refreshes tool and reply status without subscribing to unrelated conversation activity.",
+      "dataFormat": "The combined Web assets consume the optional tool status without a new storage format.",
+      "goTask": "GB-480 verifies tool start, completion, refresh, and approval handling alongside GB-475 event-driven refresh."
+    },
+    {
+      "delta": "3f82c8f17f912aaa5cafd6f28ebec880546eeaa2d0468e59d2430f57ace42531",
+      "contract": "ACP test fixtures cover login-required responses, session close, and Antigravity choices with opaque option IDs.",
+      "behavior": "The Go host isolates restore replay, recovers stopped ACP sessions when close is supported, and presents Antigravity single-choice questions through its existing question interface.",
+      "dataFormat": "The JavaScript changes are limited to test fixtures. The Go host preserves the existing persisted session and question formats.",
+      "goTask": "GB-483 exercises ACP login, replay, stop recovery, and question responses with fixture and recorded agent traffic."
+    },
+    {
+      "delta": "30c8fe9c08df007b05b956ed1da4c6607545c026941a0a1120c135c49f082a1e",
+      "contract": "The shared update UI refreshes the restart choices on live work changes when a release is ready.",
+      "behavior": "An active turn exposes the restart-after-work option without resuming periodic checks on a connected feed.",
+      "dataFormat": "The client reads the existing update status and live notification without changing the feed or persisted formats.",
+      "goTask": "The strict UPDATE case verifies scheduling, cancellation, and rescheduling a verified archive while work is active."
+    },
+    {
+      "delta": "ffa572cc348d6ed135488e0473cdc978d1ea0292ba758e81cf265823e660ff15",
+      "contract": "The paired workbench fixtures open saved manual peers from the invitation section of Remote Access.",
+      "behavior": "The standalone conversation keeps its toolbar clickable during hover, focus and menu use while preserving off-screen paint optimization.",
+      "dataFormat": "The workbench fixtures use the existing pairing records, and the toolbar change is limited to CSS.",
+      "goTask": "The strict remote workbench and conversation toolbar cases cover both flows at their current entry points."
+    },
+    {
+      "delta": "a3eddea8f8c0313409c472bd9c03af76a1d5626cebf654b323f0d05f4afba2f5",
+      "contract": "Automation rows show the full schedule title alongside the state and disclosure control.",
+      "behavior": "Both Web builds wrap long schedule titles, use the list's own separators, and place the next run below the title in narrow lists.",
+      "dataFormat": "The row uses the existing title, status, and nextAt fields.",
+      "goTask": "GB-485 verifies the rendered conversation dialog and Automation settings on a writable Go host."
+    },
+    {
+      "delta": "aa1a912ac19e7a48a4288c5c6327d66bbb21620ccd52de5d184c9e76ca5c71c5",
+      "contract": "GB-485 applies the same automation row styles on the v1.1.76 base.",
+      "behavior": "The legacy bundle and standalone Web assets contain the rebuilt schedule row styles.",
+      "dataFormat": "Schedules use the existing contract and persisted fields.",
+      "goTask": "GB-485 repeats conversation schedule verification on the integrated Go host."
+    },
+    {
+      "delta": "08e1add767abd21ef4bb9ca3fde0590ad2f2eb361a548e4414a2bb92d32807ce",
+      "contract": "A collapsed tool card in a Bot conversation shows the active call and its available summary.",
+      "behavior": "The preview follows the newest active call across adjacent transcript segments and clears when all calls settle.",
+      "dataFormat": "The preview uses the existing tool name, status, and summary fields.",
+      "goTask": "GB-491 verifies the collapsed preview, same-count handoff, expand and collapse, settlement, and narrow layout in the Go-backed browser fixture."
+    },
+    {
+      "delta": "f02766c519bed4384d880121cd372d1e14a40602966ac9f74b8d84dd743bcfb5",
+      "contract": "A panel clears its active resize drag when the resize handle is removed.",
+      "behavior": "Removing the handle releases the drag shield and restores pointer interaction.",
+      "dataFormat": "Drag state remains local to the browser pane.",
+      "goTask": "GB-488 covers handle removal during an active drag in the Go E0 browser test."
+    },
+    {
+      "delta": "b8cac1f93126be6c3cf0fe18d9725dc3b4ea56b588a032d22b1ac29b55b93146",
+      "contract": "The collapsed tool preview and panel drag cleanup run together in the Go workbench.",
+      "behavior": "The shared client bundle is rebuilt from both features.",
+      "dataFormat": "Both changes preserve the existing persisted data and request fields.",
+      "goTask": "GB-493 runs the Go-backed browser regression and strict Go release suite on the integrated source."
+    },
+    {
+      "delta": "53941abf531e485e2acae613cdc3734ae9bc0537548c276694363139fc3c1aae",
+      "contract": "The standalone Web offers the native terminal for an OpenCode Bot on its current conversation.",
+      "behavior": "The Go host verifies the bound OpenCode session and checks the owner, directory and access before handing control to the terminal. OpenCode 2.x background replies appear after the native assistant message completes.",
+      "dataFormat": "Native terminal leases accept an OpenCode ses_ identifier. A background inbox source can carry a completed native reply for display in its own turn.",
+      "goTask": "GB-41 verifies native session takeover and handback, and checks that a gated shell completion produces one reply in the original chat even with slow deltas."
+    },
+    {
+      "delta": "1612bc9baa28cdd14609a511afec2a9d5a2bb0cd690ead90e6008951433e27f5",
+      "contract": "The bound OpenCode session can be opened in its native terminal while the workbench retains the latest stable tool previews.",
+      "behavior": "The rebuilt workbench exposes the native terminal control and returns the same session to chat on handback.",
+      "dataFormat": "Native session bindings and tool previews use the existing fields.",
+      "goTask": "GB-495 verifies PTY takeover, queued prompts, handback and background output on the integrated Go release candidate."
+    },
+    {
+      "delta": "078f01d55149aa87671fa3b2b7042136da6e3fd53f52aa09b602019481066fb9",
+      "contract": "Remote Access, Standalone devices, and Worker cluster dialogs share a flat card layout with direct local session controls and truncated left-aligned device navigation.",
+      "behavior": "Unattended terminal and desktop controls and macOS permissions render directly without an extra accordion step, standalone device navigation prevents horizontal overflow, and idle tab backgrounding does not display a session-ended banner.",
+      "dataFormat": "All workbench, relay account, machine host, and standalone computer RPC payloads remain unchanged.",
+      "goTask": "GB-496 verifies multi-state browser layouts at 1440px and 390px, smoke-account browser flows, and the strict Go REMOTE-COMPUTERS E2E suite."
+    },
+    {
+      "delta": "468bd16c97cbb99a9c1ae6097c0eeb3c9f23adf0f735ba7b1b58f0956955fdd6",
+      "contract": "Published Markdown screenshots in paired workbench conversations are resolved by the source host.",
+      "behavior": "The paired Web renderer reads authenticated image chunks and verifies the resulting image. Local Web keeps its existing image URLs.",
+      "dataFormat": "Stored Markdown and snapshots retain the existing /tmp/ URLs. The negotiated workbench operation uses versioned file chunks.",
+      "goTask": "GB-498 exercises archived screenshot decoding and original bytes in REMOTE-COMPUTERS."
+    },
+    {
+      "delta": "5ff7f0a83107f3234d39205a1073c1f08f236739dcbcd7dad4d6d37e44eb8583",
+      "contract": "Existing AG-UI routes and cross-machine Bot messaging use their existing APIs.",
+      "behavior": "The workbench settings omit the AG-UI registration page. The former settings link opens General.",
+      "dataFormat": "Saved AG-UI entries and Bot model references remain readable.",
+      "goTask": "GB-502 verifies the settings navigation, existing AG-UI execution and restart readback, and a cross-machine Bot exchange through the Web @ picker."
     }
   ]
 }

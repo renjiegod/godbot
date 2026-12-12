@@ -16,6 +16,7 @@ const SHEET_EXIT_MS = 220
 
 export function ExchangeDialog({ pair, paneLeft, roster, actions }) {
   const [entries, setEntries] = useState(null)
+  const [error, setError] = useState('')
   const [leaving, setLeaving] = useState(false)
   const log = useRef(null)
   const atEnd = useRef(true)
@@ -30,20 +31,28 @@ export function ExchangeDialog({ pair, paneLeft, roster, actions }) {
   }
   useEscape(close)
   useEffect(() => {
-    let stop = false
+    const controller = new AbortController()
+    const { signal } = controller
     let timer
     let seen = null
     atEnd.current = true
     setEntries(null)
+    setError('')
     const load = async () => {
-      const result = await actions.exchange(pair[0], pair[1])
-      if (stop) return
-      const key = JSON.stringify(result ?? [])
-      if (key !== seen) { seen = key; setEntries(result ?? []) }
+      try {
+        const result = await actions.exchange(pair[0], pair[1], signal)
+        if (signal.aborted) return
+        const key = JSON.stringify(result ?? [])
+        if (key !== seen) { seen = key; setEntries(result ?? []) }
+        setError('')
+      } catch (cause) {
+        if (!signal.aborted) setError(cause?.message ?? String(cause))
+      }
+      if (signal.aborted) return
       timer = setTimeout(load, document.hidden ? 8000 : 2000)
     }
     void load()
-    return () => { stop = true; clearTimeout(timer) }
+    return () => { controller.abort(); clearTimeout(timer) }
   }, [pair[0], pair[1]])
   const left = roster.byId[pair[0]]
   const right = roster.byId[pair[1]]
@@ -59,7 +68,8 @@ export function ExchangeDialog({ pair, paneLeft, roster, actions }) {
         const node = event.currentTarget
         atEnd.current = node.scrollHeight - node.scrollTop - node.clientHeight < 2
       } },
-        entries === null ? h('div', { className: 'bt-hint' }, t('Loading…'))
+        error ? h('div', { className: 'bt-error', role: 'alert' }, error) : null,
+        entries === null ? (error ? null : h('div', { className: 'bt-hint' }, t('Loading…')))
           : entries.length === 0 ? h('div', { className: 'bt-hint' }, t('No messages yet'))
             : entries.map((entry) => {
               const bot = roster.byId[entry.from] ?? { id: entry.from, name: t('You'), color: 'gray' }

@@ -45,6 +45,7 @@ import { SESSION_MENU_CSS } from './session-menu.js'
 import { COPY_ID_CSS } from './copy-id.js'
 import { BOT_SETTINGS_CSS } from './bot-settings.js'
 import { FAILOVER_CSS } from './bot-failover.js'
+import { AGENT_ROUTING_CSS } from './agent-routing.js'
 import { SECTION_CONTEXT_CSS } from './section-context.js'
 import { BOT_MODELS_CSS } from './bot-models-page.js'
 import { AGENT_CARDS_CSS } from './agent-cards.js'
@@ -53,7 +54,7 @@ import { GROUP_SETTINGS_CSS } from './group-settings.js'
 import { FOLDER_CSS } from './folder-menu.js'
 import { USAGE_CSS } from './usage-page.js'
 import { SCHEDULE_CSS } from './schedules.js'
-import { STORAGE, migrateStorage } from './storage.js'
+import { readPreferences, STORAGE, migrateStorage } from './storage.js'
 import { noteLeft, setUnread, sharedMap, toggleReaction } from './shared-map.js'
 import { freePriority, groupsFor, surfaceGroups } from './surface.js'
 import { installLocale, language, t } from './i18n.js'
@@ -81,19 +82,59 @@ import { installMotionRest } from './motion-rest.js'
 import { agentSessionToReuse, singleFlight } from './agent-new.js'
 import { TextSelectionAction, ANNOTATION_CSS } from './text-annotation.js'
 import conversationLayoutCss from './conversation-layout.css'
+import loadingTransitionCss from './loading-transition.css'
 import { revealConversationProcess } from './process-activity.js'
 import { createDraftHolds } from './draft-hold.js'
 
 export const inject = ['sessions', 'uiWorkspace', 'uiConversation', 'slots', 'theme', 'layout']
 
+// The shell group's sheets. Strip and panel styles also serve the side-chat tabs, which need no bridge.
+const SHELL_SHEETS = [
+  [SHELL_CSS, 'shell'],
+  [SIDEBAR_CSS, 'sidebar'],
+  [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
+  [LEARNING_CSS, 'learning'],
+  [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + AGENT_ROUTING_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
+  [USAGE_CSS, 'usage'],
+  [SCHEDULE_CSS, 'schedules'],
+  [FEEDBACK_CSS, 'feedback'],
+  [ABOUT_CSS, 'about'],
+  [MEMBER_CSS + MEMBER_WORK_CSS, 'members'],
+  [TASK_CSS, 'tasks'],
+  [PASTE_CSS, 'paste'],
+  [OPENING_CSS, 'opening'],
+  [IM_CSS, 'im'],
+  [GOAL_CSS, 'goal'],
+  [BOT_GOAL_CSS, 'bot-goal'],
+  [USER_MESSAGE_CSS, 'user-messages'],
+  [WIDGET_CSS, 'widgets'],
+  [CHANGES_CSS, 'changes'],
+  [HANDOFF_CSS, 'handoff'],
+  [COPY_ID_CSS, 'copy-id'],
+  [SIDE_CSS, 'side'],
+  [BROWSER_CSS, 'browser'],
+  [loadingTransitionCss, 'loading-transition'],
+]
+
+const CONVERSATION_SHEETS = [
+  [CONVERSATION_CSS, 'conversation'], [conversationLayoutCss, 'conversation-layout'],
+  [SESSION_MENU_CSS, 'session-menu'], [TURN_ERROR_CSS, 'turn-errors'],
+  [QUEUE_CSS, 'queue'], [ANNOTATION_CSS, 'text-annotation'],
+]
+
+export function installWorkbenchSurfaceStyles() {
+  const disposers = [...SHELL_SHEETS, ...CONVERSATION_SHEETS].map(([css, tag]) => installCompiledStyles(css, tag))
+  return () => { for (const dispose of disposers) dispose() }
+}
+
 export function apply(ctx, godbot) {
-  ctx.effect(() => installLocale(ctx.get('locale')), 'godbot: interface copy')
+  if (godbot.manageLocale !== false)
+    ctx.effect(() => installLocale(ctx.get('locale')), 'godbot: interface copy')
   migrateStorage()
   // The window's cached prefs stand in until the first pull answers: a saved
   // `enterToSend: false` then already holds, instead of Enter sending meanwhile.
   const PREFS_KEY = STORAGE.prefs
-  let savedPrefs = {}
-  try { savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) ?? '{}') ?? {} } catch { savedPrefs = {} }
+  const savedPrefs = readPreferences()
   const roster = createSource({ ...EMPTY_ROSTER, prefs: savedPrefs })
   const unreadStore = sharedMap(STORAGE.unread)
   const reactionStore = sharedMap(STORAGE.reactions)
@@ -204,12 +245,27 @@ export function apply(ctx, godbot) {
   let pulls = 0
   let applied = 0
   const mainView = () => Object.values(ctx.sessions.list.getSnapshot().byId ?? {}).find(session => (session?.retainedBy?.mainView ?? 0) > 0)?.id
+  // Cached serialized signatures for live roster fields so unchanged polls avoid
+  // double-serializing current.* on every 1.5s refresh.
+  const liveFieldKeys = new Map()
+  const LIVE_FIELDS = [
+    ['partsRunning', {}], ['agentRoutes', {}], ['botGoalWaits', {}], ['nativeTerminals', null],
+    ['newSessions', {}], ['emptyParts', {}], ['partTitles', {}], ['partActivity', {}],
+    ['secretStore', {}], ['secrets', []], ['connectors', []], ['capabilityStatuses', {}],
+    ['phone', null], ['learning', {}], ['learningSettled', {}], ['btwCards', {}],
+    ['sideChats', {}], ['imStatus', {}], ['imVia', {}],
+  ]
+  const resetLiveFieldKeys = (snapshot) => {
+    for (const [field, fallback] of LIVE_FIELDS) {
+      liveFieldKeys.set(field, JSON.stringify(snapshot?.[field] ?? fallback))
+    }
+  }
   const pull = async () => {
     const order = ++pulls
     const known = roster.getSnapshot()
     const value = await call('state', {
       since: known.revision, models: known.modelsKey ?? '', live: liveKey, locale: language(), sessionOrder: true,
-      chatSessionId: mainView(),
+      chatSessionId: mainView(), agentRouting: true,
     })
     if (order < applied) return
     applied = order
@@ -231,33 +287,32 @@ export function apply(ctx, godbot) {
     const current = roster.getSnapshot()
     // Connector, capability and phone states change without a new revision.
     const live = {}
-    if (value.partsRunning !== undefined && JSON.stringify(value.partsRunning) !== JSON.stringify(current.partsRunning ?? {})) live.partsRunning = value.partsRunning
-    if (value.botGoalWaits !== undefined && JSON.stringify(value.botGoalWaits) !== JSON.stringify(current.botGoalWaits ?? {})) live.botGoalWaits = value.botGoalWaits
-    if (value.nativeTerminals !== undefined && JSON.stringify(value.nativeTerminals) !== JSON.stringify(current.nativeTerminals ?? null)) live.nativeTerminals = value.nativeTerminals
-    if (value.newSessions !== undefined && JSON.stringify(value.newSessions) !== JSON.stringify(current.newSessions ?? {})) live.newSessions = value.newSessions
-    if (value.emptyParts !== undefined && JSON.stringify(value.emptyParts) !== JSON.stringify(current.emptyParts ?? {})) live.emptyParts = value.emptyParts
-    if (value.partTitles !== undefined && JSON.stringify(value.partTitles) !== JSON.stringify(current.partTitles ?? {})) live.partTitles = value.partTitles
-    if (value.secretStore !== undefined && JSON.stringify(value.secretStore) !== JSON.stringify(current.secretStore ?? {})) live.secretStore = value.secretStore
-    if (value.secrets !== undefined && JSON.stringify(value.secrets) !== JSON.stringify(current.secrets ?? [])) live.secrets = value.secrets
-    if (value.connectors !== undefined && JSON.stringify(value.connectors) !== JSON.stringify(current.connectors ?? [])) live.connectors = value.connectors
-    if (value.capabilityStatuses !== undefined && JSON.stringify(value.capabilityStatuses) !== JSON.stringify(current.capabilityStatuses ?? {})) live.capabilityStatuses = value.capabilityStatuses
-    if (value.phone !== undefined && JSON.stringify(value.phone) !== JSON.stringify(current.phone ?? null)) live.phone = value.phone
-    if (value.learning !== undefined && JSON.stringify(value.learning) !== JSON.stringify(current.learning ?? {})) live.learning = value.learning
-    if (value.learningSettled !== undefined && JSON.stringify(value.learningSettled) !== JSON.stringify(current.learningSettled ?? {})) live.learningSettled = value.learningSettled
-    if (value.btwCards !== undefined && JSON.stringify(value.btwCards) !== JSON.stringify(current.btwCards ?? {})) live.btwCards = value.btwCards
-    if (value.sideChats !== undefined && JSON.stringify(value.sideChats) !== JSON.stringify(current.sideChats ?? {})) live.sideChats = value.sideChats
-    if (value.imStatus !== undefined && JSON.stringify(value.imStatus) !== JSON.stringify(current.imStatus ?? {})) live.imStatus = value.imStatus
-    if (value.imVia !== undefined && JSON.stringify(value.imVia) !== JSON.stringify(current.imVia ?? {})) live.imVia = value.imVia
+    for (const [field, fallback] of LIVE_FIELDS) {
+      if (value[field] === undefined) continue
+      const nextJson = JSON.stringify(value[field])
+      const prevJson = liveFieldKeys.get(field) ?? JSON.stringify(current[field] ?? fallback)
+      if (nextJson !== prevJson) {
+        liveFieldKeys.set(field, nextJson)
+        live[field] = value[field]
+      }
+    }
     // The read-only notice goes once this host takes the team over from a dsh that
     // closed, without a reload: the window holds the answer's live fields until then.
-    if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) live.readOnly = value.readOnly
+    if (value.readOnly !== undefined && (value.readOnly ?? null) !== (current.readOnly ?? null)) {
+      live.readOnly = value.readOnly
+      // Sections folded in this window while the host was read-only give way to the
+      // host's saved settings, and do not come back if it turns read-only again.
+      ui.set(state => (state.sectionView ? { ...state, sectionView: undefined } : state))
+    }
     if (Object.keys(live).length > 0 && current.ready) roster.set({ ...current, ...live })
     if (value.unchanged || (value.revision === current.revision && value.modelsKey === current.modelsKey)) {
       return value.liveKey !== undefined && value.liveKey !== prevLiveKey
     }
     // On a browser with no visit record yet, everything already there counts as seen.
     if (Object.keys(seenAt).length === 0) leaveVisits([...value.bots, ...value.rooms].map(entry => entry.id))
-    roster.set(indexRoster(value))
+    const indexed = indexRoster(value)
+    resetLiveFieldKeys(indexed)
+    roster.set(indexed)
     try {
       const ids = (value.agents ?? []).flatMap(agent => agent.sessions ?? [])
       localStorage.setItem(STORAGE.agentSessions, JSON.stringify(ids))
@@ -279,25 +334,40 @@ export function apply(ctx, godbot) {
     return true
   }
 
+  let wakeRoster = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     let stopped = false
     let running = false
+    let again = false
     let timer
     let misses = 0
-    // While the host keeps answering that nothing changed, asking every 1.5 s only makes
-    // the renderer serialise requests and compare answers (#1462). The wait stretches to
-    // POLL_MAX_MS and snaps back on the first change, a wake, or any action's own pull.
     let unchanged = 0
+    const scheduleDisconnectedFallback = () => {
+      clearTimeout(timer)
+      timer = undefined
+      if (stopped) return
+      timer = setTimeout(loop, document.hidden ? 30_000 : 10_000)
+    }
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (running || stopped) return
       running = true
+      again = false
+      let failed = false
       try {
         unchanged = await pull() ? 0 : unchanged + 1
         misses = 0
         // A late-arriving API clears the failure the misses reported.
         ui.set(state => (state.bootFailed ? { ...state, bootFailed: false } : state))
       } catch (error) {
+        failed = true
         if (!stopped) {
           console.warn('[Godbot] state', error)
           // Only a missing Bot API counts toward a failed start: while the
@@ -309,12 +379,60 @@ export function apply(ctx, godbot) {
           }
         }
       } finally { running = false }
-      if (!stopped) timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
+      if (stopped) return
+      if (again) {
+        timer = setTimeout(loop, 0)
+        return
+      }
+      // On the standalone Go host, SSE (`revision`, `live`, `hello`) drives state refreshes:
+      // zero idle polling while the feed is connected or connecting. Only fall back to a slow
+      // retry timer if SSE disconnects or the initial pull failed before ready.
+      if (feed) {
+        if (isSseDisconnected() || (failed && !roster.getSnapshot().ready)) {
+          scheduleDisconnectedFallback()
+        }
+        return
+      }
+      timer = setTimeout(loop, pollDelay(document.hidden ? 10000 : 1500, unchanged))
     }
-    const wake = () => { if (!document.hidden) { unchanged = 0; void loop() } }
-    document.addEventListener('visibilitychange', wake)
+    const wake = (allowHidden = false) => {
+      if (!allowHidden && document.hidden) return
+      unchanged = 0
+      if (running) again = true
+      else void loop()
+    }
+    const onVisible = () => {
+      if (document.hidden) return
+      if (!isSseConnected()) wake(false)
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['revision', 'live', 'hello'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        if (roster.getSnapshot().ready || running) return
+      }
+      wake(true)
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (stopped) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) scheduleDisconnectedFallback()
+      } else {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    })
+    wakeRoster = () => wake(true)
+    document.addEventListener('visibilitychange', onVisible)
     void loop()
-    return () => { stopped = true; clearTimeout(timer); document.removeEventListener('visibilitychange', wake) }
+    return () => {
+      stopped = true
+      wakeRoster = () => {}
+      clearTimeout(timer)
+      offFeed?.()
+      offFeedState?.()
+      document.removeEventListener('visibilitychange', onVisible)
+    }
   }, 'godbot: roster poll')
 
   // Keep a window current as the host discovers and applies updates. Its release
@@ -335,6 +453,12 @@ export function apply(ctx, godbot) {
   }
   let wakeUpdate = () => {}
   ctx.effect(() => {
+    const connection = ctx.get('connection')
+    const feed = typeof connection?.feed?.subscribe === 'function' ? connection.feed : null
+    const feedState = typeof connection?.state?.getSnapshot === 'function' ? connection.state : null
+    const isSseDisconnected = () => feedState?.getSnapshot?.() === 'disconnected'
+    const isSseConnected = () => feed !== null && feedState?.getSnapshot?.() === 'connected'
+
     const lifetime = new AbortController()
     let running = false
     let again = false
@@ -342,6 +466,7 @@ export function apply(ctx, godbot) {
     let reconnectBy = 0
     const loop = async () => {
       clearTimeout(timer)
+      timer = undefined
       if (lifetime.signal.aborted) return
       if (running) { again = true; return }
       running = true
@@ -357,24 +482,75 @@ export function apply(ctx, godbot) {
           } else if (update.getSnapshot().restart?.phase === 'restarting') {
             reconnectBy ||= Date.now() + 60_000
             if (Date.now() > reconnectBy && !update.getSnapshot().restartError) {
-              update.set(current => ({ ...current, restartError: t('DSH did not reconnect. Restart it from the terminal, then reload this page.') }))
+              update.set(current => ({
+                ...current,
+                restartError: t(current.source === 'archive'
+                  ? 'Godbot did not reconnect. Restart its service, then reload this page.'
+                  : 'DSH did not reconnect. Restart it from the terminal, then reload this page.'),
+              }))
             }
           }
         }
       } finally {
         running = false
         if (!lifetime.signal.aborted) {
-          const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
-          const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
-          const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
-          timer = setTimeout(loop, again ? 0 : delay)
+          if (again) {
+            timer = setTimeout(loop, 0)
+          } else {
+            const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
+            const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+            if (feed) {
+              // Event-driven via SSE `update` and reconnect `hello`: poll only while actively
+              // restarting/downloading or if the SSE connection is currently down.
+              if (restart?.phase) {
+                timer = setTimeout(loop, 1000)
+              } else if (moving) {
+                timer = setTimeout(loop, 5000)
+              } else if (isSseDisconnected()) {
+                timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+              }
+            } else {
+              const delay = restart?.phase ? 1000 : document.hidden ? 60_000 : canRestartDsh || moving ? 2000 : 15_000
+              timer = setTimeout(loop, delay)
+            }
+          }
         }
       }
     }
-    // Coming back to the tab asks again only when the last answer is a minute old: the
-    // clock already reads every 15 s while the window shows.
     let checkedAt = 0
-    const wake = () => { if (!document.hidden && Date.now() - checkedAt > 60_000) void loop() }
+    const wake = () => {
+      if (document.hidden) return
+      if (!isSseConnected() && Date.now() - checkedAt > 60_000) void loop()
+    }
+    let seenHello = isSseConnected()
+    const offFeed = feed?.subscribe(['update', 'hello', 'live'], (_payload, topic) => {
+      if (topic === 'hello' && !seenHello) {
+        seenHello = true
+        return
+      }
+      if (topic === 'live') {
+        // Work can start or finish after an update becomes ready. Refresh the
+        // restart choices even when the updater's own state has not changed.
+        const { canRestartDsh, restart } = update.getSnapshot()
+        if (!canRestartDsh || restart?.phase) return
+      }
+      void loop()
+    })
+    const offFeedState = feedState?.subscribe?.(() => {
+      if (lifetime.signal.aborted) return
+      if (isSseDisconnected()) {
+        if (!running && timer === undefined) {
+          timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
+        }
+      } else {
+        const { phase, checking, dsh, restart } = update.getSnapshot()
+        const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+        if (!restart?.phase && !moving) {
+          clearTimeout(timer)
+          timer = undefined
+        }
+      }
+    })
     wakeUpdate = loop
     document.addEventListener('visibilitychange', wake)
     window.addEventListener('online', wake)
@@ -383,6 +559,8 @@ export function apply(ctx, godbot) {
       lifetime.abort()
       clearTimeout(timer)
       wakeUpdate = () => {}
+      offFeed?.()
+      offFeedState?.()
       document.removeEventListener('visibilitychange', wake)
       window.removeEventListener('online', wake)
     }
@@ -571,6 +749,9 @@ export function apply(ctx, godbot) {
   // The one jump into the review: DSH's tab belongs to the Session the shell shows, so the
   // member's Session opens first, and the tab is asked for once its column is mounted.
   // Keeping it here means a future review that can stay in the group replaces one function.
+  let changeReviewTimer
+  let changeReviewRequest = 0
+  ctx.effect(() => () => { changeReviewRequest += 1; clearInterval(changeReviewTimer) }, 'godbot: change review timer')
   const openChangesReview = (changes, tries = 60) => {
     actions.openSession(changes.sessionId)
     let left = tries
@@ -587,6 +768,7 @@ export function apply(ctx, godbot) {
         actions.notice(t('This window cannot open the change review'))
       }
     }, 100)
+    changeReviewTimer = timer
   }
 
   const after = promise => promise.then(async (value) => { await pull().catch(() => {}); return value })
@@ -752,8 +934,9 @@ export function apply(ctx, godbot) {
   }
   const actions = {
     godbot,
+    refreshRoster: () => wakeRoster(),
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
-    ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded }),
+    ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact
     // destination before asking the Host to switch, then open it once it is live. A part
     // that runs takes input like the current one always does: the composer queues or
@@ -786,9 +969,14 @@ export function apply(ctx, godbot) {
     openChanges: async (changes) => {
       if (changes === null || typeof changes !== 'object' || typeof changes.sessionId !== 'string'
         || !Number.isInteger(changes.seq) || !Number.isInteger(changes.turn)) return
+      const request = ++changeReviewRequest
+      clearInterval(changeReviewTimer)
       let available = false
       try { available = (await call('changes-check', { sessionId: changes.sessionId, seq: changes.seq })) === true } catch { available = false }
+      if (request !== changeReviewRequest) return
       if (!available) { actions.notice(t('These changes are no longer available')); return }
+      const workspaceReview = ctx.get('workspaceReview')
+      if (workspaceReview !== undefined) { workspaceReview.set(changes); return }
       if (openReview === undefined) { actions.notice(t('This window cannot open the change review')); return }
       openChangesReview(changes)
     },
@@ -797,7 +985,8 @@ export function apply(ctx, godbot) {
     // or the click appears to do nothing.
     isAgentSession: id => isAgentSessionId(id),
     openSession: (id) => {
-      if(ui.getSnapshot().workBoard)actions.closeWorkBoard()
+      if (ui.getSnapshot().workBoard) actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) })
+      if (godbot.locationRoute) actions.closeSettings({ fromHistory: true })
       // A DSH Agent Session id lands on the plain surface, not the Bot skin.
       if (isAgentSessionId(id)) return actions.openAgentSession(id)
       ui.set(state => (state.newChat || state.exchange || state.menu || state.palette || state.groupSearch ? { ...state, newChat: null, exchange: null, menu: null, palette: null, groupSearch: null } : state))
@@ -807,7 +996,7 @@ export function apply(ctx, godbot) {
     // The conversation replacements withdraw for a plain Session; set the surface
     // before the navigation so the Bot skin never flashes.
     openWorkSession: (anchor) => {
-      actions.closeWorkBoard()
+      actions.closeWorkBoard({ fromHistory: Boolean(godbot.locationRoute) })
       if (anchor.roomId && anchor.botId && anchor.sessionId && Number.isSafeInteger(anchor.turnId)) {
         actions.openSession(anchor.roomId)
         actions.showMemberWork(anchor.roomId, anchor.botId, { sessionId: anchor.sessionId, turn: anchor.turnId })
@@ -1066,7 +1255,7 @@ export function apply(ctx, godbot) {
       wakeUpdate()
     }
   }
-  actions.restartDsh = (mode = 'when-idle') => changeRestart('update-restart', { mode })
+  actions.restartDsh = (mode = 'when-idle', interrupt = false) => changeRestart('update-restart', interrupt ? { mode, interrupt } : { mode })
   actions.cancelDshRestart = () => changeRestart('update-restart-cancel')
   // The app's panel installs whatever its updater found by now, so it opens only
   // while that is still the verified version.
@@ -1076,6 +1265,10 @@ export function apply(ctx, godbot) {
     if (sameVersion(app?.version, verified)) await appUpdates.open()
   }
   // auto, notify or off; the host keeps it in the profile's data folder.
+  actions.exportMigrationReadings = () => call('migration-readings')
+  actions.migrationPreviewStatus = signal => call('migration-preview-status', undefined, signal, { quiet: true })
+  actions.startMigrationPreview = () => call('migration-preview-start')
+  actions.stopMigrationPreview = () => call('migration-preview-stop')
   actions.setUpdateMode = async (mode) => {
     const value = await call('update-settings', { mode })
     update.set(previous => ({ ...previous, ...value }))
@@ -1390,32 +1583,6 @@ export function apply(ctx, godbot) {
   // The shell group paints the team surface around the session; the conversation
   // group re-skins the session itself. Each step returns a disposer from slots.inject,
   // so a surface change withdraws the whole group and the outlets re-render.
-  // The shell group's sheets. Strip and panel styles also serve the side-chat tabs, which need no bridge.
-  const SHELL_SHEETS = [
-    [SHELL_CSS, 'shell'],
-    [SIDEBAR_CSS, 'sidebar'],
-    [SECRET_CSS + CONNECTOR_CSS + CONNECTORS_PAGE_CSS, 'secrets'],
-    [LEARNING_CSS, 'learning'],
-    [MODEL_CSS + OPTIONS_CSS + FOLDER_CSS + BOT_SETTINGS_CSS + FAILOVER_CSS + SECTION_CONTEXT_CSS + BOT_MODELS_CSS + AGENT_CARDS_CSS + GROUP_SETTINGS_CSS + AVATAR_LIBRARY_CSS, 'models'],
-    [USAGE_CSS, 'usage'],
-    [SCHEDULE_CSS, 'schedules'],
-    [FEEDBACK_CSS, 'feedback'],
-    [ABOUT_CSS, 'about'],
-    [MEMBER_CSS + MEMBER_WORK_CSS, 'members'],
-    [TASK_CSS, 'tasks'],
-    [PASTE_CSS, 'paste'],
-    [OPENING_CSS, 'opening'],
-    [IM_CSS, 'im'],
-    [GOAL_CSS, 'goal'],
-    [BOT_GOAL_CSS, 'bot-goal'],
-    [USER_MESSAGE_CSS, 'user-messages'],
-    [WIDGET_CSS, 'widgets'],
-    [CHANGES_CSS, 'changes'],
-    [HANDOFF_CSS, 'handoff'],
-    [COPY_ID_CSS, 'copy-id'],
-    [SIDE_CSS, 'side'],
-    [BROWSER_CSS, 'browser'],
-  ]
   // Settings outside Bot mode (Agent mode) brings Godbot's own rules and colors while it
   // shows; the shell overrides and DSH's tokens stay as Agent mode has them.
   let shellSheets = 0
@@ -1460,13 +1627,8 @@ export function apply(ctx, godbot) {
     () => shadow('shell.overlay', { id: 'bot-toast', order: 60, inject: face }, ErrorToast),
   ]
   const installConversation = () => [
-    () => installCompiledStyles(CONVERSATION_CSS, 'conversation'),
-    () => installCompiledStyles(conversationLayoutCss, 'conversation-layout'),
+    ...CONVERSATION_SHEETS.map(([text, tag]) => () => installCompiledStyles(text, tag)),
     revealConversationProcess,
-    () => installCompiledStyles(SESSION_MENU_CSS, 'session-menu'),
-    () => installCompiledStyles(TURN_ERROR_CSS, 'turn-errors'),
-    () => installCompiledStyles(QUEUE_CSS, 'queue'),
-    () => installCompiledStyles(ANNOTATION_CSS, 'text-annotation'),
     () => installMentions(),
     () => installAtMenu(),
     installHeader,

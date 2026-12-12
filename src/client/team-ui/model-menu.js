@@ -52,27 +52,30 @@ export function modelOf(bot, roster) {
 // `{efforts, defaultEffort?}`) and its other options (`options`, model-options.js),
 // each undefined when it has none. The catalog carries the levels for models Bots use
 // and a local agent's options; any other ref asks the host once, as before.
-const traitCache = new Map()
+const traitCaches = new WeakMap()
 export function useModelTraits(served, ref, actions) {
   const [fetched, setFetched] = useState(undefined)
   useEffect(() => {
     setFetched(undefined)
     if (ref === undefined || served?.reasoning !== undefined || actions?.efforts === undefined) return undefined
+    const traitCache = traitCaches.get(actions) ?? new Map()
+    traitCaches.set(actions, traitCache)
     let live = true
-    if (traitCache.has(ref)) setFetched(traitCache.get(ref))
+    if (traitCache.has(ref)) setFetched({ ref, actions, ...traitCache.get(ref) })
     else void Promise.resolve(actions.efforts(ref)).then((value) => {
       const traits = {
         reasoning: value?.efforts ? { efforts: value.efforts, ...(value.defaultEffort === undefined ? {} : { defaultEffort: value.defaultEffort }) } : null,
         options: Array.isArray(value?.options) ? value.options : null,
       }
       traitCache.set(ref, traits)
-      if (live) setFetched(traits)
+      if (live) setFetched({ ref, actions, ...traits })
     }).catch(() => {})
     return () => { live = false }
   }, [ref, served?.reasoning !== undefined, actions])
+  const own = fetched?.ref === ref && fetched?.actions === actions ? fetched : undefined
   return {
-    reasoning: served?.reasoning ?? fetched?.reasoning ?? undefined,
-    options: served?.options ?? fetched?.options ?? undefined,
+    reasoning: served?.reasoning ?? own?.reasoning ?? undefined,
+    options: served?.options ?? own?.options ?? undefined,
   }
 }
 export const useEfforts = (served, ref, actions) => useModelTraits(served, ref, actions).reasoning
@@ -345,7 +348,7 @@ export function useAnchoredMenu() {
   const [shownPlace, leaving] = useLinger(place, MENU_EXIT_MS)
   const button = useRef(null)
   const menu = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(place !== null)
   const close = () => { setAnchor(null); setPlace(null) }
   useEffect(() => {
     if (place === null) return undefined
@@ -439,6 +442,19 @@ export function useAgentModels(actions) {
   return [reading, read]
 }
 
+export function useDraftModelTraits() {
+  const [effort, onPickEffort] = useState(undefined)
+  const [modelOptions, setModelOptions] = useState({})
+  const onPickOption = (id, value) => setModelOptions(picks => {
+    const next = { ...picks }
+    if (value === null) delete next[id]
+    else next[id] = value
+    return next
+  })
+  const reset = () => { onPickEffort(undefined); setModelOptions({}) }
+  return { traits: { effort, modelOptions }, reset, onPickEffort, onPickOption }
+}
+
 // What the model picker reads from the Bot and the roster; the popup and the inline form share it.
 function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts }) {
   const [reading, readModels] = useAgentModels(actions)
@@ -482,8 +498,8 @@ function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPic
 
 // The thinking level, then the model's other options.
 const modelTraits = picker => [
-  picker.hasEfforts ? h(EffortBar, { key: 'effort', reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
-  picker.hasOptions ? h(ModelOptions, { key: 'options', options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
+  picker.hasEfforts ? h(EffortBar, { key: `effort:${picker.current}`, reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
+  picker.hasOptions ? h(ModelOptions, { key: `options:${picker.current}`, options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
 ]
 
 // The trigger shows the model name over its provider.
@@ -665,7 +681,7 @@ export function ModelKeyCard({ model, actions, onSaved }) {
       h('button', { type: 'button', className: 'bt-q-submit', disabled: !ready, onClick: save }, busy ? t('Saving…') : t('Save'))))
 }
 
-// Where the providers are set up: the Models page of Settings.
+// Open the provider configuration for direct models.
 export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
 
 // Ways to get a first model. The DeepSeek sign-in exists only where the shell carries

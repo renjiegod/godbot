@@ -8,17 +8,20 @@ export async function checkLocalHostPanel(page, panel) {
   const actions = []
   let status = { supported: false, enabled: false, managed: false, running: false, relay }
   await page.route(route, async handler => {
-    const { rpcId, payload: { args: { request } } } = handler.request().postDataJSON()
+    // The Go standalone shell sends the same parameters without the Cordis envelope.
+    const body = handler.request().postDataJSON()
+    const { request } = (body.payload ?? body).args
     actions.push(request)
     let offer
     if (request.action === 'enable') Object.assign(status, { enabled: true, managed: true, installed: true,
       running: true, online: true, desktop: true, control: false, relay: request.relay, fingerprint: 'ABC123' })
     if (request.action === 'pair') offer = { uri, expiresAt: Date.now() + 60000 }
     if (request.action === 'disable') Object.assign(status, { enabled: false, managed: true, running: true, updatePending: true, busy: true })
-    await handler.fulfill({ json: { type: 'server-response', rpcId, result: { ok: true, value: { ...status, offer } } } })
+    const result = { ok: true, value: { ...status, offer } }
+    await handler.fulfill({ json: body.payload ? { type: 'server-response', rpcId: body.rpcId, result } : result })
   })
   try {
-    await panel.locator('.gb-machine-wide-nav').getByRole('button', { name: /^(This computer|本机)$/u }).click()
+    await panel.locator('.gb-machine-wide-nav').getByRole('button', { name: /^(This device|本机)$/u }).click()
     const local = panel.locator('.gb-local-host')
     await local.getByText(/Apple silicon|Apple 芯片/u).waitFor()
     assert.deepEqual(actions, [{ action: 'status' }])

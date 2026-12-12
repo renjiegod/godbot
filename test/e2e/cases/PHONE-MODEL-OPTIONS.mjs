@@ -83,6 +83,29 @@ else import(${JSON.stringify(fixture.href)}).catch(error => { console.error(erro
       return line && !/快速|Fast/u.test(line.text) && line
     }, 'Android reads the Web reset', { timeout: 60_000 })
     note('paired-model-options', { appPicked: 'fast', webRead: true, webReset: true, appCaption: shown.text })
+
+    // Local-agent model discovery and trait picks also work before the Bot exists.
+    ui.shell('input keyevent KEYCODE_BACK')
+    await tap('open the Android team for creation', nodes => ui.find(nodes, 'Open team list', '打开团队列表'))
+    await tap('open New on Android', nodes => ui.find(nodes, 'New', '新建'))
+    await tap('open the new Bot form', nodes => ui.find(nodes, 'Create new Bot', '创建新 Bot'))
+    const name = 'Android model traits fixture'
+    await tap('edit the new Bot name', nodes => ui.field(nodes, 'New Bot', '新 Bot'))
+    ui.typeText(name)
+    await ui.hideKeyboard()
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Codex CLI'), 'the Codex CLI in the new Bot Agent section'))
+    ui.tap(await ui.scrollTo(named('Model', '模型'), 'the new Bot model picker'))
+    await tap('select the discovered Codex model', nodes => ui.find(nodes, 'GPT-5.1 Codex'))
+    const slider = await ui.scrollTo(nodes => nodes.find(node => node.id.endsWith('model-effort-track')), 'the new Bot thinking level')
+    const { x1, y1, x2, y2 } = slider.bounds
+    ui.shell(`input tap ${Math.round(x2 - (x2 - x1) * 0.08)} ${Math.round((y1 + y2) / 2)}`)
+    ui.tap(await ui.scrollTo(named('Fast', '快速'), 'the new Bot speed'))
+    await tap('create the Android Bot', nodes => ui.find(nodes, 'Create', '创建'))
+    const created = await until(async () => (await host.bot('state')).bots.find(entry => entry.name === name), 'Android created the Bot')
+    assert.equal(created.model, 'local-codex-cli/gpt-5.1-codex')
+    assert.equal(created.effort, 'high')
+    assert.equal(created.modelOptions?.speed, 'fast')
+    note('android-created-agent-traits', { model: created.model, effort: created.effort, speed: created.modelOptions.speed })
   } finally {
     try { if (reversed) ui.adb(['reverse', '--remove', 'tcp:' + port]) } finally { await relay.close() }
   }
