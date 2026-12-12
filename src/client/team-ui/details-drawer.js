@@ -370,7 +370,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
         h(RunStats, { key: 'stats', bot, part, actions }),
         bot.agentRouting?.mode !== 'auto' ? h('div', { key: 'model', className: 'bt-drawer-model' },
           h('div', { className: 'bt-section-title' }, t('Model')),
-          roster.readOnly ? h('span', null, model?.name ?? t('No model picked yet')) : h(ModelMenu, { bot, roster, actions, run, wide: true, inline: true }),
+          roster.readOnly ? h('span', null, model?.name ?? t('No model picked yet')) : h(ModelMenu, { bot, roster, actions, run, wide: true, inline: true, fresh: true }),
           !roster.readOnly && !model ? h('div', { className: 'bt-note' }, t('Pick a model and {name} can start.', { name: bot.name })) : null,
           model && !model.served && roster.models?.length > 0 ? h('div', { className: 'bt-note' }, t('This model is not available now. Pick another one.')) : null,
         ) : null,

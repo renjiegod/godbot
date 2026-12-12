@@ -24448,7 +24448,7 @@ function useDraftModelTraits() {
   };
   return { traits: { effort, modelOptions }, reset, onPickEffort, onPickOption };
 }
-function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort, onPickOption, withEfforts }) {
+function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort, onPickOption, withEfforts, fresh }) {
   const [reading, readModels] = useAgentModels(actions);
   const shown = modelOf(bot, roster);
   const current2 = bot.model ?? bot.appliedModel;
@@ -24460,7 +24460,20 @@ function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort,
   const effortLabel = currentEffort === void 0 ? reasoning?.efforts?.length > 0 ? t("Default") : void 0 : effortName(reasoning.efforts.find((effort) => effort.id === currentEffort)) ?? currentEffort;
   const speed = withEfforts ? speedOf(options2, bot.modelOptions) : void 0;
   const [opening, setOpening] = (0, import_react26.useState)(0);
-  const models = modelsFor(roster.models, current2);
+  const latestRead = (0, import_react26.useRef)(0);
+  const [modelRead, setModelRead] = (0, import_react26.useState)(null);
+  const models = modelsFor(modelRead?.models ?? roster.models, current2);
+  const refresh = async () => {
+    const request4 = ++latestRead.current;
+    const isCurrent = () => request4 === latestRead.current;
+    setModelRead({ reading: true });
+    try {
+      const result = await actions.readModelList(local ? routeOf(current2) : void 0, isCurrent);
+      if (isCurrent()) setModelRead(result);
+    } catch (error) {
+      if (isCurrent()) setModelRead({ error: hostText(error?.message ?? String(error)) });
+    }
+  };
   return {
     bot,
     roster,
@@ -24476,12 +24489,14 @@ function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort,
     withEfforts,
     options: options2,
     speed,
+    modelRead,
     manage: local ? void 0 : manageModels(actions),
     hasEfforts: withEfforts && effortStops(reasoning).length > 0,
     hasOptions: withEfforts && hasModelOptions(options2),
     // DSH settings can change the list at any time, so opening asks again.
     opened: () => {
-      if (local) readModels(routeOf(current2));
+      if (fresh) void refresh();
+      else if (local) readModels(routeOf(current2));
       else void actions?.refreshModels?.();
       setOpening((count) => count + 1);
     },
@@ -24533,9 +24548,9 @@ function PopupModelMenu({ bot, roster, actions, run: run2, wide = false, onPick,
     ), document.body) : null
   );
 }
-function InlineModelMenu({ bot, roster, actions, run: run2, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true }) {
+function InlineModelMenu({ bot, roster, actions, run: run2, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true, fresh = false }) {
   const { isOpen, root, button: button15, menu, open, close } = useInlineMenu();
-  const picker = useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort, onPickOption, withEfforts });
+  const picker = useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort, onPickOption, withEfforts, fresh });
   const { manage, hasEfforts, hasOptions } = picker;
   const toggle = () => {
     if (isOpen) {
@@ -24763,12 +24778,15 @@ var init_model_menu = __esm({
         (0, import_react26.createElement)(Caret)
       );
     };
-    modelScroll = ({ roster, models, current: current2, local, reading, opening }, pick2) => (0, import_react26.createElement)(
-      "div",
-      { className: "bt-model-scroll" },
-      models.length > 0 ? (0, import_react26.createElement)(ModelRows, { roster: { ...roster, models }, current: current2, onPick: pick2, opening }) : local ? null : (0, import_react26.createElement)("div", { className: "bt-model-none" }, t("No models are set up in DeepSeek Harness yet.")),
-      reading ? (0, import_react26.createElement)("div", { className: "bt-model-none" }, t("Reading models…")) : null
-    );
+    modelScroll = ({ roster, models, current: current2, local, reading, opening, modelRead }, pick2) => {
+      const list = modelRead?.reading ? (0, import_react26.createElement)("div", { className: "bt-model-none", role: "status" }, t("Reading models…")) : modelRead?.error ? (0, import_react26.createElement)("div", { className: "bt-model-none", role: "alert" }, modelRead.error) : models.length > 0 ? (0, import_react26.createElement)(ModelRows, { roster: { ...roster, models, defaultModel: modelRead?.defaultModel ?? roster.defaultModel }, current: current2, onPick: pick2, opening }) : local ? null : (0, import_react26.createElement)("div", { className: "bt-model-none" }, t("No models are set up in DeepSeek Harness yet."));
+      return (0, import_react26.createElement)(
+        "div",
+        { className: "bt-model-scroll" },
+        list,
+        reading ? (0, import_react26.createElement)("div", { className: "bt-model-none" }, t("Reading models…")) : null
+      );
+    };
     manageButton = (manage, close) => (0, import_react26.createElement)(
       "button",
       { type: "button", role: "menuitem", onClick: () => {
@@ -67630,7 +67648,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
           "div",
           { key: "model", className: "bt-drawer-model" },
           (0, import_react88.createElement)("div", { className: "bt-section-title" }, t("Model")),
-          roster.readOnly ? (0, import_react88.createElement)("span", null, model?.name ?? t("No model picked yet")) : (0, import_react88.createElement)(ModelMenu, { bot, roster, actions, run: run2, wide: true, inline: true }),
+          roster.readOnly ? (0, import_react88.createElement)("span", null, model?.name ?? t("No model picked yet")) : (0, import_react88.createElement)(ModelMenu, { bot, roster, actions, run: run2, wide: true, inline: true, fresh: true }),
           !roster.readOnly && !model ? (0, import_react88.createElement)("div", { className: "bt-note" }, t("Pick a model and {name} can start.", { name: bot.name })) : null,
           model && !model.served && roster.models?.length > 0 ? (0, import_react88.createElement)("div", { className: "bt-note" }, t("This model is not available now. Pick another one.")) : null
         ) : null,
@@ -73328,6 +73346,32 @@ function apply(ctx, godbot) {
   const actions = {
     godbot,
     refreshRoster: () => wakeRoster(),
+    async readModelList(route, isCurrent) {
+      if (route) {
+        const rows2 = await call("local-agent-models", { route, fresh: true }, void 0, { quiet: true });
+        if (!isCurrent()) return;
+        const providerName2 = roster.getSnapshot().models.find((model) => model.provider === route)?.providerName ?? route;
+        wakeRoster();
+        return {
+          models: rows2.map((model) => ({
+            ...model,
+            ref: `${route}/${model.id}`,
+            provider: route,
+            providerName: providerName2,
+            input: model.input ?? model.inputModalities
+          }))
+        };
+      }
+      const value = await call("models", { includeModels: true }, void 0, { quiet: true });
+      if (!isCurrent()) return;
+      if (Array.isArray(value?.models)) {
+        wakeRoster();
+        return value;
+      }
+      await pull();
+      const { models, defaultModel } = roster.getSnapshot();
+      return { models, defaultModel };
+    },
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
     ...teamActions({ call, after, partFor, roster, ui: ui3, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact

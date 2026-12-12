@@ -935,6 +935,28 @@ export function apply(ctx, godbot) {
   const actions = {
     godbot,
     refreshRoster: () => wakeRoster(),
+    async readModelList(route, isCurrent) {
+      if (route) {
+        const rows = await call('local-agent-models', { route, fresh: true }, undefined, { quiet: true })
+        if (!isCurrent()) return
+        const providerName = roster.getSnapshot().models.find(model => model.provider === route)?.providerName ?? route
+        wakeRoster()
+        return {
+          models: rows.map(model => ({
+            ...model, ref: `${route}/${model.id}`, provider: route, providerName, input: model.input ?? model.inputModalities,
+          })),
+        }
+      }
+      const value = await call('models', { includeModels: true }, undefined, { quiet: true })
+      if (!isCurrent()) return
+      if (Array.isArray(value?.models)) {
+        wakeRoster()
+        return value
+      }
+      await pull()
+      const { models, defaultModel } = roster.getSnapshot()
+      return { models, defaultModel }
+    },
     holdDraftAttachments: (sessionId, count) => draftHolds.sync(sessionId, count),
     ...teamActions({ call, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, locationRoute: godbot.locationRoute }),
     // Reopening an archived part can clear the shell's main view. Reserve the exact

@@ -456,7 +456,7 @@ export function useDraftModelTraits() {
 }
 
 // What the model picker reads from the Bot and the roster; the popup and the inline form share it.
-function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts }) {
+function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts, fresh }) {
   const [reading, readModels] = useAgentModels(actions)
   const shown = modelOf(bot, roster)
   const current = bot.model ?? bot.appliedModel
@@ -473,15 +473,30 @@ function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPic
   // Each opening is a new number, so the rows start from the current model again even
   // when the previous menu is still playing its exit animation under a quick reopen.
   const [opening, setOpening] = useState(0)
-  const models = modelsFor(roster.models, current)
+  const latestRead = useRef(0)
+  const [modelRead, setModelRead] = useState(null)
+  const models = modelsFor(modelRead?.models ?? roster.models, current)
+  const refresh = async () => {
+    const request = ++latestRead.current
+    const isCurrent = () => request === latestRead.current
+    setModelRead({ reading: true })
+    try {
+      const result = await actions.readModelList(local ? routeOf(current) : undefined, isCurrent)
+      if (isCurrent()) setModelRead(result)
+    } catch (error) {
+      if (isCurrent()) setModelRead({ error: hostText(error?.message ?? String(error)) })
+    }
+  }
   return {
     bot, roster, shown, current, local, reasoning, picked, effortLabel, models, opening, reading, withEfforts, options, speed,
+    modelRead,
     manage: local ? undefined : manageModels(actions),
     hasEfforts: withEfforts && effortStops(reasoning).length > 0,
     hasOptions: withEfforts && hasModelOptions(options),
     // DSH settings can change the list at any time, so opening asks again.
     opened: () => {
-      if (local) readModels(routeOf(current))
+      if (fresh) void refresh()
+      else if (local) readModels(routeOf(current))
       else void actions?.refreshModels?.()
       setOpening(count => count + 1)
     },
@@ -518,10 +533,14 @@ const modelTrigger = (picker, { wide, button, isOpen, onClick }) => {
   h(Caret))
 }
 
-const modelScroll = ({ roster, models, current, local, reading, opening }, pick) => h('div', { className: 'bt-model-scroll' },
-  models.length > 0 ? h(ModelRows, { roster: { ...roster, models }, current, onPick: pick, opening })
-    : local ? null : h('div', { className: 'bt-model-none' }, t('No models are set up in DeepSeek Harness yet.')),
-  reading ? h('div', { className: 'bt-model-none' }, t('Reading models…')) : null)
+const modelScroll = ({ roster, models, current, local, reading, opening, modelRead }, pick) => {
+  const list = modelRead?.reading ? h('div', { className: 'bt-model-none', role: 'status' }, t('Reading models…'))
+    : modelRead?.error ? h('div', { className: 'bt-model-none', role: 'alert' }, modelRead.error)
+      : models.length > 0 ? h(ModelRows, { roster: { ...roster, models, defaultModel: modelRead?.defaultModel ?? roster.defaultModel }, current, onPick: pick, opening })
+        : local ? null : h('div', { className: 'bt-model-none' }, t('No models are set up in DeepSeek Harness yet.'))
+  return h('div', { className: 'bt-model-scroll' }, list,
+    reading ? h('div', { className: 'bt-model-none' }, t('Reading models…')) : null)
+}
 
 const manageButton = (manage, close) => h('button', { type: 'button', role: 'menuitem', onClick: () => { close(); manage() } },
   h(SlidersIcon), h('span', { className: 'bt-menu-label' }, t('Models and providers…')))
@@ -563,9 +582,9 @@ function PopupModelMenu({ bot, roster, actions, run, wide = false, onPick, onPic
 
 // The list opens under the trigger and pushes what follows it down; the Thinking slider
 // stays under the trigger, or under the list while it is open.
-function InlineModelMenu({ bot, roster, actions, run, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true }) {
+function InlineModelMenu({ bot, roster, actions, run, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true, fresh = false }) {
   const { isOpen, root, button, menu, open, close } = useInlineMenu()
-  const picker = useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts })
+  const picker = useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts, fresh })
   const { manage, hasEfforts, hasOptions } = picker
   const toggle = () => {
     if (isOpen) { close(); return }
