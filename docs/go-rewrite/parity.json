@@ -1627,6 +1627,13 @@
       "behavior": "IME confirmation leaves drafts intact. Narrow layouts keep actions reachable. Settings and filters support keyboard navigation. Shared resources keep the active editor and review drafts during live updates.",
       "dataFormat": "No change to team RPCs, login or transfer endpoints, stored preferences or share permissions.",
       "goTask": "GB-544 checks the Go Web suite, including CHAT-SEND-MODE, the E11 sharing flow, standalone browser tests and paired account workbenches."
+    },
+    {
+      "delta": "0b82d1f3c6922f59e4190b9dacd757eefb1c1195066ddcfa978708598ab5582e",
+      "contract": "The local Go workbench and paired Android owner can search and reference conversations from another Bot in a private chat. Existing Bot mentions keep their routing.",
+      "behavior": "The picker loads twelve matches per page. Verified references carry recent visible text at send time, stay out of nested references and disable text-only queue editing.",
+      "dataFormat": "The Go team channel adds conversation-references and send-with-references. Optional conversationContext stores a bounded snapshot on label blocks. Web queue projections expose hasReferences and omit the snapshot.",
+      "goTask": "GB-548 exercises the standalone CONVERSATION-REFERENCES browser case, the paired Android round trip and queued inputs on Go."
     }
   ]
 }

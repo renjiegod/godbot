@@ -23,6 +23,7 @@ import {
   mentionRuns,
   menuKey,
   queueProjection,
+  referenceOptions,
   remoteMentionRuns,
   scaledSize,
   sendPayload,
@@ -36,6 +37,7 @@ import {
 import { createLiveSession } from '../src/shell/live-session.js'
 import { createStandaloneContext, createStoreHook } from '../src/shell/cordis-shim.js'
 import { ReadOnlyComposer, WritableComposer } from '../src/shell/Composer.js'
+import { ConversationPicker, nextReferencePage, searchConversations } from '../src/shell/ConversationReferences.js'
 import { SessionView } from '../src/shell/SessionView.js'
 import { matchesSessionMessage } from '../src/shell/session-helpers.js'
 
@@ -137,6 +139,99 @@ test('the "@" menu offers the other Bots, and a group adds Everyone', () => {
   assert.deepEqual(mentionMenu(roster, 'bot-lead', 'zz'), [])
   const room = mentionMenu(roster, 'room-1', '')
   assert.deepEqual(room.map(row => row.key), ['bot:bot-lead', 'bot:bot-helper', 'everyone'])
+})
+
+const conversation = id => ({ botId: 'bot-helper', botName: 'Helper', conversationId: id, title: 'Review', updatedAt: 100 })
+
+test('conversation search debounces typing and discards late results even when transport ignores cancellation', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const calls = []
+  const slow = Promise.withResolvers()
+  const updates = []
+  const call = (endpoint, body, signal) => {
+    calls.push({ endpoint, body, signal })
+    return body.query === '' ? slow.promise : Promise.resolve({ items: [conversation('new')], more: true })
+  }
+  const search = query => searchConversations(call, 'destination', query, result => updates.push(result))
+  const cancel = search('')
+  t.mock.timers.tick(0)
+  cancel()
+  assert.equal(calls[0].signal.aborted, true)
+  const pending = search('Help')
+  t.mock.timers.tick(60)
+  pending()
+  const finish = search('Helper review')
+  t.mock.timers.tick(180)
+  await Promise.resolve()
+  slow.resolve({ items: [conversation('stale')] })
+  await Promise.resolve()
+  assert.deepEqual(calls.map(c => c.body.query), ['', 'Helper review'])
+  assert.equal(calls[1].endpoint, 'conversation-references')
+  assert.equal(calls[1].body.sessionId, 'destination')
+  assert.deepEqual(updates, [{ items: [conversation('new')], more: true }])
+  finish()
+})
+
+test('conversation choices stay bounded and distinct even with identical titles', () => {
+  const rows = Array.from({ length: 3000 }, (_, index) => conversation('part-' + index))
+  assert.deepEqual(referenceOptions(rows), rows.slice(0, 12))
+  assert.deepEqual(referenceOptions([null, {}, rows[0], rows[0], rows[1], rows[2]], [rows[1]]), [rows[0], rows[2]])
+  const full = renderToStaticMarkup(h(ConversationPicker, { selected: rows.slice(0, 3), initialQuery: '', menuId: 'picker' }))
+  assert.match(full, /3\/3/)
+  assert.match(full, /Remove a reference to add another/)
+})
+
+test('paging passes the raw tail cursor even when the last result is selected and hidden', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const items = [conversation('part-a'), conversation('part-b')]
+  assert.deepEqual(referenceOptions(items, [items[1]]), [items[0]])
+  const before = nextReferencePage({ items, more: true })
+  assert.deepEqual(before, { updatedAt: 100, conversationId: 'part-b' })
+  assert.equal(nextReferencePage({ items, more: false }), null)
+  assert.equal(nextReferencePage({ items: [], more: true }), null)
+  const requests = []
+  const call = async (_, body) => {
+    requests.push(body)
+    return { items, more: false }
+  }
+  for (const cursor of [undefined, before, undefined]) {
+    const cancel = searchConversations(call, 'destination', 'Review', () => {}, cursor)
+    t.mock.timers.tick(180)
+    await Promise.resolve()
+    cancel()
+  }
+  const first = { sessionId: 'destination', query: 'Review' }
+  assert.deepEqual(requests, [first, { ...first, before }, first])
+})
+
+test('a reference-only draft stays with its chat, sends only IDs and cannot disappear into a command', () => {
+  const props = writableProps()
+  const id = props.target.sessionId
+  const refs = [conversation('first'), conversation('second')]
+  props.drafts.set(id, { conversationRefs: refs })
+  props.drafts.set('another', { text: 'other draft' })
+  assert.equal(props.drafts.get('another').conversationRefs, undefined)
+  const draft = props.drafts.get(id)
+  assert.equal(draftEmpty(draft), false)
+  const html = renderToStaticMarkup(h(WritableComposer, props))
+  assert.match(html, /Remove first · Helper · Review/)
+  assert.match(html, /Remove second · Helper · Review/)
+  assert.doesNotMatch(html, /class="gb-cmp-send"[^>]*disabled/)
+  const state = { sessionId: id, running: true, steerTurn: 7 }
+  const plan = submission(draft, state)
+  assert.deepEqual(sendPayload({ ...plan, requestId: 'id1' }), {
+    sessionId: id, requestId: 'id1', text: '', mode: 'steer', expectedTurn: 7,
+    conversationRefs: [{ botId: 'bot-helper', conversationId: 'first' }, { botId: 'bot-helper', conversationId: 'second' }],
+  })
+  const withFile = submission({ ...draft, text: 'Please compare', attachments: [{ key: 'file1' }] }, state)
+  assert.equal(withFile.placement, 'queued')
+  assert.deepEqual(sendPayload(withFile, [], ['staged']).conversationRefs, plan.conversationRefs)
+  for (const text of ['/goal check', '/side compare']) {
+    assert.equal(submission({ ...draft, text }, state).kind, 'reference-command')
+  }
+  props.drafts.set(id, { conversationRefs: [] })
+  assert.equal(draftEmpty(props.drafts.get(id)), true)
+  assert.equal(props.drafts.get('another').text, 'other draft')
 })
 
 test('remote mentions distinguish equal names and keep the selected address in the sent text', () => {
