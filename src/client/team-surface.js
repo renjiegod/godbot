@@ -1,16 +1,17 @@
 import { createElement as h, useEffect, useState } from 'react'
+import { lazy, Suspense } from './team-ui/react-compat.js'
 import { apply as applyBot, inject as botServices } from './team-ui/index.js'
 import { earlierReports, reportSessionUsage, turnReport } from './team-report.js'
 import { NativeCommandReport } from './native-command-report.js'
-import { TerminalPanel } from './terminal-panel.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
-import { PanelMenu } from './team-ui/browser-pane.js'
+import { PageLoadingTransition } from './team-ui/loading-transition.js'
+import { conversationToolBindings } from './conversation-tools.js'
 import { AgentLogo } from './team-ui/agent-cards.js'
 import { AgentForm } from './team-ui/agent-form.js'
 import { LocalSignInPanel } from './team-ui/local-sign-in.js'
 import { call } from './team-ui/api.js'
-import { ENGINES } from '../host/team-runtime/core/local-agents/engines.js'
-import { ChatsIcon, GoalIcon, TerminalIcon } from './team-ui/icons.js'
+import { ENGINES } from '../shared/local-agent-engines.js'
+import { GoalIcon } from './team-ui/icons.js'
 import { language, t } from './team-ui/i18n.js'
 import { installStyles } from './team-ui/styles.js'
 import { SandboxBinding } from './sandbox-settings.js'
@@ -28,26 +29,24 @@ import { botHome } from './session-links.js'
 import { Icon } from './chat-ui.js'
 import { WorkspaceActions } from './workspace-actions.js'
 import { TaskSettings } from './task-settings.js'
-import { WebBrowserButton, BrowserDrawerPane } from './browser-viewer.js'
-import { ComputerHeaderButton } from './team-ui/computer.js'
+import { BrowserDrawerPane } from './browser-viewer.js'
 import { mainSession, sessionSelection } from './navigation.js'
 import { bindTeamSlashSource, teamSlashSource } from './team-slash.js'
 import { AutomationSetupPage } from './automation-setup.js'
 import automationStyle from './automation.css'
-import { ComponentSettings, GovernanceSettings, RemoteAgentSettings } from './platform-settings.js'
+import { ComponentSettings, GovernanceSettings } from './platform-settings.js'
 
+const LazyTerminalPanel = lazy(() => import('./lazy-terminals.js').then(mod => ({ default: mod.TerminalPanel })))
 const lastSessionKey = 'dsh.godbot.bot-session.v1'
 const builtins = Object.entries(ENGINES).map(([route, { name, command }]) => ({ route, name, command }))
-const controlsStyle = `
-.bt-side .bt-side-top { flex-wrap: wrap; gap: 2px; padding: 3px 0; }
+export const TEAM_CONTROLS_CSS = `
+.bt-side .bt-side-top { flex-wrap: nowrap; gap: 3px; padding: 4px 0 6px; }
 .bt-side-top > .bt-round {
-  width: 30px;
+  width: 32px;
   height: 32px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: transparent;
+  border-radius: 9px;
 }
-.bt-side .bt-tile-wrap { padding: 6px 0 9px; }
+.bt-side .bt-tile-wrap { padding: 4px 0 10px; }
 .bt-side .bt-tile {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -56,14 +55,21 @@ const controlsStyle = `
   align-content: center;
   align-items: center;
   width: 100%;
-  padding: 10px;
-  border: 1px solid var(--bt-line);
-  border-radius: 10px;
+  padding: 10px 12px;
+  border: 0.5px solid var(--bt-line);
+  border-radius: 12px;
   background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
   text-align: start;
+  transition: background-color .12s ease, border-color .12s ease, box-shadow .12s ease, transform .12s ease;
 }
+.bt-side .bt-tile:hover {
+  border-color: var(--bt-line-2);
+  background: color-mix(in srgb, var(--bt-card) 94%, var(--bt-ink));
+}
+.bt-side .bt-tile:active { transform: scale(.985); }
 .bt-side .bt-tile:has(.bt-chip) > .bt-mark { grid-row: span 2; }
-.bt-side .bt-tile-name { max-width: none; font-size: 14px; font-weight: 650; }
+.bt-side .bt-tile-name { max-width: none; font-size: 14px; font-weight: 600; }
 .bt-side .bt-tile .bt-chip {
   justify-self: start;
   max-width: 100%;
@@ -72,9 +78,13 @@ const controlsStyle = `
   background: transparent;
   color: var(--bt-ink-2);
 }
-.bt-side .bt-tile[aria-current=page] { border-color: var(--bt-accent); }
+.bt-side .bt-tile[aria-current=page] {
+  border-color: color-mix(in srgb, var(--bt-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--bt-accent) 7%, var(--bt-card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bt-accent) 20%, transparent), var(--bt-card-shadow);
+}
 .bt-side .bt-row[aria-current=page] { box-shadow: inset 3px 0 var(--bt-accent); }
-.bt-side:not(.bt-rail) .bt-row { border-radius: 8px; }
+.bt-side:not(.bt-rail) .bt-row { border-radius: var(--bt-btn-r, 10px); min-height: 48px; padding: 7px 9px; }
 
 .bt-msg[data-gb-command-report]{width:min(42rem,100%)}
 .bt-msg[data-gb-command-report]>.bt-msg-line{width:100%}
@@ -85,12 +95,8 @@ const controlsStyle = `
   padding-inline: 12px;
   box-sizing: border-box;
   container-type: inline-size;
-}
-/* A phone-width column keeps the avatar, the model and the tools; a name cut
-   to a letter or two says less than the avatar does. */
-@container (max-width: 480px) {
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill { flex: none; padding-inline: 4px; }
-  .gb-chat-heading:has(> .gb-bot-model) > .bt-pill > .bt-pill-name { display: none; }
+  height: auto;
+  min-height: 40px;
 }
 /* One floating glass bar at the top-right: the conversation (name, then the
    Bot's model) and its tools, split by a hairline. Segments are flat inside it. */
@@ -193,9 +199,6 @@ const controlsStyle = `
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-@container (max-width: 640px) {
-  .gb-chat-title { display: none; }
-}
 .gb-chat-heading > .bt-pill:hover,
 .gb-chat-heading > .bt-pill[aria-expanded=true],
 button.gb-bot-model:hover { background: var(--bt-hover); }
@@ -224,7 +227,9 @@ button.gb-bot-model:focus-visible,
   color: var(--bt-ink-2);
   cursor: pointer;
   pointer-events: auto;
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
+.gb-chat-tools > .bt-icon-btn:active, .gb-chat-tools .gb-native-button:active { transform: scale(0.93); }
 .gb-chat-tools > .bt-icon-btn svg, .gb-chat-tools .gb-native-button svg { width: 17px; height: 17px; }
 .gb-chat-tools .bt-pmenu-pop { pointer-events: auto; }
 .gb-chat-tools > .bt-icon-btn:hover, .gb-chat-tools .gb-native-button:hover,
@@ -272,17 +277,6 @@ function useNativeTerminalActive(client, target, running, known) {
   return target != null && activePart === sessionId
 }
 
-function NativeAgentButton({ target, active, actions }) {
-  const { sessionId, agent } = target
-  const title = agent === 'local-claude-code' ? '打开原生会话并信任此 Bot 的工作目录' : undefined
-  return h(PanelMenu, { className: 'gb-native-button', 'aria-label': '原生 Agent', active,
-    title: active ? '原生 Agent 控制中，聊天消息等待交还' : '原生 Agent',
-    items: [
-      { key: 'terminal', icon: TerminalIcon, label: '原生终端', title, onPick: () => actions.showDetails(sessionId, nativeTabs.terminal) },
-      { key: 'conversation', icon: ChatsIcon, label: '原生对话', title, onPick: () => actions.showDetails(sessionId, nativeTabs.conversation) },
-    ] }, h(TerminalIcon))
-}
-
 function readLast() {
   try {
     return sessionStorage.getItem(lastSessionKey)
@@ -316,6 +310,11 @@ function TeamCommandReport({ ctx, client, report, text, bot, sessionId }) {
 
 /** Mount the team UI in its own Cordis lifetime. Outside this route its
  * slots, styles, keyboard handlers, dialogs, and background polls are withdrawn. */
+export function installTeamControlStyles() {
+  const style = installStyles(TEAM_CONTROLS_CSS + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
+  return () => style.remove()
+}
+
 export function mountTeamSurface(ctx, client, navigation, target) {
   return openWorkspace(ctx, client, navigation, (ready) => mountProduct(ctx, client, navigation, target, ready))
 }
@@ -330,32 +329,26 @@ function mountProduct(ctx, client, navigation, target, ready) {
   const wasCollapsed = priorSidebar?.hasAttribute('data-sidebar-collapsed')
   const teamControls = {
     active: () => active,
+    manageLocale: navigation.manageLocale,
+    locationRoute: navigation.locationRoute,
     sessionSelection,
+    clusterButton: navigation.clusterButton,
     back: navigation.back,
     turnReport, earlierReports,
     renderReport: (report, text, bot, sessionId) => h(TeamCommandReport, { ctx, client, report, text, bot, sessionId }),
-    computerButton(bot, id, state, actions, useComputer) {
-      return bot && !state.readOnly && state.computer?.enabled === true && (bot.sessionId ?? bot.id) === id
-        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, roster: state, actions, useComputer }) : null
-    },
-    browserButton(bot, id, state) {
-      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id
-        ? h(WebBrowserButton, { key: 'web-browser-' + bot.id, client, bot, sessionId: id }) : null
-    },
+    ...conversationToolBindings(client),
     browserDrawerPane(bot, id, state, actions) {
       return h(BrowserDrawerPane, { client, bot, sessionId: id, roster: state, actions })
     },
     useNativeTerminalActive: (bot, id, state, running) =>
       useNativeTerminalActive(client, botNativeTarget(bot, id, state), running, state?.nativeTerminals),
-    nativeButton(bot, id, state, actions, terminalActive) {
-      const target = botNativeTarget(bot, id, state)
-      return target && h(NativeAgentButton, { key: 'native:' + id, target, active: terminalActive, actions })
-    },
     nativePane(bot, id, state, close, mode, actions, workItemId) {
       const target = botNativeTarget(bot, id, state)
-      return target ? h(TerminalPanel, { client, target: { ...target, workItemId }, close, mode,
+      return target ? h(Suspense, {
+        fallback: h(PageLoadingTransition, { variant: 'panel', label: t('Loading…') }),
+      }, h(LazyTerminalPanel, { client, target: { ...target, workItemId }, close, mode,
         onModeChange: next => actions.showDetails(id, nativeTabs[next], workItemId),
-        openWork: id => actions.openWorkBoard({ id }) }) : h('p', { role: 'status' }, '请选择当前 Bot 的 CLI 会话。')
+        openWork: id => actions.openWorkBoard({ id }) })) : h('p', { role: 'status' }, '请选择当前 Bot 的 CLI 会话。')
     },
     useExecutionTools: (botId, sessionId, turn, enabled) => useExecutionTools(client, botId, sessionId, turn, enabled),
     inlineExecution: (key, botId, sessionId, turn, running, events, openWorkItem) => h(InlineExecution, {
@@ -384,11 +377,11 @@ function mountProduct(ctx, client, navigation, target, ready) {
     conversationSchedules: props => h(AutomationSetupPage, { client, ...props }),
     platformSettings(page, roster, actions, initial, ui = {}) {
       if (page === 'automation') return h(AutomationSetupPage, { key: JSON.stringify(initial), client, roster, actions, initial })
-      const pages = { components: ComponentSettings, governance: GovernanceSettings, 'remote-agents': RemoteAgentSettings }
+      const pages = { components: ComponentSettings, governance: GovernanceSettings }
       return h('div', { className: 'gb-platform' }, h(pages[page], { client, roster, actions, initial, ...ui }))
     },
     useProviderChoices: (wanted, call) => useProviderChoices(wanted, call, client),
-    async changeProvider(bot, agent, target, actions, avatarAfter) {
+    async changeProvider(bot, agent, target, actions, avatarAfter, traits) {
       if (agent?.disabled || (!agent && target.startsWith('local-')))
         throw new Error('运行账号已变化，请重新选择提供商。')
       const hostKind = { 'local-antigravity':'antigravity', 'local-claude-code':'claude', 'local-codex-cli':'codex' }[agent?.route]
@@ -398,7 +391,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
           accountProfileId:agent.accountId ?? null, ...(agent.cwd ? { cwd:agent.cwd } : {}),
         }))
       }
-      return actions.updateBot(bot.id, { model:target,changeEngine:true,...avatarAfter(bot,target) })
+      return actions.updateBot(bot.id, { model:target,changeEngine:true,...traits,...avatarAfter(bot,target) })
     },
     openInitialSettings(actions) {
       if (initialBoard) {
@@ -443,6 +436,9 @@ function mountProduct(ctx, client, navigation, target, ready) {
       return h(WorkspaceActions, {
         client,
         wide,
+        computerButton: navigation.computerButton,
+        onInbox: navigation.onInbox,
+        onTransfer: navigation.onTransfer,
         onAutomation: () => actions.openSettings('automation'),
         onBack: navigation.back,
         onWorkBoard: () => actions.openWorkBoard(),
@@ -456,10 +452,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       if (!active) return
       try {
         applyBot(child, teamControls)
-        child.effect(() => {
-          const style = installStyles(controlsStyle + executionStyle + backgroundTasksStyle + sandboxSettingsStyle + automationStyle, 'team-controls')
-          return () => style.remove()
-        }, 'Godbot team styles')
+        child.effect(installTeamControlStyles, 'Godbot team styles')
         ready()
       } catch (error) {
         ready(error)

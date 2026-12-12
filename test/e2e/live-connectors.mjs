@@ -19,6 +19,7 @@ export default async function liveConnector({ makeHost, candidate, note, scenari
     const configured = await host.bot('connector-add', { name: 'tickets', url: tickets.url })
     assert.equal(configured.connectors.find(row => row.id === 'tickets')?.state, 'ready')
     const target = await member(host, 'Live ticket tester ' + binary, binary === 'claude' ? 'local-claude-code/default' : 'local-codex-cli/default')
+    await host.bot('update-bot', { id: target.id, permission: 'workspace-write' })
     const send = (text) => host.bot('send', { sessionId: target.id, text })
     const current = async () => (await host.bot('state')).bots.find(row => row.id === target.id)
     const view = async () => host.rpc('godbot/dispatch', { request: { action: 'connector.tools',

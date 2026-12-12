@@ -39,7 +39,7 @@ before(async () => {
       if (specifier === 'react-dom') return { url: 'mock:react-dom', shortCircuit: true }
       if (specifier === '@xterm/xterm') return { url: 'mock:xterm', shortCircuit: true }
       if (specifier === '@xterm/addon-fit') return { url: 'mock:xterm-fit', shortCircuit: true }
-      if (specifier === '@deepseek-ai/dsh-client-ui-primitives') return { url: 'mock:dsh-primitives', shortCircuit: true }
+      if (specifier === '#godbot-client-primitives') return { url: 'mock:dsh-primitives', shortCircuit: true }
       if (specifier.endsWith('.css')) return { url: 'mock:css:' + specifier, shortCircuit: true }
       return nextResolve(specifier, context)
     },
@@ -49,7 +49,7 @@ before(async () => {
           format: 'module',
           shortCircuit: true,
           source: `
-            export const createElement = (type, props, ...children) => ({ type, props, children });
+            export const createElement = (type, props, ...children) => ({ type, props: { ...props, children: children.length === 1 ? children[0] : children }, children });
             export const Fragment = 'Fragment';
             export const useCallback = (fn) => fn;
             export const useEffect = () => {};

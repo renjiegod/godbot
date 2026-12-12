@@ -1,15 +1,16 @@
-import { createElement as h, useEffect, useId, useRef, useState } from 'react'
+import { createElement as h, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { CheckIcon } from './icons.js'
 import { Icon } from '../chat-ui.js'
 import { useDockHold } from './card-hold.js'
-import { heldCardKey } from './sources.js'
+import { heldCardKey, isMainOf } from './sources.js'
 import { CellEmpty } from './cell-empty.js'
 import { lookOf } from './characters.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 import { toolArgs } from './text.js'
 
 // -------------------------------------------------------------------------
-// Computer use: the switch page, a Bot's Control card, its Computer drawer page,
+// Computer use: a Bot's Computer drawer, its Control card,
 // the app-access card, the handoff card's computer variant, and the bar that
 // lists who holds a lease.
 
@@ -19,74 +20,124 @@ export const LEVELS = [
   ['background', 'Background'],
   ['foreground', 'Foreground'],
 ]
-const levelId = bot => LEVELS.some(([id]) => id === bot?.computer?.level) ? bot.computer.level : 'background'
+function levelId(computer, bot) {
+  const perBot = computer?.perBot === true
+  if ((perBot && bot.private !== true) || (standaloneHost && !perBot)) return 'off'
+  const level = computer?.bots?.[bot.id]?.level ?? (perBot ? bot.computer?.nativeLevel : undefined) ?? bot.computer?.level
+  return LEVELS.some(([id]) => id === level) ? level : perBot ? 'foreground' : 'background'
+}
 
-export function LevelPicker({ bot, actions, run, disabled }) {
-  const level = levelId(bot)
+export function computerEnabled(computer, bot) {
+  if (computer?.perBot === true) {
+    return ['loading', 'ready'].includes(computer.provider?.state) && levelId(computer, bot) !== 'off'
+  }
+  return !standaloneHost && computer?.enabled === true && levelId(computer, bot) !== 'off'
+}
+
+function LevelPicker({ computer, bot, actions, run, disabled }) {
+  const [saving, setSaving] = useState(false)
+  const choices = computer.levels ? LEVELS.filter(([id]) => computer.levels.includes(id)) : LEVELS
+  const level = levelId(computer, bot)
+  const change = async event => {
+    const next = event.target.value
+    setSaving(true)
+    try {
+      await run(actions.computerSetLevel(bot.id, next, computer.perBot === true))
+    } finally {
+      setSaving(false)
+    }
+  }
   return h('select', {
-    className: 'bt-select bt-level-pick', 'aria-label': t('Computer use level'), value: level, disabled,
-    onChange: event => run(actions.computerSetLevel(bot.id, event.target.value)),
-  }, LEVELS.map(([id, label]) => h('option', { key: id, value: id }, t(label))))
+    className: 'bt-select bt-level-pick', 'aria-label': t('Computer use level'), value: level,
+    disabled: disabled || saving || choices.length < 2, onChange: change,
+  }, choices.map(([id, label]) => h('option', { key: id, value: id }, t(label))))
 }
 
 const PROVIDER_TEXT = {
-  loading: ['Loading the provider…', 'loading'],
-  ready: ['Ready', 'ready'],
-  error: ['Could not load the provider', 'error'],
-  missing: ['The provider package is not installed', 'error'],
-  occupied: ['Another computer-use provider is running', 'error'],
-  unsupported: ['Computer use is not available on this platform', 'error'],
+  loading: 'Loading the provider…',
+  ready: 'Ready',
+  error: 'Could not load the provider',
+  missing: 'The provider package is not installed',
+  occupied: 'Another computer-use provider is running',
+  unsupported: 'Computer use is not available on this platform',
 }
 
 // A missing provider package: what to install, and the command to copy.
-function InstallRow({ install, Row }) {
+function InstallRow({ install }) {
   const [copied, setCopied] = useState(false)
   const copy = () => { void navigator.clipboard?.writeText(install.command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600) }, () => {}) }
-  return h(Row, { label: t('Install it in this DSH'), hint: t('Run {command}, then restart DSH.', { command: install.command }) },
+  return h('div', { className: 'bt-kv' },
+    h('span', null, t('Run {command}, then restart DSH.', { command: install.command })),
     h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: copy }, copied ? t('Copied') : t('Copy command')))
 }
 
-const providerWorks = provider => provider.state === 'ready' || provider.state === 'loading'
-
-// Settings → Computer use. The switch, where the provider stands, the macOS
-// permission rows, and every Bot's level.
-export function ComputerPage({ roster, actions, run, Section, Row, Switch }) {
-  const computer = roster.computer ?? { enabled: false }
-  const [system, setSystem] = useState(null)
-  const provider = computer.provider ?? { state: computer.enabled ? 'loading' : 'off' }
-  const refresh = () => { if (actions.computerSystemStatus) void Promise.resolve(actions.computerSystemStatus()).then(setSystem, () => {}) }
+function ComputerProvider({ computer, actions, run, readOnly }) {
+  const [system, setSystem] = useState(undefined)
+  const [checking, setChecking] = useState(false)
+  const probe = useRef(0)
+  const provider = system?.provider ?? computer.provider ?? { state: 'loading' }
+  const canProbe = computer.macos === true && actions.computerSystemStatus !== undefined
+  const refresh = useCallback(async () => {
+    const current = ++probe.current
+    setChecking(true)
+    const value = await actions.computerSystemStatus().catch(() => null)
+    if (probe.current === current) {
+      setSystem(value)
+      setChecking(false)
+    }
+  }, [actions])
   useEffect(() => {
-    if (computer.enabled && computer.macos === true && provider.state === 'ready') refresh()
-    else setSystem(null)
-    return undefined
-  }, [computer.enabled, computer.macos, provider.state])
-  const perms = system ?? {}
-  const permRow = (key, label) => {
-    const state = perms[key]?.state ?? perms[key]
+    if (!canProbe) return undefined
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      ++probe.current
+      window.removeEventListener('focus', refresh)
+    }
+  }, [canProbe, computer.provider?.state, refresh])
+  const consoleLocked = system?.managedComputerHost === true && system.console !== 'unlocked'
+  const canRequest = !readOnly && actions.computerPermission &&
+    (computer.perBot !== true || system?.canRequestPermissions === true)
+  const permissionRow = (key, label) => {
+    const state = system?.[key]?.state ?? system?.[key]
     const granted = state === 'granted' || state === true
-    return h(Row, { key, label: t(label) },
-      h('span', { className: 'bt-perm-state', 'data-on': granted || undefined }, granted ? t('Allowed') : t('Not allowed')),
-      granted ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(Promise.resolve(actions.computerPermission(key)).then(refresh)) }, t('Grant')))
+    const checked = !consoleLocked && state !== undefined
+    return h('div', { key, className: 'bt-kv' }, h('span', null, t(label)),
+      h('span', { className: 'gb-computer-permission' },
+        h('span', { className: 'bt-perm-state', 'data-on': checked && granted || undefined },
+          !checked ? t('Not checked') : granted ? t('Allowed') : t('Not allowed')),
+        checked && !granted && canRequest
+          ? h('button', {
+              type: 'button', className: 'bt-soft bt-soft-sm',
+              'aria-label': t('Grant {permission}', { permission: t(label) }),
+              onClick: () => run(actions.computerPermission(key)).then(refresh),
+            }, t('Grant')) : null))
   }
-  return [
-    h(Section, { key: 'switch' },
-      h(Row, { label: t('Let Bots use the computer') },
-        Switch === undefined ? null : h(Switch, { label: t('Let Bots use the computer'), on: computer.enabled === true, onChange: on => run(actions.computerSetEnabled(on)) }))),
-    computer.enabled ? h(Section, { key: 'provider', title: t('Computer provider') },
-      h(Row, { label: t(PROVIDER_TEXT[provider.state]?.[0] ?? PROVIDER_TEXT.error[0]), hint: provider.message },
-        ['error', 'missing', 'occupied'].includes(provider.state) && actions.computerProviderRetry
-          ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerProviderRetry()) }, t('Retry')) : null),
-      provider.state === 'missing' && provider.install?.command ? h(InstallRow, { install: provider.install, Row }) : null,
-      computer.macos === true && provider.state === 'ready' ? [permRow('accessibility', 'Accessibility'), permRow('screenRecording', 'Screen Recording')] : null) : null,
-    h(Section, { key: 'bots', title: t('Bots') },
-      computer.enabled && !providerWorks(provider) ? h('p', { className: 'bt-set-hint' }, t('Bots get no computer tools until the provider is ready.')) : null,
-      roster.bots.map(bot => h(Row, { key: bot.id, label: bot.name },
-        h(LevelPicker, { bot, actions, run, disabled: !computer.enabled })))),
-  ]
+  const retry = computer.perBot === true ? canProbe && refresh
+    : !readOnly && actions.computerProviderRetry && (() => run(actions.computerProviderRetry()))
+  const canRetry = retry && (['error', 'missing', 'occupied'].includes(provider.state) || system === null && provider.state === 'loading')
+  const permissions = canProbe && (provider.state === 'ready' || system?.managedComputerHost === true)
+  const providerLabel = computer.perBot === true && provider.state === 'missing'
+    ? 'A compatible signed Godbot desktop app is required.'
+    : system === null && provider.state === 'loading' ? 'Not checked'
+      : PROVIDER_TEXT[provider.state] ?? PROVIDER_TEXT.error
+  return h('div', { className: 'gb-computer-settings' },
+    h('div', { className: 'bt-section-title' }, t('Computer provider')),
+    h('div', { className: 'bt-kv' },
+      h('span', { role: 'status' }, t(providerLabel)),
+      canRetry ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: checking, onClick: retry }, t('Retry')) : null),
+    provider.message ? h('p', { className: 'bt-set-hint' }, provider.message) : null,
+    provider.state === 'missing' && provider.install?.command ? h(InstallRow, { install: provider.install }) : null,
+    permissions ? [
+      system?.permissionApp ? h('div', { key: 'app', className: 'bt-section-title' }, system.permissionApp) : null,
+      permissionRow('accessibility', 'Accessibility'),
+      permissionRow('screenRecording', 'Screen Recording'),
+      consoleLocked ? h('p', { key: 'console', className: 'bt-set-hint' }, t('Unlock the Mac to check computer permissions.')) : null,
+    ] : null)
 }
 
 // The drawer's Computer page: what the Bot does on the computer right now.
-function ComputerView({ bot, actions, hooks }) {
+function ComputerView({ bot, actions, hooks, readOnly }) {
   const live = hooks.useComputer?.(map => map) ?? {}
   const entry = live.bots?.[bot.id] ?? { state: 'idle', steps: [] }
   const [shot, setShot] = useState(null)
@@ -103,10 +154,10 @@ function ComputerView({ bot, actions, hooks }) {
       h('span', { className: 'bt-cview-state', 'data-state': entry.state }, t(controlLabel)),
       entry.app ? h('span', { className: 'bt-cview-app' }, entry.app) : null),
     shot?.dataUrl ? h('img', { className: 'bt-cview-shot', src: shot.dataUrl, alt: t('Latest screenshot') }) : null,
-    entry.waitingFor === 'user-idle'
+    !readOnly && entry.waitingFor === 'user-idle'
       ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void actions.computerAllowForeground(bot.id) }, t('Let it continue'))
       : null,
-    h('div', { className: 'bt-cview-actions' },
+    readOnly ? null : h('div', { className: 'bt-cview-actions' },
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void actions.computerStop(bot.id) }, t('Stop')),
       entry.state !== 'user'
         ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void actions.computerTakeover(bot.id) }, t('Take over the computer'))
@@ -286,8 +337,7 @@ export function SettledComputerHandoff({ handoff }) {
 }
 
 // ---- The indicator: who is on the computer, with a Stop for each. ----
-export function ComputerHeaderButton({ bot, sessionId, roster, actions, useComputer }) {
-  if (!bot || roster?.computer?.enabled !== true) return null
+export function ComputerHeaderButton({ bot, sessionId, actions, useComputer, disabledReason }) {
   const live = useComputer?.(map => map) ?? {}
   const entry = live.bots?.[bot.id] ?? { state: 'idle' }
   const isOperating = entry.state === 'bot' || entry.waitingFor === 'user-idle'
@@ -302,44 +352,50 @@ export function ComputerHeaderButton({ bot, sessionId, roster, actions, useCompu
   return h('button', {
     type: 'button',
     className: `bt-icon-btn bt-head-search gb-computer-btn${isOperating ? ' bt-active' : ''}`,
-    'aria-label': title,
-    title,
+    'aria-label': title, title: disabledReason ?? title, disabled: !!disabledReason, 'aria-description': disabledReason,
     onClick: () => actions.showDetails(sessionId, 'computer'),
   },
     h(Icon, { name: 'monitor', size: 17 }),
     isOperating ? h('span', { className: 'gb-computer-dot' }) : null)
 }
 
-export function ComputerDrawerPane({ bot, sessionId, roster, actions, run, hooks }) {
-  const computer = roster?.computer ?? { enabled: false }
-  const provider = computer.provider ?? { state: computer.enabled ? 'loading' : 'off' }
-  const apps = Object.entries(bot?.computer?.apps ?? {})
-
+export function ComputerDrawerPane({ bot, roster, actions, run, hooks, Switch }) {
+  const computer = roster.computer ?? {}
+  const perBot = computer.perBot === true
+  const native = standaloneHost || perBot
+  const readOnly = Boolean(roster.readOnly)
+  const main = native && isMainOf(roster, bot.id)
+  const eligible = !native || (!main && bot.private === true)
+  const enabled = eligible && computerEnabled(computer, bot)
+  const apps = Object.entries(computer.bots?.[bot.id]?.apps ?? bot.computer?.apps ?? {})
+  const legacySwitch = !native && actions.computerSetEnabled
+  const legacyEnabled = !native && computer.enabled === true
   return h('div', { className: 'gb-computer-drawer-pane' },
-    h('div', { className: 'bt-drawer-model' },
+    h('div', { className: 'gb-computer-settings' },
       h('div', { className: 'bt-section-title' }, t('Computer use')),
-      !computer.enabled
-        ? h('div', { className: 'bt-kv' },
-            h('span', { className: 'bt-muted' }, t('Off in Settings → Computer use')),
-            h('button', {
-              type: 'button',
-              className: 'bt-soft bt-soft-sm',
-              onClick: () => run(actions.computerSetEnabled(true)),
-            }, t('Let Bots use the computer')),
-          )
-        : [
-            h('div', { key: 'level', className: 'bt-kv' },
-              h('span', null, t('Computer use level')),
-              h(LevelPicker, { bot, actions, run, disabled: !computer.enabled })),
-            !providerWorks(provider) ? h('p', { key: 'warn', className: 'bt-set-hint' }, t('Bots get no computer tools until the provider is ready.')) : null,
-            apps.length > 0 ? h('div', { key: 'apps', className: 'bt-section-title', style: { marginTop: 12 } }, t('Allowed apps')) : null,
-            ...apps.map(([key, app]) => h('div', { key, className: 'bt-kv' },
-              h('span', null, app.name),
-              h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerRevokeApp(bot.id, key)) }, t('Revoke')))),
-          ]),
-    computer.enabled
-      ? h(ComputerView, { bot, actions, hooks })
-      : h('p', { className: 'bt-browser-note' }, t('A Bot can view the screen, click, and type when computer use is enabled in settings.')))
+      legacySwitch ? h('div', { className: 'bt-kv' },
+        h('span', null, t('Let Bots use the computer')),
+        h(Switch, {
+          label: t('Let Bots use the computer'), on: computer.enabled === true, disabled: readOnly,
+          onChange: on => run(actions.computerSetEnabled(on)),
+        })) : null,
+      h('div', { className: 'bt-kv' },
+        h('span', null, t('Computer use level')),
+        h(LevelPicker, { computer, bot, actions, run, disabled: readOnly || !eligible || !(perBot || legacyEnabled) })),
+      native ? h('p', { className: 'bt-set-hint' }, t(main
+        ? "Desktop access requires a private Bot. Open another Bot's details to set it up."
+        : bot.private === true ? "Desktop access is available in this Bot's own private chat."
+          : 'Enable {setting} in Bot details to use desktop access.', { setting: t('Private') })) : null),
+    perBot || legacyEnabled ? h(ComputerProvider, { computer, actions, run, readOnly })
+      : native ? h('p', { className: 'bt-set-hint', role: 'status' }, t(PROVIDER_TEXT.unsupported)) : null,
+    apps.length > 0 ? h('div', { className: 'gb-computer-settings' },
+      h('div', { className: 'bt-section-title' }, t('Allowed apps')),
+      apps.map(([key, app]) => h('div', { key, className: 'bt-kv' },
+        h('span', null, app?.name ?? key),
+        readOnly ? null : h('button', {
+          type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerRevokeApp(bot.id, key)),
+        }, t('Revoke'))))) : null,
+    enabled ? h(ComputerView, { bot, actions, hooks, readOnly }) : null)
 }
 
 export function ComputerIndicator({ useComputer, useRoster, actions }) {
@@ -377,8 +433,8 @@ export function ComputerIndicator({ useComputer, useRoster, actions }) {
 }
 
 export const COMPUTER_CSS = `
-.bt-level-pick{max-width:200px}
-.bt-perm-state{font-size:13px;color:var(--bt-ink-2);margin-right:8px}
+.bt-level-pick{max-width:min(200px,55%)}
+.bt-perm-state{font-size:13px;color:var(--bt-ink-2)}
 .bt-perm-state[data-on]{color:var(--bt-green)}
 .bt-cview{display:flex;flex-direction:column;gap:12px}
 .bt-cview-head{display:flex;align-items:center;gap:8px}
@@ -414,4 +470,7 @@ export const COMPUTER_CSS = `
 .gb-computer-btn{position:relative}
 .gb-computer-dot{position:absolute;top:4px;right:4px;width:6px;height:6px;border-radius:50%;background:var(--bt-green,#10b981);box-shadow:0 0 0 1.5px var(--bt-main)}
 .gb-computer-drawer-pane{display:flex;flex-direction:column;gap:14px}
+.gb-computer-settings{display:flex;flex-direction:column;gap:6px}
+.gb-computer-settings .bt-kv{align-items:center;overflow-wrap:anywhere}
+.gb-computer-permission{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:6px}
 `

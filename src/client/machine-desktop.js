@@ -1,5 +1,6 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 
+import { connectWorkbenchDesktop, WORKBENCH_DESKTOP } from '../link/workbench-desktop.ts'
 import { m } from './machine-copy.js'
 
 export function MachineDesktop({
@@ -18,6 +19,7 @@ export function MachineDesktop({
     stage = useRef(null),
     toolbar = useRef(null),
     channel = useRef(null),
+    frames = useRef(null),
     mediaPeer = useRef(null),
     decoded = useRef(false),
     generation = useRef(0),
@@ -31,8 +33,11 @@ export function MachineDesktop({
   const [details, setDetails] = useState(false),
     [text, setText] = useState(''),
     [quality, setQuality] = useState('balanced')
+  const [image, setImage] = useState()
+  const framed = session.desktopTransport === WORKBENCH_DESKTOP
   allowed.current = control
   useEffect(() => {
+    if (framed) return
     let active = true
     rpc('desktop.displays', {})
       .then(({ displays: list }) => {
@@ -50,7 +55,20 @@ export function MachineDesktop({
     return () => {
       active = false
     }
-  }, [rpc, onEnd])
+  }, [rpc, onEnd, framed])
+  useEffect(() => {
+    if (!framed) return
+    const connection = connectWorkbenchDesktop(rpc, session.sessionId, (url, { width, height }) => {
+      setImage(url)
+      setPath({ Transport: 'Relay', Codec: 'JPEG', Resolution: width + ' × ' + height })
+    }, error => onEnd(error.message || String(error)))
+    frames.current = connection
+    return () => {
+      decoded.current = false
+      frames.current = null
+      connection.close()
+    }
+  }, [framed, rpc, onEnd, session.sessionId])
   const display = displays.find((item) => item.id === selected)
   useEffect(() => {
     if (!display) return
@@ -212,6 +230,10 @@ export function MachineDesktop({
     }
   }, [display, rpc, onEnd, session.sessionId, session.iceGeneration, relayOnly, quality])
   function input(type, data = {}) {
+    if (framed) {
+      if (allowed.current && decoded.current) frames.current?.send({ type, ...data })
+      return
+    }
     const dc = channel.current
     if (
       !allowed.current ||
@@ -227,10 +249,12 @@ export function MachineDesktop({
   function point(e) {
     const node = video.current,
       box = node.getBoundingClientRect()
-    if (!node.videoWidth || !box.width) return null
-    const scale = Math.min(box.width / node.videoWidth, box.height / node.videoHeight)
-    const w = node.videoWidth * scale,
-      h = node.videoHeight * scale
+    const width = framed ? node.naturalWidth : node.videoWidth
+    const height = framed ? node.naturalHeight : node.videoHeight
+    if (!width || !box.width) return null
+    const scale = Math.min(box.width / width, box.height / height)
+    const w = width * scale,
+      h = height * scale
     const x = (e.clientX - box.left - (box.width - w) / 2) / w,
       y = (e.clientY - box.top - (box.height - h) / 2) / h
     return x >= 0 && x <= 1 && y >= 0 && y <= 1 ? { x, y } : null
@@ -270,7 +294,11 @@ export function MachineDesktop({
       const p = point(e)
       if (!p) return
       e.preventDefault()
-      input('wheel', { ...p, dx: e.deltaX, dy: e.deltaY })
+      input('wheel', {
+        ...p,
+        dx: framed ? Math.max(-2000, Math.min(2000, e.deltaX)) : e.deltaX,
+        dy: framed ? Math.max(-2000, Math.min(2000, e.deltaY)) : e.deltaY,
+      })
     }
     const blur = () => {
       input('reset')
@@ -282,7 +310,7 @@ export function MachineDesktop({
       node.removeEventListener('wheel', scroll)
       window.removeEventListener('blur', blur)
     }
-  }, [control, display])
+  }, [control, display, framed])
   useEffect(() => {
     const f = () => setFull(document.fullscreenElement === stage.current)
     document.addEventListener('fullscreenchange', f)
@@ -299,7 +327,7 @@ export function MachineDesktop({
       (media === 'Select a screen on the Linux computer' ||
         media === 'Waiting for TURN credentials from the computer') &&
         h('button', { onClick: () => onEnd(m('Request canceled')) }, m('Cancel request')),
-      h(
+      framed ? h('span', null, m('Primary display')) : h(
         'select',
         { 'aria-label': m('Display'), value: selected, onChange: (e) => select(e.target.value) },
         displays.map((d) => h('option', { key: d.id, value: d.id }, d.name)),
@@ -323,11 +351,18 @@ export function MachineDesktop({
     h(
       'div',
       { className: 'gb-machine-video-window' },
-      h('video', {
+      h(framed ? 'img' : 'video', {
         ref: video,
-        muted: true,
-        autoPlay: true,
-        playsInline: true,
+        ...(framed ? {
+          src: image,
+          alt: m('Remote desktop'),
+          draggable: false,
+          onLoad: () => {
+            decoded.current = true
+            setMedia('Live desktop')
+          },
+          onError: () => onEnd('The host returned an invalid desktop frame'),
+        } : { muted: true, autoPlay: true, playsInline: true }),
         tabIndex: 0,
         'aria-label': m('Remote desktop'),
         style: { width: zoom * 100 + '%', height: zoom * 100 + '%' },
@@ -397,7 +432,7 @@ export function MachineDesktop({
             ]
           }),
         ),
-        h(
+        !framed && h(
           'label',
           null,
           m('Stream quality'),
@@ -452,7 +487,7 @@ export function MachineDesktop({
           'aria-label': m('Send composed text'),
           placeholder: m('Send composed text'),
           value: text,
-          maxLength: 1024,
+          maxLength: framed ? 128 : 1024,
           onChange: (e) => setText(e.target.value),
         }),
         h('button', { className: 'gb-machine-send-text', disabled: !text }, m('Send text')),

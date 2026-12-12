@@ -5,6 +5,7 @@ import { UsageLimits } from './usage-limits.js'
 import { AutomationAccess } from './automation-access.js'
 import { Workflows } from './workflows.js'
 import { PeopleAccess } from './people-access.js'
+import { settingsPageHash } from '../team/workspace-routes.js'
 
 function useTaskSettings(client) {
   const [data, setData] = useState(null)
@@ -112,8 +113,13 @@ export function TaskSettings({ client, actions, page, focus, readOnly: rosterRea
       : page === 'limits' ? !readOnly && h(UsageLimits, { client, bots, models: data.dshModels ?? [] })
       : h('div', { className: 'gb-stack' },
         h(TaskBoard, { workspace, bots, tasks: data.tasks, run, pending, readOnly, focusTask: focus, openBot }),
-        h(Workflows, { workspace, bots, tasks: data.tasks, client, refresh, readOnly,
-          focusWorkflowId: focus?.workflowId, focusRunId: focus?.workflowRunId, onTask: showTask }),
+        h(Workflows, { key: JSON.stringify([focus?.workflowId, focus?.workflowRunId]),
+          workspace, bots, tasks: data.tasks, client, refresh, readOnly,
+          focusWorkflowId: focus?.workflowId, focusRunId: focus?.workflowRunId, onTask: showTask,
+          onLocate: (workflowId, workflowRunId) => actions.locationRoute?.navigate(
+            settingsPageHash('tasks', { workflowId, workflowRunId }),
+          ),
+        }),
         !readOnly && h(AutomationAccess, { client, team: workspace }),
         !readOnly && h(PeopleAccess, { client, team: workspace })))
 }

@@ -52,12 +52,16 @@ body[data-ds-dark-theme] .gb-modal::backdrop { background: rgb(0 0 0 / 50%); }
 .gb-modal .gb-modal-close {
   flex: none;
   width: 32px;
+  min-height: 32px;
   padding: 0;
+  border-radius: 9px;
   background: transparent;
+  box-shadow: none;
   color: var(--bt-ink-2);
 }
 .gb-modal .gb-modal-close:hover {
-  background: var(--bt-hover);
+  background: var(--bt-btn-fill, var(--bt-hover));
+  box-shadow: none;
   color: var(--bt-ink);
 }
 .gb-modal-body {

@@ -4,8 +4,8 @@ import { Component, createElement as h, useCallback, useEffect, useRef, useState
 import { ACCENT_INKS, INKS } from './inks.js'
 import { isMainOf } from './sources.js'
 import { MESSAGE_WIDTH, allThemes, effectsOf, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
-import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
-import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, FolderIcon, GlobeIcon, InfoIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
+import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '#godbot-client-primitives'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
 import { Switch } from './bot-settings.js'
@@ -20,14 +20,14 @@ import { PhonePage } from './phone-page.js'
 import { ImPage } from './im-page.js'
 import { CapabilitiesPage } from './capability-settings.js'
 import { BrowserPage } from './browser-settings.js'
-import { ComputerPage } from './computer.js'
 import { FeedbackIcon, FeedbackPage } from './feedback.js'
 import { AboutPage } from './about.js'
 import { ProvidersPage } from './providers-page.js'
 import { BotModelsPage } from './bot-models-page.js'
-import { FolderMenu } from './folder-menu.js'
+import { FolderMenu, folderName } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
-import { isLocalRoute } from './agent-routes.js'
+import { BUILTIN_AGENT, isLocalRoute } from './agent-routes.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 
 const capitalize = word => word[0].toUpperCase() + word.slice(1)
@@ -37,17 +37,18 @@ const capitalize = word => word[0].toUpperCase() + word.slice(1)
 // Godbot's pages come first; below a rule, the pages DSH and other plugins register
 // (`settings.section`), then Feedback and About. DSH's General rows join General, and
 // its Models page opens from Godbot's Models page as the advanced settings.
-const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['sandboxes', 'Sandboxes'], ['bots', 'Bots'], ['bot-models', 'Bot models'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['computer', 'Computer use'], ['tasks', 'Task board'], ['automation', 'Automation'], ['usage', 'Usage'], ['remote-agents', '远程 Agent'], ['governance', '执行策略'], ['components', '业务组件'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About Godbot']]
+const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['sandboxes', 'Sandboxes'], ['bots', 'Bots'], ['bot-models', 'Bot models'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['tasks', 'Task board'], ['automation', 'Automation'], ['usage', 'Usage'], ['governance', '执行策略'], ['components', '业务组件'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About Godbot']]
 const LAST_PAGES = new Set(['feedback', 'about'])
 // DSH sections Godbot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])
 // DSH General rows that sit under Appearance; the rest go under More.
 const LOOK_ITEMS = ['appearance', 'font-size']
+const COLOR_SCHEME_ITEM = 'color-scheme'
 const DSH_ICONS = { account: IconUserOutlineMedium, 'agent-presets': IconAgentPresetOutlineMedium, plugins: IconPersonalizationOutlineMedium, 'archived-sessions': IconArchiveOutlineMedium }
 export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== '' && !MERGED_SECTIONS.has(row.id))
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
 const dshItem = (dsh, id) => h('div', { key: id, className: 'bt-dsh-item', 'data-item': id }, dsh.renderSlot('settings.general.item', {}, { only: id }))
-const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'bot-models': IconPersonalizationOutlineMedium, 'local-agents': TerminalIcon, sandboxes: IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, 'remote-agents': TerminalIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon }
+const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'bot-models': IconPersonalizationOutlineMedium, 'local-agents': TerminalIcon, sandboxes: IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, tasks: QueueIcon, automation: ClockIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon }
 
 // What each MEMORY.md holds by default, in characters of entry text.
 const MEMORY_SIZES = [
@@ -125,7 +126,7 @@ function watchScheme(notify) {
 function GeneralPage({ roster, actions, run, dsh }) {
   const items = (dsh?.items ?? []).map(row => row.id).filter(id => id !== '')
   const look = LOOK_ITEMS.filter(id => items.includes(id))
-  const more = items.filter(id => !LOOK_ITEMS.includes(id))
+  const more = items.filter(id => id !== COLOR_SCHEME_ITEM && !LOOK_ITEMS.includes(id))
   const prefs = roster.prefs ?? {}
   const themes = allThemes()
   const current = themes[prefs.theme] ? prefs.theme : 'deepseek'
@@ -142,6 +143,7 @@ function GeneralPage({ roster, actions, run, dsh }) {
   }
   return [
     h(SetSection, { key: 'look', title: t('Appearance') },
+      items.includes(COLOR_SCHEME_ITEM) ? dshItem(dsh, COLOR_SCHEME_ITEM) : null,
       h(SetRow, { label: t('Theme'), hint: t('Colors for the whole team, on every device.') },
         h('select', { className: 'bt-select', 'aria-label': t('Theme'), value: current, onChange: event => run(actions.setPrefs({ theme: event.target.value })) },
           Object.entries(themes).map(([id, theme]) => h('option', { key: id, value: id }, t(theme.label))))),
@@ -195,20 +197,26 @@ function GeneralPage({ roster, actions, run, dsh }) {
 function LocationsSection({ actions, run }) {
   const app = desktopBridge()
   const [team, setTeam] = useState(null)
+  const [nativePicker, setNativePicker] = useState(false)
   const [data, setData] = useState(null)
   // One change at a time: the data move checks the new folder against the team workspace, and
   // a later team workspace must not finish before an earlier one.
   const [moving, setMoving] = useState(false)
   const busy = useRef(false)
   useEffect(() => {
-    void Promise.resolve(actions.folders()).then(info => setTeam(info?.team ?? null)).catch(() => {})
+    void Promise.resolve(actions.folders()).then(info => {
+      setTeam(info?.team ?? null)
+      setNativePicker(info?.picker === 'native')
+    }).catch(() => {})
     if (app !== undefined) void Promise.resolve(app.dataLocation()).then(setData).catch(() => {})
   }, [])
-  const pickTeam = (path) => {
+  const pickTeam = (selectPath) => {
     if (busy.current) return undefined
     busy.current = true
     setMoving(true)
-    return run(Promise.resolve(actions.setTeamWorkspace(path)).then((answer) => {
+    return run(Promise.resolve().then(selectPath).then(async (path) => {
+      if (!path || path === team) return
+      const answer = await actions.setTeamWorkspace(path)
       setTeam(answer.team)
       app?.teamWorkspaceChanged(answer.team)
     }).finally(() => {
@@ -216,9 +224,17 @@ function LocationsSection({ actions, run }) {
       setMoving(false)
     }))
   }
+  const workspaceControl = team === null ? null : nativePicker
+    ? h('button', {
+      type: 'button', className: 'bt-model-trigger', disabled: moving, title: team,
+      'aria-label': t('Team workspace: {folder}', { folder: team }),
+      onClick: () => { void pickTeam(actions.folderPick) },
+    }, h('span', { className: 'bt-model-copy' },
+      h('span', { className: 'bt-model-name' }, folderName(team)),
+      h('span', { className: 'bt-model-provider' }, team)), h(FolderIcon))
+    : h(FolderMenu, { value: team, team: true, actions, run, onPick: path => pickTeam(() => path), disabled: moving })
   return h(SetSection, { title: t('Locations'), className: 'bt-set-places' },
-    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') },
-      team === null ? null : h(FolderMenu, { value: team, team: true, actions, run, onPick: pickTeam, disabled: moving })),
+    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') }, workspaceControl),
     data === null ? null : h(SetRow, { label: t('Data location'), hint: data.path },
       data.fixed ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: moving, onClick: () => { if (!busy.current) void run(app.moveData(team ?? undefined)) } }, t('Change…'))))
 }
@@ -324,7 +340,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A group deleted while its form is open leaves its page on the list.
   const room = page === 'groups' && id ? roster.roomsById[id] : undefined
   const capabilityBot = page === 'capabilities' && id ? roster.byId[id] : undefined
-  const pages = SETTINGS_PAGES.filter(([key]) => key !== 'models' || actions.providers !== undefined)
+  const pages = SETTINGS_PAGES.filter(([key]) => {
+    if (key === 'models') return !standaloneHost && actions.providers !== undefined
+    if (key === 'bot-models') return !standaloneHost
+    return true
+  })
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined
@@ -341,9 +361,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A page enters from the right when it is one level in, from the left when it comes
   // back out, and from below beside it. Usage keeps its own entrance and its data
   // across its own levels, so they share one page.
-  const localAgentUsage = shown === 'local-agents' && id === 'usage'
-  const agentPage = shown === 'local-agents' || shown === 'sandboxes'
-  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : agentPage ? id ?? '' : '')}`
+  const localAgentUsage = shown === 'local-agents' && (id === 'usage' || id?.section === 'usage')
+  const localAgentRoute = typeof id === 'object' ? id?.route : !localAgentUsage ? id : undefined
+  const sandboxRoute = typeof id === 'string' ? id : null
+  const sandboxInstance = typeof id === 'object' ? id?.instance : null
+  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : shown === 'sandboxes' ? sandboxRoute ?? sandboxInstance ?? '' : '')}`
   const depth = room || advanced || usageLimits ? 1 : 0
   const last = useRef({ key: pageKey, depth, move: 'up' })
   if (last.current.key !== pageKey) {
@@ -388,17 +410,20 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
         usageShown ? null : h('div', { key: pageKey, className: 'bt-settings-scroll bt-settings-page', 'data-move': last.current.move },
           errorLine,
           h(PageBoundary, null,
-          shown === 'computer' ? h(ComputerPage, { roster, actions, run, Section: SetSection, Row: SetRow, Switch }) : null,
           shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh }) : null,
-          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, Section: SetSection, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
+          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
           advanced ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: 'models' })) : null,
           section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: section.id })) : null,
           shown === 'local-agents' ? actions.godbot.providerAgents({
             readOnly: roster.readOnly, initialSection: localAgentUsage ? 'usage' : 'providers',
-            initialRoute: localAgentUsage ? undefined : id ?? undefined,
+            initialRoute: localAgentRoute ?? undefined,
+            onNavigate: (section, route) => actions.openSettings('local-agents',
+              section === 'usage' ? route ? { section, route } : 'usage' : route || null),
+            builtin: standaloneHost && actions.providers ? BUILTIN_AGENT : undefined,
+            builtinSettings: () => h(ProvidersPage, { actions, run, roster }),
             openSandboxSettings: route => actions.openSettings('sandboxes', route),
           }) : null,
-          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run }) : null,
+          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: sandboxRoute, initialInstance: sandboxInstance, readOnly: roster.readOnly, run }) : null,
           shown === 'bots' ? h(BotsPage, { roster, actions, run }) : null,
           shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           room ? h('div', { className: 'bt-settings-form' }, h(GroupSettingsForm, { key: room.id, room, roster, actions, run })) : null,
@@ -410,7 +435,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           shown === 'browser' ? h(BrowserPage, { roster, actions, run, Section: SetSection, Row: SetRow }) : null,
           shown === 'tasks' || usageLimits
             ? actions.godbot.taskSettings(usageLimits ? 'limits' : shown, shown === 'tasks' ? id : null, actions, roster.readOnly) : null,
-          ['automation', 'remote-agents', 'governance', 'components'].includes(shown)
+          ['automation', 'governance', 'components'].includes(shown)
             ? actions.godbot.platformSettings(shown, roster, actions, id, { Section: SetSection, Row: SetRow, Switch }) : null,
           shown === 'secrets' ? h(SecretsPage, { roster, actions, run, Section: SetSection }) : null,
           shown === 'feedback' ? h(FeedbackPage, { actions, run, Section: SetSection, Row: SetRow }) : null,

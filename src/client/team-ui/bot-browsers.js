@@ -22,6 +22,7 @@ const MAX_LIVE = 6
 const READ_TIMEOUT_MS = 10_000
 const PREVIEW_TIMEOUT_MS = 3000
 const RESIZE_LATER_MS = 200
+const DEFAULT_VIEW_BOUNDS = { left: 0, top: 0, width: 800, height: 600 }
 const SEARCH_URL = 'https://www.bing.com/search?q='
 // The drawer cards preview a page by its own words: its description, else its first
 // real paragraph. Webview capturePage() is not used: on Windows a failed capture
@@ -125,6 +126,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
     ? ({ botId, tabId }) => ({ element: createAppViewProxy(bridge, botId, tabId), appView: true })
     : ({ document }) => ({ element: document.createElement('webview'), appView: false }))
   const appViewEvents = bridge.views?.subscribe?.((change) => {
+    if (disposed) return
     const { botId, tabId } = change ?? {}
     if (!botId || !tabId) return
     if (change.type === 'closed') {
@@ -204,7 +206,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
   }
 
   const place = (entry) => {
-    const box = rect ?? { left: 0, top: 0, width: 800, height: 600 }
+    const box = rect ?? DEFAULT_VIEW_BOUNDS
     if (entry.appView) {
       void bridge.views.place(entry.tabId, box, shown === entry.tabId && visible && Boolean(rect))
       return
@@ -248,14 +250,21 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
   async function create(tabId) {
     const botId = owner.get(tabId)
     const guest = await makeGuest({ bridge, document: doc, botId, tabId })
+    if (disposed) return undefined
     const pending = pages.getSnapshot()[tabId]?.url || savedTab(botId, tabId)?.url
     const reservation = guest.appView ? undefined : await bridge.acquire(`bot:${botId}`)
     if (disposed) {
       if (reservation) await bridge.release(reservation.lease).catch(() => {})
-      else await bridge.views.close(botId, tabId).catch(() => {})
       return undefined
     }
-    if (guest.appView) await bridge.views.create(botId, tabId, pending ?? '')
+    if (guest.appView) {
+      await bridge.views.create(botId, tabId, pending ?? '')
+      if (disposed) {
+        // A native tab can survive this renderer. Hide it as dispose does for tabs it already knows.
+        await bridge.views.place(tabId, rect ?? DEFAULT_VIEW_BOUNDS, false).catch(() => {})
+        return undefined
+      }
+    }
     const element = guest.element
     // The shell forwards app shortcuts from a focused webview that carries these
     // attributes, as it does for its own Sidebar browser.
@@ -324,6 +333,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
     publish(tabId, { live: true, loading: Boolean(entry.pending) })
     if (guest.appView) {
       const state = (await bridge.views.sync(botId)).find(view => view.tabId === tabId)
+      if (disposed || views.get(tabId) !== entry) return undefined
       if (state) {
         entry.botAttached = state.botAttached === true
         element.update(state)
@@ -335,6 +345,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
   // One acquisition at a time per tab.
   const opening = new Map()
   function open(tabId) {
+    if (disposed) return Promise.resolve(undefined)
     const entry = views.get(tabId)
     if (entry) return Promise.resolve(entry)
     let job = opening.get(tabId)
@@ -344,6 +355,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
       // job resolves undefined instead of rejecting, so no caller drops one.
       job = create(tabId)
         .catch((error) => {
+          if (disposed) return undefined
           console.warn('[Godbot] browser acquire', error)
           publish(tabId, { loading: false, error: String(error?.message ?? error) })
           return undefined
@@ -365,7 +377,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
     const entry = views.get(tabId)
     if (entry === undefined) return
     if (entry.appView) {
-      await bridge.views.place(tabId, rect ?? { left: 0, top: 0, width: 800, height: 600 }, false)
+      await bridge.views.place(tabId, rect ?? DEFAULT_VIEW_BOUNDS, false)
       return
     }
     views.delete(tabId)
@@ -438,6 +450,7 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
    * while the panel slides in or shows its own empty or error state.
    */
   async function show(tabId, box = null) {
+    if (disposed) return
     // The shown guest only moved (the panel is being dragged): it follows at once, the
     // hidden ones take the new size once the rectangle stops changing.
     if (tabId !== null && tabId === shown && visible && box !== null) {
@@ -454,19 +467,20 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
     for (const entry of views.values()) place(entry)
     if (tabId === null) return
     const entry = await open(tabId)
-    if (entry === undefined || shown !== tabId) return
+    if (entry === undefined || disposed || shown !== tabId || views.get(tabId) !== entry) return
     entry.usedAt = Date.now()
     place(entry)
   }
 
   async function navigate(tabId, input) {
+    if (disposed) return false
     const url = browserAddress(input)
     if (url === null || blockedAddress(url)) {
       publish(tabId, { error: url === null ? 'Only http and https addresses open here.' : BLOCKED })
       return false
     }
     const entry = await open(tabId)
-    if (entry === undefined) return false
+    if (entry === undefined || disposed || views.get(tabId) !== entry) return false
     publish(tabId, { url, loading: true, error: null })
     persist(owner.get(tabId))
     if (!entry.ready) entry.pending = url
@@ -565,11 +579,15 @@ export function createBotBrowsers({ bridge, createSource, storage = globalThis.l
       return Promise.all([...known].filter(botId => !keep.has(botId)).map(forget))
     },
     dispose() {
+      if (disposed) return
       disposed = true
       clearTimeout(resizeLater)
       for (const entry of views.values()) {
-        if (entry.appView) void bridge.views.place(entry.tabId, rect ?? { left: 0, top: 0, width: 800, height: 600 }, false)
-        else void release(entry.tabId)
+        if (entry.appView) {
+          views.delete(entry.tabId)
+          entry.stop()
+          void bridge.views.place(entry.tabId, rect ?? DEFAULT_VIEW_BOUNDS, false).catch(() => {})
+        } else void release(entry.tabId)
       }
       appViewEvents?.()
       layer?.remove()

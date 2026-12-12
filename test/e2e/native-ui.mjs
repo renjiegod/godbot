@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict'
+import { parseWorkspaceHash } from '../../src/team/workspace-routes.js'
 import { until } from './host.mjs'
 
+const onSettingsRoute = page => !!parseWorkspaceHash(new URL(page.url()).hash).settings
+
 export async function openFullTeam(host) {
-  await host.page.goto(host.url + '/#/godbot')
-  await host.page.locator('.bt-head .bt-pill').waitFor()
-  const settings = host.page.locator('button.bt-settings-close:visible')
-  if (await settings.count()) await settings.click()
-  assert.equal((await host.snapshot()).workspaceRuntime.mode, 'embedded')
+  const { page } = host
+  const leavingSettings = onSettingsRoute(page)
+  await page.goto(host.url + '/#/godbot')
+  await page.locator('.bt-head .bt-pill').waitFor()
+  const settings = page.locator('button.bt-settings-close:visible')
+  const { workspaceRuntime } = await host.snapshot()
+  if (leavingSettings && workspaceRuntime.rawMode === 'standalone') await settings.waitFor({ state: 'hidden' })
+  else if (await settings.count()) await settings.click()
+  assert.equal(workspaceRuntime.mode, 'embedded')
   const state = await host.bot('state')
   assert.ok(state.mainBotId && state.bots.some(bot => bot.id === state.mainBotId), 'full team loaded its GodBot')
   return state.mainBotId
@@ -15,22 +22,22 @@ export async function openFullTeam(host) {
 export async function openSettingsPage(host, name) {
   const { page } = host
   const nav = page.locator('.bt-settings-layer:not([data-leaving]) .bt-settings-nav')
-  if (await nav.isVisible()) {
-    await nav.getByRole('button', { name }).click()
-    return
+  const launchers = page.locator('button.bt-account[aria-haspopup], button.bt-settings-trigger')
+  const entry = await until(async () => {
+    if (onSettingsRoute(page) || await nav.isVisible()) return { settings: true }
+    return launchers.evaluateAll(buttons => {
+      for (const [index, button] of buttons.entries()) {
+        const box = button.getBoundingClientRect()
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        if (hit && button.contains(hit)) return { index, menu: button.getAttribute('aria-haspopup') === 'menu' }
+      }
+      return null
+    })
+  }, 'settings navigation or its workbench launcher')
+  if (!entry.settings && !(await nav.isVisible())) {
+    await launchers.nth(entry.index).click()
+    if (entry.menu) await page.getByRole('menuitem', { name: /^(设置|Settings)$/u }).click()
   }
-  await page.locator('.bt-head .bt-pill').click({ trial: true })
-  const launchers = page.locator('button.bt-account, button.bt-settings-trigger')
-  const { index, menu } = await until(async () => launchers.evaluateAll(buttons => {
-    for (const [index, button] of buttons.entries()) {
-      const box = button.getBoundingClientRect()
-      const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
-      if (hit && button.contains(hit)) return { index, menu: button.getAttribute('aria-haspopup') === 'menu' }
-    }
-    return null
-  }), 'active workbench settings launcher')
-  await launchers.nth(index).click()
-  if (menu) await page.getByRole('menuitem', { name: /^(设置|Settings)$/u }).click()
   await nav.getByRole('button', { name }).click()
 }
 

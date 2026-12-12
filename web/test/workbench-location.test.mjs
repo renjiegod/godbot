@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
+
+const origin = 'http://127.0.0.1:3090'
+const peer = 'd-0123456789abcdefghijkl'
+const location = path => parseWorkbenchLocation(origin + path)
+
+test('a remote route preserves its destination and inner query', () => {
+  const hash = '#/godbot/work/GB-5?phase=history'
+  assert.deepEqual(location('/?panel=remote-session' + remoteWorkbenchHash(peer, hash)), {
+    isRemote: true, peerId: peer, hash, panel: 'remote-session', cluster: 'workers', clusterCard: '', device: '',
+  })
+  assert.equal(location('/#/godbot/remote/unknown').peerId, '')
+  assert.equal(location('/#/godbot/remote').isRemote, true)
+  assert.equal(location('/#/godbot/remote-help').isRemote, false)
+})
+
+test('control panels keep the underlying chat or board URL', () => {
+  const hash = '#/godbot/chat/name%2Fvalue/part/chat%3F1'
+  const current = origin + '/?lang=en' + hash
+  const cluster = workbenchHref(current, { panel: 'cluster', cluster: 'dispatch' })
+  assert.equal(cluster, '/?lang=en&panel=cluster&cluster=dispatch' + hash)
+  assert.equal(location(cluster).cluster, 'dispatch')
+  const desktop = workbenchHref(origin + cluster, { panel: 'desktop', device: peer })
+  assert.equal(desktop, '/?lang=en&panel=desktop&device=' + peer + hash)
+  assert.equal(location(desktop).device, peer)
+  assert.equal(workbenchHref(origin + desktop, { panel: '' }), '/?lang=en' + hash)
+  assert.equal(location('/?panel=remote-session' + hash).panel, '')
+  assert.equal(location('/?panel=inbox' + remoteWorkbenchHash(peer)).panel, '')
+  assert.equal(location('/?panel=desktop&device=local' + hash).device, 'local')
+  assert.equal(location('/?panel=cluster&cluster=dispatch&clusterCard=GB-5#/godbot/work/GB-5').clusterCard, 'GB-5')
+})
+
+test('an opened panel can return through browser history and a direct link closes in place', () => {
+  const browser = new EventTarget()
+  browser.location = { href: origin + '/#/godbot/agents' }
+  const calls = []
+  browser.history = {
+    state: null,
+    pushState(state, _, href) {
+      this.state = state
+      browser.location.href = origin + href
+      calls.push(['push', href])
+    },
+    replaceState(state, _, href) {
+      this.state = state
+      browser.location.href = origin + href
+      calls.push(['replace', href])
+    },
+    back() { calls.push(['back']) },
+  }
+  let notifications = 0
+  browser.addEventListener('godbot:location', () => { notifications += 1 })
+
+  navigateWorkbench({ panel: 'workbenches' }, {}, browser)
+  navigateWorkbench({ panel: '' }, { replace: true, backToPanelParent: true }, browser)
+  assert.deepEqual(calls, [['push', '/?panel=workbenches#/godbot/agents'], ['back']])
+
+  browser.history.state = null
+  navigateWorkbench({ panel: '' }, { replace: true, backToPanelParent: true }, browser)
+  assert.deepEqual(calls.at(-1), ['replace', '/#/godbot/agents'])
+  navigateWorkbench({ panel: '' }, {}, browser)
+  assert.equal(notifications, 2)
+})
+
+
+test('a paired active chat follows its conversation through a part change and becoming background', () => {
+  const id = 'bot-1'
+  const hash = workbenchChatHash(id, 'first part')
+  const route = () => parseWorkbenchChat(location('/' + remoteWorkbenchHash(peer, hash)).hash)
+  assert.equal(hash, '#/godbot/chat/bot-1?conversation=first+part')
+  const first = { id, sessionId: 'old', conversations: [{ id: 'first part', head: 'old', parts: ['old'] }] }
+  assert.equal(workbenchChatTarget(first, false, route()).sessionId, 'old')
+  const next = { id, sessionId: 'other', conversations: [
+    { id: 'other', head: 'other', parts: ['other'] },
+    { id: 'first part', head: 'new', parts: ['old', 'new'], background: true },
+  ] }
+  assert.deepEqual(workbenchChatTarget(next, false, route()), {
+    sessionId: 'new', activePartId: 'other', isArchivedPart: false, conversationId: 'first part', threadHead: 'new',
+  })
+  const history = parseWorkbenchChat('#/godbot/chat/bot-1/part/old?conversation=first+part')
+  assert.deepEqual(workbenchChatTarget(next, false, history), {
+    sessionId: 'old', activePartId: 'other', isArchivedPart: true, conversationId: 'first part', threadHead: undefined,
+  })
+  const legacy = parseWorkbenchChat(workbenchChatHash(id))
+  assert.equal(workbenchChatTarget({ id, sessionId: 'legacy-head' }, false, legacy).sessionId, 'legacy-head')
+  assert.equal(workbenchChatTarget({ id, sessionId: 'legacy-head' }, false, route()), null)
+})

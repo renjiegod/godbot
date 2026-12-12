@@ -16,4 +16,5 @@ export function processSegments(events) {
 }
 
 // How many of a run's calls have not ended yet.
-export const runningCalls = events => events.filter(event => event.status === 'running' || event.status === 'pending').length
+export const isRunningCall = event => event.status === 'running' || event.status === 'pending'
+export const runningCalls = events => events.filter(isRunningCall).length

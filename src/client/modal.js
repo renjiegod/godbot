@@ -18,7 +18,11 @@ export function GodbotModal({ title, close, closeLabel = '关闭', wide, headerA
     role: 'dialog',
     'aria-modal': true,
     'aria-labelledby': titleId,
-    onCancel: event => { event.preventDefault(); close() },
+    onCancel: event => {
+      event.preventDefault()
+      event.stopPropagation()
+      close()
+    },
     // Keep Escape in the native dialog, including when it sits inside the DSH sidebar drawer.
     onKeyDown: event => { if (event.key === 'Escape') event.stopPropagation() },
     onClick: dismissOnBackdrop ? event => { if (event.target === event.currentTarget) close() } : undefined,

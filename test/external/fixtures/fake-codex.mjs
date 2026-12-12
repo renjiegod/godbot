@@ -112,6 +112,13 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  if (text.includes('fixture stalled reply')) {
+    const retrying = () => notice('error', { threadId: thread.id, turnId, willRetry: true, error: { message: 'fixture reconnecting' } })
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs').then(({ rpc }) =>
+      rpc(bridge, 'tools/call', { name: 'read_bot_skill', arguments: { name: 'fixture' } })).then(retrying)
+    return
+  }
   const ownSkill = /GODBOT-READ-OWN-SKILL ([a-z0-9-]+)/u.exec(text)
   if (ownSkill && process.env.GODBOT_E2E_GATE_DIR) {
     const bridge = thread.params.config.mcp_servers.godbot
@@ -138,6 +145,73 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   const dir = process.env.GODBOT_E2E_GATE_DIR
+  if (dir && text.includes('GODBOT-PAIRED-STREAM')) {
+    const emit = (method, payload) => notice(method, { threadId: thread.id, turnId, ...payload })
+    const itemId = 'paired-answer'
+    const prefix = 'Paired release report'
+    const suffix = '\n\n[Read the report](https://example.test/release-report)'
+    void (async () => {
+      emit('item/agentMessage/delta', { itemId, delta: prefix })
+      while (!existsSync(join(dir, 'paired-stream-continue'))) await delay(60)
+      emit('item/agentMessage/delta', { itemId, delta: suffix })
+      while (!existsSync(join(dir, 'paired-stream-finish'))) await delay(60)
+      emit('item/completed', { item: { id: itemId, type: 'agentMessage', text: prefix + suffix } })
+      thread.turn = undefined
+      emit('turn/completed', { turn: { id: turnId, status: 'completed' } })
+    })()
+    return
+  }
+  if (dir && text.includes('GODBOT-CODEX-SUBAGENTS')) {
+    const childId = randomUUID()
+    const childTurnId = randomUUID()
+    const modern = text.includes('modern')
+    const late = text.includes('modern-late')
+    const parent = (method, item) => notice(method, { threadId: thread.id, turnId, item })
+    const child = (method, payload) => notice(method, { threadId: childId, turnId: childTurnId, ...payload })
+    const prompt = 'Review the test plan.\nCheck live updates and reload.'
+    const result = 'The test plan covers both cases.'
+    const launch = modern
+      ? { type: 'subAgentActivity', id: 'launch-agent', kind: 'started', agentThreadId: childId, agentPath: '/root/reviewer', model: 'gpt-5.1-codex', reasoningEffort: 'low' }
+      : { type: 'collabAgentToolCall', id: 'launch-agent', tool: 'spawnAgent', senderThreadId: thread.id,
+          receiverThreadIds: [childId], agentsStates: { [childId]: { status: 'running', message: null } }, prompt }
+    parent('item/started', modern ? launch : { ...launch, status: 'inProgress', receiverThreadIds: [], agentsStates: {} })
+    parent('item/completed', { ...launch, ...(!modern && { status: 'completed' }) })
+    if (modern) {
+      child('turn/started', { turn: { id: childTurnId, status: 'inProgress' } })
+      child('item/completed', { item: inboxInput([{ type: 'text', text: prompt, text_elements: [] }]) })
+    }
+    const waitForGate = async (flag, detached = false) => {
+      const deadline = Date.now() + 45_000
+      while ((detached || thread.turn === turnId) && !existsSync(join(dir, flag)) && Date.now() < deadline) await delay(100)
+      return detached || thread.turn === turnId
+    }
+    const completeParent = () => {
+      parent('item/completed', { id: 'parent-answer', type: 'agentMessage', text: 'Agent review finished.' })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    }
+    const finish = async () => {
+      if (late) {
+        if (!await waitForGate('finish-subagent-turn')) return
+        completeParent()
+      }
+      if (!await waitForGate('finish-subagents', late)) return
+      if (modern) {
+        child('item/completed', { item: { id: 'child-answer', type: 'agentMessage', phase: 'final_answer', text: result } })
+        child('turn/completed', { turn: { id: childTurnId, status: 'completed' } })
+        const completed = { ...launch, id: 'agent-completed', kind: 'completed' }
+        parent('item/started', completed)
+        parent('item/completed', completed)
+      } else {
+        const wait = { ...launch, id: 'wait-agent', tool: 'wait', prompt: null }
+        parent('item/started', { ...wait, status: 'inProgress' })
+        parent('item/completed', { ...wait, status: 'completed', agentsStates: { [childId]: { status: 'completed', message: result } } })
+      }
+      if (!late && await waitForGate('finish-subagent-turn')) completeParent()
+    }
+    void finish()
+    return
+  }
   if (dir && text.includes('GODBOT-CODEX-USER-FOLLOWUP')) {
     const emit = (method, payload) => notice(method, { threadId: thread.id, turnId, ...payload })
     const textItem = (id, message) => {
@@ -196,6 +270,10 @@ function runTurn(thread, turnId, text, effort, images = []) {
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'Codex fixture ' })
       emit('item/commandExecution/outputDelta', { itemId: item.id, delta: 'command output' })
       emit('item/completed', { item: { ...item, status: 'completed', exitCode: 0, durationMs: 250 } })
+      if (text.includes('GODBOT-PAIRED-FILE-CHANGE')) {
+        emit('item/completed', { item: { id: 'trace-edit', type: 'fileChange', status: 'completed',
+          changes: [{ path: 'paired-checklist.txt', kind: { type: 'update' }, diff: '@@ -1 +1 @@\n-pending\n+verified' }] } })
+      }
       const report = 'TRACE_COMPLETE ' + trace[1] + '\n\n## Fixture verification report\n\nTool results and final checks are included.'
       emit('item/completed', { item: { id: 'trace-result', type: 'agentMessage', text: report } })
       thread.turn = undefined
@@ -250,10 +328,23 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   if (text.startsWith('You are now writing a handoff note to yourself.')) {
-    const note = (text.match(/^## .+$/gm) ?? []).map(heading => heading + '\n- (none)').join('\n\n')
-    notice('item/completed', { threadId: thread.id, turnId, item: { id: 'handoff-note', type: 'agentMessage', text: note } })
-    thread.turn = undefined
-    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    const finish = () => {
+      if (thread.turn !== turnId) return
+      const note = (text.match(/^## .+$/gm) ?? []).map(heading => heading + '\n- (none)').join('\n\n')
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'handoff-note', type: 'agentMessage', text: note } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    }
+    if (dir && existsSync(join(dir, 'paired-rollover-gate'))) {
+      writeFileSync(join(dir, 'paired-rollover-writing'), '')
+      void (async () => {
+        const release = join(dir, 'paired-rollover-release')
+        while (thread.turn === turnId && !existsSync(release)) await delay(60)
+        finish()
+      })()
+    } else {
+      finish()
+    }
     return
   }
   // What the thread was opened with, for a test that checks the fields.
@@ -261,6 +352,13 @@ function runTurn(thread, turnId, text, effort, images = []) {
   if (text.includes('hold')) return
   if (text.includes('show-thread')) {
     notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: JSON.stringify(thread.params ?? {}) } })
+    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    return
+  }
+  if (text.includes('show-model-settings')) {
+    const model = thread.model ?? thread.params.model ?? 'gpt-5.1-codex'
+    const effort = thread.effort ?? (model === 'gpt-next' ? 'low' : 'high')
+    notice('item/completed', { threadId: thread.id, turnId, item: { id: 'settings', type: 'agentMessage', text: JSON.stringify({ model, effort }) } })
     notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
     return
   }
@@ -277,8 +375,10 @@ function runTurn(thread, turnId, text, effort, images = []) {
     notice('item/completed', { threadId: thread.id, turnId, item: { type: 'contextCompaction', id: `cc-${turnId}` } })
   }
   const suffix = images.length > 0 ? ` images=${JSON.stringify(images)}` : ''
-  notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })
-  thread.used = (thread.used ?? 25_000) + 800 + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
+  const paired = dir && /(?:^|\n)(?:User: )?(Paired (?:queued input [a-f0-9-]{36}|rollover check after replay))$/u.exec(text)?.[1]
+  notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${paired || text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })
+  const pairedGrowth = dir && /(?:^|\n)(?:User: )?GODBOT-PAIRED-ROLLOVER-GROW$/u.test(text) ? 430_000 : 0
+  thread.used = (thread.used ?? 25_000) + 800 + pairedGrowth + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
   usage(thread, turnId, { totalTokens: thread.used, inputTokens: thread.used - 6, cachedInputTokens: 12_288, cacheWriteInputTokens: 0, outputTokens: 6, reasoningOutputTokens: 0 })
   thread.turn = undefined
   notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
@@ -353,6 +453,26 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'model/list':
+        if (process.argv.includes('--paged-models')) {
+          if (!params.cursor) {
+            reply(id, {
+              data: [{ id: 'gpt-5.1-codex', isDefault: true, defaultReasoningEffort: 'low',
+                supportedReasoningEfforts: [{ reasoningEffort: 'low' }] }],
+              nextCursor: 'page2',
+            })
+          } else if (params.cursor === 'page2') {
+            reply(id, {
+              data: [{
+                id: 'gpt-next', displayName: 'Next', defaultReasoningEffort: 'low',
+                supportedReasoningEfforts: [{ reasoningEffort: 'low' }, { reasoningEffort: 'max' }],
+                additionalSpeedTiers: ['fast'],
+              }],
+            })
+          } else {
+            fail(id, 'unexpected model catalog cursor')
+          }
+          break
+        }
         reply(id, {
           data: [{
             id: 'gpt-5.1-codex',
@@ -397,7 +517,9 @@ process.stdin.on('data', (chunk) => {
       }
       case 'config/read':
         record('config/read', params)
-        reply(id, { config: { developer_instructions: process.env.FAKE_CODEX_DEVELOPER_INSTRUCTIONS ?? null } })
+        reply(id, { config: { developer_instructions: process.env.FAKE_CODEX_DEVELOPER_INSTRUCTIONS ?? null,
+          ...(process.argv.includes('--paged-models') ? { model: 'gpt-next', model_reasoning_effort: 'max', service_tier: 'priority' } : {}),
+        } })
         break
       case 'thread/read': {
         if (!inboxDir) { fail(id, 'method not found: thread/read'); break }
@@ -415,7 +537,10 @@ process.stdin.on('data', (chunk) => {
         const images = input.filter(item => item.type === 'image').map(item => ({ type: item.type, url: item.url }))
         const thread = threads.get(params.threadId)
         const turnId = inboxDir ? randomUUID() : `turn-${++nextId}`
-        if (thread !== undefined) thread.turn = turnId
+        if (thread !== undefined) {
+          thread.turn = turnId
+          if (params.effort != null) thread.effort = params.effort
+        }
         reply(id, { turn: { id: turnId } })
         const text = input.filter(item => item.type === 'text').map(item => item.text ?? '').join('\n')
         if (inboxDir && thread) {

@@ -35,23 +35,38 @@ export const rowVisible = ({ running, streaming, tools, relaying, bot, room }) =
 export const freshInputAt = (submissions, steeredAt) => Math.max(0, steeredAt ?? 0,
   ...(submissions ?? []).filter(sub => sub.placement !== 'queued').map(sub => sub.time))
 
-// The shell's running status renders inside the flow, before its pending steering
-// rows, so hosting the row there puts it above an interjection's echo and it jumps
-// below the message once the echo commits. The flow is the column around the shell's
-// slot: the row mounts at its end, after every row the shell draws, and stays there.
-// The slot can sit under wrappers the shell adds around the flow, so the search is a
-// descendant one; a flow without a slot falls back to the first flow. No flow at all
-// is a mount failure, noted once per page — the observer keeps retrying in case the
-// transcript is only mid-mount.
+export function ActivityRow({ bot, room, roster, markState, label, labelKey, at, detail, exiting, interactive, status, children }) {
+  return h('div', { className: 'bt-typing', 'data-exiting': exiting ? '' : undefined,
+    role: status ? 'status' : undefined, 'aria-hidden': status || interactive ? undefined : true },
+    bot ? h(BotMark, { bot, size: 28, state: markState, live: true, pokeable: !status })
+      : h(RoomAvatar, { room, roster, size: 28 }),
+    h('span', { className: 'bt-typing-text' },
+      h('span', { key: labelKey, className: 'bt-typing-label' }, h(Shimmer, null, label)),
+      at > 0 ? h(Elapsed, { at, className: 'bt-typing-time', 'aria-hidden': status || undefined }) : null,
+      detail ? h('span', { className: 'bt-typing-time bt-typing-detail', title: status ? detail : undefined }, detail) : null,
+      children))
+}
+
+export function DelegatedProgress({ delegated, botId, sessionId, actions, readOnly }) {
+  const { activity, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock)
+  return h('div', { className: 'bt-delegated-progress' },
+    h('div', { role: 'status' }, h('strong', null, activity), milestone ? h('span', null, milestone) : null,
+      h('small', null, detail)),
+    !readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId, sessionId, turn: delegated.turn }))
+}
+
+// Prefer the flow with the shell's running status when it identifies the active chat.
+// A dedicated tail slot keeps the portal after new transcript rows as React adds them.
+// Shells without a tail slot still host the row in the flow itself.
 let mountMissed = false
 export function findHost() {
-  const node = document.querySelector('[data-chat-flow] [data-chat-running]')?.closest('[data-chat-flow]')
+  const flow = document.querySelector('[data-chat-flow] [data-chat-running]')?.closest('[data-chat-flow]')
     ?? document.querySelector('[data-chat-flow]')
-  if (node === null && !mountMissed) {
+  if (flow === null && !mountMissed) {
     mountMissed = true
     noteClientError('activity row', new Error('[data-chat-flow] not found'))
   }
-  return node
+  return flow?.querySelector(':scope > [data-chat-activity]') ?? flow
 }
 
 function useRunningHost(active) {
@@ -133,7 +148,7 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   const pendingInput = useSession(snapshot => freshInputAt(snapshot?.pendingSubmissions, steeredAt))
   const bot = roster.byId[sessionId]
   const room = roster.roomsById[sessionId]
-  // No turn runs, but the part works in the background, as the session lists and the
+  // No turn runs, but the part works in the background, as the session list and the
   // sidebar say (bot-sessions.js). DSH's own status covers a running turn; this is what
   // only the host knows.
   const background = useWork?.(work => !running && worksInBackground(roster, work.turns, sessionId)) === true
@@ -213,30 +228,23 @@ export function ActivityIndicator({ sessionId, useRoster, useSessionStatus, useL
   if (host && waitingForTerminal) return createPortal(h('div', { className: 'bt-terminal-wait' },
     h('span', { role: 'status' }, '消息正在等待。将原生终端交还聊天后继续执行。'),
     h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: openTerminal }, '打开终端并交还')), host)
-  if (host && delegated) {
-    const { activity, detail, milestone } = delegatedProgressLabels(delegated, t, messageClock)
-    return createPortal(h('div', { className: 'bt-delegated-progress' },
-      h('div', { role: 'status' }, h('strong', null, activity), milestone ? h('span', null, milestone) : null,
-        h('small', null, detail)),
-      !roster.readOnly && delegated.canInspect && h(DelegatedToolsButton, { actions, botId: bot?.id, sessionId, turn: delegated.turn })), host)
-  }
+  if (host && delegated) return createPortal(h(DelegatedProgress, {
+    delegated, botId: bot?.id, sessionId, actions, readOnly: roster.readOnly,
+  }), host)
   if (!host || phase === null || !shown) return null
   const inBackground = shown.key === 'background'
   // With no turn running the row names the work; beside a turn it counts it.
   const summary = inBackground ? backgroundSummary(tasks, t) : t('{count} background tasks', { count: tasks.length })
   const listed = bot !== undefined && tasks.length > 0 && shown.key !== 'move'
   // The row is decoration beside DSH's own running status, until it holds a control.
-  return createPortal(h('div', { className: 'bt-typing', 'data-exiting': phase === 'out' ? '' : undefined, 'aria-hidden': listed ? undefined : true },
-    bot ? h(BotMark, { bot, size: 28, state: markState.current, live: true, pokeable: true }) : h(RoomAvatar, { room, roster, size: 28 }),
-    h('span', { className: 'bt-typing-text' },
-      h('span', { key: `${shown.key}:${shown.at}`, className: 'bt-typing-label' }, h(Shimmer, null, `${shown.text}…`)),
-      // Background work has no turn to time; the row says what comes of it instead,
-      // or what the work is once the host lists it.
-      inBackground ? (listed ? null : h('span', { className: 'bt-typing-time' }, t('Replies when done')))
-        : h(Elapsed, { at: moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt), className: 'bt-typing-time' }),
-      listed && h('button', {
-        type: 'button', className: 'bt-typing-tasks', 'aria-haspopup': 'dialog', 'data-gb-background-open': sessionId,
-        title: t('View background tasks'), 'aria-label': `${t('View background tasks')}: ${summary}`,
-        onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id }),
-      }, h('span', null, summary), h(ChevronRightIcon)))), host)
+  return createPortal(h(ActivityRow, {
+    bot, room, roster, markState: markState.current, exiting: phase === 'out', interactive: listed,
+    label: `${shown.text}…`, labelKey: `${shown.key}:${shown.at}`,
+    at: inBackground ? undefined : moveAt !== 0 ? moveAt : Math.max(turnAt ?? runAt.current, inputAt),
+    detail: inBackground && !listed ? t('Replies when done') : null,
+  }, listed && h('button', {
+    type: 'button', className: 'bt-typing-tasks', 'aria-haspopup': 'dialog', 'data-gb-background-open': sessionId,
+    title: t('View background tasks'), 'aria-label': `${t('View background tasks')}: ${summary}`,
+    onClick: () => actions.openBackgroundTasks?.({ sessionId, botId: bot.id }),
+  }, h('span', null, summary), h(ChevronRightIcon))), host)
 }

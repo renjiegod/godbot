@@ -1,0 +1,1 @@
+function o(){if(window.dshDesktop!==void 0)return{go:n=>(window.open(n,"_blank"),!0),close:()=>{}};let e=window.open("","_blank");return e!==null&&(e.opener=null),{go:n=>e===null?!1:(e.location.href=n,!0),close:()=>{e?.close()}}}var r=e=>o().go(e);export{o as a,r as b};

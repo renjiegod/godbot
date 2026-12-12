@@ -1,15 +1,19 @@
+import { standaloneHost } from '#godbot-client-platform'
+
 const agents = {
   claude: 'local-claude-code',
   codex: 'local-codex-cli',
   antigravity: 'local-antigravity',
 }
+const nativeRoutes = new Set(Object.values(agents))
+if (standaloneHost) nativeRoutes.add('local-opencode')
 
 export function botNativeTarget(bot, sessionId, roster) {
-  if (!bot || roster.readOnly || (bot.sessionId ?? bot.id) !== sessionId) return null
+  if (!bot || roster.readOnly || bot.agentRouting?.mode === 'auto' || (bot.sessionId ?? bot.id) !== sessionId) return null
   const agent = bot.accountProfileId
     ? agents[bot.sandboxKind]
     : (bot.model ?? bot.appliedModel)?.split('/')[0]
-  if (!Object.values(agents).includes(agent)) return null
+  if (!nativeRoutes.has(agent)) return null
   return { botId: bot.id, sessionId, agent, label: bot.name }
 }
 

@@ -103,10 +103,90 @@ body[data-gb-conversation] .gb-chat-tools {
 body[data-gb-conversation] .gb-chat-tools > .bt-new-session-bar {
   margin-inline-end: 2px;
 }
+/* Keep the Bot/group name, the conversation title and every action reachable in
+   a narrow window. The tools get a second line before the identity is squeezed. */
 @container (max-width: 640px) {
-  body[data-gb-conversation] .bt-head:has(> .gb-chat-bar) { padding-inline: 10px; }
-  body[data-gb-conversation] .gb-chat-bar { gap: 2px; }
-  body[data-gb-conversation] .gb-chat-title { display: none; }
+  body .bt-head > .gb-chat-bar {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+    padding-block: 2px;
+  }
+  body .bt-head .gb-chat-heading {
+    flex: 1 1 10rem;
+    min-width: 0;
+    height: auto;
+  }
+  body .bt-head .gb-chat-heading > .bt-pill {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: auto;
+    min-height: 30px;
+    padding-inline: 4px;
+  }
+  body .bt-head .bt-pill-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
+  }
+  body .bt-head .gb-chat-heading > .gb-bot-model {
+    flex: 0 1 auto;
+    max-width: 55%;
+    height: auto;
+    min-height: 30px;
+  }
+  body .bt-head .gb-bot-model-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body .bt-head .gb-chat-title {
+    flex: 1 0 8rem;
+    height: auto;
+    min-width: 0;
+    max-width: none;
+    justify-content: flex-end;
+    padding-inline: 0;
+  }
+  body .bt-head .gb-chat-title:not(:has(.gb-chat-title-text)) { flex: none; }
+  body .bt-head .gb-chat-title-text {
+    padding: 0;
+    line-height: 1.2;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  body .bt-head .gb-chat-tools {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    min-width: 0;
+    height: auto;
+  }
+  body .bt-head .gb-chat-tools::before { display: none; }
+}
+/* A phone with a visible sidebar rail has about 300px of conversation width. */
+@container (max-width: 360px) {
+  body .bt-head .gb-chat-heading {
+    flex-basis: 100%;
+    justify-content: space-between;
+  }
+  body .bt-head .gb-chat-heading > .bt-pill {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+  body .bt-head .gb-chat-title:has(.gb-chat-title-text) {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  body .bt-head .gb-chat-title-text { text-align: start; }
+}
+@media (max-width: 640px) {
+  body header[data-window-drag]:has(.bt-head > .gb-chat-bar) {
+    position: relative !important;
+    padding: 3px 0 !important;
+  }
+  body header[data-window-drag]:has(.bt-head > .gb-chat-bar)::before { content: none; }
 }
 
 body[data-gb-conversation] [data-conversation-content] {
