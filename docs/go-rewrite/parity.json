@@ -1585,6 +1585,13 @@
       "behavior": "The workbench settings omit the AG-UI registration page. The former settings link opens General.",
       "dataFormat": "Saved AG-UI entries and Bot model references remain readable.",
       "goTask": "GB-502 verifies the settings navigation, existing AG-UI execution and restart readback, and a cross-machine Bot exchange through the Web @ picker."
+    },
+    {
+      "delta": "f5f19aabac6bcf79b59c739f0294efd1fe3a1ef0a6c343bd3ee578ed648b862e",
+      "contract": "Bot Details reads the model catalog when the picker opens and honors the newest request.",
+      "behavior": "The Go host refreshes the requested CLI catalog. The picker uses the returned rows and shows the latest loading or error state.",
+      "dataFormat": "The model RPCs accept optional fresh and includeModels fields. Existing callers retain their response formats.",
+      "goTask": "GB-512 exercises catalog changes and out-of-order responses in the Go AGENT-MODEL-OPTIONS browser case."
     }
   ]
 }

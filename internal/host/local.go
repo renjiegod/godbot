@@ -37,7 +37,7 @@ type localAgents struct {
 	mu     sync.Mutex
 	found  map[string]*foundAgent
 	models map[string][]cli.Model // route → what its CLI listed
-	probes map[string]chan struct{}
+	probes map[string]*modelProbe
 	logins map[string]*localLogin
 	// kickoffs are the greetings sent to a Bot, kept until a turn takes one up, so a
 	// sign-in or key failure can hold it again (roster.js sentKickoffs).
@@ -60,8 +60,13 @@ type foundAgent struct {
 	checked  time.Time
 }
 
+type modelProbe struct {
+	done chan struct{}
+	err  error
+}
+
 func newLocalAgents(r *Runtime) *localAgents {
-	l := &localAgents{r: r, found: map[string]*foundAgent{}, models: map[string][]cli.Model{}, probes: map[string]chan struct{}{},
+	l := &localAgents{r: r, found: map[string]*foundAgent{}, models: map[string][]cli.Model{}, probes: map[string]*modelProbe{},
 		logins: map[string]*localLogin{}, kickoffs: map[string]object{}, releasing: map[string]bool{}}
 	l.exec = cli.NewExecutor(cli.ExecutorConfig{
 		Runner: cli.RunnerConfig{
@@ -534,47 +539,57 @@ func (l *localAgents) probeModels(ctx context.Context, route string) []cli.Model
 }
 
 func (l *localAgents) probeModelsFor(ctx context.Context, route string, target *sandbox.Target) []cli.Model {
+	list, _ := l.readModels(ctx, route, target, false)
+	return list
+}
+
+func (l *localAgents) readModels(ctx context.Context, route string, target *sandbox.Target, fresh bool) (list []cli.Model, err error) {
 	l.mu.Lock()
-	if list, ok := l.models[route]; ok {
+	if cached, ok := l.models[route]; ok && !fresh {
 		l.mu.Unlock()
-		return list
+		return cached, nil
 	}
-	if wait := l.probes[route]; wait != nil {
+	if probe := l.probes[route]; probe != nil {
 		l.mu.Unlock()
 		select {
-		case <-wait:
+		case <-probe.done:
+			if probe.err != nil {
+				return nil, probe.err
+			}
 		case <-ctx.Done():
+			return nil, ctx.Err()
 		}
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		return l.models[route]
+		return l.models[route], nil
 	}
-	done := make(chan struct{})
-	l.probes[route] = done
+	probe := &modelProbe{done: make(chan struct{})}
+	l.probes[route] = probe
 	l.mu.Unlock()
 	defer func() {
 		l.mu.Lock()
-		if l.probes[route] == done {
+		if l.probes[route] == probe {
 			delete(l.probes, route)
 		}
+		probe.err = err
+		close(probe.done)
 		l.mu.Unlock()
-		close(done)
 	}()
 	probeCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	list, err := l.readCLIModels(probeCtx, route, target)
+	list, err = l.readCLIModels(probeCtx, route, target)
 	if err != nil && !errors.Is(err, cli.ErrNoCatalog) {
-		return nil
+		return nil, err
 	}
 	l.mu.Lock()
-	if l.probes[route] != done {
+	if l.probes[route] != probe {
 		l.mu.Unlock()
-		return nil
+		return nil, refused("The local agent changed while reading its models.")
 	}
 	l.models[route] = list
 	l.mu.Unlock()
 	l.publish()
-	return list
+	return list, nil
 }
 
 func (l *localAgents) readCLIModels(ctx context.Context, route string, target *sandbox.Target) ([]cli.Model, error) {
@@ -722,7 +737,13 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 		if !l.hasModelRoute(route) {
 			return []any{}, nil
 		}
-		l.probeModels(ctx, route)
+		if fresh, _ := body["fresh"].(bool); fresh {
+			if _, err := l.readModels(ctx, route, nil, true); err != nil {
+				return nil, err
+			}
+		} else {
+			l.probeModels(ctx, route)
+		}
 		return l.listModels(route), nil
 	}
 	return nil, refused("Unknown endpoint " + endpoint)
