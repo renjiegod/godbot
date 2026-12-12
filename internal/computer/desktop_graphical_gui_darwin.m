@@ -297,7 +297,9 @@ int gbMacGraphicalOpenPrivacy(int pane, int requestAccess) {
         return NO;
     }
     NSApplication *application = NSApplication.sharedApplication;
-    if (![application setActivationPolicy:self.observingBot ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular]) {
+    NSApplicationActivationPolicy policy = self.observingBot ?
+        NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular;
+    if (application.activationPolicy != policy && ![application setActivationPolicy:policy]) {
         return NO;
     }
     if (self.ending) return NO;
