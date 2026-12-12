@@ -199,7 +199,7 @@ export function QueueDock({ useSession, useProjection, updateQueue, loadImage, r
         listVisible && queue.map((row) => {
           const attachments = queueAttachments(row.content)
           const cardReply = row.source.kind === 'user-question-reply'
-          const editableText = cardReply ? null : textOf(row.content)
+          const editableText = cardReply || row.hasReferences ? null : textOf(row.content)
           const previewText = row.content.filter(block => block.type === 'text').map(block => block.text).join('')
           return h('li', { key: row.id, className: 'bt-queue-row' },
             rowCount === 1 && h('span', { className: 'bt-queue-lead', 'aria-hidden': true }, h(QueueIcon)),

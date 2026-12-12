@@ -71240,7 +71240,7 @@ function QueueDock({ useSession, useProjection, updateQueue, loadImage, renderFa
         listVisible && queue.map((row2) => {
           const attachments = queueAttachments(row2.content);
           const cardReply = row2.source.kind === "user-question-reply";
-          const editableText = cardReply ? null : textOf2(row2.content);
+          const editableText = cardReply || row2.hasReferences ? null : textOf2(row2.content);
           const previewText = row2.content.filter((block) => block.type === "text").map((block) => block.text).join("");
           return (0, import_react107.createElement)(
             "li",

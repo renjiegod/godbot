@@ -13,6 +13,7 @@ import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
 import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
 import { submitSide } from '../../../src/client/team-ui/side-model.js'
+import { ConversationPicker, DraftReferences, MentionModes, referenceCommandNote } from './ConversationReferences.js'
 import {
   acceptsImage,
   approvalsFor,
@@ -25,6 +26,7 @@ import {
   goalInvocation,
   goalNote,
   goalSurface,
+  MAX_CONVERSATION_REFS,
   MAX_DRAFT_ATTACHMENTS,
   MAX_STAGE_BYTES,
   mentionGroups,
@@ -32,6 +34,7 @@ import {
   mentionRuns,
   menuKey,
   newRequestId,
+  referenceKey,
   remoteMentionRuns,
   scaledSize,
   sendPayload,
@@ -292,15 +295,23 @@ function botChip(name, token) {
   return chip
 }
 
-// Replaces the "@query" before the caret with a chip for the Bot picked.
-function insertChip(box, length, name, token) {
+// Save the trigger before giving the conversation search field focus.
+function mentionRange(box, length) {
   const selection = window.getSelection?.()
-  if (!selection || selection.rangeCount === 0) return false
+  if (!selection || selection.rangeCount === 0) return null
   const { node, offset } = caretInText(selection.getRangeAt(0))
-  if (!box.contains(node) || node.nodeType !== 3 || offset < length) return false
+  if (!box.contains(node) || node.nodeType !== 3 || offset < length) return null
   const target = document.createRange()
   target.setStart(node, offset - length)
   target.setEnd(node, offset)
+  return target
+}
+
+// Replaces the "@query" before the caret with a chip for the Bot picked.
+function insertChip(box, length, name, token) {
+  const target = mentionRange(box, length)
+  if (!target) return false
+  const selection = window.getSelection()
   target.deleteContents()
   const space = document.createTextNode(' ')
   target.insertNode(space)
@@ -448,6 +459,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const [menu, setMenu] = useState(null)
   const [directory, setDirectory] = useState(null)
   const menuId = useId()
+  const panelRef = useRef(null)
   const menuRef = useRef(null)
   const [busy, setBusyState] = useState(false)
   // A send still on its way holds the next one: Enter pressed before its answer is
@@ -472,6 +484,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
+  const selected = draft.conversationRefs ?? []
   const quote = useUi?.(state => state.quote?.sessionId === sessionId ? state.quote : null)
   const { running, steerTurn, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
   const work = useWork(value => value)
@@ -523,7 +536,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     setMenu(prev => ({ ...hit, index: prev?.trigger === hit.trigger && prev.query === hit.query ? prev.index : 0 }))
   }, [])
 
-  const discover = menu?.trigger === '@' && target.kind === 'bot'
+  const botMention = menu?.trigger === '@' && target.kind === 'bot'
+  const canReference = botMention && localCommands && !command && !disabled
+  const browsing = canReference && Boolean(menu.referenceRange)
+  const discover = botMention && !browsing
   useEffect(() => {
     if (!discover) { setDirectory(null); return undefined }
     const controller = new AbortController()
@@ -536,10 +552,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     return () => controller.abort()
   }, [call, discover, sessionId])
 
-  const groups = useMemo(() => menu?.trigger === '@' ? mentionGroups(roster, sessionId, menu.query, directory) : [],
-    [menu?.trigger, menu?.query, roster, sessionId, directory])
-  const rows = useMemo(() => menu?.trigger === '/' && localCommands ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
-    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, localCommands, rosterStore, actions, sessionId, groups])
+  const groups = useMemo(() => menu?.trigger === '@' && !browsing ? mentionGroups(roster, sessionId, menu.query, directory) : [],
+    [menu?.trigger, menu?.query, browsing, roster, sessionId, directory])
+  const rows = useMemo(() => menu?.trigger === '/' && localCommands && !selected.length ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
+    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, localCommands, selected.length, rosterStore, actions, sessionId, groups])
   const activeIndex = Math.min(menu?.index ?? 0, rows.length - 1)
   useLayoutEffect(() => {
     const list = menuRef.current
@@ -561,6 +577,34 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     markNames()
     drafts.set(draftId, { text: readBox(boxRef.current) })
     refreshMenu()
+  }
+
+  const browseConversations = () => {
+    if (browsing) return
+    const referenceRange = mentionRange(boxRef.current, menu.length)
+    if (referenceRange) setMenu({ ...menu, referenceRange })
+  }
+
+  // Only a confirmed choice consumes the original @query. Escape and switching
+  // back to Bots restore the caret without touching the rest of the draft.
+  const leaveConversations = (row, backToBots = false) => {
+    const box = boxRef.current
+    const range = menu.referenceRange
+    if (!box?.contains(range.commonAncestorContainer) || range.toString() !== '@' + menu.query) {
+      closeMenu()
+      return
+    }
+    if (row && selected.length < MAX_CONVERSATION_REFS && !selected.some(item => referenceKey(item) === referenceKey(row))) {
+      range.deleteContents()
+      drafts.set(draftId, { text: readBox(box), conversationRefs: [...selected, row] })
+    }
+    range.collapse(false)
+    box.focus({ preventScroll: true })
+    const selection = window.getSelection()
+    selection.removeAllRanges()
+    selection.addRange(range)
+    if (backToBots) refreshMenu()
+    else closeMenu()
   }
 
   const pick = (row) => {
@@ -667,8 +711,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         }
       }
       sending = true
-      const sendPart = request.mode === 'steer' ? request.sessionId : live.store.getSnapshot().sessionId
-      await call('send', sendPayload({ ...request, sessionId: sendPart }, imageIds, fileIds))
+      const sendPart = request.mode === 'steer' || request.conversationRefs?.length ? request.sessionId : live.store.getSnapshot().sessionId
+      await call(request.conversationRefs?.length ? 'send-with-references' : 'send',
+        sendPayload({ ...request, sessionId: sendPart }, imageIds, fileIds))
       if (sendAttempt.current?.requestId === requestId) sendAttempt.current = null
       live.markSent(requestId)
       if (request.mode === 'steer') void live.refresh()
@@ -683,7 +728,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       live.dropPending(requestId)
       // Restore the draft unless the user already started another one.
       if (draftEmpty(drafts.get(draftId))) {
-        drafts.set(draftId, { text: current.text, attachments: current.attachments.map(withPreview) })
+        drafts.set(draftId, { ...current, attachments: current.attachments.map(withPreview) })
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'send')
@@ -699,7 +744,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       return
     }
     const current = drafts.get(draftId)
-    if (localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
+    if (!current.conversationRefs?.length && localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
       const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
       if (typed !== null && current.attachments.length === 0) {
         await runGoal(typed, current)
@@ -710,6 +755,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const boundTurn = mode === 'steer' && state.sessionId === sessionId && state.steerTurn === expectedTurn ? expectedTurn : null
     const plan = submission(current, { sessionId: state.sessionId, running: state.running, steerTurn: boundTurn, mode, allowSide: localCommands })
     if (plan.kind === 'empty') return
+    if (plan.kind === 'reference-command') {
+      setNote(referenceCommandNote())
+      return
+    }
     if (plan.kind === 'side') {
       setBusy(true)
       try {
@@ -726,14 +775,14 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       return
     }
-    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key)])
+    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key), plan.conversationRefs])
     if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
     const { requestId } = sendAttempt.current
     const entry = {
       requestId,
       sessionId: plan.sessionId,
       ...(trackDelivery ? { trackDelivery: true } : {}),
-      text: plan.text,
+      text: [plan.text, ...(current.conversationRefs ?? []).map(row => '↳ ' + row.botName + ' · ' + row.title)].filter(Boolean).join('\n'),
       placement: plan.placement,
       mode: plan.mode,
       at: Date.now(),
@@ -772,6 +821,11 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     // The IME owns Enter, arrows and Escape even when a command menu is open.
     if (composingRef.current || event.nativeEvent.isComposing || event.keyCode === 229) return
     if (menu) {
+      if (canReference && event.key === 'Tab' && event.shiftKey) {
+        event.preventDefault()
+        browseConversations()
+        return
+      }
       const intent = menuKey(event, rows.length)
       if (intent === 'dismiss') { event.preventDefault(); closeMenu(); return }
       if (intent === 'next' || intent === 'previous') {
@@ -808,7 +862,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     if (preparing) return
     const current = drafts.get(draftId)
     const input = { phase: 'plain', draft: current.text, attachmentIds: current.attachments.map(attachment => attachment.key), queue: queue?.['next-turn'] ?? [] }
-    if (waitingForTurn && enterSteers(event, input)) {
+    if (waitingForTurn && !current.conversationRefs?.length && enterSteers(event, input)) {
       void steer()
       return
     }
@@ -843,7 +897,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const empty = draftEmpty(draft)
   const canSteerDraft = !command && draftCanSteer(draft, { running, steerTurn })
   const primaryMode = !running || command || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
-  const sendDisabled = disabled || empty || busy || preparing > 0
+  const sendDisabled = disabled || empty || busy || preparing > 0 || browsing
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
   const inChat = pendingSubmissions.filter(entry => entry.placement === 'transcript')
@@ -863,7 +917,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const retrySend = deliveryStatus === 'unknown' && delivery.retry
 
   const menuNote = discover && (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
-  const showMenu = Boolean(menu && (groups.length || rows.length || menuNote))
+  const showMenu = Boolean(menu && (canReference || groups.length || rows.length || menuNote))
   let optionIndex = 0
   function renderOption(row) {
     const index = optionIndex++
@@ -890,16 +944,34 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onDrop,
     },
     showMenu ? h('div', {
-      ref: menuRef, id: menuId, className: 'gb-cmp-menu',
-      role: 'listbox',
-      'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
+      ref: panelRef, className: 'gb-cmp-menu',
       'data-trigger': menu.trigger,
+      'data-browsing': browsing || undefined,
+      onBlur: event => {
+        if (!event.currentTarget.contains(event.relatedTarget) && event.relatedTarget !== boxRef.current) closeMenu()
+      },
+    },
+    canReference && h(MentionModes, { browsing, onBots: () => { if (browsing) leaveConversations(null, true) }, onConversations: browseConversations }),
+    browsing ? h(ConversationPicker, {
+      key: sessionId, sessionId, menuId, call, roster, selected, initialQuery: menu.query,
+      onPick: leaveConversations, onDismiss: () => leaveConversations(null),
+    }) : h('div', {
+      ref: menuRef, id: menuId, className: 'gb-cmp-options', role: 'listbox',
+      'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
     }, menu.trigger === '@' ? groups.map(group => h('div', {
       key: group.key, role: 'group', 'aria-label': [group.machine, group.section].filter(Boolean).join(' · '),
     }, h('div', { className: 'gb-cmp-option-group', 'aria-hidden': true },
       h('strong', null, group.machine), group.section ? ' · ' + group.section : null),
     group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption))) : rows.map(renderOption),
-    menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote) : null) : null,
+    menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote)
+      : canReference && !groups.length ? h('div', { className: 'gb-cmp-menu-note', role: 'status' }, t('No Bots match')) : null)) : null,
+    selected.length > 0 && h(DraftReferences, {
+      selected,
+      onRemove: row => {
+        drafts.set(draftId, { conversationRefs: selected.filter(item => item !== row) })
+        boxRef.current?.focus()
+      },
+    }),
     draft.attachments.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
       h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
         draft.attachments.map(attachment => h(DraftAttachment, { key: attachment.key, attachment, remove: removeAttachment })))) : null,
@@ -919,9 +991,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       'aria-multiline': true,
       'aria-label': placeholder,
       'aria-autocomplete': 'list',
-      'aria-expanded': showMenu,
-      'aria-controls': showMenu ? menuId : undefined,
-      'aria-activedescendant': showMenu && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined,
+      'aria-expanded': showMenu && !browsing,
+      'aria-controls': showMenu && !browsing ? menuId : undefined,
+      'aria-activedescendant': showMenu && !browsing && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined,
       spellCheck: true,
       'data-placeholder': command === 'goal' ? t('Describe the goal. The Bot keeps working until it is done') : steerReady ? t('Press Enter to steer queued messages') : placeholder,
       'data-empty': draft.text === '' ? '' : undefined,
@@ -929,7 +1001,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onKeyDown,
       onKeyUp: (event) => { if (event.key.startsWith('Arrow') && !menu) refreshMenu() },
       onClick: refreshMenu,
-      onBlur: () => setTimeout(() => setMenu(null), 120),
+      onBlur: event => { if (!panelRef.current?.contains(event.relatedTarget)) closeMenu() },
       onPaste,
       onCopy: event => copyRemoteMention(event, boxRef.current),
       onCut: event => copyRemoteMention(event, boxRef.current),

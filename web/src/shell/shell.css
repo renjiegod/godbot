@@ -1309,13 +1309,144 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
   bottom: calc(100% + 6px);
   z-index: 30;
   max-height: min(300px, 40dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 5px;
   border-radius: 12px;
   border: 1px solid var(--dsw-elevation-stroke-color, rgba(20, 20, 20, 0.08));
   background: var(--bt-card, var(--dsw-menu-surface-fill));
   box-shadow: var(--dsw-elevation-panel, 0 12px 32px rgba(0, 0, 0, 0.12));
+}
+
+/* Keep the search field stationary while results arrive. */
+.gb-cmp-menu[data-browsing] { height: min(360px, 50dvh); max-height: none; }
+.gb-cmp-options {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gb-cmp-modes, .gb-cmp-ref-search, .gb-cmp-refs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gb-cmp-modes {
+  flex: none;
+  border-bottom: 1px solid var(--bt-line, rgba(127,127,127,.16));
+  padding-bottom: 5px;
+  margin-bottom: 4px;
+}
+
+.gb-cmp-modes button, .gb-cmp-ref-search button, .gb-cmp-ref-pages button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: transparent;
+  color: var(--bt-ink-2);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.gb-cmp-modes button:hover, .gb-cmp-ref-search button:hover, .gb-cmp-ref-pages button:enabled:hover { background: var(--bt-hover); }
+.gb-cmp-modes button[aria-pressed="true"] {
+  color: var(--bt-accent);
+  background: var(--bt-accent-soft);
+  font-weight: 600;
+}
+
+.gb-cmp-ref-picker {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+.gb-cmp-ref-picker .gb-cmp-options { flex: 1; }
+.gb-cmp-ref-pages {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 3px;
+  border-top: 1px solid var(--bt-line);
+  color: var(--bt-ink-2);
+  font-size: 12px;
+}
+.gb-cmp-ref-pages button { color: var(--bt-accent); font-size: 12px; }
+.gb-cmp-ref-pages button:disabled { cursor: default; color: var(--bt-ink-3); }
+.gb-cmp-ref-picker .gb-cmp-menu-note:only-child {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  gap: 8px;
+  min-height: 100%;
+}
+.gb-cmp-ref-search {
+  flex: none;
+  gap: 7px;
+  margin: 2px;
+  padding: 0 5px 0 9px;
+  border: 1px solid var(--bt-line);
+  border-radius: 9px;
+  color: var(--bt-ink-2);
+}
+.gb-cmp-ref-search:focus-within { border-color: var(--bt-accent); }
+.gb-cmp-ref-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border: none;
+  background: transparent;
+  outline: none;
+  color: var(--bt-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.gb-cmp-ref-search button { padding: 5px; }
+.gb-cmp-ref-hint {
+  display: flex;
+  gap: 5px;
+  justify-content: space-between;
+  align-items: center;
+}
+.gb-cmp-ref-hint span:last-child { flex: none; }
+.gb-cmp-ref-picker .gb-cmp-conversation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 9px;
+}
+.gb-cmp-conversation-copy {
+  display: grid;
+  gap: 2px;
+}
+.gb-cmp-ref-time, .gb-cmp-conversation-copy .gb-cmp-option-desc {
+  color: var(--bt-ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.gb-cmp-refs {
+  flex-wrap: wrap;
+  max-height: 84px;
+  min-height: 26px;
+  overflow-y: auto;
+}
+.gb-cmp-refs .gb-cmp-command { max-width: 100%; }
+.gb-cmp-refs .gb-cmp-command > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gb-cmp-refs .gb-cmp-command > :is(svg, button) { flex: none; }
+
+@media (max-height: 420px) {
+  .gb-cmp-menu[data-browsing] { height: min(205px, 58dvh); overflow-y: auto; }
+  .gb-cmp-ref-picker { min-height: 160px; }
+  .gb-cmp-ref-hint { padding-block: 1px; }
 }
 
 .gb-cmp-option {
@@ -1383,7 +1514,7 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
     padding-block: 7px;
   }
   .gb-cmp-option-mark { grid-row: 1 / 3; }
-  .gb-cmp-option:not(:has(.gb-cmp-option-mark)) > span { grid-column: 1 / -1; }
+  .gb-cmp-option:not(.gb-cmp-conversation, :has(.gb-cmp-option-mark)) > span { grid-column: 1 / -1; }
   .gb-cmp-option-desc {
     white-space: normal;
     overflow-wrap: anywhere;

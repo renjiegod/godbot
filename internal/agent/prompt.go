@@ -328,6 +328,9 @@ func (x *Executor) projectAttachments(messages []llm.Message, acceptsImages, pre
 		content := make([]llm.Block, 0, len(m.Content))
 		for _, block := range m.Content {
 			switch {
+			case block.Type == llm.BlockText && block.ConversationContext != "":
+				content = append(content, llm.Text(block.ModelText()))
+				changed = true
 			case block.Type == llm.BlockFile && !preserveFiles:
 				var ref session.FileRef
 				_ = json.Unmarshal(block.Attachment, &ref)
