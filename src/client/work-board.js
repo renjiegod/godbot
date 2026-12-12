@@ -484,7 +484,7 @@ export function WorkBoard({ initial, actions, roster, column = 0 }) {
 
   return h(
     BoardShell,
-    { style: { left }, 'data-focus': ui.focus || undefined,
+    { style: { '--wb-left': left }, 'data-focus': ui.focus || undefined,
       'data-drawer': open || undefined, 'data-wide-drawer': open && ui.wide || undefined },
     h(
       'div',

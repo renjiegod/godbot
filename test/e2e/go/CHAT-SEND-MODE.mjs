@@ -48,6 +48,38 @@ else {
     const state = () => host.rpc('session/state', { request: { sessionId } })
     const chat = () => host.bot('chat', { botId, sessionId, turnStatuses: true })
 
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 320, height: 600 })
+    try {
+      await page.waitForFunction(() => {
+        const card = document.querySelector('[data-composer-card]')
+        return card?.clientWidth >= 190 && card.clientWidth < 320 &&
+          document.querySelector('.gb_centerCol').getAnimations().every(a => a.playState !== 'running')
+      })
+      await box.fill('ni')
+      const confirmComposition = () => box.evaluate(field => field.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter', code: 'Enter', keyCode: 13, isComposing: true, bubbles: true, cancelable: true,
+      })))
+      assert.equal(await confirmComposition(), true, 'IME confirmation must not submit the draft')
+      assert.equal(await box.innerText(), 'ni')
+      await box.fill('/')
+      const menu = composer.getByRole('listbox')
+      await menu.waitFor()
+      assert.equal(await confirmComposition(), true, 'IME confirmation must not select a command')
+      assert.ok(await menu.isVisible())
+      assert.ok(await menu.locator('.gb-cmp-option-label').evaluateAll(labels =>
+        labels.length > 0 && labels.every(label => label.scrollWidth <= label.clientWidth + 1)))
+      await box.press('Escape')
+      await menu.waitFor({ state: 'hidden' })
+      assert.ok(await composer.locator('.gb-cmp-row').evaluate(row => {
+        const buttons = [...row.querySelectorAll('button')].map(button => button.getBoundingClientRect())
+        const bounds = row.getBoundingClientRect()
+        return buttons.length >= 2 && buttons.every((a, i) => a.left >= bounds.left - 1 && a.right <= bounds.right + 1 &&
+          buttons.slice(i + 1).every(b => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom))
+      }), 'narrow composer actions must fit without overlap')
+    } finally {
+      if (viewport) await page.setViewportSize(viewport)
+    }
     await box.fill(start)
     await composer.getByRole('button', { name: sendName }).click()
     await until(() => modelRunning, 'the first message reached the fixture model')

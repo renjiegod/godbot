@@ -74,6 +74,12 @@ function RunHistory({ client, item, actions, onNavigate }) {
 
 function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit, onChange, busy, readOnly, latestRun, onNavigate, history, setHistory }) {
   const [confirm, setConfirm] = useState(false)
+  const deleteButton = useRef(null)
+  useEffect(() => { if (!expanded) setConfirm(false) }, [expanded])
+  const cancelDelete = () => {
+    setConfirm(false)
+    requestAnimationFrame(() => deleteButton.current?.focus())
+  }
   const paused = item.status === 'paused'
   const scheduled = isScheduled(item)
   const cooling = Date.parse(item.deliveryFloorEndsAt) > Date.now()
@@ -105,10 +111,19 @@ function AutomationRow({ item, name, client, actions, expanded, onToggle, onEdit
         item.source === 'github' && !readOnly && action('Check events', () => onChange('poll'), { disabled: busy || paused }),
         !readOnly && item.status !== 'finished' && action(paused ? 'Resume automation' : 'Pause', () => onChange(paused ? 'resume' : 'pause'), { disabled: busy }),
         scheduled && action('Run history', () => setHistory(!history), { 'aria-expanded': history }),
-        scheduled && !readOnly && action('Delete', () => setConfirm(true), { disabled: busy || confirm, className: 'bt-soft bt-soft-sm bt-danger' })),
-      confirm && !readOnly && h('div', { className: 'gb-auto-actions' },
+        scheduled && !readOnly && action('Delete', () => setConfirm(true), {
+          ref: deleteButton, disabled: busy || confirm, 'aria-expanded': confirm, className: 'bt-soft bt-soft-sm bt-danger',
+        })),
+      confirm && !readOnly && h('div', { className: 'gb-auto-actions gb-auto-confirm', role: 'group', 'aria-label': t('Confirm deletion'),
+        onKeyDown: event => {
+          if (event.key !== 'Escape' || busy) return
+          event.preventDefault()
+          event.stopPropagation()
+          cancelDelete()
+        },
+      },
         h('span', null, t(item.source === 'message' ? 'Delete this automation and its delivery history?' : 'Delete this automation? Assigned tasks stay on the task board.')),
-        action('Cancel', () => setConfirm(false), { disabled: busy }),
+        action('Cancel', cancelDelete, { disabled: busy, autoFocus: true }),
         action('Confirm deletion', () => onChange('delete'), { disabled: busy, className: 'bt-soft bt-soft-sm bt-danger' })),
       scheduled && history && h(RunHistory, { key: latestRun, client, item, actions, onNavigate })))
 }
@@ -255,7 +270,7 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
   const content = h('section', { className: 'gb-automation', 'aria-label': t('Automation') },
     loadError && h('div', { className: 'gb-auto-actions', role: 'alert' }, h('span', { className: 'gb-auto-error' }, loadError), action('Retry', reload)),
     error && h('p', { role: 'alert', className: 'gb-auto-error' }, error),
-    notice && h('p', { role: 'status', className: 'bt-set-hint' }, notice),
+    notice && h('p', { role: 'status', className: 'gb-auto-notice' }, notice),
     issued && h('section', { className: 'gb-auto-issued bt-set-card', 'aria-label': 'Webhook' },
       h('strong', null, t('Save the Webhook signing secret now.')),
       h('code', { className: 'gb-auto-text' }, issued.url),
@@ -302,7 +317,7 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
             onEdit: () => showEditor({ item }), history: expanded === key && history,
             setHistory: showHistory => { setHistory(showHistory); locate({ showHistory }) },
             onChange: op => mutate(op, item) })
-        })) : h('div', { className: 'bt-set-card gb-auto-empty' }, h(ClockIcon), h('p', null,
+        })) : h('div', { className: 'bt-set-card gb-auto-empty', role: 'status' }, h(ClockIcon), h('p', null,
           t(conversation ? 'No scheduled tasks in this conversation.'
             : filter === 'all' && !targetFilter ? 'No automations yet.' : 'No matching automations.')))))
   return conversation ? h(Fragment, null, chip, createPortal(h(GodbotModal, {

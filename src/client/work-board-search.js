@@ -70,21 +70,29 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
   const [index, setIndex] = useState(0)
   const input = useRef(null)
   const root = useRef(null)
+  const keyboardMove = useRef(false)
   const menuId = useId()
+  const dismiss = () => {
+    setOpen(false)
+    setPending(null)
+    setQuery('')
+    setIndex(0)
+  }
   useEffect(() => {
     if (!open) return
-    const away = event => { if (!root.current?.contains(event.target)) { setOpen(false); setPending(null); setQuery('') } }
-    document.addEventListener('mousedown', away)
-    return () => document.removeEventListener('mousedown', away)
+    const away = event => { if (!root.current?.contains(event.target)) dismiss() }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('focusin', away)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('focusin', away)
+    }
   }, [open])
   const apply = (spec, value) => {
     if (spec.key.startsWith('property/')) setFilter(old => ({ ...old, property: spec.key.slice(9), propertyValue: value }))
     else setFilter(old => ({ ...old, [spec.key]: value }))
-    setPending(null)
-    setQuery('')
-    setIndex(0)
-    setOpen(false)
-    requestAnimationFrame(() => input.current?.focus())
+    input.current?.focus()
+    dismiss()
   }
   const remove = spec => {
     if (spec.key.startsWith('property/')) setFilter(old => ({ ...old, property: '', propertyValue: '' }))
@@ -92,18 +100,26 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
     requestAnimationFrame(() => input.current?.focus())
   }
   const needle = (pending ? query : '').trim().toLowerCase()
-  const options = !open ? [] : pending
+  const options = pending
     ? (pending.values ?? []).filter(([, label]) => !needle || String(label).toLowerCase().includes(needle)).slice(0, 60)
     : !filter.search ? keys.filter(spec => spec.menu !== false && !tokens.some(token => token.spec.key === spec.key)) : []
   const freeOption = pending?.free && query.trim() && !options.some(([, label]) => label === query.trim())
-  const active = Math.min(index, Math.max(0, options.length - 1))
+  const count = options.length + (freeOption ? 1 : 0)
+  const active = Math.min(index, Math.max(0, count - 1))
+  const visible = open && Boolean(count || pending)
+  const activeId = visible && count ? menuId + '-' + active : undefined
+  useEffect(() => {
+    if (!keyboardMove.current) return
+    keyboardMove.current = false
+    if (activeId) document.getElementById(activeId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [activeId])
   const choose = choice => {
     if (!pending) {
       setPending(choice)
       setQuery('')
       setIndex(0)
       setOpen(true)
-      requestAnimationFrame(() => input.current?.focus())
+      if (!choice.date) requestAnimationFrame(() => input.current?.focus())
     } else apply(pending, choice[0])
   }
   const onKeyDown = event => {
@@ -111,21 +127,24 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
     if (event.key === 'Escape') {
       if (open || pending) {
         event.stopPropagation()
-        setOpen(false)
-        setPending(null)
-        setQuery('')
+        event.preventDefault()
+        dismiss()
       }
+    } else if (event.key === 'Tab' && open && !pending?.date) {
+      dismiss()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      if (!options.length) return
+      if (!count) return
       event.preventDefault()
+      keyboardMove.current = true
       setOpen(true)
-      setIndex((active + (event.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length)
+      const down = event.key === 'ArrowDown'
+      setIndex(open ? (active + (down ? 1 : count - 1)) % count : down ? 0 : count - 1)
     } else if (event.key === 'Enter') {
       if (pending?.date) return
       if (open && options[active]) { event.preventDefault(); choose(options[active]) }
       else if (pending?.free && query.trim()) { event.preventDefault(); apply(pending, query.trim()) }
     } else if (event.key === 'Backspace' && !event.currentTarget.value) {
-      if (pending) setPending(null)
+      if (pending) { setPending(null); setIndex(0) }
       else if (tokens.length) remove(tokens.at(-1).spec)
     }
   }
@@ -133,9 +152,9 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
   return h('div', { className: 'wb-filterbar', ref: root, 'data-open': open || undefined },
     h('span', { className: 'wb-filter-icon', 'aria-hidden': true }, h(SearchIcon)),
     ...tokens.map(({ spec, text }) => h('span', { key: spec.key, className: 'wb-token', 'data-key': spec.key },
-      h('span', { className: 'wb-token-key' }, spec.raw ? spec.name : t(spec.name)),
+      h('span', { className: 'wb-token-key', title: spec.raw ? spec.name : t(spec.name) }, spec.raw ? spec.name : t(spec.name)),
       h('span', { className: 'wb-token-op', 'aria-hidden': true }, '='),
-      spec.key === 'label' ? h(LabelPill, { label: text }) : h('span', { className: 'wb-token-value' }, text),
+      spec.key === 'label' ? h(LabelPill, { label: text }) : h('span', { className: 'wb-token-value', title: text }, text),
       h('button', { type: 'button', className: 'wb-token-remove', 'aria-label': t('Remove filter {name}', { name: spec.raw ? spec.name : t(spec.name) }), onClick: () => remove(spec) }, '×'))),
     pending ? h('span', { className: 'wb-token', 'data-pending': true },
       h('span', { className: 'wb-token-key' }, pending.raw ? pending.name : t(pending.name)),
@@ -145,8 +164,10 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
       className: 'wb-filter-input',
       type: 'search',
       role: 'combobox',
-      'aria-expanded': options.length > 0 || Boolean(pending?.date) || Boolean(freeOption),
-      'aria-controls': menuId,
+      'aria-expanded': visible,
+      'aria-controls': visible ? menuId : undefined,
+      'aria-haspopup': pending?.date ? 'dialog' : 'listbox',
+      'aria-activedescendant': activeId,
       'aria-autocomplete': 'list',
       'aria-label': t('Search work and comments'),
       placeholder: pending ? t(pending.date ? 'Pick a date' : 'Choose a value') : empty ? t('Search or filter results…') : '',
@@ -165,27 +186,31 @@ export function FilterBar({ filter, setFilter, view, catalog, sections }) {
       onClick: () => {
         setFilter(old => ({ ...old, search: '', owner: '', assignee: '', room: '', section: '', source: '', statusId: '',
           priority: '', label: '', startBefore: '', dueBefore: '', property: '', propertyValue: '' }))
-        setPending(null)
-        setQuery('')
+        input.current?.focus()
+        dismiss()
       },
     }, '×') : null,
-    open && (options.length || pending) ? h('div', { className: 'wb-filter-menu', id: menuId, role: 'listbox', 'aria-label': pending ? (pending.raw ? pending.name : t(pending.name)) : t('Filter by') },
+    visible ? h('div', { className: 'wb-filter-menu', id: menuId, tabIndex: -1, role: pending?.date ? 'dialog' : 'listbox', 'aria-label': pending ? (pending.raw ? pending.name : t(pending.name)) : t('Filter by') },
       !pending ? h('div', { className: 'wb-filter-menu-head', 'aria-hidden': true }, h(MiniIcon, { kind: 'filter' }), t('Filter by')) : null,
       pending?.date ? h('div', { className: 'wb-filter-date' },
-        h('input', { type: 'date', 'aria-label': t(pending.name), autoFocus: true, onChange: event => { if (isDate(event.target.value)) apply(pending, event.target.value) } })) : null,
+        h('input', { type: 'date', 'aria-label': t(pending.name), autoFocus: true,
+          onKeyDown: event => {
+            if (event.key === 'Escape') { input.current?.focus(); onKeyDown(event) }
+          },
+          onChange: event => { if (isDate(event.target.value)) apply(pending, event.target.value) } })) : null,
       ...options.map((option, i) => {
         const [value, label, count] = pending ? option : [option.key, option.raw ? option.name : t(option.name)]
         return h('button', {
-          key: value, type: 'button', role: 'option', className: 'wb-filter-option', 'aria-selected': i === active,
-          onMouseDown: event => event.preventDefault(), onMouseEnter: () => setIndex(i), onClick: () => choose(option),
+          key: value, id: menuId + '-' + i, type: 'button', role: 'option', tabIndex: -1, className: 'wb-filter-option', 'aria-selected': i === active,
+          onMouseDown: event => event.preventDefault(), onMouseMove: () => setIndex(i), onClick: () => choose(option),
         }, pending?.key === 'label' ? h(LabelPill, { label: value }) : h('span', null, label),
         count ? h('small', null, count) : null)
       }),
       freeOption ? h('button', {
-        type: 'button', role: 'option', className: 'wb-filter-option', 'aria-selected': !options.length,
-        onMouseDown: event => event.preventDefault(), onClick: () => apply(pending, query.trim()),
+        id: menuId + '-' + options.length, tabIndex: -1, type: 'button', role: 'option', className: 'wb-filter-option', 'aria-selected': active === options.length,
+        onMouseDown: event => event.preventDefault(), onMouseMove: () => setIndex(options.length), onClick: () => apply(pending, query.trim()),
       }, t('Use “{value}”', { value: query.trim() })) : null,
-      pending && !pending.date && !options.length && !freeOption ? h('p', { className: 'wb-filter-none' }, t('No matching values')) : null,
+      pending && !pending.date && !options.length && !freeOption ? h('p', { className: 'wb-filter-none', role: 'status' }, t('No matching values')) : null,
     ) : null,
   )
 }

@@ -208,6 +208,11 @@ html[data-bt-collapsing] [class*="_frame"]:has(>[class*="_sidebarCol"]){transiti
 /* Icon rows breathe the way the open column's rows do: 8px of gap puts ~20px
    between avatar edges, the open list's 19px (8px padding + 3px gap + 8px). */
 .bt-rail .bt-list{align-self:stretch;align-items:center;gap:8px}
+/* Let the entire rail scroll when its fixed controls would crowd out the Bot list. */
+@media (max-height:520px){
+  .bt-side.bt-rail{overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .bt-rail .bt-list{flex:none;overflow:visible}
+}
 /* The rail's list spans the whole column: the badges and dots that sit on a row's
    edge need room beside the 56px rows, or the list scrolls sideways. */
 .bt-leftcol[data-left=rail]{padding:calc(var(--bt-lc-clear) + 8px) 0 8px}
@@ -606,10 +611,11 @@ body[data-ds-dark-theme] .bt-scrim{background:rgba(0,0,0,.5)}
 .bt-settings-item[aria-current=page] .bt-settings-icon,.bt-settings-item[aria-current=page]>svg{color:var(--bt-accent)}
 .bt-settings-nav>.bt-thumb{left:10px;right:10px;border-radius:10px;background:var(--bt-nav-thumb-bg);box-shadow:var(--bt-nav-thumb-shadow)}
 .bt-settings-nav[data-glide] .bt-settings-item[aria-current=page]{background:transparent;box-shadow:none}
-.bt-settings-nav{overflow-y:auto;scrollbar-width:thin}
+.bt-settings-nav{overflow-y:auto;scrollbar-width:thin;scroll-padding:8px;overscroll-behavior:contain}
 .bt-settings-rule{flex:none;height:.5px;margin:6px 8px;background:var(--bt-line)}
 .bt-settings-icon{display:inline-flex;flex:none;width:16px;height:16px;align-items:center;justify-content:center;transition:color .14s ease}
-.bt-settings-actions{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
+.bt-settings-actions{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.bt-settings-actions>.bt-soft{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:28px;max-width:100%;padding-block:4px}
 .bt-settings-actions:empty{display:none}
 .bt-dsh-section{min-width:0}
 /* A DSH page opens on its own title, which the dialog head already shows. */
@@ -628,12 +634,12 @@ body[data-ds-dark-theme] .bt-scrim{background:rgba(0,0,0,.5)}
 /* Usage while another page is open: out of the flow, so it keeps its layout, and not
    rendered. */
 .bt-settings-usage[data-off]{position:absolute;top:0;left:198px;width:calc(var(--bt-set-w) - 198px);height:100%;box-sizing:border-box;content-visibility:hidden;pointer-events:none}
-.bt-settings-main{flex:none;display:flex;flex-direction:column;min-width:0;width:calc(var(--bt-set-w) - 198px);height:var(--bt-set-h)}
-.bt-settings-head{display:flex;align-items:center;gap:8px;padding:20px 56px 8px 28px}
-.bt-settings-head h2{margin:0;font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.01em;animation:bt-veil-in .2s ease-out}
+.bt-settings-main{container:settings / inline-size;flex:none;display:flex;flex-direction:column;min-width:0;width:calc(var(--bt-set-w) - 198px);height:var(--bt-set-h)}
+.bt-settings-head{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:20px 56px 8px 28px}
+.bt-settings-head h2{margin:0;min-width:0;max-width:100%;overflow-wrap:anywhere;font-size:17px;line-height:24px;font-weight:600;letter-spacing:-.01em;animation:bt-veil-in .2s ease-out}
 .bt-settings-head>.bt-icon-btn{animation:bt-back-in ${SPRING_TAP.duration}ms ${SPRING_TAP.easing},bt-veil-in .16s ease-out}
 @keyframes bt-back-in{from{translate:6px 0;scale:.8}}
-.bt-settings-scroll{flex:1;overflow-y:auto;padding:12px 28px 28px;display:flex;flex-direction:column;gap:22px;scrollbar-width:thin}
+.bt-settings-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 28px 28px;display:flex;flex-direction:column;gap:22px;scrollbar-width:thin}
 .bt-settings-page>:not(.bt-us){animation:bt-page-up ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing} backwards,bt-veil-in .22s ease-out backwards}
 .bt-settings-page[data-move=in]>:not(.bt-us){animation-name:bt-page-in,bt-veil-in}
 .bt-settings-page[data-move=out]>:not(.bt-us){animation-name:bt-page-out,bt-veil-in}
@@ -656,12 +662,23 @@ body[data-ds-dark-theme] .bt-scrim{background:rgba(0,0,0,.5)}
 button.bt-set-row{cursor:pointer}
 button.bt-set-row:hover{background:var(--bt-hover)}
 button.bt-set-row:hover .bt-chevron{transform:translateX(2px);color:var(--bt-ink-2)}
-.bt-set-card>.bt-set-row+.bt-set-row{border-top:.5px solid var(--bt-line)}
+.bt-set-card>:is(.bt-set-row,.bt-dsh-item)+.bt-set-row:not(.bt-phone-server){border-top:.5px solid var(--bt-line)}
+.bt-settings .bt-set-card>.bt-actions{padding:12px 16px;justify-content:flex-end}
 .bt-set-row:first-child{border-top-left-radius:12px;border-top-right-radius:12px}
 .bt-set-row:last-child{border-bottom-left-radius:12px;border-bottom-right-radius:12px}
-.bt-set-copy{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0}
-.bt-set-hint{font-size:12px;line-height:17px;color:color-mix(in srgb,var(--bt-ink-2) 55%,var(--bt-ink-3))}
-.bt-set-control{flex:none;display:flex;align-items:center;gap:8px}
+.bt-set-copy{flex:1;display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere}
+.bt-set-hint{font-size:12px;line-height:17px;color:var(--bt-ink-2)}
+.bt-set-control{flex:none;display:flex;align-items:center;gap:8px;max-width:100%;min-width:0}
+.bt-settings .bt-set-control:has(>.bt-select){min-width:148px;max-width:60%}
+.bt-settings .bt-set-control>.bt-select{min-width:min(148px,100%);max-width:100%;text-overflow:ellipsis}
+.bt-settings :is(.bt-motion-seg,.bt-look-seg){width:248px;max-width:100%;box-sizing:border-box}
+.bt-settings :is(.bt-motion-seg,.bt-look-seg) button{min-width:0;flex:1 1 auto;min-height:30px;height:auto;padding:5px 8px;overflow-wrap:anywhere}
+.bt-settings .bt-seg button:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px}
+.bt-settings .bt-range{width:248px;max-width:100%}
+body[data-ds-dark-theme] .bt-settings .bt-seg>.bt-thumb{background:color-mix(in srgb,var(--bt-accent) 18%,var(--bt-card));box-shadow:inset 0 0 0 1px var(--bt-line-2)}
+body[data-ds-dark-theme] .bt-settings .bt-range input::-webkit-slider-thumb{background:var(--bt-ink)}
+body[data-ds-dark-theme] .bt-settings .bt-range input::-moz-range-thumb{background:var(--bt-ink)}
+.bt-settings .bt-swatch-custom:has(:focus-visible){outline:2px solid var(--bt-accent);outline-offset:2px}
 .bt-set-places .bt-set-control{flex:0 1 auto;max-width:50%;min-width:0}
 /* Shrinkable, so a long model name gets its ellipsis instead of pushing Reset out of the card. */
 .bt-set-model .bt-set-control{flex:0 1 auto;min-width:0;max-width:65%}
@@ -734,8 +751,8 @@ button.bt-set-row:hover .bt-chevron{transform:translateX(2px);color:var(--bt-ink
 .bt-phone-qr{flex:none;width:184px;height:184px;border-radius:8px}
 .bt-phone-qr rect{fill:var(--bt-qr-paper)}
 .bt-phone-qr path{fill:var(--bt-qr-ink)}
-.bt-phone-pair-copy{display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:20px}
-@media(max-width:700px){.bt-phone-pair{flex-direction:column;align-items:flex-start}}
+.bt-phone-pair-copy{display:flex;flex-direction:column;gap:8px;font-size:14px;line-height:20px;min-width:0;overflow-wrap:anywhere}
+@media(max-width:700px){.bt-phone-pair{flex-direction:column;align-items:center;text-align:center;gap:12px}}
 
 /* Settings → Connectors. */
 .bt-connector{display:flex;flex-direction:column;gap:12px;padding:14px 16px}
@@ -1144,24 +1161,51 @@ body[data-ds-dark-theme] .bt-theme-chip i{background:var(--da)}
 :is(.bt-icon-btn,.bt-settings-close,.bt-nc-send,.bt-shape,.bt-swatch,.bt-color,.bt-x,.bt-q-x,.bt-palette-clear):active:not(:disabled){scale:.9}
 :is(.bt-soft,.bt-send,.bt-mini,.bt-tab,.bt-avedit-tab,.bt-pick,.bt-q-submit,.bt-q-btn):active:not(:disabled){scale:.96}
 @media (prefers-reduced-motion:reduce){.bt-thumb{transition:none}.bt-panel-view>[data-move],.bt-drawer-name-input,.bt-veil,.bt-pop-in,.bt-token,.bt-drop,.bt-newchat,.bt-option-hint,.bt-connector-form,.bt-settings-head>*{animation:none}}
+/* The settings column can get narrower on a small desktop than on a phone,
+   where the page list moves to the top. Let wide controls use a complete line. */
+@container settings (max-width:510px){
+  .bt-settings-head{padding-inline-start:16px}
+  .bt-settings-actions:not(:empty){flex-basis:100%;margin-left:0}
+  .bt-settings-scroll{padding-inline:16px}
+  .bt-set-row:has(>.bt-set-control>:is(.bt-seg,.bt-range,.bt-swatches,.bt-select,.bt-model-trigger,.bt-soft:not(:only-child))),.bt-set-places .bt-set-row,.bt-set-model{flex-direction:column;align-items:stretch;gap:8px}
+  .bt-settings .bt-set-control:has(>.bt-select),.bt-set-places .bt-set-control,.bt-set-model .bt-set-control{max-width:none}
+  .bt-set-control:has(>.bt-soft:not(:only-child)){flex-wrap:wrap}
+  .bt-settings .bt-set-control>:is(.bt-select,.bt-range,.bt-motion-seg,.bt-look-seg){width:100%}
+  .bt-set-bot{gap:6px;flex-wrap:wrap}
+  .bt-set-bot>.bt-row-title{max-width:calc(100% - 36px)}
+  .bt-set-form-row{grid-template-columns:minmax(0,1fr)}
+}
 /* Phone-width viewports: the settings dialog takes the whole screen, its page
    list becomes a horizontal strip across the top, and fixed-width pages wrap
    or scroll instead of overflowing. These rules sit at the end of the sheet:
    the base column widths below would otherwise win the cascade back. */
 @media (max-width:640px){
-  .bt-settings-layer{align-items:stretch;justify-content:stretch}
-  .bt-settings{--bt-set-w:100vw;--bt-set-h:100vh;width:100vw;height:100vh;height:100dvh;border-radius:0;border-width:0;flex-direction:column}
+  .bt-settings-layer{align-items:stretch;justify-content:stretch;padding-top:env(safe-area-inset-top,0px)}
+  .bt-settings{--bt-set-w:100%;width:100%;height:100%;border-radius:0;border-width:0;flex-direction:column}
   /* Right padding is not honored inside a scrolling flex row; a transparent
      right border keeps the last tab clear of the close button. */
   .bt-settings-nav{width:100%;flex:none;flex-direction:row;align-items:center;overflow-x:auto;padding:8px;border:0;border-right:52px solid transparent;border-bottom:.5px solid var(--bt-line);scrollbar-width:thin;box-sizing:border-box}
-  .bt-settings-item{flex:none}
+  .bt-settings-item{flex:none;min-height:38px}
+  /* The desktop thumb tracks a vertical offset. Use each tab's own fill here. */
+  .bt-settings-nav>.bt-thumb{display:none}
+  .bt-settings-nav[data-glide] .bt-settings-item[aria-current=page]{background:var(--bt-nav-thumb-bg);box-shadow:var(--bt-nav-thumb-shadow)}
+  .bt-settings-close{top:8px;right:8px;width:38px;height:38px}
   .bt-settings-rule{width:.5px;height:16px;margin:0 4px}
   .bt-settings-main{width:100%;flex:1;min-height:0;height:auto}
-  .bt-settings-head{padding:14px 52px 4px 16px}
+  .bt-settings-head{padding:14px 16px 4px}
   .bt-settings-usage[data-off]{left:0;width:100%}
   .bt-settings-scroll{overflow-x:clip;padding:12px 16px calc(24px + env(safe-area-inset-bottom,0px))}
   .bt-set-row{flex-direction:column;align-items:stretch;gap:8px}
   .bt-set-row>.bt-set-copy{width:100%}
+  .bt-settings button.bt-set-row,.bt-settings .bt-set-row:has(>.bt-set-control>:is(.bt-switch,.bt-set-number):only-child),.bt-settings .bt-set-row:has(>.bt-switch){flex-direction:row;align-items:center;gap:12px}
+  .bt-settings .bt-set-control:has(>.bt-switch:only-child){flex:none}
+  .bt-settings .bt-set-control:has(>.bt-select){max-width:none}
+  .bt-settings .bt-set-control>.bt-select{width:100%}
+  .bt-settings .bt-range input{height:30px}
+  .bt-settings .bt-set-control>.bt-swatches{gap:clamp(4px,1.1vw,8px)}
+  .bt-settings .bt-set-control .bt-swatch{width:clamp(24px,7.5vw,30px);height:clamp(24px,7.5vw,30px)}
+  .bt-settings .bt-set-places .bt-set-control{max-width:none}
+  .bt-settings .bt-phone-server .bt-input{flex:none}
   :is(.bt-browser-form,.bt-automation-form) .bt-set-row>.bt-set-control{flex:1 1 auto;justify-content:flex-start}
   .bt-automation-form .bt-select,.bt-automation-form .bt-input:not(.bt-input-area){max-width:100%}
   .bt-automation-form-foot{flex-direction:column;align-items:stretch;gap:8px}

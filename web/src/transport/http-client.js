@@ -39,10 +39,8 @@ export async function redeemLoginToken(rawInput, signal) {
     cache: 'no-store',
     signal,
   })
-  if (!response.ok) {
-    const message = (await response.text().catch(() => '')).trim()
-    throw new Error(message || `登录失败 (HTTP ${response.status})`)
-  }
+  if (response.status === 401) throw new Error('登录链接无效或已使用，请获取新的登录链接。')
+  if (!response.ok) throw new Error(`登录失败 (HTTP ${response.status})`)
   const authed = await checkSession(signal)
   if (!authed) {
     throw new Error('登录令牌无效或已被使用。')

@@ -4,9 +4,20 @@
   gap: 14px;
   min-width: 0;
 }
-.gb-automation { font-size: 13px; line-height: 1.45; }
+.gb-automation { container: automation / inline-size; font-size: 13px; line-height: 1.45; }
 .gb-automation :is(h3, h4, p) { margin: 0; }
-.gb-automation :is(h3, h4, strong, code, .gb-auto-error) { overflow-wrap: anywhere; }
+.gb-automation :is(h3, h4, strong, code, .gb-auto-actions, .gb-auto-error, .bt-set-hint) { overflow-wrap: anywhere; }
+.gb-automation .bt-set-hint { color: var(--bt-ink-2); }
+.gb-automation button:focus-visible { outline: 2px solid var(--bt-accent); outline-offset: 2px; }
+.gb-automation .bt-soft-sm { max-width: 100%; min-height: 32px; height: auto; padding-block: 5px; white-space: normal; }
+.gb-auto-notice, .gb-auto-confirm {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: var(--bt-accent-soft);
+  color: var(--bt-ink);
+}
+.gb-auto-confirm { background: var(--bt-danger-soft); }
+.gb-auto-confirm > span { flex: 1 1 230px; }
 .gb-auto-toolbar, .gb-auto-actions, .gb-auto-filters {
   display: flex;
   align-items: center;
@@ -14,21 +25,27 @@
   gap: 8px;
 }
 .gb-auto-toolbar { justify-content: space-between; }
-.gb-auto-filters { gap: 3px; }
+.gb-auto-filters {
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bt-bubble);
+}
 .gb-auto-filters button {
   border: 0;
   border-radius: 7px;
   background: transparent;
   padding: 6px 9px;
   font: inherit;
+  font-weight: 500;
   color: var(--bt-ink-2);
   cursor: pointer;
 }
 .gb-auto-filters button:hover { background: var(--bt-hover); }
-.gb-auto-filters button[aria-pressed=true] { background: var(--bt-active); color: var(--bt-ink); font-weight: 600; }
+.gb-auto-filters button[aria-pressed=true] { background: var(--bt-nav-thumb-bg); box-shadow: var(--bt-nav-thumb-shadow); color: var(--bt-ink); }
 .gb-auto-new { display: inline-flex; align-items: center; gap: 5px; }
 .gb-auto-new svg, .gb-auto-chevron svg { width: 14px; height: 14px; }
-.gb-auto-list { container-type: inline-size; overflow: hidden; }
+.gb-auto-list { overflow: hidden; }
 .gb-auto-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
@@ -48,7 +65,7 @@
   cursor: pointer;
 }
 .gb-auto-row:hover, .gb-auto-row[aria-expanded=true] { background: var(--bt-hover); }
-.gb-auto-row:focus-visible { outline-offset: -3px; }
+.gb-automation .gb-auto-row:focus-visible { outline-offset: -3px; }
 .gb-auto-row-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; min-width: 0; }
 .gb-auto-row-main .bt-set-hint, .gb-auto-text { overflow-wrap: anywhere; white-space: pre-wrap; }
 .gb-auto-icon {
@@ -62,7 +79,18 @@
 }
 .gb-auto-icon svg { width: 16px; height: 16px; }
 .gb-auto-state, .gb-auto-next { font-size: 12px; color: var(--bt-ink-2); }
-.gb-auto-state { white-space: nowrap; }
+.gb-auto-state {
+  justify-self: start;
+  border-radius: 99px;
+  padding: 2px 8px;
+  background: var(--bt-hover);
+  font-weight: 500;
+}
+.gb-auto-state:is([data-state=active], [data-state=scheduled]) {
+  color: var(--bt-ink);
+  background: var(--bt-accent-soft);
+}
+.gb-auto-state[data-state=overdue] { background: var(--bt-danger-soft); }
 .gb-auto-state[data-state=overdue], .gb-auto-error { color: var(--bt-danger); }
 .gb-auto-next { text-align: right; font-variant-numeric: tabular-nums; }
 .gb-auto-chevron { grid-column: -2; color: var(--bt-ink-3); line-height: 0; }
@@ -71,6 +99,8 @@
 .gb-auto-history { gap: 9px; border-top: 1px solid var(--bt-line); padding-top: 10px; }
 .gb-auto-history ol { display: grid; gap: 9px; margin: 0; padding: 0; list-style: none; }
 .gb-auto-history li { display: grid; gap: 6px; min-width: 0; }
+.gb-auto-history li + li { border-top: 1px solid var(--bt-line); padding-top: 9px; }
+.gb-auto-history time { font-variant-numeric: tabular-nums; color: var(--bt-ink-2); }
 .gb-auto-empty { display: grid; justify-items: center; gap: 8px; padding: 28px 16px; color: var(--bt-ink-2); text-align: center; }
 .gb-auto-empty svg { width: 22px; height: 22px; color: var(--bt-ink-3); }
 .gb-auto-editor, .gb-auto-issued { padding: 15px; }
@@ -81,9 +111,13 @@
 .gb-auto-field { display: grid; gap: 5px; min-width: 0; }
 .gb-auto-field > span, .gb-auto-days legend { color: var(--bt-ink-2); }
 .gb-auto-field :is(input, select, textarea) { box-sizing: border-box; width: 100%; min-width: 0; max-width: 100%; }
-.gb-auto-days { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 7px 12px; min-width: 0; }
-.gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 5px; }
-.gb-auto-footer { justify-content: flex-end; }
+.gb-auto-days { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.gb-auto-days legend { padding: 0 0 6px; }
+.gb-auto-days label, .gb-auto-check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.gb-auto-days label { min-height: 34px; padding: 0 9px; border-radius: 8px; background: var(--bt-hover); }
+.gb-auto-days label:has(:checked) { background: var(--bt-accent-soft); }
+.gb-auto-days input, .gb-auto-check input { margin: 0; accent-color: var(--bt-accent); }
+.gb-auto-editor .gb-auto-footer { justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--bt-line); }
 .gb-auto-issued button { justify-self: start; }
 .gb-auto-chat-chip {
   display: inline-flex;
@@ -108,11 +142,22 @@
 }
 .gb-auto-chat-chip > :is(svg, small) { flex: none; }
 .gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 680px) {
+@container automation (max-width: 28rem) {
   .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }
+  .gb-auto-toolbar .gb-auto-new { margin-left: auto; }
+  .gb-automation :is(.bt-soft-sm, .gb-auto-days label, .gb-auto-check, .gb-auto-field input, .gb-auto-field select) { min-height: 40px; }
+  .gb-auto-filters { width: 100%; }
+  .gb-auto-filters button { flex: 1 0 auto; min-height: 38px; }
+  .gb-auto-footer > button { flex: 1 0 auto; }
 }
-@container (max-width: 36rem) {
+@container automation (max-width: 40rem) {
   .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto auto; gap: 5px 8px; }
   .gb-auto-next { grid-row: 2; grid-column: 2 / 4; text-align: left; }
   .gb-auto-chevron { grid-row: 1; }
+}
+@container automation (max-width: 24rem) {
+  .gb-auto-filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gb-auto-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .gb-auto-state { grid-column: 2; }
+  .gb-auto-next { grid-row: auto; grid-column: 2 / -1; }
 }

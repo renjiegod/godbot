@@ -5,7 +5,7 @@
 
 .wb-shell {
   position: fixed;
-  inset: 0 0 0 auto;
+  inset: 0 0 0 var(--wb-left, 0px);
   z-index: 38;
   display: flex;
   background: var(--bt-main);
@@ -13,6 +13,13 @@
   font: 14px/1.55 var(--bt-font, system-ui, sans-serif);
   min-width: 0;
   container: wb-shell / inline-size;
+}
+
+/* At phone widths the board replaces the sidebar until the user closes it. */
+@media (max-width: 560px) {
+  .wb-shell:not([data-embedded]) {
+    left: 0;
+  }
 }
 
 .wb-shell[data-embedded] {
@@ -64,7 +71,7 @@
 .wb-shell .wb-popover :is(button, input, select, textarea) {
   border: 1px solid var(--bt-line-2);
   border-radius: 8px;
-  background: var(--bt-card);
+  background-color: var(--bt-card);
   padding: 6px 11px;
   transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease, transform 0.14s ease;
 }
@@ -75,7 +82,8 @@
   outline: none;
 }
 
-.wb-shell select {
+.wb-shell .wb-main select,
+.wb-shell .wb-detail select {
   appearance: none;
   padding-right: 26px;
   background-image: var(--bt-select-arrow);
@@ -382,6 +390,7 @@
 
 .wb-popover-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -893,7 +902,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  padding: 12px 0 4px;
+  padding: 12px 0 max(12px, env(safe-area-inset-bottom));
   margin-top: auto;
   border-top: 1px solid var(--bt-line);
   background: var(--bt-card);
@@ -901,10 +910,18 @@
 
 .wb-field {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 5px;
   margin: 10px 0;
   font-size: 13px;
   font-weight: 500;
+}
+
+.wb-field > :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+  color: var(--bt-ink);
 }
 
 .wb-field textarea,
@@ -914,6 +931,8 @@
 
 .wb-error {
   position: absolute;
+  z-index: 40;
+  overflow-wrap: anywhere;
   bottom: 12px;
   left: 18px;
   right: 18px;
@@ -931,15 +950,24 @@
 
 .wb-empty-state {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 40px 20px;
+  margin-bottom: 12px;
+  padding: 12px;
   border: 1px dashed var(--bt-line-2);
   border-radius: 12px;
   color: var(--bt-ink-2);
   text-align: center;
+}
+
+.wb-empty-state .wb-btn {
+  color: var(--bt-ink);
+}
+
+.wb-empty-state + .wb-lanes .wb-lane-empty {
+  display: none;
 }
 
 .wb-detail details {
@@ -1383,6 +1411,7 @@
 .wb-menu button,
 .wb-filter-option {
   display: flex;
+  overflow-wrap: anywhere;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
@@ -1399,7 +1428,6 @@
 
 .wb-dropdown-item:hover:not(:disabled),
 .wb-menu button:hover,
-.wb-filter-option:hover,
 .wb-filter-option[aria-selected='true'] {
   background: var(--bt-hover);
 }
@@ -1490,6 +1518,9 @@
 
 .wb-token-key {
   padding: 0 7px;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   background: color-mix(in srgb, var(--bt-ink-2) 16%, transparent);
   color: var(--bt-ink);
 }
@@ -1520,6 +1551,8 @@
 
 .wb-shell .wb-token-remove,
 .wb-shell .wb-filter-clear {
+  flex: none;
+  outline-offset: -2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1550,15 +1583,28 @@
 
 .wb-filter-menu {
   top: calc(100% + 4px);
-  left: 26px;
+  left: 0;
+  min-width: min(220px, 100%);
+  max-width: min(340px, 100%);
+  max-height: min(420px, 48dvh);
+  overscroll-behavior: contain;
 }
 
 .wb-filter-none,
 .wb-filter-date {
   margin: 0;
   padding: 8px 9px;
-  color: var(--bt-ink-3);
+  color: var(--bt-ink-2);
   font-size: 12.5px;
+}
+
+.wb-shell .wb-filter-date input {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  background: var(--bt-card);
+  border: 1px solid var(--bt-line-2);
+  border-radius: 6px;
 }
 
 /* Labels: one stable hue per name, scoped labels show both parts */
@@ -1817,7 +1863,7 @@ body[data-ds-dark-theme] .wb-label {
   padding: 14px 8px;
   border: 1px dashed var(--bt-line-2);
   border-radius: 8px;
-  color: var(--bt-ink-3);
+  color: var(--bt-ink-2);
   font-size: 12px;
   text-align: center;
 }
@@ -1830,6 +1876,7 @@ body[data-ds-dark-theme] .wb-label {
 
 .wb-quick-create {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   padding: 10px;
   border: 1px solid var(--bt-accent);
@@ -1849,6 +1896,7 @@ body[data-ds-dark-theme] .wb-label {
 
 .wb-quick-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -1932,14 +1980,14 @@ body[data-ds-dark-theme] .wb-label {
   flex-wrap: wrap;
   gap: 4px 9px;
   min-width: 0;
-  color: var(--bt-ink-3);
+  color: var(--bt-ink-2);
   font-size: 11.5px;
 }
 
 .wb-card-foot .wb-card-id {
   padding: 0;
   background: transparent;
-  color: var(--bt-ink-3);
+  color: inherit;
 }
 
 .wb-card-count {
@@ -2206,6 +2254,12 @@ body[data-ds-dark-theme] .wb-label {
   min-height: 0;
   overflow-y: auto;
   padding: 18px 22px 26px;
+}
+
+/* The sticky action row must reach the bottom edge without showing fields behind it. */
+.wb-detail-scroll:has(> .wb-editor) {
+  padding-bottom: 0;
+  scroll-padding-bottom: 76px;
 }
 
 .wb-detail-body {
@@ -2709,9 +2763,6 @@ body[data-ds-dark-theme] .wb-label {
     flex-basis: 84%;
     min-width: 84%;
   }
-  .wb-lanes[data-layout='list'] .wb-card {
-    display: flex;
-  }
   .wb-detail,
   .wb-detail[data-wide] {
     width: 100%;
@@ -2839,7 +2890,7 @@ body[data-ds-dark-theme] .wb-label {
 }
 
 .wb-popover-options .wb-filter-grid {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .wb-note-labels {
@@ -2862,8 +2913,31 @@ body[data-ds-dark-theme] .wb-label {
   display: none;
 }
 
-/* Phones: the layout choice moves into the display options and secondary labels fold away */
-@container wb-shell (max-width: 560px) {
+/* Keep view options inside the board even when a detail drawer narrows it. */
+@container wb-board (max-width: 760px) {
+  .wb-lanes[data-layout='list'] .wb-card {
+    display: flex;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .wb-lanes[data-layout='list'] .wb-card-labels {
+    justify-content: flex-start;
+  }
+  .wb-toolbar {
+    position: relative;
+  }
+  .wb-anchor {
+    position: static;
+  }
+  .wb-popover.wb-popover-options {
+    width: min(360px, 100%);
+    max-height: 55dvh;
+    overflow-y: auto;
+  }
+}
+
+/* Phones: give the tabs their own row, and keep the actions beside the title. */
+@container wb-board (max-width: 560px) {
   .wb-seg,
   .wb-select-toggle {
     display: none;
@@ -2880,24 +2954,60 @@ body[data-ds-dark-theme] .wb-label {
     white-space: nowrap;
   }
   .wb-head {
-    flex-wrap: nowrap;
-    align-items: flex-start;
-  }
-  .wb-head-left {
-    flex: 1 1 auto;
-    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px;
   }
+  .wb-head-left {
+    display: contents;
+  }
   .wb-head-right {
-    flex: none;
+    grid-column: 2;
+    grid-row: 1;
     gap: 6px;
   }
   .wb-tabs {
+    grid-column: 1 / -1;
+    justify-self: start;
     max-width: 100%;
     overflow-x: auto;
+    border-radius: 12px;
+  }
+  .wb-tabs button {
+    justify-content: center;
+    min-width: min-content;
+    padding: 4px 7px;
+    gap: 4px;
+    border-radius: 9px;
+    white-space: normal;
+    line-height: 1.25;
   }
   .wb-switch-btn {
     max-width: 150px;
+  }
+  .wb-filterbar {
+    min-height: 42px;
+  }
+  .wb-filter-option {
+    min-height: 40px;
+  }
+  .wb-shell .wb-tool-btn {
+    min-width: 40px;
+    justify-content: center;
+  }
+}
+
+@container wb-board (max-width: 340px) {
+  .wb-tabs button {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+  .wb-popover-options .wb-filter-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wb-head h1 {
+    font-size: 16px;
+    line-height: 1.2;
   }
 }
 

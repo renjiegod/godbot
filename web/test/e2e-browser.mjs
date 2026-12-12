@@ -69,6 +69,54 @@ async function startGoHarness(tempRoot, godbotHome) {
   return { info, stop }
 }
 
+// Use an independent page so scrolling to a code block cannot trigger
+// pagination in the transcript under test.
+async function checkResizeAndCopy(context, origin) {
+  const page = await context.newPage()
+  try {
+    await page.goto(origin)
+    await page.locator('.gb-turn-attempt').waitFor()
+    const scroller = page.locator('.gb-sv-scroll')
+    const distanceFromEnd = () => scroller.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.gb-sv-scroll')
+      return el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+    })
+    await page.setViewportSize({ width: 350, height: 680 })
+    await page.waitForFunction(() => {
+      const el = document.querySelector('.gb-sv-scroll')
+      return el.clientWidth < 350 && el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+    })
+    await scroller.evaluate(el => { el.scrollTop -= 250 })
+    await page.locator('.gb_toBottomSlot button').waitFor()
+    await page.setViewportSize({ width: 350, height: 610 })
+    await page.waitForFunction(() => document.querySelector('.gb-sv-scroll').clientHeight < 500)
+    assert.ok(await distanceFromEnd() > 100, 'resizing while reading earlier messages must not jump to the end')
+    await page.setViewportSize({ width: 1440, height: 900 })
+
+    const copy = page.locator('.gb-md-copy').first()
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined })
+      document.execCommand = () => false
+    })
+    await copy.click()
+    await page.locator('.gb-md-copy-error[role="alert"]').waitFor()
+    await page.evaluate(() => {
+      delete navigator.clipboard
+      delete document.execCommand
+    })
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedText = text } } })
+    })
+    await copy.click()
+    await page.locator('.gb-md-copy[data-copied]').waitFor()
+    assert.equal(await page.evaluate(() => window.copiedText), await page.locator('.gb-md-pre code').first().textContent())
+    assert.equal(await page.locator('.gb-md-copy-error').count(), 0)
+  } finally {
+    await page.close()
+  }
+}
+
 async function main() {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'godbot-p1-6-e2e-'))
   const godbotHome = path.join(tempRoot, 'godbot-home')
@@ -119,7 +167,12 @@ async function main() {
     await page.getByRole('button', { name: '进入工作台' }).click()
     await page.locator('.gb-login-error[role="alert"]').waitFor({ state: 'visible', timeout: 5000 })
     const errText = await page.locator('.gb-login-error[role="alert"]').textContent()
-    assert.ok(errText && errText.length > 0)
+    assert.match(errText, /登录链接无效/)
+    const linkField = page.getByLabel('一次性登录链接或令牌')
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-invalid') === 'true')
+    assert.equal(await linkField.getAttribute('aria-describedby'), 'gb-link-error')
+    await linkField.fill('new-input')
+    assert.equal(await page.locator('#gb-link-error').count(), 0)
 
     // 2. Redeem one-time token via login link form (exercises GET /?token=... -> 303 / -> HttpOnly cookie)
     await page.getByLabel('一次性登录链接或令牌').fill(host.loginUrl)
@@ -152,6 +205,8 @@ async function main() {
     assert.equal(safeLinkCount, 1)
     const unsafeLinks = await page.locator('a[href^="javascript:"]').count()
     assert.equal(unsafeLinks, 0, 'unsafe javascript: links must be sanitized')
+
+    await checkResizeAndCopy(context, host.origin)
 
     const toolGroup = page.locator('.gb-execution-inline .gb-tool-group')
     await toolGroup.waitFor()
@@ -390,6 +445,17 @@ async function main() {
     await page.locator(`text=${host.buildId}`).waitFor({ state: 'visible', timeout: 5000 })
     await page.locator(`text=${host.clientSha256.slice(0, 12)}`).waitFor({ state: 'visible', timeout: 5000 })
 
+    const settingsPages = page.locator('.bt-settings-nav .bt-settings-item')
+    const selectedPage = page.locator('.bt-settings-item[aria-current="page"]')
+    assert.equal(await selectedPage.evaluate(node => node === document.activeElement), true)
+    await page.keyboard.press('Shift+Tab')
+    assert.equal(await page.locator('.bt-settings-close:focus').count(), 1)
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('End')
+    assert.equal(await settingsPages.last().evaluate(node => node === document.activeElement), true)
+    await page.keyboard.press('Home')
+    assert.equal(await settingsPages.first().evaluate(node => node === document.activeElement), true)
+
     const schemeSelect = page.locator('[data-standalone-appearance] select')
     assert.equal(await schemeSelect.getAttribute('aria-label'), '显示模式')
     assert.equal(await schemeSelect.locator('option[value=light]').textContent(), '浅色')
@@ -414,6 +480,24 @@ async function main() {
     await page.getByRole('button', { name: /General/ }).first().waitFor({ state: 'visible', timeout: 5000 })
     await page.getByLabel('Color scheme').waitFor({ state: 'visible' })
     assert.equal(await schemeSelect.locator('option[value=light]').textContent(), 'Light')
+
+    // On phones the navigation runs horizontally. A vertical glider would paint
+    // the entire strip, and a stacked chevron would add a blank line per Bot.
+    await page.setViewportSize({ width: 320, height: 720 })
+    assert.equal(await page.locator('.bt-settings-nav > .bt-thumb').isVisible(), false)
+    assert.ok(await page.locator('.bt-look-seg button').evaluateAll(nodes =>
+      nodes.length > 0 && nodes.every(node => node.scrollWidth <= node.clientWidth + 1)))
+    await settingsPages.filter({ hasText: /^Bots$/ }).click()
+    const botRow = page.locator('.bt-settings button.bt-set-row:has(.bt-set-bot)').first()
+    assert.equal(await botRow.evaluate(row => getComputedStyle(row).flexDirection), 'row')
+    await settingsPages.filter({ hasText: 'Phone' }).click()
+    assert.ok(await page.locator('.bt-phone-server input').evaluate(input => input.clientHeight >= 32))
+    await settingsPages.filter({ hasText: /^Usage$/ }).click()
+    await page.locator('.bt-us-empty').waitFor({ state: 'visible' })
+    await page.keyboard.press('Home')
+    await page.keyboard.press('Enter')
+    await schemeSelect.waitFor({ state: 'visible' })
+    await page.setViewportSize({ width: 1440, height: 900 })
 
     await page.emulateMedia({ colorScheme: 'dark' })
     await schemeSelect.selectOption('light')
@@ -449,6 +533,19 @@ async function main() {
     await guestPage.emulateMedia({ colorScheme: 'light' })
     await guestPage.waitForFunction(() => !document.body.hasAttribute('data-ds-dark-theme'))
     await guestPage.screenshot({ path: path.join(screenshotDir, 'mobile-login.png') })
+    // A late invalid-link response should not take focus back from account login.
+    await guestPage.route('**/login/account', route => route.fulfill({ json: { ok: true, value: { provider: 'password' } } }))
+    const pendingLogin = Promise.withResolvers()
+    await guestPage.route('**/?token=*', route => pendingLogin.resolve(route))
+    await guestPage.reload()
+    await guestPage.locator('.gb-login-recovery summary').click()
+    await guestPage.getByLabel('一次性登录链接或令牌').fill('invalid')
+    await guestPage.getByRole('button', { name: '进入工作台' }).click()
+    const request = await pendingLogin.promise
+    await guestPage.locator('input[name=username]').focus()
+    await request.fulfill({ status: 401 })
+    await guestPage.locator('#gb-link-error').waitFor()
+    assert.equal(await guestPage.evaluate(() => document.activeElement.name), 'username')
     await mobileGuest.close()
 
     assert.deepEqual(pageErrors, [], `Unexpected page errors: ${pageErrors.join('\n')}`)
@@ -468,6 +565,8 @@ async function main() {
         'one-time-token-redemption-and-replay-rejection',
         'httponly-cookie-and-session-204',
         'readonly-mode-and-markdown-sanitization',
+        'resize-pinned-and-reading-history',
+        'code-copy-failure-and-retry',
         'compact-inline-tools-and-interrupted-process',
         'pagination-chat-beforeSeq-and-earlier-part',
         'archived-partId-switch-and-return',

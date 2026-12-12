@@ -1,5 +1,6 @@
 import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ChatRows, DelegatedToolsButton, Elapsed, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
+import { BotAvatar, RoomAvatar } from '../../../src/client/team-ui/mark.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
 import { DelegatedProgress } from '../../../src/client/team-ui/activity-row.js'
 import { chatItemKey } from '../../../src/client/team-ui/chat-row-key.js'
@@ -204,6 +205,19 @@ const TranscriptSegments = memo(function TranscriptSegments({
   }))
 })
 
+function EmptyConversation({ target, roster, canWrite, commands }) {
+  const bot = target.bot
+  const room = target.room ?? roster.roomsById?.[target.roomId]
+  return h('div', { className: 'gb-sv-empty-chat', role: 'status' },
+    bot || room?.members ? h('div', { className: 'gb-sv-avatar', 'aria-hidden': true },
+      bot ? h(BotAvatar, { bot, size: 52, live: false })
+        : h(RoomAvatar, { room, roster, size: 52 })) : null,
+    h('strong', null, bot?.name || room?.name || target.title || t('New session')),
+    h('span', null, !canWrite ? t('No messages yet')
+      : commands ? t('Send a message or type / for commands.')
+        : t('Send a message to begin.')))
+}
+
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
   readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, liveWork, tailSync, tailWake,
@@ -292,6 +306,7 @@ export function SessionView({
   useLayoutEffect(() => { targetRef.current = target }, [target])
   const liveRef = useRef(null)
   const pinnedRef = useRef(true)
+  const scrollSize = useRef(null)
   const restoreScrollRef = useRef(null)
 
   const targetKey = target
@@ -327,7 +342,7 @@ export function SessionView({
     if (cur.kind === 'agent') {
       setItems([])
       setCursor(null)
-      setError('Imported DSH Agent sessions are listed in the sidebar as read-only metadata in P1.')
+      setError(t('Only session details are available for this imported agent.'))
       setLoadingInitial(false)
       return
     }
@@ -531,6 +546,26 @@ export function SessionView({
     }
   }, [items, pending.length, liveStatuses, hasActivity, loadingMore])
 
+  // Width changes reflow the transcript even when there are no new items.
+  // Keep following the tail only for readers who were already there.
+  useLayoutEffect(() => {
+    const scroller = scrollerRef.current
+    if (!scroller || typeof ResizeObserver !== 'function') return
+    const measure = () => { scrollSize.current = { width: scroller.clientWidth, height: scroller.clientHeight } }
+    measure()
+    const observer = new ResizeObserver(() => {
+      measure()
+      if (pinnedRef.current && !restoreScrollRef.current && !pagingRef.current.loading) {
+        scroller.scrollTop = scroller.scrollHeight
+      }
+    })
+    observer.observe(scroller)
+    return () => {
+      scrollSize.current = null
+      observer.disconnect()
+    }
+  }, [targetKey])
+
   // Auto-load earlier messages when the user unpins and scrolls near the top.
   useEffect(() => {
     const sentinel = topSentinelRef.current
@@ -619,6 +654,10 @@ export function SessionView({
   const onScroll = () => {
     const el = scrollerRef.current
     if (!el) return
+    // Browser scroll anchoring can run before ResizeObserver. An event
+    // from reflow must not turn off following before the new size is measured.
+    const size = scrollSize.current
+    if (pinnedRef.current && size && (el.clientWidth !== size.width || el.clientHeight !== size.height)) return
     const dist = el.scrollHeight - el.scrollTop - el.clientHeight
     const nearBottom = dist < STICK_PX
     pinnedRef.current = nearBottom
@@ -630,7 +669,9 @@ export function SessionView({
     if (!el) return
     pinnedRef.current = true
     setUnpinned(false)
-    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      || ['off', 'reduced'].includes(document.body.dataset.btEffects)
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? 'instant' : 'smooth' })
   }
 
   const openWork = useMemo(
@@ -687,7 +728,7 @@ export function SessionView({
           loadingMore ? h(PageLoadingTransition, { variant: 'inline', label: t('Loading earlier messages…') })
             : cursor ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: loadEarlier }, t('Load earlier')) : null),
         loadingInitial ? h(PageLoadingTransition, { variant: 'chat', label: '正在读取会话内容…', delayMs: 90 }) : null,
-        error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, error,
+        error ? h('div', { className: 'bt-error gb-sv-error', role: 'alert' }, h('span', null, error),
           curRetryButton(target, () => {
             if (tailObserver.current) tailObserver.current.refresh()
             else void loadInitial(false)
@@ -697,8 +738,11 @@ export function SessionView({
         target.kind === 'bot' && partStart?.sessionId === target.sessionId && cursor?.beforeSeq === undefined
           ? h(PartStart, { sessionId: target.sessionId, source: partStart, time: partStart.time, roster, bot: target.bot })
           : null,
-        !loadingInitial && !error && !hasActivity && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
-          ? h('div', { className: 'gb-sv-empty-chat', role: 'status' }, '此会话暂无可显示的聊天记录。')
+        !loadingInitial && !error && !hasActivity && !running && !liveStatuses.length && !cursor && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
+          ? h(EmptyConversation, {
+            target, roster, canWrite: !!writeTarget && !composerDisabled && !composerConnectionError,
+            commands: !composerCall || composerCall === callTeam,
+          })
           : null,
         h(TranscriptSegments, {
           segments,
@@ -771,5 +815,5 @@ function noSubscribe() { return () => {} }
 
 function curRetryButton(target, onRetry) {
   if (!target || target.kind === 'agent') return null
-  return h('button', { type: 'button', className: 'bt-soft bt-soft-sm', style: { marginLeft: 8 }, onClick: onRetry }, t('Retry'))
+  return h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: onRetry }, t('Retry'))
 }

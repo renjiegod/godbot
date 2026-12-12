@@ -249,7 +249,7 @@ func main() {
 			"botGoals":           map[string]any{},
 			"im":                 map[string]any{"connections": []any{}, "platforms": []string{"telegram", "weixin", "feishu"}},
 			"computer":           map[string]any{"enabled": false},
-			"phone":              map[string]any{"on": false, "pairing": nil, "phones": []any{}, "status": "off"},
+			"phone":              map[string]any{"on": false, "pairing": nil, "phones": []any{}, "status": "off", "server": "", "pushEnabled": true, "pushAvailable": false},
 			"exchangeTurns":      map[string]any{},
 			"questions":          map[string]any{},
 			"views":              map[string]any{},
@@ -587,7 +587,9 @@ func main() {
 			replyErr(w, http.StatusOK, "bot/read-only", "Read-only in P1")
 		case "memory-list", "work-board", "work-board-list":
 			replyOK(w, map[string]any{"items": []any{}, "entries": []any{}})
-		case "group-rows", "delivery-list", "usage", "host-info":
+		case "usage":
+			replyOK(w, map[string]any{"owners": []any{}, "models": []any{}, "kinds": []any{}, "rows": []any{}, "now": "2026-01-01 00", "scanning": false})
+		case "group-rows", "delivery-list", "host-info":
 			replyOK(w, map[string]any{"items": []any{}, "ok": true})
 		default:
 			replyErr(w, http.StatusOK, "bot/read-only", "Read-only preview")
