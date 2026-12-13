@@ -16,6 +16,7 @@ const ok = (name, detail = '') => { results.push({ name, ok: true, detail }); co
 
 const serviceRunning = () => /KeepAliveService/.test(shell(`dumpsys activity services ${PACKAGE}`))
 const notifications = () => shell('dumpsys notification --noredact')
+const schedules = nodes => find(nodes, 'Open the scheduled tasks of this chat', '打开这个会话的定时任务')
 
 async function main() {
   install(apk)
@@ -30,12 +31,27 @@ async function main() {
   screenshot('demo-1-chat')
   saveUi('demo-1-chat')
 
+  // The demo lead has three schedules. Their titles belong in the panel only.
+  const clock = await waitFor(schedules, 'the conversation schedules button')
+  const { x1, y1, x2, y2 } = clock.bounds
+  if (clock.text || Math.abs((x2 - x1) - (y2 - y1)) > 1) throw new Error('Expected an icon-only schedule button')
+  tap(clock)
+  await waitFor(nodes => find(nodes, 'Morning standup'), 'the lead’s schedules')
+  tap(await waitFor(nodes => find(nodes, 'Back', '返回'), 'back to the lead’s chat'))
+  ok('schedule icon opens the conversation schedules')
+
   // The team list in the drawer.
   tap(await waitFor(nodes => find(nodes, 'Open team list', '打开团队列表'), 'the team list button'))
-  const godbot = await waitFor(nodes => find(nodes, 'GodBot'), 'GodBot in the team list')
+  const godbot = await waitFor(nodes => find(nodes, 'GodBot, Main Bot', 'GodBot, 主 Bot'), 'GodBot in the team list')
   ok('team list renders', label(godbot))
   screenshot('demo-2-team-list')
   saveUi('demo-2-team-list')
+
+  tap(await waitFor(nodes => find(nodes, 'Writer'), 'Writer in the team list'))
+  await waitFor(nodes => nodes.some(n => n.cls.endsWith('EditText') && /Writer/.test(label(n))) && !schedules(nodes),
+    'Writer’s chat without a schedule button')
+  ok('unscheduled chat hides the schedule button')
+  tap(await waitFor(nodes => find(nodes, 'Open team list', '打开团队列表'), 'the team list button'))
 
   // Settings, with the two new rows.
   tap(await waitFor(nodes => find(nodes, 'Settings', '设置'), 'the Settings button'))

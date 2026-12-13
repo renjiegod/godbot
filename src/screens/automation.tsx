@@ -439,13 +439,10 @@ export function AutomationPanel({ navigation, initialTarget = '', conversation }
     edit(null)
   }
 
-  const summary = rows.find(item => item.status !== 'finished') ?? rows[0]
-  const chip = conversation ? <Pressable accessibilityRole="button" accessibilityLabel={t('Open the scheduled tasks of this chat')}
-    accessibilityState={{ expanded: open }} onPress={() => { edit(null); setOpen(true) }}
+  const chip = conversation && rows.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('Open the scheduled tasks of this chat')}
+    accessibilityState={{ expanded: open }} hitSlop={4} onPress={() => { edit(null); setOpen(true) }}
     style={[styles.chip, { backgroundColor: p.card, borderColor: p.line }]}>
-    <ClockIcon size={15} color={p.ink2} />
-    <Text numberOfLines={1} style={[typeScale.small, { color: p.ink, flexShrink: 1 }]}>{summary?.title ?? t('Scheduled task')}</Text>
-    {rows.length > 1 ? <Text style={[typeScale.caption, { color: p.ink2 }]}>+{rows.length - 1}</Text> : null}
+    <ClockIcon size={20} color={p.ink2} />
   </Pressable> : null
   if (conversation && !open) return chip
   const content = <Screen title="">
@@ -542,8 +539,8 @@ const styles = StyleSheet.create({
   field: { paddingHorizontal: 14, paddingVertical: 10, gap: 5 },
   timing: { flexDirection: 'row', flexWrap: 'wrap' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
-  chip: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 40, maxWidth: '88%',
-    paddingHorizontal: 11, marginHorizontal: 12, marginBottom: 4, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  chip: { alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', width: 40, height: 40,
+    marginHorizontal: 12, marginBottom: 4, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 12 },
   detail: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 10 },
   record: { gap: 5, alignItems: 'flex-start' },
