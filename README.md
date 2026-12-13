@@ -1,68 +1,104 @@
 <div align="center">
 
-<img src="assets/godbot-icon.svg" width="104" alt="">
+<img src="assets/godbot-icon.svg" width="80" alt="">
 
 <h1>Godbot for Android</h1>
 
-<p><strong>Manage your Godbot team from Android.</strong></p>
+<p><strong>Start a test run with Codex. Review the results on your phone.</strong></p>
 
-<p>Pick up a conversation, respond to an approval request, or connect to your own computer. Your Bots and tools keep running on your Godbot workbench.</p>
-
-<p><strong><a href="https://github.com/renjiegod/godbot-app/releases/latest">Download the APK</a></strong> · <a href="#install-and-pair">Pair your phone</a> · <a href="https://github.com/renjiegod/godbot#readme">Godbot workbench</a> · <a href="README.zh-CN.md">简体中文</a></p>
-
-<p><sub>Android 7.0+ · ARM64 · Apache-2.0</sub></p>
+<p>Godbot connects Android to the AI coding agents on your Mac or Linux machine.<br>
+Pick up the same chat, approve a command, or ask Claude Code for a second opinion.</p>
 
 <p>
-  <img src="docs/screenshots/team.png" width="32%" alt="Godbot team drawer with individual Bots, group chats, and the Needs you inbox">
-  <img src="docs/screenshots/chat.png" width="32%" alt="Godbot chat showing an interactive release-readiness card">
+  <a href="https://github.com/renjiegod/godbot-app/releases/latest"><img alt="Latest APK release" src="https://img.shields.io/github/v/release/renjiegod/godbot-app?label=APK&amp;color=007782"></a>
+  <a href="#install-and-pair"><img alt="Android 7.0+ on ARM64" src="https://img.shields.io/badge/Android-7.0%2B%20%C2%B7%20ARM64-28764e"></a>
+  <a href="LICENSE"><img alt="Apache License 2.0" src="https://img.shields.io/badge/License-Apache%202.0-385b88"></a>
 </p>
 
-<p><sub>Screens from the built-in demo team.</sub></p>
+<p><strong><a href="https://github.com/renjiegod/godbot-app/releases/latest">Get APK</a></strong> · <a href="#install-and-pair">Pair</a> · <a href="https://github.com/renjiegod/godbot/blob/main/README.en.md#quick-start">Workbench</a> · <a href="README.zh-CN.md">简体中文</a></p>
+
+<p>
+  <a href="docs/screenshots/team.png"><img src="docs/screenshots/team.png" width="30%" alt="The team drawer shows which Bots are running or waiting for you"></a>
+  <a href="docs/screenshots/approval.png"><img src="docs/screenshots/approval.png" width="30%" alt="Coder asks to run a migration on staging, with Reject and Allow once buttons"></a>
+  <a href="docs/screenshots/chat.png"><img src="docs/screenshots/chat.png" width="30%" alt="A release chart shows open and merged pull requests and a slider for days to release"></a>
+</p>
+
+<p>Demo team on an Android emulator · Tap to enlarge</p>
 
 </div>
 
 ## Install and pair
 
-1. Download `godbot-<version>.apk` from the [latest release](https://github.com/renjiegod/godbot-app/releases/latest). Open it and allow installs from that source if Android asks.
-2. Sign in to your relay account on the computer and on Android. On Android, choose **Sign in to relay account** on the welcome screen or **Settings → Connections → Relay account**.
-3. If your relay enables GitHub sign-in, select **Sign in with GitHub**, authorize in your browser, and return to the app. Use the same GitHub account on the computer.
-4. The account lists your devices. Open a workbench to use its Bots and work board. Select **Revoke** under **Relay account** to remove another device from the account.
+1. **On your computer**, [set up the Godbot workbench][workbench] and connect a Bot to your project. Leave Godbot running. Your agents use the tools and files on that computer.
+2. **On Android**, open [the latest release][apk] and choose `godbot-<version>.apk` under **Assets**. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
+3. **Sign in on both devices.** In the Web sidebar, open **Account → Relay account**. On the phone, tap **Sign in to relay account**. Use the same account on the same relay. If the relay offers **Sign in with GitHub**, use the same GitHub account on both devices.
+4. **Open a chat.** The app selects an online workbench when available. To switch, go to **Settings → Connections → Relay account** and tap **Open** beside the computer under **Account devices**.
 
-For a relay without account support, open **Godbot → Settings → Phone** on the computer. Enter its WebSocket address and show the pairing QR code. In Android, scan it with **Use the camera**, or paste the pairing link. If the app asks for a Godbot upgrade, update Godbot on that computer and reconnect.
+**Prefer a QR code?** Skip account sign-in. In **Settings → Phone** on your computer, check the relay address and turn on **Phone access**. Once online, select **Show** under **Pair a phone**. On Android, tap **Use the camera** to scan this one-time code, or paste the pairing link and tap **Pair**. The separate **Phone app** code downloads the APK.
 
-## What you can do
+## Follow a test run from your phone
 
-- **Stay in the conversation.** Read replies, send messages or attachments, and follow individual Bots or group chats. In a group, open a member's work to watch its tool calls as they run, and stop it. In a Bot chat, type `@` to find Bots on connected workbenches by machine, section, or Bot name. Select the Bot to include its exact address in your message.
-- **Reference other Bots’ conversations.** In a private chat, type `@` and tap **Conversations**. Search this workbench by Bot name or conversation title. The picker shows up to 12 matches per page, newest first. Add up to 3 conversations per message and tap a chip to remove it. Only recent visible messages from each selected conversation are shared with the receiving Bot.
-- **Send a follow-up.** On compatible hosts, tap **Steer** to send a follow-up into a running private chat. Tap **Queue** to send it after the current turn.
-- **Transfer files and text between your devices.** Open **File Transfer** and choose another device signed in to the same relay account. Send messages, links, and original files directly. The receiving device can collect them later. Supported images appear in the conversation. Double-tap an image to enlarge it, or long-press to copy it or save the original. Set the account’s retention in **File Transfer → Settings**. It defaults to seven days.
-- **Respond to approvals.** Open **Needs you** for questions and approval requests from your team.
-- **Track and review work.** Open **Work board** in the team drawer or long-press a message to create a draft. Assign it to a Bot, request changes, and accept the current evidence. Your paired computer saves the same item for Web and Android.
-- **Manage the team.** Edit Bots and groups, review memory and schedules, and inspect team usage and settings.
+Choose a project you trust. Open the same Bot chat you use on your computer and try this request.
 
-## Remote Access
+> Run the project’s tests and tell me which command you used. If anything fails, show the first failure and suggest a fix. Leave the code unchanged.
 
-Open **Remote Access** from the drawer, **Settings → Connections**, or the welcome screen. Supported computers signed in to the same relay account appear here once remote access is enabled on those computers. The target still approves desktop or terminal sessions. A computer outside the account can share a pairing offer from [Godbot Computer Host](https://github.com/renjiegod/godbot/tree/main/computer-host).
+- **While tests run**, tap **Steer** in a supported one-on-one chat to add a detail like “Start with the Android tests.” Choose **Queue** to save a follow-up for the next turn. Attachments go in the queue.
+- **If a Bot needs you**, open **Needs you** in the team drawer. Check the command and its target before choosing **Allow once** or **Reject**. Some approvals require the computer.
+- **For a second opinion**, type `@` in another Bot’s chat, tap **Conversations**, and select the test run. Ask which failure to investigate first. Each message can reference up to three chats on this workbench. Only their recent visible messages are shared.
+- **To track the fix**, long-press a message to draft a work item and choose **Assign to Bot**. Open **Work board** on Android or Web to check the results, **Accept evidence**, or **Request changes**.
 
-- **View desktop** opens the target display in view-only mode. Select **Request control** to ask the host for pointer and keyboard access. Use the trackpad to move the pointer, tap, drag with a long press, or scroll with two fingers. Open **Keyboard** for composed text and shortcuts, and **Display settings** for monitor selection, zoom, and connection details.
-- **Open terminal** asks for a separate shell grant and shows the account on the target. It also works on headless Linux. Leaving the app in the background ends the machine session.
+## More ways to work
+
+- **Coordinate multiple agents.** Send files in chat, follow live tool calls in a group, or stop a member’s current run. In a one-on-one chat, type `@` to find Bots on connected workbenches by computer, section, or name.
+- **Schedule a follow-up.** Open **Automation** to schedule a message, review past runs, or pause a recurring task. You can also manage Bots and groups, check usage, and review memory and settings.
+- **Move files between devices.** In **File Transfer**, select another device on the same relay account. Send text, links, or original files for later pickup. Double-tap an image to zoom or long-press to copy or save it. **File Transfer → Settings** controls retention, which defaults to seven days.
+
+## Remote access
+
+Open **Remote Access** in the drawer or on the welcome screen. Enable access on the target computer first. A computer with [unattended access][remote] enabled can accept sessions from devices on the same relay account without asking each time. Enable it only for trusted devices. A standalone [Godbot Computer Host][computer] can also share a pairing invitation.
+
+- **View desktop** starts in view-only mode. Choose **Request control** for keyboard and pointer input. Use two fingers to scroll, **Keyboard** for shortcuts, and **Display settings** to zoom or switch displays.
+- **Open terminal** uses a separate shell permission and works on headless Linux. Check the target account before connecting.
+
+Switching the app to the background ends the remote desktop or terminal session. Your Bots keep running on the computer.
 
 ## Connection and updates
 
-The phone and computer each dial Godbot Server over an outbound WebSocket. The [Godbot link](https://github.com/renjiegod/godbot/tree/main/src/link) uses Noise IK to encrypt traffic between paired devices.
+<details>
+<summary><strong>Connection, reconnects, and device access</strong></summary>
 
-Enable **Settings → Keep connected in background** to use Android’s foreground service and reconnect after link drops. If Android stops it, check the **Battery optimization** and **Auto-start and lock** shortcuts in Settings. QR-paired deployments with Firebase configured on both ends can also deliver encrypted push notifications.
+Both devices make outbound WebSocket connections to the relay. The [Godbot link](godbot/link/noise.ts) uses Noise IK for end-to-end encryption between paired devices. Model requests still go to the providers configured on your computer.
 
-In the workbench, open the team drawer and find the connected computer at the bottom. Choose **Update & restart → Check for updates**, wait for the signed download to be verified, then choose **Restart now to update**. Confirm the computer name and unlock your phone. **Restart Godbot on this computer** restarts an idle managed Godbot service at its current version. If the computer still uses an older supervisor, run `godbot restart` on it once after upgrading.
+- Enable **Settings → Keep connected in background** for automatic workbench reconnection. If Android stops the foreground service, check **Battery optimization** and **Auto-start and lock**. QR-paired devices can receive encrypted push notifications when both the app and relay have Firebase configured.
+- To remove a device from your account, open **Relay account** and choose **Revoke**. Manage QR-paired phones in **Settings → Phone** on the computer.
 
-**Settings → About Godbot → Check for app updates** reads `/app/latest.json` from your active computer’s relay. The app checks the APK size and SHA-256 before opening the Android installer. For a GitHub download, verify the APK with its accompanying `.apk.sha256` using `sha256sum -c`. Android upgrades in place when both APKs use the same signing key. Switching from a differently signed test build requires uninstalling it first, which clears local settings and pairings.
+</details>
+
+<details>
+<summary><strong>Update the app or the connected computer</strong></summary>
+
+- **Android** — Open **Settings → About Godbot → Check for app updates**. The app checks the APK size and SHA-256 against the relay’s manifest before opening the installer. For a manual download, put the APK and its matching checksum in one directory and run `sha256sum -c godbot-<version>.apk.sha256` with the actual version. Switching from a differently signed test build requires uninstalling it first, which clears local settings and pairings.
+- **Computer** — If prompted about compatibility, update Godbot on the computer and reconnect. On a supported workbench, select **Update & restart → Check for updates** on the computer card at the bottom of the drawer. Once the signed download is verified, choose **Restart now to update**, check the computer name, and unlock your phone. You can also restart an idle managed service without upgrading. Older service managers may need one local `godbot restart` after upgrading.
+
+</details>
 
 ## Build from source
 
-Use Node.js 24, JDK 17, and Android SDK platform 36. Set `ANDROID_HOME` to your SDK path and run `npm ci` followed by `npm run android`.
+The app uses React Native, Expo, and TypeScript. Install Node.js 24, JDK 17, and Android SDK platform 36. Set `ANDROID_HOME` to your SDK path, then run these commands with an emulator or Android device connected.
 
-See the [development guide](docs/development.md) for signing, shared files, demo builds, CI, and emulator tests.
+```sh
+npm ci
+npm run android
+```
+
+See the [development guide](docs/development.md) for demo builds, testing, signing, and shared sources. [Report a problem][issues] with the Android, app, and workbench versions. Omit pairing links and credentials.
 
 ## License and credits
 
-Godbot for Android is licensed under the [Apache License 2.0](LICENSE). [NOTICE](NOTICE) records third-party licenses and attribution. [DSH Go](https://github.com/ccch1mneyyy/dsh-Go) served as a documentation reference.
+Godbot for Android is based on the DS Bot phone app and licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution and third-party licenses. [DSH Go](https://github.com/ccch1mneyyy/dsh-Go) was a reference for the original documentation.
+
+[apk]: https://github.com/renjiegod/godbot-app/releases/latest
+[workbench]: https://github.com/renjiegod/godbot/blob/main/README.en.md#quick-start
+[remote]: https://github.com/renjiegod/godbot/blob/main/docs/go-rewrite/computer-cluster.md#request-a-terminal-or-desktop-from-a-workbench
+[computer]: https://github.com/renjiegod/godbot/tree/main/computer-host
+[issues]: https://github.com/renjiegod/godbot-app/issues
