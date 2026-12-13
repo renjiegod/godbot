@@ -1634,6 +1634,13 @@
       "behavior": "The picker loads twelve matches per page. Verified references carry recent visible text at send time, stay out of nested references and disable text-only queue editing.",
       "dataFormat": "The Go team channel adds conversation-references and send-with-references. Optional conversationContext stores a bounded snapshot on label blocks. Web queue projections expose hasReferences and omit the snapshot.",
       "goTask": "GB-548 exercises the standalone CONVERSATION-REFERENCES browser case, the paired Android round trip and queued inputs on Go."
+    },
+    {
+      "delta": "b03cfc81649dd36aa457792fa56df39ca830434c5522fbf63dcfc8c714761219",
+      "contract": "The Antigravity ACP fixture models session setup with a missing catalog and with an unknown model in a working catalog.",
+      "behavior": "The Go host retries missing model lists before sending input. A valid list with an unknown ID still fails immediately.",
+      "dataFormat": "The JavaScript change adds a test fixture. Team requests, chat history and stored model selections keep their existing formats.",
+      "goTask": "GB-557 verifies recovery, retry limits, cancellation, isolation of concurrent sessions and a single prompt after recovery."
     }
   ]
 }

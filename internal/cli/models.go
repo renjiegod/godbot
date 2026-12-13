@@ -72,7 +72,9 @@ func (e *Engine) ListModels(ctx context.Context, cwd string) ([]Model, error) {
 	}
 	switch e.Def.Kind {
 	case KindACP:
-		return e.listACPModels(ctx, cwd)
+		return retryMissingCatalog(ctx, nil, func() ([]Model, error) {
+			return e.listACPModels(ctx, cwd)
+		})
 	case KindClaude:
 		return e.listClaudeModels(ctx, cwd)
 	}

@@ -227,7 +227,14 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		return b, false
 	}
 	if effort != "" || len(picks) > 0 {
-		if models := l.probeModelsFor(ctx, route, b.Sandbox); len(models) == 0 && len(picks) > 0 {
+		models, err := l.readModels(ctx, route, b.Sandbox, false)
+		// The catalog probe already exhausted its retries. Don't probe again
+		// for the effort or open a session without the requested options.
+		if errors.Is(err, cli.ErrModelCatalogUnavailable) {
+			b.Refuse = cli.Classify(err, "")
+			return b, true
+		}
+		if len(models) == 0 && len(picks) > 0 {
 			b.Refuse = &llm.Failure{Code: cli.CodeModel, Message: "Could not read the CLI's model options. Refresh its model list and try again."}
 			return b, true
 		}

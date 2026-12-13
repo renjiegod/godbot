@@ -261,12 +261,16 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 			return nil, errors.New("the team tool endpoint must be an authenticated HTTP loopback service")
 		}
 	}
-	s := &Session{engine: e, kind: e.Def.Kind, signIn: e.Def.SignIn, raw: newQueue[rawEvent](), out: newQueue[Event](),
+	s := &Session{engine: e, kind: e.Def.Kind, signIn: e.Def.SignIn, out: newQueue[Event](),
 		onEvent: onEvent, interactions: map[string]*pendingRequest{}, delivered: make(chan struct{})}
 	if o.MCP != nil {
 		s.redact.secrets = []string{o.MCP.Token}
 	}
-	n, err := e.proto.open(ctx, o, s.raw.push)
+	n, err := retryMissingCatalog(ctx, o.OnDiagnostic, func() (native, error) {
+		// Notifications from an abandoned open must not reach the next one.
+		s.raw = newQueue[rawEvent]()
+		return e.proto.open(ctx, o, s.raw.push)
+	})
 	if err != nil {
 		return nil, err
 	}
