@@ -1,11 +1,11 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { desktopBridge } from './desktop-bridge.js'
-import { Component, createElement as h, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Component, createElement as h, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ACCENT_INKS, INKS } from './inks.js'
 import { isMainOf } from './sources.js'
 import { MESSAGE_WIDTH, allThemes, effectsOf, flatWidthOf, layoutOf, thinkingShown, widthOf } from './themes.js'
-import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, GlobeIcon, InfoIcon, MonitorIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
-import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '@deepseek-ai/dsh-client-ui-primitives'
+import { CloseIcon, ChevronLeftIcon, ChevronRightIcon, ChatsIcon, ClockIcon, ConnectorIcon, FolderIcon, GlobeIcon, InfoIcon, PhoneIcon, PlugIcon, PlusIcon, QueueIcon, SlidersIcon, TerminalIcon, SETTINGS_ICONS } from './icons.js'
+import { IconAgentPresetOutlineMedium, IconArchiveOutlineMedium, IconPersonalizationOutlineMedium, IconSettingsOutlineMedium, IconUserOutlineMedium } from '#godbot-client-primitives'
 import { AdminStar, BotAvatar, RoomAvatar } from './mark.js'
 import { useEscape } from './overlay-hooks.js'
 import { Switch } from './bot-settings.js'
@@ -20,14 +20,14 @@ import { PhonePage } from './phone-page.js'
 import { ImPage } from './im-page.js'
 import { CapabilitiesPage } from './capability-settings.js'
 import { BrowserPage } from './browser-settings.js'
-import { ComputerPage } from './computer.js'
 import { FeedbackIcon, FeedbackPage } from './feedback.js'
 import { AboutPage } from './about.js'
 import { ProvidersPage } from './providers-page.js'
 import { BotModelsPage } from './bot-models-page.js'
-import { FolderMenu } from './folder-menu.js'
+import { FolderMenu, folderName } from './folder-menu.js'
 import { ModelMenu } from './model-menu.js'
-import { isLocalRoute } from './agent-routes.js'
+import { BUILTIN_AGENT, isLocalRoute } from './agent-routes.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 
 const capitalize = word => word[0].toUpperCase() + word.slice(1)
@@ -37,17 +37,18 @@ const capitalize = word => word[0].toUpperCase() + word.slice(1)
 // Godbot's pages come first; below a rule, the pages DSH and other plugins register
 // (`settings.section`), then Feedback and About. DSH's General rows join General, and
 // its Models page opens from Godbot's Models page as the advanced settings.
-const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['sandboxes', 'Sandboxes'], ['bots', 'Bots'], ['bot-models', 'Bot models'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['computer', 'Computer use'], ['tasks', 'Task board'], ['automation', 'Automation'], ['usage', 'Usage'], ['remote-agents', '远程 Agent'], ['governance', '执行策略'], ['components', '业务组件'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About Godbot']]
+const SETTINGS_PAGES = [['general', 'General'], ['models', 'Models'], ['local-agents', 'Local agents'], ['sandboxes', 'Sandboxes'], ['bots', 'Bots'], ['bot-models', 'Bot models'], ['groups', 'Group chats'], ['connectors', 'Connectors'], ['im', 'IM'], ['phone', 'Phone'], ['capabilities', 'Capabilities'], ['browser', 'Browser'], ['tasks', 'Task board'], ['automation', 'Automation'], ['usage', 'Usage'], ['governance', '执行策略'], ['components', '业务组件'], ['secrets', 'Secrets'], ['feedback', 'Feedback'], ['about', 'About Godbot']]
 const LAST_PAGES = new Set(['feedback', 'about'])
 // DSH sections Godbot's own pages already hold.
 const MERGED_SECTIONS = new Set(['general', 'models'])
 // DSH General rows that sit under Appearance; the rest go under More.
 const LOOK_ITEMS = ['appearance', 'font-size']
+const COLOR_SCHEME_ITEM = 'color-scheme'
 const DSH_ICONS = { account: IconUserOutlineMedium, 'agent-presets': IconAgentPresetOutlineMedium, plugins: IconPersonalizationOutlineMedium, 'archived-sessions': IconArchiveOutlineMedium }
 export const dshPages = dsh => (dsh?.sections ?? []).filter(row => row.id !== '' && !MERGED_SECTIONS.has(row.id))
 const hasSection = (dsh, id) => (dsh?.sections ?? []).some(row => row.id === id)
 const dshItem = (dsh, id) => h('div', { key: id, className: 'bt-dsh-item', 'data-item': id }, dsh.renderSlot('settings.general.item', {}, { only: id }))
-const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'bot-models': IconPersonalizationOutlineMedium, 'local-agents': TerminalIcon, sandboxes: IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, computer: MonitorIcon, tasks: QueueIcon, automation: ClockIcon, 'remote-agents': TerminalIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon }
+const PAGE_ICONS = { ...SETTINGS_ICONS, models: SlidersIcon, 'bot-models': IconPersonalizationOutlineMedium, 'local-agents': TerminalIcon, sandboxes: IconArchiveOutlineMedium, connectors: ConnectorIcon, im: ChatsIcon, phone: PhoneIcon, capabilities: PlugIcon, browser: GlobeIcon, tasks: QueueIcon, automation: ClockIcon, governance: SlidersIcon, components: PlugIcon, secrets: KeyIcon, feedback: FeedbackIcon, about: InfoIcon }
 
 // What each MEMORY.md holds by default, in characters of entry text.
 const MEMORY_SIZES = [
@@ -87,26 +88,39 @@ function Choice({ label, value, options, pick }) {
   }, t(text))))
 }
 
-// A width in percent of the column. A drag saves once it rests, as the custom accent
-// does; a change still waiting when the dialog closes is saved, not dropped.
-function WidthSlider({ label, value, save }) {
-  const [width, setWidth] = useState(value)
+// Continuous controls save once the gesture settles. Flush a final change when
+// leaving the page, but discard it if the user has since picked a preset.
+function useDeferredPreference(save) {
   const pending = useRef(null)
-  const timer = useRef(0)
   const saveRef = useRef(save)
   saveRef.current = save
-  useEffect(() => { if (pending.current === null) setWidth(value) }, [value])
-  const flush = () => {
-    const next = pending.current
+  const cancel = () => {
+    clearTimeout(pending.current?.timer)
     pending.current = null
-    if (next !== null) saveRef.current(next)
   }
-  useEffect(() => () => { clearTimeout(timer.current); flush() }, [])
+  const flush = () => {
+    if (!pending.current) return
+    const { value } = pending.current
+    cancel()
+    saveRef.current(value)
+  }
+  useEffect(() => flush, [])
+  return {
+    pending, cancel,
+    schedule(value) {
+      cancel()
+      pending.current = { value, timer: setTimeout(flush, 350) }
+    },
+  }
+}
+
+function WidthSlider({ label, value, save }) {
+  const [width, setWidth] = useState(value)
+  const { pending, schedule } = useDeferredPreference(save)
+  useEffect(() => { if (!pending.current) setWidth(value) }, [value])
   const pick = (next) => {
     setWidth(next)
-    pending.current = next
-    clearTimeout(timer.current)
-    timer.current = setTimeout(flush, 350)
+    schedule(next)
   }
   const { min, max, step } = MESSAGE_WIDTH
   return h('div', { className: 'bt-range', style: { '--bt-fill': `${((width - min) / (max - min)) * 100}%` } },
@@ -125,32 +139,36 @@ function watchScheme(notify) {
 function GeneralPage({ roster, actions, run, dsh }) {
   const items = (dsh?.items ?? []).map(row => row.id).filter(id => id !== '')
   const look = LOOK_ITEMS.filter(id => items.includes(id))
-  const more = items.filter(id => !LOOK_ITEMS.includes(id))
+  const more = items.filter(id => id !== COLOR_SCHEME_ITEM && !LOOK_ITEMS.includes(id))
   const prefs = roster.prefs ?? {}
   const themes = allThemes()
   const current = themes[prefs.theme] ? prefs.theme : 'deepseek'
   const scheme = useSyncExternalStore(watchScheme, currentScheme)
   const selectedAccent = prefs.accent ?? themes[current][scheme].accent
   const [custom, setCustom] = useState(selectedAccent)
-  useEffect(() => setCustom(selectedAccent), [selectedAccent])
-  const timer = useRef(0)
-  useEffect(() => () => clearTimeout(timer.current), [])
+  const accent = useDeferredPreference(value => run(actions.setPrefs({ accent: value })))
+  useEffect(() => { if (!accent.pending.current) setCustom(selectedAccent) }, [selectedAccent])
   const pickCustom = (value) => {
     setCustom(value)
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => run(actions.setPrefs({ accent: value })), 350)
+    accent.schedule(value)
+  }
+  const pickPreset = (value) => {
+    accent.cancel()
+    setCustom(value ?? themes[current][scheme].accent)
+    run(actions.setPrefs({ accent: value }))
   }
   return [
     h(SetSection, { key: 'look', title: t('Appearance') },
+      items.includes(COLOR_SCHEME_ITEM) ? dshItem(dsh, COLOR_SCHEME_ITEM) : null,
       h(SetRow, { label: t('Theme'), hint: t('Colors for the whole team, on every device.') },
         h('select', { className: 'bt-select', 'aria-label': t('Theme'), value: current, onChange: event => run(actions.setPrefs({ theme: event.target.value })) },
           Object.entries(themes).map(([id, theme]) => h('option', { key: id, value: id }, t(theme.label))))),
       h(SetRow, { label: t('Accent'), hint: t('Unread marks, badges, and the brand mark.') },
         h('div', { className: 'bt-swatches' },
-          h('button', { type: 'button', className: 'bt-swatch bt-swatch-default', title: t('Theme accent'), 'aria-label': t('Theme accent'), 'aria-pressed': !prefs.accent, onClick: () => run(actions.setPrefs({ accent: null })) }),
+          h('button', { type: 'button', className: 'bt-swatch bt-swatch-default', title: t('Theme accent'), 'aria-label': t('Theme accent'), 'aria-pressed': !prefs.accent, onClick: () => pickPreset(null) }),
           ACCENT_INKS.map(ink => h('button', {
             key: ink, type: 'button', className: 'bt-swatch', title: t(capitalize(ink)), 'aria-label': t(capitalize(ink)), 'aria-pressed': prefs.accent === INKS[ink][0],
-            style: { background: INKS[ink][0] }, onClick: () => run(actions.setPrefs({ accent: INKS[ink][0] })),
+            style: { background: INKS[ink][0] }, onClick: () => pickPreset(INKS[ink][0]),
           })),
           h('label', { className: 'bt-swatch bt-swatch-custom', title: t('Custom accent'), 'data-on': Boolean(prefs.accent) && !ACCENT_INKS.some(ink => INKS[ink][0] === prefs.accent) },
             h('input', { type: 'color', value: custom, 'aria-label': t('Custom accent'), onChange: event => pickCustom(event.target.value) })))),
@@ -195,20 +213,26 @@ function GeneralPage({ roster, actions, run, dsh }) {
 function LocationsSection({ actions, run }) {
   const app = desktopBridge()
   const [team, setTeam] = useState(null)
+  const [nativePicker, setNativePicker] = useState(false)
   const [data, setData] = useState(null)
   // One change at a time: the data move checks the new folder against the team workspace, and
   // a later team workspace must not finish before an earlier one.
   const [moving, setMoving] = useState(false)
   const busy = useRef(false)
   useEffect(() => {
-    void Promise.resolve(actions.folders()).then(info => setTeam(info?.team ?? null)).catch(() => {})
+    void Promise.resolve(actions.folders()).then(info => {
+      setTeam(info?.team ?? null)
+      setNativePicker(info?.picker === 'native')
+    }).catch(() => {})
     if (app !== undefined) void Promise.resolve(app.dataLocation()).then(setData).catch(() => {})
   }, [])
-  const pickTeam = (path) => {
+  const pickTeam = (selectPath) => {
     if (busy.current) return undefined
     busy.current = true
     setMoving(true)
-    return run(Promise.resolve(actions.setTeamWorkspace(path)).then((answer) => {
+    return run(Promise.resolve().then(selectPath).then(async (path) => {
+      if (!path || path === team) return
+      const answer = await actions.setTeamWorkspace(path)
       setTeam(answer.team)
       app?.teamWorkspaceChanged(answer.team)
     }).finally(() => {
@@ -216,9 +240,17 @@ function LocationsSection({ actions, run }) {
       setMoving(false)
     }))
   }
+  const workspaceControl = team === null ? null : nativePicker
+    ? h('button', {
+      type: 'button', className: 'bt-model-trigger', disabled: moving, title: team,
+      'aria-label': t('Team workspace: {folder}', { folder: team }),
+      onClick: () => { void pickTeam(actions.folderPick) },
+    }, h('span', { className: 'bt-model-copy' },
+      h('span', { className: 'bt-model-name' }, folderName(team)),
+      h('span', { className: 'bt-model-provider' }, team)), h(FolderIcon))
+    : h(FolderMenu, { value: team, team: true, actions, run, onPick: path => pickTeam(() => path), disabled: moving })
   return h(SetSection, { title: t('Locations'), className: 'bt-set-places' },
-    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') },
-      team === null ? null : h(FolderMenu, { value: team, team: true, actions, run, onPick: pickTeam, disabled: moving })),
+    h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') }, workspaceControl),
     data === null ? null : h(SetRow, { label: t('Data location'), hint: data.path },
       data.fixed ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: moving, onClick: () => { if (!busy.current) void run(app.moveData(team ?? undefined)) } }, t('Change…'))))
 }
@@ -313,6 +345,60 @@ class PageBoundary extends Component {
   render() { return this.state.failed ? h('div', { className: 'bt-error', role: 'alert' }, t('This page could not be shown.')) : this.props.children }
 }
 
+// Keep the active page in view when a deep link opens Settings, including
+// when the vertical list switches to the horizontal strip on narrow screens.
+function useSettingsNav(current) {
+  const nav = useGlide(current, { axis: 'y' })
+  useLayoutEffect(() => {
+    const box = nav.box.current
+    const selected = box.querySelector('[aria-current="page"]')
+    if (!selected) return
+    const reveal = () => selected.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    reveal()
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(reveal)
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [current])
+  useLayoutEffect(() => {
+    const box = nav.box.current
+    const dialog = box.closest('[role="dialog"]')
+    const previous = document.activeElement
+    if (dialog.contains(previous)) return
+    box.querySelector('[aria-current="page"]')?.focus({ preventScroll: true })
+    return () => {
+      if (dialog.contains(document.activeElement) || document.activeElement === document.body) {
+        previous?.focus({ preventScroll: true })
+      }
+    }
+  }, [])
+  return nav
+}
+
+function settingsKeys(event) {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  const dialog = event.currentTarget
+  if (!dialog.contains(event.target)) return // A nested portal handles its own focus.
+  if (!event.target.matches('.bt-settings-item, .bt-settings-close')) return
+  const pages = Array.from(dialog.querySelectorAll('.bt-settings-item'))
+  if (event.key === 'Tab') {
+    const close = dialog.querySelector('.bt-settings-close')
+    const [first] = pages
+    if (event.shiftKey ? event.target !== first : event.target !== close) return
+    event.preventDefault()
+    const destination = event.shiftKey ? close : first
+    destination.focus()
+    return
+  }
+  const index = pages.indexOf(event.target)
+  if (index < 0) return
+  const next = { ArrowDown: index + 1, ArrowRight: index + 1, ArrowUp: index - 1, ArrowLeft: index - 1, Home: 0, End: pages.length - 1 }[event.key]
+  if (next === undefined) return
+  event.preventDefault()
+  event.stopPropagation()
+  pages[(next + pages.length) % pages.length].focus()
+}
+
 // While `leaving`, the dialog plays its exit and takes no input.
 export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving = false, dsh }) {
   const [error, setError] = useState('')
@@ -324,7 +410,11 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   // A group deleted while its form is open leaves its page on the list.
   const room = page === 'groups' && id ? roster.roomsById[id] : undefined
   const capabilityBot = page === 'capabilities' && id ? roster.byId[id] : undefined
-  const pages = SETTINGS_PAGES.filter(([key]) => key !== 'models' || actions.providers !== undefined)
+  const pages = SETTINGS_PAGES.filter(([key]) => {
+    if (key === 'models') return !standaloneHost && actions.providers !== undefined
+    if (key === 'bot-models') return !standaloneHost
+    return true
+  })
   const extra = dshPages(dsh)
   // A DSH page is `dsh` with its section id; one no longer registered falls back to General.
   const section = page === 'dsh' ? extra.find(row => row.id === id) : undefined
@@ -337,13 +427,15 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   const label = section ? section.label : advanced ? t('Advanced settings')
     : usageLimits ? t('Usage limits and fallback models') : t(pages.find(([key]) => key === shown)[1])
   const back = capabilityBot ? t('Back to details') : room ? t('Back to group chats') : usageFocus || usageLimits ? t('All usage') : advanced ? t('Back to models') : null
-  const nav = useGlide(section ? `dsh:${section.id}` : shown, { axis: 'y' })
+  const nav = useSettingsNav(section ? `dsh:${section.id}` : shown)
   // A page enters from the right when it is one level in, from the left when it comes
   // back out, and from below beside it. Usage keeps its own entrance and its data
   // across its own levels, so they share one page.
-  const localAgentUsage = shown === 'local-agents' && id === 'usage'
-  const agentPage = shown === 'local-agents' || shown === 'sandboxes'
-  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : agentPage ? id ?? '' : '')}`
+  const localAgentUsage = shown === 'local-agents' && (id === 'usage' || id?.section === 'usage')
+  const localAgentRoute = typeof id === 'object' ? id?.route : !localAgentUsage ? id : undefined
+  const sandboxRoute = typeof id === 'string' ? id : null
+  const sandboxInstance = typeof id === 'object' ? id?.instance : null
+  const pageKey = `${shown}:${room?.id ?? section?.id ?? (advanced ? 'advanced' : usageLimits ? 'limits' : shown === 'sandboxes' ? sandboxRoute ?? sandboxInstance ?? '' : '')}`
   const depth = room || advanced || usageLimits ? 1 : 0
   const last = useRef({ key: pageKey, depth, move: 'up' })
   if (last.current.key !== pageKey) {
@@ -360,7 +452,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
   }, h(PAGE_ICONS[key]), t(text), key === 'phone' ? h('span', { className: 'bt-tag', style: { marginLeft: 'auto' } }, t('Beta')) : null)
   return h('div', { className: 'bt-settings-layer', 'data-leaving': leaving || undefined },
     h('div', { className: 'bt-scrim', onMouseDown: close }),
-    h('div', { className: 'bt-settings', role: 'dialog', 'aria-modal': true, 'aria-label': t('Settings'), 'data-shortcut-modal': 'settings' },
+    h('div', { className: 'bt-settings', role: 'dialog', onKeyDown: settingsKeys, 'aria-modal': true, 'aria-label': t('Settings'), 'data-shortcut-modal': 'settings' },
       h('nav', { ref: nav.box, className: 'bt-settings-nav', 'aria-label': t('Settings pages') },
         h('span', { ref: nav.thumb, className: 'bt-thumb', 'aria-hidden': true }),
         pages.filter(([key]) => !LAST_PAGES.has(key)).map(([key, text]) => pageButton(key, text)),
@@ -388,17 +480,20 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
         usageShown ? null : h('div', { key: pageKey, className: 'bt-settings-scroll bt-settings-page', 'data-move': last.current.move },
           errorLine,
           h(PageBoundary, null,
-          shown === 'computer' ? h(ComputerPage, { roster, actions, run, Section: SetSection, Row: SetRow, Switch }) : null,
           shown === 'general' ? h(GeneralPage, { roster, actions, run, dsh }) : null,
-          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, Section: SetSection, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
+          shown === 'models' && !advanced ? h(ProvidersPage, { actions, run, roster, advanced: hasSection(dsh, 'models') ? () => actions.openSettings('models', 'advanced') : null }) : null,
           advanced ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: 'models' })) : null,
           section ? h('div', { className: 'bt-dsh-section' }, dsh.renderSlot('settings.section', { close }, { only: section.id })) : null,
           shown === 'local-agents' ? actions.godbot.providerAgents({
             readOnly: roster.readOnly, initialSection: localAgentUsage ? 'usage' : 'providers',
-            initialRoute: localAgentUsage ? undefined : id ?? undefined,
+            initialRoute: localAgentRoute ?? undefined,
+            onNavigate: (section, route) => actions.openSettings('local-agents',
+              section === 'usage' ? route ? { section, route } : 'usage' : route || null),
+            builtin: standaloneHost && actions.providers ? BUILTIN_AGENT : undefined,
+            builtinSettings: () => h(ProvidersPage, { actions, run, roster }),
             openSandboxSettings: route => actions.openSettings('sandboxes', route),
           }) : null,
-          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: id, readOnly: roster.readOnly, run }) : null,
+          shown === 'sandboxes' ? actions.godbot.sandboxSettings({ actions, initialRoute: sandboxRoute, initialInstance: sandboxInstance, readOnly: roster.readOnly, run }) : null,
           shown === 'bots' ? h(BotsPage, { roster, actions, run }) : null,
           shown === 'bot-models' ? h(BotModelsPage, { roster, actions, run, Section: SetSection }) : null,
           room ? h('div', { className: 'bt-settings-form' }, h(GroupSettingsForm, { key: room.id, room, roster, actions, run })) : null,
@@ -410,7 +505,7 @@ export function SettingsDialog({ page, id, roster, actions, useUpdate, leaving =
           shown === 'browser' ? h(BrowserPage, { roster, actions, run, Section: SetSection, Row: SetRow }) : null,
           shown === 'tasks' || usageLimits
             ? actions.godbot.taskSettings(usageLimits ? 'limits' : shown, shown === 'tasks' ? id : null, actions, roster.readOnly) : null,
-          ['automation', 'remote-agents', 'governance', 'components'].includes(shown)
+          ['automation', 'governance', 'components'].includes(shown)
             ? actions.godbot.platformSettings(shown, roster, actions, id, { Section: SetSection, Row: SetRow, Switch }) : null,
           shown === 'secrets' ? h(SecretsPage, { roster, actions, run, Section: SetSection }) : null,
           shown === 'feedback' ? h(FeedbackPage, { actions, run, Section: SetSection, Row: SetRow }) : null,

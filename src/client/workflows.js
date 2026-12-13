@@ -94,16 +94,15 @@ function Graph({ nodes, edges, bots, selected, picking, onNode, onEdge, disabled
       })))
 }
 
-function History({ runs, workflow, tasks, onTask, activeId }) {
-  const [viewId, setViewId] = useState('')
+function History({ runs, workflow, tasks, onTask, activeId, onSelect }) {
   const items = runs.filter(run => run.workflowId === workflow.id)
-  const selected = items.find(r => r.id === (viewId || activeId)) ?? items[0]
+  const selected = items.find(r => r.id === activeId) ?? items[0]
   const available = new Set(tasks.map(task => task.id))
   const execution = new Map(selected?.nodes.map(n => [n.nodeId, { status: n.status, taskId: available.has(n.taskId) ? n.taskId : null }]))
   return h('section', { className: 'gb-stack gb-flow-history', 'aria-label': '工作流运行记录' },
     h('h3', null, '运行记录'),
     !items.length ? empty('这个工作流还没有运行记录。') : h(Fragment, null,
-      field('选择运行记录', h('select', { value: selected.id, onChange: e => setViewId(e.target.value) },
+      field('选择运行记录', h('select', { value: selected.id, onChange: e => onSelect(e.target.value) },
         items.map(r => option(r.id, (stamp(r.createdAt) || r.id.slice(0, 8)) + ' · v' + r.workflowRevision + ' · ' + (states[r.status] || statusText(r.status)))))),
       h('div', { key: 'details', className: 'gb-stack' },
         row(badge(selected.status, states[selected.status] || statusText(selected.status)), h('small', null, selected.id)),
@@ -121,7 +120,7 @@ function History({ runs, workflow, tasks, onTask, activeId }) {
     ))
 }
 
-export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, focusWorkflowId, focusRunId }) {
+export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, onTask, focusWorkflowId, focusRunId, onLocate }) {
   const [data, setData] = useState(null)
   const [draft, setDraft] = useState(null)
   const [editing, setEditing] = useState(false)
@@ -189,6 +188,7 @@ export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, o
     setDraft(value)
     setEditing(!id)
     resetControls(value)
+    if (id) onLocate?.(id)
   }
   function choose(id) {
     if (editing && (draft.id || draft.name || draft.nodes.length)) return setPendingChoice({ id })
@@ -286,6 +286,7 @@ export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, o
       setData(before => ({ workflows: [value, ...(before?.workflows ?? []).filter(w => w.id !== value.id)], runs: before?.runs ?? [] }))
       setEditing(false)
       setNotice('已保存工作流 v' + value.revision)
+      onLocate?.(value.id)
     })
   }
   function start() {
@@ -294,6 +295,7 @@ export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, o
       setData(before => ({ workflows: before.workflows, runs: [value, ...before.runs.filter(r => r.id !== value.id)] }))
       setActiveRun(value.id)
       setNotice('已启动工作流 v' + revision)
+      onLocate?.(id, value.id)
     })
   }
   function imported(value) {
@@ -303,6 +305,7 @@ export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, o
       setDraft(value)
       setEditing(false)
       resetControls(value)
+      onLocate?.(value.id)
     }
     reloadData()
   }
@@ -368,5 +371,7 @@ export function Workflows({ workspace, bots, tasks, client, refresh, readOnly, o
         current.id && button('撤销更改', () => open(current.id), { disabled: busy })),
       current.id && !editing && h('details', null, h('summary', null, '从 CI 运行 · v' + current.revision),
         h('code', { className: 'gb-flow-command' }, 'godbot run --workflow ' + current.id + ' --revision ' + current.revision + ' --wait')),
-      current.id && h(History, { key: current.id + '/' + activeRun, runs: data?.runs ?? [], workflow: current, tasks, activeId: activeRun, onTask })))
+      current.id && h(History, { key: current.id, runs: data?.runs ?? [], workflow: current, tasks, activeId: activeRun, onTask,
+        onSelect: runId => { setActiveRun(runId); onLocate?.(current.id, runId) },
+      })))
 }

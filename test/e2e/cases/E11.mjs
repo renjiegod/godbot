@@ -125,6 +125,7 @@ export default async function E11(context) {
     await unlink(declared)
     await writeFile(declared,fileText)
     assert.equal((await a.request(presentedPath+'/files/'+offered.id)).value,fileText)
+    await host.bot('update-bot',{id:worker.id,permission:'workspace-write'})
     const mark = await sendTicket(host,worker,'write')
     const approval = await until(async () => (await a.request(fullPath)).value.approvals?.find(c=>c.tool===names.write),'shared full-team approval')
     assert.equal((await a.request(privatePath+'/approve',{id:approval.id,choice:'allow'})).status,404)

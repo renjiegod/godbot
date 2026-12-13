@@ -20,7 +20,7 @@ function toolRuns(flow, members) {
       }
       const member = members.get(child)
       if (member) {
-        if (run.length && run[0].turn !== member.turn) finish()
+        if (run.length && run[0].turnKey !== member.turnKey) finish()
         run.push(member)
       } else if (child.hasAttribute('data-step-process')) {
         const body = child.querySelector(':scope > [data-step-process-body]')
@@ -45,7 +45,8 @@ function createLayout(flow) {
   function publish(member, view) {
     const last = member.view
     if (last === view || (last && view && last.open === view.open && last.count === view.count &&
-      last.running === view.running && last.concealed === view.concealed)) return
+      last.running === view.running && last.concealed === view.concealed &&
+      last.toolName === view.toolName && last.toolTarget === view.toolTarget)) return
     member.view = view
     member.publish(view)
   }
@@ -55,9 +56,15 @@ function createLayout(flow) {
     expanded.clear()
     for (const run of toolRuns(flow, members)) {
       let count = 0, running = 0
+      let toolName, toolTarget
       for (const { element } of run) {
-        count += Number(element.dataset.gbToolCount)
-        running += Number(element.dataset.gbToolRunning)
+        const { gbToolCount, gbToolRunning, gbToolName, gbToolTarget } = element.dataset
+        count += Number(gbToolCount)
+        running += Number(gbToolRunning)
+        if (gbToolName) {
+          toolName = gbToolName
+          toolTarget = gbToolTarget
+        }
       }
       if (count < 2) {
         run[0].grouped = false
@@ -66,12 +73,13 @@ function createLayout(flow) {
       }
       const [first, ...rest] = run
       const focus = flow.ownerDocument.activeElement
-      // Appending to a run keeps its disclosure open. If a lone call gains a
-      // sibling while someone is interacting with it, keep that call visible.
-      const open = run.some(member => previouslyExpanded.has(member) || (!member.grouped && member.element.contains(focus)))
+      // A lone call that gains a sibling stays visible while its receipt is open,
+      // or while the user is interacting with it.
+      const open = run.some(member => previouslyExpanded.has(member) ||
+        (!member.grouped && (member.element.contains(focus) || member.element.querySelector('.gb-execution-tool[open]'))))
       if (open) expanded.add(first)
       for (const member of run) member.grouped = true
-      publish(first, { count, running, open })
+      publish(first, { count, running, open, toolName, toolTarget })
       for (const member of rest) publish(member, open ? null : concealed)
     }
   }
@@ -91,12 +99,12 @@ function createLayout(flow) {
   })
   observer.observe(flow, {
     childList: true, subtree: true,
-    attributeFilter: ['data-gb-tool-count', 'data-gb-tool-running'],
+    attributeFilter: ['data-gb-tool-count', 'data-gb-tool-running', 'data-gb-tool-name', 'data-gb-tool-target'],
   })
 
   return {
-    add(element, turn, update) {
-      const member = { element, turn, publish: update, grouped: false }
+    add(element, turnKey, update) {
+      const member = { element, turnKey, publish: update, grouped: false }
       members.set(element, member)
       schedule()
       return {
@@ -118,7 +126,7 @@ function createLayout(flow) {
   }
 }
 
-export function observeToolGroups(element, turn, publish) {
+export function observeToolGroups(element, turnKey, publish) {
   const flow = element.closest('[data-slot="conversation.chat.flow"]')
   if (!flow) return
   let layout = layouts.get(flow)
@@ -126,5 +134,5 @@ export function observeToolGroups(element, turn, publish) {
     layout = createLayout(flow)
     layouts.set(flow, layout)
   }
-  return layout.add(element, turn, publish)
+  return layout.add(element, turnKey, publish)
 }

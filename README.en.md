@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="src/host/assets/godbot-icon-936d999aa57c.svg" width="76" alt="">
+<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="76" alt="">
 
 <h1>Godbot</h1>
 
@@ -168,23 +168,23 @@ go build -o ./godbot ./cmd/godbot
 GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
 ```
 
-Open the one-time sign-in link printed in the terminal. [Workbench guide (中文)][guide] · [Feature coverage](https://github.com/renjiegod/godbot/blob/v1.1.89/FEATURE_PARITY.md) · [Verification records](https://github.com/renjiegod/godbot/blob/v1.1.89/VERIFICATION.md)
+Open the one-time sign-in link printed in the terminal. [Workbench guide (中文)][guide] · [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
 
 ## License
 
 Godbot is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES).
 
-[guide]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#团队工作台
-[cli]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#在页面中登录本机-cli
-[board]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#在工作看板跟进任务
-[native]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#接手-bot-的原生-agent
-[sandbox]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号
-[routing]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#为-bot-选择-agent-路由
-[automation]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#自动化
-[workflow]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流
-[workers]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/computer-cluster.md#run-tasks-on-workers
-[remote]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/computer-cluster.md#request-a-terminal-or-desktop-from-a-workbench
-[mac]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控
-[install]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/update.md#install
-[update]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/update.md#update
-[vault]: https://github.com/renjiegod/godbot/blob/v1.1.89/docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage
+[guide]: docs/user-guide.zh-CN.md#团队工作台
+[cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli
+[board]: docs/user-guide.zh-CN.md#在工作看板跟进任务
+[native]: docs/user-guide.zh-CN.md#接手-bot-的原生-agent
+[sandbox]: docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号
+[routing]: docs/user-guide.zh-CN.md#为-bot-选择-agent-路由
+[automation]: docs/user-guide.zh-CN.md#自动化
+[workflow]: docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流
+[workers]: docs/go-rewrite/computer-cluster.md#run-tasks-on-workers
+[remote]: docs/go-rewrite/computer-cluster.md#request-a-terminal-or-desktop-from-a-workbench
+[mac]: docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控
+[install]: docs/go-rewrite/update.md#install
+[update]: docs/go-rewrite/update.md#update
+[vault]: docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage

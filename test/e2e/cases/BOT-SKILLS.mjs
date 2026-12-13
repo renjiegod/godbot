@@ -43,6 +43,20 @@ else {
       !(await state()).partsRunning?.[bot.id], bot.name + ' finished greeting')
   }
   const fileFor = bot => join(host.home, 'godbot', 'web', 'team-workspace', 'skills', 'bots', bot.id, name, 'SKILL.md')
+  if (candidate.kind === 'go') {
+    // Neither Bot has a personal skill yet, so its catalog cannot supply the workflow.
+    const greeting = host.model.calls.find(call => call.sessionId === first.id && call.body.tools?.length)
+    const trace = (await readFile(record, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+    const nativeStartup = trace.find(row => row.method === 'thread/start')
+    for (const [label, instructions] of [
+      ['built-in model', JSON.stringify(greeting?.body.system ?? '')],
+      ['native CLI', nativeStartup?.params.developerInstructions ?? ''],
+    ]) {
+      assert.ok(/read_bot_skill[^.]*with no arguments/u.test(instructions), label + ' can discover the directory and inventory')
+      assert.ok(/save_bot_skill[^\n]*complete SKILL\.md/u.test(instructions), label + ' can create or edit the full skill file')
+    }
+    note('empty-personal-skill-instructions', { builtIn: true, nativeCLI: true })
+  }
   const firstBody = markdown('Check the first workflow.', 'FIRST_VERIFICATION_RESULT')
   const secondBody = markdown('Check the second workflow.', 'SECOND_VERIFICATION_RESULT')
   const nativeBody = markdown('Check the CLI workflow.', 'NATIVE_VERIFICATION_RESULT')

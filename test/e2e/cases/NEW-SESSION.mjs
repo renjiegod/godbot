@@ -4,12 +4,13 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { until } from '../host.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
 
-// New session in a Bot's own chat: the labelled button in the chat's top bar, the
-// details panel and the sidebar menu each start one fresh part, the view stays on the
-// Bot, and a part nobody has talked in yet (a greeting, or a New session just made)
-// gets no second one on top. While the Bot works, the part it leaves keeps running in
-// the background and the fresh one still opens as the Bot's own chat. Sessions are named
-// by the first thing the user asked in them, and any of them opens while another works.
+// New session in a Bot's own chat: the labelled button in the chat's top bar and the
+// sidebar menu each start one fresh part, the view stays on the Bot, and a part nobody
+// has talked in yet (a greeting, or a New session just made) gets no second one on top.
+// While the Bot works, the part it leaves keeps running in the background and the fresh
+// one still opens as the Bot's own chat. Sessions are named by the first thing the user
+// asked in them, and any of them opens from the chat's session menu while another works.
+// The details panel keeps no session list of its own.
 export default async function newSession({ makeHost, candidate, note }) {
   const host = await makeHost()
   await host.install(candidate)
@@ -17,6 +18,8 @@ export default async function newSession({ makeHost, candidate, note }) {
   await openFullTeam(host)
   const { page } = host
   const tag = randomUUID().slice(0, 8)
+  const isGo = candidate.kind === 'go'
+  const modelCallsOf = sessionId => host.model.calls.filter(call => call.sessionId === sessionId && (call.body.tools ?? []).length > 0)
   host.model.reply = body => 'Fixture reply ' + tag + ' #' + body.messages.length
   const bot = await host.bot('create-bot', { name: 'Session Tester', model: 'deepseek-official/deepseek-flash' })
   await until(async () => (await host.bot('chat', { botId: bot.id })).items?.some(item => item.kind === 'bot'), 'the Bot greeted the user')
@@ -79,35 +82,70 @@ export default async function newSession({ makeHost, candidate, note }) {
   assert.equal(await host.bot('bot-new-part', { botId: bot.id }), false, 'the host turns a New session on an empty part away')
   await staysAt(second, 'an empty part got no second New session')
 
-  // The first message goes out with one opening, and nothing of the session it left:
-  // a New session starts from zero, as a new chat does.
+  // A new conversation carries no chat from the one it left.
+  if (isGo) {
+    assert.ok(!(await host.bot('state')).partsRunning?.[second.current], 'the empty conversation is idle')
+    assert.equal(modelCallsOf(second.current).length, 0, 'opening the conversation sends no model request')
+  }
   const calls = host.model.calls.length
   await talk('Second question ' + tag)
   const sent = host.model.calls.slice(calls).filter(call => (call.body.tools ?? []).length > 0).map(call => JSON.stringify(call.body.messages))
-  const handoffs = sent.map(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length)
-  assert.ok(handoffs.length > 0 && handoffs.every(count => count === 1), 'each request of the fresh part opens with one opening: ' + JSON.stringify(handoffs))
+  let handoffs
+  if (isGo) {
+    const real = modelCallsOf(second.current)
+    assert.equal(real.length, 1, 'the first message starts one model request')
+    assert.ok(JSON.stringify(real[0].body.messages).includes('Second question ' + tag))
+  } else {
+    handoffs = sent.map(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length)
+    assert.ok(handoffs.length > 0 && handoffs.every(count => count === 1), 'each request of the fresh part opens with one opening: ' + JSON.stringify(handoffs))
+  }
   assert.ok(sent.every(text => !text.includes('First question ' + tag) && !/\[Handoff · part \d+\]/u.test(text)), 'nothing of the session it left came over')
   await page.locator('.bt-part-fresh').waitFor({ state: 'detached' })
 
-  // The details panel starts the next one from the row above its session list.
-  const panelButton = page.locator('.bt-new-session-panel')
-  const openPanel = async () => {
-    if (await panelButton.isVisible()) return
-    await page.locator('.bt-head .bt-pill').click()
-    await panelButton.waitFor()
+  // The chat's top bar lists the Bot's sessions in a menu beside New session: a button
+  // that opens them, each by the first thing the user asked in it.
+  const menuButton = page.locator('.bt-head .bt-smenu-btn')
+  const menuItems = page.locator('.bt-smenu-item')
+  const menuFirst = menuItems.first().locator('.bt-smenu-title')
+  const openMenu = async () => {
+    if (await menuItems.count() > 0) return
+    await menuButton.click()
+    await menuItems.first().waitFor()
   }
-  await openPanel()
-  assert.equal(await panelButton.getAttribute('data-state'), 'ready')
+  const closeMenu = async () => {
+    if (await menuItems.count() === 0) return
+    await menuButton.click()
+    await menuItems.first().waitFor({ state: 'detached' })
+  }
+  // Picking a session closes the menu; wait until it is gone before the next one.
+  const pick = async (item) => {
+    await openMenu()
+    await item.click()
+    await menuItems.first().waitFor({ state: 'detached' })
+  }
 
-  const rows = page.locator('.bt-agent-session')
+  // The details panel holds no session list and starts no session.
+  const panel = page.locator('.bt-panel .bt-drawer-id')
+  if (!(await panel.isVisible())) {
+    await page.locator('.bt-head .bt-pill').click()
+    await panel.waitFor()
+  }
+  assert.equal(await page.locator('.bt-panel .bt-section-title').filter({ hasText: /^会话$/u }).count(), 0, 'the details panel has no Sessions section')
+  assert.equal(await page.locator('.bt-panel .bt-new-session, .bt-panel .bt-agent-session').count(), 0, 'the details panel lists no sessions')
+  await host.capture('new-session-details-panel')
+  await page.keyboard.press('Escape')
+  await until(async () => (await page.locator('.bt-head .bt-pill').getAttribute('aria-expanded')) !== 'true', 'the details panel closed')
+
   // Each session is listed by the first thing the user asked in it.
   const openEarlier = async ({ session, message, otherMessage }) => {
     const label = message + tag
-    await rows.getByText(label, { exact: true }).click()
+    await pick(menuItems.getByText(label, { exact: true }))
     await until(async () => (await partsOf()).current === session, `${label} became the Bot's current part`)
     await scroller.getByText(message + tag, { exact: true }).waitFor()
     assert.equal(await scroller.getByText(otherMessage + tag, { exact: true }).count(), 0, 'the other transcript stays in its own session')
-    assert.equal(await page.locator('.bt-agent-session.is-current .bt-agent-session-name').innerText(), label, 'the active row keeps the name the user clicked')
+    await openMenu()
+    assert.equal(await menuItems.filter({ hasText: label }).getAttribute('aria-checked'), 'true', 'the menu checks the session the user clicked')
+    await closeMenu()
   }
   const firstSession = { session: first.current, message: 'First question ', otherMessage: 'Second question ' }
   const secondSession = { session: second.current, message: 'Second question ', otherMessage: 'First question ' }
@@ -123,16 +161,14 @@ export default async function newSession({ makeHost, candidate, note }) {
   await page.waitForTimeout(6000)
   assert.equal((await page.locator('.bt-head .bt-pill-name').first().textContent())?.trim(), bot.name, 'the view stays with the Bot whose part moved')
   await openBotChat(host, bot)
-  await openPanel()
   await openEarlier(secondSession)
 
-  await host.capture('new-session-details-panel-ready')
-  await panelButton.click()
+  await button.click()
   const third = await until(async () => {
     const parts = await partsOf()
     return parts.earlier.length === 2 ? parts : undefined
-  }, 'the details panel started a fresh part')
-  await waitState('empty', 'the panel part reads as a new session')
+  }, 'the top bar started a third part')
+  await waitState('empty', 'the third part reads as a new session')
 
   // Two clicks in a row make one part.
   await talk('Third question ' + tag)
@@ -162,21 +198,20 @@ export default async function newSession({ makeHost, candidate, note }) {
 
   // The session list: newest first, the empty current session named for what it is and
   // every other one by the first thing the user asked in it.
-  await openPanel()
-  assert.equal(await panelButton.getAttribute('aria-disabled'), 'true')
-  await until(async () => (await rows.count()) === 5, 'the panel lists the five sessions')
+  assert.equal(await button.getAttribute('aria-disabled'), 'true', 'the empty current session offers no New session')
+  await openMenu()
+  await until(async () => (await menuItems.count()) === 5, 'the menu lists the five sessions')
   const named = ['Fourth question ' + tag, 'Third question ' + tag, 'Second question ' + tag, 'First question ' + tag]
   let names
   await until(async () => {
-    names = await page.locator('.bt-agent-session .bt-agent-session-name').allInnerTexts()
+    names = await page.locator('.bt-smenu-title').allInnerTexts()
     return JSON.stringify(names) === JSON.stringify(['新会话', ...named])
   }, 'the sessions are named by their first message, newest first').catch((error) => { throw new Error(error.message + ' ' + JSON.stringify(names)) })
-  await host.capture('new-session-details-panel')
+  await host.capture('new-session-session-menu')
 
   // While the Bot is working, a New session leaves the part it works in running in the
-  // background and opens one with nothing carried over. That part still opens with a turn
-  // of its own: DSH takes a Session no turn has started in for a blank conversation and
-  // swaps the Bot's message box for its workspace picker.
+  // background and opens one with nothing carried over. DSH needs an opening turn to
+  // keep its composer visible. The standalone host displays its composer immediately.
   const holds = new Map()
   const replies = host.model.reply
   host.model.reply = async (body, call) => {
@@ -221,41 +256,43 @@ export default async function newSession({ makeHost, candidate, note }) {
   assert.equal(await page.locator('[class*="composerHero"]').count(), 0, 'the Bot keeps its own message box, not DSH\'s workspace picker')
   const top = await host.bot('earlier', { sessionId: busy.after.current })
   assert.ok(top.startedAt >= busy.clickedAt - 5000, 'the new thread begins when it was made, not with the Bot: ' + top.startedAt)
-  // The opening turn is answered with the fixed line. Godbot's own requests (a memory
-  // review of the earlier messages, say) may name the part too; a turn carries the
-  // Bot's tools.
-  await until(async () => (await state()).partsRunning?.[busy.after.current] !== true, 'the opening turn ended')
-  const openingTurns = host.model.calls.filter(call => call.sessionId === busy.after.current && (call.body.tools ?? []).length > 0)
-  assert.equal(openingTurns.length, 0, 'opening the part asked the model nothing')
+  if (isGo) {
+    assert.ok(!(await state()).partsRunning?.[busy.after.current], 'the fresh conversation stays idle with the previous one still running')
+  } else {
+    await until(async () => (await state()).partsRunning?.[busy.after.current] !== true, 'the opening turn ended')
+  }
+  assert.equal(modelCallsOf(busy.after.current).length, 0, 'opening the part asked the model nothing')
   const opened = await host.bot('chat', { botId: bot.id })
   assert.equal(opened.sessionId, busy.after.current)
   assert.ok(!opened.items.some(item => item.kind === 'bot'), 'the opening shows no reply: ' + JSON.stringify(opened.items))
-  await openPanel()
+  await openMenu()
   // The earlier sessions went on with the running one's thread and stay in the list.
-  await until(async () => JSON.stringify(await page.locator('.bt-agent-session .bt-agent-session-name').allInnerTexts()) === JSON.stringify([busyText, '新会话', ...named]),
-    'the panel pins the running session above the newer empty session')
-  assert.equal(await rows.first().locator('.bt-agent-session-run').count(), 1, 'the background session is marked running')
-  await page.locator('.bt-agent-sessions-warn').waitFor()
+  await until(async () => JSON.stringify(await page.locator('.bt-smenu-title').allInnerTexts()) === JSON.stringify([busyText, '新会话', ...named]),
+    'the menu pins the running session above the newer empty session')
+  await until(async () => (await menuItems.filter({ hasText: busyText }).getAttribute('data-tone').catch(() => null)) === 'run', 'the background session is marked running')
   await host.capture('new-session-busy-fresh-part')
+  await closeMenu()
 
   // The part it left answers in the background. Going back to it leaves the busy-time
   // part nobody talked in out of the list.
   busy.release()
   await until(async () => (await state()).partsRunning?.[busy.left] !== true, 'the background part finished its answer')
-  await rows.filter({ hasText: busyText }).click()
+  await pick(menuItems.filter({ hasText: busyText }))
   await until(async () => (await threadNow()).current === busy.left, 'the background part became current again')
   await until(async () => (await state()).emptyParts?.[bot.id]?.includes(busy.after.current), 'the host counts the busy-time part as empty')
   // The part it went back to and its four earlier ones, all talked in; the busy-time part
   // would make a sixth row.
   let listed
+  await openMenu()
   await until(async () => {
-    listed = await page.locator('.bt-agent-session').allInnerTexts()
+    listed = await page.locator('.bt-smenu-title').allInnerTexts()
     return listed.length === 5
   }, 'the list leaves the empty busy-time part out').catch(async (error) => {
     const now = await state()
     const value = now.bots.find(entry => entry.id === bot.id)
-    throw new Error(error.message + ' ' + JSON.stringify({ listed, panel: await panelButton.isVisible(), current: value.sessionId, parts: value.parts, open: value.openParts, empty: now.emptyParts?.[bot.id], running: now.partsRunning }))
+    throw new Error(error.message + ' ' + JSON.stringify({ listed, current: value.sessionId, parts: value.parts, open: value.openParts, empty: now.emptyParts?.[bot.id], running: now.partsRunning }))
   })
+  await closeMenu()
   await page.getByText('Answer to ' + busyText).first().waitFor()
 
   // A busy-time part answers like any other once the user talks in it, with nothing from
@@ -264,13 +301,19 @@ export default async function newSession({ makeHost, candidate, note }) {
   const again = await busyNewSession(againText)
   await waitState('empty', 'the second busy-time part reads as a new session')
   const beforeTalk = host.model.calls.length
+  if (isGo) assert.equal(modelCallsOf(again.after.current).length, 0, 'the new conversation has made no request')
   await talk('After the busy one ' + tag)
   // The part's own turns; a memory review that names the part carries no tools.
   const freshCalls = host.model.calls.slice(beforeTalk)
     .filter(call => call.sessionId === again.after.current && (call.body.tools ?? []).length > 0)
     .map(call => JSON.stringify(call.body.messages))
   assert.ok(freshCalls.length > 0, 'the busy-time part asked the model')
-  assert.ok(freshCalls.every(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length === 1), 'each request opens with the one opening')
+  if (isGo) {
+    assert.equal(freshCalls.length, 1, 'the first message starts one request while the prior conversation runs')
+    assert.equal((await state()).partsRunning?.[again.left], true, 'the previous conversation is still running')
+  } else {
+    assert.ok(freshCalls.every(text => (text.match(/\[Handoff · new conversation\]/gu) ?? []).length === 1), 'each request opens with the one opening')
+  }
   assert.ok(freshCalls.every(text => !text.includes(againText) && !text.includes(busyText)), 'nothing from the part it left came over')
   again.release()
   await until(async () => (await state()).partsRunning?.[again.left] !== true, 'the second background part finished its answer')
@@ -284,8 +327,7 @@ export default async function newSession({ makeHost, candidate, note }) {
   const working = (await threadNow()).current
   await host.bot('send', { sessionId: bot.id, text: parallelText })
   await until(() => host.model.calls.some(call => JSON.stringify(call.body.messages.at(-1) ?? '').includes(parallelText)), 'the Bot is working on ' + parallelText)
-  await openPanel()
-  await rows.filter({ hasText: 'First question ' + tag }).click()
+  await pick(menuItems.filter({ hasText: 'First question ' + tag }))
   await until(async () => (await threadNow()).current === first.current, 'an earlier session opened while the Bot works')
   assert.ok((await threadNow()).open.includes(working), 'the session at work went on in the background')
   assert.equal((await state()).partsRunning?.[working], true, 'and is still working')
@@ -299,21 +341,8 @@ export default async function newSession({ makeHost, candidate, note }) {
   assert.equal((await state()).partsRunning?.[working], true, 'the background session is still working')
   // The chat's top bar lists the Bot's sessions in a menu, the running one marked and the
   // open one checked; the sidebar lists none.
-  const menuButton = page.locator('.bt-head .bt-smenu-btn')
-  const menuItems = page.locator('.bt-smenu-item')
-  const menuFirst = menuItems.first().locator('.bt-smenu-title')
   const firstLabel = 'First question ' + tag
   const secondLabel = 'Second question ' + tag
-  const openMenu = async () => {
-    if (await menuItems.count() > 0) return
-    await menuButton.click()
-    await menuItems.first().waitFor()
-  }
-  const closeMenu = async () => {
-    if (await menuItems.count() === 0) return
-    await menuButton.click()
-    await menuItems.first().waitFor({ state: 'detached' })
-  }
   await until(async () => (await menuButton.locator('.bt-smenu-dot').count()) === 1, 'the menu button shows a session at work elsewhere')
   await openMenu()
   const workingItem = menuItems.filter({ hasText: 'After the busy one ' + tag })
@@ -342,8 +371,7 @@ export default async function newSession({ makeHost, candidate, note }) {
   await scroller.getByText('Answer to ' + parallelText).first().waitFor()
   // An earlier session of a background thread opens while the Bot is idle too: the idle
   // one joins the earlier sessions.
-  await openPanel()
-  await rows.filter({ hasText: 'Second question ' + tag }).click()
+  await pick(menuItems.filter({ hasText: 'Second question ' + tag }))
   await until(async () => (await threadNow()).current === second.current, 'an earlier session of a background thread opened')
   assert.ok((await threadNow()).earlier.includes(working), 'the idle session joined the earlier ones')
 
@@ -371,8 +399,6 @@ export default async function newSession({ makeHost, candidate, note }) {
   await until(async () => (await menuFirst.textContent()) === firstLabel, 'the already open menu moved the recently active session to the top')
   assert.equal(await menuItems.first().getAttribute('aria-checked'), 'true')
   await closeMenu()
-  await openPanel()
-  await until(async () => (await rows.first().locator('.bt-agent-session-name').textContent()) === firstLabel, 'the details list has the same order')
 
   // The names come back after a restart: each one is read from its session's record,
   // archived sessions included, as for sessions made before names were kept.

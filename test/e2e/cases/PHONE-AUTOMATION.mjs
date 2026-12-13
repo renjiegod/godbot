@@ -72,7 +72,8 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
 
     await openBotChat(host, main)
     const webChip = host.page.locator('[data-composer-card] .gb-auto-chat-chip')
-    await webChip.getByText(phoneTitle, { exact: true }).waitFor()
+    await webChip.locator('svg').waitFor()
+    assert.equal(await webChip.textContent(), '')
     await webChip.click()
     const webPanel = host.page.getByRole('dialog', { name: /^(会话定时任务|Conversation schedules)$/u })
     const webRow = webPanel.getByRole('article', { name: phoneTitle })
@@ -116,9 +117,12 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     await row.locator('.gb-auto-row').click()
     await row.getByRole('button', { name: /^(暂停|Pause)$/u }).click()
     await row.getByText(/^(已暂停|Paused)$/u).waitFor()
-    await tap('the assignment on the phone', title)
-    await ui.waitFor(nodes => ui.find(nodes, 'Resume automation', '恢复'), 'the Web pause reflected on Android')
-    await tap('resume the assignment on Android', 'Resume automation', '恢复')
+    // The phone sorts by next run. Pausing removes that timestamp and can move
+    // the assignment between reading its coordinates and tapping it.
+    await tap('show assignments on Android', 'Assignments', '派工')
+    await ui.waitFor(nodes => ui.find(nodes, title) && ui.find(nodes, 'Paused', '已暂停'), 'the Web pause reflected on Android')
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, title), 'the paused assignment on the phone'))
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Resume automation', '恢复'), 'resume the assignment on Android'))
     await row.getByRole('button', { name: /^(暂停|Pause)$/u }).waitFor({ timeout: 20_000 })
     const status = (await call('view')).items.find(item => item.id === assignment.id)
     assert.equal(status.status, 'active')

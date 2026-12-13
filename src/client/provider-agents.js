@@ -179,7 +179,7 @@ function ProviderList({ rows, AgentLogo, select, focusRoute }) {
   return h('ul', { className:'bt-set-card gb-pr-list' }, rows.map(row => {
     const accounts = row.accounts
     const preferred = accounts?.defaultAvailable !== false && accounts?.accounts.find(a => a.id === accounts.defaultAccountId)
-    const subtitle = preferred?.id ? '首选 · ' + preferred.name
+    const subtitle = row.builtin ? t('Built-in agent') : preferred?.id ? '首选 · ' + preferred.name
       : preferred?.identity?.email || row.path || (row.custom ? row.command : '本机未检测到 CLI')
     const state = typeof row.signedIn === 'boolean' ? (row.signedIn ? '本机已登录' : '本机未登录') : ''
     const version = String(row.version ?? '').replace(/\s*\([^)]*\)\s*$/u, '').trim()
@@ -193,19 +193,19 @@ function ProviderList({ rows, AgentLogo, select, focusRoute }) {
   }))
 }
 
-export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentForm, readOnly, SignIn, initialSection = 'providers', initialRoute = '', openSandboxSettings }) {
+export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentForm, readOnly, SignIn, initialSection: section = 'providers', initialRoute: route = '', onNavigate, openSandboxSettings, builtin, builtinSettings }) {
   const [view, setView] = useState(null)
   const [catalog, setCatalog] = useState(null)
-  const [route, setRoute] = useState(initialRoute)
   const [adding, setAdding] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loading, setLoading] = useState(true)
-  const [section,setSection] = useState(initialSection)
   const [period,setPeriod] = useState('week')
-  const localUsage = useLocalConsumption(call, section === 'usage' || Boolean(route))
+  const builtinOpen = Boolean(builtin && route === builtin.route)
+  const localUsage = useLocalConsumption(call, section === 'usage' || Boolean(route && !builtinOpen))
   const focusRoute = useRef(null)
+  const builtinTitle = useRef(null)
   const loadId = useRef(0)
   const pending = useRef(false)
   const mounted = useRef(false)
@@ -220,10 +220,14 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
     setLoading(false)
   }, [client, call])
   useEffect(() => {
+    if (builtinOpen) {
+      builtinTitle.current?.focus()
+      return
+    }
     mounted.current = true
     void load()
     return () => { mounted.current = false; loadId.current++ }
-  }, [load])
+  }, [load, builtinOpen])
   async function customAction(endpoint, payload) {
     await call(endpoint, payload)
     await load()
@@ -255,20 +259,28 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
   const consumption = localUsage.usage?.providers?.find(provider => provider.route === route)
   const current = usageDetail(route,rows,consumption)
   const filter = query.trim().toLowerCase()
-  const visible = rows.filter(row => [row.name,row.route,row.command].some(text => text?.toLowerCase().includes(filter)))
-  const primary = visible.filter(row => row.installed || row.isolated || row.custom || row.kind)
+  const choices = builtin ? [{ ...builtin, builtin: true }, ...rows] : rows
+  const visible = choices.filter(row => [row.name,row.route,row.command].some(text => text?.toLowerCase().includes(filter)))
+  const primary = visible.filter(row => row.builtin || row.installed || row.isolated || row.custom || row.kind)
   const missing = visible.filter(row => !primary.includes(row))
-  const back = () => { focusRoute.current = route; setRoute('') }
+  const select = next => onNavigate(section, next)
+  const back = () => { focusRoute.current = route; select('') }
   const refresh = () => load(true)
-  const list = choices => h(ProviderList, { rows:choices, AgentLogo, select:setRoute, focusRoute })
+  const list = entries => h(ProviderList, { rows:entries, AgentLogo, select, focusRoute })
   return h('div', { className:'gb-providers','data-godbot-provider-agents':true },
     h('style', null, style),
+    builtinOpen ? h('section', { className:'gb-pr-detail', 'data-provider-detail':builtin.route, 'aria-label':builtin.name },
+      h('button', { type:'button', className:'gb-pr-back', onClick:back, 'aria-label':t('Back to local agents') },
+        h(Icon, { name:'back',size:15 }), t('Local agents')),
+      h('div', { className:'gb-pr-title' }, h(AgentLogo, { route:builtin.route, name:builtin.name, size:36 }),
+        h('h3', { ref:builtinTitle, tabIndex:-1 }, builtin.name)),
+      builtinSettings()) : h(Fragment, null,
     error && h('div', { role:'alert', className:'bt-error' }, error, ' ', h(Button, { onClick:() => load(), disabled:loading }, '重试')),
     !current && h('div',{className:'gb-pr-periods',role:'group','aria-label':'本地 Agent 视图'},
-      ['providers','usage'].map(id=>h('button',{key:id,type:'button','data-agent-action':id,'aria-pressed':section===id,onClick:()=>setSection(id)},id==='usage'?'用量':'提供商'))),
+      ['providers','usage'].map(id=>h('button',{key:id,type:'button','data-agent-action':id,'aria-pressed':section===id,onClick:()=>onNavigate(id, '')},id==='usage'?'用量':'提供商'))),
     current ? h(ProviderDetail, { key:route,row:current, AgentLogo,AgentForm, back,section,change,customAction,busy:busy || loading,readOnly,refresh,SignIn,
       enabled:catalog?.enabled,client,consumption,period,setPeriod,usageError:localUsage.error,openSandboxSettings }) :
-      section==='usage' ? h(UsageOverview,{rows,usage:localUsage,period,setPeriod,select:setRoute,client,readOnly,AgentLogo,focusRoute}) :
+      section==='usage' ? h(UsageOverview,{rows,usage:localUsage,period,setPeriod,select,client,readOnly,AgentLogo,focusRoute}) :
       h(Fragment, null,
         h('div', { className:'gb-pr-heading' }, h('h3', null, '本地 Agent'),
           h('div', { className:'gb-pr-actions' }, h(Button, { 'data-agent-action':'refresh', onClick:refresh, disabled:loading || busy }, loading ? '正在检测…' : '刷新'),
@@ -282,5 +294,5 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
           primary.length > 0 && list(primary),
           missing.length > 0 && (filter ? list(missing) : h('details', { className:'gb-pr-missing' },
             h('summary',null,'其他内置提供商（' + missing.length + '）'),list(missing))),
-          !visible.length && h('p', { className:'gb-pr-muted' }, '没有匹配的提供商。'))))
+          !visible.length && h('p', { className:'gb-pr-muted' }, '没有匹配的提供商。')))))
 }

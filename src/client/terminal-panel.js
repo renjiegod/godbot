@@ -10,7 +10,7 @@ import { highlightColors, terminalThemes } from './terminal-theme.js'
 import { NativeConversationView, readNativeScreen } from './native-conversation-panel.js'
 
 const agents = { claude: 'Claude Code', 'local-claude-code': 'Claude Code', codex: 'Codex', 'local-codex-cli': 'Codex',
-  antigravity: 'Antigravity', 'local-antigravity': 'Antigravity', agy: 'Antigravity', dsh: 'dsh' }
+  antigravity: 'Antigravity', 'local-antigravity': 'Antigravity', agy: 'Antigravity', 'local-opencode': 'OpenCode', dsh: 'dsh' }
 const states = { opening: '正在连接', recovering: '恢复屏幕', live: '已连接', error: '连接中断', exited: '已退出', ending: '正在交还', returned: '已交还' }
 const highlightKey = 'godbot.terminal.highlight'
 const linkHint = (/Mac|iPhone|iPad/u.test(navigator.platform) ? '⌘' : 'Ctrl') + ' + 点击打开链接'

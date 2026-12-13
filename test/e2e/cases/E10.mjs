@@ -112,6 +112,7 @@ async function scenario(host, target, { chromeUrl, docker, contextArgs, note }) 
     await host.capture(target + '-viewer')
     await panel.getByRole('button', { name: '交还给 Bot' }).click()
     if (target !== 'local') {
+      await host.bot('update-bot', { id: first.id, permission: 'workspace-write' })
       const receipt = '/profile/work/bot-receipt-' + randomUUID()
       const typed = 'bot-desktop-' + randomUUID()
       await exec(docker, [...contextArgs, 'exec', '-d', opened[0].resourceId, 'xterm', '-title', 'Bot desktop test form', '-e', 'sh', '-c',

@@ -52,27 +52,30 @@ export function modelOf(bot, roster) {
 // `{efforts, defaultEffort?}`) and its other options (`options`, model-options.js),
 // each undefined when it has none. The catalog carries the levels for models Bots use
 // and a local agent's options; any other ref asks the host once, as before.
-const traitCache = new Map()
+const traitCaches = new WeakMap()
 export function useModelTraits(served, ref, actions) {
   const [fetched, setFetched] = useState(undefined)
   useEffect(() => {
     setFetched(undefined)
     if (ref === undefined || served?.reasoning !== undefined || actions?.efforts === undefined) return undefined
+    const traitCache = traitCaches.get(actions) ?? new Map()
+    traitCaches.set(actions, traitCache)
     let live = true
-    if (traitCache.has(ref)) setFetched(traitCache.get(ref))
+    if (traitCache.has(ref)) setFetched({ ref, actions, ...traitCache.get(ref) })
     else void Promise.resolve(actions.efforts(ref)).then((value) => {
       const traits = {
         reasoning: value?.efforts ? { efforts: value.efforts, ...(value.defaultEffort === undefined ? {} : { defaultEffort: value.defaultEffort }) } : null,
         options: Array.isArray(value?.options) ? value.options : null,
       }
       traitCache.set(ref, traits)
-      if (live) setFetched(traits)
+      if (live) setFetched({ ref, actions, ...traits })
     }).catch(() => {})
     return () => { live = false }
   }, [ref, served?.reasoning !== undefined, actions])
+  const own = fetched?.ref === ref && fetched?.actions === actions ? fetched : undefined
   return {
-    reasoning: served?.reasoning ?? fetched?.reasoning ?? undefined,
-    options: served?.options ?? fetched?.options ?? undefined,
+    reasoning: served?.reasoning ?? own?.reasoning ?? undefined,
+    options: served?.options ?? own?.options ?? undefined,
   }
 }
 export const useEfforts = (served, ref, actions) => useModelTraits(served, ref, actions).reasoning
@@ -345,7 +348,7 @@ export function useAnchoredMenu() {
   const [shownPlace, leaving] = useLinger(place, MENU_EXIT_MS)
   const button = useRef(null)
   const menu = useRef(null)
-  const tick = useViewport()
+  const tick = useViewport(place !== null)
   const close = () => { setAnchor(null); setPlace(null) }
   useEffect(() => {
     if (place === null) return undefined
@@ -439,8 +442,21 @@ export function useAgentModels(actions) {
   return [reading, read]
 }
 
+export function useDraftModelTraits() {
+  const [effort, onPickEffort] = useState(undefined)
+  const [modelOptions, setModelOptions] = useState({})
+  const onPickOption = (id, value) => setModelOptions(picks => {
+    const next = { ...picks }
+    if (value === null) delete next[id]
+    else next[id] = value
+    return next
+  })
+  const reset = () => { onPickEffort(undefined); setModelOptions({}) }
+  return { traits: { effort, modelOptions }, reset, onPickEffort, onPickOption }
+}
+
 // What the model picker reads from the Bot and the roster; the popup and the inline form share it.
-function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts }) {
+function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts, fresh }) {
   const [reading, readModels] = useAgentModels(actions)
   const shown = modelOf(bot, roster)
   const current = bot.model ?? bot.appliedModel
@@ -457,15 +473,30 @@ function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPic
   // Each opening is a new number, so the rows start from the current model again even
   // when the previous menu is still playing its exit animation under a quick reopen.
   const [opening, setOpening] = useState(0)
-  const models = modelsFor(roster.models, current)
+  const latestRead = useRef(0)
+  const [modelRead, setModelRead] = useState(null)
+  const models = modelsFor(modelRead?.models ?? roster.models, current)
+  const refresh = async () => {
+    const request = ++latestRead.current
+    const isCurrent = () => request === latestRead.current
+    setModelRead({ reading: true })
+    try {
+      const result = await actions.readModelList(local ? routeOf(current) : undefined, isCurrent)
+      if (isCurrent()) setModelRead(result)
+    } catch (error) {
+      if (isCurrent()) setModelRead({ error: hostText(error?.message ?? String(error)) })
+    }
+  }
   return {
     bot, roster, shown, current, local, reasoning, picked, effortLabel, models, opening, reading, withEfforts, options, speed,
+    modelRead,
     manage: local ? undefined : manageModels(actions),
     hasEfforts: withEfforts && effortStops(reasoning).length > 0,
     hasOptions: withEfforts && hasModelOptions(options),
     // DSH settings can change the list at any time, so opening asks again.
     opened: () => {
-      if (local) readModels(routeOf(current))
+      if (fresh) void refresh()
+      else if (local) readModels(routeOf(current))
       else void actions?.refreshModels?.()
       setOpening(count => count + 1)
     },
@@ -482,8 +513,8 @@ function useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPic
 
 // The thinking level, then the model's other options.
 const modelTraits = picker => [
-  picker.hasEfforts ? h(EffortBar, { key: 'effort', reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
-  picker.hasOptions ? h(ModelOptions, { key: 'options', options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
+  picker.hasEfforts ? h(EffortBar, { key: `effort:${picker.current}`, reasoning: picker.reasoning, current: picker.picked, onPick: picker.chooseEffort }) : null,
+  picker.hasOptions ? h(ModelOptions, { key: `options:${picker.current}`, options: picker.options, picks: picker.bot.modelOptions, onPick: picker.chooseOption }) : null,
 ]
 
 // The trigger shows the model name over its provider.
@@ -502,10 +533,14 @@ const modelTrigger = (picker, { wide, button, isOpen, onClick }) => {
   h(Caret))
 }
 
-const modelScroll = ({ roster, models, current, local, reading, opening }, pick) => h('div', { className: 'bt-model-scroll' },
-  models.length > 0 ? h(ModelRows, { roster: { ...roster, models }, current, onPick: pick, opening })
-    : local ? null : h('div', { className: 'bt-model-none' }, t('No models are set up in DeepSeek Harness yet.')),
-  reading ? h('div', { className: 'bt-model-none' }, t('Reading models…')) : null)
+const modelScroll = ({ roster, models, current, local, reading, opening, modelRead }, pick) => {
+  const list = modelRead?.reading ? h('div', { className: 'bt-model-none', role: 'status' }, t('Reading models…'))
+    : modelRead?.error ? h('div', { className: 'bt-model-none', role: 'alert' }, modelRead.error)
+      : models.length > 0 ? h(ModelRows, { roster: { ...roster, models, defaultModel: modelRead?.defaultModel ?? roster.defaultModel }, current, onPick: pick, opening })
+        : local ? null : h('div', { className: 'bt-model-none' }, t('No models are set up in DeepSeek Harness yet.'))
+  return h('div', { className: 'bt-model-scroll' }, list,
+    reading ? h('div', { className: 'bt-model-none' }, t('Reading models…')) : null)
+}
 
 const manageButton = (manage, close) => h('button', { type: 'button', role: 'menuitem', onClick: () => { close(); manage() } },
   h(SlidersIcon), h('span', { className: 'bt-menu-label' }, t('Models and providers…')))
@@ -547,9 +582,9 @@ function PopupModelMenu({ bot, roster, actions, run, wide = false, onPick, onPic
 
 // The list opens under the trigger and pushes what follows it down; the Thinking slider
 // stays under the trigger, or under the list while it is open.
-function InlineModelMenu({ bot, roster, actions, run, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true }) {
+function InlineModelMenu({ bot, roster, actions, run, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true, fresh = false }) {
   const { isOpen, root, button, menu, open, close } = useInlineMenu()
-  const picker = useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts })
+  const picker = useModelPicker({ bot, roster, actions, run, onPick, onPickEffort, onPickOption, withEfforts, fresh })
   const { manage, hasEfforts, hasOptions } = picker
   const toggle = () => {
     if (isOpen) { close(); return }
@@ -665,7 +700,7 @@ export function ModelKeyCard({ model, actions, onSaved }) {
       h('button', { type: 'button', className: 'bt-q-submit', disabled: !ready, onClick: save }, busy ? t('Saving…') : t('Save'))))
 }
 
-// Where the providers are set up: the Models page of Settings.
+// Open the provider configuration for direct models.
 export const manageModels = actions => actions.openModels ?? (actions.openSettings ? () => actions.openSettings('models') : undefined)
 
 // Ways to get a first model. The DeepSeek sign-in exists only where the shell carries

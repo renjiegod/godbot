@@ -1,8 +1,9 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
-import * as ui from '@deepseek-ai/dsh-client-ui-primitives'
-import { imPlatform } from '../../host/team-runtime/shared/im-platforms.js'
-import { mentionSpans } from '../../host/team-runtime/shared/mentions.js'
+import { memo } from './react-compat.js'
+import * as ui from '#godbot-client-primitives'
+import { imPlatform } from '../../shared/im-platforms.js'
+import { mentionSpans } from '../../team/mentions.js'
 import { BotMark } from './mark.js'
 import { CheckIcon, CopyIcon } from './icons.js'
 import { dateLocale, t } from './i18n.js'
@@ -127,7 +128,7 @@ export function BotMention({ node, raw, interactive, sessionId, useRoster, actio
     : h('span', { className: 'bt-umention', 'data-static': '', title: `@${bot.name}` }, mark, node.data.label)
 }
 
-function Attachments({ attachments, renderMessageImages }) {
+export function MessageAttachments({ attachments, renderMessageImages }) {
   const compact = attachments.length > 1
   return h('div', { className: 'bt-uattach' }, attachments.map((block, index) => {
     if (block.type === 'image') {
@@ -162,7 +163,7 @@ function ProjectedContent({ data, text, shown, folded, control, roster, sessionI
   const references = openFile && openSkill ? { openFile, openSkill } : undefined
   const body = h(UserText, { text: shown, bots: mentionableBots(roster, sessionId), referenceLabels, skillNames: data.skillNames ?? [], references, actions })
   return h(Fragment, null,
-    attachments.length > 0 ? h(Attachments, { attachments, renderMessageImages }) : null,
+    attachments.length > 0 ? h(MessageAttachments, { attachments, renderMessageImages }) : null,
     text !== '' || rest.length > 0 ? h('div', { className: 'bt-ubody', title: clock(data.time), 'data-folded': folded || undefined, 'data-text-interaction-source': text !== '' ? '' : undefined, onClick },
       control ? h('div', { className: 'bt-fold-body' }, body) : body,
       control,
@@ -191,7 +192,7 @@ function HostContent({ data, prepared, shown, folded, control, loadImage, render
 }
 
 // A sent message, or one that joined a running turn ("steering").
-export function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageImages, openFile, openSkill, loadImage, renderFactorySlot }) {
+export const UserMessageCell = memo(function UserMessageCell({ node, sessionId, useRoster, actions, renderMessageImages, openFile, openSkill, loadImage, renderFactorySlot }) {
   const roster = useRoster(value => value)
   const data = node.data ?? {}
   const prepared = projects ? undefined : hostContent(data.content, data)
@@ -225,7 +226,7 @@ export function UserMessageCell({ node, sessionId, useRoster, actions, renderMes
         : h(HostContent, { ...fold, prepared, loadImage, renderFactorySlot }),
       conversation ? ((stamp || copy) && h('div', { className: 'bt-umeta' }, stamp, copy)) : stamp),
     conversation ? null : copy)
-}
+})
 
 export const USER_MESSAGE_CSS = `
 .bt-umsg{display:flex;flex-direction:row-reverse;align-items:center;justify-content:flex-start;gap:4px}

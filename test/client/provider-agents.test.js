@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { displayCli, providerChoices, providerRows } from '../../src/client/provider-agents-model.js'
+import { badgeOf, isLocalRoute, modelsFor } from '../../src/client/team-ui/agent-routes.js'
 
 const builtins = [
   { route:'local-antigravity',name:'Antigravity',command:'agy' },
@@ -67,6 +68,18 @@ test('account and alternate-workspace routes share builtin artwork without chang
   assert.equal(displayCli('local-acp-custom'),'acp-custom')
   assert.equal(displayCli('cloud'),undefined)
   assert.equal(displayCli('local-codex-cli'),'codex-cli')
+})
+
+test('native DeepSeek Harness and Cursor models stay in their respective CLI pickers', () => {
+  const dsh = { ref: 'local-dsh/["deepseek-official","deepseek-v4-pro"]' }
+  const cursor = { ref: 'local-cursor-cli/gpt-6.2-sol' }
+  const direct = { ref: 'deepseek-official/deepseek-v4-pro' }
+  const models = [dsh, cursor, direct]
+  assert.ok(isLocalRoute(dsh.ref))
+  assert.deepEqual(badgeOf('local-dsh'), ['DS', 'sky'])
+  assert.deepEqual(modelsFor(models, dsh.ref), [dsh])
+  assert.deepEqual(modelsFor(models, cursor.ref), [cursor])
+  assert.deepEqual(modelsFor(models, direct.ref), [direct])
 })
 
 test('official quota meters preserve units and unknown coverage stays separate from measured host usage', async () => {

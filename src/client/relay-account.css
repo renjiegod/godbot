@@ -1,0 +1,336 @@
+.gb-account {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  color: var(--bt-ink);
+}
+
+.gb-account h3 {
+  margin: 0;
+  padding-inline: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--bt-ink-2);
+}
+
+.gb-account p { margin: 0; }
+
+.gb-account-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 0.5px solid var(--bt-glass-rim, var(--bt-line-2));
+  border-radius: 14px;
+  background: var(--bt-card);
+  box-shadow: var(--bt-card-shadow);
+}
+
+.gb-account-heading,
+.gb-account-actions,
+.gb-account-device-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.gb-account-heading {
+  justify-content: space-between;
+  min-height: 28px;
+}
+
+.gb-account-device-row {
+  justify-content: space-between;
+}
+
+.gb-account-device-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gb-account-device-meta strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.gb-account-device-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gb-account-device-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bt-ink-3);
+  flex: none;
+}
+
+.gb-account-device-status[data-online='true']::before {
+  background: var(--bt-green, #00c972);
+}
+
+.gb-account-signed-in {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bt-sidebar) 82%, var(--bt-card));
+  border: 0.5px solid var(--bt-line);
+}
+
+.gb-account-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  box-shadow: inset 0 0 0 0.5px var(--bt-line);
+}
+
+.gb-account-identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gb-account-identity strong {
+  font-size: 13.5px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.gb-account-hint {
+  color: var(--bt-ink-2);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.gb-account-server {
+  font-family: var(--ds-font-family-code, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 11.5px;
+}
+
+.gb-account-error {
+  padding: 8px 11px;
+  border-radius: 8px;
+  background: var(--bt-danger-soft);
+  color: var(--bt-danger);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.gb-account-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.gb-account-form label,
+.gb-account-device-edit label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--bt-ink-2);
+}
+
+.gb-account-form :is(.gb-account-relay, .gb-account-actions, .gb-account-github) {
+  grid-column: 1 / -1;
+}
+
+.gb-account-github {
+  display: grid;
+  gap: 8px;
+}
+
+.gb-account .gb-account-github-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  font-weight: 550;
+}
+
+.gb-account-github-button > svg,
+.gb-account-badge > svg {
+  flex-shrink: 0;
+}
+
+.gb-account-github a {
+  color: var(--bt-accent);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.gb-account input {
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 11px;
+  border: 0.5px solid var(--bt-line-2);
+  border-radius: 9px;
+  background: var(--bt-main);
+  color: var(--bt-ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.gb-account button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 5px 13px;
+  border: 0.5px solid var(--bt-line-2);
+  border-radius: 9px;
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
+}
+
+.gb-account button.gb-account-btn-xs {
+  min-height: 28px;
+  padding: 3px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.gb-account button:hover:not(:disabled) {
+  background: var(--bt-hover);
+}
+
+.gb-account button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+
+.gb-account button.gb-account-primary {
+  background: var(--bt-accent);
+  color: var(--bt-accent-ink, #fff);
+  border-color: transparent;
+  font-weight: 550;
+}
+
+.gb-account button.gb-account-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--bt-accent) 88%, #000);
+}
+
+.gb-account button.gb-account-btn-danger:hover:not(:disabled) {
+  background: var(--bt-danger-soft);
+  border-color: color-mix(in srgb, var(--bt-danger) 28%, transparent);
+  color: var(--bt-danger);
+}
+
+.gb-account-devices {
+  border-top: 0.5px solid var(--bt-line);
+  padding-top: 10px;
+}
+
+.gb-account-devices > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 2px;
+  font-size: 12.5px;
+  font-weight: 550;
+  color: var(--bt-ink-2);
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.gb-account-devices > summary::-webkit-details-marker {
+  display: none;
+}
+
+.gb-account-devices > summary:hover {
+  color: var(--bt-ink);
+}
+
+.gb-account-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--bt-tag-bg);
+  color: var(--bt-ink-2);
+  font-size: 11px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-account-devices > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg) translateY(-1px);
+  margin-inline: auto 4px;
+  flex: none;
+  transition: transform 0.14s ease;
+}
+
+.gb-account-devices[open] > summary::after {
+  transform: rotate(-135deg) translateY(-1px);
+}
+
+.gb-account-devices-empty {
+  padding-top: 8px;
+}
+
+.gb-account-devices ul {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bt-sidebar) 68%, var(--bt-card));
+  border: 0.5px solid var(--bt-line);
+}
+
+.gb-account-devices li {
+  padding: 9px 11px;
+}
+
+.gb-account-devices li + li {
+  border-top: 0.5px solid var(--bt-line);
+}
+
+.gb-account-confirm,
+.gb-account-device-edit {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 0.5px solid var(--bt-line);
+}
+
+@media (max-width: 530px) {
+  .gb-account-form { grid-template-columns: 1fr; }
+  .gb-account :is(input, button:not(.gb-account-btn-xs)) { min-height: 38px; }
+}

@@ -82,6 +82,13 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   await host.install(candidate)
   await host.start()
   let view = await openProviderSettingsFromTeam(host)
+  if (candidate.kind === 'go') {
+    const nav = host.page.locator('.bt-settings-nav:visible')
+    assert.equal(await nav.getByRole('button', { name:/^(Models|Bot models|模型|Bot 模型)$/u }).count(), 0)
+    const builtin = await openDetail(view, 'godbot-builtin')
+    await builtin.locator('[data-model-providers]').waitFor()
+    await builtin.getByRole('button', { name:/^(Back to local agents|返回本地 Agent)$/u }).click()
+  }
   const sandboxPage = host.page.locator('[data-godbot-sandbox-setup]')
   const switcher = () => sandboxPage.getByRole('switch',{name:'启用沙箱多账号'})
   const codex = await openDetail(view,routes.codex)
@@ -183,15 +190,24 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   } finally { await fresh.close() }
   await host.page.locator('.bt-settings-nav:visible').getByRole('button',{name:/^(Bot|Bots|机器人)$/u}).click()
   await host.page.getByRole('button',{name:/^(新 Bot|New Bot|新建 Bot)$/u}).click()
-  await host.page.getByRole('button',{name:/^(本地 Agent|Local agent)$/u}).and(host.page.locator('button[aria-pressed]')).click()
-  const agyPick = host.page.locator('button.bt-cli-pick').filter({hasText:'Antigravity'})
+  const form = host.page.locator('.bt-create-inline')
+  const newName = 'Preferred sandbox Bot'
+  const name = form.locator('.bt-field input.bt-input')
+  await name.fill(newName)
+  if (candidate.kind === 'go') {
+    const builtin = form.getByRole('button', { name:/^Godbot (Built-in agent|内置 Agent)$/u })
+    assert.equal(await builtin.getAttribute('aria-pressed'), 'true')
+    await form.getByRole('button', { name:/^(Configure providers|配置模型服务商)$/u }).click()
+    await form.locator('[data-model-providers]').waitFor()
+    assert.equal(await name.inputValue(), newName)
+  } else {
+    await form.getByRole('button',{name:/^(本地 Agent|Local agent)$/u}).and(form.locator('button[aria-pressed]')).click()
+  }
+  const agyPick = form.locator('button.bt-cli-pick').filter({hasText:'Antigravity'})
   await agyPick.first().waitFor()
   assert.equal(await agyPick.count(),1,'new Bot picker groups all Antigravity accounts under one provider')
   assert.ok((await agyPick.innerText()).includes('Sandbox beta'),'new Bot picker identifies the default sandbox account')
   await agyPick.click()
-  const form = host.page.locator('.bt-create-inline')
-  const newName = 'Preferred sandbox Bot'
-  await form.locator('.bt-field input.bt-input').fill(newName)
   await form.locator('button.bt-create-go').click()
   const created = await until(async () => (await host.bot('state')).bots.find(b => b.name === newName), 'new Bot saved by its settings form')
   const selected = await preservedBot(host,created.id)

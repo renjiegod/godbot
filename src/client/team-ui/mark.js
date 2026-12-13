@@ -1,7 +1,8 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
+import { memo } from './react-compat.js'
 import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
-import { webIconUrl } from '../../host/web-icon.js'
+import { webIconUrl } from '#godbot-client-platform'
 import { reducedEffects, reducedMotion } from './motion.js'
 import { t } from './i18n.js'
 
@@ -82,7 +83,7 @@ function useGaze(ref, enabled) {
 // fidget and moment); transcript marks stay still so a long chat does not run dozens
 // of animations.
 const FIDGETS = ['hop', 'sway', 'stretch', 'look']
-export function BotMark({ bot, look: given, size = 36, state = 'idle', live = false, gaze = false, pokeable = false, label }) {
+export const BotMark = memo(function BotMark({ bot, look: given, size = 36, state = 'idle', live = false, gaze = false, pokeable = false, label }) {
   const look = given ?? lookOf(bot)
   const ref = useRef(null)
   const maskId = useRef('')
@@ -93,6 +94,10 @@ export function BotMark({ bot, look: given, size = 36, state = 'idle', live = fa
   const preferred = look.image || (look.shape === 'godbot' && look.color === 'cyan' ? webIconUrl : undefined)
   const image = preferred && preferred !== broken ? preferred : undefined
   useGaze(ref, gaze)
+  const svgMarkup = useMemo(
+    () => (image ? '' : characterMarkup(look.shape, look.color).replaceAll(MASK_ID, maskId.current)),
+    [image, look.shape, look.color],
+  )
   const common = {
     ref,
     className: poked ? 'bt-mark bt-mark-poke' : 'bt-mark',
@@ -111,8 +116,8 @@ export function BotMark({ bot, look: given, size = 36, state = 'idle', live = fa
   }
   if (image) return h('span', common, h('img', { className: 'bt-mark-img', src: image, alt: '', draggable: false, onError: () => setBroken(image) }))
   const box = shapeOf(look.shape).size
-  return h('span', common, h('svg', { viewBox: `0 0 ${box} ${box}`, dangerouslySetInnerHTML: { __html: characterMarkup(look.shape, look.color).replaceAll(MASK_ID, maskId.current) } }))
-}
+  return h('span', common, h('svg', { viewBox: `0 0 ${box} ${box}`, dangerouslySetInnerHTML: { __html: svgMarkup } }))
+})
 
 function StarIcon({ size = 8 }) {
   return h('svg', { width: size, height: size, viewBox: '0 0 10 10', 'aria-hidden': true },
@@ -144,7 +149,7 @@ function useSettled(state) {
   return settled
 }
 
-export function BotAvatar({ bot, size, state = 'idle', main, admin, badge = true, live = true, gaze = false, pokeable = false }) {
+export const BotAvatar = memo(function BotAvatar({ bot, size, state = 'idle', main, admin, badge = true, live = true, gaze = false, pokeable = false }) {
   const settled = useSettled(state)
   if (bot === undefined) return h(BotMark, { size })
   const badgeKind = !badge ? null : state === 'alert' ? 'alert' : state !== 'idle' && state !== 'waiting' ? 'working' : admin ? 'admin' : main ? 'main' : null
@@ -154,7 +159,7 @@ export function BotAvatar({ bot, size, state = 'idle', main, admin, badge = true
     badgeKind === 'alert' ? h('span', { className: 'bt-badge bt-badge-alert', 'aria-label': t('Waiting for your answer'), role: 'img' }, '?') : null,
     badgeKind === 'admin' ? h('span', { className: 'bt-badge bt-badge-admin', 'aria-label': t('Admin'), role: 'img' }, h(StarIcon)) : null,
     badgeKind === 'main' ? h('span', { className: 'bt-badge bt-badge-main', 'aria-label': t('Main Bot'), role: 'img' }, h(MainStar)) : null)
-}
+})
 
 // A group avatar seats its members' characters in the frame: two on a
 // diagonal, three in a triangle, four in a grid, and past four three plus a "+N" seat.
@@ -170,7 +175,7 @@ function clusterSeats(count, frame) {
   return [[0, 0, half], [half, 0, half], [0, half, half], [half, half, half]]
 }
 
-export function RoomAvatar({ room, roster, size = 36 }) {
+export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36 }) {
   const members = room.members.map(id => roster.byId[id]).filter(Boolean)
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
@@ -202,4 +207,4 @@ export function RoomAvatar({ room, roster, size = 36 }) {
       const bot = people[index]
       return h('span', { key: bot?.id ?? 'you', style }, seat(bot, s))
     }))
-}
+})

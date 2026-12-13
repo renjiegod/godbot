@@ -13,7 +13,7 @@ import { t } from './i18n.js'
 // rows (24px avatar, title, subtitle). Bots and groups match on name and role; past
 // messages match on their text.
 const PALETTE_EXIT_MS = 160
-export function CommandPalette({ start, token, roster, actions, useSessions }) {
+export function CommandPalette({ start, token, roster, actions, useSessions, placeholder }) {
   const [query, setQuery] = useState(start ?? '')
   const [cursor, setCursor] = useState(0)
   const [leaving, setLeaving] = useState(false)
@@ -53,12 +53,12 @@ export function CommandPalette({ start, token, roster, actions, useSessions }) {
     ...roster.bots.filter(bot => matchesName(bot.name, bot.role)).map(bot => ({
       key: bot.id, avatar: h(BotAvatar, { bot, size: 24, badge: false, live: false }), title: bot.name,
       subtitle: [bot.role, isMainOf(roster, bot.id) ? t('Main Bot') : ''].filter(Boolean).join(' · '), badge: bot.hidden ? t('Hidden') : undefined,
-      run: async () => { if (bot.hidden) await actions.setFlags(bot.id, { hidden: false }); actions.openSession(bot.id) },
+      run: async () => { if (bot.hidden && actions.setFlags) await actions.setFlags(bot.id, { hidden: false }); actions.openSession(bot.id) },
     })),
     ...roster.rooms.filter(room => matchesName(room.name)).map(room => ({
       key: room.id, avatar: h(RoomAvatar, { room, roster, size: 24 }), title: room.name, subtitle: t('{count} members', { count: room.members.length }),
       badge: room.hidden ? t('Hidden') : undefined,
-      run: async () => { if (room.hidden) await actions.setFlags(room.id, { hidden: false }); actions.openSession(room.id) },
+      run: async () => { if (room.hidden && actions.setFlags) await actions.setFlags(room.id, { hidden: false }); actions.openSession(room.id) },
     })),
   ]
   if (people.length) sections.push([t('Bots'), people])
@@ -83,7 +83,7 @@ export function CommandPalette({ start, token, roster, actions, useSessions }) {
     { key: 'cmd:bot', icon: h(PlusIcon), title: t('Create Bot'), run: () => actions.openNewChat('create') },
     { key: 'cmd:group', icon: h(PeopleIcon), title: t('Create group chat'), run: () => actions.openNewChat('group') },
     { key: 'cmd:settings', icon: h(GearIcon), title: t('Settings'), run: () => actions.openSettings('general') },
-  ].filter(command => matchesName(command.title))
+  ].filter(command => (command.key === 'cmd:settings' ? actions.openSettings : actions.openNewChat) && matchesName(command.title))
   if (commands.length) sections.push([t('Commands'), commands])
   const rows = sections.flatMap(([, items]) => items)
   const active = Math.min(cursor, Math.max(rows.length - 1, 0))
@@ -106,7 +106,7 @@ export function CommandPalette({ start, token, roster, actions, useSessions }) {
       h('div', { className: 'bt-palette-head' },
         h('span', { className: 'bt-palette-glyph', 'aria-hidden': true }, h(SearchIcon)),
         h('input', {
-          autoFocus: true, value: query, placeholder: t('Search Bots, chats and messages'), 'aria-label': t('Search'),
+          autoFocus: true, value: query, placeholder: placeholder ?? t('Search Bots, chats and messages'), 'aria-label': t('Search'),
           role: 'combobox', 'aria-expanded': true, 'aria-controls': 'bt-palette-list',
           onChange: (event) => { setQuery(event.target.value); setCursor(0) },
           onKeyDown: (event) => {

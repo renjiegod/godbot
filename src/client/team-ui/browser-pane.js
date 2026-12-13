@@ -83,7 +83,7 @@ const tabLabel = page => page.title || shortAddress(page.url) || t('New tab')
 // The `···` popover anchored to its button. `items` holds {key, icon, label,
 // onPick} and {sep:true} entries; Escape or a click outside closes it. The
 // callers hide the button when the list is empty.
-export function PanelMenu({ items, className, 'aria-label': label, title = label, active, children }) {
+export function PanelMenu({ items, className, 'aria-label': label, title = label, active, children, disabledReason }) {
   const [open, setOpen] = useState(false)
   const [shown, leaving] = useLinger(open, 120)
   const wrap = useRef(null)
@@ -104,7 +104,7 @@ export function PanelMenu({ items, className, 'aria-label': label, title = label
   if (items.length === 0) return null
   return h('span', { className: 'bt-pmenu', ref: wrap },
     h('button', {
-      ref: button, type: 'button', className, 'aria-label': label, title, 'data-active': active || undefined,
+      ref: button, type: 'button', className, 'aria-label': label, title: disabledReason ?? title, disabled: !!disabledReason, 'aria-description': disabledReason, 'data-active': active || undefined,
       'aria-haspopup': 'menu', 'aria-expanded': open, onClick: () => setOpen(value => !value),
     }, children ?? h(DotsIcon)),
     shown ? h('div', { className: 'bt-pmenu-pop', role: 'menu', 'data-leaving': leaving || undefined },
@@ -546,9 +546,17 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
   const [width, setWidth] = useState(savedWidth)
   // While dragging or while the window resizes, width changes land at once.
   const [dragging, setDragging] = useState(false)
+  const stopResize = useRef(null)
+  const canResize = !leaving && !overlay
   const [resizing, setResizing] = useState(false)
   const instant = dragging || resizing
   const [reading, setReading] = useState(false)
+
+  // Removing the grip can send lostpointercapture to the document instead.
+  useLayoutEffect(() => {
+    if (canResize) return () => stopResize.current?.()
+    setDragging(false)
+  }, [canResize])
 
   const native = view === 'details' && nativeMode(pane.tab)
   const sizeView = native ? 'browser' : view
@@ -691,11 +699,12 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
   // A drag writes the width into the panel's and the column's own inline styles each
   // frame (each restyles one element) and renders once, on release.
   const startResize = (event) => {
-    if (event.button !== 0 || leaving || overlay) return
+    if (event.button !== 0 || !canResize || stopResize.current) return
     event.preventDefault()
     const panel = root.current
     const grip = event.currentTarget
-    grip.setPointerCapture?.(event.pointerId)
+    const pointerId = event.pointerId
+    grip.setPointerCapture?.(pointerId)
     const range = widthRange(sizeView, room)
     const from = { x: event.clientX, width: panelWidth }
     let next = panelWidth
@@ -705,21 +714,28 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
     const columns = chatRoom.columns()
     for (const column of columns) column.style.setProperty('transition', 'none', 'important')
     const onMove = (move) => {
+      if (move.pointerId !== pointerId) return
       next = fitWidth(from.width + from.x - move.clientX, range)
       panel.style.width = `${next}px`
       if (columns.length === 0) chatRoom.setRight(next)
       for (const column of columns) column.style.setProperty('margin-right', `${next}px`, 'important')
     }
     const ends = ['pointerup', 'pointercancel', 'lostpointercapture']
-    const onEnd = (end) => {
-      if (end.type === 'pointerup') onMove(end)
+    const cleanup = () => {
+      stopResize.current = null
       grip.removeEventListener('pointermove', onMove)
       for (const name of ends) grip.removeEventListener(name, onEnd)
+      if (grip.hasPointerCapture?.(pointerId)) grip.releasePointerCapture(pointerId)
+      for (const column of columns) { column.style.removeProperty('margin-right'); column.style.removeProperty('transition') }
+      panel.style.removeProperty('width')
+    }
+    const onEnd = (end) => {
+      if (end.pointerId !== pointerId) return
+      if (end.type === 'pointerup') onMove(end)
       // Hand the width back to the rule and the panel's variable in the same frame.
       chatRoom.setRight(next)
-      for (const column of columns) { column.style.removeProperty('margin-right'); column.style.removeProperty('transition') }
       panel.style.setProperty('--bt-panel-w', `${next}px`)
-      panel.style.removeProperty('width')
+      cleanup()
       setDragging(false)
       if (next === from.width) return
       setWidth(next)
@@ -727,6 +743,7 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
     }
     grip.addEventListener('pointermove', onMove)
     for (const name of ends) grip.addEventListener(name, onEnd)
+    stopResize.current = cleanup
   }
 
   const hasStrip = panelHasStrip(canBrowse, tabState.ids.length, sideChats.length)
@@ -737,10 +754,10 @@ export function BotPanel({ pane, leaving, room, overlay, roster, actions, useSes
     'data-instant': instant || undefined, 'data-dragging': dragging || undefined, 'data-overlay': overlay || undefined, style: { '--bt-panel-w': `${panelWidth}px` },
     onAnimationEnd: (event) => { if (event.target === event.currentTarget) setLanded(true) },
   },
-    leaving || overlay ? null : h('div', { className: 'bt-panel-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Resize panel'), onPointerDown: startResize }),
+    canResize ? h('div', { className: 'bt-panel-grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': t('Resize panel'), onPointerDown: startResize }) : null,
     // Over the whole window while dragging: the cursor stays a resize cursor and the
     // pages underneath (the chat, the guest) see no pointer.
-    dragging ? createPortal(h('div', { className: 'bt-drag-shield', 'aria-hidden': true }), document.body) : null,
+    dragging && canResize ? createPortal(h('div', { className: 'bt-drag-shield', 'aria-hidden': true }), document.body) : null,
     hasStrip ? h(PanelStrip, { bot, subject: pane.id, view, ids: tabState.ids, active, sides: sideChats, side: pane.side, canBrowse, reading, onView: switchView, actions: panelActions, useBrowserPages }) : null,
     view === 'browser' && bot
       ? h(BrowserView, { key: `browser:${active}`, bot, tabId: active, leaving, landed: landed && !settling, actions, useBrowserPages, hold })

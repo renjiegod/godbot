@@ -7,6 +7,7 @@
 //   contains "team-permission" / "other-permission" -> an MCP call to the godbot / another
 //                              server that asks first, in the shape cursor-agent 2026.11.05 sends
 //   contains "hang"         -> never ends until session/cancel
+//   contains "ignore-interrupt" -> never answers the prompt or reacts to cancel
 //   otherwise               -> a thought chunk, an activity line, "ok"
 // `--exit-after-turn` makes it exit once a prompt is answered, so a test can
 // watch the client reopen the agent.
@@ -22,9 +23,12 @@
 // lists no compact command, `--no-usage` reports no usage.
 // `--cursor-modes` lists the modes cursor-agent 2026.11.05 does (agent, plan, ask)
 // and refuses any other, as it does.
+// `--load-modes` advertises the session's mode after a restore, for strict ACP.
+// `--opencode-efforts` exposes OpenCode's per-model ACP reasoning variants.
+// `--cursor-catalog` exposes Cursor's parameterized ACP model catalog.
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -34,11 +38,33 @@ const cursorModes = process.argv.includes('--cursor-modes')
 const agyModes = process.argv.includes('--agy-modes')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
+const cursorCatalog = process.argv.includes('--cursor-catalog')
+const opencodeEfforts = cursorCatalog || process.argv.includes('--opencode-efforts')
+const modelControls = cursorCatalog || process.argv.includes('--model-controls')
+const kiroControls = process.argv.includes('--kiro-model-controls')
 const legacyModels = process.argv.includes('--legacy-models')
 const loadThoughtLevel = process.argv.includes('--load-thought-level')
+const loadModes = process.argv.includes('--load-modes')
 const modelResetsThought = process.argv.includes('--model-resets-thought')
 const preserveThoughtOnModel = process.argv.includes('--preserve-thought-on-model')
-const stateFile = process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
+const stateFile = opencodeEfforts && process.env.OPENCODE_DB === ':memory:'
+  ? undefined
+  : process.argv.find(arg => arg.startsWith('--state-file='))?.slice('--state-file='.length)
+const promptLog = process.argv.find(arg => arg.startsWith('--prompt-log='))?.slice('--prompt-log='.length)
+const openCodeBackground = process.env.FAKE_OPENCODE_BACKGROUND
+if (openCodeBackground && process.argv.includes('session.message.get')) {
+  if (!process.argv.includes('sessionID=ses_fixture') || !process.argv.includes('messageID=msg_background')) process.exit(1)
+  const released = existsSync(openCodeBackground + '.release')
+  if (!released) writeFileSync(openCodeBackground + '.checked', '')
+  console.log(JSON.stringify({ data: {
+    id: 'msg_background',
+    type: 'assistant',
+    time: released ? { completed: Date.now() } : {},
+    content: released ? [{ type: 'text', text: 'OpenCode background finished' }] : [],
+  } }))
+  process.exit(0)
+}
+const disconnectOn = process.argv.find(arg => arg.startsWith('--disconnect-on='))?.slice('--disconnect-on='.length)
 const omitMcpCaps = process.argv.includes('--omit-mcp-caps')
 const rejectHttpMcp = process.argv.includes('--reject-http-mcp')
 const rejectMcp = process.argv.includes('--reject-mcp')
@@ -51,6 +77,41 @@ const listsCompact = !process.argv.includes('--no-compact')
 const reportsUsage = !process.argv.includes('--no-usage')
 const WINDOW = 262_000
 const MODES = agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+const modeOption = session => ({
+  id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
+})
+const openCodeModels = {
+  'fixture/team/default': { name: 'Fixture Default', efforts: ['low', 'high'] },
+  'fixture/team/alternate:fast': { name: 'Fixture Alternate', efforts: ['medium', 'research_mode'] },
+  'fixture/plain': { name: 'Fixture Plain', efforts: [] },
+}
+const openCodeDefaultModel = 'fixture/team/default'
+const openCodeOptions = session => {
+  const efforts = openCodeModels[session.model].efforts
+  return [
+    { id: 'model', category: 'model', type: 'select', name: 'Model', currentValue: session.model,
+      options: Object.entries(openCodeModels).map(([value, { name }]) => ({ value, name })) },
+    ...(cursorCatalog && efforts.length > 0 ? [
+      { id: 'thinking', category: 'thought_level', type: 'select', name: 'Thinking', currentValue: session.thinking ?? 'false',
+        options: [{ value: 'false', name: 'Off' }, { value: 'true', name: 'On' }] },
+    ] : []),
+    ...(efforts.length === 0 ? [] : [
+      { id: kiroControls ? 'effortLevel' : 'effort', ...(kiroControls ? {} : { category: 'thought_level' }),
+        type: 'select', name: 'Effort', currentValue: session.thoughtLevel,
+        options: modelControls
+          ? [{ group: 'efforts', name: 'Efforts', options: efforts.map(value => ({ value, name: value })) }]
+          : [...efforts, 'default'].map(value => ({ value, name: value === 'research_mode' ? 'Research Mode' : value })) },
+    ]),
+    ...(modelControls ? [
+      cursorCatalog ? { id: 'fast', category: 'model_config', type: 'select', name: 'Fast', currentValue: session.fast ?? 'false',
+        options: [{ value: 'false', name: 'Off' }, { value: 'true', name: 'Fast' }] }
+        : { id: 'fast', category: 'speed', type: 'boolean', name: 'Fast', currentValue: session.fast ?? false },
+      { id: 'detail', category: 'model_config', type: 'select', name: 'Detail', currentValue: session.detail ?? 'expanded',
+        options: [{ value: '', name: 'Minimal' }, { value: 'expanded', name: 'Expanded' }] },
+    ] : []),
+    modeOption(session),
+  ]
+}
 let refusedModes = 0
 const sessions = new Map()
 let nextId = 0
@@ -144,6 +205,13 @@ async function runPrompt(session, prompt, requestId) {
   }
   const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
   const sessionId = session.id
+  if (promptLog) appendFileSync(promptLog, JSON.stringify({ sessionId, text }) + '\n')
+  if (disconnectOn && text.includes(disconnectOn)) process.exit(3)
+  if (text.includes('fixture stalled reply')) {
+    update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture started thinking.' } })
+    session.pendingRequest = requestId
+    return
+  }
   const finish = (textOut) => {
     update(sessionId, { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: textOut } })
     if (!reportsUsage) { reply(requestId, { stopReason: 'end_turn' }); return }
@@ -153,6 +221,22 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'usage_update', used: session.used, size: WINDOW, _meta: meta })
     update(sessionId, { sessionUpdate: 'usage_update', used: session.used, size: WINDOW, _meta: { ...meta, 'cognition.ai/subagent_context': { parentAgentId: 'root' } } })
     reply(requestId, { stopReason: 'end_turn', usage: { totalTokens: session.used, inputTokens: session.used - 30, outputTokens: 30, cachedReadTokens: 9_000 } })
+  }
+  if (text.includes('opencode background fixture')) {
+    const chunk = (target, messageId, text) =>
+      update(target, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } })
+    chunk(sessionId, 'msg_foreground', 'OpenCode foreground finished')
+    reply(requestId, { stopReason: 'end_turn' })
+    // OpenCode 2.5 sends only message chunks after the prompt response.
+    chunk(sessionId, 'msg_background', 'OpenCode background ')
+    chunk('ses_unbound', 'msg_unbound', 'Unbound session reply')
+    while (openCodeBackground && !existsSync(openCodeBackground + '.release')) await delay(25)
+    chunk(sessionId, 'msg_background', 'finished')
+    return
+  }
+  if (text.includes('opencode fixture follow-up')) {
+    finish('OpenCode follow-up finished')
+    return
   }
   const goalAttempt = /Objective: Verify the ACP goal fixture\.[\s\S]*?attempt_id "([^"]+)"/u.exec(text)?.[1]
   if (goalAttempt) {
@@ -194,8 +278,15 @@ async function runPrompt(session, prompt, requestId) {
     return
   }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
+  if (text.includes('ignore-interrupt')) { session.ignoreInterrupt = true; return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
-  if (text.includes('show-state')) { finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${legacyModels ? `; model: ${session.model ?? 'default'}` : ''}`); return }
+  if (text.includes('show-state')) {
+    const model = legacyModels || opencodeEfforts ? `; model: ${session.model ?? 'default'}` : ''
+    const options = modelControls ? `; fast: ${session.fast ?? false}; detail: ${JSON.stringify(session.detail ?? 'expanded')}` : ''
+    const thinking = cursorCatalog ? `; thinking: ${session.thinking ?? 'false'}` : ''
+    finish(`cwd: ${process.cwd()}; effort: ${session.thoughtLevel ?? 'default'}${model}${options}${thinking}`)
+    return
+  }
   if (text.includes('show-mode')) { finish(`mode: ${session.mode}; refused: ${refusedModes}`); return }
   if (text.includes('raw-shell-receipts')) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'nonzero-shell', kind: 'execute', status: 'in_progress',
@@ -205,6 +296,25 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'zero-shell', kind: 'execute', status: 'completed', exitCode: 0,
       content: [{ type: 'content', content: { type: 'text', text: 'fixture content-only output' } }] })
     finish('receipts completed')
+    return
+  }
+  if (text.includes('ask-agy-question')) {
+    // Shape captured by T3 Code's AntigravityProtocol.test.ts. An interaction
+    // may have several allow_once choices with unrelated, opaque identifiers.
+    session.pendingRequest = requestId
+    const answer = await ask('session/request_permission', {
+      sessionId,
+      toolCall: { toolCallId: 'interaction_example', status: 'pending', title: 'Which result label?', rawInput: {} },
+      options: [
+        { optionId: '1', name: 'Verified', kind: 'allow_once' },
+        { optionId: ' choice: opaque ', name: 'Needs review', kind: text.includes('persistence') ? 'allow_always' : 'allow_once' },
+      ],
+    })
+    if (session.pendingRequest === requestId) {
+      session.pendingRequest = undefined
+      const outcome = answer?.result?.outcome
+      finish(outcome?.outcome === 'selected' ? `selected ${JSON.stringify(outcome.optionId)}` : 'question dismissed')
+    }
     return
   }
   if (text.includes('late-permission')) {
@@ -350,6 +460,10 @@ process.stdin.on('data', (chunk) => {
       case 'initialize': {
         initCount += 1
         if (failFirstInit && initCount === 1) { fail(id, 'init boom'); break }
+        if (cursorCatalog && params.clientCapabilities?._meta?.parameterizedModelPicker !== true) {
+          fail(id, 'parameterized model picker capability required')
+          break
+        }
         const mcpCapabilities = noHttpMcp ? { http: false, sse: false } : omitMcpCaps ? undefined : { http: true, sse: false }
         const agentCapabilities = {
           ...(mcpCapabilities === undefined ? {} : { mcpCapabilities }),
@@ -357,7 +471,17 @@ process.stdin.on('data', (chunk) => {
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
           sessionCapabilities: { close: {} },
         }
-        reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [] })
+        const agentInfo = openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
+        reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [], agentInfo })
+        break
+      }
+      case 'cursor/list_available_models': {
+        if (!cursorCatalog) { fail(id, 'model catalog method not supported'); break }
+        const models = Object.entries(openCodeModels).map(([value, { name, efforts }]) => ({
+          value, name,
+          configOptions: openCodeOptions({ model: value, thoughtLevel: efforts[0] }).filter(({ id }) => id !== 'model' && id !== 'mode'),
+        }))
+        reply(id, { models })
         break
       }
       case 'session/new': {
@@ -370,7 +494,12 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         const defaultThought = String(params.cwd ?? '').includes('low-ws') ? 'low' : 'medium'
-        const session = { id: uuidSessions ? randomUUID() : `acp-${++nextId}`, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        const idPrefix = openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
+        const session = { id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        if (opencodeEfforts) {
+          session.model = openCodeDefaultModel
+          session.thoughtLevel = openCodeModels[session.model].efforts[0]
+        }
         if (server !== undefined) {
           session.mcp = server.command !== undefined
             ? { command: server.command, args: server.args ?? [], env: server.env }
@@ -380,10 +509,11 @@ process.stdin.on('data', (chunk) => {
         saveSaved()
         // Devin lists its commands before it answers session/new.
         update(session.id, { sessionUpdate: 'available_commands_update', availableCommands: [{ name: 'status', description: 'Show status' }, ...(listsCompact ? [{ name: 'compact', description: 'Force conversation compaction' }] : [])] })
+        if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
         const configOptions = [
           ...(legacyModels ? [] : [{ id: 'model', category: 'model', name: 'Model', currentValue:session.model, options: [{ id: 'fake-large', name: 'Fake Large' }, { id: 'fake-small', name: 'Fake Small' }] }]),
           ...(thoughtLevels ? [{ id: 'thought_level', category: 'thought_level', name: 'Thinking Level', currentValue: defaultThought, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }] : []),
-          { id: 'mode', category: 'mode', name: 'Mode', currentValue: MODES[0], options: MODES.map(value => ({ value, name: value })) },
+          modeOption(session),
         ]
         const models = legacyModels ? {
           availableModels: [
@@ -411,6 +541,7 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         let session = sessions.get(params.sessionId)
+        if (opencodeEfforts && session === undefined) { fail(id, 'session not found'); break }
         // Bare on purpose: some agents list no modes on load (cursor-agent does).
         if (session === undefined) { session = { id: params.sessionId, mcp: undefined, mode: MODES[0], thoughtLevel: 'medium', ...(legacyModels ? { model: 'legacy-std' } : {}) }; sessions.set(session.id, session) }
         if (server !== undefined) {
@@ -419,15 +550,46 @@ process.stdin.on('data', (chunk) => {
             : { url: server.url, token: (server.headers ?? []).find(header => header.name === 'Authorization')?.value?.replace('Bearer ', '') }
         }
         saveSaved()
-        reply(id, {
-          sessionId: params.sessionId,
-          ...(loadThoughtLevel ? {
-            configOptions: [{ id: 'thought_level', category: 'thought_level', name: 'Thinking Level', currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] }],
-          } : {}),
-        })
+        if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
+        const configOptions = []
+        if (loadModes) configOptions.push(modeOption(session))
+        if (loadThoughtLevel) configOptions.push({ id: 'thought_level', category: 'thought_level', name: 'Thinking Level',
+          currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] })
+        reply(id, { sessionId: params.sessionId, ...(configOptions.length ? { configOptions } : {}) })
         break
       }
       case 'session/set_config_option':
+        if (opencodeEfforts) {
+          const session = sessions.get(params.sessionId)
+          const { configId, value } = params
+          if (configId === 'model' && Object.hasOwn(openCodeModels, value)) {
+            if (session.model !== value) session.thoughtLevel = openCodeModels[value].efforts[0]
+            session.model = value
+          } else if (configId === (kiroControls ? 'effortLevel' : 'effort') && [...openCodeModels[session.model].efforts, 'default'].includes(value)) {
+            session.thoughtLevel = value
+          } else if (cursorCatalog && configId === 'thinking' && ['true', 'false'].includes(value)) {
+            session.thinking = value
+          } else if (modelControls && configId === 'fast' && (cursorCatalog ? ['true', 'false'].includes(value) : typeof value === 'boolean')) {
+            session.fast = value
+          } else if (modelControls && configId === 'detail' && ['', 'expanded'].includes(value)) {
+            session.detail = value
+          } else if (configId === 'mode' && MODES.includes(value)) {
+            session.mode = value
+          } else {
+            fail(id, `unknown ${configId} ${value}`)
+            break
+          }
+          saveSaved()
+          const configOptions = openCodeOptions(session)
+          if (kiroControls && configId !== 'mode') {
+            reply(id, {})
+            setTimeout(() => update(session.id, { sessionUpdate: 'config_option_update', configOptions }), 60)
+            break
+          }
+          if (configId === 'model') update(session.id, { sessionUpdate: 'config_option_update', configOptions })
+          reply(id, { configOptions })
+          break
+        }
         if (params.configId === 'model' && (legacyModels || !['fake-large', 'fake-small'].includes(params.value))) fail(id, `unknown model ${params.value}`)
         else if (params.configId === 'mode' && !MODES.includes(params.value)) { refusedModes++; fail(id, 'Invalid params') }
         else if (params.configId === 'thought_level' && !['low', 'medium', 'high', 'xhigh'].includes(params.value)) fail(id, `unknown thought_level ${params.value}`)
@@ -462,15 +624,32 @@ process.stdin.on('data', (chunk) => {
         else { sessions.get(params.sessionId).model = params.modelId; saveSaved(); reply(id, {}) }
         break
       case 'session/prompt':
+        if (process.argv.includes('--prompt-auth-required')) {
+          send({ jsonrpc: '2.0', id, error: { code: -32000, message: '需要登录' } })
+          break
+        }
         void runPrompt(sessions.get(params.sessionId) ?? { id: params.sessionId }, params.prompt, id)
           .then(() => { if (exitAfterTurn) setTimeout(() => process.exit(0), 50) })
         break
-      case 'session/close':
+      case 'session/close': {
+        const session = sessions.get(params.sessionId)
         sessions.delete(params.sessionId)
+        if (session?.ignoreInterrupt) {
+          update(params.sessionId, { sessionUpdate: 'usage_update', used: 999_999 })
+        }
         reply(id, {})
+        if (session?.ignoreInterrupt) {
+          void ask('session/request_permission', {
+            sessionId: params.sessionId,
+            toolCall: { toolCallId: 'after-close', kind: 'execute', title: 'Late permission' },
+            options: [{ optionId: 'allow-once', name: 'Allow once', kind: 'allow_once' }],
+          })
+        }
         break
+      }
       case 'session/cancel': {
         const session = sessions.get(params.sessionId)
+        if (session?.ignoreInterrupt) break
         if (session?.pendingRequest != null) {
           reply(session.pendingRequest, {stopReason:'cancelled'})
           delete session.pendingRequest

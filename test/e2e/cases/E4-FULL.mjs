@@ -13,6 +13,7 @@ export default async function fullTeamJourney(context) {
 async function journey(host, tickets, note) {
   const native = await ciTeam(host)
   const worker = await native.extra('Full Worker')
+  await host.bot('update-bot', { id: worker.id, permission: 'workspace-write' })
   const bot = native.member.id
   const to = worker.id
   const room = (await host.bot('create-room', { name: 'CI review', members: [bot, to], admin: bot })).id

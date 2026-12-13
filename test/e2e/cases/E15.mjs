@@ -7,7 +7,7 @@ import { until } from '../host.mjs'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
 import { openProviderSettingsFromTeam } from '../provider-settings.mjs'
 import { prepareProviderAccounts } from '../fixtures/provider-account-setup.mjs'
-import { ENGINES } from '../../../src/host/team-runtime/core/local-agents/engines.js'
+import { ENGINES } from '../../../src/shared/local-agent-engines.js'
 
 const number = n => new Intl.NumberFormat('zh-CN').format(n)
 const select = (field,value) => '['+field+'="'+value+'"]'
@@ -69,7 +69,10 @@ else {
   assert.deepEqual((await read()).providers,[])
   const custom = await host.bot('local-agent-add', { name: 'Fixture ACP', command: join(host.bin, 'opencode') })
   const all = await host.bot('local-agent-usage')
-  assert.deepEqual(all.providers.map(agent => agent.route).sort(), [...Object.keys(ENGINES), custom.route].sort())
+  const providers = [...Object.keys(ENGINES), custom.route]
+  // DSH is a built-in local Agent in the Go host.
+  if (candidate.kind === 'go') providers.push('local-dsh')
+  assert.deepEqual(all.providers.map(agent => agent.route).sort(), providers.sort())
   assert.equal(all.totals.today.reports, 0)
   await owner('sandbox-settings-set',{enabled:true})
   await owner('provider-account-save',{kind:'antigravity',accountId:'test-alpha',name:'Metered guest'})
@@ -256,7 +259,7 @@ else {
   assert.match(await overview.locator(select('data-usage-provider','local-opencode')).innerText(),/未报告 token 数/u)
   for (const vendor of ['local-claude-code','local-codex-cli'])
     await overview.locator(select('data-usage-provider',vendor)).waitFor()
-  assert.equal(await overview.locator('[data-usage-provider]').count(), Object.keys(ENGINES).length + 1)
+  assert.equal(await overview.locator('[data-usage-provider]').count(), providers.length)
   assert.match(await overview.locator(select('data-usage-provider','local-goose')).innerText(),/本机未检测到 CLI.*暂无记录/su)
   assert.match(await overview.locator(select('data-usage-provider',custom.route)).innerText(),/Fixture ACP.*暂无记录/su)
   await host.capture('local-provider-usage-overview')

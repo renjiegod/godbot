@@ -150,7 +150,7 @@ function GoalChip({ sessionId, botId, botName, goal, waitReason, composing, canW
   const objectiveBox = useRef(null)
   // Opened from the keyboard: the panel takes focus so Tab walks its controls.
   const focusPanel = useRef(false)
-  const tick = useViewport()
+  const tick = useViewport(open)
   // The control call answers before the next team state does; a newer answer wins.
   const shown = goal && local?.id === goal.id && local.revision > goal.revision ? local : goal ?? local
   const ended = goalEnded(shown)

@@ -3,11 +3,14 @@
 // panel. The host runs the CLI's own login (sign-in.js); the panel shows its link,
 // its one-time code, a box for the code the browser shows, or its terminal.
 import { createElement as h, useCallback, useEffect, useRef, useState } from 'react'
-import { LoginTerminal } from '../login-terminal.js'
+import { lazy, Suspense } from './react-compat.js'
 import { call as defaultCall } from './api.js'
 import { CheckIcon, CopyIcon } from './icons.js'
 import { hostText, t } from './i18n.js'
+import { PageLoadingTransition } from './loading-transition.js'
 import { ACTIVE, pageIsLocal, signInFailure, signInStep } from './local-sign-in-model.js'
+
+const LazyLoginTerminal = lazy(() => import('../lazy-terminals.js').then(mod => ({ default: mod.LoginTerminal })))
 
 export { agentName, pageIsLocal, signInCommand, signInRoute, signInStep } from './local-sign-in-model.js'
 
@@ -134,7 +137,10 @@ export function LocalSignInPanel({ route, name, command, onDone, onClose, call =
     case 'terminal':
       body = [
         h('div', { key: 'say', className: 'bt-signin-hint' }, t('This is {agent}\'s own sign-in. Follow it below; links open with a click.', { agent: name })),
-        !step.exited && view && h(LoginTerminal, { key: view.loginId, call, loginId: view.loginId, size: view.terminal ?? { cols: 96, rows: 26 }, label: t('{agent} sign-in', { agent: name }) }),
+        !step.exited && view && h(Suspense, {
+          key: view.loginId,
+          fallback: h(PageLoadingTransition, { variant: 'panel', label: t('Loading…') }),
+        }, h(LazyLoginTerminal, { call, loginId: view.loginId, size: view.terminal ?? { cols: 96, rows: 26 }, label: t('{agent} sign-in', { agent: name }) })),
         step.exited && h('div', { key: 'exited', className: 'bt-signin-status', role: 'status' }, t('{agent} closed without confirming a sign-in.', { agent: name })),
         h('div', { key: 'go', className: 'bt-signin-row' },
           h('button', { type: 'button', className: 'bt-send bt-signin-go', disabled: busy || step.verifying, onClick: () => void act('local-agent-login-check') }, t('I have signed in')),

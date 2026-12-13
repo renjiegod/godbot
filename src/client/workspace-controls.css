@@ -11,21 +11,27 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  min-height: 32px;
+  min-height: 34px;
   padding: 0 14px;
   border: 0;
-  border-radius: 7px;
-  background: var(--bt-hover);
+  border-radius: var(--bt-btn-r, 10px);
+  background: var(--bt-btn-fill, var(--bt-hover));
+  box-shadow: var(--bt-btn-border, none);
   color: var(--bt-ink);
   font-size: 13px;
-  font-weight: 450;
+  font-weight: 500;
   line-height: 18px;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.12s ease, color 0.12s ease, transform 0.12s ease;
+  touch-action: manipulation;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease, transform 0.12s ease;
 }
 :where(:is(.gb-task-settings, .gb-modal) button:not(.gb-terminal-panel *):enabled:hover) {
-  background: var(--bt-active);
+  background: var(--bt-btn-fill-hover, var(--bt-active));
+  box-shadow: var(--bt-btn-border-hover, none);
+}
+:where(:is(.gb-task-settings, .gb-modal) button:not(.gb-terminal-panel *):enabled:active) {
+  transform: scale(0.97);
 }
 :where(:is(.gb-task-settings, .gb-modal) :is(button, select, input[type='file']):not(.gb-terminal-panel *):disabled) {
   cursor: default;
@@ -134,11 +140,13 @@
 }
 :is(.gb-task-settings, .gb-modal) :is(.gb-primary, .gb-modal-primary) {
   background: var(--bt-accent);
+  box-shadow: none;
   color: var(--bt-accent-ink);
   font-weight: 500;
 }
 :is(.gb-task-settings, .gb-modal) :is(.gb-primary, .gb-modal-primary):enabled:hover {
   background: color-mix(in srgb, var(--bt-accent) 88%, #000);
+  box-shadow: none;
 }
 .gb-row,
 .gb-checks,
@@ -241,9 +249,10 @@ span.gb-error {
   box-sizing: border-box;
 }
 .gb-task-settings .gb-form { max-width: 600px; }
-.gb-task-settings .gb-danger { background: var(--bt-danger-soft); color: var(--bt-danger); }
+.gb-task-settings .gb-danger { background: var(--bt-danger-soft); box-shadow: none; color: var(--bt-danger); }
 .gb-task-settings .gb-danger:enabled:hover {
   background: color-mix(in srgb, var(--bt-danger) 22%, transparent);
+  box-shadow: none;
 }
 .gb-alert, .gb-evidence, .gb-text { overflow-wrap: anywhere; }
 .gb-text { white-space: pre-wrap; }

@@ -35,6 +35,13 @@ const hostIssues = {
   'linux-root': 'Run the Godbot host as a regular Linux user to create sandboxes.',
   'linux-tools': 'Install QEMU, its EFI firmware, OpenSSH, curl, and tar on the Linux host.',
   'linux-kvm': 'Give the Linux user running Godbot access to /dev/kvm, then restart the host.',
+  'mac-vz': 'This Mac host must support hardware virtualization to use Lima.',
+  'lima-home': 'The host could not resolve the home folder used for sandbox instances.',
+  'lima-missing': 'No trusted Lima runtime was found for sandbox inspection.',
+  'lima-lifecycle-unavailable': 'Eligible registered Lima sandboxes can be stopped. Compatible stopped instances can also start on Apple Silicon. Automatic creation is unavailable.',
+  'lima-registration': 'Godbot could not verify this sandbox registration against its management directory.',
+  'lima-backend': 'The sandbox virtualization backend or registered filesystem does not match this host.',
+  'lima-status': 'Godbot could not read the current sandbox state from Lima.',
 }
 
 function useSandboxView(client) {
@@ -164,6 +171,7 @@ function CreateSandbox({ initialKind, byKind, actions, run, locked, create }) {
 function SandboxDetails({ row, byKind, enabled, locked, openProvider, manage }) {
   const { status } = row
   const message = status.message || (status.reason === 'interrupted' ? t('The host stopped during this operation.') :
+    hostIssues[status.reason] ? t(hostIssues[status.reason]) :
     changing.has(status.state) && status.phase ? t(phases[status.phase] ?? states[status.state]) : null)
   const fields = [
     ['Sandbox ID', row.id],
@@ -194,17 +202,22 @@ function SandboxDetails({ row, byKind, enabled, locked, openProvider, manage }) 
           { key: kind })) : null))
 }
 
-export function SandboxSetupPage({ client, builtins, actions, initialRoute, readOnly, run }) {
+export function SandboxSetupPage({ client, builtins, actions, initialRoute, initialInstance, readOnly, run }) {
   const byKind = Object.fromEntries(builtins.filter(agent => Object.hasOwn(sandboxProviderKinds, agent.route))
     .map(agent => [sandboxProviderKinds[agent.route], agent]))
   const initialKind = sandboxProviderKinds[initialRoute]
-  const [panel, setPanel] = useState(initialKind && !readOnly ? 'create' : 'list')
-  const [selected, select] = useState('')
+  const [panel, setPanel] = useState(initialInstance ? 'detail' : initialKind && !readOnly ? 'create' : 'list')
+  const selected = initialInstance ?? ''
   const [confirm, setConfirm] = useState(false)
   const { view, saving, problem, change, refresh, clearError } = useSandboxView(client)
   const row = view?.sandboxes.find(item => item.id === selected)
   const locked = readOnly || saving
-  const open = (next, id = '') => { clearError(); setPanel(next); select(id) }
+  const open = (next, id = '') => {
+    if (next === 'detail') return actions.openSettings('sandboxes', { instance: id })
+    if (panel === 'detail') return actions.openSettings('sandboxes')
+    clearError()
+    setPanel(next)
+  }
   const openProvider = route => actions.openSettings('local-agents', route)
   const label = t('Enable sandbox accounts')
   const create = async payload => {
@@ -235,7 +248,7 @@ export function SandboxSetupPage({ client, builtins, actions, initialRoute, read
         h(CreateSandbox, { initialKind, byKind, actions, run, locked: locked || view.creating || view.registryIssue, create })) :
         panel === 'detail' ? h(Fragment, null, back(() => open('list')),
           row ? h(SandboxDetails, { row, byKind, enabled: view.enabled, locked, openProvider, manage }) :
-            h('p', { className: 'gb-pr-muted', role: 'status' }, t('Loading sandboxes…'))) :
+            h('p', { className: 'gb-pr-muted', role: 'status' }, t('This sandbox is unavailable.'))) :
           h(Fragment, null,
             h('div', { className: 'gb-pr-heading' }, h('h3', null, t('Sandbox instances')),
               h('div', { className: 'gb-pr-actions' }, button('Refresh', refresh, { disabled: saving }),

@@ -3,8 +3,8 @@ import { call } from './team-ui/api.js'
 import { dateLocale, hostText, mdLabels, t } from './team-ui/i18n.js'
 import { ChevronDownIcon } from './team-ui/icons.js'
 import { BotMark } from './team-ui/mark.js'
-import { MarkdownText, writeClipboard } from './team-ui/dsh-primitives.js'
-import { useWorkBoardDiscussion } from '../host/team-runtime/shared/work-board-discussion.js'
+import { MarkdownText, writeClipboard } from '#godbot-client-primitives'
+import { useWorkBoardDiscussion } from '../shared/work-board-discussion.js'
 import {
   chooseCommentAddress, commentActivityLabels, commentAddress, commentFileCount, commentFileLimit, commentLength,
   commentLink, commentPlan, commentReactions, commentRunLabels, commentModes, commentText, quoteRanges,
@@ -13,6 +13,41 @@ import { mirroredHistory } from '../team/work-board-planning.js'
 
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
 const stamp = (at) => new Date(at).toLocaleString(dateLocale(), { dateStyle: 'short', timeStyle: 'short' })
+const author = entry => entry.author ?? t('You')
+
+export function DiscussionComment({ entry, roster, chosen, onQuote, children }) {
+  return h('article', {
+    className: 'wb-comment',
+    'data-board-comment': entry.id,
+    'data-linked': chosen || undefined,
+    'data-reply': !!entry.parentId || undefined,
+    'aria-label': entry.deleted ? t('Deleted comment') : t('Comment by {name}', { name: author(entry) }),
+  },
+  h('div', { className: 'wb-comment-head' },
+    entry.authorType === 'bot' && entry.botId
+      ? h(BotMark, { bot: roster?.byId?.[entry.botId] ?? { id: entry.botId, name: author(entry) }, size: 22 })
+      : h('span', { className: 'wb-comment-avatar', 'aria-hidden': true, 'data-bot': entry.authorType === 'bot' },
+          entry.deleted ? '–' : Array.from(author(entry))[0]),
+    h('strong', null, entry.deleted ? t('Deleted comment') : author(entry)),
+    entry.activity ? h('small', null, t(commentActivityLabels[entry.activity])) : null,
+    h('time', { dateTime: new Date(entry.createdAt).toISOString() }, stamp(entry.createdAt)),
+    entry.editedAt ? h('small', null, t('Edited')) : null,
+    entry.resolvedAt ? h('small', { className: 'wb-comment-resolved' }, t('Resolved')) : null,
+  ),
+  entry.parent && entry.parentId !== entry.rootId
+    ? h('p', { className: 'wb-comment-quote' }, entry.parent.deleted
+        ? t('Deleted comment') : (entry.parent.author ?? t('You')) + ' · ' + entry.parent.excerpt) : null,
+  entry.body ? h('div', { className: 'wb-comment-body', onMouseUp: onQuote },
+    h(MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: 'compact' })) : null,
+  ...(entry.annotations ?? []).map((note, i) => h('blockquote', { key: i, className: 'wb-annotation' },
+    h('pre', null, note.quote), h('p', null, note.note))),
+  children)
+}
+
+export function CommentTextarea({ inputRef, ...props }) {
+  return h('textarea', { ref: inputRef, rows: 3, maxLength: commentLength, placeholder: t('Write a comment…'), 'aria-label': t('Comment'), ...props })
+}
+
 const blank = () => ({ body: '', parent: null, edit: null, files: [], keep: [], quiet: false })
 const uuid = () => crypto.randomUUID()
 const noBots = []
@@ -190,43 +225,19 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
     }
   }
 
-  const author = (entry) => entry.author ?? t('You')
   const select = (id, kind) => setSelectedAction((value) => value?.id === id && value.kind === kind ? null : { id, kind })
   function comment(entry) {
     const actions = selectedAction?.id === entry.id ? selectedAction.kind : null
-    const chosen = focus === entry.id
-    return h('article', {
-      className: 'wb-comment',
-      key: entry.id,
-      'data-board-comment': entry.id,
-      'data-linked': chosen || undefined,
-      'data-reply': !!entry.parentId || undefined,
-      'aria-label': entry.deleted ? t('Deleted comment') : t('Comment by {name}', { name: author(entry) }),
+    return h(DiscussionComment, {
+      key: entry.id, entry, roster, chosen: focus === entry.id,
+      onQuote: event => {
+        const selected = window.getSelection()
+        if (disabled || !selected || selected.isCollapsed || !event.currentTarget.contains(selected.anchorNode)
+          || !event.currentTarget.contains(selected.focusNode)) return
+        const text = selected.toString().trim()
+        if (text && quoteRanges(entry.body, text).length) startAnnotation(entry, text)
+      },
     },
-    h('div', { className: 'wb-comment-head' },
-      entry.authorType === 'bot' && entry.botId
-        ? h(BotMark, { bot: roster?.byId?.[entry.botId] ?? { id: entry.botId, name: author(entry) }, size: 22 })
-        : h('span', { className: 'wb-comment-avatar', 'aria-hidden': true, 'data-bot': entry.authorType === 'bot' },
-            entry.deleted ? '–' : Array.from(author(entry))[0]),
-      h('strong', null, entry.deleted ? t('Deleted comment') : author(entry)),
-      entry.activity ? h('small', null, t(commentActivityLabels[entry.activity])) : null,
-      h('time', { dateTime: new Date(entry.createdAt).toISOString() }, stamp(entry.createdAt)),
-      entry.editedAt ? h('small', null, t('Edited')) : null,
-      entry.resolvedAt ? h('small', { className: 'wb-comment-resolved' }, t('Resolved')) : null,
-    ),
-    entry.parent && entry.parentId !== entry.rootId
-      ? h('p', { className: 'wb-comment-quote' }, entry.parent.deleted
-          ? t('Deleted comment') : (entry.parent.author ?? t('You')) + ' · ' + entry.parent.excerpt) : null,
-    entry.body ? h('div', { className: 'wb-comment-body', onMouseUp: event => {
-      const selected = window.getSelection()
-      if (disabled || !selected || selected.isCollapsed || !event.currentTarget.contains(selected.anchorNode)
-        || !event.currentTarget.contains(selected.focusNode)) return
-      const text = selected.toString().trim()
-      if (text && quoteRanges(entry.body, text).length) startAnnotation(entry, text)
-    } },
-      h(MarkdownText, { text: commentText(entry, hostText), labels: mdLabels(), variant: 'compact' })) : null,
-    ...(entry.annotations ?? []).map((note, i) => h('blockquote', { key: i, className: 'wb-annotation' },
-      h('pre', null, note.quote), h('p', null, note.note))),
     entry.conclusion && button(t('Conclusion') + ' · ' + entry.conclusion.excerpt, () => openComment(entry.conclusion.id)),
     entry.attachments.length ? h('div', { className: 'wb-comment-tools' }, ...entry.attachments.map(file =>
       button(file.name, () => void download(entry, file), { key: file.id, title: t('Download attachment') }))) : null,
@@ -342,9 +353,8 @@ export function WorkBoardDiscussionPanel({ id, active, offline, focus, subscribe
       h('div', { className: 'wb-comment-address', onBlur: event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setMentionMenu(null)
       } },
-        h('textarea', {
-          ref: input, value: draft.body, disabled, rows: 3, maxLength: commentLength,
-          placeholder: t('Write a comment…'), 'aria-label': t('Comment'),
+        h(CommentTextarea, {
+          inputRef: input, value: draft.body, disabled,
           'aria-autocomplete': 'list', 'aria-controls': activeOption ? menuId : undefined,
           'aria-activedescendant': activeOption ? optionId(activeOption) : undefined,
           onChange: event => {

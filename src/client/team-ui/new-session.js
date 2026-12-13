@@ -44,10 +44,10 @@ export function useNewSession(bot, roster, actions, sessionId) {
   return { state: shown, start }
 }
 
-// The New session button: labelled and tinted in the chat's top bar ('bar'), a full row
-// above the session list in the details panel ('panel'). DSH's own shortcuts already
-// hold the usual keys (⇧⌘O opens the workspace in an app on the web), so it has none.
-export function NewSessionButton({ bot, roster, actions, sessionId, variant = 'bar' }) {
+// The New session button: labelled and tinted in the chat's top bar. DSH's own
+// shortcuts already hold the usual keys (⇧⌘O opens the workspace in an app on the
+// web), so it has none.
+export function NewSessionButton({ bot, roster, actions, sessionId, disabledReason }) {
   const { state, start } = useNewSession(bot, roster, actions, sessionId)
   if (state === null) return null
   const opening = state === 'opening'
@@ -55,10 +55,10 @@ export function NewSessionButton({ bot, roster, actions, sessionId, variant = 'b
     : state === 'empty' ? t('This is already a new session. Send a message to begin.')
       : t('Start a new session with {name}', { name: bot.name })
   return h('button', {
-    type: 'button', className: `bt-new-session bt-new-session-${variant}`, 'data-state': state,
+    type: 'button', className: 'bt-new-session bt-new-session-bar', 'data-state': state,
     'aria-disabled': state === 'ready' ? undefined : true,
-    'aria-label': opening ? t('Starting a new session…') : t('New session'), title: hint,
-    onClick: start,
+    'aria-label': opening ? t('Starting a new session…') : t('New session'), title: disabledReason ?? hint,
+    disabled: Boolean(disabledReason), 'aria-description': disabledReason, onClick: start,
   },
   opening ? h('span', { className: 'bt-new-session-spin', 'aria-hidden': true }) : h(NewSessionIcon),
   h('span', { className: 'bt-new-session-label' }, opening ? t('Starting…') : t('New session')))
