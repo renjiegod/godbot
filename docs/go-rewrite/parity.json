@@ -1648,6 +1648,13 @@
       "behavior": "The composer shows one clock icon only when this conversation has schedules. The Add menu still creates the first schedule.",
       "dataFormat": "Schedule data and team requests are unchanged.",
       "goTask": "GB-562 covers empty and populated chats, creation, deletion, group schedules and paired Android edits."
+    },
+    {
+      "delta": "67f6225f9a759c7f39abb6233afe147f63f62987057e9e78f045507ff7972f02",
+      "contract": "Remove unused internal JavaScript helpers, constants and UI fragments. The public plugin exports, team endpoints and mobile protocol are unchanged.",
+      "behavior": "The legacy host and Computer Host load the same input lock from src/shared. The standalone Computer Host package includes it at that path.",
+      "dataFormat": "Input ownership markers, release archive formats and stored workspace data are unchanged.",
+      "goTask": "GB-568 checks the shared input lock, packaged runtime, browser builds and contract parity against the Go host."
     }
   ]
 }

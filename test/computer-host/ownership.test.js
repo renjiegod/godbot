@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { claimComputerInput } from '../../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../../src/shared/computer-input-lock.js'
 import { MachineSessions } from '../../computer-host/sessions.js'
 
 test('private settings wait for capture to close and block fresh media until the owner exits', async (t) => {

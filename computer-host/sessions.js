@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { userInfo } from 'node:os'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { claimComputerInput } from '../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../src/shared/computer-input-lock.js'
 import { fault, integer, UserTerminal } from './terminal.js'
 
 const LEASE_MS = 5000

@@ -4,15 +4,6 @@ import { t } from './i18n.js'
 
 const COPIED_MS = 1600
 
-// The short form of a session ID that a row or panel shows: the first block of its
-// UUID ("session-13bb0418-…" reads "13bb0418"), enough to find its folder under
-// ~/.dsh/sessions. The copy is always the whole ID.
-export function shortSessionId(id) {
-  const value = String(id ?? '')
-  const uuid = /^(?:session-)?([0-9a-f]{8})-[0-9a-f]{4}-/iu.exec(value)
-  return uuid ? uuid[1] : value
-}
-
 // The clipboard API needs a secure context; a plain http address over the network
 // has none, so a hidden field and the copy command stand in.
 export function writeText(text) {

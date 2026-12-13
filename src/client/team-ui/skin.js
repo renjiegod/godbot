@@ -81,24 +81,6 @@ export function skinSurfaceVars({ main, sidebar, colors }, { minAlpha = MIN_SKIN
   return vars
 }
 
-/** A surface at `alpha` composited over an opaque wallpaper color. */
-export function over(surface, alpha, wallpaper) {
-  const back = parseColor(wallpaper) ?? { r: 255, g: 255, b: 255, a: 1 }
-  return { r: surface.r * alpha + back.r * (1 - alpha), g: surface.g * alpha + back.g * (1 - alpha), b: surface.b * alpha + back.b * (1 - alpha), a: 1 }
-}
-
-// WCAG relative luminance and contrast, for the readability floor below.
-const channel = value => {
-  const c = value / 255
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-}
-const luminance = ({ r, g, b }) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
-export const contrastRatio = (foreground, background) => {
-  const a = luminance(foreground)
-  const b = luminance(background)
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
-}
-
 /**
  * The custom properties for the document right now: the composed DSH tokens read from
  * computed styles, and the active theme's colors. Safe to call on every theme change.

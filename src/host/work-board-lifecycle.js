@@ -43,7 +43,6 @@ const goalTaskKey = (goal, task) => sourceKey('goal-task', goal.id + '/' + task.
 const messageKey = message => sourceKey('message', message?.id)
 const chatMessagePrefix = sessionId => sourceKey('chat-message', JSON.stringify([sessionId]).slice(0, -1) + ',')
 const chatMessageKey = (sessionId, seq) => chatMessagePrefix(sessionId) + JSON.stringify(String(seq)) + ']'
-const keyOf = (session, turn) => JSON.stringify([session, turn])
 const clean = (text, max) => typeof text === 'string' ? headOf(text.trim(), max) : ''
 const reference = row => row && { workItemId: cardId(row.number), workAttempt: row.attempt }
 const validCard = id => typeof id === 'string' && /^GB-[1-9]\d{0,14}$/.test(id)
@@ -542,8 +541,6 @@ export class WorkBoardLifecycle {
   }
 
   messageWorkId(sessionId, message) { return reference(this.forMessage(sessionId, message))?.workItemId }
-
-  chatMessageWorkId(sessionId, seq) { return reference(this.fromAlias(chatMessageKey(sessionId, seq)))?.workItemId }
 
   messageLinks(sessionId) {
     if (!this.rt.chatOwners?.has(sessionId) && !this.rt.roomOf?.(sessionId) &&

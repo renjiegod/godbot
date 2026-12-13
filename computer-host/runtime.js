@@ -24,7 +24,7 @@ import {
   randomToken,
   verifyRelayAccountLink,
 } from '../src/host/team-runtime/mobile-link.js'
-import { claimComputerInput } from '../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../src/shared/computer-input-lock.js'
 import { MachineSessions } from './sessions.js'
 import { askLocal } from './consent.js'
 import { defaultHome, localRequest, privateDir, socketPath } from './local.js'

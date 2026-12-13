@@ -18,7 +18,6 @@ import { CONNECTOR_IDS } from '../capabilities.js'
 import { output } from '../tools.js'
 import { conversationOf, liveConversationHead, replacesCard } from '../threads.js'
 
-export const GITHUB = 'github'
 export const GITHUB_SECRET = 'GITHUB_TOKEN'
 const MCP_CLIENT = '@deepseek-ai/dsh-mcp-client'
 const CHECK_TIMEOUT_MS = 15_000
