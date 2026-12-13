@@ -72,7 +72,8 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
 
     await openBotChat(host, main)
     const webChip = host.page.locator('[data-composer-card] .gb-auto-chat-chip')
-    await webChip.getByText(phoneTitle, { exact: true }).waitFor()
+    await webChip.locator('svg').waitFor()
+    assert.equal(await webChip.textContent(), '')
     await webChip.click()
     const webPanel = host.page.getByRole('dialog', { name: /^(会话定时任务|Conversation schedules)$/u })
     const webRow = webPanel.getByRole('article', { name: phoneTitle })

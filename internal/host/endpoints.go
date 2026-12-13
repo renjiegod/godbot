@@ -674,7 +674,8 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		}
 	}
 	ref, ok := body["sessionId"].(string)
-	if (text == "" && len(imageIDs) == 0 && len(fileIDs) == 0) || !ok {
+	snapshot := team.ConversationContext(ctx)
+	if (text == "" && snapshot.Text == "" && len(imageIDs) == 0 && len(fileIDs) == 0) || !ok {
 		return invalid("Nothing to send")
 	}
 	requestID := str(body["requestId"])
@@ -707,6 +708,9 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 			return err
 		}
 	}
+	if snapshot.Text != "" && (sessionID != ref || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat) {
+		return refusal{"bot/not-found", "The selected conversation is no longer active."}
+	}
 	r.mu.Lock()
 	images := make([]stagedAttachment, 0, len(imageIDs))
 	missingImage := false
@@ -736,6 +740,9 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	var content []llm.Block
 	if text != "" {
 		content = append(content, llm.Text(text))
+	}
+	if snapshot.Text != "" {
+		content = append(content, snapshot)
 	}
 	for _, image := range images {
 		saved, err := r.files.SaveImage(ctx, image.data, image.mediaType, "")

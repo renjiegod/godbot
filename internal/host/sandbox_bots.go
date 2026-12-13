@@ -11,6 +11,7 @@ import (
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/sandbox"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 type sandboxBotSelection struct {
@@ -173,8 +174,7 @@ func sandboxBindingObject(b sandbox.Binding) object {
 }
 
 func sandboxBound(row object) bool {
-	return str(row["accountProfileId"]) != "" || strings.HasPrefix(str(row["route"]), "local-sandbox-") ||
-		strings.HasPrefix(str(row["model"]), "local-sandbox-") || strings.HasPrefix(str(row["appliedModel"]), "local-sandbox-")
+	return team.SandboxBound(row)
 }
 
 func (l *localAgents) sandboxTurnTarget(ctx context.Context, sessionID, route string, bot, record object) (*sandbox.Target, error) {

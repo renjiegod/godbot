@@ -299,7 +299,7 @@ func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, acti
 	}
 	switch action {
 	case QueueEdit:
-		if chatOnly && !IsChatQueueEditable(item) {
+		if (chatOnly && !IsChatQueueEditable(item)) || hasConversationContext(item) {
 			return queueItemNotEditable()
 		}
 		item.Content = slices.Clone(content)
@@ -353,9 +353,13 @@ func IsChatQueueInput(message Message) bool {
 	return slices.Contains(inputKinds, sourceOf(message).Kind)
 }
 
+func hasConversationContext(item Message) bool {
+	return slices.ContainsFunc(item.Content, func(block llm.Block) bool { return block.ConversationContext != "" })
+}
+
 // IsChatQueueEditable matches the Web dock's text-only edit control.
 func IsChatQueueEditable(message Message) bool {
-	return sourceOf(message).Kind != KindQuestionReply && len(message.Content) != 0 &&
+	return !hasConversationContext(message) && sourceOf(message).Kind != KindQuestionReply && len(message.Content) != 0 &&
 		!slices.ContainsFunc(message.Content, func(block llm.Block) bool { return block.Type != llm.BlockText })
 }
 

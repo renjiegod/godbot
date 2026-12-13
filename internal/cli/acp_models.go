@@ -9,7 +9,43 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
 )
+
+// ErrModelCatalogUnavailable means Antigravity returned a mode selector
+// without its model catalog. A failed lookup should not replace cached models.
+var ErrModelCatalogUnavailable = coded(llm.CodeTransport, "Antigravity could not load its model list. Check the connection and try again.")
+
+// Only retry before a prompt can be dispatched. Reopen with the same options:
+// an idle per-folder process exits on release, clearing its failed lookup.
+// Other sessions sharing that process must be left alone.
+func retryMissingCatalog[T any](ctx context.Context, diagnostic func(string, map[string]any), open func() (T, error)) (T, error) {
+	result, err := open()
+	for i, delay := range [...]time.Duration{time.Second, 3 * time.Second} {
+		if err != ErrModelCatalogUnavailable {
+			break
+		}
+		if cause := context.Cause(ctx); cause != nil {
+			return result, cause
+		}
+		if diagnostic != nil {
+			diagnostic("Antigravity model list unavailable, retrying", map[string]any{"retry": i + 1, "delayMs": delay.Milliseconds()})
+		}
+		agent.ReportRetry(ctx)
+		select {
+		case <-ctx.Done():
+			return result, context.Cause(ctx)
+		case <-time.After(delay):
+		}
+		if cause := context.Cause(ctx); cause != nil {
+			return result, cause
+		}
+		result, err = open()
+	}
+	return result, err
+}
 
 // ACP agents advertise the models available to their current configuration in
 // session/new. Probe in a separate process without sending a prompt.
@@ -37,6 +73,9 @@ func (e *Engine) listACPModels(ctx context.Context, cwd string) ([]Model, error)
 	}
 	defer a.closeCatalog(ctx, p, listed.SessionID)
 	models := acpModels(listed)
+	if e.Def.Route() == antigravityRoute && len(models) == 0 {
+		return nil, ErrModelCatalogUnavailable
+	}
 	current := Model{ID: "default", Name: "CLI default"}
 	setACPModelSettings(&current, listed.ConfigOptions)
 	applyACPModelCatalogSettings(listed, models)

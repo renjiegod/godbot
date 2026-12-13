@@ -10,6 +10,15 @@
 
 独立 Go 宿主新增的 [ACP Agent 路由](agent-routing.md) 通过能力协商启用，以下 JSON 继续记录冻结的 DSH 基线。
 
+独立 Go 宿主的会话引用仅供本机所有者浏览器和已配对的 Android 使用。接收端必须是活动的 Bot 单聊。
+`conversation-references` 接受 `sessionId`、可选的 `query`（最多 128 字符）和上一页末项的
+`before: {updatedAt, conversationId}`。返回 `{items, more}`，每项只含 `botId`、`botName`、`conversationId`、
+`title`、`updatedAt`。每页最多 12 项，按最近提问时间倒序、会话 ID 升序排列。
+`send-with-references` 沿用 `send` 的参数和确认方式，另传 1 到 3 个不同的 `conversationRefs: [{botId, conversationId}]`。
+宿主重新验证每条来源的归属和可见性，按逻辑会话截取最近 12 条、共不超过 4,000 字符的对话文本。
+消息中的引用标签与发送时的摘录分别保存，聊天和队列展示标签。队列项有引用时可撤回、转为插话，不能直接改写文本。
+旧宿主不支持这些端点时，客户端应提示更新，并保留原有 `@Bot` 入口。
+
 Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`chat-input-status` 接受可见分段的
 `sessionId` 和原 `requestId`，返回该逻辑会话中请求的实际分段、状态和宿主时间。状态有 `unknown`、
 `accepted`、`queued`、`moving`、`running`、`completed` 和 `failed`。控制宿主附加本次查询的

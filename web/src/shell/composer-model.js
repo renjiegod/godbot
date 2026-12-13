@@ -16,6 +16,7 @@ export const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'i
 // grows an attachment by a third, so a larger photo is scaled down before staging.
 export const MAX_STAGE_BYTES = 1_450_000
 export const MAX_DRAFT_ATTACHMENTS = 8
+export const MAX_CONVERSATION_REFS = 3
 export const WORKBENCH_CHAT_FILES = 'workbench-chat-files-v1'
 
 // Which composer a conversation shows: a host that names a read-only reason keeps the
@@ -77,7 +78,7 @@ export function createDraftStore() {
       const prev = drafts.get(id) ?? EMPTY_DRAFT
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
       if (next.attachments !== prev.attachments) revokeRemovedPreviews(prev.attachments, next.attachments)
-      if (next.text === '' && next.attachments.length === 0) drafts.delete(id)
+      if (next.text === '' && !next.attachments.length && !next.conversationRefs?.length) drafts.delete(id)
       else drafts.set(id, next)
       notify()
     },
@@ -95,7 +96,25 @@ export function createDraftStore() {
   }
 }
 
-export const draftEmpty = draft => (draft?.text ?? '').trim() === '' && (draft?.attachments?.length ?? 0) === 0
+export const draftEmpty = draft => !(draft?.text ?? '').trim() && !draft?.attachments?.length && !draft?.conversationRefs?.length
+
+export const referenceKey = ref => JSON.stringify([ref.botId, ref.conversationId])
+
+// Results are already ordered by the host. Never expand the roster's entire
+// conversation history into the menu, even for an unfiltered search.
+export function referenceOptions(items, selected = []) {
+  const seen = new Set(selected.map(referenceKey))
+  const options = []
+  for (const row of (items ?? []).slice(0, 12)) {
+    if (typeof row?.botId !== 'string' || !row.botId || typeof row.conversationId !== 'string' || !row.conversationId ||
+        typeof row.botName !== 'string' || typeof row.title !== 'string') continue
+    const key = referenceKey(row)
+    if (seen.has(key)) continue
+    seen.add(key)
+    options.push(row)
+  }
+  return options
+}
 
 // --- the "@" and "/" menus -------------------------------------------------------------
 
@@ -264,23 +283,27 @@ export function draftCanSteer(draft, { running, steerTurn }) {
 
 // A steer follows the turn that was visible when the user sent the draft.
 export function submission(draft, { sessionId, running, steerTurn, mode, allowSide = true }) {
+  if (draftEmpty(draft)) return { kind: 'empty' }
   const text = String(draft?.text ?? '').replace(/\s+$/u, '')
   const attachments = draft?.attachments ?? []
-  if (text.trim() === '' && attachments.length === 0) return { kind: 'empty' }
+  const refs = draft?.conversationRefs
+  if (refs?.length && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())) return { kind: 'reference-command' }
   const side = allowSide && parseSideLine(text)
   if (side) return { kind: 'side', sessionId, args: side.args, attachments }
-  const steer = mode !== 'queue' && draftCanSteer({ text, attachments }, { running, steerTurn })
+  const steer = mode !== 'queue' && draftCanSteer(draft, { running, steerTurn })
   return { kind: 'send', sessionId, text, attachments, placement: running && !steer ? 'queued' : 'transcript',
+    ...(refs?.length ? { conversationRefs: refs.map(({ botId, conversationId }) => ({ botId, conversationId })) } : {}),
     ...(steer ? { mode: 'steer', expectedTurn: steerTurn } : mode === 'queue' ? { mode } : {}) }
 }
 
 // The `send` payload once attachments are staged. The request id makes a retried send
 // count once (SEM-REQ-006).
-export function sendPayload({ sessionId, text, requestId, mode, expectedTurn }, imageIds = [], fileIds = []) {
+export function sendPayload({ sessionId, text, requestId, mode, expectedTurn, conversationRefs }, imageIds = [], fileIds = []) {
   return {
     sessionId,
     text,
     requestId,
+    ...(conversationRefs?.length ? { conversationRefs } : {}),
     ...(mode ? { mode } : {}),
     ...(mode === 'steer' ? { expectedTurn } : {}),
     ...(imageIds.length > 0 ? { images: imageIds } : {}),

@@ -1627,6 +1627,27 @@
       "behavior": "IME confirmation leaves drafts intact. Narrow layouts keep actions reachable. Settings and filters support keyboard navigation. Shared resources keep the active editor and review drafts during live updates.",
       "dataFormat": "No change to team RPCs, login or transfer endpoints, stored preferences or share permissions.",
       "goTask": "GB-544 checks the Go Web suite, including CHAT-SEND-MODE, the E11 sharing flow, standalone browser tests and paired account workbenches."
+    },
+    {
+      "delta": "0b82d1f3c6922f59e4190b9dacd757eefb1c1195066ddcfa978708598ab5582e",
+      "contract": "The local Go workbench and paired Android owner can search and reference conversations from another Bot in a private chat. Existing Bot mentions keep their routing.",
+      "behavior": "The picker loads twelve matches per page. Verified references carry recent visible text at send time, stay out of nested references and disable text-only queue editing.",
+      "dataFormat": "The Go team channel adds conversation-references and send-with-references. Optional conversationContext stores a bounded snapshot on label blocks. Web queue projections expose hasReferences and omit the snapshot.",
+      "goTask": "GB-548 exercises the standalone CONVERSATION-REFERENCES browser case, the paired Android round trip and queued inputs on Go."
+    },
+    {
+      "delta": "b03cfc81649dd36aa457792fa56df39ca830434c5522fbf63dcfc8c714761219",
+      "contract": "The Antigravity ACP fixture models session setup with a missing catalog and with an unknown model in a working catalog.",
+      "behavior": "The Go host retries missing model lists before sending input. A valid list with an unknown ID still fails immediately.",
+      "dataFormat": "The JavaScript change adds a test fixture. Team requests, chat history and stored model selections keep their existing formats.",
+      "goTask": "GB-557 verifies recovery, retry limits, cancellation, isolation of concurrent sessions and a single prompt after recovery."
+    },
+    {
+      "delta": "63ff48b12ed43bc965a0831749787f54713431940009c1eb750052475f1ff15e",
+      "contract": "Local and paired chats use the existing conversation schedule list and editor.",
+      "behavior": "The composer shows one clock icon only when this conversation has schedules. The Add menu still creates the first schedule.",
+      "dataFormat": "Schedule data and team requests are unchanged.",
+      "goTask": "GB-562 covers empty and populated chats, creation, deletion, group schedules and paired Android edits."
     }
   ]
 }

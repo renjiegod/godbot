@@ -222,6 +222,9 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return Failure("bot/invalid", "A team payload must be an object.")
 		}
 	}
+	if request.Endpoint == "conversation-references" || request.Endpoint == "send-with-references" {
+		return s.references(ctx, caller, request.Endpoint, body)
+	}
 	if caller != BrowserOwner && strings.HasPrefix(request.Endpoint, "phone-") {
 		return Failure("bot/refused", "Phone settings require the profile browser.")
 	}

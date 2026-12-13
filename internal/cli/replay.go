@@ -33,7 +33,7 @@ func messageText(m llm.Message) string {
 	var parts []string
 	for _, block := range m.Content {
 		if block.Type == llm.BlockText {
-			parts = append(parts, block.Text)
+			parts = append(parts, block.ModelText())
 		}
 	}
 	return strings.TrimSpace(strings.Join(parts, "\n"))
@@ -70,7 +70,7 @@ func blocksOfMessage(ctx context.Context, m llm.Message, maxText int, resolve at
 	for _, block := range m.Content {
 		switch block.Type {
 		case llm.BlockText:
-			piece := block.Text
+			piece := block.ModelText()
 			if left >= 0 {
 				if runes := []rune(piece); len(runes) > left {
 					piece = string(runes[:left])

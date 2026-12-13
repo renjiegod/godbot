@@ -9,10 +9,11 @@ import (
 )
 
 type historyView struct {
-	fields   object
-	tails    map[string]object
-	revision int64
-	version  int64
+	references map[string]referencePart
+	fields     object
+	tails      map[string]object
+	revision   int64
+	version    int64
 }
 
 // ConversationClock is optional on a Writer: a version that moves whenever the
@@ -59,7 +60,8 @@ func (s *Service) loadConversationHistory() {
 	reply := s.repo.read(ctx, func(v *readView) Reply {
 		ws := v.workspace()
 		ready.revision = v.revision()
-		ready.fields = v.conversationFields(ws, true)
+		ready.references = make(map[string]referencePart)
+		ready.fields = v.conversationFields(ws, true, ready.references)
 		for _, bot := range ws.all("bots") {
 			part := currentPart(bot)
 			at, preview := v.tail(part, str(bot["id"]))
@@ -144,9 +146,10 @@ func talked(source object, hasSource bool) bool {
 }
 
 type partFacts struct {
-	talked  bool
-	title   string
-	updated int64
+	reference referencePart
+	talked    bool
+	title     string
+	updated   int64
 }
 
 func (v *readView) partFacts(id string, includeActivity bool) partFacts {
@@ -157,10 +160,16 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 		source, found := data["source"]
 		row := obj(source)
 		result.talked = result.talked || talked(row, found)
+		if str(row["kind"]) == "user" {
+			if result.reference.title == "" {
+				result.reference.title = partTitle(originalText(data["content"]))
+			}
+			result.reference.at = number(event["time"])
+		}
 		if result.title == "" {
 			switch str(row["kind"]) {
 			case "user":
-				result.title = partTitle(contentText(data["content"]))
+				result.title = result.reference.title
 			case "bot":
 				if str(row["role"]) == "request" && !yes(row["handoff"]) {
 					result.title = requestTitle(contentText(data["content"]), str(row["title"]))
@@ -180,7 +189,7 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 	return result
 }
 
-func (v *readView) conversationFields(ws *workspace, includeActivity bool) object {
+func (v *readView) conversationFields(ws *workspace, includeActivity bool, references map[string]referencePart) object {
 	titles, activity, empty, fresh := object{}, object{}, object{}, object{}
 	partFactsByID := map[string]partFacts{}
 	for _, bot := range ws.all("bots") {
@@ -195,6 +204,7 @@ func (v *readView) conversationFields(ws *workspace, includeActivity bool) objec
 				if !found {
 					facts = v.partFacts(part.id, includeActivity)
 					partFactsByID[part.id] = facts
+					references[part.id] = facts.reference
 				}
 				if !facts.talked && part.id != current {
 					blank = append(blank, part.id)

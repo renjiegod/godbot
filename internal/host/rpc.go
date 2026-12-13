@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
@@ -263,7 +264,7 @@ func (r *Runtime) rpcState(ctx context.Context, args json.RawMessage) team.Reply
 		return engineFailure(err)
 	}
 	state := map[string]any{"sessionId": sessionID, "status": "idle", "canSendSteer": snapshot.CanSendSteer,
-		"queue": map[string]any{"nextStep": nonNil(snapshot.NextStep), "nextTurn": nonNil(snapshot.NextTurn)}}
+		"queue": map[string]any{"nextStep": queueRows(snapshot.NextStep), "nextTurn": queueRows(snapshot.NextTurn)}}
 	if snapshot.Running {
 		state["status"] = "running"
 		state["turn"] = snapshot.Turn.Turn
@@ -319,9 +320,26 @@ func queuePreview(content []llm.Block) []object {
 	return preview
 }
 
-func nonNil(messages []llm.Message) []llm.Message {
-	if messages == nil {
-		return []llm.Message{}
+type queueRow struct {
+	llm.Message
+	HasReferences bool `json:"hasReferences,omitempty"`
+}
+
+func queueRows(messages []llm.Message) []queueRow {
+	rows := make([]queueRow, 0, len(messages))
+	for _, message := range messages {
+		row := queueRow{Message: message}
+		for i, block := range message.Content {
+			if block.ConversationContext == "" {
+				continue
+			}
+			if !row.HasReferences {
+				row.Content = slices.Clone(message.Content)
+			}
+			row.HasReferences = true
+			row.Content[i].ConversationContext = ""
+		}
+		rows = append(rows, row)
 	}
-	return messages
+	return rows
 }

@@ -120,28 +120,24 @@
 .gb-auto-editor .gb-auto-footer { justify-content: flex-end; padding-top: 12px; border-top: 1px solid var(--bt-line); }
 .gb-auto-issued button { justify-self: start; }
 .gb-auto-chat-chip {
-  display: inline-flex;
-  flex: 0 1 auto;
-  align-items: center;
-  gap: 6px;
-  height: 28px;
-  max-width: min(240px, 28vw);
-  margin-inline: 6px 0;
-  padding: 0 9px;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid var(--bt-line);
-  border-radius: 14px;
+  border-radius: 50%;
   background: var(--bt-hover);
   color: var(--bt-ink-2);
-  font: inherit;
-  font-size: 12px;
   cursor: pointer;
 }
 .gb-auto-chat-chip:hover, .gb-auto-chat-chip[aria-expanded=true] {
   color: var(--bt-ink);
   border-color: var(--bt-line-2);
 }
-.gb-auto-chat-chip > :is(svg, small) { flex: none; }
-.gb-auto-chat-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gb-auto-chat-chip > svg { width: 18px; height: 18px; }
 @container automation (max-width: 28rem) {
   .gb-auto-grid { grid-template-columns: minmax(0, 1fr); }
   .gb-auto-toolbar .gb-auto-new { margin-left: auto; }

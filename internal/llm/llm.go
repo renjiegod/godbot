@@ -66,6 +66,9 @@ type Block struct {
 	Type BlockType `json:"type"`
 	// text, reasoning
 	Text string `json:"text,omitempty"`
+	// ConversationContext replaces the visible labels only for model input.
+	// A queued message keeps the snapshot captured when the owner sent it.
+	ConversationContext string `json:"conversationContext,omitempty"`
 	// tool-call: provider call id, tool name and the raw JSON arguments.
 	ID        string `json:"id,omitempty"`
 	Name      string `json:"name,omitempty"`
@@ -75,6 +78,13 @@ type Block struct {
 	// image, file
 	Attachment json.RawMessage `json:"attachment,omitempty"`
 	Offloaded  bool            `json:"offloaded,omitempty"`
+}
+
+func (b Block) ModelText() string {
+	if b.ConversationContext != "" {
+		return b.ConversationContext
+	}
+	return b.Text
 }
 
 // Text returns a text block.

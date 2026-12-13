@@ -43,10 +43,16 @@ export default async function conversationSchedules({ makeHost, candidate, note 
 
     const { page } = host
     const chip = page.locator('[data-composer-card] .gb-auto-chat-chip')
+    async function expectClock(title) {
+      await chip.locator('svg').waitFor()
+      assert.equal(await chip.textContent(), '')
+      assert.match(await chip.getAttribute('aria-label'), /^(打开这个会话的定时任务|Open the scheduled tasks of this chat)$/u)
+      assert.equal(await chip.getAttribute('title'), title)
+    }
     const panel = page.getByRole('dialog', { name: /^(会话定时任务|Conversation schedules)$/u })
     const form = panel.getByRole('form', { name: /^(编辑自动化|Edit automation)$/u })
     await openBotChat(host, bot)
-    await chip.getByText(title, { exact: true }).waitFor()
+    await expectClock(title)
     await chip.click()
     const row = panel.getByRole('article', { name: title })
     await row.locator('.gb-auto-row').click()
@@ -90,11 +96,9 @@ export default async function conversationSchedules({ makeHost, candidate, note 
       const current = (await host.bot('state')).bots.find(item => item.id === bot.id)
       return current?.openParts?.some(part => part.sessionId === first.sessionId) && { id: bot.id, sessionId: current.sessionId }
     }, 'the same Bot has a second conversation')
-    await chip.getByText(/^(定时任务|Scheduled task)$/u).waitFor()
-    await chip.click()
-    await panel.getByText(/这个会话还没有定时任务|No scheduled tasks in this conversation/u).waitFor()
+    await chip.waitFor({ state: 'detached' })
     assert.deepEqual(await scoped(second), [])
-    await panel.getByRole('button', { name: /^(关闭|Close)$/u }).click()
+    await host.capture('conversation-schedules-empty')
     await page.locator('[data-composer-card] .bt-plus').click()
     await page.getByRole('menuitem', { name: /^(定时任务|Scheduled task)$/u }).click()
     const newForm = panel.getByRole('form', { name: /^(新建自动化|New automation)$/u })
@@ -106,12 +110,29 @@ export default async function conversationSchedules({ makeHost, candidate, note 
     assert.deepEqual((await scoped(second)).map(item => item.title), [secondTitle])
     assert.deepEqual((await scoped(first)).map(item => item.title), [renamed])
     await panel.getByRole('button', { name: /^(关闭|Close)$/u }).click()
+    await expectClock(secondTitle)
+    await host.capture('conversation-schedules-clock')
+    await chip.click()
+    const secondRow = panel.getByRole('article', { name: secondTitle })
+    await secondRow.getByRole('button', { name: /^(删除|Delete)$/u }).click()
+    await secondRow.getByRole('button', { name: /^(确认删除|Confirm deletion)$/u }).click()
+    await panel.getByText(/这个会话还没有定时任务|No scheduled tasks in this conversation/u).waitFor()
+    await panel.getByRole('button', { name: /^(关闭|Close)$/u }).click()
+    await chip.waitFor({ state: 'detached' })
+    assert.deepEqual(await scoped(second), [])
 
     await page.locator('[data-room-id="' + room.id + '"]').click()
-    await chip.getByText(groupTitle, { exact: true }).waitFor()
+    await expectClock(groupTitle)
     await chip.click()
     assert.deepEqual(await panel.getByRole('article').all().then(rows => Promise.all(rows.map(row => row.getAttribute('aria-label')))), [groupTitle])
     await host.capture('group-schedules-web')
+    const otherTitle = 'Another group reminder'
+    await start({ id: room.id, sessionId: group.sessionId }, otherTitle)
+    await panel.getByRole('button', { name: /^(关闭|Close)$/u }).click()
+    await page.getByTitle(otherTitle, { exact: true }).waitFor()
+    await page.setViewportSize({ width: 320, height: 640 })
+    await expectClock(otherTitle)
+    await host.capture('group-schedules-clock-narrow')
     note('conversation-scope-and-edit', { scheduleId, first: first.sessionId, second: second.sessionId, group: group.sessionId,
       checkOnlyPreserved: true, staleEditRejected: true })
   } finally {

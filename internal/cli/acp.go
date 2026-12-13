@@ -629,6 +629,43 @@ func (a *acpProto) mcpLadder(m *MCP, strict bool) []string {
 	return modes
 }
 
+// A per-folder worker may have gone idle between ensure and registration.
+// Acquire its replacement before sending any session request.
+func (a *acpProto) attach(ctx context.Context, s *acpSession, o OpenOptions) (*peer, error) {
+	for range 2 {
+		if cause := context.Cause(ctx); cause != nil {
+			return nil, cause
+		}
+		p, err := a.ensure(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if o.StrictACP {
+			a.mu.Lock()
+			caps := a.caps
+			a.mu.Unlock()
+
+			if caps.version != 1 {
+				return nil, coded(CodeError, "the agent did not negotiate ACP protocol version 1")
+			}
+			if o.ResumeID != "" && !caps.load && !caps.resume {
+				return nil, coded(CodeError, "the agent cannot load the bound ACP session")
+			}
+			if len(a.mcpLadder(o.MCP, true)) == 0 {
+				return nil, coded(CodeError, "the agent has no supported transport for required Godbot tools")
+			}
+		}
+		a.mu.Lock()
+		if p != nil && a.peer == p {
+			a.sessionM[s] = true
+			a.mu.Unlock()
+			return p, nil
+		}
+		a.mu.Unlock()
+	}
+	return nil, coded(CodeExit, a.engine.Def.Name+" closed while opening the session")
+}
+
 func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent)) (native, error) {
 	dsh := a.engine.Def.Route() == DSHRoute
 	if (a.engine.Def.CwdPerProcess || dsh) && a.cwd == "" {
@@ -649,29 +686,12 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		a.mu.Unlock()
 		return worker.open(ctx, o, push)
 	}
-	p, err := a.ensure(ctx)
+	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID, cwd: o.Cwd,
+		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
+	p, err := a.attach(ctx, s, o)
 	if err != nil {
 		return nil, err
 	}
-	a.mu.Lock()
-	caps := a.caps
-	a.mu.Unlock()
-	if o.StrictACP {
-		if caps.version != 1 {
-			return nil, coded(CodeError, "the agent did not negotiate ACP protocol version 1")
-		}
-		if o.ResumeID != "" && !caps.load && !caps.resume {
-			return nil, coded(CodeError, "the agent cannot load the bound ACP session")
-		}
-		if len(a.mcpLadder(o.MCP, true)) == 0 {
-			return nil, coded(CodeError, "the agent has no supported transport for required Godbot tools")
-		}
-	}
-	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID, cwd: o.Cwd,
-		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
-	a.mu.Lock()
-	a.sessionM[s] = true
-	a.mu.Unlock()
 	var reply json.RawMessage
 	if o.ResumeID != "" {
 		reply, err = a.load(ctx, p, o)
@@ -754,6 +774,9 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 			if auth := acpSignInFailure(err); auth != nil {
 				return nil, auth
 			}
+			if s.missingAntigravityCatalog(listed, o.Model, err) {
+				return nil, ErrModelCatalogUnavailable
+			}
 			return nil, coded(CodeModel, fmt.Sprintf("%s did not switch to the model %s: %v. Pick another model in the Bot's settings.", a.engine.Def.Name, o.Model, err))
 		}
 	}
@@ -766,6 +789,22 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 		return nil, err
 	}
 	return s, nil
+}
+
+// Antigravity reports the same invalid-params error for a missing catalog
+// and a genuinely unknown ID. Check both the initial list and later updates.
+func (s *acpSession) missingAntigravityCatalog(listed acpSessionInfo, model string, err error) bool {
+	a := s.proto
+	var rpcErr *RPCError
+	if a.engine.Def.Route() != antigravityRoute || DeliveryUnknown(err) ||
+		!errors.As(err, &rpcErr) || rpcErr.Code != -32602 || rpcErr.Message != "Unknown model ID: "+model ||
+		len(acpModels(listed)) != 0 {
+		return false
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	option := configOptionOf(s.configOptions, "model")
+	return option == nil || len(option.choices()) == 0
 }
 
 func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
@@ -1165,9 +1204,18 @@ func (s *acpSession) release(ctx context.Context, _ bool) error {
 		_, _ = p.request(closeCtx, "session/close", map[string]any{"sessionId": id}, 15*time.Second)
 		cancel()
 	}
-	// A per-folder worker with nothing left leaves with its process.
+	// Another session can attach while session/close is in flight. Detach
+	// only the same idle per-folder process, under the registration lock.
 	if empty {
-		return a.close(ctx, false)
+		a.mu.Lock()
+		var proc *process
+		if a.peer == p && a.starting == nil && len(a.sessionM) == 0 {
+			proc, a.proc, a.peer = a.proc, nil, nil
+		}
+		a.mu.Unlock()
+		if proc != nil {
+			return proc.stop(false)
+		}
 	}
 	return nil
 }
