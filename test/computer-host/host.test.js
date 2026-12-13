@@ -8,7 +8,7 @@ import { startComputerHost } from '../../computer-host/runtime.js'
 import { localRequest } from '../../computer-host/local.js'
 import { OutputWindow } from '../../computer-host/terminal.js'
 import { MachineSessions } from '../../computer-host/sessions.js'
-import { claimComputerInput } from '../../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../../src/shared/computer-input-lock.js'
 import { startRelay } from '../e2e/phone-relay.mjs'
 import {
   deviceIdFor,

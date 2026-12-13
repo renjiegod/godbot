@@ -194,7 +194,7 @@ try {
     }
     for (const entry of [
       'src/host/team-runtime/mobile-link.js',
-      'src/host/computer-input-lock.js',
+      'src/shared/computer-input-lock.js',
       'THIRD_PARTY_NOTICES',
     ])
       cp(join(root, entry), join(dir, entry))

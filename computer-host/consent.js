@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { claimComputerInput } from '../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../src/shared/computer-input-lock.js'
 
 // A local terminal can decide the same request while the dialog is open.
 // The caller aborts this prompt after expiry, revocation, or a CLI decision.

@@ -1,4 +1,4 @@
-import { createElement as h, useEffect, useRef, useState } from 'react'
+import { createElement as h } from 'react'
 
 const glyphs = {
   search: ['M21 21l-4.3-4.3', 'M19 10.5a8.5 8.5 0 11-17 0 8.5 8.5 0 0117 0Z'],
@@ -53,47 +53,5 @@ export function iconButton(label, icon, onClick, props = {}) {
     'button',
     { type: 'button', className: 'gb-iconbutton', 'aria-label': label, title: label, onClick, ...props },
     h(Icon, { name: icon }),
-  )
-}
-export function closeMenus(target) {
-  target?.closest('details')?.removeAttribute('open')
-}
-export function Pop({ label, icon, children, className = 'gb-iconbutton', align = 'end' }) {
-  const el = useRef(null),
-    [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const outside = (e) => {
-      if (el.current && !el.current.contains(e.target)) el.current.open = false
-    }
-    document.addEventListener('pointerdown', outside)
-    return () => document.removeEventListener('pointerdown', outside)
-  }, [open])
-  return h(
-    'details',
-    {
-      ref: el,
-      className: 'gb-pop',
-      'data-align': align,
-      onToggle: (e) => setOpen(e.currentTarget.open),
-      onKeyDown: (e) => {
-        if (e.key === 'Escape') {
-          e.preventDefault()
-          e.currentTarget.open = false
-          e.currentTarget.querySelector('summary')?.focus()
-        }
-      },
-    },
-    h('summary', { className, title: label, 'aria-label': label }, h(Icon, { name: icon })),
-    h(
-      'div',
-      {
-        className: 'gb-popbody',
-        onClick: (e) => {
-          if (e.target.closest('button')) closeMenus(e.currentTarget)
-        },
-      },
-      children,
-    ),
   )
 }

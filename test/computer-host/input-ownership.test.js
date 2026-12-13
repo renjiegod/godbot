@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { claimComputerInput } from '../../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../../src/shared/computer-input-lock.js'
 
 test('a live PID with a different birth stamp does not retain stale capture ownership', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'godbot-input-generation-'))

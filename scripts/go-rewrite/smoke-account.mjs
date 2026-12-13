@@ -388,7 +388,7 @@ function workbenchMachine(controller, id) {
 async function startCompanion(controller, target, other, targetId, server) {
   const { startComputerHost } = await import('../../computer-host/runtime.js')
   const { localRequest } = await import('../../computer-host/local.js')
-  const { claimComputerInput } = await import('../../src/host/computer-input-lock.js')
+  const { claimComputerInput } = await import('../../src/shared/computer-input-lock.js')
   const home = join(target.home, 'computer-host')
   const display = { id: 'fixture-display', name: 'Fixture display', width: 640, height: 480, revision: 1 }
   let closed = false

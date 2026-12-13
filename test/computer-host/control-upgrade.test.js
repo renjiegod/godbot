@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { setImmediate as nextTurn } from 'node:timers/promises'
 import test from 'node:test'
 import { MachineSessions } from '../../computer-host/sessions.js'
-import { claimComputerInput } from '../../src/host/computer-input-lock.js'
+import { claimComputerInput } from '../../src/shared/computer-input-lock.js'
 
 async function view(t, setControl) {
   const dir = await mkdtemp(join(tmpdir(), 'godbot-control-'))

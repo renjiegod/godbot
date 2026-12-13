@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs'
 export const SECRETS_ENCRYPTED_VERSION = 2
 export const MIN_PASSPHRASE = 8
 export const MAX_PASSPHRASE = 1024
-export const PASSPHRASE_ENV = 'GODBOT_SECRETS_PASSPHRASE'
 export const PASSPHRASE_FILE_ENV = 'GODBOT_SECRETS_PASSPHRASE_FILE'
 
 // scrypt at N=2^15 is ~32 MB and roughly 50-100 ms per derivation; the file's KDF
