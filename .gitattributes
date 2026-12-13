@@ -4,3 +4,16 @@
 client.js linguist-generated=true merge=binary
 src/host/build-id.js linguist-generated=true merge=binary
 src/host/team-runtime/mobile-link.js linguist-generated=true merge=binary
+
+# web/scripts/build.mjs bundles web/src and src/client for go:embed.
+internal/httpapi/web/** linguist-generated=true
+
+# Keep the legacy JS host and historical migration fixtures available for
+# compatibility tests, outside the standalone product's language totals.
+# The Computer Host still imports the shared input lock directly.
+src/host/** -linguist-detectable
+src/host/computer-input-lock.js !linguist-detectable
+test/fixtures/go-migration/** -linguist-detectable
+
+# Offline design reviews contain embedded images in HTML.
+assets/godbot-brand-review/** linguist-documentation

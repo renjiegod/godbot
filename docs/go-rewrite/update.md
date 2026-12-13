@@ -1,5 +1,24 @@
 # Install, service and self-update (P7)
 
+## Stable Go source on main
+
+Build from a commit that includes the latest stable Go source. Before publishing a
+stable release, merge the qualified commit into `main` through a reviewed PR with
+passing checks. Preserve its ancestry with a merge commit. If an integration changes
+the release contents, qualify the new source before tagging it.
+
+From a full clone, run the first check before promotion and the second during public
+readback. Use the full commit ID from the verified candidate and its stable tag.
+
+```sh
+scripts/go-rewrite/check-release-source.sh "$QUALIFIED_SHA"
+scripts/go-rewrite/check-release-source.sh "$QUALIFIED_SHA" "$STABLE_TAG"
+```
+
+Stop if either check fails. The check reads the public branch and tag, so a stale
+local tracking branch cannot stand in for the published source. Later commits on
+`main` are fine as long as they still contain the qualified commit.
+
 ## Release assets
 
 `scripts/go-rewrite/package-host.sh VERSION OUT_DIR KEY` builds the four platform archives
