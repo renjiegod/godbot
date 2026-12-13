@@ -7,7 +7,7 @@ import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
 import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
-import { ArrowUpIcon, ClockIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
+import { ArrowUpIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
 import { ComposerPlus, quoteLine } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
@@ -1103,8 +1103,6 @@ export function TextComposer({ name, prefs, disabled, send, onSending, onSent, r
       h('div', { className: 'gb-cmp-row' },
         h('div', { className: 'gb-cmp-left' },
           disabledReason && h('button', { type: 'button', disabled: true, className: 'bt-plus', 'aria-label': t('Add'), title: disabledReason }, h(PlusIcon)),
-          disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'), title: disabledReason },
-            h(ClockIcon, { size: 14 }), h('span', null, t('Scheduled task'))),
           disabledReason && h('button', { type: 'button', disabled: true, className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: disabledReason }, h(PaperclipIcon))),
         h('div', { className: 'gb-cmp-right' },
           running && h('button', { type: 'button', disabled: true, className: 'gb-cmp-stop', 'aria-label': t('Stop'), title: disabledReason }, h(StopIcon)),

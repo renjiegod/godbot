@@ -260,12 +260,11 @@ export function AutomationSetupPage({ client, roster, actions, initial, conversa
   }
 
   const summary = rows?.find(item => item.status !== 'finished') ?? rows?.[0]
-  const chip = conversation ? h('button', {
+  const chip = conversation && summary ? h('button', {
     type: 'button', className: 'gb-auto-chat-chip', 'aria-label': t('Open the scheduled tasks of this chat'),
-    'aria-haspopup': 'dialog', 'aria-expanded': Boolean(panel), title: summary?.title ?? t('Conversation schedules'),
+    'aria-haspopup': 'dialog', 'aria-expanded': Boolean(panel), title: summary.title || t('Conversation schedules'),
     onClick: open,
-  }, h(ClockIcon, { size: 14 }), h('span', null, summary?.title ?? t('Scheduled task')),
-  rows?.length > 1 ? h('small', null, '+' + (rows.length - 1)) : null) : null
+  }, h(ClockIcon)) : null
   if (conversation && !panel) return chip
   const content = h('section', { className: 'gb-automation', 'aria-label': t('Automation') },
     loadError && h('div', { className: 'gb-auto-actions', role: 'alert' }, h('span', { className: 'gb-auto-error' }, loadError), action('Retry', reload)),

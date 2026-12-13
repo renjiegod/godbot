@@ -1641,6 +1641,13 @@
       "behavior": "The Go host retries missing model lists before sending input. A valid list with an unknown ID still fails immediately.",
       "dataFormat": "The JavaScript change adds a test fixture. Team requests, chat history and stored model selections keep their existing formats.",
       "goTask": "GB-557 verifies recovery, retry limits, cancellation, isolation of concurrent sessions and a single prompt after recovery."
+    },
+    {
+      "delta": "63ff48b12ed43bc965a0831749787f54713431940009c1eb750052475f1ff15e",
+      "contract": "Local and paired chats use the existing conversation schedule list and editor.",
+      "behavior": "The composer shows one clock icon only when this conversation has schedules. The Add menu still creates the first schedule.",
+      "dataFormat": "Schedule data and team requests are unchanged.",
+      "goTask": "GB-562 covers empty and populated chats, creation, deletion, group schedules and paired Android edits."
     }
   ]
 }

@@ -36,7 +36,7 @@ import {
 } from '../src/shell/composer-model.js'
 import { createLiveSession } from '../src/shell/live-session.js'
 import { createStandaloneContext, createStoreHook } from '../src/shell/cordis-shim.js'
-import { ReadOnlyComposer, WritableComposer } from '../src/shell/Composer.js'
+import { ReadOnlyComposer, TextComposer, WritableComposer } from '../src/shell/Composer.js'
 import { ConversationPicker, nextReferencePage, searchConversations } from '../src/shell/ConversationReferences.js'
 import { SessionView } from '../src/shell/SessionView.js'
 import { matchesSessionMessage } from '../src/shell/session-helpers.js'
@@ -705,13 +705,19 @@ test('WritableComposer carries the team\'s + and the conversation schedules chip
   const props = writableProps()
   props.actions = { ...props.actions, godbot: { conversationSchedules: (args) => {
     asked.push(args)
-    return h('button', { type: 'button', className: 'gb-auto-chat-chip' }, 'Scheduled task')
+    return h('button', { type: 'button', className: 'gb-auto-chat-chip' }, h('svg'))
   } } }
   const html = renderToStaticMarkup(h(WritableComposer, props))
   assert.match(html, /class="bt-plus"/)
   assert.match(html, /gb-auto-chat-chip/)
   assert.equal(asked.length, 1)
   assert.deepEqual(asked[0].conversation, { id: 'bot-lead', sessionId: 'bot-lead', readOnly: false })
+})
+
+test('a text-only workbench has no placeholder schedule button', () => {
+  const html = renderToStaticMarkup(h(TextComposer, { disabledReason: 'Text only' }))
+  assert.match(html, /class="bt-plus"/)
+  assert.doesNotMatch(html, /gb-auto-chat-chip/)
 })
 
 test('ReadOnlyComposer keeps the read-only badge and the host\'s reason', () => {

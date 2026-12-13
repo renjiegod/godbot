@@ -1116,7 +1116,7 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
   height: 32px;
 }
 
-.gb-cmp-left > :is(.gb-auto-chat-chip, .bt-goal-chip) {
+.gb-cmp-left > .bt-goal-chip {
   height: 32px;
   margin-inline: 0;
   border-radius: 999px;
@@ -1522,14 +1522,13 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 }
 
 @container composer (max-width: 300px) {
-  body [data-composer-seat] .gb-cmp-left :is(.gb-auto-chat-chip, .bt-goal-chip) {
+  body [data-composer-seat] .gb-cmp-left .bt-goal-chip {
     min-width: 32px;
     max-width: none;
     justify-content: center;
     padding-inline: 8px;
     gap: 3px;
   }
-  .gb-cmp-left .gb-auto-chat-chip > span,
   .gb-cmp-left .bt-goal-chip :is(.bt-goal-text, .bt-goal-state) { display: none; }
 }
 
