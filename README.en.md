@@ -1,123 +1,190 @@
 <div align="center">
 
-<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="96" alt="">
+<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="76" alt="">
 
 <h1>Godbot</h1>
 
-<p><strong>A local workbench for your coding agents.</strong></p>
+<p><strong>Let Codex build the feature, ask Claude Code to review it, and follow up from your phone.</strong></p>
 
-<p>Use Claude Code, Codex, Antigravity, Cursor CLI, DeepSeek Harness, and Godbot’s built-in agent side by side. Chat with Bots one-on-one or in a group, assign work on the board, and review the evidence alongside the conversation that produced it.</p>
+<p>Godbot runs your coding agents on your own machines. Bring them into a group chat,<br>check the test results on a work item, and jump back to the conversation that produced them.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="docs/user-guide.zh-CN.md">User guide (中文)</a> · <a href="https://github.com/renjiegod/godbot-app#readme">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android &amp; remote access</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
-<p><sub>macOS and Linux host · Web and Android clients</sub></p>
+<a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/workbench-dark.png">
-  <img src="docs/screenshots/workbench-light.png" width="960" alt="Godbot work board with a task awaiting review and its assignee, acceptance criteria, and Bot evidence visible">
-</picture>
-
-<p><sub>A Bot submitted the demo task “Check the test instructions” for review.</sub></p>
+<p><sub><a href="docs/demo/godbot-en.mp4?raw=1">Full demo · 19-second MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">Dark mode screenshot</a>　·　Recorded in an isolated workbench with a sample project and scripted replies.</sub></p>
 
 </div>
 
 ## Quick start
 
-Run this command in a macOS desktop terminal or a Linux terminal. It installs for the current user on arm64 or amd64.
+Run this in a **macOS or Linux** terminal on arm64 or amd64. The installer verifies the publisher signature and SHA-256 checksum and starts Godbot under your user account. Linux works without systemd.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
-The installer verifies the publisher signature and archive checksum, installs `godbot` in `~/.local/bin`, and checks that the background service is ready. On a desktop it opens the workbench. Return to [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. Use `~/.local/bin/godbot` in your current terminal if it has yet to load the PATH change.
-
-After linking your Godbot account in **Remote Access**, you can open the workbench URL directly in a new browser and sign in with your account password or GitHub. Run `godbot open` on the host for first-time setup or to recover access.
-
-On macOS, the installer places the signed `Godbot.app` in your Applications folder (`~/Applications`). Double-click it to open the running workbench. The `godbot` command and background service both use the host inside the app. After upgrading from an earlier command-line version, run `godbot update install-app` and, if the service is running, `godbot restart` to switch it to the app.
-
-Fresh Linux installs use Godbot's built-in background supervisor and work without systemd. After rebooting the host, run `godbot start` to start it again.
-
-Over SSH, follow the printed tunnel command on the computer with your browser. Run `~/.local/bin/godbot open --print-url` on the Godbot host and open the one-time link through the tunnel. Use `| GODBOT_NO_SERVICE=1 sh` for a CLI-only install. [Installation and service options](docs/go-rewrite/update.md#install)
-
-| Command | What it does |
-| --- | --- |
-| `godbot open` | Opens the workbench and signs in |
-| `godbot start` | Starts the background service |
-| `godbot status` | Shows the local service state |
-| `godbot stop` | Stops the service |
-| `godbot restart` | Restarts the installed service |
-| `godbot upgrade` | Installs a newer verified release and restarts the running service |
+On a desktop, the workbench opens automatically. To return, run `godbot open` or visit [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. [SSH and CLI-only installs](#installation-options)
 
 ### Send your first message
 
-Choose a model at the top of the **GodBot** chat. Set up the built-in agent’s API providers in **Settings → Local agents → Godbot**. When creating a Bot from the sidebar, pick an agent and a working folder. If you pick Godbot, you can also configure its providers directly in the form. Install and sign in to each local CLI under the OS user that runs Godbot. The picker shows the models, reasoning levels, and options available from that CLI. Choose **CLI default** to follow its configuration. [Sign in from Godbot (中文)](docs/user-guide.zh-CN.md#在页面中登录本机-cli)
+Choose how to connect your first Bot.
 
-For Cursor, choose **Cursor CLI** after signing in with `cursor-agent login` or `agent login`. For DSH, install a `dsh` version with the ACP profile, configure its model provider, then choose **DeepSeek Harness**. Godbot starts `dsh --profile acp` for that Bot.
+- **Already using a coding CLI?** Install and sign in to Codex, Claude Code, OpenCode, Antigravity, Cursor CLI, or DeepSeek Harness as the user running Godbot. Create a Bot in the sidebar, select that agent and a project folder, and choose **CLI default** to keep its settings. [CLI sign-in guide (中文)][cli]
+- **Prefer a model API?** Add a provider in **Settings → Local agents → Godbot** and pick a model at the top of the **GodBot** chat. You can also set up the built-in agent while creating a Bot.
 
-Point the Bot at a project folder and ask “Which command runs this project’s tests? Cite the file where it’s defined.”
-
-While a Bot is working in a private chat, choose **Steer** to add a follow-up to a turn that can receive it, or **Queue** to send after the current turn. On the web, `Cmd/Ctrl+Enter` also queues a follow-up. Commands and attachments are sent in a new turn.
+> New Bots start with **Full access**. Try a sample project first and check the working folder, tools, and permissions in **Bot Details**. Godbot stores team data on the host in `~/.godbot` by default. Model requests go to your chosen provider.
 
 ## From assignment to review
 
-To link a temporary screenshot in a local Web conversation, run `godbot publish-image /tmp/task/screenshot.png` on the workbench host. Use the path it prints as the Markdown link target. Godbot saves a copy in the selected `GODBOT_HOME` and serves it to signed-in owners, even after the temporary file is removed. Publishing to the same path also repairs earlier links to that screenshot.
+A new contributor follows the README and gets `Missing script: "test:unit"`. Give one Bot the job of finding out why and another the job of drafting the fix.
 
-1. Open **Work board → New work item**. Name the card “Check the test instructions” and tell the Bot where to find the project README.
-2. Choose **Assign to Bot** and set the acceptance criteria to “Compare the README with the project configuration. Cite the test command and where it’s defined.” The Bot works in its configured folder. Its progress updates and evidence appear on the card.
-3. When the card is ready for review, read **Evidence** or open the Bot’s execution conversation from the top of the card. Select **Accept evidence** or **Request changes**. The same card keeps each submission and review. [Work board guide (中文)](docs/user-guide.zh-CN.md#在工作看板跟进任务)
+<details>
+<summary>Need a project? Recreate the demo locally</summary>
 
-## More ways to work
+Use Node.js 22 or newer and npm. This creates a temporary project with a deliberately incorrect command in the README. Use the printed path as the working folder for both Bots.
 
-- **Browse with Ego Browser.** When `ego-browser` is available on the Godbot host, **Web browser** in a Bot's private chat selects **Ego Browser** by default. Open the environment to let the Bot use the signed-in state of the current Ego Browser profile. Use the same panel to take over the page or select an isolated server browser or configured container. A Bot's saved choice takes precedence.
-- **Let a private Bot use a local window.** Private Bots can request foreground actions by default. Open **Bot Details → Computer** to turn off access or choose view-only or background access for that Bot. The signed Godbot.app supports this on Apple silicon Macs running macOS 14.2 or later. The owner approves in chat, then confirms the window and action on the Mac. [Computer use guide (中文)](docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控)
-- **Route a Bot to ACP agents.** Choose a fixed agent or order ACP profiles by the source of a turn in Bot details. Conversations keep their bound agent. A new conversation can try the next eligible profile during setup, before it sends the task. [Routing, migration, and recovery (中文)](docs/user-guide.zh-CN.md#为-bot-选择-agent-路由)
-- **Take over a native session.** Open **Native Agent** in a Claude Code, Codex, or Antigravity chat to use the native conversation or terminal, then hand the session back to Bot chat. [Native sessions (中文)](docs/user-guide.zh-CN.md#接手-bot-的原生-agent)
-- **Run longer or recurring tasks.** Set a finish condition with `/goal` and follow, pause, or resume progress in the conversation. Schedule recurring work from a chat or use a workflow to connect Bots and branch on review outcomes. [Automation (中文)](docs/user-guide.zh-CN.md#自动化) · [Workflows (中文)](docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流)
-- **Configure each Bot’s environment.** New Bots start with Full access. Set their working folder, model, permissions, skills, and MCP in Bot Details. Supported CLIs can use separate sandbox accounts. [Local agents and sandboxes (中文)](docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号)
+```sh
+(
+  demo=$(mktemp -d) && cd "$demo" || exit 1
+  echo '# Studio' > README.md
+  echo 'Run all tests with `npm run test:unit`.' >> README.md
+  echo '{"name":"studio","private":true,"scripts":{"test":"node --test"}}' > package.json
+  cat > studio.test.mjs <<'EOF'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+for (const n of [1, 2, 3]) {
+  test('format ' + n, () => assert.equal(String(n).padStart(2, '0'), '0' + n))
+}
+EOF
+  pwd
+)
+```
+
+</details>
+
+```text
+Check the README test command. Open a work item and leave the files unchanged.
+Report the command, where it's defined, and the test results. Suggest a correction if needed.
+```
+
+1. **Ask the Reviewer to investigate.** Create two regular Bots, Reviewer and Docs, in your sample project. Send the prompt above to the Reviewer in a direct chat.
+2. **Check the evidence.** Once the Bot submits, click the work item number in chat. In the sample project, `package.json` defines only `test` and all three tests pass with `npm test`. Open the linked conversation to see how the Bot reached its conclusion. Choose **Accept evidence** or **Request changes**.
+3. **Hand off to the Docs Bot.** In its chat, type `@`, select **Conversations**, search for the Reviewer, and attach the conversation. Ask “Use this review to draft the testing section for the README.”
+
+<p align="center">
+  <img src="docs/demo/reference-en.gif" width="800" alt="Type @ in the Docs Bot chat, select Conversations, attach the Reviewer’s findings, and read the new testing instructions.">
+</p>
+
+In a direct chat, reference up to three conversations with other Bots on the same workbench. Only recent visible text is shared. The original Bot stays idle. Private Bots and sandbox sessions are excluded.
+
+You can also start from **Work board → New work item**. Choose **Assign to Bot**, select an owner, and set acceptance criteria. To get a fresh opinion, mention a group member in a group chat or ask a Bot on another workbench from a direct chat. Its reply comes back to the conversation where you asked. [Work board guide (中文)][board]
+
+<details>
+<summary><strong>Exploring other multi-agent tools?</strong></summary>
+
+| If you’re interested in | Look at | Try this in Godbot |
+| --- | --- | --- |
+| Long-lived teams | Main Bots and group chats in [DS Bot](https://github.com/Fei-Craft/DS-Bot) | Divide up work in a group and reference one Bot’s conversation in another chat |
+| Local coding tools | The desktop workspace in [OpenBot](https://github.com/nightly-labs/openbot) | Take over an existing Codex or Claude Code session, then hand it back to chat |
+| Computer use | Bot virtual machines in [OpenMausBot](https://github.com/milind-soni/OpenMausBot) | Approve a private Bot’s request to operate an app window on your Mac |
+| Shared tasks | The team board in [Multica](https://github.com/multica-ai/multica) | Open a work item from Android and trace the evidence back to the original chat |
+
+These examples reflect the projects’ own READMEs. Follow the project links for current support details.
+
+</details>
 
 ## Android and Remote Workbench
 
-Select the **Account** icon at the bottom of the Web sidebar to open **Relay account**. Create a password account, or select **Sign in with GitHub** when your relay offers it. Sign in to the same account and relay on your other hosts and Android devices. Choose a host to continue conversations and use its work board. Open **Relay account → Manage devices** to rename a device on your account. Android also supports QR pairing and responding to approvals. [Android setup](https://github.com/renjiegod/godbot-app#readme)
+Leave a task running on your computer. Follow its progress, answer questions, and handle approvals on Android, or open the same team on another computer.
 
-Sign in to the same account on a relay that supports file transfer, then open **File Transfer** from the Web or Android sidebar. Select a device to send text, links, images, or original files directly without a verification code. Select **All devices** to send to every available device. Once the relay confirms the upload, recipients can open File Transfer to receive it later. Supported images appear inline in the conversation. On the Web, right-click an image to copy it or save the original file. Retention defaults to seven days and is configurable in Transfer settings. Each upload uses the setting in effect when it completes.
+1. Select **Account → Relay account** at the bottom of the Web sidebar and sign in or create an account. Some relays also support GitHub sign-in.
+2. [Download the Android APK](https://github.com/renjiegod/godbot-app/releases/latest). Sign in to the same account on the same relay and choose the online computer. [QR pairing](https://github.com/renjiegod/godbot-app#install-and-pair) is also available.
+3. On another computer, select **Remote Access → Workbenches → Open workbench**. The lower left shows the active device. Select **This device** to return. Both devices connect out to the relay and encrypt workbench traffic between them.
 
-Two compatible Go hosts on the same account can also use this connection to exchange Bot attachments. In the sender's conversation, name the remote Bot and the workspace files to send. The recipient receives the task once its host verifies the files, and can return workspace files to the original conversation with its reply. Each direction allows up to eight files totaling 256 MiB. This feature supports Bots that run directly on the host.
+<p align="center">
+  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android team drawer with Bots, groups and messages waiting for you">
+  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="An interactive release checklist and chart in an Android chat">
+  <br><sub>The built-in demo team in <a href="https://github.com/renjiegod/godbot-app">Godbot for Android</a></sub>
+</p>
 
-Your other hosts on the same relay account appear under **Remote Access → Workbenches** when they connect. Choose **Open workbench** for a device to switch the main screen to its team, conversations, and work board. The remote workbench shares the local console’s sidebar, sections, chat, and work board. Opening a running conversation shows the replies already written. New text and tool calls appear in order. Once both hosts are updated, a workbench you have permission to control lets you expand tool inputs and outputs, answer questions, review Bot exchanges, start sessions, stop turns, change models, send images, and schedule messages. The lower-left corner shows the active device and its connection status. Select **This device** to return to your local workspace or **Remote Access** to view account devices and local access settings.
+<details>
+<summary><strong>Workers, file transfer, and remote desktops</strong></summary>
 
-On the local Web workbench or paired Android app, type `@` in the receiving Bot’s chat and select **Conversations**. Search by Bot name and conversation title together. Recent results appear first, 12 per page. Attach up to three conversations and remove any before sending. The host shares a snapshot of up to 12 recent visible text entries and 4,000 characters per conversation. It does not wake the source Bot. Private Bots, sandbox conversations and other workbenches are excluded.
+- **Run tests on Linux.** Invite a worker under **Remote Access → Worker cluster**. Configure a test command on that machine and grant the corresponding capability. Choose **Dispatch to worker** on a work item. [Worker setup][workers]
+- **Send files.** On supported relays, use **File Transfer** to send text, links, or files between devices on your account. Recipients can collect them later. Retention defaults to seven days. Bots running directly on two compatible hosts can also send workspace files with a task or reply, up to eight files totaling 256 MiB each way.
+- **Use a remote terminal or desktop.** On the target computer, open **Remote Access → Terminal & desktop on this device** and enable unattended access. Devices on the same account can then connect without approval for each session. Enable it only for trusted devices. Desktop sharing requires an unlocked Apple silicon Mac running macOS 14.2 or later and Screen Recording permission. Input also requires Accessibility permission. Disconnect or disable access on the target at any time. [Remote access guide][remote]
 
-In a bot’s own chat, type `@` to find bots by machine and group. For example, select the review bot on your office computer and ask your current bot to send it a question. The message travels over the encrypted workbench connection. The answer comes back to the conversation where you asked. Both hosts need cross-machine bot messaging and a workbench pairing or the same relay account. If an older account session asks you to sign in again while another workbench is open, signing in once enables the separate messaging connection. Group-chat mentions stay scoped to that group’s members.
+</details>
 
-To run tasks on other hosts, enroll workers in **Remote Workbench → Worker cluster**, then select **Dispatch to worker** on a board card. [Remote workbenches and cluster setup](docs/go-rewrite/computer-cluster.md)
+## Working with a team
 
-On the target computer, select **Remote Access → Terminal & desktop on this device → Enable unattended access**. Devices signed in to the same relay account can then open the target workbench and choose **Terminal & desktop** without approval for each session. Desktop sharing uses the primary display on an unlocked Apple silicon Mac running macOS 14.2 or later, with Screen Recording enabled for Godbot. Keyboard and pointer control require Accessibility permission. The owner can disconnect sessions or turn off unattended access from the local panel, or remove a device under **Relay account → Manage devices**. [Remote Workbench guide](docs/go-rewrite/computer-cluster.md)
+| What you want to do | Where to start |
+| --- | --- |
+| Add a detail mid-task | Choose **Steer** when the current turn accepts follow-ups or **Queue** to wait for the next turn. On the web, `Cmd/Ctrl+Enter` also queues a message. |
+| Take over the CLI | For a Bot assigned to Claude Code, Codex, or Antigravity, finish one turn and open **Native Agent** while idle. Hand it back to chat when you’re done. OpenCode’s native terminal requires Full access. [Native sessions (中文)][native] |
+| Separate development and review | Give each Bot its own folder, skills, MCP tools, and permissions. Supported CLIs can use separate sandbox accounts. [Sandbox accounts (中文)][sandbox] · [Agent routing (中文)][routing] |
+| Follow longer tasks | Set a completion condition with `/goal`. Pause and resume in chat, schedule recurring checks, or route work between Bots based on reviews. [Automation (中文)][automation] · [Workflows (中文)][workflow] |
+| Watch a Bot work | Open **Web browser** to take over a page. Ego Browser can use its current signed-in profile. A private Bot needs approval in chat and on your Mac before acting on a local window. [Window permissions (中文)][mac] |
+
+<details>
+<summary><strong>CLI setup and screenshots in chat</strong></summary>
+
+- For Cursor, run `cursor-agent login` or `agent login`. DeepSeek Harness needs a `dsh` build with the ACP profile and a configured model provider.
+- To share a temporary screenshot in a local Web chat, run `godbot publish-image /tmp/task/screenshot.png` on the host. Use the printed path as a Markdown link. Godbot stores a copy in the active `GODBOT_HOME` for signed-in workbench owners.
+
+</details>
 
 ## Updates
 
-On the target Mac, open **Remote Access → Terminal & desktop on this device** to see Screen Recording and keyboard and pointer permissions. Select **Request permission** for the permission you need. If System Settings asks you to add the app manually, select **Show Godbot in Finder**. If macOS asks to relaunch the service after granting access, run `godbot restart`, then check the permission again.
+Run `godbot upgrade` to verify and install a release. It restarts the service if it’s running. Configure automatic updates in **Settings → About Godbot** or use **Update & restart** on the host card in the Android team drawer. [Update guide][update]
 
-On Android, open the team drawer and choose **Update & restart** on the connected computer’s card. Choose **Check for updates**, then restart to apply the verified release. You can also restart Godbot on an idle computer without installing an update. After reconnecting, the phone shows the version running on the computer.
+<a id="installation-options"></a>
+<details>
+<summary><strong>Installation options, SSH, service commands, and migration</strong></summary>
 
-Run `godbot upgrade` to upgrade manually. Godbot checks the publisher’s signature and the archive’s SHA-256 before replacing the executable. Run `godbot --version` to see the installed version or open **Settings → About Godbot** to choose an automatic update mode. [Update details](docs/go-rewrite/update.md#update)
+- **macOS** installs the signed app in `~/Applications/Godbot.app`. After upgrading from a CLI-only release, run `godbot update install-app` and, if the service is running, `godbot restart`. [Migrating an older credential vault][vault]
+- **Linux** uses a built-in supervisor. Run `godbot start` after rebooting.
+- **SSH** users can follow the printed tunnel command on the computer with the browser. Run `~/.local/bin/godbot open --print-url` on the host and open the one-time link through that tunnel. Keep the link private.
+- **CLI only** — end the install command with `| GODBOT_NO_SERVICE=1 sh`. Use `~/.local/bin/godbot` until your shell picks up the PATH change. [Installation and service options][install]
 
-On macOS, Godbot stores new credentials in a local encrypted vault. If your installed host uses Keychain to unlock its vault, use the new CLI to run `godbot stop` and `godbot migrate vault-key`. After the migration succeeds, run `godbot start`. The command verifies the key under the original macOS account. The host then uses its local copy. [macOS vault migration](docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage)
+| Command | Purpose |
+| --- | --- |
+| `godbot open` | Open the local workbench and sign in |
+| `godbot status` / `godbot --version` | Check the service or installed version |
+| `godbot start` / `godbot stop` / `godbot restart` | Start, stop, or restart the service |
+| `godbot upgrade` | Verify the signature and checksum and install the update |
+
+</details>
 
 ## Build from source
 
-Use the Go version listed in `go.mod` to build the host and run it with a temporary workspace.
+Check out a [stable release tag](https://github.com/renjiegod/godbot/releases) and use the Go toolchain in its `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
 
 ```sh
+git clone --depth 1 --branch v1.1.89 https://github.com/renjiegod/godbot.git
+cd godbot
 go build -o ./godbot ./cmd/godbot
-GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:3091
+GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
 ```
 
-## Docs and development
-
-- Browser and desktop takeover, teammate access, webhooks, backups, and troubleshooting. [User guide (中文)](docs/user-guide.zh-CN.md)
-- Development builds, local tests, and release candidate verification. [Build and test guide (中文)](docs/user-guide.zh-CN.md#开发与验证)
-- Implementation and test coverage. [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
+Open the one-time sign-in link printed in the terminal. [Workbench guide (中文)][guide] · [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
 
 ## License
 
-Godbot is released under the MIT License. Third-party components carry their own licenses. [MIT License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES)
+Godbot is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES).
+
+[guide]: docs/user-guide.zh-CN.md#团队工作台
+[cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli
+[board]: docs/user-guide.zh-CN.md#在工作看板跟进任务
+[native]: docs/user-guide.zh-CN.md#接手-bot-的原生-agent
+[sandbox]: docs/user-guide.zh-CN.md#本地-agent-与沙箱多账号
+[routing]: docs/user-guide.zh-CN.md#为-bot-选择-agent-路由
+[automation]: docs/user-guide.zh-CN.md#自动化
+[workflow]: docs/user-guide.zh-CN.md#可重复运行的多-bot-工作流
+[workers]: docs/go-rewrite/computer-cluster.md#run-tasks-on-workers
+[remote]: docs/go-rewrite/computer-cluster.md#request-a-terminal-or-desktop-from-a-workbench
+[mac]: docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控
+[install]: docs/go-rewrite/update.md#install
+[update]: docs/go-rewrite/update.md#update
+[vault]: docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage
