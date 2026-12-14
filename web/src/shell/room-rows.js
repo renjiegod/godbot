@@ -25,6 +25,7 @@ export function roomRow(item) {
       row: {
         id: item.id, timelineId: item.timelineId, historyPart: item.historyPart, sessionId: item.sessionId,
         kind: 'post', botId: item.botId, name: item.name, text: item.text ?? '', time: item.time,
+        ...(item.filePart ? { filePart: item.filePart, seq: item.seq, files: item.files } : {}),
         ...(item.duration === undefined ? {} : { duration: item.duration }),
         ...(item.claims === undefined ? {} : { claims: item.claims }),
         ...(item.changes === undefined ? {} : { changes: item.changes }),
@@ -71,22 +72,22 @@ export function renderRoomRows({ items, sessionId, roster, actions, useUi, useRo
     if (Number.isFinite(time)) before = time
     if (shown.user !== undefined) {
       flush()
-      const user = shown.user
-      const content = [
-        { type: 'text', text: user.text ?? '' },
-        ...(user.files ?? []).map(attachment => ({ type: 'file', attachment })),
-      ]
-      out.push(h(UserMessageCell, {
-        key: `user:${key}`,
-        node: { kind: 'user', data: { content, time: user.time, ...(user.via ? { source: { rpcId: `im:${user.via}` } } : {}) } },
-        sessionId,
-        useRoster: readRoster,
-        actions,
-      }))
-      if (user.images > 0) {
-        out.push(h('div', { key: `user-images:${key}`, className: 'bt-urow' },
-          h('span', { className: 'bt-uimages' }, user.images === 1 ? t('1 image') : t('{count} images', { count: user.images }))))
+      const render = user => {
+        const content = [
+          { type: 'text', text: user.text ?? '' },
+          ...(user.files ?? []).map(attachment => ({ type: 'file', attachment })),
+        ]
+        const message = h(UserMessageCell, {
+          key: `user:${key}`,
+          node: { kind: 'user', data: { content, time: user.time, ...(user.via ? { source: { rpcId: `im:${user.via}` } } : {}) } },
+          sessionId,
+          useRoster: readRoster,
+          actions,
+        })
+        return user.images > 0 ? [message, h('div', { key: `user-images:${key}`, className: 'bt-urow' },
+          h('span', { className: 'bt-uimages' }, user.images === 1 ? t('1 image') : t('{count} images', { count: user.images })))] : message
       }
+      out.push(item.filePart && actions?.renderFileRow ? actions.renderFileRow(item, key, render) : render(item))
       return
     }
     if (shown.row !== undefined) chunk.push(shown.row)

@@ -306,6 +306,15 @@ func (v *readView) workspaceFolders(sessionID string) []string {
 		primary = currentPart(bot)
 	}
 	db := first(v.rowMap(v.db, "SELECT cwd FROM sessions WHERE id=?", primary))
+	if WorkbenchSession(v.ctx) {
+		// Never fall back to a same-named file in a different working folder.
+		// The active Bot can change its folder after the session was created.
+		folder := firstString(room["workDir"], bot["workDir"])
+		if primary != currentPart(bot) && primary != roomPart(room) {
+			folder = firstString(db["cwd"], folder)
+		}
+		return []string{firstString(folder, db["cwd"], obj(ws.fields["team"])["workDir"])}
+	}
 	return []string{str(db["cwd"]), str(bot["workDir"]), str(room["workDir"]),
 		str(obj(ws.fields["prefs"])["workDir"]), str(v.record("teams", str(ws.fields["workspaceId"]))["workspace"])}
 }
@@ -319,6 +328,7 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 		path = v.resolvePath(path)
 	}
 	var foundFolder bool
+	paired := WorkbenchSession(v.ctx)
 	for _, folder := range v.workspaceFolders(sessionID) {
 		if v.resolvePath != nil {
 			folder = v.resolvePath(folder)
@@ -342,8 +352,8 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 			}
 			continue
 		}
-		// Deny direct or symlinked access to the Go data directory even when a
-		// workspace encloses it. OpenRoot also prevents escaping the workspace.
+		// A workbench session can use the built-in workspace. Other host
+		// data stays private even when the working folder encloses it.
 		expanded, err := filepath.EvalSymlinks(candidate)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, fs.ErrPermission
@@ -358,7 +368,10 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 			}
 			fromHome, err := filepath.Rel(realHome, expanded)
 			if err == nil && filepath.IsLocal(fromHome) {
-				return nil, fs.ErrPermission
+				within, err := filepath.Rel(filepath.Join(realHome, "workspace"), folder)
+				if !paired || err != nil || !filepath.IsLocal(within) {
+					return nil, fs.ErrPermission
+				}
 			}
 		}
 		root, err := os.OpenRoot(folder)
@@ -370,7 +383,15 @@ func (v *readView) openWorkspaceFile(sessionID, path string) (*os.File, error) {
 			root.Close()
 			return nil, fs.ErrPermission
 		}
-		f, err := root.Open(clean)
+		flags := os.O_RDONLY
+		if paired {
+			if folder == "/" || clean != relative || strings.HasPrefix(clean, ".") || strings.Contains(clean, "/.") {
+				root.Close()
+				return nil, fs.ErrPermission
+			}
+			flags |= syscall.O_NONBLOCK | syscall.O_NOFOLLOW
+		}
+		f, err := root.OpenFile(clean, flags, 0)
 		root.Close()
 		if err != nil {
 			return nil, err

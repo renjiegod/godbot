@@ -54,6 +54,8 @@ On another computer, select the target under **Remote Access → Workbenches** a
 
 In a remote chat, choose **Usage** at the top right to see that Bot’s usage and account quota on the target computer. In a group, use **Search this group** to find messages and their context. Both hosts must support each tool.
 
+In a remote chat, click a link to a workspace file in a Bot reply or select a message attachment to preview or download it. Images appear inline and open at full size when clicked. The source computer serves files up to 16 MiB and the viewer previews UTF-8 text up to 2 MiB. Both computers need chat file support and the target workbench must be writable.
+
 **Native Agent** lets you switch between terminal and conversation views of the same Bot chat. Send a message to a supported CLI first to establish a session. **Browser** lets you view or take over that Bot’s browser. Both tools follow the target computer’s remote access policy. Approve the request there if prompted. Backgrounding the tab or disconnecting ends the remote terminal and returns control to chat.
 
 To use the terminal or desktop, first select **Remote Access → Terminal & desktop on this device → Enable unattended access** on the target. Devices on the same relay account can then connect without approval for each session. **Enable this only for trusted devices.**

@@ -37,6 +37,7 @@ var workbenchSessionFields = map[string][]string{
 	"stage-image":             {"mediaType", "data"},
 	"stage-file":              {"name", "data"},
 	"file-text":               {"sessionId", "attachmentId"},
+	"workbench-chat-file":     {"sessionId", "seq", "path", "attachmentId", "presentedSeq", "index", "offset", "version"},
 	"markdown-image":          {"sessionId", "path", "offset", "version"},
 	"automation-view":         {"conversation"},
 	"automation-create":       {"conversation", "target", "trigger", "title", "instructions", "requestId", "checkOnly"},
@@ -167,7 +168,7 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 	case "bot-directory", "workbench-session-state", "chat-queue-update", "chat-queue-steer",
 		"answer-question", "dismiss-question", "view-reply", "dismiss-view":
 		valid = workbenchChatTarget(state, part)
-	case "file-text", "markdown-image":
+	case "file-text", "markdown-image", "workbench-chat-file":
 		valid = workbenchVisiblePart(state, part)
 	case "chat-input-status":
 		valid = sendRequestID.MatchString(str(fields["requestId"])) && workbenchVisiblePart(state, part)
@@ -232,7 +233,7 @@ func workbenchApprovalPart(state object, part string) bool {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}

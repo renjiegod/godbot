@@ -15,7 +15,7 @@ import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversation
 import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
 import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
-import { workbenchMarkdownImages } from '../workbench-images.js'
+import { workbenchChatFile, workbenchMarkdownImages } from '../workbench-images.js'
 import { ComputerControlsButton } from './ComputerControls.js'
 import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
 import { useWorkbenchRoster } from './workbench-display.js'
@@ -236,7 +236,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
       })
         : target ? h(PairedSessionView, {
           key: `${current}/${target.isArchivedPart ? `part:${sessionId}` : target.conversationId ?? entity.id}/${full}`, roster, sessionTarget: target, actions, call, full,
-          syncEnabled, syncEpoch, markdownImages, tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
+          syncEnabled, syncEpoch, markdownImages, chatFiles: full && state.capabilities.includes(workbenchChatFile), tailWake: revision, liveWork: connectionError ? null : state.work ?? null,
           paneLeft: docked ? width : RAIL_WIDTH, onSending: followOnSend, onRemoteSent: refresh,
           ...(full ? {
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,

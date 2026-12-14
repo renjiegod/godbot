@@ -25,6 +25,12 @@ Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`
 `roundTripMs`。宿主时间记录入队、进入执行、首个持久助手事件和结束，单位为毫秒。
 `send` 继续返回布尔确认，同一会话内使用原请求 ID 重试时复用已有回执。
 
+Go 配对工作台通过 `workbench-chat-file-v1` 协商会话文件读取能力。可写目标的完整时间线在相关行返回
+`filePart`，指向消息所在分段。`workbench-chat-file` 接收该分段的 `sessionId`、消息 `seq` 和 `offset`，
+以及 Bot 回复中的 Markdown `path`、用户附件的 `attachmentId` 或交付文件的 `presentedSeq` 与 `index`。
+目标端按可见消息重新校验引用，并把文件路径限制在会话工作目录内。响应沿用文件分块格式，续读须带首次返回的
+`version`。已发布的 `/tmp/` 截图仍使用 `workbench-markdown-images-v1`。
+
 Go 配对工作台通过 `workbench-sync-v1` 协商状态和聊天增量。同一条加密 RPC 的 `state`、`chat` 和
 `room-chat` 可附带 `sync`。首次读取用空对象建立快照，后续带上快照的 `token`。聊天可附带已持有的
 行指纹 `rows`。无变化时仅返回 `sync.token` 和 `sync.unchanged`。聊天增量的 `sync.rows` 给出完整

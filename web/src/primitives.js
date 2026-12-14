@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, forwardRef, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Lexer } from 'marked'
-import { WorkbenchMarkdownImage, WorkbenchMarkdownImages } from './workbench-images.js'
+import { isWorkbenchPath, WorkbenchFile, WorkbenchMarkdownImages } from './workbench-images.js'
 
 const MAX_MARKDOWN_CACHE = 256
 const markdownTokenCache = new Map()
@@ -85,33 +85,33 @@ const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
     h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
 })
 
-function renderInline(tokens, keyPrefix, workbenchImages) {
+function renderInline(tokens, keyPrefix, workbenchImages, inLink = false) {
   if (!Array.isArray(tokens)) return null
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`
     switch (tok.type) {
       case 'text':
-        if (Array.isArray(tok.tokens)) return h(Fragment, { key }, renderInline(tok.tokens, key, workbenchImages))
+        if (Array.isArray(tok.tokens)) return h(Fragment, { key }, renderInline(tok.tokens, key, workbenchImages, inLink))
         return tok.text
       case 'escape':
         return tok.text
       case 'strong':
-        return h('strong', { key }, renderInline(tok.tokens, key, workbenchImages))
+        return h('strong', { key }, renderInline(tok.tokens, key, workbenchImages, inLink))
       case 'em':
-        return h('em', { key }, renderInline(tok.tokens, key, workbenchImages))
+        return h('em', { key }, renderInline(tok.tokens, key, workbenchImages, inLink))
       case 'del':
-        return h('del', { key }, renderInline(tok.tokens, key, workbenchImages))
+        return h('del', { key }, renderInline(tok.tokens, key, workbenchImages, inLink))
       case 'codespan':
         return h('code', { key, className: 'gb-md-inlinecode' }, tok.text)
       case 'br':
         return h('br', { key })
       case 'link': {
         const href = safeHref(tok.href)
-        const content = renderInline(tok.tokens, key, workbenchImages)
-        if (!href) return h(Fragment, { key }, content)
-        if (workbenchImages && href.startsWith('/tmp/')) {
-          return h(WorkbenchMarkdownImage, { key, source: workbenchImages, href, title: tok.title || undefined }, content)
+        const content = renderInline(tok.tokens, key, workbenchImages, true)
+        if (workbenchImages && isWorkbenchPath(tok.href)) {
+          return h(WorkbenchFile, { key, source: workbenchImages, href: tok.href.trim(), title: tok.title || undefined }, content)
         }
+        if (!href) return h(Fragment, { key }, content)
         const internal = href.startsWith('https://godbot.invalid/')
         return h('a', {
           key,
@@ -122,12 +122,12 @@ function renderInline(tokens, keyPrefix, workbenchImages) {
       }
       case 'image': {
         const src = safeHref(tok.href)
-        if (!src) return tok.text || null
         const alt = tok.text ?? ''
         const title = tok.title || undefined
-        if (workbenchImages && src.startsWith('/tmp/')) {
-          return h(WorkbenchMarkdownImage, { key, source: workbenchImages, href: src, image: true, alt, title })
+        if (workbenchImages && isWorkbenchPath(tok.href)) {
+          return h(WorkbenchFile, { key, source: workbenchImages, href: tok.href.trim(), image: true, inLink, alt, title })
         }
+        if (!src) return alt || null
         return h('img', { key, src, alt, title, loading: 'lazy' })
       }
       default:

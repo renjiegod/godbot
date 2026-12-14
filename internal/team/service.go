@@ -335,6 +335,11 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return s.workbenchExchange(ctx, request.Endpoint, body)
 		case "file-text":
 			return s.workbenchFileText(ctx, body)
+		case "workbench-chat-file":
+			redact := s.workbenchVaultRedactor()
+			return s.configuredRead(ctx, func(v *readView) Reply {
+				return v.workbenchChatFile(body, workbenchPublicText(v, redact))
+			})
 		}
 	}
 	result := s.configuredRead(ctx, func(v *readView) Reply {
