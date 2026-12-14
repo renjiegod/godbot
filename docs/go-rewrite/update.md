@@ -198,6 +198,14 @@ cleared only after this check. After two failed unconfirmed starts, the supervis
 previous executable and records the failed version so it cannot be selected automatically again.
 For an unmanaged writable host, the served build remains unchanged until an explicit restart.
 
+macOS checks the identity of the supervisor as well as its workers for Screen Recording
+and Accessibility. The supervisor holds a shared lock on its original app directory.
+An update keeps that signed bundle in a private directory beside the installed app until
+the supervisor exits. The next launch also checks for retained bundles after an abnormal exit.
+If an older updater already removed the running supervisor's bundle, wait for active tasks
+to finish and run `godbot restart` in Terminal on that Mac. A worker restart from the
+workbench keeps the same supervisor. Run `godbot open` to sign in again.
+
 An Android phone connected to the team negotiates `host-maintenance-v1` in `hello`.
 On `update-check`, `restart.boot` identifies the running worker and `restart.work` lists
 active work. To activate the verified update the phone sends `update-restart` with that

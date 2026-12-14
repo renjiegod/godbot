@@ -6,12 +6,22 @@ package computer
 #cgo CFLAGS: -fobjc-arc -fblocks
 #cgo LDFLAGS: -framework Carbon -framework CoreGraphics -framework CoreFoundation -framework ImageIO -framework ScreenCaptureKit -framework VideoToolbox
 #include "workbench_capture_darwin.h"
+#include <errno.h>
+#include <libproc.h>
+#include <unistd.h>
+
+static bool gbSupervisorPathMissing(void) {
+	char path[PROC_PIDPATHINFO_MAXSIZE];
+	pid_t parent = getppid();
+	return parent > 1 && proc_pidpath(parent, path, sizeof(path)) <= 0 && errno == ENOENT;
+}
 */
 import "C"
 
 import (
 	"errors"
 	"math"
+	"os"
 	"time"
 	"unicode/utf16"
 	"unsafe"
@@ -27,6 +37,13 @@ func (macWorkbenchDesktop) status() desktopCapability {
 	}
 	caps := desktopCapability{supported: true}
 	permission, _ := ProbeNativeDesktopPermissions()
+	// An older updater may have unlinked the launchd supervisor's app.
+	// Only report this for a confirmed missing path, never for an ordinary
+	// denial. Keep using the live worker's preflight results for access.
+	if permission.Console == "unlocked" && (!permission.ScreenRecording || !permission.Accessibility) &&
+		os.Getenv("GODBOT_MANAGED_UPDATE_WORKER") == "1" && bool(C.gbSupervisorPathMissing()) {
+		permission.Reason = restartMacService
+	}
 	caps.permissions = &permission
 	switch {
 	case permission.Console != "unlocked":

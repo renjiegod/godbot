@@ -19,6 +19,7 @@ const (
 	workbenchDesktopTransport = "workbench-frames-v1"
 	desktopFrameInterval      = 125 * time.Millisecond
 	desktopMaxJPEG            = 256 << 10
+	restartMacService         = "Restart the Godbot service on this Mac after the update"
 )
 
 type desktopCapability struct {
@@ -257,8 +258,16 @@ func openWorkbenchDesktopSettings(ctx context.Context, platform desktopPlatform,
 
 func requestWorkbenchDesktopPermission(platform desktopPlatform, pane string) error {
 	requester, ok := platform.(interface{ requestPermission(string) error })
-	if !ok || !platform.status().supported {
+	if !ok {
 		return errors.New("desktop sharing is unavailable on this host")
+	}
+	caps := platform.status()
+	if !caps.supported {
+		return errors.New("desktop sharing is unavailable on this host")
+	}
+	if caps.permissions != nil && caps.permissions.Reason == restartMacService {
+		//lint:ignore ST1005 this sentence is also the desktop permissions UI reason
+		return errors.New(restartMacService)
 	}
 	if executable, err := os.Executable(); err == nil && macosapp.Bundle(executable) == "" {
 		if installed, err := filepath.EvalSymlinks(executable); err == nil && macosapp.Bundle(installed) != "" {
