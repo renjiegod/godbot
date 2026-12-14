@@ -4,11 +4,11 @@
 
 <h1>Godbot</h1>
 
-<p><strong>Let Codex build the feature, ask Claude Code to review it, and follow up from your phone.</strong></p>
+<p><strong>Code on your Mac, have a Bot run tests on Linux, and check the logs from your phone.</strong></p>
 
-<p>Godbot runs your coding agents on your own machines. Bring them into a group chat,<br>check the test results on a work item, and jump back to the conversation that produced them.</p>
+<p>Godbot connects Codex, Claude Code, and other coding agents across your computers.<br>Mention a remote Bot with <code>@</code> and get results in the same chat. From your browser or Android, open a remote terminal or control a Mac desktop.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android &amp; remote access</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.md">简体中文</a></p>
 
 <a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
 
@@ -34,6 +34,30 @@ Choose how to connect your first Bot.
 - **Prefer a model API?** Add a provider in **Settings → Local agents → Godbot** and pick a model at the top of the **GodBot** chat. You can also set up the built-in agent while creating a Bot.
 
 > New Bots start with **Full access**. Try a sample project first and check the working folder, tools, and permissions in **Bot Details**. Godbot stores team data on the host in `~/.godbot` by default. Model requests go to your chosen provider.
+
+## Cross-machine messaging
+
+Open Godbot on both computers. In the Web sidebar, select **Account → Relay account** and use the same relay account on both machines. Some relays support GitHub sign-in. Both computers make outbound connections to the relay. Messages between workbenches are end-to-end encrypted, and you don’t need to open inbound ports.
+
+Suppose a test passes on your Mac but fails on Linux. In a direct chat with Codex, type `@` and select the Linux test Bot by computer and group. Ask it to reproduce the failure.
+
+> Run `npm test` in your project folder. Send back the current commit hash, the first failing test, and the exact error.
+
+The Bot uses the code and tools on the Linux machine. By default, its reply comes back to the same chat on your Mac. Ask Codex to check whether the commits match and investigate the failure. **You can message a remote Bot without setting up a worker.**
+
+- **Ask for the test report.** Bots on the same relay account can attach workspace files to messages and replies, up to eight files totaling 256 MiB each way. Both workbenches must support attachments and both Bots must run outside sandboxes.
+- **Delegate routine tests.** Invite the Linux machine under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
+
+## Remote control
+
+On another computer, select the target under **Remote Access → Workbenches** and choose **Open workbench** to see its conversations and work board. Choose **This device** in the lower left to return.
+
+To use the terminal or desktop, first select **Remote Access → Terminal & desktop on this device → Enable unattended access** on the target. Devices on the same relay account can then connect without approval for each session. **Enable this only for trusted devices.**
+
+Select **Terminal & desktop** in the remote workbench or **Remote Access** on [Android](#android-and-remote-workbench).
+
+- **Open terminal** to inspect logs or rerun a command on macOS or Linux.
+- **View desktop** to see apps on an unlocked Apple silicon Mac running macOS 14.2 or later. Sharing requires Screen Recording permission and starts in view-only mode. For keyboard and mouse input, grant Accessibility permission on the Mac and select **Request control** on the viewing device. The owner can revoke control or disconnect at any time. [Remote access guide][remote]
 
 ## From assignment to review
 
@@ -78,7 +102,7 @@ Report the command, where it's defined, and the test results. Suggest a correcti
 
 In a direct chat, reference up to three conversations with other Bots on the same workbench. Only recent visible text is shared. The original Bot stays idle. Private Bots and sandbox sessions are excluded.
 
-You can also start from **Work board → New work item**. Choose **Assign to Bot**, select an owner, and set acceptance criteria. To get a fresh opinion, mention a group member in a group chat or ask a Bot on another workbench from a direct chat. Its reply comes back to the conversation where you asked. [Work board guide (中文)][board]
+You can also choose **Work board → New work item → Assign to Bot** to set an owner and acceptance criteria, or mention a group member with `@` to ask for a review. [Work board guide (中文)][board]
 
 <details>
 <summary><strong>Exploring other multi-agent tools?</strong></summary>
@@ -96,26 +120,17 @@ These examples reflect the projects’ own READMEs. Follow the project links for
 
 ## Android and Remote Workbench
 
-Leave a task running on your computer. Follow its progress, answer questions, and handle approvals on Android, or open the same team on another computer.
+[Download the Android APK](https://github.com/renjiegod/godbot-app/releases/latest), sign in to the same relay account as your computer, and choose an online workbench. [QR pairing](https://github.com/renjiegod/godbot-app#install-and-pair) is also available.
 
-1. Select **Account → Relay account** at the bottom of the Web sidebar and sign in or create an account. Some relays also support GitHub sign-in.
-2. [Download the Android APK](https://github.com/renjiegod/godbot-app/releases/latest). Sign in to the same account on the same relay and choose the online computer. [QR pairing](https://github.com/renjiegod/godbot-app#install-and-pair) is also available.
-3. On another computer, select **Remote Access → Workbenches → Open workbench**. The lower left shows the active device. Select **This device** to return. Both devices connect out to the relay and encrypt workbench traffic between them.
+Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](https://github.com/renjiegod/godbot-app#remote-access)
+
+On supported relays, use **File Transfer Assistant** to send text, links, and files between devices on your account. Pick them up later. The default retention period is seven days.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android team drawer with Bots, groups and messages waiting for you">
   <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="An interactive release checklist and chart in an Android chat">
   <br><sub>The built-in demo team in <a href="https://github.com/renjiegod/godbot-app">Godbot for Android</a></sub>
 </p>
-
-<details>
-<summary><strong>Workers, file transfer, and remote desktops</strong></summary>
-
-- **Run tests on Linux.** Invite a worker under **Remote Access → Worker cluster**. Configure a test command on that machine and grant the corresponding capability. Choose **Dispatch to worker** on a work item. [Worker setup][workers]
-- **Send files.** On supported relays, use **File Transfer** to send text, links, or files between devices on your account. Recipients can collect them later. Retention defaults to seven days. Bots running directly on two compatible hosts can also send workspace files with a task or reply, up to eight files totaling 256 MiB each way.
-- **Use a remote terminal or desktop.** On the target computer, open **Remote Access → Terminal & desktop on this device** and enable unattended access. Devices on the same account can then connect without approval for each session. Enable it only for trusted devices. Desktop sharing requires an unlocked Apple silicon Mac running macOS 14.2 or later and Screen Recording permission. Input also requires Accessibility permission. Disconnect or disable access on the target at any time. [Remote access guide][remote]
-
-</details>
 
 ## Working with a team
 

@@ -4,11 +4,11 @@
 
 <h1>Godbot</h1>
 
-<p><strong>让 Codex 写代码，Claude Code 做审查，出门后用手机接着跟进。</strong></p>
+<p><strong>在 Mac 上写代码，让 Linux 上的 Bot 跑测试，出门后用手机查日志。</strong></p>
 
-<p>Godbot 是运行在你电脑上的 AI 编程工作台。把常用的 Agent 拉进同一个群，<br>在工作卡上核对测试结果，点一下就能回到执行任务的那段对话。</p>
+<p>Godbot 把分布在多台电脑上的 Codex、Claude Code 等编程 Agent 连成一个团队。<br>在单聊里 <code>@</code> 远程 Bot，结果直接回到原对话。你也能从浏览器或 Android 打开远程终端、控制 Mac 桌面。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#从派工到验收">跟着演示试一次</a> · <a href="#android-与远程工作台">Android 与远程访问</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
 
 <a href="docs/demo/godbot-zh.mp4?raw=1"><img src="docs/demo/review-zh.gif" width="880" alt="审查员发现 README 的测试命令有误。从聊天打开工作卡，核对证据和测试结果，填写验收意见，再回到执行会话。"></a>
 
@@ -34,6 +34,30 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 - **想直接用模型 API？** 在 **设置 → 本地 Agent → Godbot** 添加模型服务商，再到 **GodBot** 聊天顶部选模型。也可以在新建 Bot 时选择内置 Agent 并配置服务商。
 
 > 新建 Bot 默认拥有**完全权限**。第一次试用建议选择示例项目，先在 **Bot 详情** 确认权限、工作目录和工具。工作台和团队数据默认保存在本机 `~/.godbot`，模型请求会发给你选择的服务商。
+
+## 分布式通信
+
+在两台电脑上打开 Godbot，从 Web 侧栏底部的 **账户 → 中继账号** 注册或登录同一个中继账号。部分中继支持用 GitHub 登录。两端主动连接中继，工作台之间的消息端到端加密，无需开放入站端口。
+
+同一个项目在 Mac 上测试通过，在 Linux 上却失败了？在 Mac 上和 Codex 单聊时输入 `@`，按电脑名和分组选中 Linux 上的测试 Bot，请它复现问题。
+
+> 请在你的项目目录里运行 `npm test`，把当前提交号、第一个失败用例和报错原文发回来。
+
+测试 Bot 用 Linux 上的代码和工具跑测试，结果默认回到原对话。你可以接着让 Codex 核对两台电脑的代码版本，排查失败原因。**跨机发消息无需配置工作节点。**
+
+- **让 Bot 传回测试报告。** 同一中继账号下，两个 Bot 可以随消息和回复互传工作区文件，每个方向最多 8 个、合计 256 MiB。两端工作台版本须兼容，且两个 Bot 均未绑定沙箱。
+- **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
+
+## 远程控制
+
+在另一台电脑上，打开 **远程访问 → 工作台**，选中目标电脑，点 **打开工作台** 就能查看它的会话和工作看板。点左下角的 **本机** 返回。
+
+要亲自排查问题，先在目标电脑上选择 **远程访问 → 本机终端与桌面 → 开启无人值守访问**。同一中继账号的设备此后无需逐次批准即可连接，**请只对可信设备开启**。
+
+在远程工作台点 **终端与桌面**，或在 [Android 手机](#android-与远程工作台)上进入 **远程访问**。
+
+- **打开终端**，在 Mac 或 Linux 上查日志、重跑失败的命令。
+- **查看桌面**，先以只读方式查看 Mac 屏幕。目标 Mac 须搭载 Apple 芯片，运行 macOS 14.2 或更新版本，保持解锁并授予 Godbot 录屏权限。要操作键鼠，还需授予辅助功能权限，再点 **请求控制**。机主可随时撤销控制或断开连接。[远程访问指南][remote]
 
 ## 从派工到验收
 
@@ -78,7 +102,7 @@ EOF
 
 单聊中可以引用同一工作台上其他普通 Bot 的单聊。每条消息最多引用 3 个会话，只分享最近可见的文字，不会唤醒原 Bot。私密 Bot 和沙箱会话不会出现在列表中。
 
-也可以从 **工作看板 → 新建工作项** 选择 **派给 Bot**，指定负责人和验收条件。想让对方实际参与审查，可以在群聊里 `@` 成员，或在单聊里点名另一台工作台上的 Bot，让它把答复带回当前对话。[工作看板指南][board]
+也可以从 **工作看板 → 新建工作项** 选择 **派给 Bot**，指定负责人和验收条件，或在群聊里 `@` 成员一起审查。[工作看板指南][board]
 
 <details>
 <summary><strong>怎么选多 Agent 工具？</strong></summary>
@@ -96,26 +120,17 @@ EOF
 
 ## Android 与远程工作台
 
-电脑继续跑任务。你可以在 Android 上查看进度、回复提问和处理审批，也可以从另一台电脑打开同一支团队。
+[下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，用电脑上的中继账号登录，选择在线工作台。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
 
-1. 在 Web 侧栏底部打开 **账户 → 中继账号**，注册或登录。支持 GitHub 的中继也可以用 GitHub 登录。
-2. [下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，在手机上登录同一中继的同一账号，选择在线电脑。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
-3. 在另一台电脑上，选择 **远程访问 → 工作台 → 打开工作台**。左下角显示当前设备，点 **本机** 即可返回。两端主动连接中继，工作台会话在设备之间加密。
+电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
+
+在支持文件传输的中继上，还可以用 **文件传输助手** 给同账号设备发送文本、链接和文件。接收端可以稍后领取，默认保留 7 天。
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android 演示团队中的 Bot、群聊和待处理消息">
   <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="Android 聊天里的发布检查图表和交互控件">
   <br><sub><a href="https://github.com/renjiegod/godbot-app">Godbot Android</a> 内置演示团队</sub>
 </p>
-
-<details>
-<summary><strong>跨电脑协作、文件传输和远程桌面</strong></summary>
-
-- **把测试派到 Linux。** 在 **远程访问 → 工作节点** 邀请节点，让机主配置测试命令并授权相应能力。在工作卡上选择 **派给节点**。[工作节点配置][workers]
-- **传文件。** 同账号设备可用 **文件传输助手** 发送文本、链接和原文件，接收端可以稍后领取。需中继支持，默认保留 7 天。两台兼容宿主上直接运行的 Bot 也能随任务和回复传递工作区文件，每个方向最多 8 个文件、合计 256 MiB。
-- **远程终端与桌面。** 在目标电脑的 **远程访问 → 本机终端与桌面** 开启无人值守访问后，同账号设备可直接连接，无需逐次批准。只对可信设备开启。共享桌面需要已解锁的 Apple 芯片 Mac、macOS 14.2 或更新版本和录屏权限，键鼠控制另需辅助功能权限。可随时在目标端断开或关闭访问。[远程访问指南][remote]
-
-</details>
 
 ## 团队协作
 
