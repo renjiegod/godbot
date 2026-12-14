@@ -117,6 +117,69 @@ async function checkResizeAndCopy(context, origin) {
   }
 }
 
+async function waitForTranscriptEnd(page) {
+  // Let off-screen content-visibility placeholders acquire their measured height.
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await page.waitForFunction(() => {
+    const el = document.querySelector('.gb-sv-scroll')
+    return el.scrollHeight - el.clientHeight - el.scrollTop <= 1
+  }, null, { timeout: 3000 })
+}
+
+async function checkTranscriptWheel(context, origin) {
+  const page = await context.newPage()
+  try {
+    // Keep the long replies and expanded thinking local to this page.
+    await page.route('**/api/godbot/team', async route => {
+      const { endpoint } = route.request().postDataJSON()
+      if (endpoint !== 'chat' && endpoint !== 'state') return route.continue()
+      const response = await route.fetch()
+      const json = await response.json()
+      if (endpoint === 'state') json.value.prefs.thinking = true
+      else {
+        json.value.cursor = null
+        json.value.items.push(
+          { kind: 'bot', timelineId: 'first', seq: 24, turn: 3, text: 'Earlier paragraph.\n\n'.repeat(180) },
+          { kind: 'reasoning', timelineId: 'thought', seq: 25, turn: 4, text: 'Checking the result.\n'.repeat(30) },
+          { kind: 'bot', timelineId: 'last', seq: 26, turn: 4, text: 'Final paragraph.\n\n'.repeat(80) + 'End of reply.' },
+        )
+      }
+      await route.fulfill({ response, json })
+    })
+    await page.goto(origin)
+    const scroller = page.locator('.gb-sv-scroll')
+    const end = page.getByText('End of reply.', { exact: true })
+    await end.waitFor()
+    await waitForTranscriptEnd(page)
+    await scroller.hover()
+    await page.locator('.bt-astack:hover').filter({ has: end }).waitFor()
+    await page.mouse.wheel(0, -5000)
+    await page.locator('.gb_toBottomSlot button').waitFor()
+    await page.mouse.wheel(0, 20000)
+    await page.locator('.gb_toBottomSlot button').waitFor({ state: 'detached' })
+    await waitForTranscriptEnd(page)
+    assert.ok(await end.evaluate(el => {
+      const box = el.getBoundingClientRect()
+      const viewport = el.closest('.gb-sv-scroll').getBoundingClientRect()
+      return box.top >= viewport.top && box.bottom <= viewport.bottom
+    }), 'a single large wheel movement should reveal the final line')
+
+    await page.locator('.bt-think summary').click()
+    const thought = page.locator('.bt-think-text')
+    await thought.hover()
+    await page.mouse.wheel(0, -100)
+    await page.waitForFunction(() => document.querySelector('.bt-think-text').dataset.fade === 'both')
+    await page.mouse.wheel(0, 200)
+    await page.waitForFunction(() => document.querySelector('.bt-think-text').dataset.fade === 'top')
+    // Keep scrolling over the inner region after it reaches its own limit.
+    await page.mouse.wheel(0, 120)
+    await page.mouse.wheel(0, 20000)
+    await waitForTranscriptEnd(page)
+  } finally {
+    await page.close()
+  }
+}
+
 async function main() {
   const tempRoot = mkdtempSync(path.join(os.tmpdir(), 'godbot-p1-6-e2e-'))
   const godbotHome = path.join(tempRoot, 'godbot-home')
@@ -207,6 +270,7 @@ async function main() {
     assert.equal(unsafeLinks, 0, 'unsafe javascript: links must be sanitized')
 
     await checkResizeAndCopy(context, host.origin)
+    await checkTranscriptWheel(context, host.origin)
 
     const toolGroup = page.locator('.gb-execution-inline .gb-tool-group')
     await toolGroup.waitFor()
@@ -289,12 +353,13 @@ async function main() {
       const res = await fetch('/__test/emit-sse', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ text: 'Live pushed message via Go SSE' }),
+        body: JSON.stringify({ text: 'New paragraph.\n\n'.repeat(12) + 'Live pushed message via Go SSE' }),
       })
       return res.status
     })
     assert.equal(sseResp, 200)
     await page.locator('text=Live pushed message via Go SSE').waitFor({ state: 'visible', timeout: 8000 })
+    await waitForTranscriptEnd(page)
 
     // The group's first row is in a separate transcript segment. Its collapsed
     // header follows the running call across the group even when the count stays put.
@@ -566,6 +631,7 @@ async function main() {
         'httponly-cookie-and-session-204',
         'readonly-mode-and-markdown-sanitization',
         'resize-pinned-and-reading-history',
+        'wheel-to-end-after-reflow-and-over-thinking',
         'code-copy-failure-and-retry',
         'compact-inline-tools-and-interrupted-process',
         'pagination-chat-beforeSeq-and-earlier-part',

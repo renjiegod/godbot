@@ -416,6 +416,11 @@ body[data-ds-dark-theme] .gb-login-screen {
   min-height: 100%;
 }
 
+/* Let the transcript take over when the expanded thinking text reaches an edge. */
+.gb-sv-scroll .bt-think-text {
+  overscroll-behavior-y: auto;
+}
+
 .gb-sv-column {
   width: 100%;
   max-width: var(--dsh-chat-content-width, 780px);
@@ -424,14 +429,16 @@ body[data-ds-dark-theme] .gb-login-screen {
   gap: 8px;
 }
 
-/* Skip layout and paint work for off-screen settled chat messages on long threads.
- * Streaming replies keep their live layout. An active toolbar can extend below its message. */
-.gb-sv-column > .bt-astack:not(:hover, :focus-within):not(:has(.gb-markdown[data-streaming], .bt-tools[data-open])),
-.gb-sv-column > .bt-urow,
-.gb-sv-column > .bt-umsg,
-.gb-sv-column > .bt-group-msg {
-  content-visibility: auto;
+/* Keep measured heights even while hovering a reply. Dropping the auto size
+ * makes it shrink to the 76px estimate when the wheel takes it off screen. */
+.gb-sv-column > :is(.bt-astack, .bt-urow, .bt-umsg, .bt-group-msg) {
   contain-intrinsic-size: auto 76px;
+  content-visibility: auto;
+}
+
+/* Streaming replies need live layout and active toolbars can extend below the row. */
+.gb-sv-column > .bt-astack:is(:hover, :focus-within, :has(.gb-markdown[data-streaming], .bt-tools[data-open])) {
+  content-visibility: visible;
 }
 
 .bt-side .bt-row {
