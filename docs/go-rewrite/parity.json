@@ -1655,6 +1655,13 @@
       "behavior": "The legacy host and Computer Host load the same input lock from src/shared. The standalone Computer Host package includes it at that path.",
       "dataFormat": "Input ownership markers, release archive formats and stored workspace data are unchanged.",
       "goTask": "GB-568 checks the shared input lock, packaged runtime, browser builds and contract parity against the Go host."
+    },
+    {
+      "delta": "8ab043823ca344e2b1d12487596d96987e69213de7ca37b81d9abff673aed4ea",
+      "contract": "Paired Web chats use the selected host for Bot usage, official quota and group search. Native Agent and browser sessions each require remote control access on the target.",
+      "behavior": "The header checks target capabilities. The two native views share a Bot terminal. Ending the viewer returns control to chat or releases the browser. Local panels keep their own behavior.",
+      "dataFormat": "The workbench advertises per-tool capabilities. Scoped team calls identify a Bot or group. The workbench machine RPC carries native and browser requests under a viewer session. Link framing and stored data are unchanged.",
+      "goTask": "GB-578 covers target approval, session isolation, handback, usage, browser control and search with paired Go hosts. E2 and E15 check local chats."
     }
   ]
 }
