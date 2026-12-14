@@ -1669,6 +1669,13 @@
       "behavior": "The header checks target capabilities. The two native views share a Bot terminal. Ending the viewer returns control to chat or releases the browser. Local panels keep their own behavior.",
       "dataFormat": "The workbench advertises per-tool capabilities. Scoped team calls identify a Bot or group. The workbench machine RPC carries native and browser requests under a viewer session. Link framing and stored data are unchanged.",
       "goTask": "GB-578 covers target approval, session isolation, handback, usage, browser control and search with paired Go hosts. E2 and E15 check local chats."
+    },
+    {
+      "delta": "6fb825e92dc9bb6353c87b8520c24772f4a723ff94491f8389a3f07de085f790",
+      "contract": "The target computer distinguishes native Agent and Bot browser approvals while retaining its macOS permission recovery guidance.",
+      "behavior": "The shared host panel displays the requested control mode and the service restart hint when an update requires a restart.",
+      "dataFormat": "The combined client reads session.mode and desktopPermissions.reason independently. No additional fields or persistence changes.",
+      "goTask": "GB-578 and GB-576 share the access panel. Web tests check permission recovery and paired Go workbenches exercise approval and handback."
     }
   ]
 }
