@@ -250,7 +250,7 @@ func (c Config) publishApp(ctx context.Context, bundle string, files releaseFile
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer discardPublishedStage(stage)
 	prepared := filepath.Join(stage, macosapp.Name)
 	if err := writeApp(prepared, files.app); err != nil {
 		return err
@@ -352,7 +352,7 @@ func retireApp(bundle string) error {
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
+	defer discardPublishedStage(stage)
 	return swapApp(bundle, filepath.Join(stage, macosapp.Name), false)
 }
 

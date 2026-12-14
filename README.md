@@ -159,6 +159,7 @@ EOF
 <summary><strong>安装选项、SSH、服务命令和旧版迁移</strong></summary>
 
 - **macOS** 默认安装签名的 `~/Applications/Godbot.app`。从早期命令行版本升级后，运行 `godbot update install-app`，服务正在运行时再执行 `godbot restart`。[旧版凭据迁移][vault]
+- 如果升级后系统已为 Godbot 开启屏幕录制和辅助功能，但工作台仍显示“待授权”或“需重启”，请等任务结束后在这台 Mac 的终端运行一次 `godbot restart`，再用 `godbot open` 打开工作台。
 - **Linux** 使用内置后台进程，重启电脑后可用 `godbot start` 恢复服务。
 - **SSH** 按安装器提示在浏览器所在电脑建立本地转发。在宿主执行 `~/.local/bin/godbot open --print-url`，通过隧道打开一次性登录链接。请勿分享该链接。
 - **仅安装 CLI** 将安装命令末尾改为 `| GODBOT_NO_SERVICE=1 sh`。终端尚未加载 PATH 时可用 `~/.local/bin/godbot`。[安装与服务选项][install]

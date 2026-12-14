@@ -1655,6 +1655,13 @@
       "behavior": "The legacy host and Computer Host load the same input lock from src/shared. The standalone Computer Host package includes it at that path.",
       "dataFormat": "Input ownership markers, release archive formats and stored workspace data are unchanged.",
       "goTask": "GB-568 checks the shared input lock, packaged runtime, browser builds and contract parity against the Go host."
+    },
+    {
+      "delta": "bd7843ae898d6f5e0e3dad560b998b00e995aa9b147e115f6e9f36e3f7f18df4",
+      "contract": "The local workbench displays the macOS permissions reported by the running Go host.",
+      "behavior": "Keep the supervisor's signed app available across updates. If an old updater already removed it, show the service restart command and suppress repeat permission requests.",
+      "dataFormat": "The existing desktopPermissions.reason carries the recovery hint. The two permission flags still reflect native preflight results. No mobile protocol or stored workspace changes.",
+      "goTask": "GB-576 tests signed bundle replacement and rollback, cleanup after an interrupted shutdown, and the workbench permission states."
     }
   ]
 }

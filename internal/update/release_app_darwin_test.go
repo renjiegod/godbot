@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/macosapp"
+	"golang.org/x/sys/unix"
 )
 
 const testAppIcon = "icon resource covered by the bundle signature"
@@ -148,13 +149,84 @@ func TestMacAppMigrationUpdateAndRollback(t *testing.T) {
 		}
 		assertApp(version)
 	}
+	// The launchd supervisor stays on its original executable across swaps.
+	release, err := holdSupervisorBundle(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := os.Stat(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retained := filepath.Join(filepath.Dir(app), runningAppDir(original), macosapp.Name)
+	checkRetained := func() {
+		t.Helper()
+		got, err := os.Stat(retained)
+		if err != nil || !os.SameFile(original, got) {
+			t.Fatalf("supervisor lost its original bundle: %v", err)
+		}
+		if err := verifyApp(ctx, retained); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := cfg.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	assertApp("1.0.1")
+	checkRetained()
 	// The previous bundle keeps its sealed icon when rolled back to it.
 	if _, err := cfg.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	assertApp("1.0.2")
+	reapSupervisorBundles(filepath.Dir(app))
+	checkRetained()
+	release()
+	if _, err := os.Lstat(filepath.Dir(retained)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("released supervisor bundle was not removed: %v", err)
+	}
+	assertApp("1.0.2")
+}
+
+func TestRetireRunningAppAndRecoverAfterSupervisorExit(t *testing.T) {
+	parent := t.TempDir()
+	app := filepath.Join(parent, macosapp.Name)
+	if err := os.Mkdir(app, 0755); err != nil {
+		t.Fatal(err)
+	}
+	handle, err := lockBundle(app, unix.LOCK_SH)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := handle.Stat()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(parent, runningAppDir(info))
+	if err := retireApp(app); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, macosapp.Name)); err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a supervisor that died without calling its cleanup hook.
+	handle.Close()
+	unrelated := filepath.Join(parent, runningAppPrefix+"unrelated", macosapp.Name)
+	if err := os.MkdirAll(unrelated, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(app, 0755); err != nil {
+		t.Fatal(err)
+	}
+	release, err := holdSupervisorBundle(app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stale supervisor directory remains: %v", err)
+	}
+	if _, err := os.Stat(unrelated); err != nil {
+		t.Fatalf("unexpected removal of unrelated directory: %v", err)
+	}
 }
