@@ -822,3 +822,40 @@ test('standalone composer card stays stacked above the toolbar when body[data-gb
   assert.ok(rowRule)
   assert.match(rowRule[1], /width:\s*100%/)
 })
+
+test('composer seat stacks MemberDock vertically centered above the composer', () => {
+  const roster = team()
+  const work = createSource({
+    bots: {},
+    rooms: { 'room-1': [{ botId: 'bot-lead', since: 1000 }] },
+    approvals: [],
+    turns: {},
+  })
+  const html = renderToStaticMarkup(h(SessionView, {
+    roster,
+    rosterStore: createSource(roster),
+    hooks: {
+      useRoster: createStoreHook(createSource(roster)),
+      useWork: createStoreHook(work),
+      workStore: work,
+      useCards: createStoreHook(createSource({})),
+      useHeldCards: createStoreHook(createSource({})),
+    },
+    activeTarget: { sessionId: 'room-1', partId: null },
+    client: {},
+    actions: { reportError: () => {}, noteHeldCard: () => {}, showMemberWork: () => {} },
+    useUi: () => ({}),
+    feed: null,
+  }))
+  assert.match(html, /class="gb_root gb-sv-composer-wrap"[^>]*><div class="bt-mw-dock">[\s\S]*?<div class="gb-cmp-stack">/)
+
+  const css = readFileSync(new URL('../src/shell/shell.css', import.meta.url), 'utf8')
+  const wrapRule = css.match(/\.gb-sv-composer-wrap\s*\{([^}]*)\}/)
+  assert.ok(wrapRule, 'expected .gb-sv-composer-wrap rule')
+  assert.match(wrapRule[1], /flex-direction:\s*column\b/)
+  assert.match(wrapRule[1], /align-items:\s*center\b/)
+
+  const dockRule = css.match(/\.gb-sv-composer-wrap\s*>\s*\.bt-mw-dock\s*\{([^}]*)\}/)
+  assert.ok(dockRule, 'expected .gb-sv-composer-wrap > .bt-mw-dock rule')
+  assert.match(dockRule[1], /max-width:\s*100%/)
+})
