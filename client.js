@@ -13555,6 +13555,10 @@ var init_i18n = __esm({
       "Attach files": "附加文件",
       "Download attachment": "下载附件",
       "Remove attachment": "移除附件",
+      "Update Godbot on the remote computer to open chat files.": "请更新远程电脑上的 Godbot 以查看会话文件。",
+      "This file is unavailable in the remote conversation.": "无法从这条远程消息读取文件。文件可能已移动或不在会话工作目录内。",
+      "Download to view this file.": "请下载后查看此文件。",
+      "Remote chat files can be up to 16 MB.": "远程会话文件最大支持 16 MB。",
       "Could not read the attachment.": "无法读取附件。",
       "Files can be up to 1.45 MB each.": "每个文件最大 1.45 MB。",
       "A message can have up to {count} attachments.": "每条消息最多可添加 {count} 个附件。",
@@ -58270,7 +58274,7 @@ function renderChatRows({ items, sessionId, roster, actions, useUi, clock: clock
   const rows2 = [];
   for (const item of items) {
     const last = rows2.at(-1);
-    if (item.kind === "bot" && last?.kind === "bot" && item.nativeReport === last.nativeReport) {
+    if (item.kind === "bot" && last?.kind === "bot" && !item.filePart && !last.filePart && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text);
       last.end = item.time;
       last.live = item.live;
@@ -58279,7 +58283,8 @@ function renderChatRows({ items, sessionId, roster, actions, useUi, clock: clock
   let before;
   return rows2.flatMap((row2, index) => {
     const key = chatItemKey(row2) ?? `${fallbackPrefix}legacy:${rows2.length - index}`;
-    const shown = chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete });
+    const render = (data) => chatRow(data, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete });
+    const shown = row2.filePart && actions?.renderFileRow ? actions.renderFileRow(row2, key, render) : render(row2);
     if (row2.kind === "divider") {
       before = void 0;
       return [shown];
@@ -58304,7 +58309,8 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
     case "view":
       return (0, import_react45.createElement)(WidgetCell, { key, sessionId, callId: row2.callId, args: { text: (name) => name === "title" ? row2.title : void 0, value: (name) => name === "view" ? row2.view : void 0 }, done: true, isError: false, roster, actions });
     case "bot": {
-      const bubbles = (0, import_react45.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${row2.time}` : void 0, useUi, streaming: row2.live, fold: FOLD_HUGE, textInteractionSource: true });
+      const messageId = row2.filePart ? row2.timelineId ?? key : row2.time;
+      const bubbles = (0, import_react45.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${messageId}` : void 0, useUi, streaming: row2.live, fold: FOLD_HUGE, textInteractionSource: true });
       const speaker = layoutOf(roster.prefs) === "flat" ? roster.byId[selfId] : void 0;
       return speaker ? (0, import_react45.createElement)(import_react45.Fragment, { key }, (0, import_react45.createElement)(SpeakerHead, { bot: speaker, time: row2.time }), bubbles) : bubbles;
     }

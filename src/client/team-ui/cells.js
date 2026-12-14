@@ -775,7 +775,8 @@ export function renderChatRows({ items, sessionId, roster, actions, useUi, clock
   const rows = []
   for (const item of items) {
     const last = rows.at(-1)
-    if (item.kind === 'bot' && last?.kind === 'bot' && item.nativeReport === last.nativeReport) {
+    // Keep each linked file with its own message when joining adjacent replies.
+    if (item.kind === 'bot' && last?.kind === 'bot' && !item.filePart && !last.filePart && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text)
       last.end = item.time
       last.live = item.live
@@ -784,7 +785,8 @@ export function renderChatRows({ items, sessionId, roster, actions, useUi, clock
   let before
   return rows.flatMap((row, index) => {
     const key = chatItemKey(row) ?? `${fallbackPrefix}legacy:${rows.length - index}`
-    const shown = chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete })
+    const render = data => chatRow(data, key, { sessionId, selfId, roster, actions, useUi, onBtwDelete })
+    const shown = row.filePart && actions?.renderFileRow ? actions.renderFileRow(row, key, render) : render(row)
     // A part's first entry shows its time under the part's line, as a chat's first one does.
     if (row.kind === 'divider') {
       before = undefined
@@ -809,7 +811,8 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
     // A display-only view replays from the blueprint the host kept on the call.
     case 'view': return h(WidgetCell, { key, sessionId, callId: row.callId, args: { text: name => name === 'title' ? row.title : undefined, value: name => name === 'view' ? row.view : undefined }, done: true, isError: false, roster, actions })
     case 'bot': {
-      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${row.time}` : undefined, useUi, streaming: row.live, fold: FOLD_HUGE, textInteractionSource: true })
+      const messageId = row.filePart ? row.timelineId ?? key : row.time
+      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${messageId}` : undefined, useUi, streaming: row.live, fold: FOLD_HUGE, textInteractionSource: true })
       const speaker = layoutOf(roster.prefs) === 'flat' ? roster.byId[selfId] : undefined
       return speaker ? h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles) : bubbles
     }

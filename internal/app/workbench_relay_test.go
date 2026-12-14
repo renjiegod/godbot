@@ -172,11 +172,24 @@ func TestWorkbenchRelayPublishedChatImage(t *testing.T) {
 	if err := os.Remove(source); err != nil {
 		t.Fatal(err)
 	}
-	message := "![An image from the target](" + imagePath + ")"
+	message := "![An image from the target](" + imagePath + ")\n\n[Plan](./plan.md)\n\n![Preview](./preview.png)"
 	target.model.Respond(func(context.Context, fakemessages.Call) any { return message })
 	cfg := serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true, phoneRelay: endpoint}
 	controller.startWithConfig(cfg)
 	target.startWithConfig(cfg)
+	plan := []byte("# Target plan\n\nOnly on the target.\n")
+	for _, host := range []*g2Host{target, controller} {
+		folder := t.TempDir()
+		host.call("update-bot", map[string]any{"id": lead.id, "workDir": folder}, nil)
+		for name, body := range map[string][]byte{"plan.md": plan, "preview.png": original.Bytes(), "unlinked.md": plan} {
+			if host == controller {
+				body = []byte("Controller copy")
+			}
+			if err := os.WriteFile(filepath.Join(folder, name), body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	target.call("phone-set", map[string]any{"on": true}, nil)
 	var invite struct{ Pairing struct{ URI string } }
 	target.call("phone-pair", map[string]string{"scope": "workbench"}, &invite)
@@ -189,8 +202,9 @@ func TestWorkbenchRelayPublishedChatImage(t *testing.T) {
 		return controller.rpc("workbench", map[string]any{"action": "call", "id": peer.ID, "endpoint": ep, "payload": payload}, out)
 	}
 	var state struct{ Capabilities []string }
-	if resp := remote("state", map[string]any{"liveStatus": true, "display": true}, &state); !resp.OK || !slices.Contains(state.Capabilities, "workbench-markdown-images-v1") {
-		t.Fatalf("paired image capability missing: %+v, %+v", state, resp.Error)
+	if resp := remote("state", map[string]any{"liveStatus": true, "display": true, "controls": true}, &state); !resp.OK ||
+		!slices.Contains(state.Capabilities, "workbench-markdown-images-v1") || !slices.Contains(state.Capabilities, "workbench-chat-file-v1") {
+		t.Fatalf("paired file or image capability missing: %+v, %+v", state, resp.Error)
 	}
 
 	part := target.part(lead.id)
@@ -203,42 +217,73 @@ func TestWorkbenchRelayPublishedChatImage(t *testing.T) {
 		t.Fatal("the host refused to open another conversation")
 	}
 	until(t, "the image conversation to become historical", func() bool { return target.part(lead.id) != part })
-	var timeline struct{ Items []chatItem }
+	var timeline struct {
+		Items []struct {
+			Kind, Text string
+			Seq        int64
+		}
+	}
 	if resp := remote("chat", map[string]any{"botId": lead.id, "partId": part, "timeline": true, "full": true}, &timeline); !resp.OK {
 		t.Fatalf("paired historical chat failed: %+v", resp.Error)
 	}
-	if !slices.ContainsFunc(timeline.Items, func(item chatItem) bool { return strings.Contains(item.Text, message) }) {
-		t.Fatalf("historical paired chat lost the image reference: %+v", timeline.Items)
+	var seq int64
+	for _, item := range timeline.Items {
+		if item.Kind == "bot" && item.Text == message {
+			seq = item.Seq
+		}
+	}
+	if seq == 0 {
+		t.Fatalf("historical paired chat lost the file references: %+v", timeline.Items)
 	}
 
-	var downloaded bytes.Buffer
-	var version string
-	for downloaded.Len() < original.Len() {
-		offset := downloaded.Len()
-		params := map[string]any{"sessionId": part, "path": imagePath, "offset": offset}
-		if version != "" {
-			params["version"] = version
+	for _, test := range []struct {
+		endpoint, path, mime string
+		want                 []byte
+	}{
+		{"markdown-image", imagePath, "image/png", original.Bytes()},
+		{"workbench-chat-file", "./plan.md", "text/markdown", plan},
+		{"workbench-chat-file", "./preview.png", "image/png", original.Bytes()},
+	} {
+		var downloaded bytes.Buffer
+		var version string
+		for downloaded.Len() < len(test.want) {
+			offset := downloaded.Len()
+			params := map[string]any{"sessionId": part, "path": test.path, "offset": offset}
+			if test.endpoint == "workbench-chat-file" {
+				params["seq"] = seq
+			}
+			if version != "" {
+				params["version"] = version
+			}
+			var chunk struct {
+				MIME, Version    string
+				Bytes            []byte
+				Size, NextOffset int
+				Done             bool
+			}
+			if resp := remote(test.endpoint, params, &chunk); !resp.OK {
+				t.Fatalf("paired %s offset %d: %+v", test.path, offset, resp.Error)
+			}
+			if chunk.MIME != test.mime || chunk.Size != len(test.want) || chunk.Version == "" || (version != "" && chunk.Version != version) || len(chunk.Bytes) == 0 {
+				t.Fatalf("wrong paired %s chunk metadata at byte %d", test.path, offset)
+			}
+			version = chunk.Version
+			_, _ = downloaded.Write(chunk.Bytes)
+			if chunk.NextOffset != downloaded.Len() || chunk.Done != (downloaded.Len() == len(test.want)) {
+				t.Fatalf("wrong paired %s chunk range %d–%d (done %v)", test.path, offset, chunk.NextOffset, chunk.Done)
+			}
 		}
-		var chunk struct {
-			MIME, Version    string
-			Bytes            []byte
-			Size, NextOffset int
-			Done             bool
-		}
-		if resp := remote("markdown-image", params, &chunk); !resp.OK {
-			t.Fatalf("paired image offset %d: %+v", offset, resp.Error)
-		}
-		if chunk.MIME != "image/png" || chunk.Size != original.Len() || chunk.Version == "" || (version != "" && chunk.Version != version) || len(chunk.Bytes) == 0 {
-			t.Fatalf("wrong paired image chunk metadata at byte %d", offset)
-		}
-		version = chunk.Version
-		_, _ = downloaded.Write(chunk.Bytes)
-		if chunk.NextOffset != downloaded.Len() || chunk.Done != (downloaded.Len() == original.Len()) {
-			t.Fatalf("wrong paired image chunk range %d–%d (done %v)", offset, chunk.NextOffset, chunk.Done)
+		if !bytes.Equal(downloaded.Bytes(), test.want) {
+			t.Fatalf("paired %s did not match the target's bytes", test.path)
 		}
 	}
-	if !bytes.Equal(downloaded.Bytes(), original.Bytes()) {
-		t.Fatal("paired image did not match the target's published PNG")
+	for _, request := range []map[string]any{
+		{"sessionId": part, "seq": seq, "path": "./unlinked.md", "offset": 0},
+		{"sessionId": target.part(lead.id), "seq": seq, "path": "./plan.md", "offset": 0},
+	} {
+		if resp := remote("workbench-chat-file", request, nil); resp.OK {
+			t.Fatalf("target exposed a file outside the selected message: %+v", request)
+		}
 	}
 	if resp := remote("markdown-image", map[string]any{"sessionId": part, "path": controllerPath, "offset": 0}, nil); resp.OK || resp.Error == nil || resp.Error.Code != "bot/not-found" {
 		t.Fatalf("target exposed an image published only on the controller: %+v", resp.Error)

@@ -201,8 +201,10 @@ func TestWorkbenchFullChatKeepsCardAndSendReceipt(t *testing.T) {
 	if len(rows) != 2 || rows[0]["requestId"] != "gb428-request" || rows[1]["kind"] != "view" || rows[1]["title"] != "View [hidden]" {
 		t.Fatalf("full timeline: %v", page)
 	}
-	if number(rows[0]["images"]) != 1 || rows[0]["imageRefs"] != nil {
-		t.Fatalf("image count without attachment contents: %v", rows[0])
+	refs := objects(rows[0]["imageRefs"])
+	if number(rows[0]["images"]) != 1 || len(refs) != 1 || len(refs[0]) != 2 ||
+		refs[0]["sessionId"] != "part" || refs[0]["attachmentId"] != digest || rows[0]["filePart"] != "part" {
+		t.Fatalf("expected only the scoped image reference: %v", rows[0])
 	}
 }
 

@@ -1676,6 +1676,13 @@
       "behavior": "The shared host panel displays the requested control mode and the service restart hint when an update requires a restart.",
       "dataFormat": "The combined client reads session.mode and desktopPermissions.reason independently. No additional fields or persistence changes.",
       "goTask": "GB-578 and GB-576 share the access panel. Web tests check permission recovery and paired Go workbenches exercise approval and handback."
+    },
+    {
+      "delta": "6c7addfcb082c163ef67399f10c32dec6e5c2bcf565f0d7c4bde84c83c95f81a",
+      "contract": "Paired Go workbenches resolve Markdown links and attachments on the computer that owns the conversation.",
+      "behavior": "The target checks the visible message and its original session part. The browser previews text and raster images, downloads files and offers retry for missing resources.",
+      "dataFormat": "The workbench-chat-file-v1 capability adds filePart and scoped references to full timelines. Reads use versioned chunks. Stored messages and mobile APIs are unchanged.",
+      "goTask": "GB-587 tests message visibility, workspace boundaries, paired relay reads, downloads and recovery in REMOTE-COMPUTERS."
     }
   ]
 }

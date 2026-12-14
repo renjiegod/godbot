@@ -2,7 +2,7 @@ import { createElement as h, useCallback, useMemo, useState } from 'react'
 import { DelegatedToolsDialog } from '../../../src/client/execution-history.js'
 import { ExchangeDialog } from '../../../src/client/team-ui/exchange.js'
 import { createWorkbenchSyncReader } from '../../../src/client/workbench-sync.js'
-import { readWorkbenchImage, WorkbenchMarkdownImages } from '../workbench-images.js'
+import { renderFileRow, WorkbenchMarkdownImages } from '../workbench-images.js'
 import { SessionView } from './SessionView.js'
 import { loadWorkbenchExchange, loadWorkbenchExecution } from './workbench-timeline.js'
 
@@ -48,13 +48,13 @@ export function pairedExecutionClient(call, full = false) {
   }
 }
 
-export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, syncEpoch, markdownImages, ...props }) {
+export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, syncEpoch, markdownImages, chatFiles, ...props }) {
   const [details, setDetails] = useState(null)
   const [exchange, setExchange] = useState(null)
   const { sessionId, kind, roomId, botId } = props.sessionTarget
   const imageSource = useMemo(() => ({
-    read: markdownImages ? (href, signal) => readWorkbenchImage(call, sessionId, href, signal) : null,
-  }), [call, sessionId, markdownImages])
+    call, sessionId, markdownImages, chatFiles, readOnly: props.roster.readOnly,
+  }), [call, sessionId, markdownImages, chatFiles, props.roster.readOnly, syncEpoch])
   const syncReader = useMemo(() => syncEnabled ? createWorkbenchSyncReader({ chat: true }) : null,
     [call, full, syncEnabled, syncEpoch, kind, sessionId, roomId, botId])
   const client = useMemo(() => pairedExecutionClient(call, full), [call, full])
@@ -63,13 +63,14 @@ export function PairedSessionView({ call, actions, full, paneLeft, syncEnabled, 
   const sessionActions = useMemo(() => ({
     ...actions,
     openDelegatedTools: setDetails,
+    ...(chatFiles ? { renderFileRow } : {}),
     ...(full ? {
       openExchange: (a, b) => { if (a && b) setExchange([a, b]) },
       exchange: (a, b, signal) => loadWorkbenchExchange(call, { a, b, sessionId }, signal),
       exchangeText: (id, a, b) => call('exchange-text', { id, a, b, sessionId }),
       closeOverlay: () => setExchange(null),
     } : {}),
-  }), [actions, call, full, sessionId])
+  }), [actions, call, full, sessionId, chatFiles])
   return h(WorkbenchMarkdownImages.Provider, { value: imageSource },
     h(SessionView, { ...props, actions: sessionActions, client, readPage, tailSync: syncReader }),
     details && h(DelegatedToolsDialog, { ...details, client, close: () => setDetails(null) }),

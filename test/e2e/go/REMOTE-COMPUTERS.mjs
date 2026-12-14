@@ -238,7 +238,7 @@ else await import(${JSON.stringify(fixture.href)})
     await verifyPairedSessionOperations({ owner, controller, remote, sender, worker, note })
     await verifyPairedRollover({ owner, controller, remote, relay, codexLog, note })
     await verifyPairedSync({ owner, controller, remote, note })
-    await verifyPairedPublishedImage({ owner, controller, peer, note })
+    await verifyPairedChatFiles({ owner, controller, peer, note, reportDir })
   } finally {
     await Promise.all(['codex-execution-trace-release', 'paired-stream-continue', 'paired-stream-finish', 'paired-rollover-release']
       .map(flag => writeFile(join(owner.workspace, flag), '')))
@@ -246,7 +246,7 @@ else await import(${JSON.stringify(fixture.href)})
   }
 }
 
-async function verifyPairedPublishedImage({ owner, controller, peer, note }) {
+async function verifyPairedChatFiles({ owner, controller, peer, note, reportDir }) {
   const original = Buffer.from(avatar.split(',')[1], 'base64')
   const source = join(owner.root, `paired-screenshot-${randomUUID()}.png`)
   await writeFile(source, original, { mode: 0o600 })
@@ -256,7 +256,7 @@ async function verifyPairedPublishedImage({ owner, controller, peer, note }) {
   await unlink(source)
   const url = stdout.trim()
   const label = 'Paired historical screenshot'
-  const bot = await owner.bot('create-bot', { name: 'Screenshot fixture', model: 'deepseek-official/deepseek-flash' })
+  const bot = await owner.bot('create-bot', { name: 'Screenshot fixture', model: 'deepseek-official/deepseek-flash', workDir: owner.workspace })
   await greeted(owner, bot)
   const part = bot.sessionId ?? bot.id
   const report = `Screenshot report\n\n![${label}](${url})`
@@ -264,20 +264,86 @@ async function verifyPairedPublishedImage({ owner, controller, peer, note }) {
   await send(owner, part, 'Show the published screenshot.')
   await replied(owner, bot, report)
   await idle(owner, part)
-  const check = async (host, hash, src) => {
-    await host.page.goto(host.url + '/' + hash)
+  const checkImage = async (host, alt, src, expected) => {
     const image = await until(() => host.page.evaluate(async label => {
       const node = [...document.querySelectorAll('[data-chat-flow] .gb-markdown img')].find(node => node.alt === label)
       if (!node?.complete || !node.naturalWidth) return null
       return { src: node.getAttribute('src'), bytes: Array.from(new Uint8Array(await (await fetch(node.src)).arrayBuffer())) }
-    }, label), 'the published screenshot decodes')
+    }, alt), `the ${alt} image decodes`)
     assert.ok(image.src.startsWith(src))
-    assert.deepEqual(Buffer.from(image.bytes), original)
+    assert.deepEqual(Buffer.from(image.bytes), expected)
   }
-  await check(owner, workspaceChatHash(bot.id), url)
+  await owner.page.goto(owner.url + '/' + workspaceChatHash(bot.id))
+  await checkImage(owner, label, url, original)
+
+  // The controller has its own files with these names. Neither they nor the
+  // controller's HTTP root should be consulted while reading a paired reply.
+  const plan = '# Target plan\n\nRemote workspace only.'
+  const preview = Buffer.from(await owner.page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 2
+    canvas.height = 1
+    canvas.getContext('2d').fillRect(0, 0, 1, 1)
+    return canvas.toDataURL().split(',')[1]
+  }), 'base64')
+  await Promise.all([
+    writeFile(join(owner.workspace, 'plan.md'), plan),
+    writeFile(join(owner.workspace, 'preview.png'), preview),
+    writeFile(join(controller.workspace, 'plan.md'), 'Controller copy'),
+    writeFile(join(controller.workspace, 'preview.png'), original),
+  ])
+  const links = '[Plan](./plan.md) · [Missing](./missing.txt)\n\n![Preview](./preview.png)'
+  const attachment = 'File from the paired conversation.'
+  const file = await owner.bot('stage-file', { name: 'notes.txt', data: Buffer.from(attachment).toString('base64') })
+  const image = await owner.bot('stage-image', { mediaType: 'image/png', data: original.toString('base64') })
+  owner.model.reply = () => links
+  await send(owner, part, 'Show the workspace plan and preview.', { files: [file.id], images: [image.id] })
+  await replied(owner, bot, links)
+  await idle(owner, part)
   assert.ok(await owner.bot('bot-new-part', { botId: bot.id }))
-  await check(controller, remoteWorkbenchHash(peer.id, workspaceChatHash(bot.id, part)), 'blob:')
-  note('paired-workbench-published-image', { archivedPart: true, localAndRemoteBytesMatch: true, temporarySourceRemoved: true })
+  const page = controller.page
+  const localRequests = []
+  const observe = request => {
+    if ([controller.url + '/plan.md', controller.url + '/preview.png', controller.url + '/missing.txt'].includes(request.url())) localRequests.push(request.url())
+  }
+  page.on('request', observe)
+  try {
+    await page.goto(controller.url + '/' + remoteWorkbenchHash(peer.id, workspaceChatHash(bot.id, part)))
+    await checkImage(controller, label, 'blob:', original)
+    note('paired-workbench-published-image', { archivedPart: true, localAndRemoteBytesMatch: true, temporarySourceRemoved: true })
+    await checkImage(controller, 'Preview', 'blob:', preview)
+    await page.locator('[data-chat-flow]').getByRole('button', { name: 'Plan', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    assert.equal(await dialog.locator('pre').textContent(), plan)
+    const pending = page.waitForEvent('download')
+    await dialog.locator('a[download]').click()
+    const download = await pending
+    assert.equal(download.suggestedFilename(), 'plan.md')
+    assert.equal(await readFile(await download.path(), 'utf8'), plan)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    const attachments = page.locator('[data-chat-flow] .gb-chat-files[data-user]')
+    await attachments.getByRole('button', { name: 'notes.txt', exact: true }).click()
+    assert.equal(await dialog.locator('pre').textContent(), attachment)
+    await page.keyboard.press('Escape')
+    await attachments.locator('img').click()
+    assert.deepEqual(Buffer.from(await dialog.locator('img').evaluate(async img =>
+      Array.from(new Uint8Array(await (await fetch(img.src)).arrayBuffer())))), original)
+    await page.keyboard.press('Escape')
+    await page.locator('[data-chat-flow]').getByRole('button', { name: 'Missing', exact: true }).click()
+    await dialog.getByRole('alert').waitFor()
+    await writeFile(join(owner.workspace, 'missing.txt'), 'Restored')
+    await dialog.getByRole('button', { name: /^(Retry|重试)$/u }).click()
+    assert.equal(await dialog.locator('pre').textContent(), 'Restored')
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    await page.screenshot({ path: join(reportDir, 'paired-chat-files.png'), animations: 'disabled' })
+    assert.deepEqual(localRequests, [])
+    note('paired-workbench-chat-files', { archivedPart: true, fileContent: true, imageBytes: true,
+      downloaded: true, attachments: true, missingFileRetry: true, controllerRequests: 0 })
+  } finally {
+    page.off('request', observe)
+  }
 }
 
 async function verifyPairedExchange({ owner, controller, remote, sender, worker, message, note }) {

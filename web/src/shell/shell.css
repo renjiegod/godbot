@@ -1711,3 +1711,31 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 }
 
 .gb-cmp-textform textarea::placeholder { color: var(--bt-ink-2); }
+
+.gb-chat-files { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.gb-chat-files[data-user] { justify-content: flex-end; }
+.gb-chat-file {
+  max-width: 100%;
+  background: none;
+  border: 0;
+  color: var(--bt-accent, #4d6bfe);
+  font: inherit;
+  cursor: pointer;
+  padding: 0;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.gb-chat-files .gb-chat-file:not([data-image]) {
+  border: 1px solid var(--bt-line-2);
+  border-radius: 12px;
+  padding: 8px 12px;
+  background: var(--bt-card);
+}
+.gb-chat-file-error { display: block; font-size: 12px; color: var(--bt-ink-2); }
+.gb-chat-file[data-image] { display: block; cursor: zoom-in; }
+.gb-chat-file img, .gb-markdown img { max-width: 100%; height: auto; }
+.gb-chat-file img { display: block; max-height: 340px; object-fit: contain; border-radius: 8px; }
+.gb-chat-file-preview { display: block; margin: auto; max-width: 100%; max-height: 75dvh; object-fit: contain; }
+.gb-chat-file-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.65 var(--ds-font-family-code); }
