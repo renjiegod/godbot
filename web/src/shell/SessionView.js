@@ -293,6 +293,7 @@ export function SessionView({
   const draftId = composerScope && conversationDraft ? JSON.stringify([composerScope, conversationDraft]) : conversationDraft
 
   const scrollerRef = useRef(null)
+  const scrollBodyRef = useRef(null)
   const topSentinelRef = useRef(null)
   const generationRef = useRef(0)
   const tailReadRef = useRef(0)
@@ -546,8 +547,9 @@ export function SessionView({
     }
   }, [items, pending.length, liveStatuses, hasActivity, loadingMore])
 
-  // Width changes reflow the transcript even when there are no new items.
-  // Keep following the tail only for readers who were already there.
+  // A fast scroll can reach the estimated end before content-visibility lays
+  // out the last replies. Follow that reflow as well as viewport resizes,
+  // but only for readers who were already following the tail.
   useLayoutEffect(() => {
     const scroller = scrollerRef.current
     if (!scroller || typeof ResizeObserver !== 'function') return
@@ -560,6 +562,7 @@ export function SessionView({
       }
     })
     observer.observe(scroller)
+    if (scrollBodyRef.current) observer.observe(scrollBodyRef.current)
     return () => {
       scrollSize.current = null
       observer.disconnect()
@@ -722,7 +725,7 @@ export function SessionView({
       'data-conversation-scroll': '',
       onScroll,
     },
-    h('div', { className: 'gb_scrollBody gb-sv-scrollbody' },
+    h('div', { ref: scrollBodyRef, className: 'gb_scrollBody gb-sv-scrollbody' },
       h('div', { className: `gb_column gb-sv-column${!loadingInitial && displayItemsCount > 0 ? ' gb-lt-reveal' : ''}`, 'data-chat-flow': '', 'data-slot': 'conversation.chat.flow' },
         h('div', { ref: topSentinelRef, className: 'bt-earlier-top' },
           loadingMore ? h(PageLoadingTransition, { variant: 'inline', label: t('Loading earlier messages…') })
