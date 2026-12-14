@@ -52,6 +52,10 @@ The Bot uses the code and tools on the Linux machine. By default, its reply come
 
 On another computer, select the target under **Remote Access → Workbenches** and choose **Open workbench** to see its conversations and work board. Choose **This device** in the lower left to return.
 
+In a remote chat, choose **Usage** at the top right to see that Bot’s usage and account quota on the target computer. In a group, use **Search this group** to find messages and their context. Both hosts must support each tool.
+
+**Native Agent** lets you switch between terminal and conversation views of the same Bot chat. Send a message to a supported CLI first to establish a session. **Browser** lets you view or take over that Bot’s browser. Both tools follow the target computer’s remote access policy. Approve the request there if prompted. Backgrounding the tab or disconnecting ends the remote terminal and returns control to chat.
+
 To use the terminal or desktop, first select **Remote Access → Terminal & desktop on this device → Enable unattended access** on the target. Devices on the same relay account can then connect without approval for each session. **Enable this only for trusted devices.**
 
 Select **Terminal & desktop** in the remote workbench or **Remote Access** on [Android](#android-and-remote-workbench).

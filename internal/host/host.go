@@ -376,6 +376,13 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.sched = r.newScheduler()
 	r.board = newBoard(r)
 	r.remoteBots = newRemoteBotMail(r, r.workbenches)
+	if machine := cfg.WorkbenchMachine; machine != nil {
+		var browser func() computer.WorkbenchControl
+		if r.BrowserViewerAvailable() {
+			browser = r.newWorkbenchBrowser
+		}
+		machine.SetBotControls(func() computer.WorkbenchControl { return &workbenchTerminal{r: r} }, browser)
+	}
 	if cfg.AccountPhone != nil {
 		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
 	}

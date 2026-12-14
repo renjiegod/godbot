@@ -6,12 +6,13 @@ import { GodbotModal } from '../../../src/client/modal.js'
 import { WorkbenchChoices } from '../../../src/client/remote-workbenches.js'
 import { AgentBadge } from '../../../src/client/team-ui/agent-badge.js'
 import { conversationOfPart, conversationTitle } from '../../../src/client/team-ui/bot-sessions.js'
-import { BotHeaderModel, ConversationBar, ConversationTools } from '../../../src/client/team-ui/header.js'
+import { BotHeaderModel, ConversationBar } from '../../../src/client/team-ui/header.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { BotAvatar, RoomAvatar } from '../../../src/client/team-ui/mark.js'
 import { ModelMenu } from '../../../src/client/team-ui/model-menu.js'
 import { effortName } from '../../../src/client/team-ui/model-options.js'
 import { AccountLauncher, SidebarFooter } from '../../../src/client/team-ui/sidebar.js'
+import { WorkbenchTools } from './WorkbenchTools.js'
 
 export const targetOnly = () => t('Available directly on the target computer.')
 
@@ -22,10 +23,9 @@ function Tool({ label, icon, action, disabledReason, className = 'bt-icon-btn' }
   }, typeof icon === 'string' ? h(Icon, { name: icon, size: 17 }) : icon)
 }
 
-export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board, canOperate }) {
+export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board, canOperate, call, callMachine, peerName }) {
   const computer = h(Tool, { label: m('Terminal & desktop'), icon: 'monitor', action: launchSessions, disabledReason: opening ? t('Connecting…') : undefined })
   if (board) return h('div', { className: 'gb-remote-board-tools' }, computer)
-  const disabledReason = targetOnly()
   const name = room?.name || bot?.name || title
   const currentTitle = conversationTitle(sessionId, { bot, room, roster, title: roster.partTitles?.[sessionId] })
   const heading = h(Fragment, null,
@@ -38,8 +38,8 @@ export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSess
           bot.effortName && h('span', { className: 'gb-bot-model-effort' }, effortName({ id: bot.effortName }) || bot.effortName)))))
   return h('div', { className: 'bt-head' },
     h(ConversationBar, { heading, title: currentTitle, conversationId: (bot && conversationOfPart(bot, sessionId)?.id) || sessionId },
-      h(ConversationTools, { bot, room, sessionId, roster, actions, useSessions, engine: bot?.engine,
-        viewedPart: sessionId, disabledReason, newSessionDisabledReason: canOperate ? null : disabledReason, device: computer })))
+      h(WorkbenchTools, { key: JSON.stringify([sessionId, canOperate]), bot, room, sessionId, roster, actions, useSessions,
+        canOperate, opening, device: computer, call, callMachine, name: peerName })))
 }
 
 export function WorkbenchFooter({ selection, result, wide, refresh, local, manage, settings, onSettings }) {

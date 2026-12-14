@@ -33,15 +33,16 @@ type Host struct {
 	done        sync.Once
 	accountDone chan struct{}
 
-	mu              sync.Mutex
-	closed          bool
-	stopping        string // a local service disable has sealed admission
-	stopUntil       time.Time
-	config          config
-	sessions        map[string]*session
-	sessionClosures sync.WaitGroup
-	workbench       *workbenchSettings
-	desktop         desktopPlatform
+	mu                sync.Mutex
+	closed            bool
+	stopping          string // a local service disable has sealed admission
+	stopUntil         time.Time
+	config            config
+	sessions          map[string]*session
+	sessionClosures   sync.WaitGroup
+	workbench         *workbenchSettings
+	workbenchControls map[string]func() WorkbenchControl
+	desktop           desktopPlatform
 }
 
 type Options struct {

@@ -14,7 +14,6 @@ import { readPreferences } from '../../../src/client/team-ui/storage.js'
 import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversationLayout, widthOf } from '../../../src/client/team-ui/themes.js'
 import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
-import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
 import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
 import { workbenchMarkdownImages } from '../workbench-images.js'
 import { ComputerControlsButton } from './ComputerControls.js'
@@ -172,7 +171,6 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const actions = useMemo(() => ({
     ...(full ? { ...session.actions, newPart } : {}),
     openSession, openWorkBoard: navigateBoard, godbot: {
-      ...conversationToolBindings(null, targetOnly()),
       ...(full ? { conversationSchedules } : {}),
     },
     openPart,
@@ -217,7 +215,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
             settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
         }))),
     header: h(Fragment, null, h('style', null, theme), (target || showingBoard) && h(WorkbenchHeader, {
-      board: showingBoard, canOperate,
+      board: showingBoard, canOperate, call, callMachine: selection.callMachine, peerName: peer.name || peer.id,
       bot, room, sessionId, roster, actions, useSessions, title, details: () => setPanel('details'), launchSessions, opening: selection.opening,
     })),
   },

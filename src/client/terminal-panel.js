@@ -25,7 +25,7 @@ function openLink(url) {
   if (/^https?:\/\//iu.test(url)) window.open(url, '_blank', 'noopener,noreferrer')
 }
 
-function TerminalSession({ client, target, close, mode, onModeChange, openWork }) {
+function TerminalSession({ client, target, close, mode, onModeChange, openWork, remoteName }) {
   const view = useRef(null), wire = useRef(null), termRef = useRef(null), highlighter = useRef(null)
   const [attempt, setAttempt] = useState({ number: 0 })
   const [state, setState] = useState({ phase: 'opening' })
@@ -168,6 +168,7 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
     if (await wire.current?.end()) close()
   }
   const canEnd = !!state.info && state.phase !== 'ending' && state.phase !== 'returned'
+  const remoteClose = remoteName && canEnd && !['error', 'exited'].includes(state.phase)
   const activeAgent = agents[state.info?.agent] ?? state.info?.agent ?? agents[agent] ?? agent
   const note = state.info?.stale ? '该会话使用先前的 Bot 设置。交还聊天后可按当前设置重新打开。' : null
   const exit = state.exit
@@ -178,15 +179,18 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
     h('header', { className: 'gb-term-head' },
       h('span', { className: 'gb-term-mark' }, h(Icon, { name: 'terminal', size: 19 })),
       h('div', { className: 'gb-term-heading' }, h('strong', null, label || activeAgent),
-        h('small', null, label && label !== activeAgent ? activeAgent + ' · 当前 Bot 私聊' : '当前 Bot 私聊')),
+        h('small', null, remoteName ? activeAgent + ' · ' + remoteName
+          : label && label !== activeAgent ? activeAgent + ' · 当前 Bot 私聊' : '当前 Bot 私聊')),
       h('div', { className: 'gb-term-actions' },
         !conversation && h('button', { className: 'gb-term-icon-button', type: 'button', 'aria-pressed': highlight,
           'aria-label': '输出高亮', title: highlight ? '关闭输出高亮' : '开启输出高亮：为路径、链接、数字、代码和错误着色',
           onClick: toggleHighlight }, h(Icon, { name: 'sparkle', size: 16 })),
         canEnd && h('button', { type: 'button', title: '结束终端并将控制权交还聊天',
           onClick: () => state.phase === 'exited' ? void giveBack() : setConfirm(true) }, '交还聊天'),
-        h('button', { className: 'gb-term-collapse', type: 'button', onClick: close,
-          title: '收起面板，保持运行', 'aria-label': '收起原生 Agent' }, h(Icon, { name: 'close', size: 16 })))),
+        h('button', { className: 'gb-term-collapse', type: 'button',
+          onClick: remoteClose ? () => setConfirm(true) : close,
+          title: remoteName ? '关闭并交还聊天' : '收起面板，保持运行',
+          'aria-label': remoteName ? '关闭远程原生 Agent' : '收起原生 Agent' }, h(Icon, { name: 'close', size: 16 })))),
     onModeChange && h('div', { className: 'gb-term-modes', role: 'group', 'aria-label': '原生 Agent 模式' },
       [['terminal', '原生终端'], ['conversation', '原生对话']].map(([value, name]) =>
         h('button', { key: value, type: 'button', 'aria-pressed': mode === value, onClick: () => onModeChange(value) }, name))),
@@ -194,6 +198,7 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
       h('span', null, '运行中的任务会停止。若在终端另开或切换了会话，聊天仍接回原会话。'),
       h('button', { type: 'button', onClick: () => { setConfirm(false); termRef.current?.focus() } }, '继续使用'),
       h('button', { className: 'gb-term-primary', type: 'button', onClick: giveBack }, '结束并交还')),
+    remoteName && h('div', { className: 'gb-term-note' }, '切到后台或断线会结束远程终端，控制权将交还聊天。'),
     note && h('div', { className: 'gb-term-note', role: 'status' }, note),
     h('div', { className: 'gb-term-body' },
       h('div', { ref: view, className: 'gb-term-screen', inert: conversation ? true : undefined, 'aria-hidden': conversation || undefined, 'aria-label': 'CLI 输入和输出' }),
@@ -215,9 +220,9 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
       state.phase === 'exited' && h('button', { type: 'button', onClick: () => retry(true) }, '重开终端')))
 }
 
-/** Unmounting hides this view and leaves its Host PTY running. */
-export function TerminalPanel({ client, target, close, mode = 'terminal', onModeChange, openWork }) {
+/** A local panel detaches on collapse. Remote panels own a time-limited control session. */
+export function TerminalPanel({ client, target, close, mode = 'terminal', onModeChange, openWork, remoteName }) {
   if (!target) return null
   const key = JSON.stringify([target.botId, target.memberId, target.sessionId, target.agent, target.workItemId])
-  return h(TerminalSession, { key, client, target, close, mode, onModeChange, openWork })
+  return h(TerminalSession, { key, client, target, close, mode, onModeChange, openWork, remoteName })
 }

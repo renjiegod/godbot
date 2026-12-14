@@ -71,6 +71,9 @@ async function host(label, env) {
   }
   return { home, name: label, origin, cookie, team: (endpoint, payload = {}) => post('team', { endpoint, payload }),
     account: (action, fields) => post('rpc/account', { action, ...fields }),
+    machineHost: request => post('machineHost', { request }),
+    terminalStatus: request => post('terminalStatus', { request }),
+    browserStatus: request => post('dispatch', { request: { ...request, action: 'browser.status' } }),
     workbench: req => post('rpc/workbench', req), cluster: (action, args = {}) => post('clusterManage', { request: { action, ...args } }) }
 }
 
@@ -95,6 +98,41 @@ async function accountWorkbench(controller, target) {
     item => item.account && item.online && item.name === target.name), 'account workbench ' + target.name)
   await controller.workbench({ action: 'open', id: peer.id })
   return workbenchPeer(controller, peer)
+}
+
+// Only B has this CLI. Its normal chat uses the metered Claude fixture, and
+// its interactive invocation uses the same PTY fixture as the local E2 test.
+async function targetEnvironment(model) {
+  const { chromium } = await import('playwright-core')
+  const bin = join(root, 'cli')
+  await mkdir(bin, { mode: 0o700 })
+  const chat = new URL('../../test/external/fixtures/fake-claude.mjs', import.meta.url)
+  const terminal = new URL('../../test/e2e/fixtures/claude-terminal.mjs', import.meta.url)
+  await writeFile(join(bin, 'claude'), `#!/usr/bin/env node
+if (process.argv.includes('--version')) console.log('1.0.0 fixture')
+else if (process.argv.includes('status')) console.log(JSON.stringify({ loggedIn: true }))
+else if (process.argv.includes('--print')) import(${JSON.stringify(chat.href)})
+else import(${JSON.stringify(terminal.href)}).then(m => m.runClaudeTerminal(${JSON.stringify(join(root, 'terminal.json'))}))
+`, { mode: 0o700 })
+  return {
+    DEEPSEEK_BASE_URL: model.url, DEEPSEEK_API_KEY: 'local-fixture-key', PATH: bin + ':' + process.env.PATH,
+    GODBOT_TEST: '1', GODBOT_TEST_BROWSER: '1',
+    GODBOT_BROWSER_EXECUTABLE: process.env.GODBOT_E2E_CHROMIUM || chromium.executablePath(),
+  }
+}
+
+async function verifyRemoteAgentTools(controller, target, peerId) {
+  const bot = await target.team('create-bot', { name: 'Remote Claude', model: 'local-claude-code/default' })
+  const botId = bot.id, sessionId = bot.sessionId ?? bot.id
+  const idle = async () => !(await target.team('state')).partsRunning?.[sessionId]
+  await until(async () => (await target.team('chat', { botId })).items.some(row => row.kind === 'bot') && await idle(), 'CLI greeting')
+  const prompt = 'Paired history ' + randomUUID()
+  await target.team('send', { sessionId, text: prompt, requestId: randomUUID() })
+  const usage = await until(async () => {
+    const view = await target.team('local-agent-usage', { botId })
+    return view.totals.week.reports >= 2 && view.totals.week.tokens > 0 && await idle() && view
+  }, 'metered CLI replies on the target')
+  await browser.verifyAgentTools(controller, target, { peerId, botId, sessionId, prompt, usage })
 }
 
 async function verifyRemoteRunningTurns(controller, target, model) {
@@ -156,7 +194,7 @@ async function enroll(homeHost, worker, url, controls) {
 try {
   const link = await relay(0)
   if (mode === '--browser') model = await startModel()
-  const fixture = model ? { DEEPSEEK_BASE_URL: model.url, DEEPSEEK_API_KEY: 'local-fixture-key' } : undefined
+  const fixture = model ? await targetEnvironment(model) : undefined
   const [a, b, c] = await Promise.all([host('A'), host('B', fixture), host('C')])
   let remoteA, remoteB
   const title = 'Cluster acceptance ' + randomUUID()
@@ -168,6 +206,7 @@ try {
     const { startBrowser } = await import('./smoke-cluster-browser.mjs')
     browser = await startBrowser()
     await browser.verifyWorkbenchTerminal(a, b)
+    await verifyRemoteAgentTools(a, b, remoteB.id)
     if (process.env.GODBOT_E2E_WORKBENCH_DESKTOP === '1') await browser.verifyWorkbenchDesktop(a, b)
     await verifyRemoteRunningTurns(a, b, model)
     await c.account('login', { ...credentials, name: c.name })

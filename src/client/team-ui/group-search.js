@@ -2,7 +2,7 @@
 // this dialog searches that book through the host (no second store): every hit shows
 // who said it, when, and its neighbours, so the message can be read in context.
 import { createElement as h, useEffect, useRef, useState } from 'react'
-import { call } from './api.js'
+import { call as localCall } from './api.js'
 import { t, hostText } from './i18n.js'
 import { SearchIcon, CloseIcon, ChevronRightIcon } from './icons.js'
 import { useEscape } from './overlay-hooks.js'
@@ -65,7 +65,7 @@ function Detail({ hit, roster, terms, back }) {
       : null)
 }
 
-export function GroupSearch({ room, roster, token, actions }) {
+export function GroupSearch({ room, roster, token, actions, call = localCall }) {
   const [query, setQuery] = useState('')
   const [answer, setAnswer] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -113,7 +113,7 @@ export function GroupSearch({ room, roster, token, actions }) {
       })
     }, DEBOUNCE_MS)
     return () => { clearTimeout(timer); controller.abort(); moreCall.current?.abort() }
-  }, [text, room.id])
+  }, [text, room.id, call])
   useEffect(() => { setPicked(null) }, [text])
   const results = answer?.results ?? []
   const loadMore = () => {

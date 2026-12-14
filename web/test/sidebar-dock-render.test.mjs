@@ -83,7 +83,7 @@ test('paired conversations use the standard toolbar order and bind only permitte
   const props = { bot, sessionId: 'b', engine: bot.engine, roster: { computer: { perBot: true, provider: { state: 'ready' } } }, useSessions: select => select({ byId: {} }) }
   const reason = 'Available directly on the target computer.'
   const render = (disabledReason, device) => renderToStaticMarkup(React.createElement(ConversationTools, {
-    ...props, disabledReason, device, actions: { godbot: conversationToolBindings(null, disabledReason) },
+    ...props, disabledReason, device, actions: { godbot: conversationToolBindings(null, { computerDisabled: disabledReason, nativeDisabled: disabledReason, browserDisabled: disabledReason }) },
   }))
   const labels = html => [...html.matchAll(/<button[^>]*aria-label="([^"]+)"/g)].map(match => match[1])
   const local = render()

@@ -57,3 +57,31 @@ func TestGroupSearchFrozenContract(t *testing.T) {
 	}
 	fault(t, call(t, service, BrowserOwner, "group-search", object{"roomId": "member-now"}), "bot/not-found")
 }
+
+func TestWorkbenchGroupSearchUsesVisibleRoomAndPublicText(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES
+ ('rooms','room',0,'{"id":"room","name":"First","sessionId":"room-now","log":[
+ {"seq":1,"text":"context team-test-key","path":"/private"},
+ {"seq":2,"text":"result sk-secretfixture","who":"team-test-key","botId":"lead","file":"private"},
+ {"seq":3,"text":"after team-test-key"},
+ {"seq":4,"text":"result new"}]}'),
+ ('rooms','other',1,'{"id":"other","name":"Other","sessionId":"other-now","log":[{"seq":5,"text":"result from another room"}]}')`)
+	s := NewService(NewRepository(home, root), Config{Context: t.Context(), Writer: &workbenchControlsWriter{}})
+	search := func(room, query string, before int) Reply {
+		return ServeWorkbench(t.Context(), s.Call, Request{Endpoint: "group-search", Payload: encodeJSJSON(object{"roomId": room, "query": query, "before": before})})
+	}
+	fault(t, search("room-now", "result", 4), "bot/refused")
+	page := obj(value(t, search("room", "result", 4)))
+	hits := objects(page["results"])
+	if len(hits) != 1 || page["hasMore"] != false || hits[0]["text"] != "result sk-[hidden]" || hits[0]["name"] != "[hidden]" ||
+		obj(hits[0]["before"])["text"] != "context [hidden]" || obj(hits[0]["after"])["text"] != "after [hidden]" ||
+		hits[0]["file"] != nil || obj(hits[0]["before"])["path"] != nil {
+		t.Fatalf("unexpected workbench search page: %+v", page)
+	}
+	for _, hidden := range []string{"team-test-key", "secretfixture"} {
+		if hits := objects(obj(value(t, search("room", hidden, 10)))["results"]); len(hits) != 0 {
+			t.Fatalf("matched a redacted term: %+v", hits)
+		}
+	}
+}

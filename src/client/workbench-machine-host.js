@@ -67,15 +67,17 @@ export function WorkbenchMachineHostView({ state, busy, error, actionError, act 
     const id = session.sessionId
     const pending = session.state === 'pending'
     const desktop = session.mode === 'desktop'
+    const mode = session.mode === 'native' ? m('Native terminal') : session.mode === 'browser' ? m('Bot browser')
+      : m(desktop ? 'Desktop' : 'Terminal')
     const connection = pending ? 'Waiting for approval' : 'Connected'
     return h('li', { key: id, className: 'gb-wb-host-item', 'data-pending': pending || undefined },
       h('div', { className: 'gb-wb-host-item-head' },
         h('div', { className: 'gb-wb-host-session', role: 'status' },
           h('span', { className: 'gb-wb-host-session-icon' },
-            h(Icon, { name: desktop ? 'monitor' : 'terminal', size: 15 })),
+            h(Icon, { name: desktop ? 'monitor' : session.mode === 'browser' ? 'globe' : 'terminal', size: 15 })),
           h('div', null,
             h('strong', null, session.controller || session.deviceId),
-            h('small', { className: 'gb-wb-muted' }, m(desktop ? 'Desktop' : 'Terminal')))),
+            h('small', { className: 'gb-wb-muted' }, mode))),
         h('div', { className: 'gb-wb-host-item-actions' },
           h('span', { role: 'status', className: 'gb-wb-host-state', 'data-state': pending ? 'pending' : 'ready' },
             m(connection)),
@@ -115,7 +117,7 @@ export function WorkbenchMachineHostView({ state, busy, error, actionError, act 
     (actionError || error) && h('p', { role: 'alert', className: 'gb-error' }, m((actionError || error).replace(/^bot\/refused · /u, ''))),
     !state && !error && h('p', { role: 'status', className: 'gb-wb-muted' }, m('Checking…')),
     state?.status.supported && h('p', { className: 'gb-wb-muted gb-wb-host-desc' }, m(accountReady
-      ? 'When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.'
+      ? 'When enabled, devices on this relay account can open terminals, Bot browsers and desktops without local approval. Desktop and input still require system permissions.'
       : 'Sign in to a relay account to enable unattended access.')),
     restartRequired
       ? h('p', { role: 'status', className: 'gb-wb-host-note' },

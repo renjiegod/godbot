@@ -61,6 +61,22 @@ func NewWorkbenchHost(ctx context.Context, home, name string) (*WorkbenchHost, e
 	return &WorkbenchHost{host: host}, nil
 }
 
+// WorkbenchControl is one approved Bot control session. Close must release
+// the Bot and any resources acquired by Call, including an in-flight open.
+type WorkbenchControl interface {
+	Call(ctx context.Context, method string, request json.RawMessage) (any, error)
+	Close()
+}
+
+// SetBotControls installs the writable team's session factories before pairing.
+// The separately paired Computer Host has no access to these methods.
+func (w *WorkbenchHost) SetBotControls(native, browser func() WorkbenchControl) {
+	h := w.host
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.workbenchControls = map[string]func() WorkbenchControl{"native": native, "browser": browser}
+}
+
 func (w *WorkbenchHost) Close() { w.host.Close() }
 
 func (w *WorkbenchHost) Disconnected(deviceID, tunnelID string) {
@@ -74,6 +90,7 @@ func (w *WorkbenchHost) Call(ctx context.Context, method string, payload json.Ra
 	switch method {
 	case "computer.hello", "session.open", "session.status", "session.renew", "session.close",
 		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close",
+		"native.open", "native.read", "native.write", "native.resize", "native.history", "native.close", "browser.call",
 		"desktop.frame", "desktop.input", "desktop.requestControl", "desktop.releaseControl":
 		return w.host.remote(ctx, method, payload, peer)
 	default:

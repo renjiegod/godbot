@@ -35,9 +35,25 @@ func workbenchSessionFixture(t *testing.T) object {
 
 func TestWorkbenchSessionGatewayScopesOperations(t *testing.T) {
 	state := workbenchSessionFixture(t)
+	objects(state["bots"])[0]["model"] = "local-codex-cli/default"
+	objects(state["bots"])[1]["model"] = "local-sandbox-claude-alpha_w_0123456789abcdef/default"
 	for _, tc := range []struct {
 		endpoint, input, want string
 	}{
+		{"local-agent-usage", `{"botId":"bot","refreshHistory":true,"journalOnly":true}`, `{"botId":"bot","refreshHistory":true}`},
+		{"local-agent-usage", `{}`, ""},
+		{"local-agent-usage", `{"botId":null}`, ""},
+		{"local-agent-usage", `{"botId":"unknown"}`, ""},
+		{"workbench-bot-quota", `{"botId":"bot","kind":"codex","accountId":null,"action":"provider-usage-refresh"}`, `{"botId":"bot","kind":"codex","accountId":null}`},
+		{"workbench-bot-quota", `{"botId":"bot","kind":"claude","refresh":true}`, ""},
+		{"workbench-bot-quota", `{"botId":"bot","kind":"codex","accountId":"alpha"}`, ""},
+		{"workbench-bot-quota", `{"botId":"other","kind":"claude","accountId":"alpha","refresh":true}`, `{"botId":"other","kind":"claude","accountId":"alpha","refresh":true}`},
+		{"workbench-bot-quota", `{"botId":"other","kind":"claude","accountId":"beta","refresh":true}`, ""},
+		{"workbench-bot-quota", `{"botId":"other","kind":"claude"}`, ""},
+		{"workbench-bot-quota", `{"kind":"codex"}`, ""},
+		{"group-search", `{"roomId":"room","query":"word","before":9,"offset":5,"path":"private"}`, `{"roomId":"room","query":"word","before":9,"offset":5}`},
+		{"group-search", `{"roomId":"room-member","query":"word"}`, ""},
+		{"group-search", `{"roomId":"part","query":"word"}`, ""},
 		{"bot-new-part", `{"botId":"bot","workspaceId":"other"}`, `{"botId":"bot"}`},
 		{"bot-new-part", `{"botId":"unlisted"}`, ""},
 		{"bot-open-part", `{"botId":"bot","sessionId":"old"}`, `{"botId":"bot","sessionId":"old"}`},
@@ -246,6 +262,24 @@ func TestWorkbenchExchangePagingRetainsOrderAndHonorsExactCursor(t *testing.T) {
 	fault(t, read(object{"before": cursor}), "bot/invalid")
 }
 
+func TestWorkbenchUsageAvailableForSandboxAndCustomAgents(t *testing.T) {
+	state := workbenchSessionFixture(t)
+	objects(state["bots"])[0]["model"] = "local-sandbox-codex-alpha_w_0123456789abcdef/default"
+	objects(state["bots"])[1]["model"] = "local-acp-example/default"
+	for _, controls := range []bool{false, true} {
+		call := func(context.Context, Caller, Request) Reply { return Success(state) }
+		view := obj(value(t, ServeWorkbench(t.Context(), call, Request{Endpoint: "state", Payload: encodeJSJSON(object{"liveStatus": true, "display": true, "controls": controls})})))
+		bots := objects(view["bots"])
+		if controls {
+			if bots[0]["engine"] != "local-codex-cli" || bots[1]["engine"] != "local-acp-example" {
+				t.Fatalf("missing usage button routes: %+v", bots)
+			}
+		} else if bots[0]["engine"] != nil || bots[1]["engine"] != nil {
+			t.Fatalf("restricted view leaked control routes: %+v", bots)
+		}
+	}
+}
+
 func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 	state := workbenchSessionFixture(t)
 	called := false
@@ -269,12 +303,16 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 			caps := stringsOf(surface["capabilities"])
 			if slices.Contains(caps, workbenchSessionCapability) == readOnly ||
 				slices.Contains(caps, workbenchChatInputCapability) == readOnly ||
-				slices.Contains(caps, workbenchChatFilesCapability) == readOnly {
+				slices.Contains(caps, workbenchChatFilesCapability) == readOnly ||
+				slices.Contains(caps, workbenchBotUsageCapability) == readOnly ||
+				slices.Contains(caps, workbenchGroupSearchCapability) == readOnly {
 				t.Fatalf("unexpected negotiation for read-only = %v: %+v", readOnly, surface)
 			}
 		}
 		if readOnly {
-			fault(t, ServeWorkbench(t.Context(), call, Request{Endpoint: "bot-new-part", Payload: json.RawMessage(`{"botId":"bot"}`)}), "bot/read-only")
+			for _, endpoint := range []string{"bot-new-part", "local-agent-usage", "workbench-bot-quota", "group-search"} {
+				fault(t, ServeWorkbench(t.Context(), call, Request{Endpoint: endpoint, Payload: json.RawMessage(`{"botId":"bot","roomId":"room"}`)}), "bot/read-only")
+			}
 			if called || view["questions"] != nil || view["models"] != nil {
 				t.Fatal("unavailable workbench permissions were exposed")
 			}

@@ -406,13 +406,24 @@ const labels = {
   'Unattended access is on': ['无人值守访问已开启', '無人アクセスは有効です', '무인 접근이 켜져 있습니다', 'El acceso desatendido está activo', 'L’accès sans surveillance est activé', 'Unbeaufsichtigter Zugriff ist eingeschaltet'],
   'Unattended access is paused': ['无人值守访问已暂停', '無人アクセスは一時停止中です', '무인 접근이 일시 중지되었습니다', 'El acceso desatendido está en pausa', 'L’accès sans surveillance est suspendu', 'Unbeaufsichtigter Zugriff ist pausiert'],
   'Sessions require individual approval': ['当前需要逐次批准会话', 'セッションごとに承認が必要です', '세션마다 승인이 필요합니다', 'Cada sesión requiere aprobación', 'Chaque session nécessite une approbation', 'Jede Sitzung muss einzeln genehmigt werden'],
-  'When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.': [
-    '开启后，同一中继账号下的设备可直接连接本机终端与桌面。桌面共享和键鼠控制需要系统授权。',
-    '有効にすると、同じリレーアカウントの端末は現地で承認せずにターミナルやデスクトップを開けます。デスクトップと入力にはシステムの許可が必要です。',
-    '켜면 같은 릴레이 계정의 기기가 현지 승인 없이 터미널 또는 데스크톱을 열 수 있습니다. 데스크톱과 입력에는 시스템 권한이 필요합니다.',
-    'Con esta opción activa, los dispositivos de esta cuenta pueden abrir un terminal o escritorio sin aprobación local. El escritorio y la entrada requieren permisos del sistema.',
-    'Une fois cette option activée, les appareils de ce compte relais peuvent ouvrir un terminal ou un bureau sans approbation locale. Le bureau et la saisie nécessitent des autorisations système.',
-    'Bei eingeschaltetem Zugriff können Geräte dieses Relay-Kontos ohne lokale Genehmigung ein Terminal oder den Desktop öffnen. Desktop und Eingaben erfordern Systemberechtigungen.',
+  'Bot browser': ['Bot 网页浏览器', 'Bot ブラウザ', 'Bot 브라우저', 'Navegador del Bot', 'Navigateur du Bot', 'Bot-Browser'],
+  'Upgrade the target workbench to use this tool.': [
+    '请升级目标电脑上的 Godbot 以使用此功能。', 'この機能を使うには接続先の Godbot を更新してください。',
+    '이 기능을 사용하려면 대상 컴퓨터의 Godbot을 업데이트하세요.', 'Actualiza Godbot en el equipo de destino para usar esta herramienta.',
+    'Mettez à jour Godbot sur l’ordinateur cible pour utiliser cet outil.', 'Aktualisiere Godbot auf dem Zielcomputer, um dieses Werkzeug zu verwenden.',
+  ],
+  'Check Terminal & desktop access on the target computer.': [
+    '请在目标电脑的「远程访问」中检查「本机终端与桌面」授权。', '接続先の端末とデスクトップのアクセス権を確認してください。',
+    '대상 컴퓨터의 터미널 및 데스크톱 접근 권한을 확인하세요.', 'Revisa el acceso al terminal y al escritorio en el equipo de destino.',
+    'Vérifiez l’accès au terminal et au bureau sur l’ordinateur cible.', 'Prüfe den Terminal- und Desktopzugriff auf dem Zielcomputer.',
+  ],
+  'When enabled, devices on this relay account can open terminals, Bot browsers and desktops without local approval. Desktop and input still require system permissions.': [
+    '开启后，同一中继账号下的设备可直接访问本机终端、Bot 网页浏览器和桌面。桌面共享和键鼠控制需要系统授权。',
+    '有効にすると、同じリレーアカウントの端末は現地で承認せずにターミナル、Bot ブラウザ、デスクトップを開けます。デスクトップと入力にはシステムの許可が必要です。',
+    '켜면 같은 릴레이 계정의 기기가 현지 승인 없이 터미널, Bot 브라우저 또는 데스크톱을 열 수 있습니다. 데스크톱과 입력에는 시스템 권한이 필요합니다.',
+    'Con esta opción activa, los dispositivos de esta cuenta pueden abrir un terminal, un navegador del Bot o un escritorio sin aprobación local. El escritorio y la entrada requieren permisos del sistema.',
+    'Une fois cette option activée, les appareils de ce compte relais peuvent ouvrir un terminal, un navigateur du Bot ou un bureau sans approbation locale. Le bureau et la saisie nécessitent des autorisations système.',
+    'Bei eingeschaltetem Zugriff können Geräte dieses Relay-Kontos ohne lokale Genehmigung ein Terminal, einen Bot-Browser oder den Desktop öffnen. Desktop und Eingaben erfordern Systemberechtigungen.',
   ],
   'Sign in to a relay account to enable unattended access.': [
     '请先登录中继账号，再开启无人值守访问。',

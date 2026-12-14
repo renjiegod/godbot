@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { createRemoteWorkItem } from '../../test/e2e/remote-work-item.mjs'
 import { chromium } from 'playwright-core'
 import { existsSync } from 'node:fs'
@@ -190,9 +191,159 @@ export async function startBrowser() {
       await activity.waitFor({ state: 'hidden' })
       await working.waitFor({ state: 'hidden' })
       await button(sidebar, name).waitFor()
+      if (kind === 'room') {
+        await button(remote, 'Search this group').click()
+        const search = dialog(page, 'Search this group')
+        await field(search, 'Search this group').fill(prompt)
+        await search.locator('.bt-gs-row').filter({ hasText: prompt }).click()
+        await search.locator('.bt-gs-full').filter({ hasText: prompt }).waitFor()
+        await search.locator('.bt-gs-context').filter({ hasText: answer }).waitFor()
+        await capture(page, 'narrow-remote-group-search')
+        await page.keyboard.press('Escape')
+        await search.waitFor({ state: 'hidden' })
+        console.log('PASS narrow group search shows a message and its context from the paired host')
+      }
       console.log(`PASS paired workbench shows live ${kind} activity and clears it when the target reply arrives`)
     } catch (error) {
       await capture(page, `remote-running-${kind}-failure`).catch(() => {})
+      throw error
+    } finally {
+      await page.context().close()
+    }
+  }
+
+  async function verifyNarrowNative(page, controller, target, peerId, request) {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await target.machineHost({ action: 'workbench-enable' })
+    const owner = await open(target, 390)
+    try {
+      const access = dialog(owner, 'Remote Access')
+      await access.getByText('Terminal & desktop on this device', { exact: true }).click()
+      await button(workspace(page), '原生 Agent').click()
+      await page.getByRole('menuitem', { name: '原生对话', exact: true }).click()
+      const item = access.locator('.gb-wb-host-item').filter({ hasText: 'Native terminal' })
+      await button(item, 'Approve session').waitFor()
+      await assertDialogFits(access, 'Target approval must fit a 390px viewport')
+      assert.equal((await target.terminalStatus(request)).active, false)
+      await item.scrollIntoViewIfNeeded()
+      await capture(owner, 'narrow-target-approval')
+      await button(item, 'Approve session').click()
+      const panel = page.locator('.gb-terminal-panel[data-phase="live"]')
+      await panel.locator('[data-native-output]').filter({ hasText: 'Native folder accepted' }).waitFor()
+      const [session] = await target.machineHost({ action: 'workbench-sessions' })
+      assert.equal(session.mode, 'native')
+      await assert.rejects(controller.workbench({ action: 'machine', id: peerId, viewId: randomUUID(),
+        method: 'session.renew', payload: { sessionId: session.sessionId } }), /Unknown session/)
+      await capture(page, 'narrow-remote-native-conversation')
+      await button(panel, '原生终端').click()
+      const close = button(panel, '关闭远程原生 Agent')
+      await close.click()
+      await button(panel, '继续使用').click()
+      assert.equal((await target.terminalStatus(request)).active, true)
+      const input = panel.locator('.xterm-helper-textarea')
+      await input.pressSequentially('continued')
+      await input.press('Enter')
+      await panel.locator('.xterm-rows').filter({ hasText: 'Fixture reply: continued' }).waitFor()
+      await close.click()
+      await capture(page, 'narrow-remote-native-handback')
+      await button(panel, '结束并交还').click()
+      await page.locator('.gb-terminal-panel').waitFor({ state: 'hidden' })
+      await access.getByText('No remote sessions', { exact: true }).waitFor()
+      assert.equal((await target.terminalStatus(request)).active, false)
+      await button(access, 'Enable unattended access').click()
+      await access.getByText('Unattended access is on', { exact: true }).waitFor()
+      console.log('PASS narrow native chat, explicit target approval, page isolation, cancel close, continue in terminal, and handback')
+    } finally {
+      await owner.context().close()
+    }
+  }
+
+  async function verifyAgentTools(controller, target, { peerId, botId, sessionId, prompt, usage }) {
+    const page = await open(controller, 390)
+    const request = { botId, sessionId }
+    try {
+      const picker = dialog(page, 'Remote Access')
+      await picker.getByRole('button', { name: /^Open workbench:/ }).click()
+      const remote = await expectActiveWorkbench(page, picker)
+      await page.locator(`.gb-wb-sidebar [data-bot-id="${botId}"]`).click()
+      await remote.locator(`[data-session-id="${sessionId}"]`).getByText(prompt, { exact: true }).waitFor()
+      const tools = remote.locator('.gb-chat-tools')
+      await tools.locator('.gb-usage-button').click()
+      const view = page.locator(`[data-godbot-bot-usage="${botId}"]`)
+      await view.locator('[data-bot-agent="local-claude-code"]').waitFor()
+      const usageDialog = page.getByRole('dialog').filter({ has: view })
+      await assertDialogFits(usageDialog, 'Bot usage must fit a 390px viewport')
+      for (const period of ['week', 'today', 'month']) {
+        await view.locator(`[data-usage-period="${period}"]`).click()
+        const total = view.locator(`[data-bot-usage-total="${period}"]`)
+        assert.equal(await total.innerText(), new Intl.NumberFormat('zh-CN').format(usage.totals[period].tokens) + ' token')
+      }
+      await view.locator('[data-usage-action="refresh"]').click()
+      await view.locator('[data-usage-action="refresh"]:enabled').waitFor()
+      assert.equal(await view.getByRole('alert').count(), 0)
+      await capture(page, 'narrow-remote-bot-usage')
+      await button(usageDialog, 'Close').click()
+      await usageDialog.waitFor({ state: 'hidden' })
+      console.log('PASS narrow toolbar shows and refreshes the selected target Bot’s measured usage for all three periods')
+
+      await page.setViewportSize({ width: 1440, height: 900 })
+      await button(tools, '原生 Agent').click()
+      await page.getByRole('menuitem', { name: '原生终端', exact: true }).click()
+      const panel = page.locator('.gb-terminal-panel[data-phase="live"]')
+      await panel.locator('.xterm-rows').filter({ hasText: 'Native folder accepted' }).waitFor()
+      assert.equal((await target.terminalStatus(request)).active, true)
+      assert.equal((await controller.terminalStatus(request)).active, false)
+      const keyboard = panel.locator('.xterm-helper-textarea')
+      await keyboard.pressSequentially('from-terminal')
+      await keyboard.press('Enter')
+      await panel.locator('.xterm-rows').filter({ hasText: 'Fixture reply: from-terminal' }).waitFor()
+      await capture(page, 'remote-native-terminal')
+      await button(panel, '原生对话').click()
+      await panel.locator('.gb-native-history').getByText(prompt, { exact: true }).waitFor()
+      const output = panel.locator('[data-native-output]')
+      await output.filter({ hasText: 'Fixture reply: from-terminal' }).waitFor()
+      const composer = field(panel, '原生对话输入')
+      await composer.fill('from-chat')
+      await composer.press('Enter')
+      await output.filter({ hasText: 'Fixture reply: from-chat' }).waitFor()
+      await capture(page, 'remote-native-conversation')
+      await button(panel, '交还聊天').click()
+      await button(panel, '结束并交还').click()
+      await page.locator('.gb-terminal-panel').waitFor({ state: 'hidden' })
+      assert.equal((await target.terminalStatus(request)).active, false)
+      console.log('PASS paired native terminal, bound Bot history, bidirectional PTY in both views, and handback on the target')
+
+      await verifyNarrowNative(page, controller, target, peerId, request)
+      await button(tools, '打开网页浏览器').click()
+      const viewer = page.getByRole('dialog').filter({ has: field(page, '浏览器执行环境') })
+      await field(viewer, '浏览器执行环境').selectOption('local')
+      await button(viewer, '打开执行环境').click()
+      const image = page.getByRole('img', { name: '实时浏览器画面' })
+      await image.waitFor()
+      await image.evaluate(node => node.decode())
+      assert.equal((await target.browserStatus(request)).open, true)
+      await button(page, '接管网页').click()
+      await page.locator('.gb-browser-frame[data-controllable]').waitFor()
+      // The target browser has a separate profile. Navigate it to the test
+      // host's public login page without transferring any sign-in state.
+      await field(page, '网页地址').fill(target.origin + '/')
+      await button(page, '打开地址').click()
+      await page.locator('.gb-browser-title').filter({ hasText: 'Godbot' }).waitFor()
+      await image.evaluate(node => node.decode())
+      await capture(page, 'remote-bot-browser')
+      await button(page, '交还给 Bot').click()
+      await button(page, '接管网页').waitFor()
+      await button(page, '关闭执行环境').click()
+      await image.waitFor({ state: 'hidden' })
+      assert.equal((await target.browserStatus(request)).open, false)
+      await button(viewer, '关闭面板').click()
+      await viewer.waitFor({ state: 'hidden' })
+      await button(page, 'This device').click()
+      await remote.waitFor({ state: 'hidden' })
+      assert.equal(await page.getByText(prompt, { exact: true }).count(), 0)
+      console.log('PASS remote Bot browser opens an isolated Chromium, delivers frames, grants and releases control, and closes')
+    } catch (error) {
+      await capture(page, 'remote-bot-tools-failure').catch(() => {})
       throw error
     } finally {
       await page.context().close()
@@ -379,5 +530,5 @@ export async function startBrowser() {
     }
   }
 
-  return { createRemoteCard, verifyRunningConversation, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }
+  return { createRemoteCard, verifyRunningConversation, verifyAgentTools, verifyWorkbenchTerminal, verifyWorkbenchDesktop, clusterControls, verifyChineseAccess, close: () => browser.close() }
 }

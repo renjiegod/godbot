@@ -35664,7 +35664,7 @@ function saveHighlight(on2) {
 function openLink(url) {
   if (/^https?:\/\//iu.test(url)) window.open(url, "_blank", "noopener,noreferrer");
 }
-function TerminalSession({ client, target, close, mode, onModeChange, openWork }) {
+function TerminalSession({ client, target, close, mode, onModeChange, openWork, remoteName }) {
   const view = (0, import_react29.useRef)(null), wire = (0, import_react29.useRef)(null), termRef = (0, import_react29.useRef)(null), highlighter = (0, import_react29.useRef)(null);
   const [attempt, setAttempt] = (0, import_react29.useState)({ number: 0 });
   const [state, setState] = (0, import_react29.useState)({ phase: "opening" });
@@ -35820,6 +35820,7 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
     if (await wire.current?.end()) close();
   };
   const canEnd = !!state.info && state.phase !== "ending" && state.phase !== "returned";
+  const remoteClose = remoteName && canEnd && !["error", "exited"].includes(state.phase);
   const activeAgent = agents[state.info?.agent] ?? state.info?.agent ?? agents[agent] ?? agent;
   const note2 = state.info?.stale ? "该会话使用先前的 Bot 设置。交还聊天后可按当前设置重新打开。" : null;
   const exit = state.exit;
@@ -35836,7 +35837,7 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
         "div",
         { className: "gb-term-heading" },
         (0, import_react29.createElement)("strong", null, label2 || activeAgent),
-        (0, import_react29.createElement)("small", null, label2 && label2 !== activeAgent ? activeAgent + " · 当前 Bot 私聊" : "当前 Bot 私聊")
+        (0, import_react29.createElement)("small", null, remoteName ? activeAgent + " · " + remoteName : label2 && label2 !== activeAgent ? activeAgent + " · 当前 Bot 私聊" : "当前 Bot 私聊")
       ),
       (0, import_react29.createElement)(
         "div",
@@ -35857,9 +35858,9 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
         (0, import_react29.createElement)("button", {
           className: "gb-term-collapse",
           type: "button",
-          onClick: close,
-          title: "收起面板，保持运行",
-          "aria-label": "收起原生 Agent"
+          onClick: remoteClose ? () => setConfirm(true) : close,
+          title: remoteName ? "关闭并交还聊天" : "收起面板，保持运行",
+          "aria-label": remoteName ? "关闭远程原生 Agent" : "收起原生 Agent"
         }, (0, import_react29.createElement)(Icon, { name: "close", size: 16 }))
       )
     ),
@@ -35878,6 +35879,7 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
       } }, "继续使用"),
       (0, import_react29.createElement)("button", { className: "gb-term-primary", type: "button", onClick: giveBack }, "结束并交还")
     ),
+    remoteName && (0, import_react29.createElement)("div", { className: "gb-term-note" }, "切到后台或断线会结束远程终端，控制权将交还聊天。"),
     note2 && (0, import_react29.createElement)("div", { className: "gb-term-note", role: "status" }, note2),
     (0, import_react29.createElement)(
       "div",
@@ -35911,10 +35913,10 @@ function TerminalSession({ client, target, close, mode, onModeChange, openWork }
     )
   );
 }
-function TerminalPanel({ client, target, close, mode = "terminal", onModeChange, openWork }) {
+function TerminalPanel({ client, target, close, mode = "terminal", onModeChange, openWork, remoteName }) {
   if (!target) return null;
   const key = JSON.stringify([target.botId, target.memberId, target.sessionId, target.agent, target.workItemId]);
-  return (0, import_react29.createElement)(TerminalSession, { key, client, target, close, mode, onModeChange, openWork });
+  return (0, import_react29.createElement)(TerminalSession, { key, client, target, close, mode, onModeChange, openWork, remoteName });
 }
 var import_react29, agents, states2, highlightKey, linkHint;
 var init_terminal_panel2 = __esm({
@@ -36380,13 +36382,30 @@ var init_machine_copy = __esm({
       "Unattended access is on": ["无人值守访问已开启", "無人アクセスは有効です", "무인 접근이 켜져 있습니다", "El acceso desatendido está activo", "L’accès sans surveillance est activé", "Unbeaufsichtigter Zugriff ist eingeschaltet"],
       "Unattended access is paused": ["无人值守访问已暂停", "無人アクセスは一時停止中です", "무인 접근이 일시 중지되었습니다", "El acceso desatendido está en pausa", "L’accès sans surveillance est suspendu", "Unbeaufsichtigter Zugriff ist pausiert"],
       "Sessions require individual approval": ["当前需要逐次批准会话", "セッションごとに承認が必要です", "세션마다 승인이 필요합니다", "Cada sesión requiere aprobación", "Chaque session nécessite une approbation", "Jede Sitzung muss einzeln genehmigt werden"],
-      "When enabled, devices on this relay account can open a terminal or desktop without local approval. Desktop and input still require system permissions.": [
-        "开启后，同一中继账号下的设备可直接连接本机终端与桌面。桌面共享和键鼠控制需要系统授权。",
-        "有効にすると、同じリレーアカウントの端末は現地で承認せずにターミナルやデスクトップを開けます。デスクトップと入力にはシステムの許可が必要です。",
-        "켜면 같은 릴레이 계정의 기기가 현지 승인 없이 터미널 또는 데스크톱을 열 수 있습니다. 데스크톱과 입력에는 시스템 권한이 필요합니다.",
-        "Con esta opción activa, los dispositivos de esta cuenta pueden abrir un terminal o escritorio sin aprobación local. El escritorio y la entrada requieren permisos del sistema.",
-        "Une fois cette option activée, les appareils de ce compte relais peuvent ouvrir un terminal ou un bureau sans approbation locale. Le bureau et la saisie nécessitent des autorisations système.",
-        "Bei eingeschaltetem Zugriff können Geräte dieses Relay-Kontos ohne lokale Genehmigung ein Terminal oder den Desktop öffnen. Desktop und Eingaben erfordern Systemberechtigungen."
+      "Bot browser": ["Bot 网页浏览器", "Bot ブラウザ", "Bot 브라우저", "Navegador del Bot", "Navigateur du Bot", "Bot-Browser"],
+      "Upgrade the target workbench to use this tool.": [
+        "请升级目标电脑上的 Godbot 以使用此功能。",
+        "この機能を使うには接続先の Godbot を更新してください。",
+        "이 기능을 사용하려면 대상 컴퓨터의 Godbot을 업데이트하세요.",
+        "Actualiza Godbot en el equipo de destino para usar esta herramienta.",
+        "Mettez à jour Godbot sur l’ordinateur cible pour utiliser cet outil.",
+        "Aktualisiere Godbot auf dem Zielcomputer, um dieses Werkzeug zu verwenden."
+      ],
+      "Check Terminal & desktop access on the target computer.": [
+        "请在目标电脑的「远程访问」中检查「本机终端与桌面」授权。",
+        "接続先の端末とデスクトップのアクセス権を確認してください。",
+        "대상 컴퓨터의 터미널 및 데스크톱 접근 권한을 확인하세요.",
+        "Revisa el acceso al terminal y al escritorio en el equipo de destino.",
+        "Vérifiez l’accès au terminal et au bureau sur l’ordinateur cible.",
+        "Prüfe den Terminal- und Desktopzugriff auf dem Zielcomputer."
+      ],
+      "When enabled, devices on this relay account can open terminals, Bot browsers and desktops without local approval. Desktop and input still require system permissions.": [
+        "开启后，同一中继账号下的设备可直接访问本机终端、Bot 网页浏览器和桌面。桌面共享和键鼠控制需要系统授权。",
+        "有効にすると、同じリレーアカウントの端末は現地で承認せずにターミナル、Bot ブラウザ、デスクトップを開けます。デスクトップと入力にはシステムの許可が必要です。",
+        "켜면 같은 릴레이 계정의 기기가 현지 승인 없이 터미널, Bot 브라우저 또는 데스크톱을 열 수 있습니다. 데스크톱과 입력에는 시스템 권한이 필요합니다.",
+        "Con esta opción activa, los dispositivos de esta cuenta pueden abrir un terminal, un navegador del Bot o un escritorio sin aprobación local. El escritorio y la entrada requieren permisos del sistema.",
+        "Une fois cette option activée, les appareils de ce compte relais peuvent ouvrir un terminal, un navigateur du Bot ou un bureau sans approbation locale. Le bureau et la saisie nécessitent des autorisations système.",
+        "Bei eingeschaltetem Zugriff können Geräte dieses Relay-Kontos ohne lokale Genehmigung ein Terminal, einen Bot-Browser oder den Desktop öffnen. Desktop und Eingaben erfordern Systemberechtigungen."
       ],
       "Sign in to a relay account to enable unattended access.": [
         "请先登录中继账号，再开启无人值守访问。",
@@ -64651,7 +64670,7 @@ function Detail({ hit, roster, terms, back: back2 }) {
     ) : null
   );
 }
-function GroupSearch({ room: room2, roster, token, actions }) {
+function GroupSearch({ room: room2, roster, token, actions, call: call3 = call }) {
   const [query, setQuery] = (0, import_react77.useState)("");
   const [answer, setAnswer] = (0, import_react77.useState)(null);
   const [busy, setBusy] = (0, import_react77.useState)(false);
@@ -64687,7 +64706,7 @@ function GroupSearch({ room: room2, roster, token, actions }) {
     const controller = new AbortController();
     const timer = setTimeout(() => {
       setBusy(true);
-      call("group-search", { roomId: room2.id, query: text2 }, controller.signal).then((result) => {
+      call3("group-search", { roomId: room2.id, query: text2 }, controller.signal).then((result) => {
         if (mine !== generation.current) return;
         setAnswer({ query: text2, results: Array.isArray(result?.results) ? result.results : [], hasMore: result?.hasMore === true });
         setBusy(false);
@@ -64703,7 +64722,7 @@ function GroupSearch({ room: room2, roster, token, actions }) {
       controller.abort();
       moreCall.current?.abort();
     };
-  }, [text2, room2.id]);
+  }, [text2, room2.id, call3]);
   (0, import_react77.useEffect)(() => {
     setPicked(null);
   }, [text2]);
@@ -64718,7 +64737,7 @@ function GroupSearch({ room: room2, roster, token, actions }) {
     moreCall.current = controller;
     setPaging(true);
     setMoreError(null);
-    return call("group-search", { roomId: room2.id, query: text2, ...page }, controller.signal).then((result) => {
+    return call3("group-search", { roomId: room2.id, query: text2, ...page }, controller.signal).then((result) => {
       if (mine !== generation.current) return;
       const incoming = Array.isArray(result?.results) ? result.results : [];
       setAnswer((prev) => {
@@ -75331,7 +75350,7 @@ var egoProfileNotice = "The Bot will use the sign-ins from the current Ego Brows
 var egoExternalNotice = "This page is being controlled in Ego Browser. Return control there to resume here.";
 var button9 = (label2, onClick, disabled = false, primary = false) => (0, import_react113.createElement)("button", { type: "button", className: primary ? "gb-modal-primary" : void 0, onClick, disabled }, label2);
 var remoteKeys = /* @__PURE__ */ new Set(["Enter", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Escape"]);
-function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
+function BrowserPanel2({ client, bot, sessionId, close, sharedLease, remoteName }) {
   const ownLease = (0, import_react113.useRef)();
   const lease = sharedLease ?? ownLease;
   const alive = (0, import_react113.useRef)(false);
@@ -75437,7 +75456,7 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
   return (0, import_react113.createElement)(
     GodbotModal,
     {
-      title: `${bot.name} 的${open && target === "ego" ? " Ego Browser" : "网页浏览器"}`,
+      title: (remoteName ? remoteName + " · " : "") + `${bot.name} 的${open && target === "ego" ? " Ego Browser" : "网页浏览器"}`,
       close,
       closeLabel: "关闭面板",
       wide: true,
@@ -75519,15 +75538,15 @@ function BrowserPanel2({ client, bot, sessionId, close, sharedLease }) {
         button9("输入到网页", () => send({ kind: "text", text: input4 }, () => setInput("")), !controllable || !input4)
       )
     ),
-    (0, import_react113.createElement)(BrowserTeachingPanel, { call: call3, lease: lease.current, canRecord: Boolean(controllable && frame.surface === "browser"), recording: frame?.recording })
+    !remoteName && (0, import_react113.createElement)(BrowserTeachingPanel, { call: call3, lease: lease.current, canRecord: Boolean(controllable && frame.surface === "browser"), recording: frame?.recording })
   );
 }
-function WebBrowserButton({ client, bot, sessionId, disabledReason }) {
+function WebBrowserButton({ client, bot, sessionId, disabledReason, onOpen }) {
   const [shown, setShown] = (0, import_react113.useState)(false);
   return (0, import_react113.createElement)(
     import_react113.Fragment,
     null,
-    (0, import_react113.createElement)("button", { type: "button", className: "bt-icon-btn bt-head-search", "aria-label": "打开网页浏览器", title: disabledReason ?? "打开网页浏览器", disabled: !!disabledReason, "aria-description": disabledReason, onClick: () => setShown(true) }, (0, import_react113.createElement)(Icon, { name: "globe", size: 17 })),
+    (0, import_react113.createElement)("button", { type: "button", className: "bt-icon-btn bt-head-search", "aria-label": "打开网页浏览器", title: disabledReason ?? "打开网页浏览器", disabled: !!disabledReason, "aria-description": disabledReason, onClick: onOpen ?? (() => setShown(true)) }, (0, import_react113.createElement)(Icon, { name: "globe", size: 17 })),
     shown && (0, import_react113.createElement)(BrowserPanel2, { client, bot, sessionId, close: () => setShown(false) })
   );
 }
@@ -75760,17 +75779,23 @@ function NativeAgentButton({ target, active: active2, actions, disabledReason })
     ]
   }, (0, import_react114.createElement)(TerminalIcon));
 }
-function conversationToolBindings(client, disabledReason) {
+function conversationToolBindings(client, {
+  computerDisabled,
+  browserDisabled,
+  nativeDisabled,
+  openBrowser,
+  nativeTarget = botNativeTarget
+} = {}) {
   return {
     computerButton(bot, id, state, actions, useComputer) {
-      return bot && !state.readOnly && computerEnabled(state.computer, bot) && (bot.sessionId ?? bot.id) === id ? (0, import_react114.createElement)(ComputerHeaderButton, { key: "computer:" + bot.id, bot, sessionId: id, actions, useComputer, disabledReason }) : null;
+      return bot && !state.readOnly && computerEnabled(state.computer, bot) && (bot.sessionId ?? bot.id) === id ? (0, import_react114.createElement)(ComputerHeaderButton, { key: "computer:" + bot.id, bot, sessionId: id, actions, useComputer, disabledReason: computerDisabled }) : null;
     },
     browserButton(bot, id, state) {
-      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id ? (0, import_react114.createElement)(WebBrowserButton, { key: "web-browser-" + bot.id, client, bot, sessionId: id, disabledReason }) : null;
+      return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id ? (0, import_react114.createElement)(WebBrowserButton, { key: "web-browser-" + bot.id, client, bot, sessionId: id, disabledReason: browserDisabled, onOpen: openBrowser }) : null;
     },
     nativeButton(bot, id, state, actions, terminalActive) {
-      const target = botNativeTarget(disabledReason && bot ? { ...bot, model: bot.nativeAgent } : bot, id, state);
-      return target && (0, import_react114.createElement)(NativeAgentButton, { key: "native:" + id, target, active: terminalActive, actions, disabledReason });
+      const target = nativeTarget(bot, id, state);
+      return target && (0, import_react114.createElement)(NativeAgentButton, { key: "native:" + id, target, active: terminalActive, actions, disabledReason: nativeDisabled });
     }
   };
 }
@@ -76424,13 +76449,13 @@ function usageProviders(providers = [], period = "week") {
   const activity2 = (provider) => Boolean(provider.periods?.[period]?.reports || provider.periods?.[period]?.unreported);
   return providers.toSorted((a3, b2) => Number(activity2(b2)) - Number(activity2(a3)) || (b2.periods?.[period]?.tokens ?? 0) - (a3.periods?.[period]?.tokens ?? 0) || Number(Boolean(b2.available)) - Number(Boolean(a3.available)) || a3.name.localeCompare(b2.name, "en") || a3.route.localeCompare(b2.route, "en"));
 }
-function accountText(accountId, name) {
-  if (accountId === null || accountId === void 0) return name ? name + "（本机）" : "本机账号";
+function accountText(accountId, name, computer = "本机") {
+  if (accountId === null || accountId === void 0) return name ? name + "（" + computer + "）" : computer + "账号";
   return "沙箱账号 · " + (name || accountId);
 }
 var active = (totals) => Boolean(totals?.reports || totals?.unreported);
 var byTokens = (a3, b2) => (b2.totals.tokens ?? 0) - (a3.totals.tokens ?? 0) || (b2.totals.unreported ?? 0) - (a3.totals.unreported ?? 0) || a3.key.localeCompare(b2.key, "en");
-function botAgentRows(usage, period) {
+function botAgentRows(usage, period, computer) {
   const rows2 = [];
   for (const provider of usage?.providers ?? []) {
     for (const account of provider.accounts ?? []) {
@@ -76441,7 +76466,7 @@ function botAgentRows(usage, period) {
         key: provider.route + "\n" + (accountId ?? ""),
         route: provider.route,
         name: provider.name ?? provider.route,
-        account: accountText(accountId, account.name),
+        account: accountText(accountId, account.name, computer),
         totals
       });
     }
@@ -76787,19 +76812,21 @@ function UsageOverview({ rows: rows2, usage, period, setPeriod, select: select3,
     (0, import_react118.createElement)(QuotaComparison, { rows: rows2, client, readOnly })
   );
 }
-function BotAgentUsage({ client, call: call3, AgentLogo: AgentLogo2, botId, readOnly, openAll }) {
+function BotAgentUsage({ client, call: call3, AgentLogo: AgentLogo2, botId, readOnly, openAll, remoteName }) {
   const [period, setPeriod] = (0, import_react118.useState)("week");
   const usage = useLocalConsumption(call3, true, botId);
   const data = usage.usage;
   const agent = data?.agent;
   const totals = data?.totals?.[period];
-  const agents4 = botAgentRows(data, period);
+  const computer = remoteName ? "目标电脑" : void 0;
+  const agents4 = botAgentRows(data, period, computer);
   const models = botModelRows(data, period);
-  const account = agent && accountText(agent.accountId, agent.accountName);
+  const account = agent && accountText(agent.accountId, agent.accountName, computer);
   return (0, import_react118.createElement)(
     "div",
     { className: "gb-providers gb-bot-usage", "data-godbot-bot-usage": botId },
     (0, import_react118.createElement)("style", null, provider_agents_default),
+    remoteName && (0, import_react118.createElement)("strong", { className: "gb-pr-muted" }, "远程工作台 · ", remoteName),
     agent ? (0, import_react118.createElement)(
       "div",
       { className: "gb-pr-title", "data-bot-agent": agent.route },
@@ -81305,7 +81332,7 @@ function useWorkbenchSelection(listEnabled = true, route) {
   const list = (0, import_react129.useCallback)((signal) => request3({ action: "list" }, signal), []);
   const currentPeer = !routed || peer?.id === requestedId ? peer : null;
   const activeId = currentPeer?.id;
-  const callMachine = (0, import_react129.useCallback)((method, payload, viewId) => request3({ action: "machine", id: activeId, method, payload, viewId }, void 0, method === "session.close"), [activeId]);
+  const callMachine = (0, import_react129.useCallback)((method, payload, viewId, signal) => request3({ action: "machine", id: activeId, method, payload, viewId }, signal, method === "session.close"), [activeId]);
   const peers = useRemoteRead(listEnabled || currentPeer || requestedId ? list : null, refresh, hasRelayAccountUI() ? 8e3 : 0);
   (0, import_react129.useLayoutEffect)(() => () => pending.current?.abort(), []);
   const refreshPeers = () => setRefresh((n) => n + 1);

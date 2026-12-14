@@ -16,19 +16,21 @@ function NativeAgentButton({ target, active, actions, disabledReason }) {
     ] }, h(TerminalIcon))
 }
 
-export function conversationToolBindings(client, disabledReason) {
+export function conversationToolBindings(client, {
+  computerDisabled, browserDisabled, nativeDisabled, openBrowser, nativeTarget = botNativeTarget,
+} = {}) {
   return {
     computerButton(bot, id, state, actions, useComputer) {
       return bot && !state.readOnly && computerEnabled(state.computer, bot) && (bot.sessionId ?? bot.id) === id
-        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, actions, useComputer, disabledReason }) : null
+        ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, actions, useComputer, disabledReason: computerDisabled }) : null
     },
     browserButton(bot, id, state) {
       return bot && !state.readOnly && (bot.sessionId ?? bot.id) === id
-        ? h(WebBrowserButton, { key: 'web-browser-' + bot.id, client, bot, sessionId: id, disabledReason }) : null
+        ? h(WebBrowserButton, { key: 'web-browser-' + bot.id, client, bot, sessionId: id, disabledReason: browserDisabled, onOpen: openBrowser }) : null
     },
     nativeButton(bot, id, state, actions, terminalActive) {
-      const target = botNativeTarget(disabledReason && bot ? { ...bot, model: bot.nativeAgent } : bot, id, state)
-      return target && h(NativeAgentButton, { key: 'native:' + id, target, active: terminalActive, actions, disabledReason })
+      const target = nativeTarget(bot, id, state)
+      return target && h(NativeAgentButton, { key: 'native:' + id, target, active: terminalActive, actions, disabledReason: nativeDisabled })
     },
   }
 }
