@@ -117,11 +117,14 @@ export function workbenchConversationSchedules(call) {
 
 export function workbenchComposerRpc(call) {
   return async (method, { request }) => {
-    const endpoint = method === 'session/state' ? 'workbench-session-state'
-      : method === 'session/updateQueue' ? 'chat-queue-update' : null
-    if (!endpoint) throw new Error('Unsupported workbench request')
     try {
-      return { ok: true, value: await call(endpoint, request) }
+      if (method === 'session/state') return { ok: true, value: await call('workbench-session-state', request) }
+      if (method !== 'session/updateQueue') throw new Error('Unsupported workbench request')
+      if (request.action?.kind === 'steer') {
+        const { sessionId, itemId } = request
+        return { ok: true, value: await call('chat-queue-steer', { sessionId, itemId }) }
+      }
+      return { ok: true, value: await call('chat-queue-update', request) }
     } catch (error) {
       if (!error?.code) throw error
       return { ok: false, error: { code: error.code, message: error.message } }

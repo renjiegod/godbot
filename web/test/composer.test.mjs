@@ -35,6 +35,7 @@ import {
   triggerAt,
 } from '../src/shell/composer-model.js'
 import { createLiveSession } from '../src/shell/live-session.js'
+import { workbenchComposerRpc } from '../src/shell/WorkbenchControls.js'
 import { createStandaloneContext, createStoreHook } from '../src/shell/cordis-shim.js'
 import { ReadOnlyComposer, TextComposer, WritableComposer } from '../src/shell/Composer.js'
 import { ConversationPicker, nextReferencePage, searchConversations } from '../src/shell/ConversationReferences.js'
@@ -476,6 +477,29 @@ test('createLiveSession reads the queue and changes it through the session contr
   const readOnly = createLiveSession('s2', { rpc, writable: false })
   await readOnly.refresh()
   assert.equal(calls.length, before)
+})
+
+test('remote queue steering uses the dedicated endpoint and only the current part and item IDs', async () => {
+  const calls = []
+  const rpc = workbenchComposerRpc(async (endpoint, payload) => {
+    calls.push([endpoint, payload])
+    if (endpoint === 'workbench-session-state') return { status: 'running', queue: { nextTurn: [] } }
+    return { accepted: true }
+  })
+  const live = createLiveSession('old-part', { rpc })
+  live.setPart('head')
+  const edit = { kind: 'edit', content: [{ type: 'text', text: 'revised' }] }
+  await live.updateQueue('q1', edit)
+  await live.updateQueue('q2', { kind: 'remove' })
+  assert.equal((await live.updateQueue('q1', { kind: 'steer' })).ok, true)
+  live.close()
+
+  const refresh = ['workbench-session-state', { sessionId: 'head' }]
+  assert.deepEqual(calls, [
+    ['chat-queue-update', { sessionId: 'head', itemId: 'q1', action: edit }], refresh,
+    ['chat-queue-update', { sessionId: 'head', itemId: 'q2', action: { kind: 'remove' } }], refresh,
+    ['chat-queue-steer', { sessionId: 'head', itemId: 'q1' }], refresh,
+  ])
 })
 
 test('drafts and pending submissions release only the photo URLs they own', async () => {
