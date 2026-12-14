@@ -34,6 +34,7 @@ type session struct {
 	expires        time.Time
 	ended          time.Time
 	terminal       *cli.NativeTerminal
+	botControl     WorkbenchControl
 	lifetime       context.Context
 	cancel         context.CancelFunc
 	closed         <-chan struct{}
@@ -71,11 +72,14 @@ func (h *Host) end(s *session, reason string) <-chan struct{} {
 	if s.desktop != nil {
 		h.endDesktopControl(s, "control_ended")
 	}
-	if s.terminal != nil || s.desktop != nil {
+	if s.terminal != nil || s.desktop != nil || s.botControl != nil {
 		closed := make(chan struct{})
 		s.closed = closed
 		h.sessionClosures.Go(func() {
 			defer close(closed)
+			if s.botControl != nil {
+				s.botControl.Close()
+			}
 			if s.terminal != nil {
 				s.terminal.Close()
 			}
@@ -133,17 +137,18 @@ func (h *Host) disconnected(device, tunnel string) {
 }
 
 type remoteRequest struct {
-	RequestID string        `json:"requestId"`
-	SessionID string        `json:"sessionId"`
-	Mode      string        `json:"mode"`
-	Cols      int           `json:"cols"`
-	Rows      int           `json:"rows"`
-	Cursor    *int          `json:"cursor"`
-	WaitMS    int           `json:"waitMs"`
-	Seq       int64         `json:"seq"`
-	Data      *string       `json:"data"`
-	After     uint64        `json:"after"`
-	Input     *desktopInput `json:"input"`
+	RequestID string          `json:"requestId"`
+	Request   json.RawMessage `json:"request"`
+	SessionID string          `json:"sessionId"`
+	Mode      string          `json:"mode"`
+	Cols      int             `json:"cols"`
+	Rows      int             `json:"rows"`
+	Cursor    *int            `json:"cursor"`
+	WaitMS    int             `json:"waitMs"`
+	Seq       int64           `json:"seq"`
+	Data      *string         `json:"data"`
+	After     uint64          `json:"after"`
+	Input     *desktopInput   `json:"input"`
 }
 
 func bad(code, message string) error { return &link.CallError{Code: code, Message: message} }
@@ -163,6 +168,10 @@ func (h *Host) open(p remoteRequest, peer link.Request, now time.Time) (any, err
 			return nil, bad("DESKTOP_UNAVAILABLE", caps.reason)
 		}
 	case "terminal":
+	case "native", "browser":
+		if h.workbenchControls[p.Mode] == nil || !link.WorkbenchMachineViewID.MatchString(peer.SessionView) {
+			return nil, bad("METHOD_NOT_FOUND", "This Bot control is unavailable on the target workbench")
+		}
 	default:
 		return nil, bad("INVALID_PARAMS", "Unknown machine mode")
 	}
@@ -227,6 +236,8 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 			enabled := h.workbench.admits(peer)
 			caps := h.desktopStatus()
 			hello["terminal"], hello["enabled"] = enabled, enabled
+			hello["nativeTerminal"] = h.workbenchControls["native"] != nil
+			hello["browser"] = h.workbenchControls["browser"] != nil
 			hello["desktop"], hello["control"] = enabled && caps.view, enabled && caps.control
 			hello["desktopReason"] = caps.reason
 		}
@@ -294,6 +305,26 @@ func (h *Host) remote(ctx context.Context, method string, raw json.RawMessage, p
 	if s.state != "approved" {
 		h.mu.Unlock()
 		return nil, bad("SESSION_CLOSED", "This session is no longer active")
+	}
+	if (s.mode == "native" || s.mode == "browser") && strings.HasPrefix(method, s.mode+".") {
+		if s.botControl == nil {
+			s.botControl = h.workbenchControls[s.mode]()
+		}
+		control := s.botControl
+		h.mu.Unlock()
+		// Long polls and PTY startup must not block renewal or revocation.
+		callCtx, cancel := context.WithCancel(ctx)
+		stop := context.AfterFunc(s.lifetime, cancel)
+		defer cancel()
+		defer stop()
+		if s.lifetime.Err() != nil {
+			return nil, bad("SESSION_CLOSED", "This session is no longer active")
+		}
+		result, err := control.Call(callCtx, method, p.Request)
+		if callCtx.Err() != nil || s.lifetime.Err() != nil {
+			return nil, bad("SESSION_CLOSED", "This session is no longer active")
+		}
+		return result, err
 	}
 	if s.mode == "desktop" && strings.HasPrefix(method, "desktop.") {
 		return h.desktopCallLocked(ctx, s, method, p, now)

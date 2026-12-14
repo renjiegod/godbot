@@ -511,6 +511,7 @@ func terminalOption(value string) (string, error) {
 // --- the terminals ------------------------------------------------------------------
 
 type terminalRequest struct {
+	workbench  bool    // Only the authorized viewer can reattach its own terminal.
 	TerminalID string  `json:"terminalId"`
 	BotID      string  `json:"botId"`
 	SessionID  string  `json:"sessionId"`
@@ -561,6 +562,9 @@ func (b *botTerminals) open(ctx context.Context, req terminalRequest) (object, e
 	b.mu.Lock()
 	previous := b.byChat[key]
 	b.mu.Unlock()
+	if req.workbench && previous != nil && req.TerminalID != previous.id {
+		return nil, refused(terminalOccupied)
+	}
 	if previous != nil && !previous.lease.stillCurrent() && !previous.term.Exited() {
 		b.close(previous.id)
 		previous = nil
@@ -987,13 +991,16 @@ func (r *Runtime) terminalRPC(ctx context.Context, method string, args json.RawM
 	if err != nil {
 		return reply(nil, err)
 	}
-	b := r.terminals
+	return r.terminals.call(ctx, method, req)
+}
+
+func (b *botTerminals) call(ctx context.Context, method string, req terminalRequest) team.Reply {
 	switch method {
 	case "terminalStatus":
 		return team.Success(b.status(req.BotID, req.SessionID))
 	case "terminalOpen":
 		return reply(b.open(ctx, req))
-	case "terminalRead":
+	case "terminalRead", "native.read":
 		cursor, wait := 0, 0
 		if req.Cursor != nil {
 			cursor = *req.Cursor
@@ -1002,17 +1009,19 @@ func (r *Runtime) terminalRPC(ctx context.Context, method string, args json.RawM
 			wait = *req.WaitMs
 		}
 		return reply(b.read(ctx, req.TerminalID, cursor, wait))
-	case "terminalWrite":
+	case "terminalWrite", "native.write":
 		if req.Data == nil {
 			return reply(nil, refused("Invalid terminal input"))
 		}
 		return reply(b.write(req.TerminalID, *req.Data))
-	case "terminalResize":
+	case "terminalResize", "native.resize":
 		if req.Cols == nil || req.Rows == nil {
 			return reply(nil, refused("Invalid terminal dimensions"))
 		}
 		return reply(true, b.resize(req.TerminalID, *req.Cols, *req.Rows))
-	default:
+	case "terminalClose":
 		return team.Success(b.close(req.TerminalID))
+	default:
+		return team.Failure("bot/forbidden", "Unknown terminal operation.")
 	}
 }

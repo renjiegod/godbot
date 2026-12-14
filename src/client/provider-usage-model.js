@@ -48,8 +48,8 @@ export function usageProviders(providers = [], period = 'week') {
 }
 
 // The account a local agent runs with, as one short label.
-export function accountText(accountId, name) {
-  if (accountId === null || accountId === undefined) return name ? name + '（本机）' : '本机账号'
+export function accountText(accountId, name, computer = '本机') {
+  if (accountId === null || accountId === undefined) return name ? name + '（' + computer + '）' : computer + '账号'
   return '沙箱账号 · ' + (name || accountId)
 }
 
@@ -58,7 +58,7 @@ const byTokens = (a, b) => (b.totals.tokens ?? 0) - (a.totals.tokens ?? 0) || (b
   || a.key.localeCompare(b.key, 'en')
 
 // One Bot's usage by the agent and account each call ran on, busiest first.
-export function botAgentRows(usage, period) {
+export function botAgentRows(usage, period, computer) {
   const rows = []
   for (const provider of usage?.providers ?? []) {
     for (const account of provider.accounts ?? []) {
@@ -66,7 +66,7 @@ export function botAgentRows(usage, period) {
       if (!active(totals)) continue
       const accountId = account.attribution === 'sandbox' ? account.accountId : null
       rows.push({ key: provider.route + '\n' + (accountId ?? ''), route: provider.route, name: provider.name ?? provider.route,
-        account: accountText(accountId, account.name), totals })
+        account: accountText(accountId, account.name, computer), totals })
     }
   }
   return rows.sort(byTokens)

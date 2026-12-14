@@ -203,17 +203,19 @@ export function UsageOverview({rows,usage,period,setPeriod,select,client,readOnl
 // One Bot's own local agent usage, for its conversation header: the agent and account
 // it runs on now, the tokens its own calls spent (its chat, its group chats, their
 // earlier parts), and that account's official quota. Other Bots stay out of it.
-export function BotAgentUsage({client,call,AgentLogo,botId,readOnly,openAll}) {
+export function BotAgentUsage({client,call,AgentLogo,botId,readOnly,openAll,remoteName}) {
   const [period,setPeriod] = useState('week')
   const usage = useLocalConsumption(call,true,botId)
   const data = usage.usage
   const agent = data?.agent
   const totals = data?.totals?.[period]
-  const agents = botAgentRows(data,period)
+  const computer = remoteName ? '目标电脑' : undefined
+  const agents = botAgentRows(data,period,computer)
   const models = botModelRows(data,period)
-  const account = agent && accountText(agent.accountId,agent.accountName)
+  const account = agent && accountText(agent.accountId,agent.accountName,computer)
   return h('div',{className:'gb-providers gb-bot-usage','data-godbot-bot-usage':botId},
     h('style',null,style),
+    remoteName && h('strong',{className:'gb-pr-muted'},'远程工作台 · ',remoteName),
     agent ? h('div',{className:'gb-pr-title','data-bot-agent':agent.route},
       h(AgentLogo,{route:agent.route,name:agent.name,size:32}),
       h('span',{className:'gb-pr-copy'},h('strong',null,agent.name),

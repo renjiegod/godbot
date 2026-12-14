@@ -321,6 +321,14 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 	}
 	if caller == PhoneOwner && WorkbenchSession(ctx) {
 		switch request.Endpoint {
+		case "group-search":
+			if !s.writable() {
+				return Failure("bot/read-only", readOnlyReason)
+			}
+			redact := s.workbenchVaultRedactor()
+			return s.configuredRead(ctx, func(v *readView) Reply {
+				return groupSearch(v, body, workbenchPublicText(v, redact))
+			})
 		case "workbench-session-state":
 			return s.workbenchSessionState(ctx, str(body["sessionId"]))
 		case "exchange", "exchange-text":
@@ -454,7 +462,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		if !s.writable() {
 			return Failure("bot/read-only", readOnlyReason)
 		}
-		return groupSearch(v, body)
+		return groupSearch(v, body, nil)
 	case "bot-deliveries":
 		return botDeliveries(v.workspace(), body)
 	case "exchange", "exchange-text":

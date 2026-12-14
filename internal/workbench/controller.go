@@ -358,7 +358,12 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	default:
 		return team.Failure("bot/invalid", "Unknown workbench action.")
 	}
-	ctx, cancel := context.WithTimeout(ctx, 35*time.Second)
+	timeout := 35 * time.Second
+	if req.Action == "call" && req.Endpoint == "workbench-bot-quota" {
+		// The target's read-only CLI probe can take up to 45 seconds.
+		timeout = 60 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	result, conn, err := c.manage(ctx, req)
 	if err == nil && req.Action == "machine" {
@@ -412,6 +417,7 @@ func machineMethod(method string) bool {
 	switch method {
 	case "computer.hello", "session.open", "session.status", "session.renew", "session.close",
 		"terminal.open", "terminal.read", "terminal.write", "terminal.resize", "terminal.close",
+		"native.open", "native.read", "native.write", "native.resize", "native.history", "native.close", "browser.call",
 		"desktop.displays", "desktop.signal", "desktop.poll", "desktop.requestControl", "desktop.releaseControl",
 		"desktop.frame", "desktop.input":
 		return true

@@ -18,6 +18,9 @@ func WorkbenchSession(ctx context.Context) bool {
 }
 
 var workbenchSessionFields = map[string][]string{
+	"local-agent-usage":       {"botId", "refreshHistory"},
+	"workbench-bot-quota":     {"botId", "kind", "accountId", "refresh"},
+	"group-search":            {"roomId", "query", "before", "offset"},
 	"bot-new-part":            {"botId"},
 	"bot-open-part":           {"botId", "sessionId"},
 	"stop-chat":               {"botId", "sessionId"},
@@ -122,18 +125,36 @@ func serveWorkbenchSession(ctx context.Context, call func(context.Context, Calle
 	return result
 }
 
+// Workbench headers and quota requests use the same route and account as
+// the target's local Agent usage report, including workspace-bound sandboxes.
+func workbenchUsageAgent(bot object) (route string, account any) {
+	badge, _, ok := strings.Cut(firstString(bot["model"], bot["appliedModel"]), "/")
+	if !ok {
+		return "", nil
+	}
+	route, accountID, _ := localUsageAccount(badge)
+	return route, localUsageAccountID(accountID)
+}
+
 func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 	part := str(fields["sessionId"])
 	bot := workbenchEntity(state, "bots", str(fields["botId"]))
 	valid := true
 	switch endpoint {
-	case "bot-new-part":
+	case "bot-new-part", "local-agent-usage":
+		// Never let a missing botId select the device-wide usage report.
 		valid = bot != nil
+	case "workbench-bot-quota":
+		// Only the account bound to the visible Bot may be read or refreshed.
+		// A tab holding the previous model's quota must reload after a switch.
+		route, account := workbenchUsageAgent(bot)
+		kind := localQuotaKinds[route]
+		valid = kind != "" && fields["kind"] == kind && fields["accountId"] == account
 	case "bot-open-part":
 		valid = workbenchPart(bot, part)
 	case "stop-chat":
 		valid = workbenchActiveTarget(bot, part)
-	case "stop-room-work":
+	case "stop-room-work", "group-search":
 		valid = workbenchEntity(state, "rooms", str(fields["roomId"])) != nil
 	case "update-bot":
 		valid = workbenchEntity(state, "bots", str(fields["id"])) != nil
@@ -211,7 +232,7 @@ func workbenchApprovalPart(state object, part string) bool {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}
@@ -220,8 +241,26 @@ func addWorkbenchControls(view, state object) {
 		models = append(models, selectKeys(model, "id", "ref", "name", "provider", "providerName", "reasoning", "options", "input", "needsKey"))
 	}
 	view["models"] = models
+	if yes(state["workbenchNativeTerminal"]) {
+		view["capabilities"] = append(stringsOf(view["capabilities"]), "workbench-native-terminal-v1")
+		// Live() uses a typed map. Only expose active current Bot chats.
+		live, _ := state["nativeTerminals"].(map[string]bool)
+		active := object{}
+		for _, bot := range objects(view["bots"]) {
+			if part := str(bot["sessionId"]); part != "" && (live[part] || yes(obj(state["nativeTerminals"])[part])) {
+				active[part] = true
+			}
+		}
+		view["nativeTerminals"] = active
+	}
+	if yes(state["workbenchBrowser"]) {
+		view["capabilities"] = append(stringsOf(view["capabilities"]), "workbench-browser-v1")
+	}
 	for _, bot := range objects(view["bots"]) {
 		source := workbenchEntity(state, "bots", str(bot["id"]))
+		if route, _ := workbenchUsageAgent(source); sendRequestID.MatchString(route) {
+			bot["engine"] = route
+		}
 		for key, value := range selectKeys(source, "model", "appliedModel", "effort", "appliedEffort", "modelOptions", "accountProfileId") {
 			bot[key] = value
 		}
@@ -259,6 +298,9 @@ func (s *Service) workbenchControlState(ctx context.Context, body object) Reply 
 	redact := s.workbenchVaultRedactor()
 	return s.configuredRead(ctx, func(v *readView) Reply {
 		state := s.state(v, body)
+		if source, ok := s.config.Writer.(interface{ WorkbenchBotControls() (native, browser bool) }); ok {
+			state["workbenchNativeTerminal"], state["workbenchBrowser"] = source.WorkbenchBotControls()
+		}
 		publicText := workbenchPublicText(v, redact)
 		for _, field := range []string{"questions", "views", "closedCards"} {
 			state[field] = workbenchRedactCards(obj(state[field]), publicText)

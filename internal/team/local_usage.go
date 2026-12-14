@@ -197,6 +197,13 @@ func (v *readView) localUsageCalls(since, until int64) map[string]meterCall {
 // row, a recorded agent the page no longer lists an archived one; with a Bot only
 // its own calls count, and the agent it runs on now leads.
 func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest) Reply {
+	var redact func(string) string
+	if WorkbenchSession(ctx) {
+		if request.BotID == "" || request.JournalOnly {
+			return Failure("bot/forbidden", "Choose one Bot to view its usage.")
+		}
+		redact = s.workbenchVaultRedactor()
+	}
 	return s.repo.read(ctx, func(v *readView) Reply {
 		ws := v.workspace()
 		var bot object
@@ -327,6 +334,10 @@ func (s *Service) LocalAgentUsage(ctx context.Context, request LocalUsageRequest
 				rows = append(rows, row)
 			}
 			answer["providers"] = rows
+			if WorkbenchSession(ctx) {
+				// Model and account labels can contain user-supplied text.
+				return Success(workbenchSafeValue(answer, workbenchPublicText(v, redact)))
+			}
 			return Success(answer)
 		}
 		rows := []any{}

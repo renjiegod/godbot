@@ -20,6 +20,8 @@ const workbenchTimelineCapability = "workbench-timeline-v1"
 const workbenchChatInputCapability = "workbench-chat-input-status-v1"
 const workbenchChatFilesCapability = "workbench-chat-files-v1"
 const workbenchMarkdownImagesCapability = "workbench-markdown-images-v1"
+const workbenchBotUsageCapability = "workbench-bot-usage-v1"
+const workbenchGroupSearchCapability = "workbench-group-search-v1"
 
 // WorkbenchRequestCapability includes permissions negotiated by a request's
 // selected features, as well as the endpoint's minimum capability.
@@ -45,6 +47,9 @@ var workbenchCapabilities = map[string]string{
 	"chat-input-status":   workbenchChatInputCapability,
 	"stage-file":          workbenchChatFilesCapability,
 	"markdown-image":      workbenchMarkdownImagesCapability,
+	"local-agent-usage":   workbenchBotUsageCapability,
+	"workbench-bot-quota": workbenchBotUsageCapability,
+	"group-search":        workbenchGroupSearchCapability,
 	"send":                "send", "board-view": "work-board-v1", "board-action": "work-board-v1",
 	"board-discussion": "work-board-discussion-v1", "board-comment": "work-board-discussion-v1",
 }
@@ -181,6 +186,8 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
 			reply = WithHelloCapability(reply, workbenchChatFilesCapability)
+			reply = WithHelloCapability(reply, workbenchBotUsageCapability)
+			reply = WithHelloCapability(reply, workbenchGroupSearchCapability)
 		}
 		return reply
 	case "state":

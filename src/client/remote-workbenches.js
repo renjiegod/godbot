@@ -449,8 +449,8 @@ export function useWorkbenchSelection(listEnabled = true, route) {
   const list = useCallback(signal => request({ action: 'list' }, signal), [])
   const currentPeer = !routed || peer?.id === requestedId ? peer : null
   const activeId = currentPeer?.id
-  const callMachine = useCallback((method, payload, viewId) =>
-    request({ action: 'machine', id: activeId, method, payload, viewId }, undefined, method === 'session.close'), [activeId])
+  const callMachine = useCallback((method, payload, viewId, signal) =>
+    request({ action: 'machine', id: activeId, method, payload, viewId }, signal, method === 'session.close'), [activeId])
   const peers = useRemoteRead(listEnabled || currentPeer || requestedId ? list : null, refresh, hasRelayAccountUI() ? 8000 : 0)
   useLayoutEffect(() => () => pending.current?.abort(), [])
   const refreshPeers = () => setRefresh(n => n + 1)

@@ -3,6 +3,7 @@ package team
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"regexp"
 	"sort"
 	"strconv"
@@ -118,12 +119,15 @@ func groupRows(v *readView, endpoint string, body object, reader groupRoundStatu
 	return Success(result)
 }
 
-func groupSearch(v *readView, body object) Reply {
+func groupSearch(v *readView, body object, publicText func(string) string) Reply {
 	const maxHits, maxTerms, maxQuery = 20, 8, 200
 	ws := v.workspace()
 	roomID := str(body["roomId"])
-	room := ws.roomOf(roomID)
-	if room == nil && roomID != "" {
+	room := ws.entity("rooms", roomID)
+	if room == nil && publicText == nil {
+		room = ws.roomOf(roomID)
+	}
+	if room == nil && publicText == nil && roomID != "" {
 		// Like the frozen host, accept the group's own parts and former member
 		// parts. A current hidden member session is not a group search address.
 		for _, candidate := range ws.all("rooms") {
@@ -158,6 +162,26 @@ func groupSearch(v *readView, body object) Reply {
 		return Success(result)
 	}
 	book := v.groupBook(room)
+	line := func(row object) object {
+		hit := groupSearchLine(row)
+		if hit != nil && publicText != nil {
+			hit["text"] = publicText(str(hit["text"]))
+			if name, ok := hit["name"].(string); ok {
+				hit["name"] = publicText(name)
+			}
+		}
+		return hit
+	}
+	matches := func(text string) bool {
+		text = strings.ToLower(text)
+		for _, term := range terms {
+			if !strings.Contains(text, term) {
+				return false
+			}
+		}
+		return true
+	}
+	size := 0
 	before, bounded := integer(body["before"])
 	offset := number(body["offset"])
 	for i := len(book) - 1; i >= 0; i-- {
@@ -165,18 +189,13 @@ func groupSearch(v *readView, body object) Reply {
 		if seq, ok := integer(row["seq"]); bounded && (!ok || seq >= before) {
 			continue
 		}
-		text := strings.ToLower(str(row["text"]))
-		if strings.TrimFunc(text, searchSpace) == "" {
+		if !matches(str(row["text"])) {
 			continue
 		}
-		matched := true
-		for _, term := range terms {
-			if !strings.Contains(text, term) {
-				matched = false
-				break
-			}
-		}
-		if !matched {
+		// Filter candidate hits and their context just like the paired timeline.
+		// Hidden text must not influence result counts or pagination.
+		hit := line(row)
+		if hit == nil || publicText != nil && !matches(str(hit["text"])) {
 			continue
 		}
 		if offset > 0 {
@@ -187,15 +206,25 @@ func groupSearch(v *readView, body object) Reply {
 			result["hasMore"] = true
 			break
 		}
-		hit := groupSearchLine(row)
 		if i > 0 {
-			if neighbor := groupSearchLine(book[i-1]); neighbor != nil {
+			if neighbor := line(book[i-1]); neighbor != nil {
 				hit["before"] = neighbor
 			}
 		}
 		if i+1 < len(book) {
-			if neighbor := groupSearchLine(book[i+1]); neighbor != nil {
+			if neighbor := line(book[i+1]); neighbor != nil {
 				hit["after"] = neighbor
+			}
+		}
+		if publicText != nil {
+			raw, _ := json.Marshal(hit)
+			size += len(raw) + 1
+			if size > workbenchPageBytes {
+				if len(hits) == 0 {
+					return Failure("bot/unavailable", "This group search result is too large to read remotely.")
+				}
+				result["hasMore"] = true
+				break
 			}
 		}
 		hits = append(hits, hit)

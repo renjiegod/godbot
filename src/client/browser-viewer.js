@@ -12,7 +12,7 @@ const button = (label, onClick, disabled = false, primary = false) =>
   h('button', { type: 'button', className: primary ? 'gb-modal-primary' : undefined, onClick, disabled }, label)
 const remoteKeys = new Set(['Enter', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'])
 
-function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
+export function BrowserPanel({ client, bot, sessionId, close, sharedLease, remoteName }) {
   const ownLease = useRef()
   const lease = sharedLease ?? ownLease
   const alive = useRef(false)
@@ -105,7 +105,7 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
   const externalControl = frame?.control === 'external'
   return h(GodbotModal,
     {
-      title: `${bot.name} 的${open && target === 'ego' ? ' Ego Browser' : '网页浏览器'}`, close, closeLabel: '关闭面板', wide: true,
+      title: (remoteName ? remoteName + ' · ' : '') + `${bot.name} 的${open && target === 'ego' ? ' Ego Browser' : '网页浏览器'}`, close, closeLabel: '关闭面板', wide: true,
       headerAside: frame && !externalControl && h('span', { className: 'gb-browser-status', role: 'status' }, state[frame.control]),
     },
     h('style', null, style),
@@ -160,13 +160,13 @@ function BrowserPanel({ client, bot, sessionId, close, sharedLease }) {
           type: 'password', autoComplete: 'off', 'aria-label': '输入到当前网页的内容', value: input, onChange: e => setInput(e.target.value),
         }),
         button('输入到网页', () => send({ kind: 'text', text: input }, () => setInput('')), !controllable || !input))),
-    h(BrowserTeachingPanel, { call, lease: lease.current, canRecord: Boolean(controllable && frame.surface === 'browser'), recording: frame?.recording }))
+    !remoteName && h(BrowserTeachingPanel, { call, lease: lease.current, canRecord: Boolean(controllable && frame.surface === 'browser'), recording: frame?.recording }))
 }
 
-export function WebBrowserButton({ client, bot, sessionId, disabledReason }) {
+export function WebBrowserButton({ client, bot, sessionId, disabledReason, onOpen }) {
   const [shown, setShown] = useState(false)
   return h(Fragment, null,
-    h('button', { type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': '打开网页浏览器', title: disabledReason ?? '打开网页浏览器', disabled: !!disabledReason, 'aria-description': disabledReason, onClick: () => setShown(true) }, h(Icon, { name: 'globe', size: 17 })),
+    h('button', { type: 'button', className: 'bt-icon-btn bt-head-search', 'aria-label': '打开网页浏览器', title: disabledReason ?? '打开网页浏览器', disabled: !!disabledReason, 'aria-description': disabledReason, onClick: onOpen ?? (() => setShown(true)) }, h(Icon, { name: 'globe', size: 17 })),
     shown && h(BrowserPanel, { client, bot, sessionId, close: () => setShown(false) }))
 }
 

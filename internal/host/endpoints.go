@@ -386,6 +386,21 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(value, err), true
 	case "local-agent-usage":
 		return r.local.usage(ctx, caller, body), true
+	case "workbench-bot-quota":
+		if caller != team.PhoneOwner || !team.WorkbenchSession(ctx) {
+			return team.Failure("bot/forbidden", "This quota request requires a paired workbench."), true
+		}
+		// ServeWorkbench checked the Bot's current provider and account. Never
+		// dispatch a user-supplied action, and only probe on an explicit refresh.
+		request := object{"kind": body["kind"], "accountId": body["accountId"]}
+		if body["refresh"] == true {
+			request["action"] = "provider-usage-refresh"
+		}
+		value, err := r.local.providerQuota(ctx, request)
+		if err != nil {
+			return team.Failure("bot/unavailable", "This Bot's account quota is unavailable."), true
+		}
+		return team.Success(value), true
 	case "local-agent-quota":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Local agent quota is available to the profile owner."), true
