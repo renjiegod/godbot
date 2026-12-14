@@ -1,4 +1,4 @@
-import { Fragment, createElement as h, useEffect, useState } from 'react'
+import { createElement as h, useEffect, useState } from 'react'
 import { Icon } from './chat-ui.js'
 import { m } from './machine-copy.js'
 import style from './workbench-machine-host.css'
@@ -40,18 +40,23 @@ export function WorkbenchMachineHost({ client }) {
       setBusy(false)
     }
   }
+  return h(WorkbenchMachineHostView, { state, busy, error, actionError, act })
+}
+
+export function WorkbenchMachineHostView({ state, busy, error, actionError, act }) {
   const button = (label, action, id, props) => h('button', {
     type: 'button', disabled: busy, onClick: () => void act(action, id), ...props,
   }, m(label))
   const { enabled, unattended, unattendedConfigured, accountReady, desktopPermissions: permissions } = state?.status ?? {}
+  const restartRequired = permissions?.reason === 'Restart the Godbot service on this Mac after the update'
   const sessions = state?.sessions ?? []
   function permission(label, granted, pane, settingsLabel) {
     return h('li', { className: 'gb-wb-host-perm-row' },
       h('div', { className: 'gb-wb-host-perm-info', role: 'status' },
         h('span', { className: 'gb-wb-host-perm-name' }, m(label)),
         h('span', { className: 'gb-wb-host-state', 'data-state': granted ? 'ready' : 'pending' },
-          m(granted ? 'Granted' : 'Permission needed'))),
-      !granted && h('div', { className: 'gb-wb-host-perm-actions' },
+          m(granted ? 'Granted' : restartRequired ? 'Restart required' : 'Permission needed'))),
+      !granted && !restartRequired && h('div', { className: 'gb-wb-host-perm-actions' },
         button('Request permission', 'desktop-permission', pane, {
           className: 'gb-wb-btn-xs gb-wb-soft-accent',
           'aria-label': m('Request permission') + ' · ' + m(label),
@@ -114,8 +119,12 @@ export function WorkbenchMachineHost({ client }) {
     state?.status.supported && h('p', { className: 'gb-wb-muted gb-wb-host-desc' }, m(accountReady
       ? 'When enabled, devices on this relay account can open terminals, Bot browsers and desktops without local approval. Desktop and input still require system permissions.'
       : 'Sign in to a relay account to enable unattended access.')),
-    enabled && state.status.desktopSupported && state.status.desktopReason &&
-      h('p', { role: 'status', className: 'gb-wb-host-note' }, m(state.status.desktopReason)),
+    restartRequired
+      ? h('p', { role: 'status', className: 'gb-wb-host-note' },
+          m('After the update, restart Godbot before requesting permissions again. Wait for tasks to finish, then run this command in Terminal on this Mac.'),
+          h('br'), h('code', null, 'godbot restart'))
+      : enabled && state.status.desktopSupported && state.status.desktopReason &&
+        h('p', { role: 'status', className: 'gb-wb-host-note' }, m(state.status.desktopReason)),
     permissions?.console === 'unlocked' && h('div', { className: 'gb-wb-host-perms' },
       h('div', { className: 'gb-wb-host-subhead' },
         h('span', { className: 'gb-wb-host-sublabel' }, m('System permissions')),

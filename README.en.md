@@ -163,6 +163,7 @@ Run `godbot upgrade` to verify and install a release. It restarts the service if
 <summary><strong>Installation options, SSH, service commands, and migration</strong></summary>
 
 - **macOS** installs the signed app in `~/Applications/Godbot.app`. After upgrading from a CLI-only release, run `godbot update install-app` and, if the service is running, `godbot restart`. [Migrating an older credential vault][vault]
+- If macOS has granted Godbot Screen Recording and Accessibility but the workbench shows “Permission needed” or “Restart required” after an update, wait for tasks to finish. Run `godbot restart` once in Terminal on that Mac, then reopen the workbench with `godbot open`.
 - **Linux** uses a built-in supervisor. Run `godbot start` after rebooting.
 - **SSH** users can follow the printed tunnel command on the computer with the browser. Run `~/.local/bin/godbot open --print-url` on the host and open the one-time link through that tunnel. Keep the link private.
 - **CLI only** — end the install command with `| GODBOT_NO_SERVICE=1 sh`. Use `~/.local/bin/godbot` until your shell picks up the PATH change. [Installation and service options][install]

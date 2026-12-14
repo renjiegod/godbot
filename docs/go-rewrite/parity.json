@@ -1657,6 +1657,13 @@
       "goTask": "GB-568 checks the shared input lock, packaged runtime, browser builds and contract parity against the Go host."
     },
     {
+      "delta": "bd7843ae898d6f5e0e3dad560b998b00e995aa9b147e115f6e9f36e3f7f18df4",
+      "contract": "The local workbench displays the macOS permissions reported by the running Go host.",
+      "behavior": "Keep the supervisor's signed app available across updates. If an old updater already removed it, show the service restart command and suppress repeat permission requests.",
+      "dataFormat": "The existing desktopPermissions.reason carries the recovery hint. The two permission flags still reflect native preflight results. No mobile protocol or stored workspace changes.",
+      "goTask": "GB-576 tests signed bundle replacement and rollback, cleanup after an interrupted shutdown, and the workbench permission states."
+    },
+    {
       "delta": "8ab043823ca344e2b1d12487596d96987e69213de7ca37b81d9abff673aed4ea",
       "contract": "Paired Web chats use the selected host for Bot usage, official quota and group search. Native Agent and browser sessions each require remote control access on the target.",
       "behavior": "The header checks target capabilities. The two native views share a Bot terminal. Ending the viewer returns control to chat or releases the browser. Local panels keep their own behavior.",

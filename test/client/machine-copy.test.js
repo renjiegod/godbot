@@ -26,6 +26,8 @@ test('machine recovery, accessibility and transport labels exist in every regist
     'Hosting with this Godbot installation requires a Mac with Apple silicon. You can still connect to another computer.',
     'Enable remote access',
     'Open macOS permissions',
+    'Restart required',
+    'After the update, restart Godbot before requesting permissions again. Wait for tasks to finish, then run this command in Terminal on this Mac.',
     'Copy pairing link',
     'Turn off remote access? Current sessions can finish.',
     'Get a new offer on the computer',

@@ -89,6 +89,12 @@ func superviseMain(args []string, version string, stdout, stderr io.Writer) int 
 			closeControl()
 		}
 	}()
+	releaseApp, err := update.HoldSupervisorApp()
+	if err != nil {
+		fmt.Fprintln(stderr, "godbot service supervise: hold running application:", err)
+		return 1
+	}
+	defer releaseApp()
 	var ownerSession []byte
 	// A worker listening on :0 cannot guarantee the previous browser origin.
 	if !strings.HasSuffix(address, ":0") {

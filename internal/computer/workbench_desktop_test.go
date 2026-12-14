@@ -31,6 +31,35 @@ type fixtureDesktopSource struct {
 	closed atomic.Int32
 }
 
+type fixturePermissionDesktop struct {
+	fixtureWorkbenchDesktop
+	permission NativeDesktopPermissions
+	requested  bool
+}
+
+func (p *fixturePermissionDesktop) status() desktopCapability {
+	return desktopCapability{supported: true, permissions: &p.permission}
+}
+
+func (p *fixturePermissionDesktop) requestPermission(string) error {
+	p.requested = true
+	return nil
+}
+
+func TestWorkbenchStaleSupervisorDoesNotPromptAgain(t *testing.T) {
+	platform := &fixturePermissionDesktop{permission: NativeDesktopPermissions{Console: "unlocked", Reason: restartMacService}}
+	for _, pane := range []string{"screen", "accessibility"} {
+		err := requestWorkbenchDesktopPermission(platform, pane)
+		if err == nil || err.Error() != restartMacService || platform.requested {
+			t.Fatalf("unexpected %s permission request: %v", pane, err)
+		}
+	}
+	platform.permission.Reason = ""
+	if err := requestWorkbenchDesktopPermission(platform, "screen"); err != nil || !platform.requested {
+		t.Fatalf("ordinary permission request blocked: %v", err)
+	}
+}
+
 func (s *fixtureDesktopSource) frame(after uint64) (desktopFrame, error) {
 	if after != 0 {
 		return desktopFrame{}, nil
