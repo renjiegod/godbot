@@ -265,6 +265,16 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 	if room.Session == "" {
 		return
 	}
+	r.async(func() {
+		if err := r.QueuePost(context.Background(), room, sender, post); err != nil {
+			r.cfg.Warn("godbot: post from %s to %s failed: %s", sender.Name, room.Name, err)
+		}
+	})
+}
+
+// QueuePost uses the room session so the post has a durable inbox entry and
+// a relay anchor. Tool callers must see an enqueue failure before reporting success.
+func (r *Rounds) QueuePost(ctx context.Context, room RoundRoom, sender RoundMember, post Post) error {
 	source := map[string]any{"kind": turns.KindBot, "form": "relay", "role": "post", "exchangeId": r.cfg.NewID(), "senderName": sender.Name,
 		"senderSessionId": sender.ID, "roomId": room.ID}
 	for key, on := range map[string]bool{"member": post.Member, "late": post.Late, "progress": post.Progress, "quiet": post.Quiet,
@@ -272,6 +282,9 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 		if on {
 			source[key] = true
 		}
+	}
+	if post.Initiator != nil {
+		source["godbotInitiator"] = post.Initiator
 	}
 	if post.Failed != nil {
 		source["failed"] = post.Failed
@@ -288,11 +301,7 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 		content = append(content, llm.Block{Type: llm.BlockFile, Attachment: file})
 	}
 	m := turns.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: content, Source: raw}
-	r.async(func() {
-		if err := r.cfg.Engine.Followup(context.Background(), room.Session, m); err != nil {
-			r.cfg.Warn("godbot: post from %s to %s failed: %s", sender.Name, room.Name, err)
-		}
-	})
+	return r.cfg.Engine.Followup(ctx, room.Session, m)
 }
 
 // Greet opens a new group with its admin asking what the group is for.

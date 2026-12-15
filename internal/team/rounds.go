@@ -129,6 +129,7 @@ type RoundsConfig struct {
 
 // Post is one message a round takes in: the user's, a Bot's post, a greeting.
 type Post struct {
+	Initiator       *turns.Origin
 	Text            string
 	Images          []json.RawMessage
 	Files           []json.RawMessage
@@ -160,6 +161,7 @@ type slot struct {
 type startedTurn struct{ botID, sessionID, exchangeID string }
 
 type round struct {
+	initiator   *turns.Origin
 	roomID      string
 	callID      string
 	slots       []*slot
@@ -567,7 +569,7 @@ func postsOf(messages []turns.Message) []Post {
 			if _, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(text, "[Group post from") {
 				text = rest
 			}
-			posts = append(posts, Post{Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
+			posts = append(posts, Post{Initiator: s.GodbotInitiator, Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
 				Progress: flags.Progress, Quiet: flags.Quiet, Resumed: flags.Resumed, Stopped: flags.Stopped, Done: flags.Done,
 				Failed: flags.Failed, AskedBy: flags.AskedBy, Work: flags.Work})
 		}
@@ -646,6 +648,7 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 			if !ok {
 				continue
 			}
+			rd.initiator = rd.initiator.Merge(post.Initiator)
 			r.sayPost(room, sender, post)
 			r.callPost(room, rd, sender, post)
 			continue
@@ -760,7 +763,9 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	}
 	posts = roomGoalPosts(room, posts)
 	rd.startSeq = r.cfg.Store.Seq(room.ID) + 1
+	rd.initiator = turns.PersonOrigin()
 	for _, post := range posts {
+		rd.initiator = rd.initiator.Merge(post.Initiator)
 		if post.Kickoff || post.event() {
 			continue
 		}
@@ -1078,6 +1083,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 		heard(step)
 	}
 	r.mu.Lock()
+	initiator := rd.initiator
 	rd.started = append(rd.started, startedTurn{botID: member.ID, sessionID: sessionID, exchangeID: exchangeID})
 	r.waiters[exchangeID] = w
 	r.touch(w)
@@ -1089,7 +1095,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	})
 	defer stop()
 	d := turns.Delivery{To: member.ID, SessionID: sessionID, Role: "room", RoomID: room.ID, ExchangeID: exchangeID, Note: note,
-		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: turns.PersonOrigin(), RoundStart: rd.startSeq}
+		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: initiator, RoundStart: rd.startSeq}
 	if _, err := r.cfg.Engine.Deliver(rd.ctx, d); err != nil {
 		r.cfg.Warn("godbot: group delivery to %s failed: %s", member.Name, err)
 		r.mu.Lock()
@@ -1246,8 +1252,8 @@ func noticeLine(line Line) string {
 	return str(line["text"])
 }
 
-// lineText is what members read of a line (groups.js lineText).
-func lineText(line Line) string {
+// MemberLineText formats a group line as members see it (groups.js lineText).
+func MemberLineText(line Line) string {
 	who := speakerOf(line)
 	switch str(line["kind"]) {
 	case "lookup":
@@ -1272,7 +1278,7 @@ func lineText(line Line) string {
 func transcript(lines []Line) string {
 	out := make([]string, 0, len(lines))
 	for _, line := range lines {
-		out = append(out, lineText(line))
+		out = append(out, MemberLineText(line))
 	}
 	return strings.Join(out, "\n")
 }

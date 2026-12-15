@@ -701,3 +701,29 @@ func testHelperFailedRow(t *testing.T) {
 		t.Fatalf("a stopped helper left a row: %v", rs.records("g"))
 	}
 }
+
+// A schedule created from a group runs in the admin's own conversation.
+// Posting its result must not turn the follow-on work into an owner request.
+func TestScheduledAdminPostOrigin(t *testing.T) {
+	h := newRoundsHarness(t, "admin", "A", "B")
+	room, _ := h.store.Room("g")
+	sender, _ := h.store.Member("A")
+	origin := turns.Origin{Kind: "schedule", Actor: "owner", TriggerID: "timer", Unattended: true}
+	if err := h.r.QueuePost(t.Context(), room, sender, Post{Text: "Scheduled report", Initiator: origin.Delegate("A")}); err != nil {
+		t.Fatal(err)
+	}
+	posts := postsOf(h.engine.followups)
+	if len(posts) != 1 || posts[0].BotID != "A" || posts[0].Text != "Scheduled report" || posts[0].Member {
+		t.Fatalf("relay posts: %+v", posts)
+	}
+	h.r.Relay("g", posts)
+	d := h.delivered(1)[0]
+	if d.To != "B" || d.Initiator == nil || *d.Initiator != *origin.Delegate("A") {
+		t.Fatalf("delivery %+v, origin %+v", d, d.Initiator)
+	}
+	h.answer(d.ExchangeID, "received")
+	h.idle()
+	if len(h.engine.deliveries()) != 1 || !slices.Contains(h.store.lines("g"), "BotA|<nil>|Scheduled report") {
+		t.Fatalf("group lines: %v", h.store.lines("g"))
+	}
+}

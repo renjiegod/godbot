@@ -193,3 +193,64 @@ func TestP44AutomationTool(t *testing.T) {
 		t.Fatalf("the Bot's automation: %+v", item)
 	}
 }
+
+// A group admin creates an automation in a group. Its reminder arrives in
+// its own chat, where the model reads the group and posts a report back.
+func TestScheduledGroupReport(t *testing.T) {
+	worker := seedBot{id: "bot-worker", name: "Worker", model: lead.model}
+	h := newG2Host(t, lead, worker)
+	h.start()
+	const group = "Daily reports"
+	var room struct{ ID string }
+	h.call("create-room", map[string]any{"name": group, "members": []string{lead.id, worker.id}, "admin": lead.id}, &room)
+	marker := uniqueID("request")
+	reminder := uniqueID("reminder")
+	report := "Report\n" + uniqueID("digest")
+	var once sync.Once
+	h.model.Respond(func(_ context.Context, call fakemessages.Call) any {
+		input := call.LastUserInput()
+		switch {
+		case strings.Contains(input, "tool_result"):
+			if strings.Contains(input, marker) {
+				return []map[string]any{fakemessages.ToolUse("", "post_to_group", map[string]any{"group": group, "message": report})}
+			}
+		case strings.Contains(input, "SCHEDULE REMINDER") && strings.Contains(input, reminder):
+			return []map[string]any{fakemessages.ToolUse("", "read_group_chat", map[string]any{"group": group})}
+		case strings.Contains(input, marker):
+			var result any = fakemessages.DefaultReply
+			once.Do(func() {
+				result = []map[string]any{fakemessages.ToolUse("", "automation", map[string]any{
+					"action": "create", "title": "Digest", "instructions": reminder,
+					"at": time.Now().Add(2 * time.Second).UTC().Format(time.RFC3339Nano),
+				})}
+			})
+			return result
+		}
+		return fakemessages.DefaultReply
+	})
+	h.call("send", map[string]any{"sessionId": room.ID, "text": "@Lead " + marker}, nil)
+	h.model.Wait(t, "the scheduled reminder", func(calls []fakemessages.Call) bool { return reminderCalls(calls, reminder) > 0 })
+	part := h.part(lead.id)
+	until(t, "the scheduled tools in the admin's own chat", func() bool {
+		return len(toolResults(h.events(part))) >= 2
+	})
+	h.idle(part)
+	results := toolResults(h.events(part))
+	if len(results) != 2 || results[0].IsError || !strings.Contains(results[0].Text, marker) || results[1].IsError || !strings.Contains(results[1].Text, group) {
+		t.Fatalf("tools: %+v", results)
+	}
+	until(t, "one visible report from the admin", func() bool {
+		var page struct{ Items []groupRow }
+		h.call("room-chat", map[string]any{"roomId": room.ID}, &page)
+		hits := 0
+		for _, item := range page.Items {
+			if item.BotID == lead.id && item.Kind == "bot" && item.Text == report {
+				hits++
+			}
+		}
+		if hits > 1 {
+			t.Fatalf("duplicate report: %+v", page.Items)
+		}
+		return hits == 1
+	})
+}
