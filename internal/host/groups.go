@@ -91,6 +91,7 @@ func (s roomStore) Room(roomID string) (team.RoundRoom, bool) {
 	s.r.read(func(st *teamState) {
 		if room := st.room(roomID); room != nil {
 			out, ok = roundRoom(room), true
+			out.MainBotIDs = st.mainBotIDs()
 		}
 	})
 	return out, ok
@@ -315,7 +316,9 @@ func (s roomStore) SetSeen(roomID, botID, sessionID string, seq int64) {
 func (s roomStore) Owner(sessionID string) (string, string) {
 	var owner turns.Owner
 	s.r.read(func(st *teamState) { owner = st.idx.owners[sessionID] })
-	if owner.Kind != turns.GroupMember {
+	// A working-folder change can advance to another part during a turn.
+	// Older parts remain attached until the membership is removed.
+	if owner.Kind != turns.GroupMember && !(owner.Kind == turns.PastPart && owner.RoomID != "" && owner.BotID != "") {
 		return "", ""
 	}
 	return owner.BotID, owner.RoomID
@@ -531,6 +534,10 @@ func detachRoomMember(st *teamState, room object, member string) []string {
 
 // updateRoom changes the group's settings and membership in one team write.
 func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
+	return r.applyRoomUpdate(ctx, body, nil)
+}
+
+func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func(*teamState) (object, error)) (object, error) {
 	id := str(body["id"])
 	var changes []string
 	var retired []string
@@ -552,7 +559,18 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 			}
 		}
 	}
-	err := r.change(ctx, func(st *teamState) error {
+	err := r.changeChecked(ctx, func(st *teamState) error {
+		if resolve == nil {
+			return nil
+		}
+		patch, err := resolve(st)
+		if err != nil {
+			return err
+		}
+		body = patch
+		id = str(body["id"])
+		return nil
+	}, func(st *teamState) error {
 		room := st.room(id)
 		if room == nil {
 			return refusal{"bot/not-found", "Unknown group chat"}
@@ -588,7 +606,10 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 			}
 		}
 		for _, add := range strs(body["add"]) {
-			if !slices.Contains(members, add) && st.bot(add) != nil {
+			if st.bot(add) == nil {
+				return refused("Unknown Bot to add to the group")
+			}
+			if !slices.Contains(members, add) {
 				members = append(members, add)
 			}
 		}
@@ -609,6 +630,9 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 			}
 			room["members"] = anyList(members)
 			changes = append(changes, "members")
+			if !yes(room["named"]) {
+				room["name"] = r.autoRoomName(st, members)
+			}
 		}
 		if name, ok := body["name"].(string); ok {
 			clean, err := r.cleanRoomName(st, name, id)
@@ -644,6 +668,9 @@ func (r *Runtime) updateRoom(ctx context.Context, body object) (object, error) {
 			changes = append(changes, "mode")
 		}
 		if admin, ok := body["admin"]; ok {
+			if _, valid := admin.(string); !valid && admin != nil {
+				return invalid("Expected a member ID or null for admin")
+			}
 			value := str(admin)
 			if value != "" && !slices.Contains(members, value) {
 				return refused("The admin must be a member of the group")

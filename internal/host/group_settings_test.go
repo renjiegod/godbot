@@ -2,7 +2,10 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -116,6 +119,9 @@ func TestRejoiningRoomStartsFreshMemberSession(t *testing.T) {
 	if err := parts.Move(ctx, old, moved, agent.Segment{SessionID: old}); err != nil {
 		t.Fatal(err)
 	}
+	if botID, groupID := room.Owner(old); botID != member || groupID != roomID {
+		t.Fatal("folder move detached a member still replying")
+	}
 	room.SetSeen(roomID, member, old, 12) // still the same membership
 	room.SetSeen(roomID, member, moved, 10)
 	if cursor, ok := room.Seen(roomID, member); !ok || cursor != 12 {
@@ -199,5 +205,63 @@ func TestRoomMemberSessionCommitsWithMembership(t *testing.T) {
 	}
 	if count := sessionCount(); count != before+1 {
 		t.Fatalf("concurrent first turns created %d rows", count-before)
+	}
+}
+
+func TestGroupChangesShareOwnerAndToolState(t *testing.T) {
+	r, id, bob := settingsRoom(t)
+	ctx := t.Context()
+	store := roomStore{r}
+	room, _ := store.Room(id)
+	anna, cara := room.Members[0], room.Members[2]
+	update := func(caller team.Caller, patch object, want bool) {
+		t.Helper()
+		patch["id"] = id
+		result, handled := r.Write(ctx, caller, "update-room", patch)
+		if !handled || result.OK != want {
+			t.Fatalf("update %v: %+v", patch, result)
+		}
+	}
+	update(team.RemotePeer, object{"admin": bob}, false)
+	update(team.BrowserOwner, object{"admin": bob, "remove": []any{cara}}, true)
+	update(team.PhoneOwner, object{"remove": []any{anna}}, false)
+	update(team.PhoneOwner, object{"admin": cara, "remove": []any{bob}}, false)
+	session, _, err := store.MemberSession(ctx, id, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tool := func(session string, patch object, ok bool) {
+		t.Helper()
+		patch["group"] = id
+		raw, _ := json.Marshal(patch)
+		result, err := (teamTools{r}).RunTeamTool(ctx, agent.ToolCall{SessionID: session, Name: "update_group", Arguments: raw})
+		if err != nil || len(result.Content) != 1 || strings.HasPrefix(result.Content[0].Text, "Updated ") != ok {
+			t.Fatalf("tool %v: %+v %v", patch, result, err)
+		}
+	}
+	tool(session, object{"admin": "none"}, false)
+	tool(session, object{"remove_members": []string{"Bob"}}, false)
+	tool(session, object{"add_members": []string{"Cara", "missing"}}, false)
+	tool(session, object{"permission": "danger-full-access"}, false)
+	room, _ = store.Room(id)
+	if room.Admin != bob || len(room.Members) != 2 || strings.Contains(room.Name, "Cara") {
+		t.Fatalf("refused edit leaked: %+v", room)
+	}
+	tool(session, object{"add_members": []string{"Cara"}, "admin": "Cara"}, true)
+	tool(session, object{"admin": "Bob"}, false)
+	room, _ = store.Room(id)
+	if room.Admin != cara || len(room.Members) != 3 {
+		t.Fatalf("handoff: %+v", room)
+	}
+	update(team.PhoneOwner, object{"remove": []any{cara}}, true)
+	room, _ = store.Room(id)
+	if room.Admin != "" || len(room.Members) != 2 {
+		t.Fatalf("admin removal: %+v", room)
+	}
+	update(team.BrowserOwner, object{"add": []any{cara}}, true)
+	update(team.PhoneOwner, object{"remove": []any{anna}}, true)
+	room, _ = store.Room(id)
+	if !slices.Equal(room.Members, []string{bob, cara}) {
+		t.Fatalf("lost member edits: %+v", room)
 	}
 }

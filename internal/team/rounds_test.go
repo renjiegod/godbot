@@ -287,6 +287,83 @@ func (h *roundsHarness) idle() {
 	h.waitFor("the round to end", func() bool { return !h.r.Active("g") })
 }
 
+func TestRosterChangesDuringGroupReply(t *testing.T) {
+	for _, tc := range []struct{ name, admin, text, want string }{
+		{"new mention", "B", "@BotC @BotC", "C"},
+		{"former admin", "B", "@all", ""},
+		{"new roster", "A", "@all @BotC", "BC"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newRoundsHarness(t, "admin", "A", "B")
+			h.r.Relay("g", []Post{{Text: "question"}})
+			first := h.delivered(1)[0]
+			h.store.mu.Lock()
+			h.store.members["C"] = RoundMember{ID: "C", Name: "BotC"}
+			room := h.store.rooms["g"]
+			room.Admin = tc.admin
+			room.Members = []string{"A", "B", "C"}
+			h.store.rooms["g"] = room
+			h.store.mu.Unlock()
+			h.answer(first.ExchangeID, tc.text)
+			var got []string
+			for i := 1; h.r.Active("g"); i++ {
+				h.waitFor("call or idle", func() bool { return !h.r.Active("g") || len(h.engine.deliveries()) > i })
+				calls := h.engine.deliveries()
+				if len(calls) <= i {
+					break
+				}
+				got = append(got, calls[i].To)
+				h.answer(calls[i].ExchangeID, "ok")
+			}
+			h.idle()
+			slices.Sort(got)
+			if strings.Join(got, "") != tc.want {
+				t.Fatalf("called %v, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestQueuedGroupPostChecksCurrentRoleAndMembership(t *testing.T) {
+	h := newRoundsHarness(t, "admin", "A", "B")
+	room, _ := h.store.Room("g")
+	room.MainBotIDs = []string{"M"}
+	posts := h.r.currentRoomPosts(room, []Post{
+		{BotID: "B", Text: "former admin"},
+		{BotID: "M", Text: "Main Bot"},
+		{BotID: "B", Late: true, Work: map[string]any{"sessionId": "detached"}},
+		{BotID: "C", Text: "removed admin"},
+	})
+	if len(posts) != 2 || !posts[0].Member || posts[1].Member || posts[1].BotID != "M" {
+		t.Fatalf("stale authority: %+v", posts)
+	}
+}
+
+func TestRemovedMemberCannotCallBackIntoRound(t *testing.T) {
+	h := newRoundsHarness(t, "admin", "A", "B", "C")
+	h.r.Relay("g", []Post{{Text: "start"}})
+	first := h.delivered(1)[0]
+	h.store.mu.Lock()
+	room := h.store.rooms["g"]
+	room.Members = []string{"B", "C"}
+	room.Admin = "B"
+	h.store.rooms["g"] = room
+	delete(h.store.owners, first.SessionID)
+	h.store.mu.Unlock()
+	h.answer(first.ExchangeID, "@BotC stale")
+	h.idle()
+	h.r.Relay("g", []Post{{Text: "next"}, {BotID: "A", Late: true, Text: "@BotC stale"}})
+	second := h.delivered(2)[1]
+	if second.To != "B" || strings.Contains(second.Text, "stale") {
+		t.Fatalf("stale delivery: %+v", second)
+	}
+	h.answer(second.ExchangeID, "ok")
+	h.idle()
+	if len(h.engine.deliveries()) != 2 || strings.Contains(strings.Join(h.store.lines("g"), "\n"), "stale") {
+		t.Fatal("removed member posted or called another Bot")
+	}
+}
+
 // --- cases ----------------------------------------------------------------------------
 
 // SEM-ROOM-001: a member at earlier work is steered with the call, and the round

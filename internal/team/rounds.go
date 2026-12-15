@@ -63,7 +63,7 @@ func init() {
 // RoundRoom is a group as rounds read it.
 type RoundRoom struct {
 	ID, Name, Admin, Mode, Notice string
-	Members                       []string
+	Members, MainBotIDs           []string
 	// Session is the group's own session.
 	Session string
 	Goal    map[string]any
@@ -359,7 +359,9 @@ func (r *Rounds) members(room RoundRoom) []RoundMember {
 
 func (room RoundRoom) has(botID string) bool { return slices.Contains(room.Members, botID) }
 
-func isAdmin(room RoundRoom, botID string) bool { return botID != "" && room.Admin == botID }
+func isAdmin(room RoundRoom, botID string) bool {
+	return botID != "" && room.Admin == botID && room.has(botID)
+}
 
 // --- opening and calls ----------------------------------------------------------------
 
@@ -400,6 +402,8 @@ func (r *Rounds) openingCall(room RoundRoom, opener Post) ([]RoundMember, bool) 
 	all, named := mentions(opener.Text, everyone)
 	found := filterMembers(named, func(m RoundMember) bool { return m.ID != opener.BotID })
 	switch {
+	case all && isAdmin(room, opener.BotID):
+		return members, false
 	case opener.Progress:
 		return found, false
 	case opener.Late:
@@ -509,13 +513,10 @@ func (r *Rounds) relay(roomID, callID string, posts []Post) (int64, string) {
 	from := r.cfg.Store.Seq(roomID) + 1
 	anchor := r.cfg.NewID()
 	r.cfg.Store.Record(roomID, Line{"event": "anchor", "id": anchor, "from": from, "time": r.now()})
-	room, ok := r.cfg.Store.Room(roomID)
-	if !ok {
-		return from, anchor
-	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.closed {
+	room, ok := r.cfg.Store.Room(roomID)
+	if !ok || r.closed {
 		return from, anchor
 	}
 	switch {
@@ -636,7 +637,7 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 		return
 	}
 	deferring := len(r.laterPosts[room.ID]) > 0
-	for _, post := range roomGoalPosts(room, posts) {
+	for _, post := range r.currentRoomPosts(room, posts) {
 		own := rd.kickoff || post.Kickoff || len(post.Images) > 0 || len(post.Files) > 0
 		if own || deferring {
 			deferring = true
@@ -756,12 +757,13 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 		posts = []Post{{}}
 	}
 	r.mu.Lock()
-	if slices.ContainsFunc(posts, func(post Post) bool { return post.GoalCue != "" }) {
-		if current, ok := r.cfg.Store.Room(room.ID); ok {
-			room = current
-		}
+	// Settings can change between scheduling this goroutine and opening the round.
+	if current, ok := r.cfg.Store.Room(room.ID); ok {
+		room = current
+	} else {
+		posts = nil
 	}
-	posts = roomGoalPosts(room, posts)
+	posts = r.currentRoomPosts(room, posts)
 	rd.startSeq = r.cfg.Store.Seq(room.ID) + 1
 	rd.initiator = turns.PersonOrigin()
 	for _, post := range posts {
@@ -971,6 +973,9 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		return
 	}
 	r.mu.Lock()
+	// Capture the cursor before releasing the round lock. A message arriving
+	// before Deliver must not be marked read by this earlier prompt.
+	seenAt := r.cfg.Store.Seq(room.ID)
 	text, images, files := r.roomPrompt(room, member, rd, s)
 	r.mu.Unlock()
 	if brief != "" {
@@ -983,16 +988,26 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 	startedAt := r.now()
 	var said []string
 	called := map[string]bool{}
-	res := r.roomTurn(room, member, sessionID, rd, s, text, images, files, note, func(line string) {
+	res := r.roomTurn(room, member, sessionID, rd, s, seenAt, text, images, files, note, func(line string) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		said = append(said, line)
-		r.callFrom(room, rd, member, line, called)
+		if current, sender, ok := r.memberIn(sessionID, turns.Source{}); ok && current.ID == room.ID && sender.ID == member.ID {
+			said = append(said, line)
+			r.callFrom(current, rd, sender, line, called)
+		}
 	})
 	// The turn that answered (or still runs), for the line's process.
 	work := r.workOf(sessionID)
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	// A reply may arrive after removal, even after the same Bot has rejoined.
+	// Recheck the session binding as well as the current admin and recipients.
+	current, sender, active := r.memberIn(sessionID, turns.Source{RoomID: room.ID})
+	if !active || current.ID != room.ID || sender.ID != member.ID {
+		s.status = "left"
+		return
+	}
+	room, member = current, sender
 	switch {
 	case res.failure != nil:
 		s.status = "failed"
@@ -1062,13 +1077,12 @@ func failureText(f turns.Failure) string {
 
 // roomTurn delivers one call and waits for how it ends (groups.js roomTurn,
 // SEM-ROOM-001 to 003).
-func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, rd *round, s *slot, text string,
+func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, rd *round, s *slot, seenAt int64, text string,
 	images, files []json.RawMessage, note string, heard func(string)) reply {
 	if rd.ctx.Err() != nil {
 		return reply{stopped: true}
 	}
 	exchangeID := r.cfg.NewID()
-	seenAt := r.cfg.Store.Seq(room.ID)
 	busy := r.cfg.Engine.Busy(sessionID)
 	w := &waiter{sessionID: sessionID, botID: member.ID, roomID: room.ID, done: make(chan reply, 1)}
 	if s.by == "" {

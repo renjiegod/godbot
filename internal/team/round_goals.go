@@ -2,13 +2,32 @@ package team
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 )
 
-func roomGoalPosts(room RoundRoom, posts []Post) []Post {
+func (r *Rounds) currentRoomPosts(room RoundRoom, posts []Post) []Post {
 	goalID, status := str(room.Goal["id"]), str(room.Goal["status"])
 	kept := posts[:0]
 	for _, post := range posts {
+		// A queued member reply can outlive its membership. Drop it before
+		// choosing the opener, so it cannot displace a pending user message.
+		if post.BotID != "" {
+			main := slices.Contains(room.MainBotIDs, post.BotID)
+			if !room.has(post.BotID) && (!main || post.Member || post.Late || post.Progress || post.event()) {
+				continue
+			}
+			if session := str(post.Work["sessionId"]); session != "" {
+				botID, roomID := r.cfg.Store.Owner(session)
+				if botID != post.BotID || roomID != room.ID {
+					continue
+				}
+			}
+			// An outside post from a former admin can still call named peers.
+			if !main && !isAdmin(room, post.BotID) {
+				post.Member = true
+			}
+		}
 		switch post.GoalCue {
 		case "resume":
 			if post.GoalID != goalID || status != "active" {
