@@ -18,6 +18,7 @@ export type UsageTotals = {
 }
 type Periods = Record<UsagePeriod, UsageTotals>
 type AccountUsage = {
+  name?: string | null
   accountId: string | null
   attribution: 'host' | 'sandbox' | 'unknown'
   periods: Periods
@@ -39,6 +40,9 @@ export type LocalAgentUsageView = {
   historyScanning?: boolean
   totals: Periods
   providers: LocalAgent[]
+  bot?: { id: string; name: string }
+  agent?: { route: string; name: string; accountId: string | null; accountName: string | null; available: boolean; quotaSupported: boolean } | null
+  history?: Array<UsageTotals & { date: string }>
 }
 
 export type AccountQuota = {
@@ -79,4 +83,9 @@ export function agentAccounts(agent: LocalAgent, period: UsagePeriod) {
     current.push({ key, id: usage.accountId, name: usage.accountId, available: false, usage, historical: true })
   }
   return current
+}
+
+// A host that ignores botId returns the team totals. Never label those as one Bot's usage.
+export function matchesUsageScope(view: LocalAgentUsageView, botId?: string) {
+  return botId === undefined ? view.bot == null : !!botId && view.bot?.id === botId
 }

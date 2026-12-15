@@ -31,6 +31,7 @@ import type { Bot, CapabilityStatus, ComputerLevel, ComputerProvider, ComputerSy
 import { capabilityStatusText } from '../team/capabilities.ts'
 import { modelOf, ModelMenu, ModelPicker, useModelDraft } from './model-menu.tsx'
 import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
+import { LocalUsageContent } from './local-agent-usage.tsx'
 import { MemberWorkSheet } from './chat/member-work.tsx'
 import { workAt, type MemberWorkOpen, type RoomWork } from '../team/member-work.ts'
 import { workPhrase } from '../ui/phrases.ts'
@@ -1398,39 +1399,64 @@ export function Folder({ route, navigation }: any) {
 
 export function Usage({ route, navigation }: any) {
   const { p } = useTheme()
-  const { call } = useTeam()
-  const botId = String(route.params?.botId ?? '')
+  const { team } = useTeam()
+  const botId = String(route.params.botId)
+  const name = botOf(team, botId)?.name ?? route.params.name
+  const [local, setLocal] = useState(route.params.local === true)
+  return (
+    <Screen title={name}>
+      <BackRow title={t("{name}'s usage", { name })} onBack={() => navigation.goBack()} />
+      <View style={[styles.tabs, { backgroundColor: p.hover, maxWidth: '95%' }]} accessibilityRole="tablist">
+        {[false, true].map(isLocal => <Pressable key={String(isLocal)} accessibilityRole="tab" accessibilityState={{ selected: isLocal === local }}
+          onPress={() => setLocal(isLocal)} style={[styles.tab, { flexShrink: 1 }, isLocal === local && { backgroundColor: p.card }]}>
+          <Text style={[typeScale.small, { color: isLocal === local ? p.ink : p.ink2 }]}>{t(isLocal ? 'Local agent usage' : 'Usage')}</Text>
+        </Pressable>)}
+      </View>
+      {local ? <LocalUsageContent botId={botId} openAll={() => navigation.navigate('Settings', { screen: 'LocalAgentUsage' })} />
+        : <BotUsageSummary key={botId} botId={botId} />}
+    </Screen>
+  )
+}
+
+function BotUsageSummary({ botId }: { botId: string }) {
+  const { call, online, hello } = useTeam()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   type Totals = { input: number; cacheRead?: number; cacheWrite?: number; output: number }
   const [summary, setSummary] = useState<{ day?: Totals; week?: Totals; month?: Totals; models?: ({ key?: string; name: string } & Totals)[] } | null>(null)
   // The Bot's chat Session projections (channel.js RUN_STATS).
   const [stats, setStats] = useState<{ sessionStats?: { turns?: number; steps?: number }; contextPressure?: { pressureTokens?: number; contextWindow?: number } } | null>(null)
   useEffect(() => {
-    void call('usage-summary', { botId }).then(v => setSummary(v as typeof summary)).catch(() => {})
-    void call('run-stats', { botId }).then(v => setStats(v as typeof stats)).catch(() => {})
-  }, [botId])
+    if (!online) return
+    let active = true
+    setFailed(false)
+    void call('usage-summary', { botId }).then(v => { if (active) setSummary(v as typeof summary) })
+      .catch(() => { if (active) setFailed(true) })
+    void call('run-stats', { botId }).then(v => { if (active) setStats(v as typeof stats) }).catch(() => {})
+    return () => { active = false }
+  }, [botId, call, online, hello?.boot, attempt])
   const sum = (t2: Totals) => t2.input + (t2.cacheRead ?? 0) + (t2.cacheWrite ?? 0) + t2.output
   const total = (t2?: Totals) => t2 === undefined ? '—' : sum(t2).toLocaleString()
   const pressure = stats?.contextPressure
   const context = pressure?.pressureTokens !== undefined && pressure.contextWindow ? `${Math.round(pressure.pressureTokens / pressure.contextWindow * 100)}%` : '—'
   return (
-    <Screen title={String(route.params?.name ?? '')}>
-      <BackRow title={t('Usage')} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Section label={t('Usage')}>
-          <Row label={t('Day')} value={total(summary?.day)} />
-          <Row label={t('Week')} value={total(summary?.week)} />
-          <Row label={t('Month')} value={total(summary?.month)} />
-        </Section>
-        <Section label={t('Model')}>
-          {(summary?.models ?? []).map(m => <Row key={m.key ?? m.name} label={m.name} value={sum(m).toLocaleString()} />)}
-        </Section>
-        <Section label={t('Runs')}>
-          <Row label={t('Turns')} value={String(stats?.sessionStats?.turns ?? '—')} />
-          <Row label={t('Steps')} value={String(stats?.sessionStats?.steps ?? '—')} />
-          <Row label={t('Context used')} value={context} />
-        </Section>
-      </ScrollView>
-    </Screen>
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      {!online ? <Row label={t('Connect to the computer to refresh usage.')} />
+        : failed ? <Row label={t('Try again')} hint={t('Could not load usage.')} onPress={() => setAttempt(value => value + 1)} /> : null}
+      <Section label={t('Usage')}>
+        <Row label={t('Day')} value={total(summary?.day)} />
+        <Row label={t('Week')} value={total(summary?.week)} />
+        <Row label={t('Month')} value={total(summary?.month)} />
+      </Section>
+      <Section label={t('Model')}>
+        {(summary?.models ?? []).map(m => <Row key={m.key ?? m.name} label={m.name} value={sum(m).toLocaleString()} />)}
+      </Section>
+      <Section label={t('Runs')}>
+        <Row label={t('Turns')} value={String(stats?.sessionStats?.turns ?? '—')} />
+        <Row label={t('Steps')} value={String(stats?.sessionStats?.steps ?? '—')} />
+        <Row label={t('Context used')} value={context} />
+      </Section>
+    </ScrollView>
   )
 }
 

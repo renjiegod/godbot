@@ -50,6 +50,7 @@ export function LocalAgents({ navigation }: any) {
       <Back title={t('Local agents')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         <Section label={t('Agent')}>
+          <Row label={t('Local agent usage')} onPress={() => navigation.navigate('LocalAgentUsage')} />
           <Row label="Godbot" hint={t('Built-in agent · model providers')} onPress={() => navigation.navigate('GodbotAgent')} />
           {agents.map(agent => {
             const place = signInPlace(agent.route, hello?.capabilities)

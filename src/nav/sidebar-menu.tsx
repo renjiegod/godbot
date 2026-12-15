@@ -21,7 +21,6 @@ export function SidebarMenu({ menu, onChange, onCreate, onDetails, onSectionCont
   onSectionContext: (section: RosterSection) => void
 }) {
   const { p } = useTheme()
-  const insets = useSafeAreaInsets()
   const { team, call, online, hello } = useTeam()
   const [name, setName] = useState(menu.kind === 'name' ? menu.section?.name ?? '' : '')
   const [busy, setBusy] = useState(false)
@@ -106,6 +105,17 @@ export function SidebarMenu({ menu, onChange, onCreate, onDetails, onSectionCont
     </>
   }
 
+  return <ActionPanel title={title} close={close} busy={busy}>
+    {body}
+    {error !== '' && <Text accessibilityRole="alert" style={[styles.label, typeScale.small, { color: p.danger }]}>{error}</Text>}
+  </ActionPanel>
+}
+
+export function ActionPanel({ title, close, children, busy = false }: {
+  title: string; close: () => void; children: React.ReactNode; busy?: boolean
+}) {
+  const { p } = useTheme()
+  const insets = useSafeAreaInsets()
   return (
     <Modal transparent animationType="fade" visible onRequestClose={close}>
       <View style={styles.modal}>
@@ -113,10 +123,12 @@ export function SidebarMenu({ menu, onChange, onCreate, onDetails, onSectionCont
         <View accessibilityViewIsModal style={[styles.panel, { backgroundColor: p.card, borderColor: p.line, marginBottom: insets.bottom + 12 }, shadow(3)]}>
           <Text accessibilityRole="header" numberOfLines={1} style={[typeScale.headerTitle, styles.title, { color: p.ink }]}>{title}</Text>
           <ScrollView keyboardShouldPersistTaps="handled" bounces={false}>
-            {body}
-            {error !== '' && <Text accessibilityRole="alert" style={[styles.label, typeScale.small, { color: p.danger }]}>{error}</Text>}
+            {children}
           </ScrollView>
-          {action(t('Cancel'), close)}
+          <Pressable accessibilityRole="button" disabled={busy} onPress={close}
+            style={({ pressed }) => [styles.action, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.line }, pressed && { backgroundColor: p.hover }]}>
+            <Text style={[typeScale.settingsRow, { color: busy ? p.ink3 : p.ink }]}>{t('Cancel')}</Text>
+          </Pressable>
         </View>
       </View>
     </Modal>
