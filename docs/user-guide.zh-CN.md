@@ -1,10 +1,10 @@
 # Godbot 使用指南
 
-[项目首页](../README.md) · [English overview](../README.en.md)
+[中文介绍](../README.zh-CN.md) · [English overview](../README.md)
 
 ## 安装
 
-在 DSH Web 的 `web` profile 安装正式包，请按[快速开始](../README.md#快速开始)操作。要运行开发副本，请按[从源码安装](../README.md#从源码安装)执行安装脚本。
+在 DSH Web 的 `web` profile 安装正式包，请按[快速开始](../README.zh-CN.md#快速开始)操作。要运行开发副本，请按[从源码安装](../README.zh-CN.md#从源码安装)执行安装脚本。
 
 安装脚本会：
 
