@@ -166,6 +166,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.showViewTool(ctx, call)
 	case "list_bots":
 		return t.r.listBotsWithMachines(ctx, call)
+	case "read_group_chat", "post_to_group":
+		return t.r.groupChatTool(ctx, call)
 	case "group_todo":
 		return t.r.groupTodoTool(ctx, call)
 	case "message_bot":

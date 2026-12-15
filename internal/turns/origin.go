@@ -84,6 +84,12 @@ func delegatedOrigin(parent *Origin, botID string) *Origin {
 	return base
 }
 
+// Delegate carries the original trigger and restrictions into a Bot handoff.
+func (o Origin) Delegate(botID string) *Origin { return delegatedOrigin(&o, botID) }
+
+// Merge keeps the stricter origin when inputs share a group round.
+func (o *Origin) Merge(incoming *Origin) *Origin { return mergeOrigins(o, incoming) }
+
 func mergeOrigins(current, incoming *Origin) *Origin {
 	if current == nil {
 		return incoming

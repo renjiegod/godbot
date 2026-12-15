@@ -154,7 +154,7 @@ func roomTodoIndex(todos []object, ref string, prefix bool) (int, error) {
 	return found, nil
 }
 
-func visibleTodoRoom(st *teamState, ref, botID string) (object, error) {
+func visibleToolRoom(st *teamState, ref, botID string) (object, error) {
 	room := st.room(ref)
 	if room != nil && (st.isMain(botID) || containsID(strs(room["members"]), botID)) {
 		return room, nil
@@ -198,7 +198,7 @@ func (r *Runtime) groupTodoTool(ctx context.Context, call agent.ToolCall) (agent
 		if st.bot(botID) == nil {
 			return refused("Only Bots on the team can use a group to-do list.")
 		}
-		room, err := visibleTodoRoom(st, str(fields["group"]), botID)
+		room, err := visibleToolRoom(st, str(fields["group"]), botID)
 		if err != nil {
 			return err
 		}
