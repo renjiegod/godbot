@@ -7,7 +7,7 @@ const ZH = DICTIONARY.zh as Record<string, string>
 // Words the desktop uses in another sense (its "New" badge, "Light" motion, the
 // browser's "Back", the "Not parsed" meaning of "Unknown"); the phone's own meaning
 // wins for these.
-const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown'])
+const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown', 'Remove'])
 
 const MOBILE_ZH: Record<string, string> = {
   'Desktop executor': '桌面执行器',
@@ -523,6 +523,8 @@ const MOBILE_ZH: Record<string, string> = {
   'Everyone': '全体轮流',
   'Members · {count}': '成员 · {count}',
   'Admin': '管理员',
+  'Unset admin': '取消管理员',
+  'No admin. Everyone answers.': '未设管理员，普通消息由全员依次回复。',
   'Danger': '危险操作',
   'Photo': '照片',
   'Upload photo': '上传照片',

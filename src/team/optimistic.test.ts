@@ -265,3 +265,15 @@ test('switching to a computer with a lower revision clears the old team and acce
   }
 })
 
+
+test('member edits replay without overwriting another client or reviving a removed admin', () => {
+  const shared = { ...team, rooms: [{ ...team.rooms![0], members: ['b1', 'b2', 'web'], admin: 'b1' }] }
+  const edits = [{ add: ['mobile'] }, { remove: ['b1'] }].map(patch =>
+    ({ endpoint: 'update-room', payload: { id: 'r1', ...patch } }))
+  const next = withWrites(shared, edits)
+  assert.deepEqual(next.rooms![0], { id: 'r1', name: 'Standup', members: ['b2', 'web', 'mobile'] })
+  assert.deepEqual(withWrites(next, edits), next)
+  assert.equal(shared.rooms[0].admin, 'b1')
+  const unset = optimistic(shared, 'update-room', { id: 'r1', admin: null })
+  assert.equal(unset?.rooms![0].admin, undefined)
+})

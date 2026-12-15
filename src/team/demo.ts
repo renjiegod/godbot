@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react'
 import type { TeamState } from '../connection.ts'
+import { patchRoom } from './optimistic.ts'
 import { demoData } from './demo-team.ts'
 import { ensureUnlock } from './gate.ts'
 import { LOCAL_AGENT_USAGE, type LocalAgentUsageView } from './local-agent-usage.ts'
@@ -149,10 +150,10 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         return { ok: true }
       }
       case 'update-room': {
-        const room = state.rooms?.find(r => r.id === String(body.id ?? ''))
-        if (room === undefined) throw Object.assign(new Error('Unknown group'), { code: 'bot/not-found' })
-        const { id: _ignored, ...patch } = body as Record<string, unknown>
-        Object.assign(room, { name: undefined, notice: undefined, mode: undefined, admin: undefined, members: undefined }, patch)
+        const rooms = state.rooms ?? []
+        const index = rooms.findIndex(room => room.id === body.id)
+        if (index < 0) throw Object.assign(new Error('Unknown group'), { code: 'bot/not-found' })
+        rooms[index] = patchRoom(rooms[index], body)
         state.revision += 1; touch()
         return { ok: true }
       }
@@ -160,7 +161,7 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         const id = `r-${Math.random().toString(36).slice(2, 8)}`
         const members = (Array.isArray(body.members) ? body.members : []).map(String)
         const name = members.map(id => state.bots.find(b => b.id === id)?.name).filter(Boolean).join(', ') || 'New group'
-        state.rooms = [...(state.rooms ?? []), { id, name, members, createdAt: Date.now() }]
+        state.rooms = [...(state.rooms ?? []), { id, name, members, admin: typeof body.admin === 'string' ? body.admin : members[0], createdAt: Date.now() }]
         state.revision += 1; touch()
         return { id }
       }
