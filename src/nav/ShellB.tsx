@@ -17,20 +17,21 @@ import { hostText, t } from '../ui/i18n.ts'
 import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, RoomAvatar } from '../ui/marks.tsx'
-import { ArrowDownIcon, BoardIcon, ChevronRightIcon, ClockIcon, FolderIcon, GearIcon, MonitorIcon, PlusIcon, SearchIcon, SidebarIcon, SideIcon, TransferIcon } from '../ui/icons.tsx'
+import { ArrowDownIcon, BoardIcon, ChevronRightIcon, ClockIcon, DotsIcon, FolderIcon, GaugeIcon, GearIcon, MonitorIcon, PlusIcon, SearchIcon, SidebarIcon, SideIcon, TransferIcon } from '../ui/icons.tsx'
 import { ChatView, prefetchChat } from '../screens/Chat.tsx'
 import { chatLayout } from '../screens/chat/layout.ts'
 import { SessionsButton, SessionSheet, useSessionsAvailable } from '../screens/chat/sessions.tsx'
 import { modelOf } from '../screens/model-menu.tsx'
 import { isLocalModel } from '../team/bot-details.ts'
-import { parallelSessions } from '../team/bot-sessions.ts'
+import { SessionIdLine } from '../ui/copy-id.tsx'
+import { conversationOfPart, currentPart, parallelSessions } from '../team/bot-sessions.ts'
 import { NeedsYou } from '../screens/NeedsYou.tsx'
 import { Settings } from '../screens/Settings.tsx'
 import { TeamList, type ChatTarget } from '../screens/TeamList.tsx'
 import { Automation } from '../screens/automation.tsx'
 import { boardCommentTarget } from '../team/work-board-link.ts'
 import { WorkBoardScreen } from '../screens/work-board.tsx'
-import { BotDetails, NewBot, NewGroup, GroupDetails, GroupSettings, Memory, Folder, Usage, Computers, Secrets } from '../screens/manage.tsx'
+import { Row, BotDetails, NewBot, NewGroup, GroupDetails, GroupSettings, Memory, Folder, Usage, Computers, Secrets } from '../screens/manage.tsx'
 import { GodbotAgent, Connectors, Capabilities, TeamUsage, Location, Diagnostics, About } from '../screens/settings-pages.tsx'
 import { LocalAgents } from '../screens/local-agents.tsx'
 import { WorkbenchMaintenance } from '../screens/workbench-maintenance.tsx'
@@ -41,7 +42,7 @@ import type { Bot, Room } from '../connection.ts'
 import { pendingCountOf } from './pending.ts'
 import { activeChatTarget, openChat } from './open-chat.ts'
 import { Sheet, SheetHeader } from './sheet.tsx'
-import { SidebarMenu, type SidebarMenuView } from './sidebar-menu.tsx'
+import { ActionPanel, SidebarMenu, type SidebarMenuView } from './sidebar-menu.tsx'
 import { lastChatKey, lastChatOf, primaryBot, type RosterEntry, type RosterSection } from './sidebar-roster.ts'
 
 const Stack = createNativeStackNavigator()
@@ -162,6 +163,10 @@ function DrawerContent() {
             style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
             <ClockIcon size={18} color={p.ink2} />
           </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={t('Team usage')} onPress={() => openScreen('Settings', { screen: 'TeamUsage' })}
+            style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
+            <GaugeIcon size={18} color={p.ink2} />
+          </Pressable>
           {!DEMO && (
             <Pressable accessibilityRole="button" accessibilityLabel={t('File Transfer')} onPress={() => { drawer.close(); computers.transfers() }}
               style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
@@ -207,9 +212,10 @@ function Pill({ title, bot, room, bots, conversation, model }: {
   title: string; bot?: Parameters<typeof Avatar>[0]['bot']; room?: Room; bots: Bot[]; conversation: boolean; model?: string
 }) {
   const { p, dark } = useTheme()
+  const compact = useWindowDimensions().width < 360 && !!bot
   if (conversation && bot) return (
     <View style={styles.conversationIdentity}>
-      <Avatar bot={bot} dark={dark} size={24} ring={p.main} />
+      {!compact && <Avatar bot={bot} dark={dark} size={24} ring={p.main} />}
       <View style={styles.conversationTitle}>
         <Text style={[typeScale.rowPreview, { color: p.ink, fontWeight: '600' }]} numberOfLines={1}>{title}</Text>
         {model ? <Text style={[typeScale.caption, { color: p.ink2 }]} numberOfLines={1}>{model}</Text> : null}
@@ -217,11 +223,40 @@ function Pill({ title, bot, room, bots, conversation, model }: {
     </View>
   )
   return (
-    <View style={[styles.pill, { backgroundColor: p.card, borderColor: p.line2 }]}>
-      {bot ? <Avatar bot={bot} dark={dark} size={24} ring={p.card} /> : room ? <RoomAvatar room={room} bots={bots} dark={dark} size={24} ring={p.card} /> : null}
-      <Text style={{ color: p.ink, fontSize: 14, lineHeight: 20, fontWeight: '500', marginLeft: bot || room ? 8 : 0, flexShrink: 1 }} numberOfLines={1}>{title}</Text>
+    <View style={[styles.pill, { backgroundColor: p.card, borderColor: p.line2 }, compact && { paddingHorizontal: 6 }]}>
+      {bot && !compact ? <Avatar bot={bot} dark={dark} size={24} ring={p.card} /> : room ? <RoomAvatar room={room} bots={bots} dark={dark} size={24} ring={p.card} /> : null}
+      <Text style={{ color: p.ink, fontSize: 14, lineHeight: 20, fontWeight: '500', marginLeft: !compact && (bot || room) ? 8 : 0, flexShrink: 1 }} numberOfLines={1}>{title}</Text>
     </View>
   )
+}
+
+function BotTools({ bot }: { bot: Bot }) {
+  const navigation = useNavigation<NavigationProp<ParamListBase>>()
+  const [open, setOpen] = useState(false)
+  const close = () => setOpen(false)
+  const show = (screen: string, params: object) => {
+    close()
+    navigation.navigate(screen, params)
+  }
+  const botId = bot.id
+  const usage = () => show('Usage', { botId, name: bot.name, local: isLocalModel(bot.appliedModel ?? bot.model) || isLocalModel(bot.engine) })
+  return <>
+    <IconButton label={t("{name}'s usage", { name: bot.name })} size="lg" variant="ghost" onPress={usage}>
+      <GaugeIcon size={21} />
+    </IconButton>
+    <IconButton label={t('Chat tools')} size="lg" variant="ghost" onPress={() => setOpen(true)}>
+      <DotsIcon />
+    </IconButton>
+    {open ? <ActionPanel title={bot.name} close={close}>
+      <View style={{ paddingHorizontal: 16 }}>
+        <SessionIdLine id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} />
+      </View>
+      <Row label={t('Usage')} onPress={usage} />
+      <Row label={t('Browser')} onPress={() => show('BotBrowser', { bot })} />
+      <Row label={t('Computer')} onPress={() => show('BotComputer', { botId })} />
+      <Row label={t('View Bot work')} onPress={() => show('WorkBoard', { filters: { owner: botId } })} />
+    </ActionPanel> : null}
+  </>
 }
 
 function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions }: { title: string; bot?: Parameters<typeof Avatar>[0]['bot']; room?: Room; bots?: Bot[]; onMenu: () => void; onPill?: () => void; onSide?: () => void; sessions?: React.ReactNode }) {
@@ -249,8 +284,9 @@ function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions 
             : onPill !== undefined ? <Pressable accessibilityRole="button" onPress={onPill} style={{ maxWidth: '100%' }}>{identity}</Pressable> : identity}
       </View>
       {sessions}
+      {bot ? <BotTools key={bot.id} bot={bot} /> : null}
       {onSide !== undefined ? (
-        <IconButton label={t('Side chat')} size="lg" variant="ghost" hitSlop={8} onPress={onSide}>
+        <IconButton label={t('Side chat')} size="lg" variant="ghost" onPress={onSide}>
           <SideIcon size={20} color={p.ink2} />
         </IconButton>
       ) : <View style={{ width: 44 }} />}

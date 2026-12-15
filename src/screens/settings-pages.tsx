@@ -1,5 +1,5 @@
 // Modified for Godbot. See NOTICE.
-import { Children, Fragment, useEffect, useRef, useState } from 'react'
+import { Children, Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { useIsFocused } from '@react-navigation/native'
 import { Linking, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -7,6 +7,7 @@ import { confirmDanger, Sheet, SheetHeader, useInSheet } from '../nav/sheet.tsx'
 import * as Clipboard from 'expo-clipboard'
 import { connectorActionOf, connectorRows, type ConnectorPending, type ConnectorRow } from '../team/connectors.ts'
 import { capabilityStatusFor, capabilityStatusText, unapprovedCapabilitiesFor } from '../team/capabilities.ts'
+import { teamUsageTotals, usageOwnerName, type TeamUsageView } from '../team/team-usage.ts'
 import { useTeam } from '../team/context.tsx'
 import { keyEditable, keyOutside, keyState, type ProviderKey } from '../team/provider-key.ts'
 import { useAppUpdate, type AppUpdateCheck } from '../team/app-update-context.tsx'
@@ -676,32 +677,37 @@ export function Capabilities({ navigation }: any) {
 }
 
 export function TeamUsage({ navigation }: any) {
-  const { call } = useTeam()
-  // The computer's usage view (usage.js): hourly rows of
-  // [hour, owner, model, kind, input, cacheRead, cacheWrite, output, calls].
-  const [view, setView] = useState<{ owners?: { name: string; kind: string; deleted?: boolean }[]; models?: { name: string }[]; rows?: number[][] } | null>(null)
+  const { call, online, hello } = useTeam()
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const [view, setView] = useState<TeamUsageView | null>(null)
   useEffect(() => {
-    void call('usage', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }).then(v => setView(v as typeof view)).catch(() => {})
-  }, [])
-  const rows = (view?.rows ?? []) as unknown as [string, number, number, string, number, number, number, number, number][]
-  const sum = (pick: (row: typeof rows[number]) => boolean) => rows.filter(pick).reduce((total, row) => ({ input: total.input + row[4] + row[5] + row[6], output: total.output + row[7] }), { input: 0, output: 0 })
-  const all = sum(() => true)
-  const fmt = (n: number) => n.toLocaleString()
-  const owners = (view?.owners ?? []).map((owner, index) => ({ owner, total: sum(row => row[1] === index) })).filter(entry => entry.total.input + entry.total.output > 0)
-  const models = (view?.models ?? []).map((model, index) => ({ model, total: sum(row => row[2] === index) })).filter(entry => entry.total.input + entry.total.output > 0)
+    if (!online) return
+    let active = true
+    setFailed(false)
+    void call('usage', { timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+      .then(v => { if (active) setView(v as typeof view) }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [call, online, hello?.boot, attempt])
+  const all = useMemo(() => view && teamUsageTotals(view), [view])
   return (
     <Screen><Back title={t('Usage')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Section label={t('Usage')}>
-          <Row label={t('Tokens in')} value={view === null ? '—' : fmt(all.input)} />
-          <Row label={t('Tokens out')} value={view === null ? '—' : fmt(all.output)} />
+        <Section label={t('Team usage')}>
+          {!online ? <Row label={t('Connect to the computer to refresh usage.')} />
+            : failed ? <Row label={t('Try again')} hint={t('Could not load usage.')} onPress={() => setAttempt(value => value + 1)} /> : null}
+          <Row label={t('Local agent usage')} onPress={() => navigation.navigate('LocalAgentUsage')} />
+          <Row label={t('Tokens in')} value={all?.input.toLocaleString() ?? '—'} />
+          <Row label={t('Tokens out')} value={all?.output.toLocaleString() ?? '—'} />
         </Section>
-        <Section label={t('Bots')}>
-          {owners.map(({ owner, total }, index) => <Row key={index} label={owner.name} value={fmt(total.input + total.output)} />)}
-        </Section>
-        <Section label={t('Models')}>
-          {models.map(({ model, total }, index) => <Row key={index} label={model.name} value={fmt(total.input + total.output)} />)}
-        </Section>
+        {all && !all.owners.length ? <Row label={t('No usage yet')} /> : null}
+        {all?.owners.length ? <Section label={t('Bots')}>
+          {all.owners.map(({ owner, tokens }, index) => <Row key={index} label={owner.name || t(usageOwnerName(owner))}
+            hint={owner.deleted && owner.name ? t('Deleted') : undefined} value={tokens.toLocaleString()} />)}
+        </Section> : null}
+        {all?.models.length ? <Section label={t('Models')}>
+          {all.models.map(({ model, tokens }, index) => <Row key={index} label={model.name || t('Unknown model')} value={tokens.toLocaleString()} />)}
+        </Section> : null}
       </ScrollView>
     </Screen>
   )

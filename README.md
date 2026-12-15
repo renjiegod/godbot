@@ -50,6 +50,7 @@ Choose a project you trust. Open the same Bot chat you use on your computer and 
 ## More ways to work
 
 - **Coordinate multiple agents.** Send files in chat, follow live tool calls in a group, or stop a member’s current run. In a one-on-one chat, type `@` to find Bots on connected workbenches by computer, section, or name.
+- **Check usage.** Tap the gauge at the top of a Bot chat to see its usage and local agent details. The gauge in the team drawer shows team totals. Open **Chat tools** (…) for the browser, computer, session ID and Bot work.
 - **Schedule a follow-up.** Open **Automation** to schedule a message, review past runs, or pause a recurring task. You can also manage Bots and groups, check usage, and review memory and settings.
 - **Move files between devices.** In **File Transfer**, select another device on the same relay account. Send text, links, or original files for later pickup. Double-tap an image to zoom or long-press to copy or save it. **File Transfer → Settings** controls retention, which defaults to seven days.
 

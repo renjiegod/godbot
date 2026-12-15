@@ -561,6 +561,50 @@ async function main() {
     r.write = `update-bot workDir → ${target} (no folder-pick, no folder-list on a ${folders.picker} computer)`
   })
 
+  await page('chat-tools', 'local-agent-usage · usage', async (r) => {
+    await openChatOf(main.name)
+    shot('chat-header')
+    await tapOn('the chat tools menu', 'Chat tools')
+    for (const label of ['Copy session ID', 'Browser', 'Computer', 'View Bot work']) await wait(label, label)
+    shot('chat-tools')
+    await tapOn('dismiss tools', 'Cancel')
+    await tapOn('the usage gauge', `${main.name}'s usage`)
+    if (!find(ui(), 'Refresh usage')) await tapOn('the Bot’s local agent tab', 'Local agent usage')
+    await wait('the Bot’s local totals', 'Godbot session tokens')
+    await tapOn('refresh this Bot', 'Refresh usage')
+    const usage = await channel('local-agent-usage', { botId: main.id })
+    if (usage.bot?.id !== main.id) throw new Error('Host did not scope usage to the Main Bot')
+    for (const [label, period] of [['Today (UTC)', 'today'], ['This month (UTC)', 'month'], ['Last 7 days', 'week']]) {
+      await tapOn(label, label)
+      const totals = usage.totals[period]
+      const expected = totals.reports ? `${totals.tokens.toLocaleString('en-US')} ${totals.tokens === 1 ? 'token' : 'tokens'}`
+        : totals.unreported ? 'Tokens unreported' : 'No usage yet'
+      await waitFor(nodes => {
+        const row = find(nodes, 'Godbot session tokens')
+        return row && findInRow(nodes, row, expected)
+      }, `${label} for this Bot: ${expected}`)
+    }
+    shot('chat-usage')
+    tap(await scrollTo(nodes => find(nodes, 'All local agents'), 'all agent shortcut'))
+    await wait('the full list', 'Local agents')
+    await tapOn('back to the Bot', 'Back')
+    await wait('the Bot’s usage title', `${main.name}'s usage`)
+    await tapOn('back to chat', 'Back')
+    await openDrawer()
+    await tapOn('the team gauge', 'Team usage')
+    const teamView = await channel('usage', { timeZone: 'UTC' })
+    const input = teamView.rows.reduce((sum, row) => sum + row[4] + row[5] + row[6], 0)
+    await waitFor(nodes => {
+      const row = find(nodes, 'Tokens in')
+      return row && findInRow(nodes, row, input.toLocaleString('en-US'))
+    }, 'team input including cached tokens')
+    shot('team-gauge')
+    await tapOn('the local agents link', 'Local agent usage')
+    await wait('the team’s local agent totals', 'Godbot session tokens')
+    r.read = 'Chat tools, Bot usage across three periods, all agents and team usage'
+    r.write = '(read only)'
+  })
+
   await page('bot-usage', 'usage-summary · run-stats', async (r) => {
     const summary = await channel('usage-summary', { botId: main.id })
     await openBotDetails(main.name)

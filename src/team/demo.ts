@@ -264,6 +264,7 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         const periods = { today: measured, week: measured, month: measured }
         return {
           asOf: new Date().toISOString(), ledgerStatus: 'ready', totals: periods,
+          ...(body.botId ? { bot: { id: String(body.botId), name: state.bots.find(bot => bot.id === body.botId)?.name ?? '' } } : {}),
           providers: [{
             route: 'local-codex-cli', name: 'Codex CLI', available: true, periods,
             configuredAccounts: [{ id: null, name: null, available: true }],
@@ -272,13 +273,13 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         } satisfies LocalAgentUsageView
       }
       case 'usage': return {
-        total: { input: 402100, output: 90300 },
-        bots: [
-          { name: 'GodBot', input: 152100, output: 40100 }, { name: 'Writer', input: 120100, output: 30400 },
-          { name: 'Coder', input: 80000, output: 13000 }, { name: 'Researcher', input: 50000, output: 6800 },
-        ],
-        models: [
-          { name: 'DeepSeek v4.1', input: 300100, output: 70100 }, { name: 'DeepSeek Flash', input: 102000, output: 20200 },
+        owners: ['GodBot', 'Writer', 'Coder', 'Researcher'].map(name => ({ kind: 'bot', name })),
+        models: [{ name: 'DeepSeek v4.1' }, { name: 'DeepSeek Flash' }],
+        rows: [
+          ['2026-01-01 00', 0, 0, 0, 152100, 0, 0, 40100, 1],
+          ['2026-01-01 00', 1, 0, 0, 120100, 0, 0, 30400, 1],
+          ['2026-01-01 00', 2, 1, 0, 80000, 0, 0, 13000, 1],
+          ['2026-01-01 00', 3, 1, 0, 50000, 0, 0, 6800, 1],
         ],
       }
       case 'update-check': return { update: { phase: 'current', latest: '0.1.2', available: false, checkedAt: Date.now() - 3600e3, source: 'registry' }, dsh: { phase: 'installed', installed: '0.0.1', available: false } }

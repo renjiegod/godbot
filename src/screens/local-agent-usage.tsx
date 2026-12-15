@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { DEMO, useTeam } from '../team/context.tsx'
 import {
-  agentAccounts, hasUsage, LOCAL_AGENT_USAGE, sortAgents, usagePeriods,
+  agentAccounts, hasUsage, LOCAL_AGENT_USAGE, matchesUsageScope, sortAgents, usagePeriods,
   type AccountQuota, type LocalAgent, type LocalAgentUsageView, type UsagePeriod, type UsageTotals,
 } from '../team/local-agent-usage.ts'
 import { t } from '../ui/i18n.ts'
@@ -101,7 +101,41 @@ function AgentDetails({ agent, period, asOf, online }: { agent: LocalAgent; peri
   </View>
 }
 
-function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: boolean }) {
+function BotBreakdown({ view, period, online }: { view: LocalAgentUsageView; period: UsagePeriod; online: boolean }) {
+  const { agent, providers, history } = view
+  const [expanded, setExpanded] = useState(false)
+  const totals = view.totals[period]
+  return <>
+    <Section label={t('Local agent usage')}>
+      <Row label={t('Godbot session tokens')} value={tokenText(totals)} hint={missingCalls(totals)} />
+      {totals.reports ? <View style={styles.details}><TokenBreakdown totals={totals} /></View> : null}
+      {agent ? <View style={styles.details}>
+        <UsageNote>{[agent.name, agent.accountName ?? agent.accountId ?? t('On this computer')].join(' · ')}</UsageNote>
+        {agent.quotaSupported && online ? <>
+          <SavedQuota key={JSON.stringify([agent.route, agent.accountId, view.asOf])} route={agent.route} id={agent.accountId} available={agent.available} />
+          <UsageNote>{t('Quota is shared by all Bots using this account.')}</UsageNote>
+        </> : null}
+      </View> : null}
+    </Section>
+    {providers.filter(provider => hasUsage(provider.periods?.[period])).map(provider =>
+      <Section key={provider.route} label={provider.name}>
+        {provider.accounts?.filter(account => hasUsage(account.periods[period])).map(account =>
+          <View key={JSON.stringify([account.attribution, account.accountId])} style={styles.details}>
+            <UsageNote>{account.attribution === 'unknown' ? t('Unknown account') : account.name ?? account.accountId ?? t('On this computer')} · {tokenText(account.periods[period])}</UsageNote>
+            {account.models.filter(model => hasUsage(model.periods[period])).map(model =>
+              <UsageNote key={model.model ?? ''}>{model.model ?? t('Unknown model')} · {tokenText(model.periods[period])}</UsageNote>)}
+          </View>)}
+      </Section>)}
+    {history?.some(hasUsage) ? <Section label={t('Last 7 days')}>
+      <Row label={t('Daily usage (UTC)')} expanded={expanded} onPress={() => setExpanded(!expanded)} />
+      {expanded ? history.map(day => <Row key={day.date} label={day.date} value={tokenText(day)} />) : null}
+    </Section> : null}
+  </>
+}
+
+function LocalAgentUsagePanel({ online, canRead, botId, openAll }: {
+  online: boolean; canRead: boolean; botId?: string; openAll?: () => void
+}) {
   const { call } = useTeam()
   const { p } = useTheme()
   const focused = useIsFocused()
@@ -110,6 +144,7 @@ function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: b
   const [route, setRoute] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(false)
+  const [unsupported, setUnsupported] = useState(false)
   const request = useRef(0)
   const refresh = useCallback(async (refreshHistory = false) => {
     const ticket = ++request.current
@@ -118,9 +153,12 @@ function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: b
     try {
       const deadline = Date.now() + 60_000
       while (ticket === request.current) {
-        const value = await call(LOCAL_AGENT_USAGE, { refreshHistory }) as LocalAgentUsageView
+        const value = await call(LOCAL_AGENT_USAGE, { botId, refreshHistory }) as LocalAgentUsageView
         if (ticket !== request.current) break
-        setView(value)
+        const matches = matchesUsageScope(value, botId)
+        setUnsupported(!matches)
+        setView(matches ? value : null)
+        if (!matches) break
         if (!refreshHistory || !value.historyScanning || Date.now() >= deadline) break
         await new Promise(resolve => setTimeout(resolve, 700))
       }
@@ -129,7 +167,7 @@ function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: b
     } finally {
       if (ticket === request.current) setLoading(false)
     }
-  }, [call])
+  }, [call, botId])
   useEffect(() => {
     if (focused && online && canRead) void refresh()
     else setLoading(false)
@@ -153,12 +191,13 @@ function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: b
     </View>
     <View style={styles.notice}>
       {!online ? <UsageNote>{t('Connect to the computer to refresh usage.')}</UsageNote> : null}
+      {unsupported ? <UsageNote>{t('Update Godbot on this computer to see local agent usage.')}</UsageNote> : null}
       {error ? <UsageNote>{t('Could not load local agent usage.')}</UsageNote> : null}
       {view?.historyScanning ? <UsageNote>{t('Session history is still being indexed.')}</UsageNote> : null}
       {view?.ledgerStatus === 'unavailable' ? <UsageNote>{t('Some usage records are unavailable.')}</UsageNote> : null}
       {view?.asOf ? <UsageNote>{t('Usage updated {time}', { time: localDate(view.asOf) })}</UsageNote> : null}
     </View>
-    {view ? <>
+    {view && botId !== undefined ? <BotBreakdown view={view} period={period} online={online} /> : view ? <>
       <Section label={t('All local agents')}>
         <Row label={t('Godbot session tokens')} value={tokenText(totals)} hint={missingCalls(totals)} />
       </Section>
@@ -176,17 +215,22 @@ function LocalAgentUsagePanel({ online, canRead }: { online: boolean; canRead: b
         })}
       </Section> : null}
     </> : null}
+    {openAll ? <Section label={t('Team')}><Row label={t('All local agents')} onPress={openAll} /></Section> : null}
   </ScrollView>
 }
 
-export function LocalAgentUsage({ navigation }: { navigation: { goBack: () => void } }) {
-  const { online, hello } = useTeam()
+export function LocalUsageContent({ botId, openAll }: { botId?: string; openAll?: () => void }) {
+  const { online, hello, computer } = useTeam()
   const canRead = DEMO || hello?.capabilities.includes(LOCAL_AGENT_USAGE) === true
+  return hello && !canRead
+    ? <View style={styles.notice}><UsageNote>{t('Update Godbot on this computer to see local agent usage.')}</UsageNote></View>
+    : <LocalAgentUsagePanel key={JSON.stringify([computer?.hostDeviceId, hello?.boot, botId])} online={online} canRead={canRead} botId={botId} openAll={openAll} />
+}
+
+export function LocalAgentUsage({ navigation }: { navigation: { goBack: () => void } }) {
   return <Screen>
     <Back title={t('Local agent usage')} onBack={navigation.goBack} />
-    {hello && !canRead
-      ? <View style={styles.notice}><UsageNote>{t('Update Godbot on this computer to see local agent usage.')}</UsageNote></View>
-      : <LocalAgentUsagePanel key={hello?.boot} online={online} canRead={canRead} />}
+    <LocalUsageContent />
   </Screen>
 }
 

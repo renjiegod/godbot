@@ -110,7 +110,7 @@ export function SessionsButton({ bot, onPress }: { bot: Bot; onPress: () => void
   const hint = [background > 0 ? t('{count} running in the background', { count: background }) : '', waiting > 0 ? t('Waiting for your answer') : ''].filter(Boolean).join(', ')
   return (
     <Pressable testID="chat-sessions" accessibilityRole="button" accessibilityLabel={t('Sessions')} accessibilityHint={hint || undefined}
-      onPress={onPress} hitSlop={8} style={styles.button}>
+      onPress={onPress} style={styles.button}>
       <ChatsIcon size={21} color={p.ink2} />
       {waiting > 0 || running > 0 ? <View style={[styles.buttonDot, { backgroundColor: waiting > 0 ? p.accent : p.green, borderColor: p.main }]} /> : null}
     </Pressable>
