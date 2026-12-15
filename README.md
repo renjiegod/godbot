@@ -4,75 +4,75 @@
 
 <h1>Godbot</h1>
 
-<p><strong>在 Mac 上写代码，让 Linux 上的 Bot 跑测试，出门后用手机查日志。</strong></p>
+<p><strong>Code on your Mac, have a Bot run tests on Linux, and check the logs from your phone.</strong></p>
 
-<p>Godbot 把分布在多台电脑上的 Codex、Claude Code 等编程 Agent 连成一个团队。<br>在单聊里 <code>@</code> 远程 Bot，结果直接回到原对话。你也能从浏览器或 Android 打开远程终端、控制 Mac 桌面。</p>
+<p>Godbot connects Codex, Claude Code, and other coding agents across your computers.<br>Mention a remote Bot with <code>@</code> and get results in the same chat. From your browser or Android, open a remote terminal or control a Mac desktop.</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.en.md">English</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<a href="docs/demo/godbot-zh.mp4?raw=1"><img src="docs/demo/review-zh.gif" width="880" alt="审查员发现 README 的测试命令有误。从聊天打开工作卡，核对证据和测试结果，填写验收意见，再回到执行会话。"></a>
+<a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
 
-<p><sub><a href="docs/demo/godbot-zh.mp4?raw=1">完整演示 · 19 秒 MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">深色界面截图</a>　·　演示在独立工作台录制，使用示例项目和预设回复。</sub></p>
+<p><sub><a href="docs/demo/godbot-en.mp4?raw=1">Full demo · 19-second MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">Dark mode screenshot</a>　·　Recorded in an isolated workbench with a sample project and scripted replies.</sub></p>
 
 </div>
 
-## 快速开始
+## Quick start
 
-在 **macOS 或 Linux** 终端运行一条命令，支持 arm64 和 amd64。安装器会校验发布者签名和 SHA-256，以当前用户身份启动服务。Linux 无需 systemd。
+Run this in a **macOS or Linux** terminal on arm64 or amd64. The installer verifies the publisher signature and SHA-256 checksum and starts Godbot under your user account. Linux works without systemd.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
 ```
 
-桌面安装完成后会自动打开工作台。下次运行 `godbot open`，或在同一浏览器访问 [127.0.0.1:3090](http://127.0.0.1:3090/)。[通过 SSH 安装或只装 CLI](#安装选项)
+On a desktop, the workbench opens automatically. To return, run `godbot open` or visit [127.0.0.1:3090](http://127.0.0.1:3090/) in the same browser. [SSH and CLI-only installs](#installation-options)
 
-### 发第一条消息
+### Send your first message
 
-用你熟悉的方式接入第一个 Bot。
+Choose how to connect your first Bot.
 
-- **已经在用编程 CLI？** 用运行 Godbot 的系统账号安装并登录 Codex、Claude Code、OpenCode、Antigravity、Cursor CLI 或 DeepSeek Harness。从侧栏新建 Bot，选中对应 Agent 和项目目录，选择 **CLI 默认** 可沿用它的配置。[本机 CLI 登录指南][cli]
-- **想直接用模型 API？** 在 **设置 → 本地 Agent → Godbot** 添加模型服务商，再到 **GodBot** 聊天顶部选模型。也可以在新建 Bot 时选择内置 Agent 并配置服务商。
+- **Already using a coding CLI?** Install and sign in to Codex, Claude Code, OpenCode, Antigravity, Cursor CLI, or DeepSeek Harness as the user running Godbot. Create a Bot in the sidebar, select that agent and a project folder, and choose **CLI default** to keep its settings. [CLI sign-in guide (中文)][cli]
+- **Prefer a model API?** Add a provider in **Settings → Local agents → Godbot** and pick a model at the top of the **GodBot** chat. You can also set up the built-in agent while creating a Bot.
 
-> 新建 Bot 默认拥有**完全权限**。第一次试用建议选择示例项目，先在 **Bot 详情** 确认权限、工作目录和工具。工作台和团队数据默认保存在本机 `~/.godbot`，模型请求会发给你选择的服务商。
+> New Bots start with **Full access**. Try a sample project first and check the working folder, tools, and permissions in **Bot Details**. Godbot stores team data on the host in `~/.godbot` by default. Model requests go to your chosen provider.
 
-## 分布式通信
+## Cross-machine messaging
 
-在两台电脑上打开 Godbot，从 Web 侧栏底部的 **账户 → 中继账号** 注册或登录同一个中继账号。部分中继支持用 GitHub 登录。两端主动连接中继，工作台之间的消息端到端加密，无需开放入站端口。
+Open Godbot on both computers. In the Web sidebar, select **Account → Relay account** and use the same relay account on both machines. Some relays support GitHub sign-in. Both computers make outbound connections to the relay. Messages between workbenches are end-to-end encrypted, and you don’t need to open inbound ports.
 
-同一个项目在 Mac 上测试通过，在 Linux 上却失败了？在 Mac 上和 Codex 单聊时输入 `@`，按电脑名和分组选中 Linux 上的测试 Bot，请它复现问题。
+Suppose a test passes on your Mac but fails on Linux. In a direct chat with Codex, type `@` and select the Linux test Bot by computer and group. Ask it to reproduce the failure.
 
-> 请在你的项目目录里运行 `npm test`，把当前提交号、第一个失败用例和报错原文发回来。
+> Run `npm test` in your project folder. Send back the current commit hash, the first failing test, and the exact error.
 
-测试 Bot 用 Linux 上的代码和工具跑测试，结果默认回到原对话。你可以接着让 Codex 核对两台电脑的代码版本，排查失败原因。**跨机发消息无需配置工作节点。**
+The Bot uses the code and tools on the Linux machine. By default, its reply comes back to the same chat on your Mac. Ask Codex to check whether the commits match and investigate the failure. **You can message a remote Bot without setting up a worker.**
 
-- **让 Bot 传回测试报告。** 同一中继账号下，两个 Bot 可以随消息和回复互传工作区文件，每个方向最多 8 个、合计 256 MiB。两端工作台版本须兼容，且两个 Bot 均未绑定沙箱。
-- **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
+- **Ask for the test report.** Bots on the same relay account can attach workspace files to messages and replies, up to eight files totaling 256 MiB each way. Both workbenches must support attachments and both Bots must run outside sandboxes.
+- **Delegate routine tests.** Invite the Linux machine under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
 
-## 远程控制
+## Remote control
 
-在另一台电脑上，打开 **远程访问 → 工作台**，选中目标电脑，点 **打开工作台** 就能查看它的会话和工作看板。点左下角的 **本机** 返回。
+On another computer, select the target under **Remote Access → Workbenches** and choose **Open workbench** to see its conversations and work board. Choose **This device** in the lower left to return.
 
-在远程工作台的聊天右上角，点 **用量** 可查看当前 Bot 在目标电脑上的会话用量和账号额度。群聊的搜索按钮可查找消息并查看上下文。两端都需要支持相应功能。
+In a remote chat, choose **Usage** at the top right to see that Bot’s usage and account quota on the target computer. In a group, use **Search this group** to find messages and their context. Both hosts must support each tool.
 
-在远程会话里，点 Bot 回复中的工作目录文件链接或消息附件，可以预览和下载到本机。图片直接显示，点击可放大。文件由原消息所在的电脑读取，单个文件最大 16 MiB，UTF-8 文本预览上限为 2 MiB。两台电脑都需更新到支持会话文件的版本，目标工作台需处于可写模式。
+In a remote chat, click a link to a workspace file in a Bot reply or select a message attachment to preview or download it. Images appear inline and open at full size when clicked. The source computer serves files up to 16 MiB and the viewer previews UTF-8 text up to 2 MiB. Both computers need chat file support and the target workbench must be writable.
 
-**原生 Agent** 可在原生终端和原生对话间切换，两者接管同一条 Bot 私聊。请先在支持的 CLI 上发一条消息，建立原生会话。**网页浏览器** 可查看或接管这个 Bot 的浏览器。这两项沿用目标电脑的远程访问授权，按需在目标端批准。切到后台或断开连接会结束远程终端并交还聊天。
+**Native Agent** lets you switch between terminal and conversation views of the same Bot chat. Send a message to a supported CLI first to establish a session. **Browser** lets you view or take over that Bot’s browser. Both tools follow the target computer’s remote access policy. Approve the request there if prompted. Backgrounding the tab or disconnecting ends the remote terminal and returns control to chat.
 
-要亲自排查问题，先在目标电脑上选择 **远程访问 → 本机终端与桌面 → 开启无人值守访问**。同一中继账号的设备此后无需逐次批准即可连接，**请只对可信设备开启**。
+To use the terminal or desktop, first select **Remote Access → Terminal & desktop on this device → Enable unattended access** on the target. Devices on the same relay account can then connect without approval for each session. **Enable this only for trusted devices.**
 
-在远程工作台点 **终端与桌面**，或在 [Android 手机](#android-与远程工作台)上进入 **远程访问**。
+Select **Terminal & desktop** in the remote workbench or **Remote Access** on [Android](#android-and-remote-workbench).
 
-- **打开终端**，在 Mac 或 Linux 上查日志、重跑失败的命令。
-- **查看桌面**，先以只读方式查看 Mac 屏幕。目标 Mac 须搭载 Apple 芯片，运行 macOS 14.2 或更新版本，保持解锁并授予 Godbot 录屏权限。要操作键鼠，还需授予辅助功能权限，再点 **请求控制**。机主可随时撤销控制或断开连接。[远程访问指南][remote]
+- **Open terminal** to inspect logs or rerun a command on macOS or Linux.
+- **View desktop** to see apps on an unlocked Apple silicon Mac running macOS 14.2 or later. Sharing requires Screen Recording permission and starts in view-only mode. For keyboard and mouse input, grant Accessibility permission on the Mac and select **Request control** on the viewing device. The owner can revoke control or disconnect at any time. [Remote access guide][remote]
 
-## 从派工到验收
+## From assignment to review
 
-假设新同事照 README 跑测试，得到 `Missing script: "test:unit"`。让两个 Bot 分别查原因、写修订稿。
+A new contributor follows the README and gets `Missing script: "test:unit"`. Give one Bot the job of finding out why and another the job of drafting the fix.
 
 <details>
-<summary>没有现成项目？创建演示里的示例项目</summary>
+<summary>Need a project? Recreate the demo locally</summary>
 
-需要 Node.js 22 或更新版本和 npm。下方命令会在临时目录创建一个小项目，故意保留 README 中的错误命令。将输出的路径用作两个 Bot 的工作目录。
+Use Node.js 22 or newer and npm. This creates a temporary project with a deliberately incorrect command in the README. Use the printed path as the working folder for both Bots.
 
 ```sh
 (
@@ -94,96 +94,94 @@ EOF
 </details>
 
 ```text
-请核对 README 中的测试命令，建一张工作卡，保持项目文件不变。
-请列出实际命令、定义它的文件和测试结果。如果文档有误，给出修改建议。
+Check the README test command. Open a work item and leave the files unchanged.
+Report the command, where it's defined, and the test results. Suggest a correction if needed.
 ```
 
-1. **请审查员查证。** 创建「审查员」和「文档助手」两个普通 Bot，把工作目录指向示例项目。将上面两行发给审查员。
-2. **核对卡片里的证据。** Bot 建卡并提交后，点击聊天中的卡号。在示例项目里，`package.json` 只定义了 `test`，运行 `npm test` 后 3 项测试通过。点卡片上的执行会话可看原始对话，根据证据选择 **验收通过** 或 **退回修改**。
-3. **让文档助手接手。** 在它的单聊里输入 `@`，选择 **会话**，搜索「审查员」，选中刚才那段对话，再发「根据这次审查，写一段可以直接放进 README 的测试说明。」
+1. **Ask the Reviewer to investigate.** Create two regular Bots, Reviewer and Docs, in your sample project. Send the prompt above to the Reviewer in a direct chat.
+2. **Check the evidence.** Once the Bot submits, click the work item number in chat. In the sample project, `package.json` defines only `test` and all three tests pass with `npm test`. Open the linked conversation to see how the Bot reached its conclusion. Choose **Accept evidence** or **Request changes**.
+3. **Hand off to the Docs Bot.** In its chat, type `@`, select **Conversations**, search for the Reviewer, and attach the conversation. Ask “Use this review to draft the testing section for the README.”
 
 <p align="center">
-  <img src="docs/demo/reference-zh.gif" width="800" alt="在文档助手的单聊中输入 @，选择会话并引用审查员的检查结果，文档助手给出修订后的测试说明。">
+  <img src="docs/demo/reference-en.gif" width="800" alt="Type @ in the Docs Bot chat, select Conversations, attach the Reviewer’s findings, and read the new testing instructions.">
 </p>
 
-单聊中可以引用同一工作台上其他普通 Bot 的单聊。每条消息最多引用 3 个会话，只分享最近可见的文字，不会唤醒原 Bot。私密 Bot 和沙箱会话不会出现在列表中。
+In a direct chat, reference up to three conversations with other Bots on the same workbench. Only recent visible text is shared. The original Bot stays idle. Private Bots and sandbox sessions are excluded.
 
-也可以从 **工作看板 → 新建工作项** 选择 **派给 Bot**，指定负责人和验收条件，或在群聊里 `@` 成员一起审查。[工作看板指南][board]
+You can also choose **Work board → New work item → Assign to Bot** to set an owner and acceptance criteria, or mention a group member with `@` to ask for a review. [Work board guide (中文)][board]
 
 <details>
-<summary><strong>怎么选多 Agent 工具？</strong></summary>
+<summary><strong>Exploring other multi-agent tools?</strong></summary>
 
-| 你想先了解 | 可以看看 | 在 Godbot 里试试 |
+| If you’re interested in | Look at | Try this in Godbot |
 | --- | --- | --- |
-| 长期协作的 Bot 团队 | [DS Bot](https://github.com/Fei-Craft/DS-Bot) 的主 Bot 与群聊 | 在群里 `@` 成员分工，在单聊里引用另一位 Bot 的单聊记录 |
-| 多种本机编程工具 | [OpenBot](https://github.com/nightly-labs/openbot) 的本地桌面工作区 | 接手已有的 Codex 或 Claude Code 原生会话，处理完交还聊天 |
-| Bot 操作电脑 | [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 的虚拟机 | 指定私密 Bot，在获批后操作 Mac 上的应用窗口 |
-| 多人共享任务 | [Multica](https://github.com/multica-ai/multica) 的团队看板 | 从手机打开电脑上的工作卡，回看证据和执行会话 |
+| Long-lived teams | Main Bots and group chats in [DS Bot](https://github.com/Fei-Craft/DS-Bot) | Divide up work in a group and reference one Bot’s conversation in another chat |
+| Local coding tools | The desktop workspace in [OpenBot](https://github.com/nightly-labs/openbot) | Take over an existing Codex or Claude Code session, then hand it back to chat |
+| Computer use | Bot virtual machines in [OpenMausBot](https://github.com/milind-soni/OpenMausBot) | Approve a private Bot’s request to operate an app window on your Mac |
+| Shared tasks | The team board in [Multica](https://github.com/multica-ai/multica) | Open a work item from Android and trace the evidence back to the original chat |
 
-这里按各项目 README 介绍的使用场景选例。点击项目名可查看各自最新的支持范围。
+These examples reflect the projects’ own READMEs. Follow the project links for current support details.
 
 </details>
 
-## Android 与远程工作台
+## Android and Remote Workbench
 
-[下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，用电脑上的中继账号登录，选择在线工作台。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
+[Download the Android APK](https://github.com/renjiegod/godbot-app/releases/latest), sign in to the same relay account as your computer, and choose an online workbench. [QR pairing](https://github.com/renjiegod/godbot-app#install-and-pair) is also available.
 
-电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
+Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](https://github.com/renjiegod/godbot-app#remote-access)
 
-在支持文件传输的中继上，还可以用 **文件传输助手** 给同账号设备发送文本、链接和文件。接收端可以稍后领取，默认保留 7 天。
+On supported relays, use **File Transfer Assistant** to send text, links, and files between devices on your account. Pick them up later. The default retention period is seven days.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android 演示团队中的 Bot、群聊和待处理消息">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="Android 聊天里的发布检查图表和交互控件">
-  <br><sub><a href="https://github.com/renjiegod/godbot-app">Godbot Android</a> 内置演示团队</sub>
+  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android team drawer with Bots, groups and messages waiting for you">
+  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="An interactive release checklist and chart in an Android chat">
+  <br><sub>The built-in demo team in <a href="https://github.com/renjiegod/godbot-app">Godbot for Android</a></sub>
 </p>
 
-## 团队协作
+## Working with a team
 
-| 你想做什么 | 从这里开始 |
+| What you want to do | Where to start |
 | --- | --- |
-| 中途补充要求 | 在支持的回合点 **插话**，或点 **排队** 留到下一回合。Web 端也可用 `Cmd/Ctrl+Enter` 排队。 |
-| 临时接手 CLI | 固定使用 Claude Code、Codex 或 Antigravity 的 Bot 完成一轮后，空闲时打开 **原生 Agent**。处理完点 **交还聊天**。接手 OpenCode 原生终端需要完全权限。[原生会话][native] |
-| 分开开发与审查权限 | 为每个 Bot 选择工作目录、技能、MCP 工具和权限。支持的 CLI 可分配独立沙箱账号。[沙箱与多账号][sandbox] · [Agent 路由][routing] |
-| 跟进长任务 | 用 `/goal` 设定完成条件，按需暂停或继续。也可定时执行检查，或让不同 Bot 按验收结果接力。[自动化][automation] · [工作流][workflow] |
-| 查看 Bot 操作 | 从 **网页浏览器** 打开并接手浏览器。Ego Browser 可沿用当前登录状态。私密 Bot 申请操控本机 Mac 窗口时，需要在聊天和 Mac 上确认。[本机窗口授权][mac] |
+| Add a detail mid-task | Choose **Steer** when the current turn accepts follow-ups or **Queue** to wait for the next turn. On the web, `Cmd/Ctrl+Enter` also queues a message. |
+| Take over the CLI | For a Bot assigned to Claude Code, Codex, or Antigravity, finish one turn and open **Native Agent** while idle. Hand it back to chat when you’re done. OpenCode’s native terminal requires Full access. [Native sessions (中文)][native] |
+| Separate development and review | Give each Bot its own folder, skills, MCP tools, and permissions. Supported CLIs can use separate sandbox accounts. [Sandbox accounts (中文)][sandbox] · [Agent routing (中文)][routing] |
+| Follow longer tasks | Set a completion condition with `/goal`. Pause and resume in chat, schedule recurring checks, or route work between Bots based on reviews. [Automation (中文)][automation] · [Workflows (中文)][workflow] |
+| Watch a Bot work | Open **Web browser** to take over a page. Ego Browser can use its current signed-in profile. A private Bot needs approval in chat and on your Mac before acting on a local window. [Window permissions (中文)][mac] |
 
 <details>
-<summary><strong>CLI 登录与聊天截图</strong></summary>
+<summary><strong>CLI setup and screenshots in chat</strong></summary>
 
-- Cursor 可先运行 `cursor-agent login` 或 `agent login`。DeepSeek Harness 需要支持 ACP profile 的 `dsh` 并配置模型服务商。
-- 要在本机 Web 会话分享临时截图，在宿主执行 `godbot publish-image /tmp/task/screenshot.png`，将输出路径用作 Markdown 链接。Godbot 在当前 `GODBOT_HOME` 保存副本，仅已登录的工作台所有者可访问。
+- For Cursor, run `cursor-agent login` or `agent login`. DeepSeek Harness needs a `dsh` build with the ACP profile and a configured model provider.
+- To share a temporary screenshot in a local Web chat, run `godbot publish-image /tmp/task/screenshot.png` on the host. Use the printed path as a Markdown link. Godbot stores a copy in the active `GODBOT_HOME` for signed-in workbench owners.
 
 </details>
 
-## 更新
+## Updates
 
-运行 `godbot upgrade` 校验并安装新版，正在运行的服务会重启。在 **设置 → 关于 Godbot** 可选择自动更新方式。在 Android 团队侧栏的电脑卡片上，点 **更新与重启** 可管理已连接的宿主。[更新说明][update]
+Run `godbot upgrade` to verify and install a release. It restarts the service if it’s running. Configure automatic updates in **Settings → About Godbot** or use **Update & restart** on the host card in the Android team drawer. [Update guide][update]
 
-<a id="安装选项"></a>
+<a id="installation-options"></a>
 <details>
-<summary><strong>安装选项、SSH、服务命令和旧版迁移</strong></summary>
+<summary><strong>Installation options, SSH, service commands, and migration</strong></summary>
 
-- **macOS** 默认安装签名的 `~/Applications/Godbot.app`。从早期命令行版本升级后，运行 `godbot update install-app`，服务正在运行时再执行 `godbot restart`。[旧版凭据迁移][vault]
-- 如果升级后系统已为 Godbot 开启屏幕录制和辅助功能，但工作台仍显示“待授权”或“需重启”，请等任务结束后在这台 Mac 的终端运行一次 `godbot restart`，再用 `godbot open` 打开工作台。
-- **Linux** 使用内置后台进程，重启电脑后可用 `godbot start` 恢复服务。
-- **SSH** 按安装器提示在浏览器所在电脑建立本地转发。在宿主执行 `~/.local/bin/godbot open --print-url`，通过隧道打开一次性登录链接。请勿分享该链接。
-- **仅安装 CLI** 将安装命令末尾改为 `| GODBOT_NO_SERVICE=1 sh`。终端尚未加载 PATH 时可用 `~/.local/bin/godbot`。[安装与服务选项][install]
+- **macOS** installs the signed app in `~/Applications/Godbot.app`. After upgrading from a CLI-only release, run `godbot update install-app` and, if the service is running, `godbot restart`. [Migrating an older credential vault][vault]
+- If macOS has granted Godbot Screen Recording and Accessibility but the workbench shows “Permission needed” or “Restart required” after an update, wait for tasks to finish. Run `godbot restart` once in Terminal on that Mac, then reopen the workbench with `godbot open`.
+- **Linux** uses a built-in supervisor. Run `godbot start` after rebooting.
+- **SSH** users can follow the printed tunnel command on the computer with the browser. Run `~/.local/bin/godbot open --print-url` on the host and open the one-time link through that tunnel. Keep the link private.
+- **CLI only** — end the install command with `| GODBOT_NO_SERVICE=1 sh`. Use `~/.local/bin/godbot` until your shell picks up the PATH change. [Installation and service options][install]
 
-| 命令 | 用途 |
+| Command | Purpose |
 | --- | --- |
-| `godbot open` | 打开本机工作台并登录 |
-| `godbot status` / `godbot --version` | 查看服务状态或已安装版本 |
-| `godbot start` / `godbot stop` / `godbot restart` | 启动、停止或重启服务 |
-| `godbot upgrade` | 校验签名和归档摘要，安装新版 |
+| `godbot open` | Open the local workbench and sign in |
+| `godbot status` / `godbot --version` | Check the service or installed version |
+| `godbot start` / `godbot stop` / `godbot restart` | Start, stop, or restart the service |
+| `godbot upgrade` | Verify the signature and checksum and install the update |
 
 </details>
 
-<a id="从源码安装"></a>
+## Build from source
 
-## 从源码运行
-
-按要构建的[稳定版标签](https://github.com/renjiegod/godbot/releases)检出源码，使用该版本 `go.mod` 指定的 Go 工具链。下面的示例在临时工作区和空闲端口启动，按 Ctrl+C 停止。
+Check out a [stable release tag](https://github.com/renjiegod/godbot/releases) and use the Go toolchain in its `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
 
 ```sh
 git clone --depth 1 --branch v1.1.89 https://github.com/renjiegod/godbot.git
@@ -192,11 +190,11 @@ go build -o ./godbot ./cmd/godbot
 GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
 ```
 
-打开终端打印的一次性登录链接。[工作台指南][guide] · [功能对照](FEATURE_PARITY.md) · [验证记录](VERIFICATION.md)
+Open the one-time sign-in link printed in the terminal. [Workbench guide (中文)][guide] · [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
 
-## 许可证
+## License
 
-Godbot 采用 [MIT 许可证](LICENSE)。第三方组件沿用各自的许可证，详见[第三方声明](THIRD_PARTY_NOTICES)。
+Godbot is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES).
 
 [guide]: docs/user-guide.zh-CN.md#团队工作台
 [cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli
