@@ -6,6 +6,21 @@ import type { Bot, Room, TeamState } from '../connection.ts'
 // The reply's state, or a full reload after a failure, always wins afterwards.
 export const OPTIMISTIC = new Set(['update-bot', 'set-main', 'bot-capability', 'update-room'])
 
+// Apply deltas to the latest host roster, including edits from other clients.
+// A write can be replayed on a snapshot that already contains it.
+export function patchRoom(room: Room, payload: Record<string, unknown>): Room {
+  const { id: _id, add, remove, ...patch } = payload
+  const result: Room = { ...room, ...patch }
+  if (Array.isArray(add) || Array.isArray(remove)) {
+    const members = new Set(result.members)
+    if (Array.isArray(add)) for (const id of add) members.add(id)
+    if (Array.isArray(remove)) for (const id of remove) members.delete(id)
+    result.members = [...members]
+  }
+  if (!result.admin || !result.members?.includes(result.admin)) delete result.admin
+  return result
+}
+
 export function optimistic(team: TeamState | null, endpoint: string, payload: Record<string, unknown>): TeamState | null {
   if (team === null) return null
   switch (endpoint) {
@@ -48,9 +63,8 @@ export function optimistic(team: TeamState | null, endpoint: string, payload: Re
       const rooms = team.rooms ?? []
       const index = rooms.findIndex(room => room.id === payload.id)
       if (index === -1) return team
-      const { id: _id, ...patch } = payload
       const next: Room[] = [...rooms]
-      next[index] = { ...rooms[index], ...patch }
+      next[index] = patchRoom(rooms[index], payload)
       return { ...team, rooms: next }
     }
     default:

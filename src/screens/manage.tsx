@@ -1023,7 +1023,12 @@ export function GroupDetails({ route, navigation }: any) {
           : <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GroupSettings', { roomId: room.id })} style={{ alignItems: 'center', paddingVertical: 14 }}>
               <Text style={[typeScale.small, { color: p.ink3 }]}>{t('Add a notice in group settings')}</Text>
             </Pressable>}
-        <DetailTitle text={t('Members · {count}', { count: members.length })} />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
+          <DetailTitle text={t('Members · {count}', { count: members.length })} />
+          <Pressable accessibilityRole="button" hitSlop={8} onPress={() => navigation.navigate('GroupSettings', { roomId: room.id })}>
+            <Text style={[typeScale.small, { color: p.accent }]}>{t('Manage members')}</Text>
+          </Pressable>
+        </View>
         {members.map(member => {
           const entry = working.find(item => item.botId === member.id)
           const at = memberWork ? workAt(entry) : undefined
@@ -1073,57 +1078,64 @@ export function GroupSettings({ route, navigation }: any) {
   const { p, dark } = useTheme()
   const { team } = useTeam()
   const { run, error } = useWrite(navigation)
+  const [adding, setAdding] = useState(false)
   const room = roomOf(team, route.params?.roomId ?? '')
   if (room === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
   const bots = team?.bots ?? []
   const members = new Set(room.members ?? [])
   const update = (patch: Record<string, unknown>) => void run('update-room', { id: room.id, ...patch })
-  const mode = room.admin !== undefined && bots.some(b => b.id === room.admin) ? (room.mode ?? 'admin') : 'everyone'
+  const current = bots.filter(bot => members.has(bot.id))
+  const outside = bots.filter(bot => !members.has(bot.id) && !bot.private)
+  const hasAdmin = current.some(bot => bot.id === room.admin)
+  const mode = hasAdmin ? (room.mode ?? 'admin') : 'everyone'
   return (
     <Screen title={room.name}>
       <BackRow title={t('Group settings')} onBack={() => navigation.goBack()} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         {error ? <Text style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 10 }]}>{error}</Text> : null}
+        <Section label={t('Members · {count}', { count: current.length })}>
+          {current.map(bot => {
+            const leads = room.admin === bot.id
+            const action = leads ? t('Unset admin') : t('Make admin')
+            return (
+              <View key={bot.id} style={styles.row}>
+                <Avatar bot={bot} dark={dark} size={32} ring={p.card} />
+                <View style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
+                  <Text style={[typeScale.settingsRow, { color: p.ink }]} numberOfLines={1}>{bot.name}</Text>
+                  {leads && <Text style={[typeScale.caption, { color: p.accent }]}>{t('Admin')}</Text>}
+                </View>
+                <Pressable accessibilityRole="button" accessibilityLabel={action + ' · ' + bot.name}
+                  onPress={() => update({ admin: leads ? null : bot.id })} style={{ padding: 10 }}>
+                  <Text style={[typeScale.small, { color: p.accent }]}>{action}</Text>
+                </Pressable>
+                {current.length > 2 && (
+                  <Pressable accessibilityRole="button" accessibilityLabel={t('Remove') + ' · ' + bot.name}
+                    onPress={() => update({ remove: [bot.id] })} style={{ padding: 10 }}>
+                    <Text style={[typeScale.small, { color: p.danger }]}>{t('Remove')}</Text>
+                  </Pressable>
+                )}
+              </View>
+            )
+          })}
+          {outside.length > 0 && current.length < 12 && (
+            <>
+              <Row label={adding ? t('Cancel') : t('Add member')} onPress={() => setAdding(!adding)} />
+              {adding && outside.map(bot => (
+                <Row key={bot.id} label={bot.name} onPress={() => { setAdding(false); update({ add: [bot.id] }) }} />
+              ))}
+            </>
+          )}
+        </Section>
         <Section label={t('Profile')}>
           <Field label={t('Name')} value={room.named === true ? room.name : ''} placeholder={t('Name after members')} onSave={name => update({ name })} />
           <Field label={t('Notice')} value={room.notice} multiline placeholder={t('Shared instructions every member reads before speaking…')} onSave={notice => update({ notice })} />
         </Section>
         <Section label={t('Who answers')}>
           <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            <Segmented value={mode} onPick={id => update({ mode: id })}
-              options={ROOM_MODES.map(([id, label]) => ({ id, label: t(label) }))} />
+            {!hasAdmin && <Text style={[typeScale.small, { color: p.ink2 }]}>{t('No admin. Everyone answers.')}</Text>}
+            {hasAdmin && <Segmented value={mode} onPick={id => update({ mode: id })}
+              options={ROOM_MODES.map(([id, label]) => ({ id, label: t(label) }))} />}
           </View>
-        </Section>
-        {/* Tick to add or remove a member; among members, the admin is marked and
-            another member can take the role. */}
-        <Section label={t('Members · {count}', { count: members.size })}>
-          {bots.map(bot => {
-            const inRoom = members.has(bot.id)
-            const leads = room.admin === bot.id
-            const toggleMember = () => update({ members: inRoom ? [...members].filter(id => id !== bot.id) : [...members, bot.id] })
-            return (
-              <View key={bot.id} style={styles.row}>
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: inRoom }} onPress={toggleMember}
-                  style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
-                  <Avatar bot={bot} dark={dark} size={32} ring={p.card} />
-                  <Text style={[typeScale.settingsRow, { color: p.ink, flex: 1, minWidth: 0, marginLeft: 10 }]} numberOfLines={1}>{bot.name}</Text>
-                </Pressable>
-                {leads ? (
-                  <Pressable accessibilityRole="button" onPress={() => update({ admin: null })} hitSlop={6}>
-                    <Text style={[typeScale.caption, styles.adminTag, { color: p.accent, backgroundColor: p.hover }]}>{t('Admin')}</Text>
-                  </Pressable>
-                ) : inRoom ? (
-                  <Pressable accessibilityRole="button" onPress={() => update({ admin: bot.id })} hitSlop={6}>
-                    <Text style={[typeScale.caption, { color: p.ink3, paddingHorizontal: 6, paddingVertical: 6 }]}>{t('Make admin')}</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: inRoom }} onPress={toggleMember} hitSlop={8}
-                  style={[styles.check, { marginLeft: 4, flexShrink: 0, borderColor: inRoom ? p.accent : p.line2, backgroundColor: inRoom ? p.accent : 'transparent' }]}>
-                  {inRoom ? <CheckIcon size={14} color={p.accentInk} /> : null}
-                </Pressable>
-              </View>
-            )
-          })}
         </Section>
         <Section label={t('Danger')}>
           <DangerRow label={t('Delete group')} confirm={t('Delete {name}?', { name: room.name })} onConfirm={() => void run('delete-room', { id: room.id }, () => openChat(navigation))} />
@@ -1139,7 +1151,7 @@ export function NewGroup({ navigation }: any) {
   const { run, error } = useWrite(navigation)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [admin, setAdmin] = useState<string | null>(null)
-  const bots = team?.bots ?? []
+  const bots = (team?.bots ?? []).filter(bot => !bot.private)
   const open = useOpenWhenListed(navigation)
   // As on the desktop: an admin and at least one more Bot, and the admin opens
   // by asking what the group is for. The first Bot picked leads until another is chosen.
@@ -1163,7 +1175,7 @@ export function NewGroup({ navigation }: any) {
           {bots.map(bot => {
             const on = picked.has(bot.id)
             const leads = on && lead === bot.id
-            const togglePick = () => setPicked(prev => { const next = new Set(prev); if (next.has(bot.id)) next.delete(bot.id); else next.add(bot.id); return next })
+            const togglePick = () => setPicked(prev => { const next = new Set(prev); if (next.has(bot.id)) next.delete(bot.id); else if (next.size < 12) next.add(bot.id); return next })
             return (
               <View key={bot.id} style={styles.row}>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={togglePick}
