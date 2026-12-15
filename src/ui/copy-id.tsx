@@ -33,13 +33,13 @@ export function CopyIdButton({ id, testID }: { id: string; testID?: string }) {
 }
 
 // The ID as text with its copy button, under a conversation's name on its details page.
-export function SessionIdLine({ id, testID }: { id: string; testID?: string }) {
+export function SessionIdLine({ id, testID, wrap }: { id: string; testID?: string; wrap?: boolean }) {
   const { p } = useTheme()
   if (id === '') return null
   return (
     <View style={styles.line}>
       <Text style={[typeScale.caption, styles.label, { color: p.ink3 }]}>ID</Text>
-      <Text selectable numberOfLines={1} ellipsizeMode="middle" style={[typeScale.caption, styles.value, { color: p.ink2 }]}>{id}</Text>
+      <Text selectable numberOfLines={wrap ? undefined : 1} ellipsizeMode={wrap ? undefined : "middle"} style={[typeScale.caption, styles.value, { color: p.ink2 }]}>{id}</Text>
       <CopyIdButton id={id} testID={testID} />
     </View>
   )

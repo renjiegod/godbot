@@ -249,7 +249,7 @@ function BotTools({ bot }: { bot: Bot }) {
     </IconButton>
     {open ? <ActionPanel title={bot.name} close={close}>
       <View style={{ paddingHorizontal: 16 }}>
-        <SessionIdLine id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} />
+        <SessionIdLine wrap id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} />
       </View>
       <Row label={t('Usage')} onPress={usage} />
       <Row label={t('Browser')} onPress={() => show('BotBrowser', { bot })} />
