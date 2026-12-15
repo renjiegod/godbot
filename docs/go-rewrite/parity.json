@@ -1683,6 +1683,13 @@
       "behavior": "The target checks the visible message and its original session part. The browser previews text and raster images, downloads files and offers retry for missing resources.",
       "dataFormat": "The workbench-chat-file-v1 capability adds filePart and scoped references to full timelines. Reads use versioned chunks. Stored messages and mobile APIs are unchanged.",
       "goTask": "GB-587 tests message visibility, workspace boundaries, paired relay reads, downloads and recovery in REMOTE-COMPUTERS."
+    },
+    {
+      "delta": "cf749e55a4dae421e8149c8e9a95447637e2ce49a88fdcc8a00576e7c2a2616e",
+      "contract": "Group details open member management on Web and Android. Both use update-room for admin changes and membership deltas.",
+      "behavior": "The Go host checks the current admin and roster when routing mentions and queued replies. Main Bots and group admins can change membership with update_group.",
+      "dataFormat": "The existing admin, add and remove fields carry the edits. Stored groups and mobile API versions are unchanged.",
+      "goTask": "GB-620 tests member removal and rejoining, admin handoff, stale replies, concurrent client edits and cross-device delivery."
     }
   ]
 }

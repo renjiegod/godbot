@@ -221,6 +221,7 @@ function GroupOverview({ room, roster, actions, usage, useWork, openSettings }) 
     h('div', { key: 'members' },
       h('div', { className: 'bt-members-head' },
         h('div', { className: 'bt-section-title' }, t('Members · {count}', { count: members.length })),
+        h('button', { type: 'button', className: 'bt-mini', onClick: openSettings }, t('Manage members')),
         h(StopRoomWork, { room, entries, actions })),
       h('div', { className: 'bt-members', role: 'list' }, members.map(member => h(MemberRow, {
         key: member.id, member, entry: entries.find(item => item.id === member.id), room, roster, actions,

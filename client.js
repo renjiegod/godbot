@@ -14412,6 +14412,8 @@ var init_i18n = __esm({
       "Members · {count}": "成员 · {count}",
       "Leave the group without an admin": "让群聊不设管理员",
       Unset: "取消",
+      "Remove member": "移出",
+      "Manage members": "管理成员",
       "Make admin": "设为管理员",
       "Remove {name} from the group": "把 {name} 移出群聊",
       "Remove from group": "移出群聊",
@@ -40972,7 +40974,7 @@ function GroupSettingsForm({ room: room2, roster, actions, run: run2, onDeleted 
     return () => clearTimeout(timer);
   }, [confirming]);
   const members = room2.members.map((id) => roster.byId[id]).filter(Boolean);
-  const outside = roster.bots.filter((bot) => !room2.members.includes(bot.id));
+  const outside = roster.bots.filter((bot) => !bot.private && !room2.members.includes(bot.id));
   const admin = roster.byId[room2.admin];
   const mode = shownMode(room2, roster);
   const modeHint2 = ROOM_MODES.find(([id]) => id === mode)?.[2] ?? "";
@@ -40992,7 +40994,7 @@ function GroupSettingsForm({ room: room2, roster, actions, run: run2, onDeleted 
   };
   return (0, import_react55.createElement)(
     "div",
-    { className: "bt-bs" },
+    { className: "bt-bs bt-gs" },
     (0, import_react55.createElement)(
       "div",
       { className: "bt-bs-hero" },
@@ -41003,6 +41005,44 @@ function GroupSettingsForm({ room: room2, roster, actions, run: run2, onDeleted 
         (0, import_react55.createElement)("span", { className: "bt-bs-name" }, room2.name),
         (0, import_react55.createElement)("span", { className: "bt-bs-sub" }, roomSubtitle(room2, roster))
       )
+    ),
+    (0, import_react55.createElement)(
+      Card2,
+      { title: t("Members · {count}", { count: members.length }) },
+      members.map((member) => {
+        const leads = room2.admin === member.id;
+        return (0, import_react55.createElement)(
+          "div",
+          { key: member.id, className: "bt-set-row bt-bs-row bt-gs-member" },
+          (0, import_react55.createElement)(
+            "button",
+            { type: "button", className: "bt-gs-who", title: t("Open {name}'s chat", { name: member.name }), onClick: () => openBot(member.id) },
+            (0, import_react55.createElement)(BotAvatar, { bot: member, size: 26, main: isMainOf(roster, member.id), admin: leads, live: false }),
+            (0, import_react55.createElement)("span", { className: "bt-row-title" }, member.name),
+            leads ? (0, import_react55.createElement)("span", { className: "bt-tag" }, t("Admin")) : null
+          ),
+          leads ? (0, import_react55.createElement)("button", { type: "button", className: "bt-mini", title: t("Leave the group without an admin"), onClick: () => update({ admin: null }) }, t("Unset")) : (0, import_react55.createElement)("button", { type: "button", className: "bt-mini", "aria-label": t("Make admin") + " · " + member.name, onClick: () => update({ admin: member.id }) }, t("Make admin")),
+          members.length > 2 ? (0, import_react55.createElement)("button", { type: "button", className: "bt-mini bt-gs-remove", "aria-label": t("Remove {name} from the group", { name: member.name }), title: t("Remove from group"), onClick: () => update({ remove: [member.id] }) }, t("Remove member")) : null
+        );
+      }),
+      adding && members.length < 12 ? [
+        ...outside.map((bot) => (0, import_react55.createElement)(
+          "button",
+          { key: bot.id, type: "button", className: "bt-set-row bt-bs-row bt-gs-pick", onClick: () => {
+            setAdding(false);
+            void update({ add: [bot.id] });
+          } },
+          (0, import_react55.createElement)(BotMark, { bot, size: 22 }),
+          (0, import_react55.createElement)("span", { className: "bt-set-copy" }, (0, import_react55.createElement)("span", { className: "bt-bs-label" }, bot.name)),
+          (0, import_react55.createElement)("span", { className: "bt-set-hint" }, t("Add"))
+        )),
+        (0, import_react55.createElement)("button", { key: "cancel", type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(false) }, t("Cancel"))
+      ] : outside.length > 0 && members.length < 12 ? (0, import_react55.createElement)("button", { type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(true) }, (0, import_react55.createElement)(PlusIcon), t("Add member")) : null,
+      (0, import_react55.createElement)("div", { className: "bt-set-row bt-gs-note" }, (0, import_react55.createElement)(
+        "span",
+        { className: "bt-set-hint" },
+        members.length < 2 ? t("Add a Bot first: a group chat needs at least two.") : admin ? t("{name} leads this group: it can call members with @Name, change the group, and post here.", { name: admin.name }) : t("No admin yet. An admin can call members with @Name, change the group, and post here.")
+      ))
     ),
     (0, import_react55.createElement)(
       Card2,
@@ -41050,45 +41090,6 @@ function GroupSettingsForm({ room: room2, roster, actions, run: run2, onDeleted 
     (0, import_react55.createElement)(GroupPermission, { room: room2, catalog: roster.permissions, update }),
     (0, import_react55.createElement)(
       Card2,
-      { title: t("Members · {count}", { count: members.length }) },
-      members.map((member) => {
-        const leads = room2.admin === member.id;
-        return (0, import_react55.createElement)(
-          "div",
-          { key: member.id, className: "bt-set-row bt-bs-row bt-gs-member" },
-          (0, import_react55.createElement)(
-            "button",
-            { type: "button", className: "bt-gs-who", title: t("Open {name}'s chat", { name: member.name }), onClick: () => openBot(member.id) },
-            (0, import_react55.createElement)(BotAvatar, { bot: member, size: 26, main: isMainOf(roster, member.id), admin: leads, live: false }),
-            (0, import_react55.createElement)("span", { className: "bt-row-title" }, member.name),
-            leads ? (0, import_react55.createElement)("span", { className: "bt-tag" }, t("Admin")) : null
-          ),
-          leads ? (0, import_react55.createElement)("button", { type: "button", className: "bt-mini", title: t("Leave the group without an admin"), onClick: () => update({ admin: null }) }, t("Unset")) : (0, import_react55.createElement)("button", { type: "button", className: "bt-mini", onClick: () => update({ admin: member.id }) }, t("Make admin")),
-          members.length > 2 ? (0, import_react55.createElement)("button", { type: "button", className: "bt-x", "aria-label": t("Remove {name} from the group", { name: member.name }), title: t("Remove from group"), onClick: () => update({ remove: [member.id] }) }, "×") : null
-        );
-      }),
-      adding ? [
-        ...outside.map((bot) => (0, import_react55.createElement)(
-          "button",
-          { key: bot.id, type: "button", className: "bt-set-row bt-bs-row bt-gs-pick", onClick: () => {
-            setAdding(false);
-            void update({ add: [bot.id] });
-          } },
-          (0, import_react55.createElement)(BotMark, { bot, size: 22 }),
-          (0, import_react55.createElement)("span", { className: "bt-set-copy" }, (0, import_react55.createElement)("span", { className: "bt-bs-label" }, bot.name)),
-          (0, import_react55.createElement)("span", { className: "bt-set-hint" }, t("Add"))
-        )),
-        (0, import_react55.createElement)("button", { key: "cancel", type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(false) }, t("Cancel"))
-      ] : outside.length > 0 ? (0, import_react55.createElement)("button", { type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(true) }, (0, import_react55.createElement)(PlusIcon), t("Add member")) : null,
-      (0, import_react55.createElement)("div", { className: "bt-set-row bt-gs-note" }, (0, import_react55.createElement)(
-        "span",
-        { className: "bt-set-hint" },
-        // The host checks for two members on every change, even a rename.
-        members.length < 2 ? t("Add a Bot first: a group chat needs at least two.") : admin ? t("{name} leads this group: it can call members with @Name, change the group, and post here.", { name: admin.name }) : t("No admin yet. An admin can call members with @Name, change the group, and post here.")
-      ))
-    ),
-    (0, import_react55.createElement)(
-      Card2,
       { title: t("Sidebar") },
       (0, import_react55.createElement)(SwitchRow, { label: t("Pin"), hint: t("Kept above the other chats."), on: room2.pinned === true, onChange: (pinned) => run2(actions.setFlags(room2.id, { pinned })) }),
       (0, import_react55.createElement)(SwitchRow, { label: t("Hide from sidebar"), hint: t("Search still finds it."), on: room2.hidden === true, onChange: (hidden) => run2(actions.setFlags(room2.id, { hidden })) })
@@ -41115,7 +41116,8 @@ function NewGroupForm({ roster, actions, run: run2, onCreated, onCancel }) {
   const [members, setMembers] = (0, import_react55.useState)([]);
   const [name, setName] = (0, import_react55.useState)("");
   const [busy, setBusy] = (0, import_react55.useState)(false);
-  const toggle = (id) => setMembers((list) => list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
+  const eligible = roster.bots.filter((bot) => !bot.private);
+  const toggle = (id) => setMembers((list) => list.includes(id) ? list.filter((item) => item !== id) : list.length < 11 ? [...list, id] : list);
   const pickAdmin = (id) => {
     setAdmin(id);
     setMembers((list) => list.filter((item) => item !== id));
@@ -41148,7 +41150,7 @@ function NewGroupForm({ roster, actions, run: run2, onCreated, onCancel }) {
       (0, import_react55.createElement)(
         "div",
         { className: "bt-ng-picks", role: "radiogroup", "aria-label": t("Group admin") },
-        roster.bots.map((bot) => chip(bot, admin === bot.id, () => pickAdmin(bot.id), "radio"))
+        eligible.map((bot) => chip(bot, admin === bot.id, () => pickAdmin(bot.id), "radio"))
       )
     ),
     admin === null ? null : (0, import_react55.createElement)(
@@ -41158,7 +41160,7 @@ function NewGroupForm({ roster, actions, run: run2, onCreated, onCancel }) {
       (0, import_react55.createElement)(
         "div",
         { className: "bt-ng-picks", role: "group", "aria-label": t("Members") },
-        roster.bots.filter((bot) => bot.id !== admin).map((bot) => chip(bot, members.includes(bot.id), () => toggle(bot.id), "checkbox"))
+        eligible.filter((bot) => bot.id !== admin).map((bot) => chip(bot, members.includes(bot.id), () => toggle(bot.id), "checkbox"))
       )
     ),
     admin === null || members.length === 0 ? null : (0, import_react55.createElement)(
@@ -41204,7 +41206,15 @@ var init_group_settings = __esm({
 .bt-ng-chip .bt-admin-star{animation:bt-check-pop .4s cubic-bezier(.34,1.56,.64,1)}
 .bt-ng-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.bt-ng,.bt-ng-step,.bt-ng-chip .bt-admin-star{animation:none}}
-.bt-gs-member{gap:8px}
+.bt-gs{display:flex;flex-direction:column;gap:18px;min-width:0}
+.bt-gs .bt-bs-hero{display:flex;align-items:center;gap:12px}
+.bt-gs .bt-bs-who{display:flex;flex-direction:column;min-width:0;gap:4px;overflow-wrap:anywhere}
+.bt-gs .bt-bs-name{font-size:16px;line-height:22px;font-weight:600}
+.bt-gs .bt-bs-sub{font-size:12px;color:var(--bt-ink-2)}
+.bt-gs-member{gap:6px}
+.bt-gs-member .bt-mini{padding:6px 3px}
+.bt-gs-member .bt-gs-remove{color:var(--bt-danger)}
+.bt-gs-member .bt-tag{flex:none}
 .bt-gs-who{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .bt-gs-who .bt-row-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-gs-who:hover .bt-row-title{text-decoration:underline;text-underline-offset:2px}
@@ -65034,7 +65044,7 @@ function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const close = () => actions.closeOverlay();
   useEscape(close);
   const wanted = query.trim().toLowerCase();
-  const matches2 = roster.bots.filter((bot) => !picked.includes(bot.id) && bot.id !== admin && (wanted === "" || bot.name.toLowerCase().includes(wanted) || (bot.role ?? "").toLowerCase().includes(wanted)));
+  const matches2 = roster.bots.filter((bot) => (!group || !bot.private) && !picked.includes(bot.id) && bot.id !== admin && (wanted === "" || bot.name.toLowerCase().includes(wanted) || (bot.role ?? "").toLowerCase().includes(wanted)));
   const choosingAdmin = group && admin === null;
   const exact = roster.bots.some((bot) => bot.name.toLowerCase() === wanted);
   const pickedBots = picked.map((id) => roster.byId[id]).filter(Boolean);
@@ -67804,6 +67814,7 @@ function GroupOverview({ room: room2, roster, actions, usage, useWork, openSetti
         "div",
         { className: "bt-members-head" },
         (0, import_react88.createElement)("div", { className: "bt-section-title" }, t("Members · {count}", { count: members.length })),
+        (0, import_react88.createElement)("button", { type: "button", className: "bt-mini", onClick: openSettings }, t("Manage members")),
         (0, import_react88.createElement)(StopRoomWork, { room: room2, entries: entries2, actions })
       ),
       (0, import_react88.createElement)("div", { className: "bt-members", role: "list" }, members.map((member) => (0, import_react88.createElement)(MemberRow, {

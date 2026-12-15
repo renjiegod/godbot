@@ -74,7 +74,7 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
     return () => clearTimeout(timer)
   }, [confirming])
   const members = room.members.map(id => roster.byId[id]).filter(Boolean)
-  const outside = roster.bots.filter(bot => !room.members.includes(bot.id))
+  const outside = roster.bots.filter(bot => !bot.private && !room.members.includes(bot.id))
   const admin = roster.byId[room.admin]
   const mode = shownMode(room, roster)
   const modeHint = ROOM_MODES.find(([id]) => id === mode)?.[2] ?? ''
@@ -84,12 +84,38 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
     if (!confirming) { setConfirming(true); return }
     void Promise.resolve(run(actions.deleteRoom(room.id))).then((done) => { if (done) onDeleted?.() })
   }
-  return h('div', { className: 'bt-bs' },
+  return h('div', { className: 'bt-bs bt-gs' },
     h('div', { className: 'bt-bs-hero' },
       h(RoomAvatar, { room, roster, size: 64 }),
       h('div', { className: 'bt-bs-who' },
         h('span', { className: 'bt-bs-name' }, room.name),
         h('span', { className: 'bt-bs-sub' }, roomSubtitle(room, roster)))),
+    h(Card, { title: t('Members · {count}', { count: members.length }) },
+      members.map((member) => {
+        const leads = room.admin === member.id
+        return h('div', { key: member.id, className: 'bt-set-row bt-bs-row bt-gs-member' },
+          h('button', { type: 'button', className: 'bt-gs-who', title: t("Open {name}'s chat", { name: member.name }), onClick: () => openBot(member.id) },
+            h(BotAvatar, { bot: member, size: 26, main: isMainOf(roster, member.id), admin: leads, live: false }),
+            h('span', { className: 'bt-row-title' }, member.name),
+            leads ? h('span', { className: 'bt-tag' }, t('Admin')) : null),
+          leads
+            ? h('button', { type: 'button', className: 'bt-mini', title: t('Leave the group without an admin'), onClick: () => update({ admin: null }) }, t('Unset'))
+            : h('button', { type: 'button', className: 'bt-mini', 'aria-label': t('Make admin') + ' · ' + member.name, onClick: () => update({ admin: member.id }) }, t('Make admin')),
+          members.length > 2 ? h('button', { type: 'button', className: 'bt-mini bt-gs-remove', 'aria-label': t('Remove {name} from the group', { name: member.name }), title: t('Remove from group'), onClick: () => update({ remove: [member.id] }) }, t('Remove member')) : null)
+      }),
+      adding && members.length < 12
+        ? [...outside.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row bt-bs-row bt-gs-pick', onClick: () => { setAdding(false); void update({ add: [bot.id] }) } },
+            h(BotMark, { bot, size: 22 }),
+            h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, bot.name)),
+            h('span', { className: 'bt-set-hint' }, t('Add')))),
+          h('button', { key: 'cancel', type: 'button', className: 'bt-set-row bt-bs-row bt-gs-add', onClick: () => setAdding(false) }, t('Cancel'))]
+        : outside.length > 0 && members.length < 12
+          ? h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-gs-add', onClick: () => setAdding(true) }, h(PlusIcon), t('Add member'))
+          : null,
+      h('div', { className: 'bt-set-row bt-gs-note' }, h('span', { className: 'bt-set-hint' },
+        members.length < 2 ? t('Add a Bot first: a group chat needs at least two.')
+          : admin ? t('{name} leads this group: it can call members with @Name, change the group, and post here.', { name: admin.name })
+            : t('No admin yet. An admin can call members with @Name, change the group, and post here.')))),
     h(Card, { title: t('Profile') },
       h(Row, { label: t('Name'), hint: t('Leave it empty to name the group after its members.') },
         h(InlineText, { label: t('Group name'), value: room.named ? room.name : '', placeholder: t('Name after members'), maxLength: 60, onSave: name => update({ name }) })),
@@ -108,33 +134,6 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
         h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Folder'))),
         h(FolderMenu, { value: room.workDir, group: true, actions, run, onPick: workDir => update({ workDir }) }))),
     h(GroupPermission, { room, catalog: roster.permissions, update }),
-    h(Card, { title: t('Members · {count}', { count: members.length }) },
-      members.map((member) => {
-        const leads = room.admin === member.id
-        return h('div', { key: member.id, className: 'bt-set-row bt-bs-row bt-gs-member' },
-          h('button', { type: 'button', className: 'bt-gs-who', title: t("Open {name}'s chat", { name: member.name }), onClick: () => openBot(member.id) },
-            h(BotAvatar, { bot: member, size: 26, main: isMainOf(roster, member.id), admin: leads, live: false }),
-            h('span', { className: 'bt-row-title' }, member.name),
-            leads ? h('span', { className: 'bt-tag' }, t('Admin')) : null),
-          leads
-            ? h('button', { type: 'button', className: 'bt-mini', title: t('Leave the group without an admin'), onClick: () => update({ admin: null }) }, t('Unset'))
-            : h('button', { type: 'button', className: 'bt-mini', onClick: () => update({ admin: member.id }) }, t('Make admin')),
-          members.length > 2 ? h('button', { type: 'button', className: 'bt-x', 'aria-label': t('Remove {name} from the group', { name: member.name }), title: t('Remove from group'), onClick: () => update({ remove: [member.id] }) }, '×') : null)
-      }),
-      adding
-        ? [...outside.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row bt-bs-row bt-gs-pick', onClick: () => { setAdding(false); void update({ add: [bot.id] }) } },
-            h(BotMark, { bot, size: 22 }),
-            h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, bot.name)),
-            h('span', { className: 'bt-set-hint' }, t('Add')))),
-          h('button', { key: 'cancel', type: 'button', className: 'bt-set-row bt-bs-row bt-gs-add', onClick: () => setAdding(false) }, t('Cancel'))]
-        : outside.length > 0
-          ? h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-gs-add', onClick: () => setAdding(true) }, h(PlusIcon), t('Add member'))
-          : null,
-      h('div', { className: 'bt-set-row bt-gs-note' }, h('span', { className: 'bt-set-hint' },
-        // The host checks for two members on every change, even a rename.
-        members.length < 2 ? t('Add a Bot first: a group chat needs at least two.')
-          : admin ? t('{name} leads this group: it can call members with @Name, change the group, and post here.', { name: admin.name })
-            : t('No admin yet. An admin can call members with @Name, change the group, and post here.')))),
     h(Card, { title: t('Sidebar') },
       h(SwitchRow, { label: t('Pin'), hint: t('Kept above the other chats.'), on: room.pinned === true, onChange: pinned => run(actions.setFlags(room.id, { pinned })) }),
       h(SwitchRow, { label: t('Hide from sidebar'), hint: t('Search still finds it.'), on: room.hidden === true, onChange: hidden => run(actions.setFlags(room.id, { hidden })) })),
@@ -153,7 +152,8 @@ export function NewGroupForm({ roster, actions, run, onCreated, onCancel }) {
   const [members, setMembers] = useState([])
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
-  const toggle = id => setMembers(list => (list.includes(id) ? list.filter(item => item !== id) : [...list, id]))
+  const eligible = roster.bots.filter(bot => !bot.private)
+  const toggle = id => setMembers(list => (list.includes(id) ? list.filter(item => item !== id) : list.length < 11 ? [...list, id] : list))
   const pickAdmin = (id) => { setAdmin(id); setMembers(list => list.filter(item => item !== id)) }
   const create = async () => {
     if (busy || admin === null || members.length === 0) return
@@ -170,11 +170,11 @@ export function NewGroupForm({ roster, actions, run, onCreated, onCancel }) {
     h('div', { className: 'bt-set-row bt-bs-row bt-bs-stack' },
       h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label bt-ng-label' }, h(AdminStar), t('Choose the group admin'))),
       h('div', { className: 'bt-ng-picks', role: 'radiogroup', 'aria-label': t('Group admin') },
-        roster.bots.map(bot => chip(bot, admin === bot.id, () => pickAdmin(bot.id), 'radio')))),
+        eligible.map(bot => chip(bot, admin === bot.id, () => pickAdmin(bot.id), 'radio')))),
     admin === null ? null : h('div', { className: 'bt-set-row bt-bs-row bt-bs-stack bt-ng-step' },
       h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Who to chat with…'))),
       h('div', { className: 'bt-ng-picks', role: 'group', 'aria-label': t('Members') },
-        roster.bots.filter(bot => bot.id !== admin).map(bot => chip(bot, members.includes(bot.id), () => toggle(bot.id), 'checkbox')))),
+        eligible.filter(bot => bot.id !== admin).map(bot => chip(bot, members.includes(bot.id), () => toggle(bot.id), 'checkbox')))),
     admin === null || members.length === 0 ? null : h('label', { className: 'bt-set-row bt-bs-row bt-ng-step' },
       h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Name'))),
       h('input', { className: 'bt-bs-input', value: name, maxLength: 60, placeholder: t('Name after members'), onChange: event => setName(event.target.value) })),
@@ -195,7 +195,15 @@ export const GROUP_SETTINGS_CSS = `
 .bt-ng-chip .bt-admin-star{animation:bt-check-pop .4s cubic-bezier(.34,1.56,.64,1)}
 .bt-ng-name{max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.bt-ng,.bt-ng-step,.bt-ng-chip .bt-admin-star{animation:none}}
-.bt-gs-member{gap:8px}
+.bt-gs{display:flex;flex-direction:column;gap:18px;min-width:0}
+.bt-gs .bt-bs-hero{display:flex;align-items:center;gap:12px}
+.bt-gs .bt-bs-who{display:flex;flex-direction:column;min-width:0;gap:4px;overflow-wrap:anywhere}
+.bt-gs .bt-bs-name{font-size:16px;line-height:22px;font-weight:600}
+.bt-gs .bt-bs-sub{font-size:12px;color:var(--bt-ink-2)}
+.bt-gs-member{gap:6px}
+.bt-gs-member .bt-mini{padding:6px 3px}
+.bt-gs-member .bt-gs-remove{color:var(--bt-danger)}
+.bt-gs-member .bt-tag{flex:none}
 .bt-gs-who{flex:1;display:flex;align-items:center;gap:8px;min-width:0;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
 .bt-gs-who .bt-row-title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .bt-gs-who:hover .bt-row-title{text-decoration:underline;text-underline-offset:2px}

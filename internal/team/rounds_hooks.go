@@ -116,7 +116,10 @@ func (r *Rounds) CallsRoomMember(sessionID string, info turns.Source, text strin
 	if !ok {
 		return false
 	}
-	_, named := mentions(stripOwnName(member.Name, text), r.members(room))
+	all, named := mentions(stripOwnName(member.Name, text), r.members(room))
+	if all && isAdmin(room, member.ID) {
+		return true
+	}
 	for _, m := range named {
 		if m.ID != member.ID {
 			return true

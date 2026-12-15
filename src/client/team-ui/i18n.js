@@ -1155,6 +1155,8 @@ const ZH = {
   'Members · {count}': '成员 · {count}',
   'Leave the group without an admin': '让群聊不设管理员',
   Unset: '取消',
+  'Remove member': '移出',
+  'Manage members': '管理成员',
   'Make admin': '设为管理员',
   'Remove {name} from the group': '把 {name} 移出群聊',
   'Remove from group': '移出群聊',

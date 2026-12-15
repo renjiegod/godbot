@@ -110,6 +110,8 @@ In a direct chat, reference up to three conversations with other Bots on the sam
 
 You can also choose **Work board → New work item → Assign to Bot** to set an owner and acceptance criteria, or mention a group member with `@` to ask for a review. [Work board guide (中文)][board]
 
+On the Web or Android, select the group name and open **Manage members** to add or remove Bots, assign an admin, or clear the role. In **Admin leads** mode, the admin answers plain messages. Without an admin, members answer in turn. Use `@Name` to call a member or `@all` to call everyone.
+
 <details>
 <summary><strong>Exploring other multi-agent tools?</strong></summary>
 
