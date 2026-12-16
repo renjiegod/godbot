@@ -92,14 +92,19 @@ func TestSandboxProviderQuotaRefresh(t *testing.T) {
 	if got := action("local-provider-usage", map[string]any{"refreshHistory": true}, nil); !got.OK {
 		t.Fatalf("refresh journal history: %+v", got.Error)
 	}
+	var bot quota
+	fields := map[string]any{"route": "local-antigravity", "accountId": "test-alpha", "action": "provider-usage-refresh", "refresh": "true"}
+	h.call("local-agent-quota", fields, &bot)
+	if bot.Status != "unchecked" {
+		t.Fatalf("passive quota read: %+v", bot)
+	}
 	if _, err := os.Stat(audit); !os.IsNotExist(err) {
 		t.Fatalf("a passive read started the fixture: %v", err)
 	}
 	if got := read("provider-usage-refresh", "test-alpha"); !checked(got) {
 		t.Fatalf("explicit quota: %+v", got)
 	}
-	var bot quota
-	h.call("local-agent-quota", map[string]any{"route": "local-antigravity", "accountId": "test-alpha"}, &bot)
+	h.call("local-agent-quota", fields, &bot)
 	if !checked(bot) {
 		t.Fatalf("cached Bot quota: %+v", bot)
 	}
@@ -116,8 +121,13 @@ func TestSandboxProviderQuotaRefresh(t *testing.T) {
 	if got := read("provider-usage", "test-alpha"); got.Status != "stale" || len(got.Windows) != 0 {
 		t.Fatalf("expired balance is hidden: %+v", got)
 	}
+	fields["refresh"] = true
+	h.call("local-agent-quota", fields, &bot)
+	if !checked(bot) || !checked(read("provider-usage", "test-alpha")) {
+		t.Fatalf("team refresh did not update Web quota: %+v", bot)
+	}
 	log, err := os.ReadFile(audit)
-	if err != nil || strings.Count(string(log), `"action":"usage"`) != 1 || strings.Contains(string(log), `"slot":"beta"`) {
+	if err != nil || strings.Count(string(log), `"action":"usage"`) != 2 || strings.Contains(string(log), `"slot":"beta"`) {
 		t.Fatalf("quota probe isolation: %s, %v", log, err)
 	}
 }
