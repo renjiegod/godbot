@@ -696,7 +696,7 @@ export function TeamUsage({ navigation }: any) {
         <Section label={t('Team usage')}>
           {!online ? <Row label={t('Connect to the computer to refresh usage.')} />
             : failed ? <Row label={t('Try again')} hint={t('Could not load usage.')} onPress={() => setAttempt(value => value + 1)} /> : null}
-          <Row label={t('Local agent usage')} onPress={() => navigation.navigate('LocalAgentUsage')} />
+          <Row label={t('Local agent usage')} hint={t('Select an agent to view provider quota.')} onPress={() => navigation.navigate('LocalAgentUsage')} />
           <Row label={t('Tokens in')} value={all?.input.toLocaleString() ?? '—'} />
           <Row label={t('Tokens out')} value={all?.output.toLocaleString() ?? '—'} />
         </Section>
