@@ -381,7 +381,9 @@ export async function openLink(computer: SavedComputer, identity: PhoneIdentity,
 
 /** Calls one Godbot team endpoint on the computer, the same one its window calls. */
 export async function callBot<T>(client: RpcClient, endpoint: string, payload: unknown = {}, signal?: AbortSignal): Promise<T> {
-  const result = await client.rpc<BotResult<T>>('bot', { endpoint, payload }, { signal })
+  // Starting a sandbox for an explicit quota check can take up to 165 seconds.
+  const quotaRefresh = endpoint === 'local-agent-quota' && (payload as { refresh?: boolean } | null)?.refresh === true
+  const result = await client.rpc<BotResult<T>>('bot', { endpoint, payload }, quotaRefresh ? { signal, timeoutMs: 180_000 } : { signal })
   if (!result.ok) throw Object.assign(new Error(result.error.message), { code: result.error.code })
   return result.value
 }

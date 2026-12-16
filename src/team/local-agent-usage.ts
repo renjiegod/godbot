@@ -46,10 +46,17 @@ export type LocalAgentUsageView = {
 }
 
 export type AccountQuota = {
+  kind: string
+  accountId: string | null
+  source: string
+  reason: string | null
+  plan: string | null
+  checkedAt: string | null
   status: 'available' | 'stale' | 'unchecked' | 'signed-out' | 'unavailable'
   windows: Array<{
     id: string
     label: string
+    windowMinutes: number | null
     usedPercent: number | null
     remainingPercent: number | null
     remainingAmount: number | null
@@ -88,4 +95,49 @@ export function agentAccounts(agent: LocalAgent, period: UsagePeriod) {
 // A host that ignores botId returns the team totals. Never label those as one Bot's usage.
 export function matchesUsageScope(view: LocalAgentUsageView, botId?: string) {
   return botId === undefined ? view.bot == null : !!botId && view.bot?.id === botId
+}
+
+export const QUOTA_REFRESH = 'local-agent-quota-refresh-v1'
+
+const quotaKinds: Record<string, string> = {
+  'local-codex-cli': 'codex', 'local-claude-code': 'claude', 'local-antigravity': 'antigravity',
+}
+
+export function quotaKind(route: string) {
+  return Object.hasOwn(quotaKinds, route) ? quotaKinds[route] : undefined
+}
+
+export async function readQuota(call: (endpoint: string, payload: unknown) => Promise<unknown>,
+  route: string, accountId: string | null, refresh = false) {
+  const kind = quotaKind(route)
+  if (!kind) throw new Error('Unsupported quota source')
+  const result = await call('local-agent-quota', { route, accountId, ...(refresh ? { refresh } : {}) }) as AccountQuota
+  if (result?.kind !== kind || result.accountId !== accountId || !Array.isArray(result.windows)) {
+    throw new Error('Invalid account quota response')
+  }
+  return result
+}
+
+type Window = AccountQuota['windows'][number]
+
+export function quotaWindowLabel(source: string, window: Window, t: (key: string, params?: Record<string, number>) => string) {
+  const label = window.label || window.id
+  if (source === 'antigravity-statusline') {
+    const match = /^(gemini|3p)-(5h|weekly)$/.exec(window.id)
+    if (match) return [match[1] === 'gemini' ? 'Gemini' : t('Third-party models'),
+      match[2] === '5h' ? t('{count} hours', { count: 5 }) : t('{count} days', { count: 7 })].join(' · ')
+  }
+  const minutes = window.windowMinutes
+  if (source !== 'codex-app-server' || !minutes || !Number.isSafeInteger(minutes) || minutes < 0) return label
+  const duration = minutes % 1440 === 0 ? t('{count} days', { count: minutes / 1440 })
+    : minutes % 60 === 0 ? t('{count} hours', { count: minutes / 60 }) : t('{count} minutes', { count: minutes })
+  return [label.replace(/ · (?:主要|次要)窗口$/, ''), duration].join(' · ')
+}
+
+export function quotaMeter(window: Window) {
+  if (window.disabled) return null
+  const valid = (value: number | null): value is number => typeof value === 'number' && value >= 0 && value <= 100
+  if (valid(window.remainingPercent)) return { remaining: true, value: window.remainingPercent }
+  if (valid(window.usedPercent)) return { remaining: false, value: window.usedPercent }
+  return null
 }

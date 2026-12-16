@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { agentAccounts, matchesUsageScope, sortAgents, type LocalAgentUsageView, type LocalAgent } from './local-agent-usage.ts'
+import { agentAccounts, matchesUsageScope, quotaMeter, quotaWindowLabel, readQuota, sortAgents, type LocalAgentUsageView, type LocalAgent } from './local-agent-usage.ts'
 
 test('account drill-down keeps historical and unknown totals outside the current accounts', () => {
   const totals = { tokens: 20, input: 20, output: 0, cacheRead: 0, cacheWrite: 0, reports: 1, unreported: 0 }
@@ -37,4 +37,37 @@ test('a per-Bot query cannot show a whole-team response from an older host or an
   assert.equal(matchesUsageScope(scoped, 'one'), true)
   assert.equal(matchesUsageScope(scoped, 'two'), false)
   assert.equal(matchesUsageScope(team, ''), false)
+})
+
+test('quota reads are passive unless explicitly refreshed and scoped to provider and account', async () => {
+  const calls: unknown[] = []
+  const snapshot = { kind: 'codex', accountId: null, status: 'unchecked', windows: [] }
+  const call = async (endpoint: string, payload: unknown) => {
+    calls.push([endpoint, payload])
+    return snapshot
+  }
+  const route = 'local-codex-cli'
+  assert.equal(await readQuota(call, route, null), snapshot)
+  await readQuota(call, route, null, true)
+  assert.deepEqual(calls, [
+    ['local-agent-quota', { route, accountId: null }],
+    ['local-agent-quota', { route, accountId: null, refresh: true }],
+  ])
+  await assert.rejects(readQuota(call, route, 'second'), /Invalid account/)
+  await assert.rejects(readQuota(call, 'local-claude-code', null), /Invalid account/)
+  await assert.rejects(readQuota(call, 'local-goose', null), /Unsupported/)
+  assert.equal(calls.length, 4)
+})
+
+test('official windows identify the period and distinguish exhausted, disabled and amount-only quota', () => {
+  const window = { id: 'codex/primary', label: 'Codex · 主要窗口', windowMinutes: 300, remainingPercent: 0,
+    usedPercent: 100, remainingAmount: null, disabled: false, resetsAt: null }
+  const translate = (key: string, params?: Record<string, number>) => key.replace('{count}', String(params?.count))
+  assert.equal(quotaWindowLabel('codex-app-server', window, translate), 'Codex · 5 hours')
+  assert.equal(quotaWindowLabel('codex-app-server', { ...window, windowMinutes: 10080 }, translate), 'Codex · 7 days')
+  assert.equal(quotaWindowLabel('antigravity-statusline', { ...window, id: '3p-weekly' }, translate), 'Third-party models · 7 days')
+  assert.deepEqual(quotaMeter(window), { remaining: true, value: 0 })
+  assert.deepEqual(quotaMeter({ ...window, remainingPercent: null }), { remaining: false, value: 100 })
+  assert.equal(quotaMeter({ ...window, disabled: true }), null)
+  assert.equal(quotaMeter({ ...window, usedPercent: null, remainingPercent: null, remainingAmount: 3 }), null)
 })

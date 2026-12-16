@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { DEMO, useTeam } from '../team/context.tsx'
 import {
-  agentAccounts, hasUsage, LOCAL_AGENT_USAGE, matchesUsageScope, sortAgents, usagePeriods,
+  agentAccounts, hasUsage, LOCAL_AGENT_USAGE, matchesUsageScope, QUOTA_REFRESH, quotaKind, quotaMeter, quotaWindowLabel, readQuota, sortAgents, usagePeriods,
   type AccountQuota, type LocalAgent, type LocalAgentUsageView, type UsagePeriod, type UsageTotals,
 } from '../team/local-agent-usage.ts'
 import { t } from '../ui/i18n.ts'
@@ -42,37 +42,96 @@ const quotaState = {
   available: '',
 } as const
 
-function SavedQuota({ route, id, available }: { route: string; id: string | null; available: boolean }) {
-  const { call } = useTeam()
+const quotaReason: Record<string, string> = {
+  expired: 'Quota expired. Refresh to check again.',
+  'identity-changed': 'Account changed. Refresh quota.',
+  'not-reported': 'The provider did not report a quota.',
+  'source-unavailable': 'Could not read quota. Try again.',
+  unsupported: 'Provider quota unavailable for this agent',
+  'not-authenticated': 'Account signed out',
+}
+
+function OfficialQuota({ route, id, available, asOf }: { route: string; id: string | null; available: boolean; asOf: string }) {
+  const { call, hello, online } = useTeam()
+  const { p } = useTheme()
   const [quota, setQuota] = useState<AccountQuota | null>(null)
   const [failed, setFailed] = useState(false)
+  const [pending, setPending] = useState<'read' | 'refresh' | null>(null)
+  const request = useRef(0)
+  const refreshing = useRef(false)
+  const canRefresh = hello?.capabilities.includes(QUOTA_REFRESH)
+  const load = useCallback(async (refresh: boolean) => {
+    if (refreshing.current) return
+    const ticket = ++request.current
+    refreshing.current = refresh
+    setPending(refresh ? 'refresh' : 'read')
+    setFailed(false)
+    try {
+      const snapshot = await readQuota(call, route, id, refresh)
+      if (ticket === request.current) setQuota(snapshot)
+    } catch {
+      if (ticket === request.current) {
+        setQuota(null)
+        setFailed(true)
+      }
+    } finally {
+      if (ticket === request.current) {
+        refreshing.current = false
+        setPending(null)
+      }
+    }
+  }, [call, route, id])
   useEffect(() => {
-    if (!available) return
-    let active = true
-    void call('local-agent-quota', { route, accountId: id }).then(
-      value => { if (active) setQuota(value as AccountQuota) },
-      () => { if (active) setFailed(true) },
-    )
-    return () => { active = false }
-  }, [call, route, id, available])
-  if (!available || failed) return <UsageNote>{t('Quota unavailable')}</UsageNote>
-  if (!quota) return <UsageNote>{t('Reading saved quota…')}</UsageNote>
-  const credits = quota.credits
+    return () => {
+      request.current++
+      refreshing.current = false
+    }
+  }, [available, online, load])
+  useEffect(() => {
+    if (available && online && quotaKind(route)) void load(false)
+  }, [available, online, route, load, asOf])
+
+  if (!quotaKind(route)) return <UsageNote>{t('Provider quota unavailable for this agent')}</UsageNote>
+  if (!online || !available) return <UsageNote>{t('Quota unavailable')}</UsageNote>
+  const data = quota?.status === 'available' || quota?.status === 'stale' ? quota : null
+  const credits = data?.credits
+  const status = (quota?.reason && quotaReason[quota.reason]) || (quota && quotaState[quota.status])
   return <View style={styles.quota}>
-    <UsageNote>{t('Provider quota')}{quotaState[quota.status] ? ' · ' + t(quotaState[quota.status]) : ''}</UsageNote>
-    {quota.windows.map(window => {
-      const figure = window.disabled ? t('Disabled')
-        : window.usedPercent !== null ? t('{count}% used', { count: fmt(window.usedPercent) })
-        : window.remainingPercent !== null ? t('{count}% remaining', { count: fmt(window.remainingPercent) })
-        : window.remainingAmount !== null ? t('{count} remaining', { count: fmt(window.remainingAmount) }) : ''
-      return <View key={window.id}>
-        <UsageNote>{[window.label, figure].filter(Boolean).join(' · ')}</UsageNote>
+    <View style={styles.heading}>
+      <Text style={[typeScale.settingsRow, { color: p.ink, fontWeight: '600' }]}>{t('Provider quota')}</Text>
+      {canRefresh ? <Pressable accessibilityRole="button" disabled={!!pending} accessibilityState={{ disabled: !!pending }}
+        style={styles.refresh} onPress={() => void load(true)}>
+        <Text style={[typeScale.small, { color: pending ? p.ink3 : p.accent }]}>{t(pending === 'refresh' ? 'Refreshing quota…' : 'Refresh quota')}</Text>
+      </Pressable> : null}
+    </View>
+    {data?.plan ? <UsageNote>{data.plan}</UsageNote> : null}
+    {failed ? <UsageNote>{t('Could not read quota. Try again.')}</UsageNote>
+      : !quota ? <UsageNote>{t('Reading saved quota…')}</UsageNote>
+      : status ? <UsageNote>{quota.status === 'stale' && data?.windows.length ? t('Previous quota reading') + ' · ' : ''}{t(status)}</UsageNote> : null}
+    {data?.windows.map(window => {
+      const meter = quotaMeter(window)
+      const limited = meter && (meter.remaining ? meter.value <= 10 : meter.value >= 90)
+      const label = quotaWindowLabel(data.source, window, t)
+      const figure = window.disabled ? t('Disabled') : meter
+        ? t(meter.remaining ? '{count}% remaining' : '{count}% used', { count: fmt(meter.value) }) : ''
+      return <View key={window.id} style={styles.quota}>
+        <View style={styles.heading}>
+          <Text style={[typeScale.small, { color: p.ink }]}>{label}</Text>
+          {figure ? <Text style={[typeScale.small, { color: limited ? p.danger : p.ink, fontWeight: '600' }]}>{figure}</Text> : null}
+        </View>
+        {meter ? <View style={[styles.bar, { backgroundColor: p.line2 }]}>
+          <View style={[styles.bar, { backgroundColor: limited ? p.danger : p.accent, width: `${meter.value}%` }]} />
+        </View> : null}
+        {!window.disabled && typeof window.remainingAmount === 'number' ? <UsageNote>{t('{count} remaining', { count: fmt(window.remainingAmount) })}</UsageNote> : null}
         {window.resetsAt ? <UsageNote>{t('Resets {time}', { time: localDate(window.resetsAt) })}</UsageNote> : null}
       </View>
     })}
     {credits?.unlimited === true ? <UsageNote>{t('Unlimited credits')}</UsageNote>
-      : typeof credits?.balance === 'number' ? <UsageNote>{t('{count} credits', { count: fmt(credits.balance) })}</UsageNote> : null}
-    {quota.updatedAt ? <UsageNote>{t('Quota checked {time}', { time: localDate(quota.updatedAt) })}</UsageNote> : null}
+      : typeof credits?.balance === 'number' ? <UsageNote>{t('{count} credits', { count: fmt(credits.balance) })}</UsageNote>
+      : typeof credits?.hasCredits === 'boolean' ? <UsageNote>{t(credits.hasCredits ? 'Credits available' : 'No credits available')}</UsageNote> : null}
+    {quota?.updatedAt ? <UsageNote>{t('Quota checked {time}', { time: localDate(quota.updatedAt) })}</UsageNote> : null}
+    {quota?.checkedAt && quota.checkedAt !== quota.updatedAt ? <UsageNote>{t('Last checked {time}', { time: localDate(quota.checkedAt) })}</UsageNote> : null}
+    {!canRefresh ? <UsageNote>{t('Update Godbot on this computer to refresh quota here.')}</UsageNote> : null}
   </View>
 }
 
@@ -93,7 +152,7 @@ function AgentDetails({ agent, period, asOf, online }: { agent: LocalAgent; peri
         {account.usage?.models.filter(model => hasUsage(model.periods[period])).map(model =>
           <UsageNote key={model.model ?? ''}>{model.model ?? t('Unknown model')} · {tokenText(model.periods[period])}</UsageNote>)}
         {agent.quotaSupported && !account.historical && online
-          ? <SavedQuota key={asOf} route={agent.route} id={account.id} available={account.available} />
+          ? <OfficialQuota asOf={asOf} route={agent.route} id={account.id} available={account.available} />
           : null}
       </View>
     })}
@@ -101,21 +160,14 @@ function AgentDetails({ agent, period, asOf, online }: { agent: LocalAgent; peri
   </View>
 }
 
-function BotBreakdown({ view, period, online }: { view: LocalAgentUsageView; period: UsagePeriod; online: boolean }) {
-  const { agent, providers, history } = view
+function BotBreakdown({ view, period }: { view: LocalAgentUsageView; period: UsagePeriod }) {
+  const { providers, history } = view
   const [expanded, setExpanded] = useState(false)
   const totals = view.totals[period]
   return <>
     <Section label={t('Local agent usage')}>
       <Row label={t('Godbot session tokens')} value={tokenText(totals)} hint={missingCalls(totals)} />
       {totals.reports ? <View style={styles.details}><TokenBreakdown totals={totals} /></View> : null}
-      {agent ? <View style={styles.details}>
-        <UsageNote>{[agent.name, agent.accountName ?? agent.accountId ?? t('On this computer')].join(' · ')}</UsageNote>
-        {agent.quotaSupported && online ? <>
-          <SavedQuota key={JSON.stringify([agent.route, agent.accountId, view.asOf])} route={agent.route} id={agent.accountId} available={agent.available} />
-          <UsageNote>{t('Quota is shared by all Bots using this account.')}</UsageNote>
-        </> : null}
-      </View> : null}
     </Section>
     {providers.filter(provider => hasUsage(provider.periods?.[period])).map(provider =>
       <Section key={provider.route} label={provider.name}>
@@ -174,9 +226,18 @@ function LocalAgentUsagePanel({ online, canRead, botId, openAll }: {
     return () => { request.current++ }
   }, [focused, online, canRead, refresh])
   const agents = useMemo(() => sortAgents(view?.providers ?? [], period), [view, period])
+  const agent = view?.agent
   const totals = view?.totals[period]
   const canRefresh = online && canRead && !loading
   return <ScrollView contentContainerStyle={styles.scroll}>
+    {botId && agent && view ? <Section label={[agent.name, agent.accountName ?? agent.accountId ?? t('On this computer')].join(' · ')}>
+      <View style={styles.details}>
+        {agent.quotaSupported && quotaKind(agent.route) ? <>
+          <OfficialQuota key={JSON.stringify([agent.route, agent.accountId])} route={agent.route} id={agent.accountId} available={agent.available} asOf={view.asOf} />
+          <UsageNote>{t('Quota is shared by all Bots using this account.')}</UsageNote>
+        </> : <UsageNote>{t('Provider quota unavailable for this agent')}</UsageNote>}
+      </View>
+    </Section> : null}
     <View style={styles.toolbar}>
       <View style={[styles.periods, { backgroundColor: p.hover }]} accessibilityRole="radiogroup">
         {periods.map(key => <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: key === period }}
@@ -197,7 +258,7 @@ function LocalAgentUsagePanel({ online, canRead, botId, openAll }: {
       {view?.ledgerStatus === 'unavailable' ? <UsageNote>{t('Some usage records are unavailable.')}</UsageNote> : null}
       {view?.asOf ? <UsageNote>{t('Usage updated {time}', { time: localDate(view.asOf) })}</UsageNote> : null}
     </View>
-    {view && botId !== undefined ? <BotBreakdown view={view} period={period} online={online} /> : view ? <>
+    {view && botId !== undefined ? <BotBreakdown view={view} period={period} /> : view ? <>
       <Section label={t('All local agents')}>
         <Row label={t('Godbot session tokens')} value={tokenText(totals)} hint={missingCalls(totals)} />
       </Section>
@@ -206,7 +267,7 @@ function LocalAgentUsagePanel({ online, canRead, botId, openAll }: {
           const active = route === agent.route
           const interval = agent.periods?.[period]
           const status = agent.archived ? t('Historical usage') : !agent.available ? t('CLI not detected') : ''
-          const hint = [status, interval?.reports ? missingCalls(interval) : undefined].filter(Boolean).join(' · ')
+          const hint = [status, agent.available && agent.quotaSupported && quotaKind(agent.route) ? t('Provider quota') : undefined, interval?.reports ? missingCalls(interval) : undefined].filter(Boolean).join(' · ')
           return <View key={agent.route}>
             <Row label={agent.name} value={tokenText(interval)} hint={hint} expanded={active}
               onPress={() => setRoute(active ? '' : agent.route)} />
@@ -244,5 +305,7 @@ const styles = StyleSheet.create({
   parts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   details: { paddingHorizontal: 16, paddingVertical: 10, gap: 12 },
   account: { gap: 4 },
-  quota: { gap: 4, paddingTop: 4 },
+  quota: { gap: 6 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', columnGap: 8 },
+  bar: { height: 6, borderRadius: 3 },
 })
