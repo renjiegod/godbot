@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestPhoneMaintenanceHandshake(t *testing.T) {
+func TestPairedPhoneCapabilities(t *testing.T) {
 	home, root := storeFixture(t)
 	repo := NewRepository(home, root)
 	writable := NewService(repo, Config{Writer: nativeWriter{}})
@@ -25,8 +25,10 @@ func TestPhoneMaintenanceHandshake(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := WithPhoneDevice(t.Context(), tc.device)
 			hello := obj(value(t, tc.service.Call(ctx, tc.caller, Request{Endpoint: "hello"})))
-			if slices.Contains(stringsOf(hello["capabilities"]), "host-maintenance-v1") != tc.want {
-				t.Fatalf("hello capabilities: %v", hello["capabilities"])
+			for _, name := range []string{"host-maintenance-v1", "local-agent-quota-refresh-v1"} {
+				if slices.Contains(stringsOf(hello["capabilities"]), name) != tc.want {
+					t.Fatalf("hello capabilities: %v", hello["capabilities"])
+				}
 			}
 		})
 	}

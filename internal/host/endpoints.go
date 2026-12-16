@@ -422,7 +422,16 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if kind == "" {
 			return reply(nil, invalid("This local agent has no quota source.")), true
 		}
-		value, err := r.local.providerQuota(ctx, object{"kind": kind, "accountId": body["accountId"]})
+		// A normal read only returns the saved snapshot. Use the same
+		// account-scoped probe as Web, never a caller-supplied action.
+		request := object{"kind": kind, "accountId": body["accountId"]}
+		if body["refresh"] == true {
+			if team.WorkbenchSession(ctx) || (caller == team.PhoneOwner && team.PhoneDevice(ctx) == "") {
+				return team.Failure("bot/refused", "Refreshing quota requires the profile browser or a paired phone."), true
+			}
+			request["action"] = "provider-usage-refresh"
+		}
+		value, err := r.local.providerQuota(ctx, request)
 		return reply(value, err), true
 	case "local-agent-login-start", "local-agent-login-wait", "local-agent-login-input", "local-agent-login-check",
 		"local-agent-login-cancel", "local-agent-login-term-read", "local-agent-login-term-write", "local-agent-login-term-resize":
