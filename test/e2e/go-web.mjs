@@ -8,6 +8,7 @@
 // needs there. E0's Web shell parts stay in the G2 suite's go/E0.mjs: its frozen
 // file stops at E0.mjs:16 on the DSH shell's own sidebar (sidebar-paint.mjs:116).
 export const webCases = {
+  'PRIVATE-SECRETS': { file: 'go/PRIVATE-SECRETS.mjs', scope: 'web' },
   'NEW-SESSION': { file: 'cases/NEW-SESSION.mjs', scope: 'full', frozen: 'cases/NEW-SESSION.mjs', model: 'none',
     modelReason: 'the Web shell compares the sessions the case asserts, not the recorded prompts' },
   'DRAFT-ATTACHMENTS': { file: 'cases/DRAFT-ATTACHMENTS.mjs', scope: 'full', frozen: 'cases/DRAFT-ATTACHMENTS.mjs', model: 'none',

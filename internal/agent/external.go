@@ -27,6 +27,9 @@ type External struct {
 	Provider, Model, Effort string
 	// PreserveFiles leaves file references for an external wire encoder.
 	PreserveFiles bool
+	// LocalTools are executed only through a live, scoped CLI call. Keep them
+	// out of the model request so they never reach a failover provider.
+	LocalTools []Tool
 	// DesktopTools are the tools selected for this local CLI's admitted step.
 	DesktopTools []Tool
 	// Open opens the step's response over the conversation as a model would read
@@ -55,6 +58,9 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		schema := tool.Definition()
 		schemas = append(schemas, schema)
 		byName[schema.Name] = tool
+	}
+	for _, tool := range ext.LocalTools {
+		byName[tool.Definition().Name] = tool
 	}
 	if err := step.AppendInput(ctx); err != nil {
 		return 0, err

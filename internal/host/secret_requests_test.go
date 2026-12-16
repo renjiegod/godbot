@@ -3,11 +3,15 @@ package host
 import (
 	"bytes"
 	"encoding/json"
+	"strings"
 	"testing"
 
+	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/turns"
+	"github.com/renjiegod/godbot/internal/workbench"
 )
 
 func TestSecretApprovalCommitsItsCardAndScopeTogether(t *testing.T) {
@@ -127,5 +131,120 @@ func TestSecretApprovalCommitsItsCardAndScopeTogether(t *testing.T) {
 	if err := r.home.Main.QueryRow("SELECT data FROM settings WHERE name = 'secrets'").Scan(&raw); err != nil ||
 		bytes.Contains([]byte(raw), []byte(credential)) {
 		t.Fatal("credential left its vault during approval")
+	}
+}
+
+func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	create := func(name string) string {
+		bot, err := r.createBot(ctx, botOptions{name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return str(bot["id"])
+	}
+	owner, other := create("Requester"), create("Observer")
+	background, err := (teamView{r}).NewBackgroundConversation(ctx, owner, "Original")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := func(part string) string {
+		t.Helper()
+		call := agent.ToolCall{SessionID: part, Name: "request_secret", CallID: "same-id", Arguments: mustJSON(object{"name": "PRIVATE_KEY", "purpose": "Fixture"})}
+		result, err := (teamTools{r}).RunTeamTool(ctx, call)
+		if err != nil || !result.ConcludesTurn {
+			t.Fatal("missing pending request")
+		}
+		st, err := loadState(ctx, r.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, card := range secretCards(st.fields["secretRequests"]) {
+			if card.row["sessionId"] == part && card.row["status"] == "pending" {
+				return card.id
+			}
+		}
+		t.Fatal("no persisted card")
+		return ""
+	}
+	first := request(background)
+	id := request(background)
+	request(owner)
+	second := request(other)
+	const value = "unique-secret-fixture-3018"
+	save := func(caller team.Caller, id string, ok bool) {
+		t.Helper()
+		got, handled := r.Write(ctx, caller, "secret-set", object{"requestId": id, "name": "SPOOF", "botId": other, "value": value})
+		if !handled || got.OK != ok || bytes.Contains(mustJSON(got), []byte(value)) {
+			t.Fatal("invalid card response")
+		}
+	}
+	save(team.RemotePeer, id, false)
+	save(team.BrowserOwner, first, false)
+	if _, err := r.home.Main.Exec("CREATE TRIGGER fail_save BEFORE INSERT ON settings WHEN NEW.name='secrets' BEGIN SELECT RAISE(FAIL,'fixture'); END"); err != nil {
+		t.Fatal(err)
+	}
+	save(team.BrowserOwner, id, false)
+	if _, ok := r.secretValue("PRIVATE_KEY"); ok {
+		t.Fatal("uncommitted credential visible")
+	}
+	if _, err := r.home.Main.Exec("DROP TRIGGER fail_save"); err != nil {
+		t.Fatal(err)
+	}
+	entry, notes, err := r.commitSecretRequest(ctx, id, value, false)
+	if err != nil || len(notes) != 2 || !entry.CanUse(owner) || entry.CanUse(other) || entry.Name != "PRIVATE_KEY" || entry.Value != "" {
+		t.Fatal("incorrect scope or note count", err)
+	}
+	parts := map[string]bool{}
+	for _, note := range notes {
+		if note.botID != owner || strings.Contains(note.text, value) {
+			t.Fatal("invalid note")
+		}
+		parts[note.part] = true
+	}
+	if !parts[background] || !parts[owner] {
+		t.Fatal("notes went to the wrong conversations")
+	}
+	save(team.BrowserOwner, id, false)
+	st, err := loadState(ctx, r.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, err := pendingSecretCard(secretCards(st.fields["secretRequests"]), second)
+	if err != nil || card.row["kind"] != "allow" || card.note(st, "cancel").part != other {
+		t.Fatal("unrelated request did not become an approval")
+	}
+	entry, notes, err = r.commitSecretRequest(ctx, second, "", false)
+	if err != nil || !entry.CanUse(owner) || !entry.CanUse(other) || len(notes) != 1 || notes[0].part != other {
+		t.Fatal("approval lost its original recipient")
+	}
+}
+
+func TestSecretStaysOutOfCrossMachineMail(t *testing.T) {
+	source, _ := openConnectorRuntime(t)
+	target, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	sender, err := source.createBot(ctx, botOptions{name: "Sender"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiver, err := target.createBot(ctx, botOptions{name: "Receiver"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	transport := &testBotLink{receiver: target, machine: workbench.BotMachine{ID: "d-aaaaaaaaaaaaaaaaaaaaaa", Name: "Test", Grant: "pair:original"}}
+	source.remoteBots.links = transport
+	const marker = "synthetic-cross-machine-key-179"
+	if err := source.setSecret(ctx, "FIXTURE", marker, "Fixture"); err != nil {
+		t.Fatal(err)
+	}
+	args := turns.MessageBotArgs{To: botAddress(transport.machine.ID, str(receiver["id"])), Message: "body " + marker, Title: "title " + marker, ReplyTo: "user"}
+	_, err = source.messageBot(ctx, agent.ToolCall{SessionID: str(sender["id"]), Name: "message_bot", Arguments: mustJSON(args)})
+	if err != nil || len(transport.delivered) != 1 || bytes.Contains(mustJSON(transport.delivered), []byte(marker)) || bytes.Contains(mustJSON(target.engine.InboxRows()), []byte(marker)) {
+		t.Fatal("unexpected cross-machine delivery", err)
+	}
+	if transport.delivered[0].Message != "body [secret:FIXTURE]" {
+		t.Fatal("message was not redacted")
 	}
 }

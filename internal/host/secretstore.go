@@ -317,7 +317,18 @@ func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoi
 	if !caller.IsOwner() {
 		return team.Failure("bot/refused", "Secret settings require the profile owner.")
 	}
-	if body["requestId"] != nil {
+	if _, card := body["requestId"]; card {
+		if endpoint == "secret-set" {
+			value := strings.TrimSpace(str(body["value"]))
+			if n := utf16Length(value); n < secrets.MinValue || n > secrets.MaxValue || strings.ContainsRune(value, 0) {
+				return team.Failure("bot/refused", "A key must have 4 to 16384 characters without NUL.")
+			}
+			if scope, ok := body["scope"]; ok && scope != "bot" && scope != "all" {
+				return team.Failure("bot/refused", "Choose this Bot or all Bots.")
+			}
+			view, err := r.answerSecretRequest(ctx, str(body["requestId"]), value, body["scope"] == "all")
+			return reply(view, err)
+		}
 		return team.Failure("bot/refused", "This secret request is unavailable.")
 	}
 	name := secrets.NormalizeName(str(body["name"]))

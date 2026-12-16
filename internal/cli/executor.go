@@ -77,6 +77,8 @@ type ExecutorConfig struct {
 	// Tools are the session's tools; the team server offers those TeamTool names.
 	Tools    agent.Toolset
 	TeamTool func(name string) bool
+	// SecretCommand is bound only to a private, direct local CLI step.
+	SecretCommand func(sessionID string) agent.Tool
 	// Bridge is the schema the team server lists a tool with (a connector tool's
 	// expanded input schema); false leaves the tool out (one the CLI transport
 	// cannot express). Nil lists every TeamTool as it is.
@@ -238,13 +240,18 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 // StepBound runs a step using the binding selected by host admission.
 func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (turns.StepEnd, error) {
 	claimed := step.Messages
-	desktopTools := x.desktopToolsForStep(step, b)
-	for _, tool := range desktopTools {
+	var desktopTools, localTools []agent.Tool
+	for _, tool := range x.desktopToolsForStep(step, b) {
+		if tool.Definition().Name == agent.DesktopWindowToolName {
+			desktopTools = append(desktopTools, tool)
+		} else {
+			localTools = append(localTools, tool)
+		}
 		b.desktopTools = append(b.desktopTools, tool.Definition())
 	}
 	end, err := x.cfg.Loop.ExternalStep(ctx, step, agent.External{
 		Provider: b.Route, Model: b.Model, Effort: b.Effort,
-		DesktopTools: desktopTools,
+		DesktopTools: desktopTools, LocalTools: localTools,
 		Open: func(ctx context.Context, messages []llm.Message) (llm.Stream, error) {
 			return x.open(ctx, step.SessionID, step.Turn, step.Number == 1, claimed, b, messages)
 		},

@@ -35,6 +35,12 @@ Choose how to connect your first Bot.
 
 > New Bots start with **Full access**. Try a sample project first and check the working folder, tools, and permissions in **Bot Details**. Godbot stores team data on the host in `~/.godbot` by default. Model requests go to your chosen provider.
 
+### Share a key with a Bot
+
+When a Bot calls `request_secret` in its own chat, enter the key in the masked card. The default grants access only to that Bot. Saving or canceling returns a notice to the conversation that asked. Manage access in **Settings → Secrets**. The `list_secrets` tool returns metadata and permissions only.
+
+The built-in shell receives authorized keys as `DSH_SECRET_<NAME>`. A local CLI Bot uses `run_with_secret` to give one key to one command. The shared CLI process does not inherit it. This command is unavailable on sandbox or alternate-account routes. Only authorize trusted programs. Have them read the environment directly and keep values out of command arguments, files, and messages.
+
 ## Cross-machine messaging
 
 Open Godbot on both computers. In the Web sidebar, select **Account → Relay account** and use the same relay account on both machines. Some relays support GitHub sign-in. Both computers make outbound connections to the relay. Messages between workbenches are end-to-end encrypted, and you don’t need to open inbound ports.

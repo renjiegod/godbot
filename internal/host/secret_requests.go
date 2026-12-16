@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"slices"
 
+	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -52,7 +53,10 @@ type secretCardNote struct{ botID, part, text string }
 
 func (card secretCard) note(st *teamState, text string) secretCardNote {
 	if bot := st.bot(card.botID); bot != nil {
-		part := firstString(liveConversationHead(bot, str(card.row["sessionId"])), currentPart(bot))
+		part := currentPart(bot)
+		if origin := str(card.row["sessionId"]); origin != "" {
+			part = liveConversationHead(bot, origin)
+		}
 		return secretCardNote{card.botID, part, text}
 	}
 	return secretCardNote{}
@@ -98,7 +102,11 @@ func (r *Runtime) cancelSecretRequest(ctx context.Context, id string) error {
 }
 
 func (r *Runtime) allowSecretRequest(ctx context.Context, id string) (object, error) {
-	entry, notes, err := r.grantSecretRequest(ctx, id)
+	return r.answerSecretRequest(ctx, id, "", false)
+}
+
+func (r *Runtime) answerSecretRequest(ctx context.Context, id, value string, all bool) (object, error) {
+	entry, notes, err := r.commitSecretRequest(ctx, id, value, all)
 	if err != nil {
 		return nil, err
 	}
@@ -108,10 +116,11 @@ func (r *Runtime) allowSecretRequest(ctx context.Context, id string) (object, er
 	return entry.Metadata(), nil
 }
 
-// grantSecretRequest keeps the settled card and the expanded secret scope in one
-// store transaction. Only settings metadata changes; the existing value stays
-// in the vault. Notes are sent after both the team and secret locks are released.
-func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.Entry, []secretCardNote, error) {
+// Stage replacements under a fresh vault reference. A failed transaction
+// must never expose the replacement to the previous scope. Empty value
+// means allow an existing key without reading it back to the caller.
+func (r *Runtime) commitSecretRequest(ctx context.Context, id, value string, all bool) (secrets.Entry, []secretCardNote, error) {
+	var staged, obsolete string
 	vault := &r.secretStore
 	vault.mu.Lock()
 	defer vault.mu.Unlock()
@@ -137,17 +146,53 @@ func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.En
 		}
 		name := str(card.row["name"])
 		at := slices.IndexFunc(vault.entries, func(entry secrets.Entry) bool { return entry.Name == name })
-		if !secrets.NamePattern.MatchString(name) || at < 0 || vault.values[name] == "" {
-			return refused("The requested key is not saved yet")
+		if !secrets.NamePattern.MatchString(name) {
+			return refused("Invalid key name")
 		}
-		entry = vault.entries[at]
+		now := r.now()
+		if at >= 0 {
+			entry = vault.entries[at]
+		}
+		if value == "" {
+			if at < 0 || vault.values[name] == "" {
+				return refused("The requested key is not saved yet")
+			}
+		} else {
+			if at < 0 {
+				if card.row["kind"] != "fill" {
+					return refused("This key was removed. Request it again.")
+				}
+				entry = secrets.Entry{Name: name, CreatedAt: now, Scope: secrets.Scope{All: all}, RequestedBy: &card.botID}
+			} else if card.row["kind"] != "allow" {
+				return refused("This key has already been saved. Request access again.")
+			}
+			if entry.Purpose == "" {
+				entry.Purpose = clip(str(card.row["purpose"]), 300)
+			}
+			if vault.legacyPassphrase != "" {
+				entry.Value, entry.VaultItem = value, ""
+			} else {
+				if r.cfg.Vault == nil {
+					return refused("The secret vault is unavailable")
+				}
+				staged = secretVaultItem(name) + ":" + uuid.NewString()
+				if err := r.cfg.Vault.Put(staged, value); err != nil {
+					return refused("Could not save the key in the vault")
+				}
+				obsolete = entry.VaultItem
+				entry.Value, entry.VaultItem = "", staged
+			}
+		}
 		if !entry.CanUse(card.botID) {
 			entry.Scope.Bots = append(slices.Clone(entry.Scope.Bots), card.botID)
 		}
-		now := r.now()
 		entry.UpdatedAt = now
 		next = slices.Clone(vault.entries)
-		next[at] = entry
+		if at < 0 {
+			next = append(next, entry)
+		} else {
+			next[at] = entry
+		}
 		raw, err = vault.encode(next)
 		if err != nil {
 			return err
@@ -162,19 +207,28 @@ func (r *Runtime) grantSecretRequest(ctx context.Context, id string) (secrets.En
 			}
 			status := "saved"
 			lead := "The user saved " + name + ", and you may use it now."
-			if pending.id == id {
+			if pending.id == id && value == "" {
 				status = "allowed"
 				lead = "The user let you use " + name + "."
 			}
 			pending.row["status"], pending.row["settledAt"], pending.row["scope"] = status, now, entry.Scope
 			notes = append(notes, pending.note(st, lead+" Use it through the environment variable "+secrets.EnvName(name)+
-				". You cannot see the value. Never print, echo, or log it, and never ask the user to paste it into the chat."))
+				"."+secretUsage))
 		}
 		st.touch("secretRequests")
 		return nil
 	}, func(tx *store.WriteTx) error { return tx.PutSettings("secrets", raw) })
 	if err != nil {
+		if staged != "" {
+			_ = r.cfg.Vault.Delete(staged)
+		}
 		return secrets.Entry{}, nil, err
+	}
+	if value != "" {
+		vault.values[entry.Name] = value
+	}
+	if teamVaultRef(entry.Name, obsolete) {
+		_ = r.cfg.Vault.Delete(obsolete)
 	}
 	vault.entries = next
 	vault.publishLegacy(raw)

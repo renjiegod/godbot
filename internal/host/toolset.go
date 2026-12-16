@@ -150,12 +150,14 @@ func (r *Runtime) botOfSession(sessionID string) string { return teamView{r}.Own
 // teamTools runs the team and Bot browser tools (tools.Team). G2 runs the ones a
 // Bot's own chat needs: ask_user, list_bots and the memory tools. The others
 // (Bot-to-Bot messages, groups, work board, automation, components, capabilities,
-// connectors, secrets, skills, the Bot browser) belong to the team runtime of a
+// connectors, skills, the Bot browser) belong to the team runtime of a
 // later step and fail when called. message_bot runs from P4.1.
 type teamTools struct{ r *Runtime }
 
 func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	switch call.Name {
+	case "request_secret", "list_secrets":
+		return t.r.secretTool(ctx, call)
 	case "ask_user":
 		return t.r.AskUserTool().Execute(ctx, call)
 	case "browser_status", "browser_open", "browser_snapshot", "browser_press":

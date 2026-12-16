@@ -31,15 +31,21 @@ func (x *Executor) desktopToolsForStep(step *turns.Step, binding Binding) []agen
 		return nil
 	}
 	var tools []agent.Tool
-	for _, tool := range x.cfg.Loop.DesktopToolsForStep(step, binding.Route) {
+	selected := x.cfg.Loop.DesktopToolsForStep(step, binding.Route)
+	if x.cfg.SecretCommand != nil && binding.Account == nil {
+		if tool := x.cfg.SecretCommand(step.SessionID); tool != nil {
+			selected = append(slices.Clone(selected), tool)
+		}
+	}
+	for _, tool := range selected {
 		schema := tool.Definition()
-		if schema.Name != agent.DesktopWindowToolName {
+		if schema.Name != agent.DesktopWindowToolName && schema.Name != "run_with_secret" {
 			continue
 		}
 		tools = append(tools, agent.ToolFunc{Schema: schema, Run: func(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 			request := x.desktopTeamCall(call)
 			if request == nil || request.ctx.Err() != nil {
-				return agent.ToolResult{}, errors.New("the local desktop request was cancelled")
+				return agent.ToolResult{}, errors.New("the local tool request was cancelled")
 			}
 			ctx, cancel := context.WithCancel(ctx)
 			stop := context.AfterFunc(request.ctx, cancel)

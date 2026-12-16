@@ -23353,7 +23353,7 @@ function SecretHead({ bot, title: title2, detail, name, onClose }) {
 }
 function SecretCard({ sessionId, bot, request: request4, roster, actions, inline = false }) {
   const [value, setValue] = (0, import_react24.useState)("");
-  const [scope, setScope] = (0, import_react24.useState)("all");
+  const [scope, setScope] = (0, import_react24.useState)("bot");
   const [replacing, setReplacing] = (0, import_react24.useState)(false);
   const [busy, setBusy] = (0, import_react24.useState)(false);
   const [error, setError] = (0, import_react24.useState)("");
