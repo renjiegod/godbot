@@ -74,6 +74,7 @@ type SandboxFacts struct {
 
 // process is one running command.
 type process struct {
+	redact   func(string) string
 	cmd      *exec.Cmd
 	mu       sync.Mutex
 	stdout   bytes.Buffer
@@ -140,11 +141,12 @@ func (s *Set) bash(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 		timeout = time.Duration(*args.TimeoutMS) * time.Millisecond
 	}
 	timeout = min(timeout, 10*time.Minute)
-	env := append(append([]string{}, s.cfg.Env()...), s.secretEnv(ctx, call.SessionID)...)
+	variables, redact := s.secretEnv(ctx, call.SessionID)
+	env := append(withoutSecretEnv(s.cfg.Env()), variables...)
 	var proc *process
-	spec := JobSpec{Owner: call.SessionID, Kind: "bash", Label: args.Command, ToolCall: &JobToolCall{CallID: call.CallID, RootCallID: call.CallID},
+	spec := JobSpec{Redact: redact, Owner: call.SessionID, Kind: "bash", Label: args.Command, ToolCall: &JobToolCall{CallID: call.CallID, RootCallID: call.CallID},
 		Append: call.Append, Watch: !args.RunInBackground, Start: func(h *JobHandle) (<-chan JobOutcome, func(string)) {
-			proc = &process{}
+			proc = &process{redact: redact}
 			return s.spawn(proc, h, args.Command, workdir, env, policy)
 		}}
 	if ctx.Err() != nil {
@@ -358,8 +360,16 @@ func (s *Set) foregroundResult(call agent.ToolCall, proc *process, cwd string, p
 	if proc.err != nil && proc.cmd != nil && proc.cmd.Process == nil {
 		return agent.ToolResult{}, fmt.Errorf("bash could not start: %w", proc.err)
 	}
-	stdout := s.stream(call, "stdout", proc.stdout.Bytes())
-	stderr := s.stream(call, "stderr", proc.stderr.Bytes())
+	// Redact before truncation and before any spill to disk, even if the
+	// key was revoked while the command was running.
+	clean := func(b *bytes.Buffer) []byte {
+		if proc.redact == nil {
+			return b.Bytes()
+		}
+		return []byte(proc.redact(b.String()))
+	}
+	stdout := s.stream(call, "stdout", clean(&proc.stdout))
+	stderr := s.stream(call, "stderr", clean(&proc.stderr))
 	value := ShellResult{Kind: "foreground", Cwd: cwd, Stdout: &stdout, Stderr: &stderr, Stopped: proc.stopped, TimedOut: proc.timedOut > 0}
 	if proc.timedOut > 0 {
 		value.TimeoutMS = proc.timedOut.Milliseconds()

@@ -106,6 +106,8 @@ func (h *JobHandle) ID() string { return h.job.view.ID }
 
 // JobSpec starts a job.
 type JobSpec struct {
+	// Redact captures the credential grants at process start for later notices and reads.
+	Redact   func(string) string
 	Owner    string
 	Kind     string
 	Label    string
@@ -125,6 +127,7 @@ type jobChunk struct {
 }
 
 type job struct {
+	redact   func(string) string
 	view     JobView
 	toolCall *JobToolCall
 	append   Appender
@@ -203,7 +206,7 @@ func (j *Jobs) Start(ctx context.Context, spec JobSpec) (string, error) {
 	for j.store[id] != nil {
 		id = jobID(spec.Kind)
 	}
-	entry := &job{view: JobView{ID: id, Kind: spec.Kind, Label: spec.Label, Status: JobRunning, StartedAt: j.cfg.Now().UnixMilli(), Owner: spec.Owner},
+	entry := &job{redact: spec.Redact, view: JobView{ID: id, Kind: spec.Kind, Label: spec.Label, Status: JobRunning, StartedAt: j.cfg.Now().UnixMilli(), Owner: spec.Owner},
 		toolCall: spec.ToolCall, append: spec.Append, done: make(chan struct{})}
 	if spec.Watch {
 		entry.watchers = 1
@@ -312,7 +315,7 @@ func (j *Jobs) noticeLocked(entry *job) turns.Message {
 	head := "background job " + view.ID + detail
 	text := head + ". Read its output with job_output."
 	if entry.total <= j.cfg.InlineBytes {
-		output := renderChunks(entry.output)
+		output := entry.outputText()
 		inline := head + ". No new output."
 		if output != "" {
 			inline = head + ". Output:\n" + strings.TrimSuffix(output, "\n")
@@ -325,6 +328,14 @@ func (j *Jobs) noticeLocked(entry *job) turns.Message {
 	summary := boundSummary(fmt.Sprintf("%s %s %s", view.Kind, view.Label, view.StatusLine()))
 	return turns.Message{Role: llm.RoleUser, Content: textBlocks(text),
 		Source: mustJSON(map[string]string{"kind": turns.KindToolJobs, "form": "notice", "summary": summary})}
+}
+
+func (entry *job) outputText() string {
+	text := renderChunks(entry.output)
+	if entry.redact != nil {
+		return entry.redact(text)
+	}
+	return text
 }
 
 // renderChunks is renderModelDelta: stdout, then one [stderr] section.
@@ -433,7 +444,7 @@ func (j *Jobs) Read(id, owner string) (JobRead, error) {
 	if err != nil {
 		return JobRead{}, err
 	}
-	text := renderChunks(entry.output)
+	text := entry.outputText()
 	entry.output = nil
 	return JobRead{Job: entry.view, Text: text}, nil
 }

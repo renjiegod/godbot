@@ -4,6 +4,7 @@ import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
 import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
 import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
 import { LearningDock } from '../../../src/client/team-ui/learning-card.js'
+import { SecretDock } from '../../../src/client/team-ui/secret-card.js'
 import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
@@ -928,6 +929,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   return h('div', { className: 'gb-cmp-stack' },
     !disabled && h(ApprovalDock, { approvals, roster, actions }),
     !disabled && h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && localCommands && target.kind === 'bot' && h(SecretDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(LearningDock, { sessionId, useRoster, actions }),
     !disabled && h(QueueDock, {

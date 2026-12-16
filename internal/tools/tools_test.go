@@ -674,3 +674,44 @@ func TestForegroundAtTheLimit(t *testing.T) {
 		t.Fatalf("%d jobs registered", n)
 	}
 }
+
+func TestSecretCommandScopeAndSpill(t *testing.T) {
+	dir := t.TempDir()
+	h := newHarness(t, func(h *harness, cfg *Config) {
+		cfg.SpillDir = dir
+		cfg.Presets = NewPresets(h.db, PresetOptions{Sandbox: DangerFullAccess, Policy: PolicyNever})
+		cfg.Secrets = StaticSecrets{Values: []secrets.Named{{Name: "TOKEN", Value: tokenValue}, {Name: "SECOND", Value: "independent-fixture-value"}}, Bots: map[string][]string{"TOKEN": {"owner"}}, BotOf: func(id string) string { return id }}
+	})
+	owner := h.session("owner", botChat("owner"))
+	observer := h.session("observer", botChat("observer"))
+	tool := h.set.SecretCommand([]string{"PATH=/bin:/usr/bin", "DSH_SECRET_INHERITED=foreign"})
+	call := agent.ToolCall{Name: "run_with_secret", SessionID: observer, CallID: "fixture", Arguments: mustJSON(map[string]string{"name": "TOKEN", "command": `test -z "$DSH_SECRET_INHERITED$DSH_SECRET_SECOND" && test -n "$DSH_SECRET_TOKEN" && printf "%s\n%70000s" "$DSH_SECRET_TOKEN" end`})}
+	if _, err := tool.Execute(t.Context(), call); err == nil {
+		t.Fatal("unauthorized command executed")
+	}
+	call.SessionID = owner
+	result, err := tool.Execute(t.Context(), call)
+	if err != nil || !strings.Contains(text(result), "end") || strings.Contains(text(result), tokenValue) {
+		t.Fatal("secret command failed", err)
+	}
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatal("expected one long output")
+	}
+	content, err := os.ReadFile(filepath.Join(dir, files[0].Name()))
+	if err != nil || !strings.HasPrefix(string(content), "[secret:TOKEN]") || strings.Contains(string(content), tokenValue) {
+		t.Fatal("spill was not redacted")
+	}
+	h.set.cfg.Governance = &Governance{Rules: func() []Rule { return []Rule{{Enabled: true, Origin: "any", Tool: "bash", Effect: "deny"}} }}
+	if _, err := tool.Execute(t.Context(), call); codeOf(err) != CodePolicyDenied {
+		t.Fatal("bash policy did not apply")
+	}
+}
+
+func TestBackgroundJobRedactsBeforeNotice(t *testing.T) {
+	entry := &job{redact: secrets.Redactor([]secrets.Named{{Name: "TOKEN", Value: tokenValue}}), output: []jobChunk{{"stdout", tokenValue[:5]}, {"stdout", tokenValue[5:]}}}
+	notice := NewJobs(JobsConfig{}).noticeLocked(entry)
+	if value := string(mustJSON(notice)); strings.Contains(value, tokenValue) || !strings.Contains(value, "[secret:TOKEN]") {
+		t.Fatal("unredacted background completion")
+	}
+}

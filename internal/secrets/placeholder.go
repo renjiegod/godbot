@@ -99,13 +99,23 @@ type redaction struct {
 // [secret:<NAME>]: longest values first, JSON-escaped and URL-encoded forms too,
 // short values only where no letter or digit touches them.
 func Redactor(entries []Named) func(string) string {
+	return redactor(entries, true)
+}
+
+// CommandRedactor also masks a short credential embedded in a longer
+// identifier. A program's output can concatenate a prefix with its key.
+func CommandRedactor(entries []Named) func(string) string {
+	return redactor(entries, false)
+}
+
+func redactor(entries []Named, wordBoundary bool) func(string) string {
 	var pairs []redaction
 	for _, entry := range entries {
 		if jsLength(entry.Value) < MinValue {
 			continue
 		}
 		label := "[secret:" + entry.Name + "]"
-		short := jsLength(entry.Value) < WholeValue
+		short := wordBoundary && jsLength(entry.Value) < WholeValue
 		pairs = append(pairs, redaction{entry.Value, label, short})
 		escaped := jsonEscaped(entry.Value)
 		if escaped != entry.Value {

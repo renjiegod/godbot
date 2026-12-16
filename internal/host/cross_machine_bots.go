@@ -148,6 +148,7 @@ func (r *Runtime) incomingBotCall(ctx context.Context, peer link.Request, action
 		if err := r.prepareRemoteBotReceipt(peer.BotSenderID(), action, got); err != nil {
 			return nil, remoteFileFault(err)
 		}
+		got.Reply = r.redactStored(got.Reply)
 		return got, nil
 	case "status", "status-files":
 		var req struct {
@@ -159,6 +160,7 @@ func (r *Runtime) incomingBotCall(ctx context.Context, peer link.Request, action
 				if err := r.prepareRemoteBotReceipt(peer.BotSenderID(), action, got); err != nil {
 					return nil, remoteFileFault(err)
 				}
+				got.Reply = r.redactStored(got.Reply)
 				return got, nil
 			}
 			if !errors.Is(err, turns.ErrRemoteBotUnavailable) {

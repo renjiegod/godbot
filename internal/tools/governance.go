@@ -20,7 +20,7 @@ import (
 
 // readTools are the tools that change nothing (governance.js readTools).
 var readTools = []string{
-	"list_bots", "get_bot", "read", "read_file", "list_files", "grep", "glob", "search_files",
+	"list_bots", "list_secrets", "get_bot", "read", "read_file", "list_files", "grep", "glob", "search_files",
 	"read_group_chat", "read_bot_chat", "read_bot_skill", "recall", "web_search", "web_fetch", "browser_open",
 	"browser_status", "browser_snapshot", "browser_screenshot", "browser_back", "godbot_desktop_view",
 	"list_components", "show_component", "show_view", "ask_user", "ask_user_question", "work_context", "work_progress", "work_submit",

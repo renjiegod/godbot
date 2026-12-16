@@ -116,19 +116,19 @@ func redactorOf(ctx context.Context, store Secrets) func(string) string {
 }
 
 // secretEnv is the DSH_SECRET_<NAME> environment of a session's shell.
-func (s *Set) secretEnv(ctx context.Context, sessionID string) []string {
+func (s *Set) secretEnv(ctx context.Context, sessionID string) ([]string, func(string) string) {
 	if s.cfg.Secrets == nil {
-		return nil
+		return nil, nil
 	}
 	values, err := s.cfg.Secrets.Usable(ctx, sessionID)
 	if err != nil {
-		return nil
+		return nil, nil
 	}
 	out := make([]string, 0, len(values))
 	for _, value := range values {
 		out = append(out, secrets.EnvName(value.Name)+"="+value.Value)
 	}
-	return out
+	return out, secrets.CommandRedactor(values)
 }
 
 // lookup resolves placeholders for a session.

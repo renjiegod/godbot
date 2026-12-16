@@ -112,6 +112,35 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  const credentials = [...text.matchAll(/GODBOT-SECRET (ask|reuse|deny)|\[Secret card\]/gu)].at(-1)
+  if (credentials && process.env.GODBOT_E2E_SECRET) {
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
+      const invoke = (name, args) => rpc(bridge, 'tools/call', { name, arguments: args })
+      const key = 'FIXTURE_ACCESS'
+      if (process.env.DSH_SECRET_FIXTURE_ACCESS) return 'CLI inherited a credential'
+      if (credentials[1] === 'ask' || credentials[1] === 'reuse') {
+        const result = await invoke('request_secret', { name: key, purpose: 'Private chat fixture' })
+        if (result.isError) return 'Request failed'
+        if (!JSON.stringify(result).includes('secure card') && !JSON.stringify(result).includes('already saved')) return 'Unexpected request response'
+        return JSON.stringify(result).includes('already saved') ? 'Reused key' : 'Requested key'
+      }
+      if (text.includes('The user canceled')) return 'Canceled key'
+      const denied = credentials[1] === 'deny'
+      const list = await invoke('list_secrets', {})
+      const row = JSON.parse(list.content[0].text).find(r => r.name === key)
+      if (!row || row.canUse === denied || 'value' in row || 'vaultItem' in row) return 'Invalid key metadata'
+      const result = await invoke('run_with_secret', { name: key,
+        command: 'test -n "$DSH_SECRET_FIXTURE_ACCESS" && [[ "$(ps -o command= -p $$)" != *"$DSH_SECRET_FIXTURE_ACCESS"* ]] && printf "ok %s" "$DSH_SECRET_FIXTURE_ACCESS"' })
+      if (denied) return result.isError && JSON.stringify(result).includes('unavailable to this Bot') ? 'Access denied' : 'Unexpected access'
+      return JSON.stringify(result).includes('ok [secret:FIXTURE_ACCESS]') ? 'Verified key' : 'Command failed'
+    }).catch(() => 'Secret fixture failed').then(text => {
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'key', type: 'agentMessage', text } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    })
+    return
+  }
   if (text.includes('fixture stalled reply')) {
     const retrying = () => notice('error', { threadId: thread.id, turnId, willRetry: true, error: { message: 'fixture reconnecting' } })
     const bridge = thread.params.config.mcp_servers.godbot

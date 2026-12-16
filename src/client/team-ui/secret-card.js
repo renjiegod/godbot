@@ -85,7 +85,7 @@ function SecretHead({ bot, title, detail, name, onClose }) {
 
 export function SecretCard({ sessionId, bot, request, roster, actions, inline = false }) {
   const [value, setValue] = useState('')
-  const [scope, setScope] = useState('all')
+  const [scope, setScope] = useState('bot')
   const [replacing, setReplacing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')

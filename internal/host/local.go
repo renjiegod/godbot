@@ -97,6 +97,16 @@ func newLocalAgents(r *Runtime) *localAgents {
 		SaveRecord:      l.saveRecord,
 		BeforeACPPrompt: r.beforeACPPrompt,
 		Tools:           r.tools,
+		SecretCommand: func(sessionID string) agent.Tool {
+			if r.set == nil || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat {
+				return nil
+			}
+			env, err := cli.Environment("", nil, nil, nil)
+			if err != nil {
+				return nil
+			}
+			return r.set.SecretCommand(env)
+		},
 		// The team tools, and the connector tools a session may use, expanded for
 		// the CLI (connector-tools.js forStep).
 		TeamTool: func(name string) bool { return teamToolName(name) || r.connectors.isTool(name) },
