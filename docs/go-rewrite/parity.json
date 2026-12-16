@@ -1690,6 +1690,13 @@
       "behavior": "The Go host checks the current admin and roster when routing mentions and queued replies. Main Bots and group admins can change membership with update_group.",
       "dataFormat": "The existing admin, add and remove fields carry the edits. Stored groups and mobile API versions are unchanged.",
       "goTask": "GB-620 tests member removal and rejoining, admin handoff, stale replies, concurrent client edits and cross-device delivery."
+    },
+    {
+      "delta": "1977283008e0642efe2c670ea4eb9b27a37c8f1049933604aaf759b588d800fe",
+      "contract": "Private Bot chats use request_secret and list_secrets. The standalone Web composer displays the shared masked input and defaults to granting the requesting Bot only.",
+      "behavior": "The Go host resumes each requesting conversation on save, approval or cancellation. Direct local CLIs use run_with_secret to pass one authorized key to a foreground command.",
+      "dataFormat": "Existing secretRequests, team metadata and vault references carry the changes. The mobile secret-set call may omit scope to grant the requesting Bot only.",
+      "goTask": "GB-634 covers card input, restart and reuse, cancellation, denied access and plaintext checks in PRIVATE-SECRETS."
     }
   ]
 }
