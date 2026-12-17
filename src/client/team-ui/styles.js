@@ -746,6 +746,13 @@ body[data-ds-dark-theme] .bt-settings .bt-range input::-moz-range-thumb{backgrou
 @media(max-width:600px){.bt-set-form-row{grid-template-columns:1fr}}
 
 /* Settings → Phone. */
+.bt-phone-control,.bt-phone-control label,.bt-phone-status{display:grid;min-width:0;gap:12px}
+.bt-phone-control label{gap:6px;font-size:13px}
+.bt-phone-control .bt-select{width:100%;min-width:0;text-overflow:ellipsis}
+.bt-phone-control small{font-size:12px;line-height:1.55;color:var(--bt-ink-2);overflow-wrap:anywhere}
+.bt-phone-status{border:1px solid var(--bt-line);border-radius:var(--bt-btn-r);padding:12px;font-size:14px;gap:6px}
+.bt-phone-status[data-on=true]{background:var(--bt-hover)}
+.bt-phone-status button,.bt-phone-control [role=alert]{color:var(--bt-danger)}
 .bt-phone{display:flex;flex-direction:column;gap:22px}
 .bt-phone-server{gap:8px}
 .bt-set-card>.bt-phone-server{border-top:0;padding-top:2px}

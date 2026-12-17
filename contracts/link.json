@@ -79,10 +79,10 @@
     "src/link/noise.ts": "144c773c359a2d3c",
     "src/link/pairing.ts": "739a1099b0469a34",
     "src/link/push.ts": "fb37ae3fd4cc87cf",
-    "src/link/relay-transport.ts": "f660dad10b697d46",
+    "src/link/relay-transport.ts": "593381451ea32a62",
     "src/link/rpc-client.ts": "deb61e2228bcd526",
     "src/link/secure-transport.ts": "e3f63ab42af622d6",
-    "src/link/transport.ts": "40b7f43e72ed614c",
+    "src/link/transport.ts": "8592dd5f818c81e6",
     "src/link/workbench-desktop.ts": "3244dae20afb5798"
   }
 }

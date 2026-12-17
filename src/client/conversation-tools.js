@@ -3,7 +3,8 @@ import { WebBrowserButton } from './browser-viewer.js'
 import { botNativeTarget, nativeTabs } from './native-agent-target.js'
 import { PanelMenu } from './team-ui/browser-pane.js'
 import { ComputerHeaderButton, computerEnabled } from './team-ui/computer.js'
-import { ChatsIcon, TerminalIcon } from './team-ui/icons.js'
+import { t } from './team-ui/i18n.js'
+import { ChatsIcon, TerminalIcon, PhoneControlIcon } from './team-ui/icons.js'
 
 function NativeAgentButton({ target, active, actions, disabledReason }) {
   const { sessionId, agent } = target
@@ -20,6 +21,12 @@ export function conversationToolBindings(client, {
   computerDisabled, browserDisabled, nativeDisabled, openBrowser, nativeTarget = botNativeTarget,
 } = {}) {
   return {
+    phoneButton(bot, id, state, actions) {
+      if (!bot || state.readOnly || !actions.phoneControl || computerDisabled || (bot.sessionId ?? bot.id) !== id) return null
+      const label = t('Phone control')
+      return h('button', { type: 'button', className: 'bt-icon-btn bt-head-search', title: label, 'aria-label': label,
+        onClick: () => actions.showDetails(id, 'phone') }, h(PhoneControlIcon))
+    },
     computerButton(bot, id, state, actions, useComputer) {
       return bot && !state.readOnly && computerEnabled(state.computer, bot) && (bot.sessionId ?? bot.id) === id
         ? h(ComputerHeaderButton, { key: 'computer:' + bot.id, bot, sessionId: id, actions, useComputer, disabledReason: computerDisabled }) : null

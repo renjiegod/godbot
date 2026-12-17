@@ -7723,18 +7723,19 @@ var BaseTransport = class {
   }
 };
 var nextSends = /* @__PURE__ */ new WeakMap();
-async function waitForRelayCapacity(socket, wireBytes = 0) {
+var timerDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+async function waitForRelayCapacity(socket, wireBytes = 0, delay = timerDelay) {
   const started = Date.now();
   while ((socket.bufferedAmount ?? 0) > 512 * 1024) {
     if (socket.readyState !== 1 || Date.now() - started > 1e4) throw new Error("Relay consumer is too slow or disconnected");
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await delay(10);
   }
   if (wireBytes > 0) {
     const now = Date.now();
     const due = Math.max(now, nextSends.get(socket) ?? now);
     const interval = Math.max(1e3 / (MAX_RELAY_FRAMES_PER_SECOND - 1), 1e3 * wireBytes / (MAX_RELAY_BYTES_PER_SECOND - MAX_RELAY_FRAME_BYTES));
     nextSends.set(socket, due + interval);
-    if (due > now) await new Promise((resolve) => setTimeout(resolve, Math.ceil(due - now)));
+    if (due > now) await delay(Math.ceil(due - now));
   }
   if (socket.readyState !== 1) throw new Error("Relay transport closed");
 }
@@ -8940,7 +8941,7 @@ var RelayTransport = class extends BaseTransport {
       counter: this.relayCounter,
       ciphertext: toBase64Url(data)
     }), this.controlFrameLimits);
-    await waitForRelayCapacity(socket, new TextEncoder().encode(frame).byteLength);
+    await waitForRelayCapacity(socket, new TextEncoder().encode(frame).byteLength, this.options.sendDelay);
     socket.send(frame);
     this.bytesSent += data.byteLength;
     this.relayCounter += 1;

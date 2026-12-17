@@ -1,6 +1,6 @@
 {
   "source": "src/link (scripts/build-link.mjs)",
-  "bundleSha256": "52cb1091659f313d4ac86a3fa671145f519eff90dd896e426294fb1f3d459d86",
+  "bundleSha256": "409360db91647496521f964897010d6d022dd2a77bfe9f7c443fcc4a4ad114b9",
   "protocol": {
     "aliceDeviceId": "d-MAyclgO5Kks57TlYv5JAEQ",
     "zeroDeviceId": "d-Zmh6rfhivXdsj8GLjp-OIA"
@@ -94,6 +94,6 @@
       "botId": "b1",
       "sessionId": "s1"
     },
-    "ciphertext": "lS0dP7l7x-Pw83UmGKfNMyGzu-57AvtiZfQQRDdAa2J0wqBqU4ito7BmVzAF8JEUkqrgpzUo-6V3zLQz_GDPiw0TwjLgYo05ytBbd2N0PBOtAWgQ_sBVVe8H9nw--U2zmeu0BTFkhctVzPQkkqERlN7XQOpoGTpB9Wl149TQ5Loa0PpL_j9L4_OpZNellYRD7r3KoRjNrdDzkW1ZnaOTepNs"
+    "ciphertext": "2R0Pz4eecp-VvkEDzOCBip2vJvKGFrghwW6XSO7maFxVAjlgocIZ4NlGUoqAB34RbIvnJdCzb16phEBwrj0yAsHiUBQRp6juURWZq7iC_y_gG6saxjSlUpMsA7X1SZMjQ7Cm5wa09bssbmXt1DEVqHCXnRdDWtEb9Vk0z2_URmXxlrWDMISKtR6qrKCb5jAvE1AYdQ8Kjiqs4kAblZV0BhBD"
   }
 }

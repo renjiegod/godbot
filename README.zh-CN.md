@@ -138,6 +138,8 @@ EOF
 
 电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
 
+要让电脑上的 Bot 操作手机，先在 Android 打开 **设置 → 手机操控**，在 Web 的 **Bot 详情 → 手机** 选择设备，再回到手机选择应用并确认。每次最多 10 分钟，可在悬浮条随时停止。[支持的操作和授权范围](docs/go-rewrite/phone-control.md)
+
 在支持文件传输的中继上，还可以用 **文件传输助手** 给同账号设备发送文本、链接和文件。接收端可以稍后领取，默认保留 7 天。
 
 <p align="center">

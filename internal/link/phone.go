@@ -118,6 +118,7 @@ type Phone struct {
 	accountTap       *feedTap
 	workbenchMachine WorkbenchMachine
 	workbenchBots    WorkbenchBots
+	phoneControl     PhoneControl
 	workbenchWaits   map[string]int
 }
 
@@ -493,6 +494,13 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request.TunnelID))
 		return p.advertiseWorkbenchBots(req.Endpoint, reply), nil
 	}
+	// Only the authenticated team phone path reaches control. A workbench
+	// peer may use bot RPC but cannot register itself as an Android executor.
+	if strings.HasPrefix(method, "control.") {
+		if control := p.controlHandler(); control != nil {
+			return control(ctx, request, method, params)
+		}
+	}
 	switch method {
 	case "bot":
 		return p.callBot(team.WithPhoneDevice(ctx, request.DeviceID), params)
@@ -532,6 +540,9 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 	}
 	before, _ := host.FeedHello(ctx)
 	result := p.advertiseWorkbenchMachine(endpoint, host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload}))
+	if endpoint == "hello" && p.controlHandler() != nil {
+		result = team.WithHelloCapability(result, "phone-control-v1")
+	}
 	p.recordBotReply(endpoint, result)
 	if wanted == nil || !result.OK {
 		return result, nil
@@ -938,4 +949,20 @@ func jsString(raw json.RawMessage) string {
 		return ""
 	}
 	return "[object Object]"
+}
+
+// PhoneControl handles the optional team-phone RPC extension. The context
+// belongs to this Noise tunnel and is cancelled on disconnect or revocation.
+type PhoneControl func(context.Context, Request, string, json.RawMessage) (any, error)
+
+func (p *Phone) SetPhoneControl(handler PhoneControl) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.phoneControl = handler
+}
+
+func (p *Phone) controlHandler() PhoneControl {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.phoneControl
 }

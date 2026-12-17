@@ -122,7 +122,9 @@ type Config struct {
 	Secrets           Secrets
 	Team              Team
 	// Desktop are the expected tools for a configured dedicated virtual display.
-	Desktop    []agent.Tool
+	Desktop []agent.Tool
+	// Phone returns only the tools enabled for this conversation.
+	Phone      func(sessionID string) []agent.Tool
 	Connectors Connectors
 	// Subagent is the subagent hook (agent.Executor.SubagentTool) offered to
 	// sessions outside the team.
@@ -229,6 +231,11 @@ func (s *Set) Tools(ctx context.Context, sessionID string) ([]agent.Tool, error)
 			}
 		}
 		out = append(out, s.tool(name))
+	}
+	if info.Private() && s.cfg.Phone != nil {
+		for _, tool := range s.cfg.Phone(sessionID) {
+			out = append(out, s.wrapTool(tool))
+		}
 	}
 	if s.cfg.Connectors != nil && info.Kind != Relay {
 		connector, err := s.cfg.Connectors.Connector(ctx, sessionID)
@@ -582,3 +589,9 @@ func (s *Set) steered(ctx context.Context, id string) bool {
 }
 
 func textBlocks(text string) []llm.Block { return []llm.Block{llm.Text(text)} }
+
+// RunPhoneStep applies the same approvals, policy and secret redaction as for
+// an individually requested tool. The host binds the body to the original grant.
+func (s *Set) RunPhoneStep(ctx context.Context, call agent.ToolCall, run func(context.Context, agent.ToolCall) (agent.ToolResult, error)) (agent.ToolResult, error) {
+	return s.wrap(llm.ToolSchema{Name: call.Name}, run, false).Execute(ctx, call)
+}

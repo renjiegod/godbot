@@ -143,3 +143,9 @@ Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群�
 - 用户在 `board-view` 中选择 `workHistory: true` 和 `owner: "room/<群 ID>"` 查本群的已交付工作。Bot 使用现有会话身份规则。长期记忆继续由记忆接口管理。
 - 管理员和主 Bot 可管理目标，成员通过 `group_task` 汇报。阶段验收要求任务均已汇报并提供证据，退回保留原卡。私聊的 `post_to_group` 可选 `report_back`，该轮结束后回传结果和仍在处理的成员。后续迟到的答复在群里可查。
 - 主动互叫每对成员每分钟最多 6 次，一轮最多 32 次自动调用。用户新消息可以继续发起讨论。
+
+## Android 手机操控（GB-666）
+
+Go 宿主在团队手机的 `hello` 声明 `phone-control-v1`。本地浏览器所有者通过 `phone-control` 端点使用 `view`、`configure`、`stop`。Android 在校验能力后通过原有加密 link 使用 `control.info`、`control.start`、`control.next`、`control.check`、`control.result`、`control.pause`、`control.resume`、`control.stop`。具体字段见中继仓库的 `docs/protocol.md` 第 16 节。
+
+共享传输层增加可选的等待函数，供 Android 在 JS 定时器暂停时保持分片节流。默认定时器、帧格式、Noise 握手和移动 API 版本保持不变。扩展由 Go 宿主处理，旧版宿主缺少该能力时 Android 提示升级。

@@ -20,6 +20,7 @@ import { canSetGoal, goalView, hasGoalAdmin } from './goal.js'
 import { PermissionPicker, presetDanger, presetName } from './permission-picker.js'
 import { TaskBoard } from './task-board.js'
 import { BotConnectors } from './connectors.js'
+import { PhoneControlPane } from './phone-control.js'
 import { ComputerDrawerPane } from './computer.js'
 import { worksInBackground } from './bot-sessions.js'
 import { SessionIdLine } from './copy-id.js'
@@ -41,7 +42,7 @@ function transcriptOf(list, id, name, hiddenTurns = []) {
   return lines.join('\n\n')
 }
 
-const TAB_LABELS = { details: 'Details', browser: 'Browser', computer: 'Computer' }
+const TAB_LABELS = { details: 'Details', browser: 'Browser', computer: 'Computer', phone: 'Phone' }
 
 const hostOf = (url) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return '' } }
 const shortUrl = url => String(url ?? '').replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/$/, '')
@@ -272,7 +273,8 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   const bot = roster.byId[sessionId]
   const part = bot ? currentPart(bot) : sessionId
   const room = roster.roomsById[sessionId]
-  const tab = startTab === 'browser' || startTab === 'computer' ? startTab : 'details'
+  const hasPhone = !!actions.phoneControl && !roster.readOnly
+  const tab = startTab === 'browser' || startTab === 'computer' || (hasPhone && startTab === 'phone') ? startTab : 'details'
   const [view, setView] = useState(startTab === 'settings' && room ? 'settings' : 'overview')
   const [editing, setEditing] = useState(Boolean(startRenaming && (roster.byId[sessionId] || roster.roomsById[sessionId])))
   const [draftName, setDraftName] = useState(roster.byId[sessionId]?.name ?? (roster.roomsById[sessionId]?.named ? roster.roomsById[sessionId].name : ''))
@@ -343,8 +345,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   const mark = bot ? h(BotAvatar, { bot, size: 64, state: botState(running || background, doing, roster.questions?.[part] !== undefined),
     main: isMainOf(roster, bot.id), badge: false, gaze: true, pokeable: true }) : null
   const model = bot ? modelOf(bot, roster) : undefined
-  // Tab sets: a 1:1 Bot has Details, Browser and Computer; a group has only Details.
-  const tabs = bot ? ['details', 'browser', 'computer'] : ['details']
+  const tabs = bot ? ['details', 'browser', 'computer', ...(hasPhone ? ['phone'] : [])] : ['details']
   return [h(Fragment, { key: 'top' }, top),
     h('div', { key: 'id', className: 'bt-drawer-id', 'data-move': side },
       bot ? (roster.readOnly ? mark : h(BotAvatarControl, { bot, actions, run }, mark))
@@ -369,6 +370,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
     h('div', { key: `body:${tab}`, className: 'bt-drawer-body', 'data-move': move },
       errorLine,
       room && tab === 'details' ? h(GroupOverview, { room, roster, actions, usage, useWork, openSettings: () => setView('settings') }) : null,
+      bot && tab === 'phone' ? h(PhoneControlPane, { key: bot.id, bot, actions }) : null,
       bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, roster, actions, run, hooks: { useComputer }, Switch }) : null,
       bot && tab === 'details' ? [
         h('button', { key: 'work', type: 'button', className: 'bt-soft', onClick: () => actions.openWorkBoard({ filters: { owner: bot.id } }) }, t('View Bot work')),

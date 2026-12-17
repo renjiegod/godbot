@@ -226,6 +226,15 @@ process.stdin.on('data', (chunk) => {
       })
       continue
     }
+    if (text.includes('GODBOT-PHONE-TEST') && process.env.GODBOT_E2E_GATE_DIR) {
+      const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot
+      void import('../../e2e/fixtures/phone-client.mjs').then(m => m.exercise(bridge, text))
+        .catch(error => 'FIXTURE_ERROR ' + error.message).then(reply => {
+          send({ type: 'assistant', message: { content: [{ type: 'text', text: reply }] } })
+          send({ type: 'result', subtype: 'success', session_id: sessionId, result: reply })
+        })
+      continue
+    }
     const boardTitle = text.match(/GODBOT-BOARD-OPEN ([^\r\n]+)/)?.[1]
     if (process.env.GODBOT_E2E_GATE_DIR && boardTitle) {
       const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot
