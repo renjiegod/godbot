@@ -49,12 +49,15 @@ else {
   const stateFile = join(host.home, 'godbot/web/team-workspace/state.json')
   const readState = async () => JSON.parse(await readFile(stateFile, 'utf8'))
   const readNative = async part => (await readState()).localAgents?.sessions?.[part]
-  const previousText = 'Fixture message on the sandbox account'
+  const previousText = 'Fixture message on the sandbox account: show-mode'
   await host.bot('send', { sessionId: first, text: previousText })
   const sandboxBinding = await until(async () => {
-    const [current, live, record] = await Promise.all([chat(), state(), readNative(first)])
-    return current.items.some(item => item.kind === 'user' && item.text === previousText) &&
-      current.items.at(-1)?.kind === 'bot' && !live.partsRunning?.[first] && record?.cliSessionId && record
+    const current = await chat()
+    const input = current.items.findIndex(item => item.kind === 'user' && item.text === previousText)
+    const answered = input >= 0 && current.items.slice(input + 1).some(item => item.kind === 'bot' && item.text?.startsWith('mode:'))
+    if (!answered || (await state()).partsRunning?.[first]) return false
+    const record = await readNative(first)
+    return record?.cliSessionId && record
   }, 'the sandbox answered and saved its native session')
   assert.equal(sandboxBinding.accountProfileId, account)
 

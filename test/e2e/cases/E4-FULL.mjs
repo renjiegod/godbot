@@ -151,7 +151,10 @@ async function journey(host, tickets, note) {
   assert.equal((await a.cli('wait',failed.runId)).code, 1)
   waitForCrash = Promise.withResolvers()
   const crashed = (await a.cli('run','--title',crashTitle,'--criteria','reconcile before retry')).data
-  await until(() => host.model.calls.some(c => JSON.stringify(c.body.messages.at(-1)).includes(crashTitle)), 'DSH accepted crash fixture')
+  // Dynamic instructions can follow the request in the provider payload.
+  await until(() => host.model.calls.some(c =>
+    JSON.stringify(c.body.messages.findLast(message => message.role === 'user')?.content ?? '').includes(crashTitle)),
+  'model accepted crash fixture')
   await host.stop('SIGKILL')
   waitForCrash.resolve()
   await host.start()
