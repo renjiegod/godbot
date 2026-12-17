@@ -524,6 +524,7 @@ test('buildStandaloneWeb produces embeddable index.html, boot splash, and split 
       'index.html',
       'assets/app.js',
       'assets/app.css',
+      'assets/mermaid-worker.js',
       'assets/godbot-icon-936d999aa57c.svg',
       'assets/godbot-icon-9a45db225bb5.png',
     ]) {

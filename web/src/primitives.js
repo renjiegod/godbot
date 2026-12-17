@@ -1,5 +1,7 @@
 import { createElement as h, Fragment, forwardRef, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Lexer } from 'marked'
+import { isMermaidBlock } from '../../src/shared/mermaid.js'
+import { MermaidPreview } from './mermaid.js'
 import { isWorkbenchPath, WorkbenchFile, WorkbenchMarkdownImages } from './workbench-images.js'
 
 const MAX_MARKDOWN_CACHE = 256
@@ -62,7 +64,7 @@ function safeHref(raw) {
   return SAFE_URL.test(trimmed) ? trimmed : undefined
 }
 
-const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
+const CodeBlock = memo(function CodeBlock({ lang, text, labels, diagram }) {
   const [status, setStatus] = useState('')
   const timer = useRef()
   useEffect(() => () => clearTimeout(timer.current), [])
@@ -75,14 +77,15 @@ const CodeBlock = memo(function CodeBlock({ lang, text, labels }) {
       timer.current = setTimeout(() => setStatus(''), ok ? 1600 : 5000)
     })
   }
-  return h('div', { className: 'gb-md-codewrap' },
+  const block = (toggle, preview) => h('div', { className: 'gb-md-codewrap' },
     h('div', { className: 'gb-md-codebar' },
-      h('span', { className: 'gb-md-codelang' }, lang || 'text'),
+      h('span', { className: 'gb-md-codelang' }, lang || 'text'), toggle,
       h('button', { type: 'button', className: 'gb-md-copy', 'aria-live': 'polite',
         'data-copied': status === 'copied' || undefined, onClick: onCopy }, status === 'copied' ? copiedLabel : copyLabel)),
     status === 'failed' && h('div', { className: 'gb-md-copy-error', role: 'alert' },
       labels?.code?.failedLabel ?? 'Copy failed. Select the text to copy it.'),
-    h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
+    preview ?? h('pre', { className: 'gb-md-pre' }, h('code', null, text)))
+  return diagram ? h(MermaidPreview, { key: text, text }, block) : block()
 })
 
 function renderInline(tokens, keyPrefix, workbenchImages, inLink = false) {
@@ -154,7 +157,7 @@ function renderBlocks(tokens, labels, variant, workbenchImages, keyPrefix = 'b')
           ? h('p', { key }, renderInline(tok.tokens, key, workbenchImages))
           : h('p', { key }, tok.text)
       case 'code':
-        return h(CodeBlock, { key, lang: tok.lang, text: tok.text, labels })
+        return h(CodeBlock, { key, lang: tok.lang, text: tok.text, labels, diagram: isMermaidBlock(tok) })
       case 'blockquote':
         return h('blockquote', { key }, renderBlocks(tok.tokens, labels, variant, workbenchImages, key))
       case 'list': {

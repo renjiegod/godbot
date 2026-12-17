@@ -160,6 +160,7 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
 <summary><strong>CLI setup and screenshots in chat</strong></summary>
 
 - For Cursor, run `cursor-agent login` or `agent login`. DeepSeek Harness needs a `dsh` build with the ACP profile and a configured model provider.
+- A fenced `mermaid` block in a conversation renders locally. Click the diagram to zoom and scroll, or select **Source code** to inspect the original. Copy always copies the source.
 - To share a temporary screenshot in a local Web chat, run `godbot publish-image /tmp/task/screenshot.png` on the host. Use the printed path as a Markdown link. Godbot stores a copy in the active `GODBOT_HOME` for signed-in workbench owners.
 
 </details>
