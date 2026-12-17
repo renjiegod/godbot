@@ -19,6 +19,7 @@ const (
 
 type messageSource struct {
 	Kind    string `json:"kind"`
+	Name    string `json:"name"`
 	Handoff bool   `json:"handoff"`
 }
 
@@ -39,15 +40,29 @@ func messageText(m llm.Message) string {
 	return strings.TrimSpace(strings.Join(parts, "\n"))
 }
 
-// latestContext is the newest runtime-context snapshot; each replaces the ones
-// before it.
+// Runtime snapshots replace only the entry of the same name. Unnamed
+// snapshots from older hosts share a single slot. Preserve chronological order.
 func latestContext(messages []llm.Message) string {
-	for i := len(messages) - 1; i >= 0; i-- {
-		if isRuntimeContext(messages[i]) {
-			return messageText(messages[i])
+	last := map[string]int{}
+	for i, m := range messages {
+		if isRuntimeContext(m) {
+			last[sourceOf(m).Name] = i
 		}
 	}
-	return ""
+	var out []string
+	for i, m := range messages {
+		if !isRuntimeContext(m) {
+			continue
+		}
+		src := sourceOf(m)
+		if last[src.Name] != i {
+			continue
+		}
+		if text := messageText(m); text != "" {
+			out = append(out, text)
+		}
+	}
+	return strings.Join(out, "\n")
 }
 
 type attachmentResolver func(context.Context, llm.Block) Input
@@ -128,16 +143,8 @@ func conversation(messages []llm.Message) []llm.Message {
 func renderDelta(ctx context.Context, messages []llm.Message, resolve attachmentResolver) []Input {
 	messages = conversation(messages)
 	var parts []Input
-	var contextText []string
-	for _, m := range messages {
-		if isRuntimeContext(m) {
-			if text := messageText(m); text != "" {
-				contextText = append(contextText, text)
-			}
-		}
-	}
-	if len(contextText) > 0 {
-		parts = append(parts, TextInput(strings.Join(contextText, "\n")))
+	if text := latestContext(messages); text != "" {
+		parts = append(parts, TextInput(text))
 	}
 	for _, m := range messages {
 		if m.Role != llm.RoleUser || isRuntimeContext(m) {
@@ -218,4 +225,41 @@ func renderReplay(ctx context.Context, messages []llm.Message, instructions stri
 		out = append(out, entry...)
 	}
 	return mergeTextBlocks(out)
+}
+
+// WithoutMemory removes obsolete host snapshots before rebuilding a request.
+// A user's own text is never matched by content.
+func WithoutMemory(messages []llm.Message) []llm.Message {
+	out := make([]llm.Message, 0, len(messages))
+	for _, m := range messages {
+		src := sourceOf(m)
+		switch src.Kind {
+		case "godbot-group-memory", "godbot-memory-update", "godbot-memory-recall", "ds-bot-group-memory", "ds-bot-memory-update", "ds-bot-memory-recall", "godbot-memory-data":
+			continue
+		case sourceRuntimeContext:
+			if src.Name == "godbot-memory" || src.Name == "ds-bot-memory" {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// Keep current named snapshots plus messages inside this visibility boundary.
+// If compaction removed the boundary itself, use only the newly claimed input.
+func replayWindow(messages []llm.Message, start string, claimed []llm.Message) []llm.Message {
+	if start == "" {
+		return messages
+	}
+	var out []llm.Message
+	for i, m := range messages {
+		if m.ID == start {
+			return append(out, messages[i:]...)
+		}
+		if isRuntimeContext(m) {
+			out = append(out, m)
+		}
+	}
+	return append(out, claimed...)
 }

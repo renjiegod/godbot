@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -120,16 +121,11 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 		}
 		return decision, nil
 	}
-	// What the team adds before the step: the runtime contexts that changed (the
-	// Bot's skills, a CLI's memory), the group's memory snapshot, memory updates
-	// and recalled entries (memory.js agent/pre-step).
-	// Contexts render once a turn, at its first step: what changes during a turn
-	// (a skill the Bot just saved) reaches its next turn.
+	// Session reminders are logged. Memory is attached only at dispatch.
 	var front []turns.Message
 	if step.Number <= 1 {
 		front = x.r.contexts(ctx, step.SessionID, messages)
 	}
-	front = append(front, x.r.memory.before(ctx, step.SessionID, messages)...)
 	if len(front) == 0 {
 		if bound {
 			decision.Messages = messages
@@ -140,9 +136,7 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 	return decision, nil
 }
 
-// sectionModels attaches a Bot's section (its description and shared memory) to
-// the last system message of each conversation request (memory.js llm/stream):
-// it follows the Bot's current section, so a Bot moved out of one stops seeing it.
+// sectionModels attaches scoped records as conversation data.
 type sectionModels struct {
 	r      *Runtime
 	models turns.Models
@@ -155,33 +149,20 @@ func (m sectionModels) Stream(ctx context.Context, req llm.Request) (llm.Stream,
 	if req.Purpose != "" || req.SessionID == "" {
 		return m.models.Stream(ctx, req)
 	}
-	text := m.r.memory.sectionContext(req.SessionID)
-	if text == "" {
-		return m.models.Stream(ctx, req)
-	}
-	messages := slices.Clone(req.Messages)
-	at := -1
-	for i := len(messages) - 1; i >= 0; i-- {
-		if messages[i].Role == llm.RoleSystem {
-			at = i
-			break
+	req.Messages = cli.WithoutMemory(req.Messages)
+	if !strings.HasPrefix(req.Provider, "local-") {
+		data, err := m.r.memory.render(req.SessionID, req.Provider, "", req.Messages)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if at < 0 {
-		messages = append([]llm.Message{{Role: llm.RoleSystem, Content: []llm.Block{llm.Text(text)}}}, messages...)
-	} else {
-		current := messages[at]
-		var parts []string
-		for _, block := range current.Content {
-			if block.Text != "" {
-				parts = append(parts, block.Text)
+		if data.Data != "" {
+			at := 0
+			for at < len(req.Messages) && req.Messages[at].Role == llm.RoleSystem {
+				at++
 			}
+			req.Messages = slices.Insert(req.Messages, at, llm.Message{Role: llm.RoleUser, Source: mustJSON(object{"kind": "godbot-memory-data"}), Content: []llm.Block{llm.Text(data.Data)}})
 		}
-		parts = append(parts, text)
-		current.Content = []llm.Block{llm.Text(strings.Join(parts, "\n\n"))}
-		messages[at] = current
 	}
-	req.Messages = messages
 	return m.models.Stream(ctx, req)
 }
 

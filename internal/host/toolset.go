@@ -112,6 +112,7 @@ func (s toolSessions) Session(ctx context.Context, sessionID string) (tools.Sess
 			return info, nil
 		}
 		info.Kind, info.BotID = tools.Bot, owner.BotID
+		s.r.read(func(st *teamState) { info.MemoryOff = yes(st.bot(owner.BotID)["memoryOff"]) })
 		if owner.Kind == turns.GroupMember {
 			info.RoomID = owner.RoomID
 		}

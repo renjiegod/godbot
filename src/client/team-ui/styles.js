@@ -1064,6 +1064,12 @@ body[data-ds-dark-theme] .bt-theme-chip i{background:var(--da)}
 .bt-mem-menu button:disabled{opacity:.4;cursor:default;background:none}
 .bt-mem-move{min-width:200px;max-width:min(280px,calc(100vw - 24px));overflow-y:auto;overscroll-behavior:contain;--bt-origin:top right}
 .bt-mem-body{flex:1;overflow-y:auto;padding:22px 28px 24px;scrollbar-width:thin;display:flex;flex-direction:column;gap:12px}
+.bt-mem-policy{display:grid;gap:9px;font-size:14px;line-height:1.45;overflow-wrap:anywhere;padding-bottom:16px;border-bottom:1px solid var(--bt-line)}
+.bt-mem-policy label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-weight:500}
+.bt-mem-policy select{max-width:100%;padding:5px 8px;border-radius:8px;background:var(--bt-surface);color:inherit;border:1px solid var(--bt-line);font:inherit}
+.bt-mem-policy p{margin:0;color:var(--bt-ink-3);font-size:13px}
+.bt-mem-policy summary{cursor:pointer}
+.bt-mem-policy details[open]>*{margin-top:7px}
 .bt-mem-summary{transition:opacity .3s ease}
 .bt-mem-summary[data-stale]{opacity:.55}
 .bt-mem-summary h3{margin:20px 0 6px;font-size:17px;line-height:26px;font-weight:600}

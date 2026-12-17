@@ -117,7 +117,10 @@ type Persona struct {
 	Role         string
 	Instructions string
 	Main         bool // a Main Bot (Team Lead)
-	InGroup      bool // a member of at least one group
+	InGroup      bool // member of at least one group
+	InRoom       bool // currently speaking in a group
+	ActiveWork   bool // current turn has a work item
+	Delegated    bool // responding to another Bot
 	LocalAgent   bool // runs on a local agent CLI
 	// Relay marks a group's own session, which only relays.
 	Relay bool
@@ -128,7 +131,7 @@ type Prompts interface {
 	// Persona returns the Bot (or group) a session belongs to; ok is false for a
 	// session outside the team, which gets the harness prompt alone.
 	Persona(sessionID string) (Persona, bool)
-	// Memory is the frozen memory section of a Bot session ("" for none).
+	// Memory supplies rules for handling data, never saved entries.
 	Memory(sessionID string) string
 	// Cwd is the folder the session works in.
 	Cwd(sessionID string) string

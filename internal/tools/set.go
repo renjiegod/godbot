@@ -32,7 +32,8 @@ import (
 
 // SessionInfo is what a session is to the tools.
 type SessionInfo struct {
-	Kind Kind
+	MemoryOff bool
+	Kind      Kind
 	// BotID is the Bot a team session (or a subagent working under one) belongs
 	// to; empty outside the team.
 	BotID string
@@ -219,6 +220,9 @@ func (s *Set) Tools(ctx context.Context, sessionID string) ([]agent.Tool, error)
 	}
 	var out []agent.Tool
 	for _, name := range ToolNames(info.Kind, info.Local, s.cfg.Subagent != nil) {
+		if info.MemoryOff && (name == "remember" || name == "recall" || name == "forget") {
+			continue
+		}
 		if info.Private() && name == "browser_status" {
 			for _, tool := range s.cfg.Desktop {
 				out = append(out, s.wrapTool(tool))

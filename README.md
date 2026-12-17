@@ -164,6 +164,12 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
 
 </details>
 
+### Choose a Bot’s memory
+
+Open **Bot details → Memory → Manage** in the Web workbench or on a paired Android phone. **Automatic selection** keeps the local Agent’s settings for personal chats. For group, delegated and unattended work, Godbot excludes personal notes and requests that Codex and Claude Code turn off native memory. Other adapters report when control is unavailable. **Godbot only** refuses to start unsupported local Agents. **Inherit local memory** keeps the Agent’s settings even on shared tasks.
+
+**Use Godbot memory** controls Godbot’s own notes and memory tools independently. Switching it off keeps saved entries available for management. Expand **Last prepared context** for the route, source, entry IDs and character counts for the most recent request prepared for this chat since startup. These are input diagnostics, not a delivery receipt or a token bill. Changes apply to the next request. Project files and filesystem permissions still apply. Use a sandbox for file isolation.
+
 ## Updates
 
 Run `godbot upgrade` to verify and install a release. It restarts the service if it’s running. Configure automatic updates in **Settings → About Godbot** or use **Update & restart** on the host card in the Android team drawer. [Update guide][update]

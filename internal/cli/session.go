@@ -44,12 +44,13 @@ type Launch struct {
 
 // OpenOptions opens one CLI conversation.
 type OpenOptions struct {
-	Cwd       string
-	ResumeID  string // the native session to resume; empty starts a new one
-	Preset    Preset
-	Model     string
-	Effort    string
-	StrictACP bool
+	DisableNativeMemory bool
+	Cwd                 string
+	ResumeID            string // the native session to resume; empty starts a new one
+	Preset              Preset
+	Model               string
+	Effort              string
+	StrictACP           bool
 	// Instructions are the team's instructions: Claude Code appends them to its
 	// system prompt, Codex takes them as a new thread's developer instructions. An
 	// ACP agent reads them in its first prompt (the Runner's replay).

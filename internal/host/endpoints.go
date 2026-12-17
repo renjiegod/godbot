@@ -360,6 +360,13 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		value, err := r.setAgentRoute(ctx, body)
 		return reply(value, err), true
 	case "update-bot":
+		if !caller.IsOwner() {
+			for _, k := range []string{"memoryMode", "memoryOff"} {
+				if _, ok := body[k]; ok {
+					return team.Failure("bot/refused", "Only the user can change memory settings."), true
+				}
+			}
+		}
 		if _, changesRouting := body["agentRouting"]; changesRouting && !caller.IsOwner() {
 			return team.Failure("bot/refused", "Only the user can set a Bot's Agent routing."), true
 		}

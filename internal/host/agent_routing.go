@@ -475,9 +475,10 @@ func (l *localAgents) instructions(sessionID string) string {
 	r := l.r
 	var text string
 	if persona, ok := (prompts{r}).Persona(sessionID); ok {
+		persona.LocalAgent = true
 		text = agent.BotPrompt(persona)
 	}
-	if section := r.memory.sectionContext(sessionID); section != "" {
+	if section := r.memory.rules(sessionID); section != "" {
 		if text == "" {
 			return section
 		}

@@ -211,7 +211,11 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	if err != nil {
 		return err
 	}
-	env, err := engine.env(nil)
+	var extra map[string]string
+	if o.DisableNativeMemory {
+		extra = map[string]string{"CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"}
+	}
+	env, err := engine.env(extra)
 	if err != nil {
 		return err
 	}
