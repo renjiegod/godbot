@@ -4,6 +4,7 @@ import * as LocalAuth from 'expo-local-authentication'
 import { t } from '../ui/i18n.ts'
 
 export const GATED = new Set([
+  'phone-control-start',
   'provider-key', 'provider-add', 'provider-remove',
   'secret-set', 'secret-update', 'secret-delete', 'secret-allow',
   'connector-connect', 'connector-disconnect', 'connector-retry',

@@ -1,0 +1,19 @@
+<resources>
+  <string name="godbot_control_label">Godbot 手机操控</string>
+  <string name="godbot_control_description">仅在你主动开始的会话内，已配对电脑上的 Bot 可以读取、操作你选择的应用。文字和单独授权的窗口图片可能传给模型服务商。可随时通过悬浮条暂停或停止。仅开启此服务不会授权 Bot。</string>
+  <string name="godbot_control_pause">暂停</string>
+  <string name="godbot_control_resume">继续</string>
+  <string name="godbot_control_stop">停止</string>
+  <string name="godbot_control_paused">已暂停</string>
+  <string name="godbot_control_waiting">等待指令</string>
+  <string name="godbot_control_test">独立屏测试</string>
+  <string name="godbot_control_verified">验证通过</string>
+  <string name="godbot_control_open">打开应用</string>
+  <string name="godbot_control_screen">读取屏幕</string>
+  <string name="godbot_control_screenshot">截取应用窗口</string>
+  <string name="godbot_control_tap">点击控件</string>
+  <string name="godbot_control_type">输入文字</string>
+  <string name="godbot_control_swipe">滑动</string>
+  <string name="godbot_control_back">返回上一页</string>
+  <string name="godbot_control_handoff">交给用户操作</string>
+</resources>

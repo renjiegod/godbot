@@ -1,0 +1,19 @@
+<resources>
+  <string name="godbot_control_label">Godbot phone control</string>
+  <string name="godbot_control_description">During a session you start, a Bot on your paired computer can read and operate apps you select. Text and optional window images may reach its model provider. Use the visible bar to pause or stop. Enabling this service alone grants no Bot access.</string>
+  <string name="godbot_control_pause">Pause</string>
+  <string name="godbot_control_resume">Resume</string>
+  <string name="godbot_control_stop">Stop</string>
+  <string name="godbot_control_paused">Paused</string>
+  <string name="godbot_control_waiting">Waiting</string>
+  <string name="godbot_control_test">Test display</string>
+  <string name="godbot_control_verified">Verified</string>
+  <string name="godbot_control_open">Open app</string>
+  <string name="godbot_control_screen">Read screen</string>
+  <string name="godbot_control_screenshot">Capture app window</string>
+  <string name="godbot_control_tap">Tap control</string>
+  <string name="godbot_control_type">Enter text</string>
+  <string name="godbot_control_swipe">Swipe</string>
+  <string name="godbot_control_back">Go back</string>
+  <string name="godbot_control_handoff">User takeover</string>
+</resources>

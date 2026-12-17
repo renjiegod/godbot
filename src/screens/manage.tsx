@@ -301,6 +301,7 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
           </View>
           {appearanceOpen && writable ? <BotAppearance bot={bot} save={save} /> : null}
           <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
+          <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
           <BotHistory botId={bot.id} onOpen={id => navigation.navigate('WorkBoard', { id })} />
           <DetailStats stats={stats} />
           <DetailTitle text={t('Model')} />

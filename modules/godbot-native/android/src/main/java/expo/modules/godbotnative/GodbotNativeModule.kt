@@ -10,6 +10,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
+import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.functions.Queues
 import expo.modules.kotlin.modules.Module
@@ -19,6 +20,12 @@ import java.lang.ref.WeakReference
 /** Android services for the Godbot link, keyboard and app updates. */
 class GodbotNativeModule : Module() {
   companion object {
+    private const val CONTROL_EVENT = "onPhoneControl"
+
+    fun controlEvent(id: String, operation: String, reason: String) {
+      runCatching { current?.get()?.sendEvent(CONTROL_EVENT, bundleOf("grantId" to id, "operation" to operation, "reason" to reason)) }
+    }
+
     private const val TICK_EVENT = "onKeepAliveTick"
 
     @Volatile
@@ -69,7 +76,7 @@ class GodbotNativeModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("GodbotNative")
 
-    Events(TICK_EVENT)
+    Events(TICK_EVENT, CONTROL_EVENT)
     View(RemoteKeyboardView::class) {
       Events("onHardwareKey", "onKeyboardBlur")
       Prop("label") { view: RemoteKeyboardView, label: String -> view.setLabel(label) }
@@ -77,7 +84,56 @@ class GodbotNativeModule : Module() {
 
     OnCreate { current = WeakReference(this@GodbotNativeModule) }
 
-    OnDestroy { if (current?.get() === this@GodbotNativeModule) current = null }
+    OnDestroy {
+      if (current?.get() === this@GodbotNativeModule) {
+        current = null
+        android.os.Handler(android.os.Looper.getMainLooper()).post { PhoneControlService.connected?.stop("closed") }
+      }
+    }
+
+    // JS timers stop while the user interacts with the approved app. Keep
+    // the relay's existing byte/frame pacing even while Godbot is backgrounded.
+    AsyncFunction("relaySendDelay") { milliseconds: Int, promise: Promise ->
+      android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ promise.resolve() }, milliseconds.coerceIn(1, 10_000).toLong())
+      Unit
+    }
+
+    Function("phoneControlStatus") {
+      mapOf("enabled" to (PhoneControlService.connected != null), "visual" to (Build.VERSION.SDK_INT >= 34),
+        "name" to Build.MODEL, "sdk" to Build.VERSION.SDK_INT)
+    }
+
+    AsyncFunction("phoneDisplayProbe") { apps: List<String>, promise: Promise ->
+      PhoneDisplayProbe.run(appContext.currentActivity, apps, promise)
+    }.runOnQueue(Queues.MAIN)
+
+    Function("openPhoneAccessibility") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+
+    AsyncFunction("phoneApplications") { PhoneControlService.applications(context) }
+
+    AsyncFunction("startPhoneControl") { id: String, bot: String, apps: List<String>, mode: String, visual: Boolean, promise: Promise ->
+      val owner = appContext.currentActivity
+      // BiometricPrompt may deliver success just before Android returns focus.
+      // Only wait for this activity, never start from a different foreground app.
+      fun begin(attempts: Int) {
+        if (owner != null && owner === appContext.currentActivity && !owner.hasWindowFocus() && attempts > 0) {
+          owner.window.decorView.postDelayed({ begin(attempts - 1) }, 80)
+        } else {
+          promise.resolve(PhoneControlService.connected?.start(owner, id, bot, apps, mode, visual) ?: "disabled")
+        }
+      }
+      begin(12)
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("changePhoneControl") { id: String, op: String ->
+      PhoneControlService.connected?.change(id, op) ?: false
+    }.runOnQueue(Queues.MAIN)
+
+    AsyncFunction("executePhoneControl") { id: String, command: String, promise: Promise ->
+      val service = PhoneControlService.connected
+      if (service == null) promise.resolve(mapOf("ok" to false, "error" to "Service unavailable."))
+      else service.execute(id, command, promise)
+    }.runOnQueue(Queues.MAIN)
 
     Function("startKeepAlive") { title: String, text: String ->
       KeepAliveService.remember(context, title, text)

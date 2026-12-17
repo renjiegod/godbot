@@ -63,3 +63,26 @@ inside your staging container. `GODBOT_E2E_FORCE_TURN=1` checks the selected RTC
 candidate pair before exercising input.
 
 For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://127.0.0.1:<port>/v1/link` to generate a pairing link and receive test messages. Set `GODBOT_E2E_RELAY_PORT` if the script needs to map the emulator's relay port with `adb reverse`. The host repository also provides `node scripts/e2e.mjs --host go --case PHONE-ANDROID` for testing the Android app against the Go workbench and relay.
+
+## Test phone control
+
+Use an isolated English Pixel 6 emulator (1080 × 2400, API 35 or 36). The test driver accepts only a disposable AVD named `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.
+
+1. Set `ANDROID_SERIAL` to the disposable emulator. Set `GODBOT_SRC` to the verified Go host checkout with its Node dependencies installed. Set `GODBOT_RELAY_BIN` to a local godbot-relay executable. The test starts a temporary Go workspace, Web browser, relay and scripted model.
+2. Install the new Godbot APK. On the emulator, configure the test screen lock PIN `1234`, keep the screen on while plugged in, and enable **Godbot phone control** in Accessibility. Do not configure either on a personal device for this test.
+3. Build the local offline target with JDK 17 and Android build tools 36.0.0. The generated key only signs the disposable fixture.
+
+```sh
+out=$(mktemp -d)
+sh e2e/phone-fixture/build.sh "$out"
+adb -s "$ANDROID_SERIAL" install --no-incremental -r "$out/fixture.apk"
+npm run e2e:phone-control
+```
+
+The test matches the active conversation, sets a Web ceiling, grants access on Android, checks the independent display and compares Web state. It writes to Test Notebook, reads rendered text absent from the accessibility tree, requests a window image, checks sensitive-field handoff, scrolls, goes back and revokes. Screenshots under `e2e/artifacts/` are local test evidence.
+
+- `npm run e2e:phone-control -- --view-only` checks the reduced tool list, OCR refusal, and that restarting the test relay does not restore a grant.
+- `npm run e2e:phone-control -- --stop-on-phone` verifies the native Stop button.
+- `npm run e2e:phone-control -- --lock` verifies lock-screen revocation. Run this case last.
+
+The display diagnostic creates a private non-mirroring surface, checks two pixel states and focus, and releases it. It reports the input path, number of windows visible to the service and the result of Android's launch check for selected packages. A successful local view click does not establish cross-app input isolation.

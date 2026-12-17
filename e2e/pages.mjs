@@ -15,7 +15,7 @@ import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  adb, ARTIFACTS, clearFocused, dumpUi, field, find, findInRow, focusedWindow, hideKeyboard, install, launch, longPress, openUrl,
+  adb, ARTIFACTS, clearFocused, dumpUi, field, find, findInRow, focusedWindow, hideKeyboard, install, label, launch, longPress, openUrl,
   PACKAGE, saveUi, screenshot, scrollTo, shell, sleep, tap, typeText, waitFor,
 } from './adb.mjs'
 // The app's own wording for the update phase (Node runs the TypeScript as is).
@@ -541,17 +541,18 @@ async function main() {
     tap(await scrollTo(nodes => find(nodes, `Manage ${main.name}'s memory`), 'the memory row'))
     await wait('the memory page', 'Ask memory')
     r.read = `memory-view (${(await view()).entries.length} entries)`
-    await tapOn('Add', 'Add')
+    // Context and upkeep controls can put the entry list below the fold.
+    tap(await scrollTo(nodes => find(nodes, 'Add'), 'Add memory entry'))
     await fill('memory text', /^Text$/, text)
     await tapOn('Save', 'Save')
     await until(view, v => v.entries.some(entry => entry.text === text), 'the added memory entry')
-    await tapOn('the entry', text)
+    tap(await scrollTo(nodes => find(nodes, text), 'the memory entry'))
     const input = await waitFor(nodes => nodes.find(node => node.cls.endsWith('EditText') && node.text === text), 'the entry text field')
     await typeInto(input, edited, { clear: true })
     await tapOn('Save', 'Save')
     await until(view, v => v.entries.some(entry => entry.text === edited) && !v.entries.some(entry => entry.text === text), 'the edited memory entry')
     shot('memory')
-    const remove = await waitFor(nodes => { const row = find(nodes, edited); return row ? findInRow(nodes, row, 'Remove from memory') : undefined }, 'the remove button')
+    const remove = await scrollTo(nodes => { const row = find(nodes, edited); return row ? findInRow(nodes, row, 'Remove from memory') : undefined }, 'the remove button')
     tap(remove)
     await alertTap('Remove')
     await until(view, v => !v.entries.some(entry => entry.text === edited), 'the entry forgotten')
@@ -587,23 +588,34 @@ async function main() {
     const folders = await channel('folders')
     const bot = botNamed(await state(), renamed)
     const target = (folders.folders ?? []).find(entry => entry.path !== folders.team)?.path ?? folders.team
+    // Make a real change even on a fresh host whose only choice is the
+    // inherited workspace. Go stores that choice by clearing the override.
+    const initial = target === folders.team ? info.workspace : ''
+    if (initial) {
+      await channel('update-bot', { id: bot.id, workDir: initial })
+      await until(state, team => team.bots.some(entry => entry.id === bot.id && entry.workDir === initial), 'a distinct starting folder')
+    }
     await openBotDetails(renamed)
-    await tapOn('the working folder', 'Team workspace')
+    await tapOn('the working folder', initial ? initial.split('/').at(-1) : 'Team workspace')
     await wait('the folder page', 'Use this folder')
-    if (folders.picker !== 'browse') await wait('the hint for a native-picker computer', 'To use another folder, pick it in Godbot on the computer.')
-    r.read = `folders (picker ${folders.picker}, ${1 + (folders.folders ?? []).length} choices)`
+    // The Web channel can use a native picker while the same Go host
+    // gives the phone a browsable folder list. Verify the phone's actual UI.
+    const hint = 'To use another folder, pick it in Godbot on the computer.'
+    const mode = await wait('the folder picker or the native-picker hint', hint, '/', 'Up one level', 'No folders inside.')
+    const phonePicker = label(mode).includes(hint) ? 'native' : 'browse'
+    r.read = `folders (Web picker ${folders.picker}, Android picker ${phonePicker}, ${1 + (folders.folders ?? []).length} choices)`
     await tapOn('the folder', target)
     shot('folder')
     await tapOn('Use this folder', 'Use this folder')
-    await until(state, team => team.bots.some(entry => entry.id === bot.id && entry.workDir === target), `the Bot's folder set to ${target}`)
-    r.write = `update-bot workDir → ${target} (no folder-pick, no folder-list on a ${folders.picker} computer)`
+    await until(state, team => team.bots.some(entry => entry.id === bot.id && (entry.workDir || folders.team) === target), `the Bot's folder set to ${target}`)
+    r.write = `update-bot workDir → ${target} (Android picker ${phonePicker})`
   })
 
   await page('chat-tools', 'local-agent-usage · usage', async (r) => {
     await openChatOf(main.name)
     shot('chat-header')
     await tapOn('the chat tools menu', 'Chat tools')
-    for (const label of ['Copy session ID', 'Browser', 'Computer', 'View Bot work']) await wait(label, label)
+    for (const label of ['Copy session ID', 'Browser', 'Computer', 'Phone control', 'View Bot work']) await wait(label, label)
     shot('chat-tools')
     await tapOn('dismiss tools', 'Cancel')
     await tapOn('the usage gauge', `${main.name}'s usage`)
@@ -641,6 +653,39 @@ async function main() {
     await wait('the team’s local agent totals', 'Godbot session tokens')
     r.read = 'Chat tools, Bot usage across three periods, all agents and team usage'
     r.write = '(read only)'
+  })
+
+  await page('phone-control', 'control.info · phone-control', async r => {
+    const payload = { botId: main.id, action: 'view' }
+    const previous = await control('/channel', { endpoint: 'phone-control', payload })
+    await openSettingsPage('Phone control')
+    if (!previous.ok) {
+      await wait('the unsupported-host notice', 'Update Godbot on this computer to use phone control.')
+      r.read = 'Older host shown as unavailable'
+      r.write = '(none)'
+      return
+    }
+    if (previous.value.policy.mode !== 'off') throw new Error('Expected an unconfigured test Bot')
+    await wait('the Android permission entry', 'Accessibility settings')
+    const status = () => channel('phone-control', payload)
+    const registered = await until(status, v => v.devices.length === 1 && !v.active, 'the phone to register without granting access')
+    const deviceId = registered.devices[0].deviceId
+    await wait('the device ID on the phone', deviceId)
+    const configure = mode => channel('phone-control', { ...payload, action: 'configure', deviceId, mode })
+    try {
+      await configure('view')
+      await tapOn('refresh the Web ceiling', /Refresh/)
+      await wait('a view-only Bot in Settings', /View only/)
+      shot('phone-settings')
+      await relaunch()
+      await openBotDetails(main.name)
+      await tapOn('open phone control from Bot details', 'Phone control')
+      await wait('the same Bot access after reopening', /View only/)
+      const next = await until(status, v => v.devices.some(d => d.deviceId === deviceId), 'the same phone to reconnect')
+      if (next.active || next.policy.mode !== 'view') throw new Error('A browser limit activated device control')
+      r.read = 'Settings and Bot details show the device and Web ceiling'
+      r.write = 'Registered from Android, changed the Web ceiling, reconnected with no grant, restored Off'
+    } finally { await configure('off') }
   })
 
   await page('bot-usage', 'usage-summary · run-stats', async (r) => {
@@ -821,14 +866,24 @@ async function main() {
     await openSettingsPage('Connectors')
     await wait('the connectors page', 'GitHub')
     r.read = `${listed.length} connectors listed, GitHub first`
-    const connect = await scrollTo(nodes => { const row = find(nodes, pick.name); return row ? findInRow(nodes, row, 'Connect') : undefined }, `${pick.name}'s Connect button`)
+    // A multi-line connection error can put the buttons well below the
+    // title. Bound the search by the next connector in the accessibility tree.
+    const titles = new Set(listed.map(c => c.name))
+    const actionFor = action => nodes => {
+      const index = nodes.findIndex(n => n.text === pick.name)
+      if (index < 0) return
+      const rest = nodes.slice(index + 1)
+      const end = rest.findIndex(n => titles.has(n.text))
+      return find(end < 0 ? rest : rest.slice(0, end), action)
+    }
+    const connect = await scrollTo(actionFor('Connect'), `${pick.name}'s Connect button`)
     tap(connect)
     await unlockIfAsked()
     await until(stateOf, item => item.state !== 'off', `${pick.name} leaving off`, 45_000)
     // Connected, or failed to reach the server: either way the computer acted on the write.
     const after = await until(stateOf, item => item.state === 'ready' || item.state === 'error', `${pick.name} connected or failed`, 60_000)
     shot('connectors')
-    const disconnect = await scrollTo(nodes => { const row = find(nodes, pick.name); return row ? findInRow(nodes, row, 'Disconnect') : undefined }, `${pick.name}'s Disconnect button`)
+    const disconnect = await scrollTo(actionFor('Disconnect'), `${pick.name}'s Disconnect button`)
     tap(disconnect)
     await unlockIfAsked()
     await until(stateOf, item => item.state === 'off', `${pick.name} off again`, 45_000)
