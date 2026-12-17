@@ -417,3 +417,60 @@ export function useWorkBoard({ call, subscribe, online = true, identity, filters
     act,
   }
 }
+
+// Work history is read only when the user opens it. Both clients key this
+// component by host and Bot, so requests cannot follow a change of workspace.
+export function useWorkHistory(call, owner, online = true) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [page, setPage] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const generation = useRef(0)
+  const load = useCallback(async (search, before) => {
+    const ticket = ++generation.current
+    setBusy(true)
+    setError('')
+    if (!before) setPage(null)
+    try {
+      const data = await call('board-view', { workHistory: true, owner, search, before })
+      if (generation.current !== ticket) return
+      if (!Array.isArray(data?.workHistory)) {
+        setError('Update the host to search work history.')
+        return
+      }
+      setPage(previous => {
+        const items = new Map()
+        for (const row of [...(before ? previous?.rows ?? [] : []), ...data.workHistory]) {
+          items.set(row.id + '/' + row.attempt, row)
+        }
+        return { rows: [...items.values()], next: data.next }
+      })
+    } catch {
+      if (generation.current === ticket) setError('Could not load work history. Try again.')
+    } finally {
+      if (generation.current === ticket) setBusy(false)
+    }
+  }, [call, owner])
+  useEffect(() => {
+    if (!open || !online) {
+      setBusy(false)
+      setPage(null)
+      setError('')
+      return
+    }
+    const timer = setTimeout(() => void load(query.trim()), query ? 300 : 0)
+    return () => { clearTimeout(timer); generation.current++ }
+  }, [open, online, load, query])
+  return {
+    open, toggle: () => setOpen(value => !value), query,
+    change: value => { generation.current++; setPage(null); setError(''); setQuery(value) },
+    busy, error, rows: page?.rows, next: page?.next,
+    more: () => load(query.trim(), page?.next),
+  }
+}
+
+export function historyCaption(row, t) {
+  return [row.previous ? t('Previous attempt') : t(lifecycleNames[row.state] ?? 'History'),
+    t('Attempt {number}', { number: row.attempt }), new Date(row.at).toLocaleString()].join(' · ')
+}

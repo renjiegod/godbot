@@ -55,6 +55,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
   }
   return {
     locationRoute,
+    readWorkHistory: (endpoint, body) => call(endpoint, body),
     openWorkBoard: (initial = {}, { fromHistory = false } = {}) => {
       const hash = workBoardPageHash(initial)
       if (!fromHistory) {

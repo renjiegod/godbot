@@ -199,6 +199,15 @@ func (l *lifecycle) write(t *btx, env *boardEnv, number int64, meta object, kind
 				entry[key] = value
 			}
 		}
+		// Keep only the final outcome per attempt in the history projection.
+		// Report text already lives on the event. Approval can carry a different note.
+		if details["from"] != nil && (finalState(str(work["state"])) || work["state"] == "review") {
+			snapshot := object{"owner": meta["owner"], "room": meta["room"], "title": meta["title"]}
+			if work["state"] == "done" {
+				snapshot["result"] = work["evidence"]
+			}
+			entry["history"] = snapshot
+		}
 		t.exec("INSERT INTO board_work_log(number,data) VALUES(?,?)", number, string(jsonText(entry)))
 	}
 	t.saveMeta(number, meta)

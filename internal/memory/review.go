@@ -263,3 +263,22 @@ func (s *Store) ApplyReview(v Review, proposed []Decision, check func() error) (
 	})
 	return count, err
 }
+
+// WorkStatus recognises standalone card updates, not notes which merely
+// mention a card. Err on the side of keeping mixed decisions and preferences.
+var cardUpdate = regexp.MustCompile(`(?i)^(?:工作(?:项|单|卡)|任务|task|work item)?\s*GB-[1-9][0-9]*(:|：|\s|已|正在|完成|待|[（(])`)
+var durableWords = regexp.MustCompile(`(?i)(?:要求|决定|规则|记住|原则|约定|应当|以后|需要|希望|只要|如果|不得|方案|教训|\b(?:user|preference|decision|wants?|rule|should|policy|lesson|remember|require[ds]?)\b)`)
+var updateWords = regexp.MustCompile(`(?i)(?:正在|待审|已通过|已取消|已关闭|已提交|已修复|已部署|已验证|已转交|已交接|已结束|\b(?:approved|verified|submitted|cancelled|canceled|in review|in progress|accepted|fixed)\b)`)
+
+func WorkStatus(text string) bool {
+	text = strings.TrimSpace(text)
+	return cardUpdate.MatchString(text) && !ongoingRule.MatchString(text) && !durableWords.MatchString(text) &&
+		(completedTask.MatchString(text) || updateWords.MatchString(text))
+}
+
+// Existing agent notes remain editable and searchable through explicit recall.
+// User edits, pins and restorations override the automatic context filter.
+func HistoryOnly(e Entry) bool {
+	return !IsPinned(e) && e.Meta["restored"] == "" && e.Meta["by"] != "user" &&
+		(strings.HasPrefix(e.Meta["source"], "part ") || strings.HasPrefix(e.Meta["source"], "group ")) && WorkStatus(e.Text)
+}
