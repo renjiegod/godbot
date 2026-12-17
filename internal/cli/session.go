@@ -54,10 +54,10 @@ type OpenOptions struct {
 	Effort              string
 	StrictACP           bool
 	RequireTeamTools    bool
-	transportSelected   func(string)
+	transportSelected   func(string, bool)
 	// Instructions are the team's instructions: Claude Code appends them to its
 	// system prompt, Codex takes them as a new thread's developer instructions. An
-	// ACP agent reads them in its first prompt (the Runner's replay).
+	// ACP agent may accept an explicit system prompt, or use the first replay.
 	Instructions string
 	MCP          *MCP
 	// Ephemeral asks for a conversation the CLI does not keep (Codex).
@@ -295,6 +295,7 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 	if a, ok := n.(*acpSession); ok {
 		a.proto.mu.Lock()
 		s.caps.Resume = a.proto.caps.load || a.proto.caps.resume
+		s.caps.Steer = a.proto.caps.steer && !a.strict
 		a.proto.mu.Unlock()
 		s.caps.Question = e.Def.Route() == antigravityRoute
 		s.caps.TeamTools = o.MCP != nil && a.teamTools
@@ -654,12 +655,12 @@ func (s *Session) canSteerTurn(turnID string) bool {
 	defer s.mu.Unlock()
 	turn, err := s.assertTurnLocked(turnID)
 	return err == nil && s.caps.Steer && len(s.interactions) == 0 &&
-		(s.kind == KindClaude || (s.kind == KindCodex && turn.native != "")) && s.native.canSteer()
+		(s.kind != KindCodex || turn.native != "") && s.native.canSteer()
 }
 
 // Steer adds input to the running turn. Codex takes it into its live turn (or
 // refuses with ErrSteerRefused); Claude Code joins it to the prompt that still
-// waits; an ACP agent cannot take it (ErrSteerUnsupported).
+// waits. Recent Antigravity joins another prompt to the current turn.
 func (s *Session) Steer(ctx context.Context, turnID string, input []Input) error {
 	s.mu.Lock()
 	turn, err := s.assertTurnLocked(turnID)
@@ -672,7 +673,10 @@ func (s *Session) Steer(ctx context.Context, turnID string, input []Input) error
 		return ErrSteerUnsupported
 	}
 	expected := turn.native
-	if s.kind == KindCodex && (expected == "" || !s.native.canSteer()) {
+	if a, ok := s.native.(*acpSession); ok {
+		expected = a.steerToken()
+	}
+	if s.kind == KindACP && len(s.interactions) > 0 || s.kind == KindCodex && (expected == "" || !s.native.canSteer()) {
 		s.mu.Unlock()
 		return ErrSteerRefused
 	}

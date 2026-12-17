@@ -516,11 +516,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 			o.Effort = ""
 		}
 		// Claude Code appends the team instructions to its system prompt and Codex
-		// takes them as a new thread's developer instructions; an ACP agent reads
-		// them at the head of its replay.
-		if lv.def.Kind != KindACP {
-			o.Instructions = turn.Instructions
-		}
+		// takes them as a new thread's developer instructions. ACP only
+		// appends them natively if the agent declares that capability.
+		o.Instructions = turn.Instructions
 		lv.mu.Lock()
 		lv.gen++
 		gen := lv.gen
@@ -625,22 +623,15 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 	}
 	fresh := record.Handed == "" || at == -1
-	resolve := func(ctx context.Context, block llm.Block) Input {
-		if block.Type == llm.BlockFile {
-			return r.resolveFile(ctx, block.Attachment, session.engine.Launch.guest)
-		}
-		resolved := r.resolveImage(ctx, block)
-		if strict && resolved.Type != "image" {
-			return Input{Type: "image"}
-		}
-		return resolved
-	}
+	acp, _ := session.native.(*acpSession)
+	nativeHead := newSession && acp != nil && acp.nativeInstructions
+	resolve := r.attachmentResolver(session, strict)
 	var blocks []Input
 	if strict {
 		blocks = renderDelta(ctx, turn.ACPInput, resolve)
 	} else if fresh {
 		head := ""
-		if lv.def.Kind == KindACP && newSession {
+		if lv.def.Kind == KindACP && newSession && !nativeHead {
 			head = turn.Instructions
 		}
 		blocks = renderReplay(ctx, replayWindow(turn.Messages, record.ContextStart, turn.claimed), head, resolve)
@@ -661,7 +652,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 	}
 	switch {
-	case turn.Instructions == "":
+	case turn.Instructions == "" || nativeHead:
 	case strict && (newSession || record.PromptHash != hash):
 		header := TextInput("Follow these instructions from the user's team for this conversation.\n\n" + turn.Instructions)
 		blocks = mergeTextBlocks(append([]Input{header}, blocks...))
@@ -1272,7 +1263,7 @@ func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, inpu
 		lv.mu.Unlock()
 		return ErrTurnEnded
 	}
-	if lv.def.Kind == KindACP {
+	if lv.def.Kind == KindACP && !session.Capabilities().Steer {
 		lv.queue = append(lv.queue, input)
 		lv.mu.Unlock()
 		return nil

@@ -209,7 +209,7 @@ func (s *acpSession) childEvents(params acpUpdate, childID, parentID, title, sta
 			child.truncated = true
 			return nil
 		}
-	case "tool_call", "tool_call_update":
+	case "tool_call", "tool_call_update", "tool_call_content_chunk":
 		toolID := decode[string](params.Update["toolCallId"])
 		if toolID == "" || len(toolID) > 512 {
 			return nil
@@ -217,6 +217,9 @@ func (s *acpSession) childEvents(params acpUpdate, childID, parentID, title, sta
 		id := "child/" + childID + "/" + toolID
 		call := mergeCall(s.calls[id], params.Update)
 		s.calls[id] = call
+		if acpDesktopToolCall(call) {
+			return nil
+		}
 		exit := acpExitCode(call)
 		name := firstNonEmpty(decode[string](call["name"]), acpToolNames[decode[string](call["kind"])], "Tool")
 		result = append(result, rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name, Title: child.title + " · " + describeCall(call),
@@ -230,7 +233,14 @@ func (s *acpSession) childEvents(params acpUpdate, childID, parentID, title, sta
 }
 
 func (c *acpChild) snapshot() *ToolAgent {
-	return &ToolAgent{Action: "subagent", Truncated: c.truncated, Agents: []ToolParticipant{{ThreadID: c.id, Path: c.title, Status: c.status, Message: c.text}}}
+	action := "interacted"
+	switch c.status {
+	case "done", "completed", "idle":
+		action = "completed"
+	case "cancelled", "interrupted", "stopped", "aborted", "shutdown":
+		action = "interrupted"
+	}
+	return &ToolAgent{Action: action, Truncated: c.truncated, Agents: []ToolParticipant{{ThreadID: c.id, Path: c.title, Status: c.status, Message: c.text}}}
 }
 func (c *acpChild) receipt() rawEvent {
 	status := "running"
@@ -248,6 +258,9 @@ func (c *acpChild) receipt() rawEvent {
 }
 
 func (s *acpSession) readChild(method string, p acpUpdate) ([]rawEvent, bool) {
+	if s.proto.engine.Def.Route() == antigravityRoute && method == "session/update" {
+		return s.antigravityChild(p)
+	}
 	if s.proto.engine.Def.Route() != OpenCodeRoute {
 		return nil, false
 	}

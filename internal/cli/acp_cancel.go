@@ -13,13 +13,20 @@ const (
 	acpCloseWait   = 750 * time.Millisecond
 )
 
-// acpPendingPrompt belongs to one session/prompt request on one peer.
-// Its timer and close state are guarded by the ACP protocol mutex.
+// A single local turn may span multiple Antigravity session/prompt requests.
+// submit serializes writes and outcome folding. The protocol mutex protects
+// wire, stopping, the cancellation timer and the close handshake.
 type acpPendingPrompt struct {
-	cancelWait context.CancelFunc
-	timer      *time.Timer
-	closeDone  chan struct{}
-	retired    bool
+	waitCtx     context.Context
+	token       string
+	wire        int
+	stopping    bool
+	outstanding int
+	outcome     rawEvent
+	cancelWait  context.CancelFunc
+	timer       *time.Timer
+	closeDone   chan struct{}
+	retired     bool
 }
 
 // closingPrompt reports a session/close in flight. The protocol mutex is held.

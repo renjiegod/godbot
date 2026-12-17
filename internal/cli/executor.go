@@ -378,7 +378,7 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 			if ending {
 				return nil, coded(CodeInterrupted, "the ACP turn is stopping")
 			}
-		} else if input := x.inputOf(ctx, claimed); len(input) > 0 && !lt.background {
+		} else if input := x.inputOf(ctx, sessionID, claimed); len(input) > 0 && !lt.background {
 			lt.mu.Lock()
 			id := lt.id
 			lt.mu.Unlock()
@@ -502,13 +502,22 @@ func (x *Executor) drop(lt *liveTurn) {
 }
 
 // inputOf is the claimed input as the CLI reads it.
-func (x *Executor) inputOf(ctx context.Context, claimed []turns.Message) []Input {
+func (x *Executor) inputOf(ctx context.Context, sessionID string, claimed []turns.Message) []Input {
+	resolve := x.runner.resolveImage
+	if lv := x.runner.get(sessionID); lv != nil {
+		lv.mu.Lock()
+		s := lv.session
+		lv.mu.Unlock()
+		if s != nil {
+			resolve = x.runner.attachmentResolver(s, false)
+		}
+	}
 	var out []Input
 	for _, m := range claimed {
 		if isBackground([]turns.Message{m}) {
 			continue
 		}
-		out = append(out, blocksOfMessage(ctx, m, -1, x.runner.resolveImage)...)
+		out = append(out, blocksOfMessage(ctx, m, -1, resolve)...)
 	}
 	return mergeTextBlocks(out)
 }

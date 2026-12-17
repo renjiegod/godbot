@@ -193,10 +193,11 @@ type BackgroundOutput struct {
 
 // Input is one block of a prompt. Image data is base64 without a data: prefix.
 type Input struct {
-	Type      string `json:"type"` // text or image
+	Type      string `json:"type"` // text, image, audio or embedded resource
 	Text      string `json:"text,omitempty"`
 	MediaType string `json:"mediaType,omitempty"`
 	Data      string `json:"data,omitempty"`
+	URI       string `json:"uri,omitempty"`
 }
 
 // TextInput is a text block.

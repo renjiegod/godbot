@@ -35,6 +35,8 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const exitAfterTurn = process.argv.includes('--exit-after-turn')
 const cursorModes = process.argv.includes('--cursor-modes')
+const agyVersion = process.argv.find(arg => arg.startsWith('--agy-version='))?.split('=')[1]
+const agyTrace = process.argv.find(arg => arg.startsWith('--agy-trace='))?.slice('--agy-trace='.length)
 const agyModes = process.argv.includes('--agy-modes')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
@@ -287,6 +289,34 @@ async function runPrompt(session, prompt, requestId) {
     }, 20)
     return
   }
+  if (text.includes('agy-steer-')) {
+    const first = session.pendingRequest
+    if (!first) { fail(requestId, 'no active prompt'); return }
+    session.pendingRequest = null
+    const ids = text.includes('agy-steer-first') ? [requestId, first] : [first, requestId]
+    update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'joined'}})
+    reply(ids[0], {stopReason: text.includes('agy-steer-limit') ? 'max_tokens' : 'end_turn', usage:{inputTokens:12,outputTokens:4}})
+    await new Promise(resolve => setTimeout(resolve, 40))
+    update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:' reply'}})
+    reply(ids[1], {stopReason:'end_turn',usage:{inputTokens:32,outputTokens:6}})
+    return
+  }
+  if (text.includes('agy-swarm')) {
+    const child = 'cbc96439-bf02-44b7-aa32-bd2abd96fb21'
+    const toolCallId = child + ':call_2'
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId:'call_1',kind:'other',title:'Running swarm',rawInput:{action:'add',name:'reviewer'}})
+    update(sessionId, {sessionUpdate:'tool_call_update',toolCallId:'call_1',status:'completed',rawOutput:{conversation_id:child,model:'test-model'}})
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId,kind:'read',rawInput:{path:'notes.txt'},status:'in_progress'})
+    update(sessionId, {sessionUpdate:'tool_call_content_chunk',toolCallId,content:{type:'content',content:{type:'text',text:'child-only'}}})
+    update(sessionId, {sessionUpdate:'tool_call_update',toolCallId,status:'completed'})
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId:'call_3',name:'manage_subagents',rawInput:{action:'kill',conversation_id:child},status:'completed'})
+    finish('parent-only')
+    return
+  }
+  if (text.includes('agy-media')) {
+    finish(blocks.map(b => b.type + ':' + (b.mimeType ?? b.resource?.mimeType ?? '')).join('/'))
+    return
+  }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
   if (text.includes('ignore-interrupt')) { session.ignoreInterrupt = true; return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
@@ -504,7 +534,11 @@ process.stdin.on('data', (chunk) => {
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
           sessionCapabilities: { close: {} },
         }
-        const agentInfo = openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
+        if (agyVersion) {
+          agentCapabilities.promptCapabilities = { image:true, audio:true, embeddedContext:true }
+          agentCapabilities._meta = { antigravity: { systemPrompt: { append: true }, turnUsage: true } }
+        }
+        const agentInfo = agyVersion ? { name: 'Antigravity', version: agyVersion } : openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
         reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [], agentInfo })
         break
       }
@@ -518,6 +552,7 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'session/new': {
+        if (agyTrace) appendFileSync(agyTrace, JSON.stringify(params._meta ?? {}) + '\n')
         if (authRequired) { send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } }); break }
         const servers = params.mcpServers ?? []
         if (rejectMcp && servers.length > 0) { fail(id, 'Invalid params: mcpServers unsupported'); break }
