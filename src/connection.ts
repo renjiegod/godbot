@@ -280,6 +280,7 @@ export interface TeamState {
   permissions?: { options?: { value: string; name: string }[]; defaultPreset?: string } | null
   readOnly?: string | null
   partsRunning?: Record<string, boolean>
+  sessionForks?: Record<string, string>
   newSessions?: Record<string, 'opening' | 'empty'>
   emptyParts?: Record<string, string[]>
   // Each part of a Bot's own chat by the first thing the user asked in it (part-titles.js).
