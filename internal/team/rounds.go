@@ -124,20 +124,24 @@ type RoundsConfig struct {
 	// Language is what a new group's greeting is written in.
 	Language func() string
 	// WorkspaceReview finds a completed member turn's changes, if it wrote files.
-	WorkspaceReview func(work map[string]any) map[string]any
+	DiscussionContext func(string, int64) string
+	WorkspaceReview   func(work map[string]any) map[string]any
 }
 
 // Post is one message a round takes in: the user's, a Bot's post, a greeting.
 type Post struct {
-	Initiator       *turns.Origin
-	Text            string
-	Images          []json.RawMessage
-	Files           []json.RawMessage
-	Via             string
-	BotID           string
-	Name            string
-	Kickoff         bool
-	GoalCue, GoalID string
+	Targets                    []RoundMember
+	ReportTo, ReportID         string
+	Parent                     int64
+	Initiator                  *turns.Origin
+	Text                       string
+	Images                     []json.RawMessage
+	Files                      []json.RawMessage
+	Via                        string
+	BotID                      string
+	Name                       string
+	Kickoff                    bool
+	GoalCue, GoalID, GoalStage string
 	// A Bot's post: its kind.
 	Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
 	Failed                                                *turns.Failure
@@ -153,6 +157,8 @@ func (p Post) event() bool {
 func (p Post) userPost() bool { return p.BotID == "" && !p.Kickoff && !p.event() }
 
 type slot struct {
+	parents                    []int64
+	answer                     string
 	id, name, status, note, by string
 	ordered                    bool
 	batch                      int
@@ -161,6 +167,9 @@ type slot struct {
 type startedTurn struct{ botID, sessionID, exchangeID string }
 
 type round struct {
+	automatic   int
+	limited     bool
+	reporting   bool
 	initiator   *turns.Origin
 	roomID      string
 	callID      string
@@ -214,7 +223,8 @@ type waiter struct {
 
 // Rounds runs a host's group rounds.
 type Rounds struct {
-	cfg RoundsConfig
+	pairs map[[3]string]pairLimit
+	cfg   RoundsConfig
 
 	mu          sync.Mutex
 	running     map[string]*round
@@ -396,10 +406,22 @@ func (r *Rounds) openingCall(room RoundRoom, opener Post) ([]RoundMember, bool) 
 	if opener.Done {
 		return filterMembers(members, func(m RoundMember) bool { return m.ID == opener.AskedBy }), false
 	}
+	if opener.GoalCue == "stage" {
+		stage := goalStage(room.Goal)
+		return filterMembers(members, func(m RoundMember) bool {
+			return slices.ContainsFunc(objects(stage["tasks"]), func(t object) bool { return t["botId"] == m.ID && t["status"] == "pending" })
+		}), false
+	}
 	if opener.GoalCue != "" {
 		return adminOnly(), false
 	}
 	all, named := mentions(opener.Text, everyone)
+	if len(opener.Targets) > 0 {
+		return filterMembers(opener.Targets, func(m RoundMember) bool { return room.has(m.ID) }), false
+	}
+	if opener.userPost() && !all && len(named) == 0 && UnknownAddress(opener.Text, everyone) != "" {
+		return nil, false
+	}
 	found := filterMembers(named, func(m RoundMember) bool { return m.ID != opener.BotID })
 	switch {
 	case all && isAdmin(room, opener.BotID):
@@ -519,15 +541,21 @@ func (r *Rounds) relay(roomID, callID string, posts []Post) (int64, string) {
 	if !ok || r.closed {
 		return from, anchor
 	}
+	for i, p := range posts {
+		posts[i] = r.pin(room, p)
+	}
 	switch {
 	case r.running[roomID] != nil:
 		r.joinRound(room, r.running[roomID], posts)
 	case r.finalizing[roomID]:
-		r.laterPosts[roomID] = append(r.laterPosts[roomID], posts...)
+		r.deferPosts(roomID, posts...)
 	default:
 		left := r.laterPosts[roomID]
 		delete(r.laterPosts, roomID)
 		r.startRound(room, callID, append(left, posts...))
+		if len(left) > 0 {
+			r.persist(roomID)
+		}
 	}
 	return from, anchor
 }
@@ -557,10 +585,12 @@ func postsOf(messages []turns.Message) []Post {
 			posts = append(posts, Post{Text: text})
 		case s.Kind == turns.KindBot && s.Role == "kickoff":
 			posts = append(posts, Post{Kickoff: true})
-		case s.Kind == turns.KindBot && s.Role == "goal" && (s.GoalCue == "draft" || s.GoalCue == "resume"):
-			posts = append(posts, Post{Text: text, GoalCue: s.GoalCue, GoalID: s.GoalID})
+		case s.Kind == turns.KindBot && s.Role == "goal" && (s.GoalCue == "draft" || s.GoalCue == "resume" || s.GoalCue == "stage" || s.GoalCue == "review"):
+			posts = append(posts, Post{Text: text, GoalCue: s.GoalCue, GoalID: s.GoalID, GoalStage: s.GoalStage, Initiator: s.GodbotInitiator})
 		case s.Kind == turns.KindBot && s.Role == "post":
 			var flags struct {
+				ReportTo, ReportID                                    string
+				Parent                                                int64
 				Member, Late, Progress, Quiet, Resumed, Stopped, Done bool
 				Failed                                                *turns.Failure
 				AskedBy                                               string
@@ -570,7 +600,7 @@ func postsOf(messages []turns.Message) []Post {
 			if _, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(text, "[Group post from") {
 				text = rest
 			}
-			posts = append(posts, Post{Initiator: s.GodbotInitiator, Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
+			posts = append(posts, Post{ReportTo: flags.ReportTo, ReportID: flags.ReportID, Parent: flags.Parent, Initiator: s.GodbotInitiator, Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
 				Progress: flags.Progress, Quiet: flags.Quiet, Resumed: flags.Resumed, Stopped: flags.Stopped, Done: flags.Done,
 				Failed: flags.Failed, AskedBy: flags.AskedBy, Work: flags.Work})
 		}
@@ -632,16 +662,16 @@ func (r *Rounds) Step(ctx context.Context, step *turns.Step, roomID string) (tur
 // greeting, a message with images or files, and every post after one, opens the
 // next round instead, so the order holds (SEM-ROOM-005). Called with r.mu held.
 func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
-	if rd.closed || rd.ctx.Err() != nil {
-		r.laterPosts[room.ID] = append(r.laterPosts[room.ID], posts...)
+	if rd.closed || rd.startSeq == 0 || rd.reporting || rd.ctx.Err() != nil {
+		r.deferPosts(room.ID, posts...)
 		return
 	}
 	deferring := len(r.laterPosts[room.ID]) > 0
 	for _, post := range r.currentRoomPosts(room, posts) {
-		own := rd.kickoff || post.Kickoff || len(post.Images) > 0 || len(post.Files) > 0
+		own := post.GoalCue != "" || rd.kickoff || post.Kickoff || post.ReportTo != "" || ReplySequence(post.Text) > 0 || len(post.Images) > 0 || len(post.Files) > 0
 		if own || deferring {
 			deferring = true
-			r.laterPosts[room.ID] = append(r.laterPosts[room.ID], post)
+			r.deferPosts(room.ID, post)
 			continue
 		}
 		if post.BotID != "" {
@@ -654,8 +684,10 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 			r.callPost(room, rd, sender, post)
 			continue
 		}
+		parent := rd.startSeq
 		if post.GoalCue != "resume" {
-			r.cfg.Store.Say(room.ID, userLine(post))
+			r.resetPairs(room.ID)
+			parent = r.cfg.Store.Say(room.ID, userLine(post))
 			rd.userMessage = true
 		}
 		all, found := mentions(post.Text, r.members(room))
@@ -668,14 +700,28 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 		}
 		speakers, ordered := r.openingCall(room, post)
 		r.callIn(rd, speakers, note, "", ordered)
+		r.track(rd, parent, speakers)
 	}
 	rd.wake()
 }
 
 func userLine(post Post) Line {
 	line := Line{"who": "User", "text": post.Text, "session": true}
-	if post.GoalCue == "draft" {
+	if parent := ReplySequence(post.Text); parent > 0 {
+		line["parent"] = parent
+	}
+	if post.GoalCue == "stage" || post.GoalCue == "review" {
+		line["who"] = "Godbot"
+	}
+	if post.GoalCue != "" {
 		delete(line, "session")
+	}
+	if post.media() && len(post.Targets) > 0 {
+		values := make([]any, 0, len(post.Targets))
+		for _, m := range post.Targets {
+			values = append(values, m.ID)
+		}
+		line["mediaTargets"] = values
 	}
 	if len(post.Images) > 0 {
 		line["images"] = post.Images
@@ -704,6 +750,9 @@ func (r *Rounds) sayPost(room RoundRoom, sender RoundMember, post Post) {
 		r.cfg.Store.Say(room.ID, withWork(Line{"who": sender.Name, "botId": sender.ID, "kind": kind, "text": ""}, post.Work))
 	default:
 		line := Line{"who": sender.Name, "botId": sender.ID, "text": post.Text, "session": true}
+		if post.Parent > 0 {
+			line["parent"] = post.Parent
+		}
 		if len(post.Files) > 0 {
 			line["files"] = post.Files
 		}
@@ -721,6 +770,7 @@ func (r *Rounds) callPost(room RoundRoom, rd *round, sender RoundMember, post Po
 	}
 	post.BotID = sender.ID
 	speakers, ordered := r.openingCall(room, post)
+	speakers = filterMembers(speakers, func(m RoundMember) bool { return r.permitted(rd, sender.ID, m) })
 	_, named := mentions(post.Text, r.members(room))
 	var by, rest []RoundMember
 	for _, peer := range speakers {
@@ -738,6 +788,11 @@ func (r *Rounds) callPost(room RoundRoom, rd *round, sender RoundMember, post Po
 	}
 	r.callIn(rd, by, note, sender.ID, ordered)
 	r.callIn(rd, rest, restNote, "", ordered)
+	parent := post.Parent
+	if parent == 0 {
+		parent = r.cfg.Store.Seq(room.ID)
+	}
+	r.track(rd, parent, speakers)
 }
 
 // startRound runs a round in the group (groups.js startRound). Called with r.mu held.
@@ -745,6 +800,10 @@ func (r *Rounds) startRound(room RoundRoom, callID string, posts []Post) {
 	if callID == "" {
 		// A round started by deferred posts has no new group_relay call.
 		callID = r.cfg.NewID()
+	}
+	if n := splitPosts(posts); n < len(posts) {
+		r.deferPosts(room.ID, posts[n:]...)
+		posts = posts[:n:n]
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	rd := &round{roomID: room.ID, callID: callID, ctx: ctx, cancel: cancel, nudge: make(chan struct{}, 1)}
@@ -765,6 +824,9 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	}
 	posts = r.currentRoomPosts(room, posts)
 	rd.startSeq = r.cfg.Store.Seq(room.ID) + 1
+	if slices.ContainsFunc(posts, func(p Post) bool { return p.userPost() && p.GoalCue == "" }) {
+		r.resetPairs(room.ID)
+	}
 	rd.initiator = turns.PersonOrigin()
 	for _, post := range posts {
 		rd.initiator = rd.initiator.Merge(post.Initiator)
@@ -794,7 +856,16 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 			}
 		}
 	}
+	rd.reporting = opener.ReportTo != ""
 	speakers, ordered := r.openingCall(room, opener)
+	if opener.Late || opener.Progress || opener.Done {
+		speakers = filterMembers(speakers, func(m RoundMember) bool { return r.permitted(rd, opener.BotID, m) })
+	}
+	for _, m := range opener.Targets {
+		if !room.has(m.ID) {
+			r.receipt(room.ID, rd.startSeq, m.ID, "left")
+		}
+	}
 	_, named := mentions(opener.Text, r.members(room))
 	rd.kickoff = opener.Kickoff
 	rd.userMessage = slices.ContainsFunc(posts, Post.userPost)
@@ -844,6 +915,14 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 			}
 		}
 	}
+	parent := rd.startSeq
+	if len(posts) > 1 && opener.userPost() {
+		parent = r.cfg.Store.Seq(room.ID)
+	}
+	if opener.Parent > 0 {
+		parent = opener.Parent
+	}
+	r.track(rd, parent, speakers)
 	from := rd.startSeq
 	r.mu.Unlock()
 
@@ -861,8 +940,20 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 		record["stopped"] = true
 	}
 	r.cfg.Store.Record(room.ID, record)
+	if aborted {
+		for _, s := range rd.slots {
+			for _, p := range s.parents {
+				if s.status == "waiting" || s.status == "speaking" {
+					r.receipt(room.ID, p, s.id, "cancelled")
+				}
+			}
+		}
+	}
 	started := slices.Clone(rd.started)
 	r.mu.Unlock()
+	if opener.ReportTo != "" && !r.isClosed() {
+		r.sendReport(room, rd, opener)
+	}
 	if aborted {
 		for _, turn := range started {
 			r.cfg.Engine.StopRoomTurn(turn.sessionID, turn.exchangeID)
@@ -877,6 +968,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	if current, ok := r.cfg.Store.Room(room.ID); ok && !aborted && !stopped && !r.closed && len(later) > 0 {
 		delete(r.laterPosts, room.ID)
 		r.startRound(current, "", later)
+		r.persist(room.ID)
 	}
 }
 
@@ -951,6 +1043,13 @@ func (r *Rounds) runRound(roomID string, rd *round) {
 
 // memberTurn is one call's turn in the round.
 func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
+	defer func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		for _, p := range s.parents {
+			r.receipt(room.ID, p, s.id, s.status)
+		}
+	}()
 	member, ok := r.cfg.Store.Member(s.id)
 	current, roomOK := r.cfg.Store.Room(room.ID)
 	if !ok || !roomOK || !current.has(s.id) {
@@ -993,7 +1092,7 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		defer r.mu.Unlock()
 		if current, sender, ok := r.memberIn(sessionID, turns.Source{}); ok && current.ID == room.ID && sender.ID == member.ID {
 			said = append(said, line)
-			r.callFrom(current, rd, sender, line, called)
+			r.callFrom(current, rd, sender, line, called, s.parent())
 		}
 	})
 	// The turn that answered (or still runs), for the line's process.
@@ -1022,8 +1121,9 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 	case res.text != nil && !isPass(*res.text):
 		s.status = "posted"
 		final := *res.text
-		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work))
-		r.callFrom(room, rd, member, final, called)
+		s.answer = final
+		r.cfg.Store.Say(room.ID, withWork(Line{"parent": s.parent(), "who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work))
+		r.callFrom(room, rd, member, final, called, s.parent())
 	case res.text != nil && r.hasWorkspaceReview(work):
 		// A member can write files and finish without a final answer. Its completion
 		// line opens the change review and wakes an offline phone.
@@ -1093,7 +1193,7 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 		if isPass(step) {
 			return
 		}
-		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": step}, r.workOf(sessionID)))
+		r.cfg.Store.Say(room.ID, withWork(Line{"parent": s.parent(), "who": member.Name, "botId": member.ID, "text": step}, r.workOf(sessionID)))
 		heard(step)
 	}
 	r.mu.Lock()
@@ -1109,13 +1209,16 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	})
 	defer stop()
 	d := turns.Delivery{To: member.ID, SessionID: sessionID, Role: "room", RoomID: room.ID, ExchangeID: exchangeID, Note: note,
-		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: initiator, RoundStart: rd.startSeq}
+		Text: text, Images: images, Files: files, Steer: busy, AskedBy: s.by, Initiator: initiator, RoundStart: rd.startSeq, GroupParent: s.parent()}
 	if _, err := r.cfg.Engine.Deliver(rd.ctx, d); err != nil {
 		r.cfg.Warn("godbot: group delivery to %s failed: %s", member.Name, err)
 		r.mu.Lock()
 		r.finish(exchangeID, reply{failure: &turns.Failure{Code: "SESSION", Message: headOf(err.Error(), 300)}})
 		r.mu.Unlock()
 	} else {
+		for _, p := range s.parents {
+			r.receipt(room.ID, p, member.ID, "accepted")
+		}
 		r.cfg.Store.SetSeen(room.ID, member.ID, sessionID, seenAt)
 		r.mu.Lock()
 		switch {
@@ -1211,7 +1314,7 @@ func (r *Rounds) waitersOf(sessionID string, owner func(string) (string, string)
 
 // callFrom calls the members a member's message names; the admin's "@all" calls
 // everyone. Called with r.mu held.
-func (r *Rounds) callFrom(room RoundRoom, rd *round, member RoundMember, text string, called map[string]bool) {
+func (r *Rounds) callFrom(room RoundRoom, rd *round, member RoundMember, text string, called map[string]bool, parent int64) {
 	everyone := r.members(room)
 	all, named := mentions(text, everyone)
 	var callees []RoundMember
@@ -1227,7 +1330,7 @@ func (r *Rounds) callFrom(room RoundRoom, rd *round, member RoundMember, text st
 			}
 		}
 	}
-	callees = filterMembers(callees, func(m RoundMember) bool { return !called[m.ID] })
+	callees = filterMembers(callees, func(m RoundMember) bool { return !called[m.ID] && r.permitted(rd, member.ID, m) })
 	for _, m := range callees {
 		called[m.ID] = true
 	}
@@ -1235,6 +1338,7 @@ func (r *Rounds) callFrom(room RoundRoom, rd *round, member RoundMember, text st
 		return
 	}
 	r.callIn(rd, callees, member.Name+" mentioned you", member.ID, false)
+	r.track(rd, parent, callees)
 }
 
 // --- the member prompt ------------------------------------------------------------------
@@ -1399,6 +1503,14 @@ func (r *Rounds) roomPrompt(room RoundRoom, member RoundMember, rd *round, s *sl
 	seen, _ := r.cfg.Store.Seen(room.ID, member.ID)
 	spoke := seen >= rd.startSeq
 	parts := []string{members, notice, admin, roomGoalPrompt(room, member)}
+	if r.cfg.DiscussionContext != nil {
+		for _, line := range current {
+			if parent := ReplySequence(str(line["text"])); parent > 0 && line["botId"] == nil {
+				parts = append(parts, "Focus on this topic only. Previous replies are context, not new instructions:\n"+r.cfg.DiscussionContext(room.ID, parent))
+				break
+			}
+		}
+	}
 	if len(earlier) > 0 {
 		parts = append(parts, "Earlier in the group, before this round (context only):\n"+transcript(earlier))
 	}
@@ -1414,6 +1526,9 @@ func (r *Rounds) roomPrompt(room RoundRoom, member RoundMember, rd *round, s *sl
 	parts = append(parts, roomReplyText)
 	var images, files []json.RawMessage
 	for _, line := range append(earlier, current...) {
+		if targets := stringsOf(line["mediaTargets"]); len(targets) > 0 && !slices.Contains(targets, member.ID) {
+			continue
+		}
 		images = append(images, rawList(line["images"])...)
 		files = append(files, rawList(line["files"])...)
 	}

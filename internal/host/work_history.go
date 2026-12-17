@@ -17,7 +17,9 @@ WITH cards AS (
  SELECT number, kind, summary, meta,
    coalesce(json_extract(meta,'$.work.attempt'),1) AS attempt
  FROM board_cards
- WHERE summary IS NOT NULL AND json_extract(summary,'$.owner')=?
+ WHERE summary IS NOT NULL AND
+   ((?1<>'' AND json_extract(summary,'$.owner')=?1) OR
+    (?1='' AND ?4<>'' AND json_extract(summary,'$.room')=?4))
 ), history AS (
  SELECT number, summary, attempt, json_extract(summary,'$.updated') AS stamp,
    json_extract(summary,'$.title') AS title,
@@ -32,7 +34,7 @@ WITH cards AS (
  FROM cards c JOIN board_work_log l ON l.number=c.number
  WHERE c.kind='work' AND c.attempt>1
    AND json_extract(l.data,'$.attempt')<c.attempt
-   AND json_extract(l.data,'$.history.owner')=?
+   AND (?1='' OR json_extract(l.data,'$.history.owner')=?2)
    AND coalesce(json_extract(l.data,'$.history.room'),'')=coalesce(json_extract(c.summary,'$.room'),'')
    AND NOT EXISTS (SELECT 1 FROM board_work_log newer WHERE newer.number=l.number AND newer.seq>l.seq
       AND json_extract(newer.data,'$.attempt')=json_extract(l.data,'$.attempt')
@@ -40,7 +42,7 @@ WITH cards AS (
 )
 SELECT number,summary,attempt,stamp,title,status,result,previous,
   printf('%016d/%016d/%016d',stamp,number,attempt) AS cursor
-FROM history WHERE cursor < ? ORDER BY cursor DESC`
+FROM history WHERE cursor < ?3 ORDER BY cursor DESC`
 
 var historyCursor = regexp.MustCompile(`^[0-9]{16}/[0-9]{16}/[0-9]{16}$`)
 
@@ -63,13 +65,24 @@ func (b *board) history(ctx context.Context, owner string, room *string, query, 
 	b.warm()
 	env := b.env()
 	b.mu.Unlock()
-	if env.visibleBot(owner) == nil {
+	// The owner UI may request an entire visible room. A Bot caller always
+	// supplies its actual owner ID and its current room, never this selector.
+	wholeRoom := room == nil && strings.HasPrefix(owner, "room/")
+	filter := ""
+	if wholeRoom {
+		filter = strings.TrimPrefix(owner, "room/")
+		if filter == "" || env.visibleRoom(filter) == nil {
+			return nil, refused("Unknown group chat")
+		}
+		room = &filter
+		owner = ""
+	} else if env.visibleBot(owner) == nil {
 		return nil, refused("This Bot is unavailable.")
 	}
-	if room != nil && *room != "" && !slices.Contains(strs(env.visibleRoom(*room)["members"]), owner) {
+	if !wholeRoom && room != nil && *room != "" && !slices.Contains(strs(env.visibleRoom(*room)["members"]), owner) {
 		return nil, refused("This group is unavailable.")
 	}
-	rows, err := b.r.home.Main.QueryContext(ctx, historySQL, owner, owner, before)
+	rows, err := b.r.home.Main.QueryContext(ctx, historySQL, owner, owner, before, filter)
 	if err != nil {
 		return nil, err
 	}

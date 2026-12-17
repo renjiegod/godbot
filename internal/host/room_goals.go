@@ -144,6 +144,8 @@ func (r *Runtime) controlRoomGoal(room, body object) (roomGoalAction, error) {
 			return wrongState("drafting, active or paused")
 		}
 		text = "Stopped by the user"
+		cancelGoalTasks(room, text, now)
+		room["workBoardTasksRevision"] = num(room["workBoardTasksRevision"]) + 1
 		goal["status"], goal["reason"], goal["endedAt"] = "stopped", text, now
 		effect.stopWork = true
 	case "clear":

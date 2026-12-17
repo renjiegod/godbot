@@ -133,3 +133,13 @@ The public contract drifted. If the change is intended, record it in the parity 
 - 手机链路能调用除 `phone-*` 以外的所有端点（不只是移动 API 那 10 个），而且调用带 `state` 时回复里会附上新状态。
   typert 远程另外拒绝 `folder-pick`。
 - `hello` 的 `feed` 字段是相对路径 `api/godbot/team/feed`，客户端按这个拼地址。
+
+## 群聊协作（GB-661）
+
+Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群详情可查阅「话题与投递」和「工作历史」。配对手机复用群搜索、共享待办、目标草稿和目标控制的团队接口。老版本缺少能力时提示更新，原有群消息继续可用。
+
+- 所有者用 `group-search` 传入 `roomId`、`discussion: true`，按 `before` 向前分页，`topic` 接受话题中任一条消息的序号。每页最多 30 条，返回 `messages` 和 `hasMore`。普通全文搜索继续返回原有结果和上下文。
+- 群内回复使用 `↪ #序号 正文`，宿主校验该群原文。群账本按原消息序号记录成员投递和回复，不向普通状态接口提供私聊回传地址和等待队列原文。群内消息对全群可见，点名指定处理者。
+- 用户在 `board-view` 中选择 `workHistory: true` 和 `owner: "room/<群 ID>"` 查本群的已交付工作。Bot 使用现有会话身份规则。长期记忆继续由记忆接口管理。
+- 管理员和主 Bot 可管理目标，成员通过 `group_task` 汇报。阶段验收要求任务均已汇报并提供证据，退回保留原卡。私聊的 `post_to_group` 可选 `report_back`，该轮结束后回传结果和仍在处理的成员。后续迟到的答复在群里可查。
+- 主动互叫每对成员每分钟最多 6 次，一轮最多 32 次自动调用。用户新消息可以继续发起讨论。

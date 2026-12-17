@@ -467,6 +467,16 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		if !s.writable() {
 			return Failure("bot/read-only", readOnlyReason)
 		}
+		if yes(body["discussion"]) {
+			if !caller.IsOwner() {
+				return Failure("bot/refused", "Group history requires the profile owner.")
+			}
+			room := v.workspace().entity("rooms", str(body["roomId"]))
+			if room == nil {
+				return Failure("bot/not-found", "Unknown group chat")
+			}
+			return discussion(v.groupBook(room), body)
+		}
 		return groupSearch(v, body, nil)
 	case "bot-deliveries":
 		return botDeliveries(v.workspace(), body)
@@ -612,7 +622,7 @@ var capabilities = []string{
 	"work-board-lifecycle-v1", "stop-chat", "bot-goals", "bot-deliveries", "row-meta", "chat-steps",
 	"chat-inline-tools", "delegated-tool-details", "link-feed", "images", "image-preview",
 	"file-download", "markdown-image", "file-download-chunks", "write-state", "local-agent-login",
-	"member-work", "rpc",
+	"member-work", "rpc", "group-collaboration-v1",
 }
 
 func (s *Service) hello(v *readView, body object, caller Caller) object {

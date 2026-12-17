@@ -216,10 +216,10 @@ func (r *Rounds) RoomStepText(sessionID string, info turns.Source, raw string, f
 	r.mu.Unlock()
 	work := r.workOf(sessionID)
 	if !calls && running != nil {
-		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "text": text}, work))
+		r.cfg.Store.Say(room.ID, withWork(Line{"parent": info.GroupParent, "who": member.Name, "botId": member.ID, "text": text}, work))
 		return
 	}
-	r.postToRoom(room, member, Post{Text: text, Progress: true, Quiet: !calls, Work: work})
+	r.postToRoom(room, member, Post{Parent: info.GroupParent, Text: text, Progress: true, Quiet: !calls, Work: work})
 }
 
 // LateRoomReply posts what a member's turn ended with after its round moved on:
@@ -230,6 +230,11 @@ func (r *Rounds) LateRoomReply(sessionID string, info turns.Source, text string,
 		return
 	}
 	text = stripOwnName(member.Name, text)
+	state := "posted"
+	if isPass(text) && !shown {
+		state = "passed"
+	}
+	r.receipt(room.ID, info.GroupParent, member.ID, state)
 	askedBy := info.AskedBy
 	work := r.workOf(sessionID)
 	if isPass(text) {
@@ -238,7 +243,7 @@ func (r *Rounds) LateRoomReply(sessionID string, info turns.Source, text string,
 		}
 		return
 	}
-	r.postToRoom(room, member, Post{Text: text, Late: true, AskedBy: askedBy, Work: work})
+	r.postToRoom(room, member, Post{Parent: info.GroupParent, Text: text, Late: true, AskedBy: askedBy, Work: work})
 }
 
 // LateRoomFailure: a member the round left behind failed.
@@ -247,6 +252,7 @@ func (r *Rounds) LateRoomFailure(sessionID string, info turns.Source, failure tu
 	if !ok {
 		return
 	}
+	r.receipt(room.ID, info.GroupParent, member.ID, "failed")
 	r.noteFailure(room, member, failure)
 	f := failure
 	r.postToRoom(room, member, Post{Text: "Could not finish: its model call failed (" + failureText(failure) + ").", Late: true, Quiet: true, Failed: &f})
@@ -278,7 +284,7 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 // QueuePost uses the room session so the post has a durable inbox entry and
 // a relay anchor. Tool callers must see an enqueue failure before reporting success.
 func (r *Rounds) QueuePost(ctx context.Context, room RoundRoom, sender RoundMember, post Post) error {
-	source := map[string]any{"kind": turns.KindBot, "form": "relay", "role": "post", "exchangeId": r.cfg.NewID(), "senderName": sender.Name,
+	source := map[string]any{"reportTo": post.ReportTo, "reportID": post.ReportID, "parent": post.Parent, "kind": turns.KindBot, "form": "relay", "role": "post", "exchangeId": r.cfg.NewID(), "senderName": sender.Name,
 		"senderSessionId": sender.ID, "roomId": room.ID}
 	for key, on := range map[string]bool{"member": post.Member, "late": post.Late, "progress": post.Progress, "quiet": post.Quiet,
 		"resumed": post.Resumed, "stopped": post.Stopped, "done": post.Done} {
@@ -388,6 +394,10 @@ func (r *Rounds) StopRound(roomID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	rd := r.running[roomID]
+	if len(r.laterPosts[roomID]) > 0 {
+		delete(r.laterPosts, roomID)
+		r.persist(roomID)
+	}
 	if rd != nil {
 		rd.cancel()
 	}

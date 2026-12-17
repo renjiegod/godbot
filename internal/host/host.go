@@ -287,7 +287,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	r.goals = newBotGoals(r)
 	r.learning = &learningStore{r: r}
 	r.ledger = &ledger{dir: filepath.Join(cfg.Home.Dir, "ledger")}
-	r.rounds = team.NewRounds(team.RoundsConfig{Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
+	r.rounds = team.NewRounds(team.RoundsConfig{DiscussionContext: r.discussionContext, Store: roomStore{r}, Engine: roundEngine{r}, Now: cfg.Now, NewID: cfg.NewID,
 		Warn: r.warn, Language: r.uiLanguage, WorkspaceReview: r.changes.groupLine})
 	r.toolApprovals = r.newApprovals()
 	r.connectors = newConnectorHub(r)
@@ -422,6 +422,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	// The board picks up the deliveries a restart left before the scheduler can
 	// start new runs on it.
 	r.board.start()
+	r.resumeGroupQueue()
 	if err := r.sched.Start(ctx); err != nil {
 		return err
 	}

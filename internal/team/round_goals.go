@@ -29,6 +29,10 @@ func (r *Rounds) currentRoomPosts(room RoundRoom, posts []Post) []Post {
 			}
 		}
 		switch post.GoalCue {
+		case "stage", "review":
+			if post.GoalID != goalID || status != "active" || post.GoalStage != str(goalStage(room.Goal)["id"]) {
+				continue
+			}
 		case "resume":
 			if post.GoalID != goalID || status != "active" {
 				continue
@@ -45,7 +49,21 @@ func (r *Rounds) currentRoomPosts(room RoundRoom, posts []Post) []Post {
 	return kept
 }
 
+func goalStage(g object) object {
+	stages := objects(g["stages"])
+	i, ok := integer(g["current"])
+	if !ok || i < 0 || i >= int64(len(stages)) {
+		return nil
+	}
+	return stages[i]
+}
 func roomGoalCueNote(cue string) string {
+	if cue == "stage" {
+		return "Work on your pending stage task now. Use group_task complete with its id and the result."
+	}
+	if cue == "review" {
+		return "Review the reports. Use group_goal pass with evidence or rework with a reason. After the last pass, complete with evidence and summary."
+	}
 	if cue == "resume" {
 		return "the user resumed the goal"
 	}
@@ -62,7 +80,7 @@ func roomGoalPrompt(room RoundRoom, member RoundMember) string {
 		brief := str(goal["brief"])
 		if admin {
 			lines = []string{"The user wants this group to reach a goal: " + brief,
-				"Find the facts and align on the objective and how to check it with the user. Ask only for decisions the user needs to make."}
+				"When clear, use group_goal start with objective, acceptance and stages. Find the facts and align on the objective and how to check it with the user. Ask only for decisions the user needs to make."}
 		} else {
 			lines = []string{"The admin is aligning a goal for this group: " + brief, "Help with facts when asked."}
 		}
@@ -77,9 +95,12 @@ func roomGoalPrompt(room RoundRoom, member RoundMember) string {
 			lines = append(lines, fmt.Sprintf("Current stage %d: %s. Done when: %s", index+1, str(stage["title"]), str(stage["acceptance"])))
 			for _, task := range objects(stage["tasks"]) {
 				if admin || str(task["botId"]) == member.ID {
-					lines = append(lines, "- "+str(task["task"]))
+					lines = append(lines, "- "+str(task["task"])+" ["+str(task["id"])+", "+str(task["status"])+"] "+str(task["note"]))
 				}
 			}
+		}
+		if admin {
+			lines = append(lines, "Use group_goal for stage decisions. Pending members are called automatically. Do not duplicate their assignments.")
 		}
 		if status == "paused" {
 			lines = append(lines, "The user paused the goal. Do not start new stage work.")
