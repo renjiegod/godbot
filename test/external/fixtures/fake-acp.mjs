@@ -77,6 +77,10 @@ const listsCompact = !process.argv.includes('--no-compact')
 const reportsUsage = !process.argv.includes('--no-usage')
 const WINDOW = 262_000
 const MODES = process.argv.includes('--build-plan') ? ['build', 'plan'] : agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+if (process.argv.includes('--managed-mode')) {
+  const profiles = Object.keys(JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}').agent ?? {})
+  MODES.push(...profiles)
+}
 const modeOption = session => ({
   id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
 })
@@ -302,6 +306,20 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'zero-shell', kind: 'execute', status: 'completed', exitCode: 0,
       content: [{ type: 'content', content: { type: 'text', text: 'fixture content-only output' } }] })
     finish('receipts completed')
+    return
+  }
+  if (text.includes('child-output-interop')) {
+    const child = {id:'ses_child',parentID:sessionId,title:'Explore'}
+    const legacy = {_meta:{'opencode/child-session':child}}
+    update(sessionId,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'child text'},...legacy})
+    update(sessionId,{sessionUpdate:'usage_update',used:999,size:1000,...legacy})
+    update(sessionId,{sessionUpdate:'session_info_update',_meta:{'opencode/retry':{attempt:2,error:{status:429,message:'private response'},nextRetryAt:'2026-12-17T14:00:00Z'}}})
+    const notify = e => send({jsonrpc:'2.0',method:'opencode/session/child_update',params:{rootSessionId:sessionId,childSessionId:'ses_second',parentSessionId:sessionId,title:'Nested',...e}})
+    notify({type:'status',status:'running'})
+    notify({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'detail only'}}})
+    notify({type:'status',status:'completed'})
+    update(sessionId,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'parent reply'}})
+    reply(requestId,{stopReason:'end_turn',usage:{inputTokens:55,outputTokens:3,totalTokens:58}})
     return
   }
   if (text.includes('ask-native-form')) {

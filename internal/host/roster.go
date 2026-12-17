@@ -6,6 +6,7 @@ package host
 import (
 	"context"
 	"errors"
+	"github.com/renjiegod/godbot/internal/sandbox"
 	"os"
 	"regexp"
 	"slices"
@@ -240,7 +241,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if o.main {
 		greeting["main"] = true
 	}
-	if model == "" || selection != nil && selection.kind != "antigravity" {
+	if model == "" || selection != nil && !sandbox.SupportsACP(selection.kind) {
 		bot["kickoff"] = greeting
 	}
 	var cwd string
@@ -277,7 +278,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	if model != "" && (selection == nil || selection.kind == "antigravity") {
+	if model != "" && (selection == nil || sandbox.SupportsACP(selection.kind)) {
 		r.local.sentKickoff(id, greeting)
 		if _, err := r.engine.Deliver(ctx, turns.Delivery{To: id, Text: text, Role: "kickoff"}); err != nil {
 			r.warn("godbot: kickoff for %s failed: %s", name, err)

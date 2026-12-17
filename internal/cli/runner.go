@@ -315,7 +315,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
-		if strict || turn.Route == CursorRoute {
+		if strict || turn.Route == CursorRoute || turn.Route == OpenCodeRoute {
 			// Cursor's CLI applies model controls across sessions in its
 			// process. Each Godbot chat owns its own engine and preferences.
 			prior := r.get(turn.SessionID)
@@ -1551,7 +1551,7 @@ func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) e
 	if err := r.closeSession(ctx, lv, detail, code); err != nil {
 		return err
 	}
-	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute) && lv.engine != nil {
+	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute || lv.def.Route() == OpenCodeRoute) && lv.engine != nil {
 		if err := lv.engine.proto.close(ctx, true); err != nil {
 			return err
 		}

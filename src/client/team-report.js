@@ -1,7 +1,7 @@
 import { isNativeReportCommand } from './report-command.js'
 
 const routes = new Map([
-  ['local-claude-code', 'claude'], ['local-codex-cli', 'codex'], ['local-antigravity', 'antigravity'],
+  ['local-claude-code', 'claude'], ['local-codex-cli', 'codex'], ['local-antigravity', 'antigravity'], ['local-opencode', 'opencode'],
 ])
 
 function fromInput(text, source, provider, fallback) {

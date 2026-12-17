@@ -104,7 +104,7 @@ var builtin = []Definition{
 	{ID: "gemini-cli", Name: "Gemini CLI", Kind: KindACP, Command: "gemini", Args: []string{"--acp"}, SignIn: "gemini", SignedIn: &SignedInCheck{File: []string{".gemini", "oauth_creds.json"}}},
 	{ID: "antigravity", Name: "Antigravity", Kind: KindACP, Command: "agy", Args: []string{"acp"}, SignIn: "agy acp --login", CwdPerProcess: true,
 		Modes: map[Preset][]string{ReadOnly: {"default"}, WorkspaceWrite: {"accept-edits"}, DangerFullAccess: {"auto"}}},
-	{ID: "opencode", Name: "OpenCode", Kind: KindACP, Command: "opencode", Args: []string{"acp"}, SignIn: "opencode auth login"},
+	{ID: "opencode", Name: "OpenCode", Kind: KindACP, CwdPerProcess: true, Command: "opencode", Args: []string{"acp"}, SignIn: "opencode auth login"},
 	{ID: "cline", Name: "Cline", Kind: KindACP, Command: "cline", Args: []string{"--acp"}, SignIn: "cline auth", Env: map[string]string{"CLINE_SESSION_BACKEND_MODE": "local"}},
 	{ID: "kilo", Name: "Kilo CLI", Kind: KindACP, Command: "kilo", Commands: []string{"kilo", "kilocode"}, Args: []string{"acp"}, SignIn: "kilo auth"},
 	{ID: "goose", Name: "Goose", Kind: KindACP, Command: "goose", Args: []string{"acp"}, SignIn: "goose configure"},

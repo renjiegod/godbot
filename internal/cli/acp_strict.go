@@ -16,6 +16,13 @@ func (s *acpSession) configureFixedMode(ctx context.Context, preset Preset) erro
 	a := s.proto
 	def := a.engine.Def
 	mode := ACPMode(preset, s.modes, def.Modes)
+	if selected := s.openCodeMode(preset); selected != "" {
+		mode = selected
+	} else if def.Route() == OpenCodeRoute && preset != DangerFullAccess && (slices.Contains(s.modes, "build") || len(s.modes) == 0) {
+		// Neither build nor plan guarantees this policy, even if the CLI
+		// accepts set_mode. No downgraded prompt on older installations.
+		return coded(CodeError, "OpenCode did not load the restricted permission profile. No prompt was sent.")
+	}
 	if def.Route() == CursorRoute && preset == WorkspaceWrite && slices.Contains(s.modes, "agent") {
 		mode = "agent"
 	}
@@ -84,7 +91,7 @@ func strictACPMode(def Definition, preset Preset, modes []string) string {
 func (s *acpSession) configureStrict(ctx context.Context, o OpenOptions, explicitModel bool) error {
 	a := s.proto
 	a.mu.Lock()
-	mode := strictACPMode(a.engine.Def, o.Preset, s.modes)
+	mode := firstNonEmpty(s.openCodeMode(o.Preset), strictACPMode(a.engine.Def, o.Preset, s.modes))
 	a.mu.Unlock()
 	if mode == "" {
 		return coded(CodeError, "the ACP agent does not advertise a mode for the Bot's permission preset")

@@ -40,7 +40,7 @@ godbot migrate vault-key [--home DIR]
 godbot update check|apply|rollback|status
 godbot service install|uninstall|restart|print [--managed] [--listen 127.0.0.1:3090]
 godbot service supervise [--listen 127.0.0.1:3090]
-godbot sandbox login <account-id> <antigravity|claude|codex>
+godbot sandbox login <account-id> <antigravity|claude|codex|opencode>
 godbot computer serve --headless [--home DIR] [--relay URL] [--name NAME]
 godbot computer status|pair|controllers|sessions|history [--home DIR]
 godbot cluster join|run|status|leave [--home DIR]
@@ -116,7 +116,7 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "sandbox" {
 		if len(args) != 4 || args[1] != "login" || sandbox.BaseRoute(args[3]) == "" {
-			fmt.Fprintln(stderr, "Usage: godbot sandbox login <account-id> <antigravity|claude|codex>")
+			fmt.Fprintln(stderr, "Usage: godbot sandbox login <account-id> <antigravity|claude|codex|opencode>")
 			return 2
 		}
 		out, ok := stdout.(*os.File)

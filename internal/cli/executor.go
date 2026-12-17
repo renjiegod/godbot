@@ -744,6 +744,9 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		lt.compacting = e.Compaction == "started"
 		lt.mu.Unlock()
 	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry:
+		if e.Type == EventRetry && e.Detail != "" && x.cfg.Native != nil {
+			x.cfg.Native(sessionID, lt.turn, ToolEvent{ID: newID(), Name: "Retry", Title: e.Detail, Status: "updated"})
+		}
 		lt.push(item{event: e})
 	}
 }

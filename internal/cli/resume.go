@@ -7,7 +7,7 @@ import (
 
 // A failed resume is not proof of a deleted conversation. Authentication,
 // rate limits, ownership/cwd conflicts and a lost reply keep the binding.
-var missingConversation = regexp.MustCompile(`^(?i)(?:invalid (?:request|params):\s*)?(?:unknown (?:thread|session)\b|(?:thread|session)(?: [A-Za-z0-9_-]+)? (?:not found|missing|no longer exists|was deleted)\b|no (?:conversation|rollout) found (?:with|for) (?:session|thread)\b)`)
+var missingConversation = regexp.MustCompile(`^(?i)(?:invalid (?:request|params):\s*)?(?:unknown (?:thread|session)(?:$|[:.]| id(?:$|[: ]))|(?:thread|session)(?: [A-Za-z0-9_-]+)? (?:not found|missing|no longer exists|was deleted)\b|no (?:conversation|rollout) found (?:with|for) (?:session|thread)\b)`)
 var unsupportedMCP = regexp.MustCompile(`(?i)\bmcp(?:servers?|config|transport|capabilities)?\b|\b(?:streamable http|stdio) (?:not supported|unsupported)\b`)
 
 func nativeSessionGone(err error) bool {

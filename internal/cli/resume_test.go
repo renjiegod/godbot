@@ -43,7 +43,7 @@ func TestResumeClassification(t *testing.T) {
 		missing bool
 	}{
 		{"session not found", true}, {"thread missing", true}, {"no rollout found for thread abc", true},
-		{"directory not found", false}, {"unknown model", false}, {"authentication required", false}, {"temporarily busy", false},
+		{"unknown session option", false}, {"unknown thread: gone", true}, {"directory not found", false}, {"unknown model", false}, {"authentication required", false}, {"temporarily busy", false},
 	} {
 		rpc := &RPCError{Code: -32603, Message: tc.text}
 		mustEqual(t, "replacement allowed: "+tc.text, nativeSessionGone(rpc), tc.missing)

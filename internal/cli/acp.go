@@ -53,6 +53,21 @@ func mapACPError(err error) error {
 	if auth := acpSignInFailure(err); auth != nil {
 		return auth
 	}
+	var rpc *RPCError
+	if !DeliveryUnknown(err) && errors.As(err, &rpc) {
+		var details struct {
+			Status, StatusCode, RetryAfterMs int
+			ErrorName                        string
+		}
+		_ = json.Unmarshal(rpc.Data, &details)
+		if rpc.Code == 429 || details.Status == 429 || details.StatusCode == 429 || details.ErrorName == "RateLimitError" {
+			msg := "the agent reached its usage limit"
+			if ms := details.RetryAfterMs; ms > 0 && ms <= 86400000 {
+				msg += fmt.Sprintf(" (retry in %d s)", (ms+999)/1000)
+			}
+			return &codedError{code: CodeQuota, msg: msg, cause: err}
+		}
+	}
 	return err
 }
 
@@ -60,6 +75,7 @@ func mapACPError(err error) error {
 // CLI binds execution policy at startup keep workers for those settings.
 type acpProto struct {
 	engine        *Engine
+	modePrefix    string
 	cwd           string // the process's folder, for a per-folder worker
 	dshPreset     Preset
 	dshCatalog    bool
@@ -87,7 +103,7 @@ type acpCaps struct {
 }
 
 func newACPProto(e *Engine, cwd string) *acpProto {
-	return &acpProto{engine: e, cwd: cwd, sessionM: map[*acpSession]bool{}, commands: map[string][]string{}, workers: map[string]*acpProto{}}
+	return &acpProto{engine: e, cwd: cwd, modePrefix: "godbot-" + newID()[:8] + "-", sessionM: map[*acpSession]bool{}, commands: map[string][]string{}, workers: map[string]*acpProto{}}
 }
 
 func (a *acpProto) mcpMode() string {
@@ -145,6 +161,9 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 	var cleanup func()
 	var err error
 	switch a.engine.Def.Route() {
+	case OpenCodeRoute:
+		clientCapabilities["_meta"] = map[string]any{"opencode/child-session-updates": true}
+		proc, err = a.startOpenCode()
 	case CursorRoute:
 		clientCapabilities["_meta"] = map[string]any{"parameterizedModelPicker": true}
 		proc, cleanup, err = a.engine.startCursorACP(a.cwd, a.cursorCatalog)
@@ -267,19 +286,32 @@ func (a *acpProto) sessionOf(id string) *acpSession {
 }
 
 type acpUpdate struct {
-	SessionID string                     `json:"sessionId"`
-	Status    string                     `json:"status"`
-	Update    map[string]json.RawMessage `json:"update"`
+	RootSessionID, ChildSessionID, ParentSessionID, Title, Type string
+	SessionID                                                   string                     `json:"sessionId"`
+	Status                                                      string                     `json:"status"`
+	Update                                                      map[string]json.RawMessage `json:"update"`
 }
 
 func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	params := decode[acpUpdate](raw)
 	kind := decode[string](params.Update["sessionUpdate"])
+	if method == "opencode/session/child_update" {
+		params.SessionID = params.RootSessionID
+	}
 	a.mu.Lock()
 	s := a.sessionOf(params.SessionID)
 	if s != nil && (s.isDead || s.closingPrompt() != nil) {
 		a.mu.Unlock()
 		return
+	}
+	if s != nil {
+		if events, child := s.readChild(method, params); child {
+			a.mu.Unlock()
+			for _, e := range events {
+				s.push(e)
+			}
+			return
+		}
 	}
 	// An agent may list a session's commands before it answers session/new.
 	if kind == "available_commands_update" {
@@ -330,6 +362,10 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		}
 		push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 	case method != "session/update":
+	case kind == "session_info_update" && a.engine.Def.Route() == OpenCodeRoute && s.isRunning && !background:
+		if title := openCodeRetry(params.Update); title != "" {
+			push(rawEvent{Event: Event{Type: EventRetry, Detail: title}})
+		}
 	case kind == "agent_message_chunk":
 		push(rawEvent{Event: Event{Type: EventText, Text: acpText(params.Update["content"])}})
 	case kind == "agent_thought_chunk":
@@ -594,6 +630,7 @@ type acpSession struct {
 	mode            string
 	compactions     int
 	openCodeReplies openCodeReplies
+	children        map[string]*acpChild
 	teamTools       bool
 }
 
@@ -1107,6 +1144,7 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 	waitCtx, cancelWait := context.WithCancel(context.Background())
 	call := &acpPendingPrompt{cancelWait: cancelWait}
 	s.openCodeReplies.afterPrompt = false
+	s.children = nil
 	savedMessages := s.proto.caps.openCodeMessages
 	s.isRunning = true
 	s.pendingPrompt = call

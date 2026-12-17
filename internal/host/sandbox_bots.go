@@ -78,7 +78,7 @@ func (l *localAgents) sandboxBotForCreation(ctx context.Context, ref, dir string
 				return refused("The preferred sandbox account has changed. Re-select it in provider settings")
 			}
 		}
-		if model != "default" && kind != "antigravity" {
+		if model != "default" && !sandbox.SupportsACP(kind) {
 			return refused("Select the CLI default model for the sandbox account")
 		}
 		dir = strings.TrimSpace(dir)
@@ -119,7 +119,7 @@ func (l *localAgents) sandboxCatalogTarget(ctx context.Context, route string) (*
 	if err != nil {
 		return nil, err
 	}
-	if selected == nil || selected.kind != "antigravity" ||
+	if selected == nil || !sandbox.SupportsACP(selected.kind) ||
 		bot != nil && selected.binding != sandboxBindingOf(bot["sandboxBinding"]) {
 		return nil, refused("The sandbox workspace changed. Rebind it in the Bot settings")
 	}
@@ -179,7 +179,7 @@ func sandboxBound(row object) bool {
 
 func (l *localAgents) sandboxTurnTarget(ctx context.Context, sessionID, route string, bot, record object) (*sandbox.Target, error) {
 	kind, id, tag := sandbox.RouteInfo(route)
-	if kind != "antigravity" || id != str(bot["accountProfileId"]) || kind != str(bot["sandboxKind"]) ||
+	if !sandbox.SupportsACP(kind) || id != str(bot["accountProfileId"]) || kind != str(bot["sandboxKind"]) ||
 		strings.SplitN(firstString(bot["model"], bot["appliedModel"]), "/", 2)[0] != route {
 		return nil, refused("The conversation has no supported sandbox account binding")
 	}
@@ -338,7 +338,7 @@ func (l *localAgents) bindSandboxBot(ctx context.Context, request object) (objec
 		if err != nil {
 			return nil, err
 		}
-		if target == nil || target.kind != "antigravity" {
+		if target == nil || !sandbox.SupportsACP(target.kind) {
 			return nil, refused("This provider has no sandbox chat transport")
 		}
 		cwd = target.binding.HostCwd

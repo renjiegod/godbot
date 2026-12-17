@@ -627,7 +627,7 @@ func (l *localAgents) readModels(ctx context.Context, route string, target *sand
 }
 
 func (l *localAgents) readCLIModels(ctx context.Context, route string, target *sandbox.Target) ([]cli.Model, error) {
-	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+	if kind, _, _ := sandbox.RouteInfo(route); sandbox.SupportsACP(kind) {
 		if target == nil {
 			var err error
 			target, err = l.sandboxCatalogTarget(ctx, route)
@@ -731,7 +731,7 @@ func (l *localAgents) resolveLocalModel(ctx context.Context, ref string) (string
 }
 
 func (l *localAgents) hasModelRoute(route string) bool {
-	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+	if kind, _, _ := sandbox.RouteInfo(route); sandbox.SupportsACP(kind) {
 		return true
 	}
 	_, ok := l.lookup(route)

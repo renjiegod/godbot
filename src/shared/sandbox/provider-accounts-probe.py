@@ -206,9 +206,20 @@ def antigravity(program, timeout=18, hook_source=STATUS_HOOK, read_quota=None):
             stop(pid)
 
 
+def opencode(program):
+    # The CLI can list several providers. Never return names or credential material.
+    result = subprocess.run([program, "auth", "list"], capture_output=True,
+                            stdin=subprocess.DEVNULL, timeout=15, text=True, check=True)
+    text = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", result.stdout + result.stderr)
+    matched = re.search(r"\b([0-9]+) credentials?\b", text, re.I)
+    if not matched:
+        return status("unavailable")
+    return status("signed-in" if int(matched.group(1)) else "signed-out")
+
+
 if __name__ == "__main__":
     try:
-        observed = {"antigravity": antigravity, "codex": codex, "claude": claude}[sys.argv[1]](sys.argv[2])
+        observed = {"opencode": opencode, "antigravity": antigravity, "codex": codex, "claude": claude}[sys.argv[1]](sys.argv[2])
     except (OSError, ValueError, TypeError, KeyError, AttributeError, subprocess.SubprocessError):
         observed = status("unavailable")
     print(json.dumps(observed))

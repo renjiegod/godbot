@@ -22,14 +22,17 @@ const registryEnv = "GODBOT_SANDBOX_ACCOUNTS_DIR"
 var idPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,62}$`)
 var machinePattern = regexp.MustCompile(`^[a-f0-9]{32}$`)
 var sourcePattern = regexp.MustCompile(`^[a-zA-Z0-9_.:-]{1,128}$`)
-var routePattern = regexp.MustCompile(`^local-sandbox-(antigravity|claude|codex)-([a-z][a-z0-9-]{0,62})(?:_w_([a-f0-9]{16}))?$`)
+var routePattern = regexp.MustCompile(`^local-sandbox-(antigravity|claude|codex|opencode)-([a-z][a-z0-9-]{0,62})(?:_w_([a-f0-9]{16}))?$`)
 
-var routes = map[string]string{"antigravity": "local-antigravity", "claude": "local-claude-code", "codex": "local-codex-cli"}
+var routes = map[string]string{"opencode": "local-opencode", "antigravity": "local-antigravity", "claude": "local-claude-code", "codex": "local-codex-cli"}
 
 var managedID = regexp.MustCompile(`^gb-[a-f0-9]{12}$`)
 
 // Reserved identifies instance IDs that require the managed VM lifecycle lease.
 func Reserved(id string) bool { return managedID.MatchString(id) }
+
+// SupportsACP limits guest execution to providers with a verified stdio bridge.
+func SupportsACP(kind string) bool { return kind == "antigravity" || kind == "opencode" }
 
 func BaseRoute(kind string) string { return routes[kind] }
 func Route(kind, id string) string { return "local-sandbox-" + kind + "-" + id }

@@ -51,7 +51,11 @@ func TestACPFixedPermissionConfirmation(t *testing.T) {
 			cwd := t.TempDir()
 			path := filepath.Join(cwd, "prompts")
 			r := newRecorder()
-			s, err := Open(t.Context(), definition(t, OpenCodeRoute), fakeLaunch(t, "fake-acp.mjs", "--build-plan", tc.flag, "--prompt-log="+path), OpenOptions{Cwd: cwd, Preset: tc.preset}, r.add)
+			flags := []string{"--build-plan", tc.flag, "--prompt-log=" + path}
+			if tc.name != "missing-mode" {
+				flags = append(flags, "--managed-mode")
+			}
+			s, err := Open(t.Context(), definition(t, OpenCodeRoute), fakeLaunch(t, "fake-acp.mjs", flags...), OpenOptions{Cwd: cwd, Preset: tc.preset}, r.add)
 			if s != nil {
 				defer s.ForceClose(context.Background())
 			}
@@ -67,7 +71,9 @@ func TestACPFixedPermissionConfirmation(t *testing.T) {
 			must(t, err)
 			start(t, s, "a", "show-mode")
 			r.wait(t, "confirmed", is(EventDone, "a"))
-			mustEqual(t, "effective mode", turnText(r, "a"), "mode: plan; refused: 0")
+			if got := turnText(r, "a"); !strings.HasPrefix(got, "mode: godbot-") || !strings.HasSuffix(got, "-read-only; refused: 0") {
+				t.Fatal(got)
+			}
 		})
 	}
 }
