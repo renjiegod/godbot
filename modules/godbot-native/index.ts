@@ -7,7 +7,31 @@ export interface NativeAppUpdateDownload {
   status: 'downloading' | 'waiting' | 'ready' | 'failed' | 'no-space'
 }
 
+export interface ControlEvent {
+  grantId: string
+  operation: 'pause' | 'resume' | 'stop' | 'handoff'
+  reason: string
+}
+export interface PhoneDisplayResult {
+  verified: boolean
+  viaService?: boolean
+  displayId?: number
+  released?: boolean
+  windows?: number
+  checked?: number
+  allowed?: number
+  reason: string
+}
 export interface GodbotNativeModule {
+  relaySendDelay(ms: number): Promise<void>
+  phoneControlStatus(): { enabled: boolean; name: string; visual: boolean; sdk: number }
+  openPhoneAccessibility(): boolean
+  phoneApplications(): Promise<Array<{ package: string; name: string }>>
+  startPhoneControl(id: string, bot: string, apps: string[], mode: string, visual: boolean): Promise<string>
+  changePhoneControl(id: string, op: 'stop' | 'pause' | 'resume' | 'beat'): Promise<boolean>
+  executePhoneControl(id: string, command: string): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: string }>
+  phoneDisplayProbe(apps: string[]): Promise<PhoneDisplayResult>
+  addListener(event: 'onPhoneControl', listener: (event: ControlEvent) => void): EventSubscription
   /**
    * Starts the foreground service that keeps the link alive in the background, and saves
    * the wish with the two lines, so a reboot or an app update starts it again as it was.

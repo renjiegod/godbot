@@ -1,4 +1,5 @@
 import { Platform } from 'react-native'
+import { GodbotNative } from '../modules/godbot-native/index.ts'
 // Modified for Godbot. See NOTICE.
 import { RelayTransport, RpcClient, SecureTransport } from '../godbot/link/index.ts'
 import { loadAccount, type PhoneIdentity, type SavedComputer } from './store.ts'
@@ -362,6 +363,7 @@ export async function openLink(computer: SavedComputer, identity: PhoneIdentity,
     accountToken: account?.token,
     // Offer Godbot's push extension; it is used only when the relay supports it.
     push: account === undefined,
+    sendDelay: GodbotNative?.relaySendDelay ? ms => GodbotNative!.relaySendDelay(ms) : undefined,
     createSocket(url) {
       const socket = new WebSocket(url)
       // The transport's byte counter only tracks ciphertext. Heartbeats are control frames.

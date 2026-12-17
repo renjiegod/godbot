@@ -55,6 +55,17 @@ Choose a project you trust. Open the same Bot chat you use on your computer and 
 - **Schedule a follow-up.** Open **Automation** to schedule a message, review past runs, or pause a recurring task. You can also manage Bots and groups, check usage, and review memory and settings.
 - **Move files between devices.** In **File Transfer**, select another device on the same relay account. Send text, links, or original files for later pickup. Double-tap an image to zoom or long-press to copy or save it. **File Transfer → Settings** controls retention, which defaults to seven days.
 
+## Phone control
+
+The Bot on your computer can read or operate selected Android apps in the foreground. The phone runs the APK. Your model and CLI stay on the computer. Use a compatible Go host, a connected team and a phone with a screen lock.
+
+1. Open **Settings → Phone control** on Android. Review the disclosure and enable the Godbot accessibility service in system settings if you agree.
+2. In the Web workbench, open **Bot details → Phone**. Match the device ID and save the maximum access level.
+3. Refresh on the phone and choose the Bot and apps for this session. It starts with text only. Control and window images with OCR are separate choices. Review the scope and confirm with the system unlock prompt.
+4. Send a new request in that Bot's current private chat. Tap the label on the floating bar to move it. Pause to take over, then resume and send a new request. Stop at any time on the phone or the Web.
+
+Access lasts up to ten minutes. Locking the screen, disconnecting, switching chats or disabling the service ends it. Text and images may reach the Bot's model provider. Text can appear in chat history. Avoid sensitive apps and take over for sign-in, verification codes, payments and system prompts. Window capture and local OCR require Android 14 or later. **Test a private display** checks a Godbot-owned window and Android launch rules. Other apps still run in the foreground.
+
 ## Remote access
 
 Open **Remote Access** in the drawer or on the welcome screen. Enable access on the target computer first. A computer with [unattended access][remote] enabled can accept sessions from devices on the same relay account without asking each time. Enable it only for trusted devices. A standalone [Godbot Computer Host][computer] can also share a pairing invitation.

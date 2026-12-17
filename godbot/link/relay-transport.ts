@@ -39,6 +39,8 @@ export interface RelayTransportOptions {
   /** Silence after a probe that declares the link dead; default 10 s. */
   probeTimeoutMs?: number
   createSocket?: (url: string) => WebSocket
+  /** Native timers can pace encrypted fragments when JS timers are suspended. */
+  sendDelay?: (ms: number) => Promise<void>
   /** Offer the push extension, so registerPush() works when the Server supports it. */
   push?: boolean
 }
@@ -172,7 +174,7 @@ export class RelayTransport extends BaseTransport implements SecureHandshakeTran
       counter: this.relayCounter,
       ciphertext: toBase64Url(data),
     } satisfies RelayPayload), this.controlFrameLimits)
-    await waitForRelayCapacity(socket, new TextEncoder().encode(frame).byteLength)
+    await waitForRelayCapacity(socket, new TextEncoder().encode(frame).byteLength, this.options.sendDelay)
     socket.send(frame)
     this.bytesSent += data.byteLength
     this.relayCounter += 1
