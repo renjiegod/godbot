@@ -1222,7 +1222,11 @@ function MemoryView({ route, navigation }: any) {
   const memoryEnabled = team?.memory !== false
   const writable = online && !team?.readOnly
   const owner = useMemo(() => isSection ? { sectionId: id } : isGroup ? { roomId: id } : { botId: id }, [id, isGroup, isSection])
-  const [view, setView] = useState<{ summary?: { text?: string; at?: number } | string | null; entries?: { scope: string; topic: string | null; text: string; added?: string | null; by?: string | null; source?: string | null }[]; error?: string | null } | null>(null)
+  const [savingPolicy, setSavingPolicy] = useState(false)
+  const [view, setView] = useState<{ context?: {
+    mode: 'auto' | 'godbot' | 'inherit'; off: boolean
+    last?: { native: 'disabled' | 'none' | 'unknown' | 'inherit'; route: string; at: number; chars: number; entries: { scope: string; id: string; topic?: string; chars: number }[] }
+  }; summary?: { text?: string; at?: number } | string | null; entries?: { scope: string; topic: string | null; text: string; added?: string | null; by?: string | null; source?: string | null }[]; error?: string | null } | null>(null)
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const [savingDescription, setSavingDescription] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -1233,10 +1237,31 @@ function MemoryView({ route, navigation }: any) {
   // What the computer said when a read or write failed (an entry too long, memory off, …).
   const [error, setError] = useState<string | null>(null)
   const failed = (f: { code?: string; message?: string }) => { if (f?.code !== 'unlock/canceled') setError(f?.message ?? String(f)) }
+  const latestView = useRef(0)
   const load = useCallback(() => {
-    if (memoryEnabled) void call('memory-view', owner).then(v => setView(v as typeof view), failed)
+    const ticket = ++latestView.current
+    if (memoryEnabled) void call('memory-view', owner).then(v => {
+      if (latestView.current === ticket) setView(v as typeof view)
+    }, e => { if (latestView.current === ticket) failed(e) })
   }, [call, owner, memoryEnabled])
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, team?.revision])
+  const policy = view?.context
+  const last = policy?.last
+  const savePolicy = async (patch: Record<string, unknown>) => {
+    if (!writable || savingPolicy) return
+    setSavingPolicy(true)
+    setError(null)
+    try { await call('update-bot', { id, ...patch }) }
+    catch (reason) { failed(reason as Error) }
+    finally { load(); setSavingPolicy(false) }
+  }
+  const modes = {
+    auto: ['Automatic selection', 'Private chats inherit local memory. Shared tasks request native memory off when supported.'],
+    godbot: ['Godbot only', 'Disable native memory. Unsupported local Agents cannot start in this mode.'],
+    inherit: ['Inherit local memory', 'Use the Agent’s own memory settings, including on shared tasks.'],
+  }
+  const nativeState = { disabled: 'Native memory off requested', inherit: 'Native memory inherited', unknown: 'Native memory control unavailable', none: 'Direct model' }
+  const scopes: Record<string, string> = { own: 'Own notes', group: 'Group notes', team: 'Team notes', section: 'Section notes' }
   const openEditor = (next: NonNullable<typeof editor>) => { setError(null); setEditor(next) }
   const forget = (entry: { scope: string; topic: string | null; text: string }) =>
     confirmDanger(t('Remove from memory'), t('Remove'), () => {
@@ -1287,6 +1312,19 @@ function MemoryView({ route, navigation }: any) {
         {isSection && !section && <Row label={t('Unknown section')} disabled />}
         {isSection && !memoryEnabled && <Row label={t('Memory is turned off on this host')} disabled />}
         {error !== null && editor === null ? <Text style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 14 }]}>{error}</Text> : null}
+        {!isGroup && !isSection && view && <Section label={t('Memory mode')}>
+          {policy ? <>
+            {Object.entries(modes).map(([key, [title, hint]]) => <Row key={key} label={t(title)} value={policy.mode === key ? '✓' : ''} hint={policy.mode === key ? t(hint) : undefined}
+              disabled={!writable || savingPolicy} onPress={() => void savePolicy({ memoryMode: key })} />)}
+            <Row label={t('Use Godbot memory')} hint={t('Project rules still apply. Changes take effect on the next request.')} value={policy.off ? t('Off') : t('On')}
+              disabled={!writable || savingPolicy} onPress={() => void savePolicy({ memoryOff: !policy.off })} />
+          </> : <Row label={t('Update the host to manage memory mode.')} disabled />}
+        </Section>}
+        {policy && <Section label={t('Last prepared context')}>
+          <Row label={last ? t(nativeState[last.native] ?? nativeState.unknown) : t('No request recorded since startup')} hint={last ? [last.route, new Date(last.at).toLocaleString(), t('Godbot context · {count} characters', { count: last.chars })].join(' · ') : undefined} />
+          {last?.entries.map(entry => <Row key={entry.scope + entry.id + (entry.topic ?? '')} label={[t(scopes[entry.scope] ?? entry.scope), entry.topic, '#' + entry.id].filter(Boolean).join(' · ')} value={String(entry.chars)} />)}
+          <Row label={t('Refresh context')} onPress={load} disabled={!online} />
+        </Section>}
         {summary !== null ? <Text style={[typeScale.caption, { color: p.ink3, margin: 18 }]}>{summary}</Text> : null}
         {!isSection && <View style={[styles.card, { backgroundColor: p.card, borderColor: p.line, marginTop: 14 }]}>
           <View style={styles.row}>
