@@ -246,7 +246,7 @@ func projectRooms(v *readView, ws *workspace) []object {
 	}
 	for _, room := range rooms {
 		view := clone(room)
-		for _, key := range []string{"log", "seen", "paused", "sessions", "segments", "parts"} {
+		for _, key := range []string{"log", "deferredPosts", "reportIds", "seen", "paused", "sessions", "segments", "parts"} {
 			delete(view, key)
 		}
 		view["sessionId"] = roomPart(room)

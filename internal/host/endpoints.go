@@ -813,6 +813,9 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		content = append(content, llm.Block{Type: llm.BlockFile, Attachment: mustJSON(saved)})
 	}
 	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom {
+		if err := r.checkRoomText(owner.RoomID, text); err != nil {
+			return err
+		}
 		content = r.routeRoomMessage(ctx, owner.RoomID, content)
 	}
 	var principal json.RawMessage

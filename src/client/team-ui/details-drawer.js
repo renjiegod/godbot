@@ -1,4 +1,5 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
+import { GroupActivity } from './group-activity.js'
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { isMainOf } from './sources.js'
 import { HEADER, currentPart, runStatsOf, stripHeader, usageOf } from './text.js'
@@ -218,6 +219,8 @@ function GroupOverview({ room, roster, actions, usage, useWork, openSettings }) 
     room.notice
       ? h(About, { key: 'notice', title: 'Notice', text: room.notice })
       : h('button', { key: 'notice', type: 'button', className: 'bt-more', onClick: openSettings }, t('Add a notice in group settings')),
+    h(GroupActivity, { key: 'activity-' + room.id, room, actions, members }),
+    h(WorkHistory, { key: 'work-' + room.id, bot: { id: 'room/' + room.id }, actions }),
     h(GroupTodos, { key: 'todos', room, actions }),
     h('div', { key: 'members' },
       h('div', { className: 'bt-members-head' },

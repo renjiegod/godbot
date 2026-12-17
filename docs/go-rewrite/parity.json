@@ -1774,6 +1774,13 @@
       "behavior": "Bot details on Web and Android retrieve past results only on demand. Unknown hosts show an update hint. Explicit delivery updates stay outside long-term context.",
       "dataFormat": "Optional per-attempt metadata in board_work_log. Existing board cards and memory files remain readable without a migration.",
       "goTask": "GB-658 checks scope, evidence across revisions, private history, pagination, preserved memory, and opening the original card."
+    },
+    {
+      "delta": "dcbd5744a69cee03ea058e3276863165ba2ad485a0d1f9e1997061bb557712f3",
+      "contract": "Owner group-search accepts a discussion view. Room history uses board-view. Android shares the activity view and the existing goal and todo writes.",
+      "behavior": "Preserve individual mentions in deferred posts, record delivery by message, bound automatic calls and return requested reports. Stage work uses the room cards.",
+      "dataFormat": "Optional group ledger parent, delivery records, deferred posts and bounded report deduplication keys. Existing room and work-board history remain readable.",
+      "goTask": "GB-661 exercises addressed photos, stop, rework and evidence, report routing, thread search and paired mobile updates."
     }
   ]
 }

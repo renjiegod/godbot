@@ -41,6 +41,15 @@ func (r *Runtime) changeGroupTask(ctx context.Context, operation string, body ob
 			}
 		} else {
 			task["status"] = "cancelled"
+			g := obj(room["goal"])
+			if task["goalId"] != nil && g["id"] == task["goalId"] {
+				for _, a := range objects(currentGoalStage(g)["tasks"]) {
+					if a["id"] == task["id"] {
+						a["status"] = "cancelled"
+						touchRoomGoal(g, "task", "Cancelled by user", at)
+					}
+				}
+			}
 		}
 		task["updatedAt"] = at
 		room["workBoardTasksRevision"] = num(room["workBoardTasksRevision"]) + 1

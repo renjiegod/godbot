@@ -457,6 +457,9 @@ func (b *board) sync() bool {
 	if b.isClosed() {
 		return false
 	}
+	// Claim before taking the snapshot. A newer room write must leave its
+	// dirty flag set for the next read, even during a background sync.
+	roomsDirty := b.roomsDirty.Swap(false)
 	env := b.env()
 	b.life.syncInteractions(env)
 	b.life.sweep(env)
@@ -472,7 +475,7 @@ func (b *board) sync() bool {
 			t.exec("DELETE FROM board_dirty WHERE kind=? AND source_id=?", dirty["kind"], dirty["source_id"])
 		}
 		more = len(rows) == dirtyPage
-		if b.roomsDirty.Swap(false) {
+		if roomsDirty {
 			if b.syncRooms(t, env) {
 				changed = true
 			}
@@ -510,6 +513,9 @@ func (b *board) sync() bool {
 		}
 	})
 	if err != nil {
+		if roomsDirty {
+			b.roomsDirty.Store(true)
+		}
 		b.r.warn("godbot: work board refresh: %s", err)
 		return false
 	}

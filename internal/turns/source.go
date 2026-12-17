@@ -49,6 +49,7 @@ type Joined struct {
 // core/delivery.js relayMessage in their order, then the fields other kinds carry.
 // A message keeps its source verbatim; Source is a decoding of it.
 type Source struct {
+	GroupParent     int64           `json:"groupParent,omitempty"`
 	Kind            string          `json:"kind,omitempty"`
 	Form            string          `json:"form,omitempty"`
 	Role            string          `json:"role,omitempty"`
@@ -93,6 +94,7 @@ type Source struct {
 	Outcome string `json:"outcome,omitempty"`
 	CallID  string `json:"callId,omitempty"`
 	// goals and schedules
+	GoalStage  string          `json:"goalStage,omitempty"`
 	GoalCue    string          `json:"goal,omitempty"`
 	GoalID     string          `json:"goalId,omitempty"`
 	WorkItemID string          `json:"workItemId,omitempty"`
@@ -182,6 +184,7 @@ func withoutHeader(text string) string { return relayHeader.ReplaceAllString(tex
 // Delivery is rt.deliver's argument (turns.md §3.4), with the JavaScript argument
 // names: the inflight document keeps it whole, and imported records carry them.
 type Delivery struct {
+	GroupParent int64 `json:"groupParent,omitempty"`
 	// RoundStart is the in-process group round that initiated this call.
 	RoundStart        int64             `json:"-"`
 	From              string            `json:"fromId,omitempty"`
@@ -299,7 +302,7 @@ func (e *Engine) relayMessage(d Delivery) (Message, error) {
 		}
 	}
 	source := Source{
-		Kind: KindBot, Form: "relay", Role: d.Role, ExchangeID: d.ExchangeID, InboxAttempt: d.InboxAttempt,
+		GroupParent: d.GroupParent, Kind: KindBot, Form: "relay", Role: d.Role, ExchangeID: d.ExchangeID, InboxAttempt: d.InboxAttempt,
 		SenderName: fromName, Work: d.Work, BoardInline: d.BoardInline, WorkIntent: d.WorkIntent,
 		SenderSessionID: d.From, SenderPart: d.FromPart, ReplyTo: d.ReplyTo, RoomID: d.RoomID,
 		Deferred: d.Deferred, Resumed: d.Resumed, ResumeOf: d.ResumeOf, RestartOfTurn: d.RestartOfTurn,

@@ -268,7 +268,7 @@ func (r *Runtime) routeRoomMessage(ctx context.Context, roomID string, content [
 		}
 	}
 	text := strings.Join(texts, "\n")
-	if strings.TrimSpace(text) == "" || strings.Contains(text, "dsh-session:") || mentionsMember(text, members) {
+	if team.ReplySequence(text) > 0 || team.CallsEveryone(text) || strings.TrimSpace(text) == "" || strings.Contains(text, "dsh-session:") || mentionsMember(text, members) {
 		return content
 	}
 	if defaultModel == "" {

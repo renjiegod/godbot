@@ -55,13 +55,35 @@ func (r *Runtime) groupChatTool(ctx context.Context, call agent.ToolCall) (agent
 	if text == "" {
 		return botMessageError(refused("Write a message to post."))
 	}
-	if args.ReportBack {
-		return botMessageError(refused("This host cannot forward the group's replies. Omit report_back and use read_group_chat."))
+	if err := r.checkRoomText(room.ID, text); err != nil {
+		return botMessageError(err)
 	}
 	origin := r.engine.CurrentOrigin(call.SessionID)
 	post := team.Post{Text: text, Member: member, Initiator: origin.Delegate(sender.ID)}
+	if args.ReportBack {
+		if member && !r.rounds.CallsPeer(room, sender.ID, text) {
+			return botMessageError(refused("Name another group member with @ to request a reply."))
+		}
+		post.ReportTo, post.ReportID = call.SessionID, r.cfg.NewID()
+		if call.CallID != "" {
+			post.ReportID = "report-" + digestHex(mustJSON([]string{call.SessionID, call.CallID, room.ID, text}))
+			fresh, e := r.markGroupReport(ctx, room.ID, post.ReportID, true)
+			if e != nil {
+				return botMessageError(e)
+			}
+			if !fresh {
+				return agent.TextResult("This discussion was already requested."), nil
+			}
+		}
+	}
 	if err := r.rounds.QueuePost(ctx, room, sender, post); err != nil {
+		if post.ReportID != "" && call.CallID != "" {
+			_, _ = r.markGroupReport(context.WithoutCancel(ctx), room.ID, post.ReportID, false)
+		}
 		return botMessageError(fmt.Errorf("could not post in %q: %w", room.Name, err))
+	}
+	if args.ReportBack {
+		return agent.TextResult("Queued for discussion. One report will return here when the round closes."), nil
 	}
 	return agent.TextResult(fmt.Sprintf("Queued your post in %q. Replies stay in the group.", room.Name)), nil
 }

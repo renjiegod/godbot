@@ -474,3 +474,81 @@ export function historyCaption(row, t) {
   return [row.previous ? t('Previous attempt') : t(lifecycleNames[row.state] ?? 'History'),
     t('Attempt {number}', { number: row.attempt }), new Date(row.at).toLocaleString()].join(' · ')
 }
+
+// The ledger holds both the original address and later member receipts. Keep
+// an older host's plain group-search results out of the discussion view.
+const deliveryLabels = {
+  waiting: 'Queued', accepted: 'Received', working: 'Working', speaking: 'Working',
+  'waiting-approval': 'Awaiting approval', posted: 'Replied', passed: 'Skipped',
+  left: 'Left group', missed: 'Timed out', failed: 'Failed', cancelled: 'Cancelled',
+  limited: 'Automatic calls paused', 'report-failed': 'Report failed',
+}
+
+export function receiptCaption(row, members, t) {
+  return Object.entries(row.delivery ?? {}).map(([id, state]) => {
+    const name = members.find(m => m.id === id)?.name ?? t('Former member')
+    return name + ' · ' + t(deliveryLabels[state] ?? state)
+  }).join('   ')
+}
+
+export function useGroupActivity(call, room, online = true) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [topic, setTopic] = useState(0)
+  const [rows, setRows] = useState([])
+  const [more, setMore] = useState(false)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [posting, setPosting] = useState(false)
+  const [draft, setDraft] = useState('')
+  const generation = useRef(0)
+  const roomId = room.id
+  const load = useCallback(async (before) => {
+    const ticket = ++generation.current
+    const search = query.trim()
+    setError('')
+    setBusy(true)
+    try {
+      const page = await call('group-search', { roomId, before, ...(search ? { query: search } : { discussion: true, topic }) })
+      if (ticket !== generation.current) return
+      const items = search ? page.results : page.messages
+      if (!Array.isArray(items)) { setError('Update the host to view discussions.'); return }
+      setRows(prev => before ? [...prev, ...items] : items)
+      setMore(Boolean(page.hasMore))
+    } catch (e) {
+      if (ticket === generation.current) setError(e?.message || 'Could not load messages.')
+    } finally {
+      if (ticket === generation.current) setBusy(false)
+    }
+  }, [call, query, roomId, topic])
+  useEffect(() => {
+    setRows([])
+    setMore(false)
+    setError('')
+    if (!open || !online) return
+    const timer = setTimeout(() => void load(), query ? 250 : 0)
+    return () => { generation.current++; clearTimeout(timer) }
+  }, [load, open, online])
+  useEffect(() => {
+    if (!open || !online || query || rows.length > 30) return
+    const timer = setTimeout(() => void load(), 300)
+    return () => clearTimeout(timer)
+  }, [room.lastAt, room.waitingPosts, load, open, online, query, rows.length > 30])
+  const select = seq => { setTopic(seq); setQuery(''); setDraft('') }
+  const send = async (text = draft) => {
+    if (!topic || !text.trim() || posting || !online) return
+    setPosting(true)
+    try {
+      await call('send', { sessionId: room.sessionId || roomId, text: '↪ #' + topic + ' ' + text.trim(),
+        requestId: 'discussion-' + Date.now() + '-' + Math.random() })
+      if (text === draft) setDraft('')
+      await load()
+    } catch (e) { setError(e?.message || 'Could not send message.') }
+    finally { setPosting(false) }
+  }
+  return {
+    open, toggle: () => setOpen(value => !value), rows, busy, posting, error, topic, select,
+    query, search: text => { setQuery(text); setTopic(0) }, more, loadMore: () => load(rows.at(-1)?.seq),
+    refresh: () => load(), draft, setDraft, send,
+  }
+}
