@@ -14,10 +14,8 @@ import (
 
 // Runtime contexts are what dsh kept in a conversation as its session reminder,
 // for the team's part: the shared skills a Bot may load (the skill catalog), the
-// Bot's own skills (bot-skills.js, godbot-bot-skills) and, for a Bot on a local
-// agent CLI, its memory section (local-agents.js godbot-memory: a CLI reads only
-// the Bot's identity as its instructions). Each is a user message of its own
-// (source runtime-context with the context's name), added before a step when its
+// Bot's own skills, profile and current learning state. Each runtime
+// context is named and added before a step when its
 // text differs from the one the conversation last had, so the instructions above
 // stay the same and a change reaches the next step.
 
@@ -112,12 +110,17 @@ func (r *Runtime) contextShown(ctx context.Context, sessionID string) map[string
 				continue
 			}
 			var source struct {
-				Kind string `json:"kind"`
-				Name string `json:"name"`
+				Kind  string `json:"kind"`
+				Name  string `json:"name"`
+				Clear bool   `json:"clear"`
 			}
 			_ = json.Unmarshal(data.Message.Source, &source)
 			if source.Kind == runtimeContextSource && source.Name != "" {
-				known[source.Name] = messageText(data.Message)
+				if source.Clear {
+					delete(known, source.Name)
+				} else {
+					known[source.Name] = messageText(data.Message)
+				}
 			}
 		}
 	}
@@ -149,9 +152,6 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 	} else {
 		wanted = append(wanted, named{"godbot-bot-skills", ""})
 	}
-	if local {
-		wanted = append(wanted, named{"godbot-memory", r.memory.sectionFor(sessionID)})
-	}
 	wanted = append(wanted, named{"godbot-profile", r.profileContext(sessionID)}, named{"godbot-learning", r.learning.context(sessionID)})
 	if owner.Kind == turns.PrivateChat && r.record(store.ConversationStarts, sessionID) != nil {
 		const freshConversation = "This is a fresh conversation. Earlier conversations stay in their own sessions and can be found with read_own_chat."
@@ -162,11 +162,15 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 	r.ctxCache.mu.Lock()
 	defer r.ctxCache.mu.Unlock()
 	for _, w := range wanted {
-		if w.text == "" || shown[w.name] == w.text {
+		if shown[w.name] == w.text {
 			continue
 		}
 		shown[w.name] = w.text
 		source := map[string]any{"kind": runtimeContextSource, "name": w.name, "form": "snapshot"}
+		if w.text == "" {
+			source["clear"] = true
+			w.text = "The previous " + w.name + " context has been cleared."
+		}
 		out = append(out, turns.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(w.text)}, Source: mustJSON(source)})
 	}
 	return out

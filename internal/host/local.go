@@ -73,6 +73,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 			Stall:     cli.ReplyStall,
 			LaunchFor: func(string, *cli.Account) cli.Launch { return l.launch() },
 			CustomFor: l.customAgents,
+			Context:   r.memory.render,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {
 				var ref session.ImageRef
 				if err := json.Unmarshal(attachment, &ref); err != nil {
@@ -217,9 +218,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		picks = obj(bot["modelOptions"])
 		record = maps.Clone(obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID]))
 	})
-	// A CLI reads the Bot's identity as its instructions, and its section (the
-	// user's description and the section's memory) as a model request would carry
-	// it (memory.js llm/stream). A model Bot that fails over to a CLI reads the same.
+	// Only stable rules enter the instruction channel. Runner attaches current notes.
 	instructions := l.instructions(sessionID)
 	route, model := splitRef(ref)
 	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
@@ -267,7 +266,7 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 	if record != nil && str(record["route"]) == route {
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
-			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), Preset: cli.Preset(str(record["preset"])), PromptHash: str(record["promptHash"])}
+			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), Preset: cli.Preset(str(record["preset"])), PromptHash: str(record["promptHash"]), ContextStart: str(record["contextStart"]), ContextKey: str(record["contextKey"])}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -318,6 +317,12 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 		}
 		if record.Preset != "" {
 			entry["preset"] = string(record.Preset)
+		}
+		if record.ContextStart != "" {
+			entry["contextStart"] = record.ContextStart
+		}
+		if record.ContextKey != "" {
+			entry["contextKey"] = record.ContextKey
 		}
 		if record.PromptHash != "" {
 			entry["promptHash"] = record.PromptHash

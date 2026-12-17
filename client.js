@@ -15204,6 +15204,29 @@ var init_i18n = __esm({
       "{count} entries": "{count} 条",
       "Manage {name}'s memory": "管理 {name} 的记忆",
       "{name}'s memory": "{name} 的记忆",
+      "Memory mode": "记忆模式",
+      "Automatic selection": "自动选择",
+      "Godbot only": "仅 Godbot",
+      "Inherit local memory": "沿用本机记忆",
+      "Use Godbot memory": "使用 Godbot 记忆",
+      "Private chats inherit local memory. Shared tasks request native memory off when supported.": "私聊沿用本机记忆。共享任务会在支持时关闭原生记忆。",
+      "Disable native memory. Unsupported local Agents cannot start in this mode.": "关闭原生记忆。不支持此功能的本地 Agent 在此模式下无法启动。",
+      "Use the Agent’s own memory settings, including on shared tasks.": "遵循 Agent 自身的记忆设置，共享任务也会沿用。",
+      "Last prepared context": "最近准备的上下文",
+      "No request recorded since startup": "启动后尚无请求记录",
+      "Native memory off requested": "已请求关闭原生记忆",
+      "Native memory inherited": "沿用原生记忆设置",
+      "Native memory control unavailable": "无法控制原生记忆",
+      "Direct model": "直连模型",
+      "Godbot context · {count} characters": "Godbot 上下文 · {count} 字符",
+      "Project rules still apply. Changes take effect on the next request.": "项目规则仍然生效。更改会在下次请求时应用。",
+      "Update the host to manage memory mode.": "请升级宿主以设置记忆模式。",
+      "Own notes": "个人笔记",
+      "Group notes": "群聊笔记",
+      "Team notes": "团队笔记",
+      "Section notes": "分组笔记",
+      "Refresh context": "刷新上下文",
+      "Memory setting did not change": "记忆设置未生效",
       "Memory summary": "记忆摘要",
       "All entries": "全部记忆",
       "Change history": "更改记录",
@@ -55033,6 +55056,12 @@ body[data-ds-dark-theme] .bt-theme-chip i{background:var(--da)}
 .bt-mem-menu button:disabled{opacity:.4;cursor:default;background:none}
 .bt-mem-move{min-width:200px;max-width:min(280px,calc(100vw - 24px));overflow-y:auto;overscroll-behavior:contain;--bt-origin:top right}
 .bt-mem-body{flex:1;overflow-y:auto;padding:22px 28px 24px;scrollbar-width:thin;display:flex;flex-direction:column;gap:12px}
+.bt-mem-policy{display:grid;gap:9px;font-size:14px;line-height:1.45;overflow-wrap:anywhere;padding-bottom:16px;border-bottom:1px solid var(--bt-line)}
+.bt-mem-policy label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-weight:500}
+.bt-mem-policy select{max-width:100%;padding:5px 8px;border-radius:8px;background:var(--bt-surface);color:inherit;border:1px solid var(--bt-line);font:inherit}
+.bt-mem-policy p{margin:0;color:var(--bt-ink-3);font-size:13px}
+.bt-mem-policy summary{cursor:pointer}
+.bt-mem-policy details[open]>*{margin-top:7px}
 .bt-mem-summary{transition:opacity .3s ease}
 .bt-mem-summary[data-stale]{opacity:.55}
 .bt-mem-summary h3{margin:20px 0 6px;font-size:17px;line-height:26px;font-weight:600}
@@ -65898,6 +65927,64 @@ function Skeleton2({ label: label2 }) {
     label2 ? (0, import_react82.createElement)("div", { className: "bt-mem-skel-label" }, label2) : null
   );
 }
+var memoryModes = {
+  auto: ["Automatic selection", "Private chats inherit local memory. Shared tasks request native memory off when supported."],
+  godbot: ["Godbot only", "Disable native memory. Unsupported local Agents cannot start in this mode."],
+  inherit: ["Inherit local memory", "Use the Agent’s own memory settings, including on shared tasks."]
+};
+var nativeMemory = { disabled: "Native memory off requested", inherit: "Native memory inherited", unknown: "Native memory control unavailable", none: "Direct model" };
+var noteLabels = { own: "Own notes", group: "Group notes", team: "Team notes", section: "Section notes" };
+function MemorySettings({ view, owner, actions, load }) {
+  const [saving, setSaving] = (0, import_react82.useState)(false);
+  const [failure, setFailure] = (0, import_react82.useState)("");
+  const context = view.context;
+  if (!context) return (0, import_react82.createElement)("small", null, t("Update the host to manage memory mode."));
+  const { mode, off, last } = context;
+  const save = async (patch) => {
+    setSaving(true);
+    setFailure("");
+    try {
+      await actions.updateBot(owner.id, patch);
+      await load();
+    } catch (error) {
+      setFailure(hostText(error?.message ?? String(error)));
+      await load();
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (0, import_react82.createElement)(
+    "div",
+    { className: "bt-mem-policy" },
+    (0, import_react82.createElement)(
+      "label",
+      null,
+      t("Memory mode"),
+      (0, import_react82.createElement)(
+        "select",
+        { value: mode, disabled: saving, onChange: (e) => void save({ memoryMode: e.target.value }) },
+        Object.entries(memoryModes).map(([key, [title2]]) => (0, import_react82.createElement)("option", { key, value: key }, t(title2)))
+      )
+    ),
+    (0, import_react82.createElement)("p", null, t(memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
+    (0, import_react82.createElement)("label", null, t("Use Godbot memory"), (0, import_react82.createElement)("input", { type: "checkbox", checked: !off, disabled: saving, onChange: (e) => void save({ memoryOff: !e.target.checked }) })),
+    (0, import_react82.createElement)("p", null, t("Project rules still apply. Changes take effect on the next request.")),
+    failure ? (0, import_react82.createElement)("div", { role: "alert", className: "bt-error" }, failure) : null,
+    (0, import_react82.createElement)(
+      "details",
+      null,
+      (0, import_react82.createElement)("summary", null, t("Last prepared context")),
+      (0, import_react82.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", onClick: () => void load() }, t("Refresh context")),
+      !last ? (0, import_react82.createElement)("p", null, t("No request recorded since startup")) : (0, import_react82.createElement)(
+        import_react82.Fragment,
+        null,
+        (0, import_react82.createElement)("p", null, last.route, " · ", t(nativeMemory[last.native] ?? nativeMemory.unknown), " · ", new Date(last.at).toLocaleString()),
+        (0, import_react82.createElement)("p", null, t("Godbot context · {count} characters", { count: last.chars })),
+        last.entries.map(({ scope, id, chars, topic }) => (0, import_react82.createElement)("div", { key: scope + id + (topic ?? "") }, t(noteLabels[scope] ?? scope), topic ? " / " + topic : "", " · #", id, " · ", chars))
+      )
+    )
+  );
+}
 function Summary({ owner, view, regenerate }) {
   if (view.entries.length === 0) {
     return (0, import_react82.createElement)(
@@ -66336,6 +66423,7 @@ function MemoryDialog({ owner, actions, leaving = false }) {
   const count = view?.entries.length ?? 0;
   const when3 = view?.summary ? ago(view.summary.at, now) : null;
   const status = view === null ? "" : page === "entries" ? count === 1 ? t("1 entry") : t("{count} entries", { count }) : view.summarizing && view.summary ? t("Updating…") : view.summary && view.fresh ? when3 ? t("Updated {time}", { time: when3 }) : t("Updated just now") : "";
+  const showRecords = page === "entries" || page === "summary" && count > 0 && view.summarizing === false && !view.summary && !view.error;
   const busy = answer?.pending === true;
   return (0, import_react82.createElement)(
     "div",
@@ -66377,8 +66465,9 @@ function MemoryDialog({ owner, actions, leaving = false }) {
       (0, import_react82.createElement)(
         "div",
         { className: "bt-mem-body" },
+        view && page === "summary" && !owner.group ? (0, import_react82.createElement)(MemorySettings, { owner, view, actions, load }) : null,
         error ? (0, import_react82.createElement)("div", { className: "bt-error", role: "alert", style: { padding: 0 } }, hostText(error)) : null,
-        view === null ? error ? null : (0, import_react82.createElement)(Skeleton2) : page === "entries" ? (0, import_react82.createElement)(Entries, { owner, view, remove, pin, layer, openMove, undoTidy }) : page === "history" ? (0, import_react82.createElement)(History, { owner, actions, undo, now }) : (0, import_react82.createElement)(Summary, { owner, view, regenerate })
+        view === null ? error ? null : (0, import_react82.createElement)(Skeleton2) : showRecords ? (0, import_react82.createElement)(Entries, { owner, view, remove, pin, layer, openMove, undoTidy }) : page === "history" ? (0, import_react82.createElement)(History, { owner, actions, undo, now }) : (0, import_react82.createElement)(Summary, { owner, view, regenerate })
       ),
       (0, import_react82.createElement)(
         "div",

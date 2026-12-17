@@ -51,6 +51,8 @@ func (c RunnerConfig) custom() []CustomAgent {
 
 // RunnerConfig configures a Runner.
 type RunnerConfig struct {
+	// Context runs before session selection, including backup and strict ACP routes.
+	Context             func(sessionID, route string, kind Kind, messages []llm.Message) (TurnContext, error)
 	Clock               Clock         // SystemClock when nil
 	IdleClose           time.Duration // IdleClose when zero
 	BackgroundIdleClose time.Duration // BackgroundIdleClose when zero
@@ -84,6 +86,8 @@ type RunnerConfig struct {
 
 // Record is what the host keeps to resume a conversation's native session.
 type Record struct {
+	ContextStart     string           `json:"contextStart,omitempty"`
+	ContextKey       string           `json:"contextKey,omitempty"`
 	Route            string           `json:"route"`
 	NativeID         string           `json:"nativeId,omitempty"`
 	Handed           string           `json:"handed,omitempty"` // the last message the CLI has read
@@ -98,8 +102,31 @@ type Record struct {
 	ACPProfileKey    string           `json:"acpProfileKey,omitempty"`
 }
 
+// TurnContext is rebuilt at dispatch. Data is never put in developer instructions.
+type TurnContext struct {
+	// Keep a live thread across additions. A missing fingerprint requires a
+	// clean thread, even if a note with the same ID was edited in place.
+	Policy              string
+	Inventory           map[[sha256.Size]byte]struct{}
+	Restricted          bool
+	Key                 string
+	Data                string
+	DisableNativeMemory bool
+}
+
+func containsInventory(next, previous map[[sha256.Size]byte]struct{}) bool {
+	for key := range previous {
+		if _, ok := next[key]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
 // Turn is a turn the engine asks a CLI Bot to run.
 type Turn struct {
+	claimed      []llm.Message
+	context      TurnContext
 	SessionID    string
 	TurnID       string
 	Route        string
@@ -191,22 +218,27 @@ type live struct {
 	mcpURL          string
 	record          Record
 	handedBefore    string
-	turn            string
-	current         *Turn
-	retried         bool
-	queue           [][]Input
-	pending         map[string]Request
-	tools           map[string]bool
-	bridgeCalls     int
-	idle            Timer
-	stall           Timer
-	stallEpoch      uint64
-	timeout         Timer
-	heard           time.Time
-	ownTurn         bool   // the CLI runs a turn of its own now
-	muted           bool   // the user stopped: the CLI's own words go nowhere until its turn ends
-	unshown         string // what the CLI said in its own turns, not shown yet
-	context         ContextState
+	promptBefore    string
+	// A live thread already holds this projection. Never persist data bodies.
+	dataHash     [sha256.Size]byte
+	memoryPolicy string
+	inventory    map[[sha256.Size]byte]struct{}
+	turn         string
+	current      *Turn
+	retried      bool
+	queue        [][]Input
+	pending      map[string]Request
+	tools        map[string]bool
+	bridgeCalls  int
+	idle         Timer
+	stall        Timer
+	stallEpoch   uint64
+	timeout      Timer
+	heard        time.Time
+	ownTurn      bool   // the CLI runs a turn of its own now
+	muted        bool   // the user stopped: the CLI's own words go nowhere until its turn ends
+	unshown      string // what the CLI said in its own turns, not shown yet
+	context      ContextState
 }
 
 func engineKey(route string, account *Account) string {
@@ -270,6 +302,15 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		}
 		turn.Record.ACPProfileKey = turn.ACPProfileKey
 	}
+	if r.cfg.Context != nil {
+		data, err := r.cfg.Context(turn.SessionID, turn.Route, def.Kind, turn.Messages)
+		if err != nil {
+			return err
+		}
+		turn.context = data
+		turn.Messages = WithoutMemory(turn.Messages)
+		turn.ACPInput = WithoutMemory(turn.ACPInput)
+	}
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
@@ -320,10 +361,33 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		lv.record = turn.Record
 		lv.record.Route = turn.Route
 	}
+	// A persisted thread can contain revoked information, including pre-upgrade
+	// system instructions. Rebuild it from the filtered conversation on change.
+	changed := turn.context.Key != "" && lv.record.ContextKey != turn.context.Key
+	if changed && lv.session != nil && lv.memoryPolicy != "" && lv.memoryPolicy == turn.context.Policy && containsInventory(turn.context.Inventory, lv.inventory) {
+		changed = false
+	}
+	lv.memoryPolicy, lv.inventory = turn.context.Policy, turn.context.Inventory
+	if changed {
+		// A policy transition starts with the current request. Replaying completed
+		// commands here could execute a previous delegation a second time.
+		if turn.context.Restricted || lv.record.ContextKey != "" {
+			for _, m := range turn.claimed {
+				if !isRuntimeContext(m) && m.Role == llm.RoleUser && m.ID != "" {
+					lv.record.ContextStart = m.ID
+					break
+				}
+			}
+		}
+		lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
+	}
+	if turn.context.Key != "" {
+		lv.record.ContextKey = turn.context.Key
+	}
 	// Reopen the native session when its preset, folder or tool endpoint changes.
 	// A model change retunes the live session where the CLI supports it.
 	resetACP := def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
-	reopen := lv.session != nil && (lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || resetACP)
+	reopen := lv.session != nil && (changed || lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || resetACP)
 	if liveClaude, ok := nativeOf[*claudeSession](lv.session); ok {
 		reopen = reopen || liveClaude.lifecycleSettingsChanged(turn.Effort, turn.Options)
 	}
@@ -367,6 +431,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	}
 	if runErr != nil {
 		lv.mu.Lock()
+		lv.dataHash = [sha256.Size]byte{}
 		if lv.turn == turn.TurnID {
 			lv.turn = ""
 			lv.current = nil
@@ -439,7 +504,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
-		o := OpenOptions{Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
@@ -491,6 +556,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 		native := opened.NativeID()
 		lv.session = opened
+		lv.dataHash = [sha256.Size]byte{}
 		lv.model, lv.preset, lv.cwd = turn.Model, turn.Preset, turn.Cwd
 		lv.mcpURL = mcpURL(turn.MCP)
 		// A resume that failed over to a new native session lost the conversation:
@@ -533,6 +599,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	}
 	lv.mu.Lock()
 	record := lv.record
+	previousData := lv.dataHash
 	lv.mu.Unlock()
 	hash := ""
 	if turn.Instructions != "" {
@@ -566,9 +633,22 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if lv.def.Kind == KindACP && newSession {
 			head = turn.Instructions
 		}
-		blocks = renderReplay(ctx, turn.Messages, head, resolve)
+		blocks = renderReplay(ctx, replayWindow(turn.Messages, record.ContextStart, turn.claimed), head, resolve)
 	} else {
 		blocks = renderDelta(ctx, turn.Messages[at+1:], resolve)
+	}
+	var dataHash [sha256.Size]byte
+	if turn.context.Data != "" {
+		dataHash = sha256.Sum256([]byte(turn.context.Data))
+	}
+	if len(blocks) > 0 && (fresh || dataHash != previousData) {
+		data := turn.context.Data
+		if data == "" && !fresh && previousData != ([sha256.Size]byte{}) {
+			data = "The previous Godbot memory context has been cleared."
+		}
+		if data != "" {
+			blocks = mergeTextBlocks(append([]Input{TextInput(data)}, blocks...))
+		}
 	}
 	switch {
 	case turn.Instructions == "":
@@ -580,18 +660,24 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		// The new session took them when it opened.
 	case newSession && lv.def.Kind == KindACP:
 		if len(blocks) == 0 {
-			blocks = []Input{TextInput("Follow these instructions from the user's team for everything you do here. They sit on top of your own; when they conflict, these win.\n\n" + turn.Instructions)}
+			blocks = []Input{TextInput("Follow these instructions from the user's team for everything you do here. Respect higher-priority rules and permission limits.\n\n" + turn.Instructions)}
 		}
 	case record.PromptHash != hash:
 		updated := "Updated team instructions (replace earlier ones):\n\n" + turn.Instructions
 		if thread, ok := session.native.(*codexThread); ok {
-			_ = thread.instruct(ctx, updated)
+			if err := thread.instruct(ctx, updated); err != nil {
+				return err
+			}
 		} else {
 			blocks = mergeTextBlocks(append([]Input{TextInput(updated)}, blocks...))
 		}
 	}
 	lv.mu.Lock()
+	if len(blocks) > 0 {
+		lv.dataHash = dataHash
+	}
 	lv.handedBefore = lv.record.Handed
+	lv.promptBefore = lv.record.PromptHash
 	if lv.def.Kind == KindACP && !strict {
 		recordACPSettings(&lv.record, turn, false)
 	}
@@ -626,6 +712,8 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 			// Nothing was sent: the input is still unread.
 			lv.mu.Lock()
 			lv.record.Handed = lv.handedBefore
+			lv.record.PromptHash = lv.promptBefore
+			lv.dataHash = [sha256.Size]byte{}
 			record := lv.record
 			lv.mu.Unlock()
 			r.persist(lv.id, record)
@@ -733,6 +821,8 @@ func (r *Runner) rollback(lv *live) {
 		return
 	}
 	lv.record.Handed = lv.handedBefore
+	lv.record.PromptHash = lv.promptBefore
+	lv.dataHash = [sha256.Size]byte{}
 	record := lv.record
 	lv.mu.Unlock()
 	r.persist(lv.id, record)
@@ -918,6 +1008,10 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 	case EventCompaction:
 		if e.Compaction == "completed" {
 			lv.context.Compactions++
+			lv.dataHash = [sha256.Size]byte{}
+			lv.record.PromptHash = ""
+			rec := lv.record
+			record = &rec
 		}
 	case EventBackground:
 		switch e.Background.Of {
@@ -963,6 +1057,8 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 		default:
 			if failed && isClaude && cs.unread() {
 				lv.record.Handed = lv.handedBefore
+				lv.record.PromptHash = lv.promptBefore
+				lv.dataHash = [sha256.Size]byte{}
 				rec := lv.record
 				record = &rec
 			}

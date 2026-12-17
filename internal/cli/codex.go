@@ -768,6 +768,16 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 		params["config"] = map[string]any{"mcp_servers": map[string]any{codexMCPServer: map[string]any{
 			"url": o.MCP.URL, "http_headers": map[string]string{"Authorization": "Bearer " + o.MCP.Token}}}}
 	}
+	if o.DisableNativeMemory {
+		config, _ := params["config"].(map[string]any)
+		if config == nil {
+			config = map[string]any{}
+			params["config"] = config
+		}
+		config["memories.use_memories"] = false
+		config["memories.generate_memories"] = false
+		config["features.memories"] = false
+	}
 	if o.ResumeID != "" {
 		// A thread let go of a moment ago is resumed only once Codex has let go of it,
 		// or the resume keeps what the thread was loaded with.
@@ -1067,7 +1077,10 @@ func (t *codexThread) release(ctx context.Context, force bool) error {
 // developer item); they replace the team's earlier ones.
 func (t *codexThread) instruct(ctx context.Context, text string) error {
 	p := t.proto.currentPeer()
-	if p == nil || text == "" {
+	if p == nil {
+		return errors.New("the Codex connection closed before receiving updated instructions")
+	}
+	if text == "" {
 		return nil
 	}
 	_, err := p.request(ctx, "thread/inject_items", map[string]any{"threadId": t.nativeID(),

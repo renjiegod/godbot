@@ -36,7 +36,8 @@ func (p prompts) Persona(sessionID string) (agent.Persona, bool) {
 		}
 		model := firstString(bot["model"], bot["appliedModel"])
 		persona = agent.Persona{
-			Name: str(bot["name"]), Role: str(bot["role"]), Instructions: strings.TrimSpace(str(bot["instructions"])),
+			InRoom: owner.Kind == turns.GroupMember,
+			Name:   str(bot["name"]), Role: str(bot["role"]), Instructions: strings.TrimSpace(str(bot["instructions"])),
 			Main: st.isMain(owner.BotID), LocalAgent: strings.HasPrefix(model, "local-"),
 		}
 		for _, room := range st.all("rooms") {
@@ -47,12 +48,21 @@ func (p prompts) Persona(sessionID string) (agent.Persona, bool) {
 		}
 		ok = true
 	})
+	if ok && !persona.Relay {
+		if p.r.board != nil {
+			live, _ := p.r.board.liveOf(sessionID)
+			persona.ActiveWork = live.work != "" || len(live.works) > 0
+		}
+		if p.r.engine != nil {
+			o := p.r.engine.CurrentOrigin(sessionID)
+			persona.Delegated = o.DelegatedBy != "" || o.RemoteBot || o.Kind == "handoff"
+		}
+	}
 	return persona, ok
 }
 
-// Memory is the frozen memory section of a Bot session (core/memory.js
-// sectionFor, order 645).
-func (p prompts) Memory(sessionID string) string { return p.r.memory.sectionFor(sessionID) }
+// Memory returns stable usage rules. Records travel separately as data.
+func (p prompts) Memory(id string) string { return p.r.memory.rules(id) }
 
 func (p prompts) Cwd(sessionID string) string { return parts(p).Cwd(sessionID) }
 

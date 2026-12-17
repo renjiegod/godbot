@@ -87,6 +87,47 @@ function Skeleton({ label }) {
     label ? h('div', { className: 'bt-mem-skel-label' }, label) : null)
 }
 
+const memoryModes = {
+  auto: ['Automatic selection', 'Private chats inherit local memory. Shared tasks request native memory off when supported.'],
+  godbot: ['Godbot only', 'Disable native memory. Unsupported local Agents cannot start in this mode.'],
+  inherit: ['Inherit local memory', 'Use the Agent’s own memory settings, including on shared tasks.'],
+}
+const nativeMemory = { disabled: 'Native memory off requested', inherit: 'Native memory inherited', unknown: 'Native memory control unavailable', none: 'Direct model' }
+const noteLabels = { own: 'Own notes', group: 'Group notes', team: 'Team notes', section: 'Section notes' }
+
+function MemorySettings({ view, owner, actions, load }) {
+  const [saving, setSaving] = useState(false)
+  const [failure, setFailure] = useState('')
+  const context = view.context
+  if (!context) return h('small', null, t('Update the host to manage memory mode.'))
+  const { mode, off, last } = context
+  const save = async patch => {
+    setSaving(true)
+    setFailure('')
+    try {
+      await actions.updateBot(owner.id, patch)
+      await load()
+    } catch (error) {
+      setFailure(hostText(error?.message ?? String(error)))
+      await load()
+    } finally { setSaving(false) }
+  }
+  return h('div', { className: 'bt-mem-policy' },
+    h('label', null, t('Memory mode'),
+      h('select', { value: mode, disabled: saving, onChange: e => void save({ memoryMode: e.target.value }) },
+        Object.entries(memoryModes).map(([key, [title]]) => h('option', { key, value: key }, t(title))))),
+    h('p', null, t(memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
+    h('label', null, t('Use Godbot memory'), h('input', { type: 'checkbox', checked: !off, disabled: saving, onChange: e => void save({ memoryOff: !e.target.checked }) })),
+    h('p', null, t('Project rules still apply. Changes take effect on the next request.')),
+    failure ? h('div', { role: 'alert', className: 'bt-error' }, failure) : null,
+    h('details', null, h('summary', null, t('Last prepared context')),
+      h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void load() }, t('Refresh context')),
+      !last ? h('p', null, t('No request recorded since startup')) : h(Fragment, null,
+        h('p', null, last.route, ' · ', t(nativeMemory[last.native] ?? nativeMemory.unknown), ' · ', new Date(last.at).toLocaleString()),
+        h('p', null, t('Godbot context · {count} characters', { count: last.chars })),
+        last.entries.map(({ scope, id, chars, topic }) => h('div', { key: scope + id + (topic ?? '') }, t(noteLabels[scope] ?? scope), topic ? ' / ' + topic : '', ' · #', id, ' · ', chars)))))
+}
+
 function Summary({ owner, view, regenerate }) {
   if (view.entries.length === 0) {
     return h('div', { className: 'bt-mem-empty' },
@@ -433,6 +474,9 @@ export function MemoryDialog({ owner, actions, leaving = false }) {
       : view.summarizing && view.summary ? t('Updating…')
         : view.summary && view.fresh ? (when ? t('Updated {time}', { time: when }) : t('Updated just now'))
           : ''
+  // Go can return a populated memory with no summary job. Show the records
+  // immediately instead of leaving a loading indicator on an idle panel.
+  const showRecords = page === 'entries' || (page === 'summary' && count > 0 && view.summarizing === false && !view.summary && !view.error)
   const busy = answer?.pending === true
   return h('div', { className: 'bt-mem-layer', 'data-leaving': leaving || undefined },
     h('div', { className: 'bt-scrim bt-mem-scrim', onMouseDown: close }),
@@ -452,9 +496,10 @@ export function MemoryDialog({ owner, actions, leaving = false }) {
           h('button', { type: 'button', role: 'menuitem', disabled: count === 0 || view?.summarizing, onClick: regenerate },
             h('span', { className: 'bt-menu-label' }, t('Regenerate summary')))) : null),
       h('div', { className: 'bt-mem-body' },
+        view && page === 'summary' && !owner.group ? h(MemorySettings, { owner, view, actions, load }) : null,
         error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, hostText(error)) : null,
         view === null ? (error ? null : h(Skeleton))
-          : page === 'entries' ? h(Entries, { owner, view, remove, pin, layer, openMove, undoTidy })
+          : showRecords ? h(Entries, { owner, view, remove, pin, layer, openMove, undoTidy })
             : page === 'history' ? h(History, { owner, actions, undo, now })
               : h(Summary, { owner, view, regenerate })),
       h('div', { className: 'bt-mem-foot' },

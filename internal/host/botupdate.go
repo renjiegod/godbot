@@ -48,6 +48,14 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 	if bot == nil {
 		return nil, refused("Unknown Bot")
 	}
+	if v, ok := body["memoryMode"]; ok && v != "auto" && v != "godbot" && v != "inherit" {
+		return nil, invalid("Unknown memory mode")
+	}
+	if v, ok := body["memoryOff"]; ok {
+		if _, valid := v.(bool); !valid {
+			return nil, invalid("Invalid memory setting")
+		}
+	}
 	var permission string
 	if raw, ok := body["permission"]; ok {
 		if r.set == nil {
@@ -255,6 +263,12 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		}
 		if value, ok := body["role"]; ok {
 			live["role"] = clip(strings.TrimSpace(fmt.Sprint(value)), 24)
+		}
+		if value, ok := body["memoryMode"]; ok {
+			live["memoryMode"] = value
+		}
+		if value, ok := body["memoryOff"]; ok {
+			live["memoryOff"] = value
 		}
 		if value, ok := body["instructions"]; ok {
 			live["instructions"] = strings.TrimSpace(fmt.Sprint(value))

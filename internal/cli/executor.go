@@ -425,7 +425,7 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.mu.Lock()
 	x.turns[sessionID] = lt
 	x.mu.Unlock()
-	t := Turn{SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
+	t := Turn{claimed: WithoutMemory(conversationOf(claimed)), SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
 		Account: b.Account, Sandbox: b.Sandbox, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
 	attemptedBarrier := false
 	if b.StrictACP {
