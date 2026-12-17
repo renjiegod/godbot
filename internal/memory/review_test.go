@@ -74,6 +74,7 @@ func TestReviewRetirementGuards(t *testing.T) {
 - neutral [id: 1006; added: 2026-11-12]
 - 10 [id: 1007; added: 2026-11-20]
 - -10 [id: 1008; added: 2026-11-20]
+- undated [id: 1009; until: 2020-01-01]
 - hand written
 `); err != nil {
 		t.Fatal(err)
@@ -113,7 +114,7 @@ func TestReviewRetirementGuards(t *testing.T) {
 		}
 	}
 	v, _ = s.Review(who)
-	if len(v.Notes) != 10 || len(v.Plan(proposals)) != 0 {
+	if len(v.Notes) != 11 || len(v.Plan(proposals)) != 0 {
 		t.Fatal("undo did not persist", v)
 	}
 }

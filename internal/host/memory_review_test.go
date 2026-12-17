@@ -49,7 +49,7 @@ func TestMemoryIdleReviewOnHost(t *testing.T) {
 	id := (teamView{r}).ChatOf(bot)
 	r.cfg.Now = func() time.Time { return time.Date(2026, 12, 17, 4, 0, 0, 0, time.UTC) }
 	scope := memory.Bot(bot)
-	if _, err := r.memory.lib.Add(memory.Change{Scope: scope, Text: "old event", Actor: memory.User, Meta: []memory.Pair{{Key: "until", Value: "2000-12-17"}}}); err != nil {
+	if _, err := r.memory.lib.Add(memory.Change{Scope: scope, Text: "old event", Actor: memory.User, Meta: []memory.Pair{{Key: "added", Value: "2000-11-01"}, {Key: "until", Value: "2000-12-17"}}}); err != nil {
 		t.Fatal(err)
 	}
 	for _, ep := range []string{"memory-tidy", "update-bot"} {
