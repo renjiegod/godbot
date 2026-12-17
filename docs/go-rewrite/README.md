@@ -1,5 +1,7 @@
 # Go 宿主开发
 
+[本地 CLI 适配矩阵与双端验收](cli-adapters.md)涵盖 Codex、Claude Code、OpenCode 和 Antigravity。
+
 JS 对齐基线是 `v0.2.71`，提交 `29dc3ddbf1635870fd5a426392dc11914bc5f73d`。Go 工程的入口是 `cmd/godbot`，命令装配在 `internal/app`。P0 的可执行文件支持 `--version` 和 `--help`。
 
 ```sh
