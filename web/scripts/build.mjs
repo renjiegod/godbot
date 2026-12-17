@@ -58,6 +58,21 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
     file.includes('/@deepseek-ai/') || file === '../package.json')
   if (legacy.length) throw new Error(`Standalone Web includes legacy DSH inputs: ${legacy.join(', ')}`)
 
+  // A separate entry keeps Mermaid out of the main thread and normal chats.
+  const notices = ['LICENSE', 'THIRD_PARTY_NOTICES'].map(file =>
+    readFileSync(path.join(webDir, 'node_modules', 'mermaid', file), 'utf8')).join('\n')
+  const diagram = await build({
+    entryPoints: [path.join(webDir, 'src', 'mermaid-worker.js')],
+    outfile: path.join(assetsDir, 'mermaid-worker.js'),
+    banner: { js: '/*!\n' + notices + '*/' },
+    bundle: true,
+    minify: true,
+    target: 'es2022',
+    // Keep literal tabs and newlines escaped in the checked-in parser tables.
+    supported: { 'template-literal': false },
+    write: false,
+  })
+
   const styles = await build({
     entryPoints: [path.join(webDir, 'src', 'shell', 'shell.css')],
     outfile: path.join(assetsDir, 'app.css'),
@@ -69,7 +84,7 @@ export async function buildStandaloneWeb({ targetOutDir = outDir } = {}) {
   rmSync(assetsDir, { recursive: true, force: true })
   mkdirSync(assetsDir, { recursive: true })
   const jsFiles = []
-  for (const output of [...browser.outputFiles, ...styles.outputFiles]) {
+  for (const output of [...browser.outputFiles, ...diagram.outputFiles, ...styles.outputFiles]) {
     mkdirSync(path.dirname(output.path), { recursive: true })
     writeFileSync(output.path, output.contents)
     const rel = path.relative(targetOutDir, output.path).split(path.sep).join('/')

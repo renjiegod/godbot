@@ -160,6 +160,7 @@ EOF
 <summary><strong>CLI 登录与聊天截图</strong></summary>
 
 - Cursor 可先运行 `cursor-agent login` 或 `agent login`。DeepSeek Harness 需要支持 ACP profile 的 `dsh` 并配置模型服务商。
+- 会话中标为 `mermaid` 的代码块会在本地渲染。点击图表可放大、滚动查看，点「源代码」可切回原文。复制按钮始终复制源码。
 - 要在本机 Web 会话分享临时截图，在宿主执行 `godbot publish-image /tmp/task/screenshot.png`，将输出路径用作 Markdown 链接。Godbot 在当前 `GODBOT_HOME` 保存副本，仅已登录的工作台所有者可访问。
 
 </details>
