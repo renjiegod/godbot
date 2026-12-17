@@ -136,7 +136,7 @@ function MemorySettings({ view, owner, actions, load, openHistory }) {
       h('div', { className: 'bt-mem-review-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: off || !upkeep || saving, onClick: () => void tidy() }, t(reviewing ? 'Reviewing notes…' : 'Tidy now')),
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: saving, onClick: openHistory }, t('Change history'))),
-      review ? h('p', { role: 'status' }, new Date(review.at).toLocaleString(), ' · ', t(review.checked ? 'Model and local checks' : 'Local checks only'), ' · ', t('{count} changes', { count: review.count })) : null),
+      review ? h('p', { role: 'status' }, new Date(review.at).toLocaleString(), ' · ', t(review.checked ? 'Model and local checks' : 'Local checks only'), ' · ', review.count === 1 ? t('1 change') : t('{count} changes', { count: review.count })) : null),
     failure ? h('div', { role: 'alert', className: 'bt-error' }, failure) : null,
     h('details', null, h('summary', null, t('Last prepared context')),
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void load() }, t('Refresh context')),

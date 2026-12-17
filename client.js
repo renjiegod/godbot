@@ -15214,6 +15214,7 @@ var init_i18n = __esm({
       "Reviewing notes…": "正在整理记忆…",
       "Model and local checks": "模型和本地检查",
       "Local checks only": "仅本地检查",
+      "1 change": "1 条更改",
       "{count} changes": "{count} 条更改",
       "Same fact": "重复记忆",
       "Replaced by a correction": "已被新记录替代",
@@ -66015,7 +66016,7 @@ function MemorySettings({ view, owner, actions, load, openHistory }) {
         (0, import_react82.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: off || !upkeep || saving, onClick: () => void tidy() }, t(reviewing ? "Reviewing notes…" : "Tidy now")),
         (0, import_react82.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: saving, onClick: openHistory }, t("Change history"))
       ),
-      review ? (0, import_react82.createElement)("p", { role: "status" }, new Date(review.at).toLocaleString(), " · ", t(review.checked ? "Model and local checks" : "Local checks only"), " · ", t("{count} changes", { count: review.count })) : null
+      review ? (0, import_react82.createElement)("p", { role: "status" }, new Date(review.at).toLocaleString(), " · ", t(review.checked ? "Model and local checks" : "Local checks only"), " · ", review.count === 1 ? t("1 change") : t("{count} changes", { count: review.count })) : null
     ),
     failure ? (0, import_react82.createElement)("div", { role: "alert", className: "bt-error" }, failure) : null,
     (0, import_react82.createElement)(

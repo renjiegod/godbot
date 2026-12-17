@@ -1732,6 +1732,13 @@
       "behavior": "Unconfigured Bots default to Godbot only. Existing ACP integration fixtures exercise the explicit opt-in path.",
       "dataFormat": "Optional memoryMode on create-bot and memoryUpkeepOff on update-bot. No protocol version change.",
       "goTask": "GB-651 checks strict defaults, ACP admission, file transfer, usage, sandbox account changes and background tasks."
+    },
+    {
+      "delta": "728ecb1c52c88221edf9fa4e58fb044405bcaf7abd2a06f4c43023aee1ef2249",
+      "contract": "The review result uses the existing count field.",
+      "behavior": "The English label for one changed note is singular.",
+      "dataFormat": "No change to the stored report or API.",
+      "goTask": "GB-651 checks a one-note review in the paired Android and Web clients."
     }
   ]
 }
