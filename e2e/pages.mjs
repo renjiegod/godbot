@@ -228,6 +228,40 @@ async function main() {
   const botName = `E2E ${TAG}`
   const renamed = `E2E ${TAG} renamed`
 
+  await page('mermaid', 'chat · send', async r => {
+    const name = 'Diagram ' + TAG
+    const bot = await channel('create-bot', { name })
+    try {
+      const sessionId = bot.sessionId ?? bot.id
+      await until(state, team => !team.partsRunning?.[sessionId] && team.newSessions?.[bot.id] !== 'opening', 'the diagram chat ready')
+      await openChatOf(name)
+      const diagram = 'flowchart LR\n A[Start] --> B{Ready}\n B -->|Yes| C[Finish]'
+      const fenced = '~~~Mermaid\n' + diagram + '\n~~~'
+      await control('/reply', { text: fenced })
+      await channel('send', { sessionId, text: 'Draw ' + TAG })
+      await tapOn('the local preview', 'Enlarge Mermaid')
+      await tapOn('zoom in', '+')
+      await wait('the zoomed diagram', '125%')
+      shot('mermaid-zoom')
+      await tapOn('return to chat', 'Done')
+      await tapOn('switch to source', 'Source code')
+      await wait('the unchanged diagram source', diagram)
+      await tapOn('switch to preview', 'Preview')
+      await wait('the restored preview', 'Enlarge Mermaid')
+      shot('mermaid-preview')
+      const invalid = 'flowchart TD\nA-->'
+      await control('/reply', { text: '~~~mermaid\n' + invalid + '\n~~~' })
+      await channel('send', { sessionId, text: 'Invalid ' + TAG })
+      await wait('the failed preview', 'Preview · Unavailable')
+      await wait('the original malformed source', invalid)
+      r.read = 'Android diagram, zoom, source, preview and error fallback'
+      r.write = 'two replies sent through the test host'
+    } finally {
+      await channel('delete-bot', { id: bot.id })
+      await control('/reply', { text: 'Fixture acknowledged' })
+    }
+  })
+
   await page('parity', 'section-save · update-bot · bot-new-part · bot-open-part', async (r) => {
     const name = `Parity Bot ${TAG}`
     await openDrawer()

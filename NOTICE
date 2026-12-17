@@ -130,3 +130,6 @@ xterm.js (MIT), Copyright (c) the xterm.js authors and Christopher Jeffrey.
 @xterm/addon-fit (MIT), Copyright (c) 2019, The xterm.js authors.
 The MIT permission notice and copyright text shipped with each npm package is
 included under the Android APK's assets/machine/licenses directory.
+
+Mermaid (MIT) renders chat diagrams on the device. The APK carries its license
+and third-party notices in assets/mermaid/LICENSE and assets/mermaid/THIRD_PARTY_NOTICES.

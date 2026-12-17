@@ -26,6 +26,7 @@ export const CLIENT_FILES = [
   ['src/client/team-ui/i18n.js', 'client/team-ui/i18n.js'],
 ]
 export const SHARED_FILES = [
+  ['src/shared/mermaid.js', 'shared/mermaid.js'],
   ['src/shared/work-board.js', 'shared/work-board.js'],
   ['src/shared/work-board-discussion.js', 'shared/work-board-discussion.js'],
   ['src/team/work-board-planning.js', 'shared/work-board-planning.js'],
