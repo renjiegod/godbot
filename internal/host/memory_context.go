@@ -27,8 +27,8 @@ func memoryMode(bot object) string {
 }
 
 type memoryPolicy struct {
-	bot, room, section, mode string
-	shared, off, autoRecall  bool
+	bot, room, section, mode, replayBarrier string
+	shared, off, autoRecall                 bool
 }
 
 func (m *memoryStore) policy(id string) memoryPolicy {
@@ -49,6 +49,7 @@ func (m *memoryStore) policy(id string) memoryPolicy {
 		p.bot = o.BotID
 		p.section = str(sectionOfBot(st, o.BotID)["id"])
 		p.mode = memoryMode(b)
+		p.replayBarrier = str(obj(obj(st.fields["localAgents"])["memoryBarriers"])[id])
 		p.off = yes(b["memoryOff"])
 		p.autoRecall = obj(st.fields["prefs"])["memoryAutoRecall"] != false
 		p.shared = p.room != "" || origin.RemoteBot || origin.DelegatedBy != "" || origin.Unattended || origin.Kind == "workflow" || origin.Kind == "handoff"
@@ -135,6 +136,26 @@ type memoryRecord struct {
 	Until string `json:"until,omitempty"`
 }
 
+// A refused turn still belongs to the conversation. Rotate the replay
+// boundary without keeping its text or changing the user's visible history.
+// This also invalidates a live native thread if its earlier mode is reselected.
+func (m *memoryStore) refuseNative(id string) error {
+	if err := m.r.change(m.r.ctx, func(st *teamState) error {
+		local := st.objectField("localAgents")
+		barriers := obj(local["memoryBarriers"])
+		if barriers == nil {
+			barriers = object{}
+			local["memoryBarriers"] = barriers
+		}
+		barriers[id] = m.r.cfg.NewID()
+		st.touch("localAgents")
+		return nil
+	}); err != nil {
+		return err
+	}
+	return refused(nativeMemoryUnsupported)
+}
+
 // Render just before dispatch. Never persist note bodies in the conversation.
 // Fingerprint the eligible inventory (including topics, independent of query)
 // so an edit, expiry or change in membership invalidates a native thread.
@@ -159,13 +180,17 @@ func (m *memoryStore) render(id, route string, kind cli.Kind, msgs []llm.Message
 			default:
 				report.Native = "unknown"
 				if p.mode == "godbot" {
-					return result, refused(nativeMemoryUnsupported)
+					return result, m.refuseNative(id)
 				}
 			}
 		}
 	}
 	digest := sha256.New()
 	fmt.Fprintf(digest, "v1|%q|%q|%q|%q|%q|%t|%t|%t|%q", p.bot, p.room, p.section, p.mode, route, p.off, p.shared, p.autoRecall, report.Native)
+	if p.replayBarrier != "" {
+		result.Restricted = true
+		fmt.Fprintf(digest, "|refusal=%q", p.replayBarrier)
+	}
 	result.Policy = hex.EncodeToString(digest.Sum(nil))
 	if kind != "" {
 		result.Inventory = make(map[[sha256.Size]byte]struct{})
