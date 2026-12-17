@@ -474,6 +474,9 @@ export function MemoryDialog({ owner, actions, leaving = false }) {
       : view.summarizing && view.summary ? t('Updating…')
         : view.summary && view.fresh ? (when ? t('Updated {time}', { time: when }) : t('Updated just now'))
           : ''
+  // Go can return a populated memory with no summary job. Show the records
+  // immediately instead of leaving a loading indicator on an idle panel.
+  const showRecords = page === 'entries' || (page === 'summary' && count > 0 && view.summarizing === false && !view.summary && !view.error)
   const busy = answer?.pending === true
   return h('div', { className: 'bt-mem-layer', 'data-leaving': leaving || undefined },
     h('div', { className: 'bt-scrim bt-mem-scrim', onMouseDown: close }),
@@ -496,7 +499,7 @@ export function MemoryDialog({ owner, actions, leaving = false }) {
         view && page === 'summary' && !owner.group ? h(MemorySettings, { owner, view, actions, load }) : null,
         error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, hostText(error)) : null,
         view === null ? (error ? null : h(Skeleton))
-          : page === 'entries' ? h(Entries, { owner, view, remove, pin, layer, openMove, undoTidy })
+          : showRecords ? h(Entries, { owner, view, remove, pin, layer, openMove, undoTidy })
             : page === 'history' ? h(History, { owner, actions, undo, now })
               : h(Summary, { owner, view, regenerate })),
       h('div', { className: 'bt-mem-foot' },

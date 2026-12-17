@@ -66423,6 +66423,7 @@ function MemoryDialog({ owner, actions, leaving = false }) {
   const count = view?.entries.length ?? 0;
   const when3 = view?.summary ? ago(view.summary.at, now) : null;
   const status = view === null ? "" : page === "entries" ? count === 1 ? t("1 entry") : t("{count} entries", { count }) : view.summarizing && view.summary ? t("Updating…") : view.summary && view.fresh ? when3 ? t("Updated {time}", { time: when3 }) : t("Updated just now") : "";
+  const showRecords = page === "entries" || page === "summary" && count > 0 && view.summarizing === false && !view.summary && !view.error;
   const busy = answer?.pending === true;
   return (0, import_react82.createElement)(
     "div",
@@ -66466,7 +66467,7 @@ function MemoryDialog({ owner, actions, leaving = false }) {
         { className: "bt-mem-body" },
         view && page === "summary" && !owner.group ? (0, import_react82.createElement)(MemorySettings, { owner, view, actions, load }) : null,
         error ? (0, import_react82.createElement)("div", { className: "bt-error", role: "alert", style: { padding: 0 } }, hostText(error)) : null,
-        view === null ? error ? null : (0, import_react82.createElement)(Skeleton2) : page === "entries" ? (0, import_react82.createElement)(Entries, { owner, view, remove, pin, layer, openMove, undoTidy }) : page === "history" ? (0, import_react82.createElement)(History, { owner, actions, undo, now }) : (0, import_react82.createElement)(Summary, { owner, view, regenerate })
+        view === null ? error ? null : (0, import_react82.createElement)(Skeleton2) : showRecords ? (0, import_react82.createElement)(Entries, { owner, view, remove, pin, layer, openMove, undoTidy }) : page === "history" ? (0, import_react82.createElement)(History, { owner, actions, undo, now }) : (0, import_react82.createElement)(Summary, { owner, view, regenerate })
       ),
       (0, import_react82.createElement)(
         "div",
