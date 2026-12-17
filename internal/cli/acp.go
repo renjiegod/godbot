@@ -99,7 +99,7 @@ type acpCaps struct {
 	load                                        bool
 	resume                                      bool
 	version                                     int
-	openCodeMessages                            bool
+	openCodeMessages, openCodeLegacyUsage       bool
 	agentVersion                                string
 	list, fork                                  bool
 	steer, eager, systemAppend, audio, embedded bool
@@ -254,7 +254,10 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 			caps.audio, caps.embedded = pc.Audio, pc.EmbeddedContext
 		}
 	}
-	caps.openCodeMessages = a.engine.Def.Route() == OpenCodeRoute && strings.HasPrefix(init.AgentInfo.Version, "2.")
+	if a.engine.Def.Route() == OpenCodeRoute {
+		caps.openCodeMessages = strings.HasPrefix(init.AgentInfo.Version, "2.")
+		caps.openCodeLegacyUsage = strings.HasPrefix(init.AgentInfo.Version, "1.")
+	}
 	// Streamable HTTP MCP when declared, the stdio bridge when HTTP is refused, and
 	// a probe http -> stdio -> none when the agent says nothing.
 	if m := init.AgentCapabilities.MCPCapabilities; m != nil && m.HTTP != nil {
@@ -1213,7 +1216,10 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 		return coded(CodeError, "the ACP binding changed during dispatch")
 	}
 	waitCtx, cancelWait := context.WithCancel(context.Background())
-	call := &acpPendingPrompt{started: time.Now().UnixMilli(), waitCtx: waitCtx, cancelWait: cancelWait, wire: 1, outstanding: 1, token: newID()}
+	call := &acpPendingPrompt{waitCtx: waitCtx, cancelWait: cancelWait, wire: 1, outstanding: 1, token: newID()}
+	if s.proto.caps.openCodeLegacyUsage && s.proto.engine != nil && s.proto.engine.Launch.guest == nil && openCodeSessionID.MatchString(s.sessionID) {
+		call.started = time.Now().UnixMilli()
+	}
 	s.openCodeReplies.afterPrompt = false
 	s.children = nil
 	s.isRunning = true
@@ -1276,13 +1282,8 @@ func (s *acpSession) writePrompt(p *peer, id string, call *acpPendingPrompt, inp
 	go func() {
 		reply, err := wait(call.waitCtx, 0)
 		event := acpOutcome(reply, err)
-		if err == nil && s.proto.engine.Def.Route() == OpenCodeRoute {
-			s.proto.mu.Lock()
-			version := s.proto.caps.agentVersion
-			s.proto.mu.Unlock()
-			if strings.HasPrefix(version, "1.") && openCodeSessionID.MatchString(id) {
-				event.Usage = s.proto.engine.openCodeTurnUsage(id, s.cwd, call.started, event.Usage)
-			}
+		if err == nil && call.started > 0 {
+			event.Usage = s.proto.engine.openCodeTurnUsage(id, s.cwd, call.started, event.Usage)
 		}
 		s.settlePrompt(call, event)
 	}()
