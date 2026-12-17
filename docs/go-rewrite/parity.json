@@ -1837,6 +1837,13 @@
       "behavior": "Keep full approval details, withdraw only the relevant request, and reconcile 1.x usage solely from the confirmed parent.",
       "dataFormat": "Optional forkModes in team state and additional metadata on inherited messages. Existing workspaces require no migration.",
       "goTask": "GB-679 M6 cross-client tests cover session ownership, documents, approvals, history and double counting."
+    },
+    {
+      "delta": "a64ed2b1af13dbf45a1aaa4ae1b6904ec9b155a3cb46560b599b67c8d6737892",
+      "contract": "Web includes forkModes and sessionForks when applying incremental team state.",
+      "behavior": "The picker refreshes branch labels even when conversation history arrives after the foreground switch.",
+      "dataFormat": "Consume existing optional maps. No persistent data changes.",
+      "goTask": "GB-679 verifies Android forks followed by Web selection on the same paired host."
     }
   ]
 }
