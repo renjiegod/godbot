@@ -56,6 +56,7 @@
       "./plugins/android-release-signing.js",
       "./plugins/network-security.js",
       "./plugins/machine-terminal.js",
+      "./plugins/mermaid.js",
       "./plugins/fcm.js",
       [
         "expo-build-properties",
