@@ -342,6 +342,11 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 			defer cancel()
 			stop := context.AfterFunc(r.ctx, cancel)
 			defer stop()
+			if r.memory.policy(sessionID).mode == "godbot" {
+				if route, ok := r.local.routeOf(sessionID); ok && route != "local-claude-code" && route != "local-codex-cli" {
+					return "", refused(nativeMemoryUnsupported)
+				}
+			}
 			return r.local.exec.Ask(ctx, sessionID, system, prompt)
 		},
 	})
@@ -426,6 +431,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	r.connectors.start()
 	r.telegramIM.start()
 	r.goals.start()
+	r.memory.start()
 	r.remoteBots.start()
 	if managed := r.cfg.ComputerService; managed != nil {
 		go managed.Run(r.ctx, func(err error) {
@@ -461,6 +467,10 @@ func (r *Runtime) Close() {
 			r.cfg.AccountPhone.SetWorkbenchBots(nil)
 		}
 		r.remoteBots.close()
+	}
+	if r.memory.stopReview != nil {
+		r.memory.stopReview()
+		r.memory.worker.Wait()
 	}
 	r.telegramIM.close()
 	r.sides.close()

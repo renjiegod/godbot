@@ -1720,6 +1720,27 @@
       "goTask": "GB-644 verifies E4-FULL and SANDBOX-ACCOUNT-SWITCH with the Go host."
     },
     {
+      "delta": "e44cae00edc3c868a6df4216efce543745a62383d96cf94873d16288c311d9e4",
+      "contract": "Web and Android use memory-tidy on capable Go hosts, with memory-view, memory-history and memory-restore. Older hosts keep the existing controls.",
+      "behavior": "The panel exposes automatic and manual upkeep, its last run, the previous value, the decision and the retained ID.",
+      "dataFormat": "Optional upkeep and review metadata on context, optional protected flag on entries, and reason, kept and previous on history rows.",
+      "goTask": "GB-651 covers owner policy changes, note review, the Android upgrade fallback and paired workbench behavior."
+    },
+    {
+      "delta": "3aefd6c6cc6d37f0b167f804d8179d454b7ed74e4c2a55b315ac8b15033cb282",
+      "contract": "Tests verify the additional writable memory-tidy operation and select local memory explicitly for ACP agents that do not support isolation.",
+      "behavior": "Unconfigured Bots default to Godbot only. Existing ACP integration fixtures exercise the explicit opt-in path.",
+      "dataFormat": "Optional memoryMode on create-bot and memoryUpkeepOff on update-bot. No protocol version change.",
+      "goTask": "GB-651 checks strict defaults, ACP admission, file transfer, usage, sandbox account changes and background tasks."
+    },
+    {
+      "delta": "728ecb1c52c88221edf9fa4e58fb044405bcaf7abd2a06f4c43023aee1ef2249",
+      "contract": "The review result uses the existing count field.",
+      "behavior": "The English label for one changed note is singular.",
+      "dataFormat": "No change to the stored report or API.",
+      "goTask": "GB-651 checks a one-note review in the paired Android and Web clients."
+    },
+    {
       "delta": "fd1087d8da5fc9441fbc14f74902e3ae187955f84b1b5f5638e064f7b3db2dd5",
       "contract": "Standalone Web and Android share the Markdown fence check and rendering limits for Mermaid blocks.",
       "behavior": "Clients render complete diagrams locally. Incomplete, invalid and over-limit diagrams retain the original code.",
@@ -1732,6 +1753,13 @@
       "behavior": "Rebuilding the JavaScript package records the fingerprint that includes the shared Mermaid module.",
       "dataFormat": "The build ID remains a string. The generated value is refreshed.",
       "goTask": "GB-652 checks a reproducible JavaScript build and uses the Go source commit for standalone release identity."
+    },
+    {
+      "delta": "2f049d819293260d0eabbc12cccf6302c255f36aa1dfe1df024e47e9c03b05ef",
+      "contract": "The integrated build includes the memory maintenance command and the shared diagram renderer.",
+      "behavior": "Regenerate the build identifier and bundled Web client after merging the current main branch.",
+      "dataFormat": "No additional changes to the memory or diagram formats.",
+      "goTask": "GB-651 verifies the merged tree and refreshes the Android shared source manifest."
     }
   ]
 }

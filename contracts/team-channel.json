@@ -2045,6 +2045,19 @@
       ]
     },
     {
+      "name": "memory-tidy",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web"
+      ]
+    },
+    {
       "name": "memory-tidy-undo",
       "source": "src/host/team-runtime/core/channel.js#handle",
       "readOnly": false,

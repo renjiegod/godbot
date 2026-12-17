@@ -95,7 +95,7 @@ export default async function check({ makeHost, candidate, reportDir, scratch, n
     const owner = request => host.rpc('godbot/dispatch', { request })
     await owner({ action: 'sandbox-settings-set', enabled: true })
     await owner({ action: 'provider-account-default', kind: 'antigravity', accountId: 'test-alpha' })
-    const imageBot = await host.bot('create-bot', { name: 'Phone ACP', model: 'local-antigravity/default', workDir: roots.alpha })
+    const imageBot = await host.bot('create-bot', { memoryMode: 'inherit', name: 'Phone ACP', model: 'local-antigravity/default', workDir: roots.alpha })
     assert.equal((await link.bot('state', {})).bots.find(row => row.id === imageBot.id)?.accountProfileId, 'test-alpha')
     const png = new PNG({ width: 24, height: 16 })
     png.data.fill(255)

@@ -84,6 +84,9 @@ func TestChatFilesReachNativeCLI(t *testing.T) {
 			h := newG2Host(t, bot)
 			_, prompts := setupFreshConversationCLI(t, h, def)
 			h.startChild()
+			if def.Kind == cli.KindACP {
+				h.call("update-bot", map[string]any{"id": bot.id, "memoryMode": "inherit"}, nil)
+			}
 			part := h.part(bot.id)
 			for _, name := range []string{"first.bin", "second.bin"} {
 				id := stageChatFile(t, h, name, "\x00\xff")

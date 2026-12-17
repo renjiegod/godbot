@@ -45,6 +45,7 @@ type Launch struct {
 // OpenOptions opens one CLI conversation.
 type OpenOptions struct {
 	DisableNativeMemory bool
+	Review              bool
 	Cwd                 string
 	ResumeID            string // the native session to resume; empty starts a new one
 	Preset              Preset

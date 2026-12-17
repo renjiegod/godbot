@@ -78,7 +78,7 @@ func TestG3CustomLocalAgents(t *testing.T) {
 
 	// A Bot on the custom route runs its turns there.
 	var bot struct{ ID, SessionID string }
-	h.call("create-bot", map[string]any{"name": "Custom Agent Bot", "model": added.Route + "/default"}, &bot)
+	h.call("create-bot", map[string]any{"name": "Custom Agent Bot", "memoryMode": "inherit", "model": added.Route + "/default"}, &bot)
 	h.call("send", map[string]any{"sessionId": h.part(bot.ID), "text": "hello custom agent"}, nil)
 	until(t, "the custom agent's reply", func() bool {
 		for _, item := range h.chat(bot.ID, nil) {

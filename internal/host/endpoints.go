@@ -173,7 +173,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if body["modelOptions"] != nil && modelOptions == nil {
 			return reply(nil, invalid("Model options must be an object")), true
 		}
-		bot, err := r.createBot(ctx, botOptions{name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
+		bot, err := r.createBot(ctx, botOptions{memoryMode: str(body["memoryMode"]), name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
 			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
 			effort: str(body["effort"]), workDir: str(body["workDir"]), modelOptions: modelOptions})
 		return reply(bot, err), true
@@ -361,7 +361,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(value, err), true
 	case "update-bot":
 		if !caller.IsOwner() {
-			for _, k := range []string{"memoryMode", "memoryOff"} {
+			for _, k := range []string{"memoryMode", "memoryOff", "memoryUpkeepOff"} {
 				if _, ok := body[k]; ok {
 					return team.Failure("bot/refused", "Only the user can change memory settings."), true
 				}
@@ -500,12 +500,18 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "bot-skill-set":
 		value, err := r.setBotSkill(ctx, body)
 		return reply(value, err), true
+	case "memory-tidy":
+		if !caller.IsOwner() {
+			return reply(nil, refused("Only the user can start a memory review.")), true
+		}
+		report, err := r.memory.tidy(ctx, str(body["botId"]), true)
+		return reply(panelReply(report, err)), true
 	case "memory-history":
 		value, err := r.memory.history50(body)
 		return reply(panelReply(value, err)), true
 	case "memory-view", "memory-add", "memory-edit", "memory-forget", "memory-pin", "memory-layer", "memory-move",
 		"memory-restore", "memory-ask", "memory-tidy-undo":
-		value, err := r.memory.endpoint(endpoint, body)
+		value, err := r.memory.endpoint(ctx, endpoint, body)
 		return reply(panelReply(value, err)), true
 	case "chat":
 		// An older host's marker that hid a user's follow-up is repaired before the

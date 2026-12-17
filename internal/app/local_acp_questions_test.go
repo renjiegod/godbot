@@ -12,6 +12,9 @@ func TestAntigravityNativeQuestion(t *testing.T) {
 	h := newG2Host(t, bot)
 	_, prompts := setupFreshConversationCLI(t, h, def)
 	h.startChild()
+	if def.Kind == cli.KindACP {
+		h.call("update-bot", map[string]any{"id": bot.id, "memoryMode": "inherit"}, nil)
+	}
 	part := h.part(bot.id)
 	ask := func() string {
 		h.call("send", map[string]any{"sessionId": part, "text": "ask-agy-question"}, nil)

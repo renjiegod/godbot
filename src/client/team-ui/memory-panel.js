@@ -95,12 +95,21 @@ const memoryModes = {
 const nativeMemory = { disabled: 'Native memory off requested', inherit: 'Native memory inherited', unknown: 'Native memory control unavailable', none: 'Direct model' }
 const noteLabels = { own: 'Own notes', group: 'Group notes', team: 'Team notes', section: 'Section notes' }
 
-function MemorySettings({ view, owner, actions, load }) {
+function MemorySettings({ view, owner, actions, load, openHistory }) {
   const [saving, setSaving] = useState(false)
   const [failure, setFailure] = useState('')
+  const [reviewing, setReviewing] = useState(false)
   const context = view.context
   if (!context) return h('small', null, t('Update the host to manage memory mode.'))
-  const { mode, off, last } = context
+  const { mode, off, last, review, upkeep } = context
+  const tidy = async () => {
+    setSaving(true)
+    setReviewing(true)
+    setFailure('')
+    try { await actions.memoryTidy(owner.id) }
+    catch (error) { setFailure(hostText(error?.message ?? String(error))) }
+    finally { await load(); setSaving(false); setReviewing(false) }
+  }
   const save = async patch => {
     setSaving(true)
     setFailure('')
@@ -116,9 +125,18 @@ function MemorySettings({ view, owner, actions, load }) {
     h('label', null, t('Memory mode'),
       h('select', { value: mode, disabled: saving, onChange: e => void save({ memoryMode: e.target.value }) },
         Object.entries(memoryModes).map(([key, [title]]) => h('option', { key, value: key }, t(title))))),
-    h('p', null, t(memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
+    h('p', null, t(mode === 'godbot' && upkeep !== undefined
+      ? 'Native memory is off by default. Agents without this control cannot start in this mode.'
+      : memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
     h('label', null, t('Use Godbot memory'), h('input', { type: 'checkbox', checked: !off, disabled: saving, onChange: e => void save({ memoryOff: !e.target.checked }) })),
     h('p', null, t('Project rules still apply. Changes take effect on the next request.')),
+    upkeep === undefined ? null : h(Fragment, null,
+      h('label', null, t('Memory upkeep'), h('input', { type: 'checkbox', checked: upkeep, disabled: off || saving, onChange: e => void save({ memoryUpkeepOff: !e.target.checked }) })),
+      h('p', null, t('Checks personal notes on save and daily when idle. Model checks may use tokens.')),
+      h('div', { className: 'bt-mem-review-actions' },
+        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: off || !upkeep || saving, onClick: () => void tidy() }, t(reviewing ? 'Reviewing notes…' : 'Tidy now')),
+        h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: saving, onClick: openHistory }, t('Change history'))),
+      review ? h('p', { role: 'status' }, new Date(review.at).toLocaleString(), ' · ', t(review.checked ? 'Model and local checks' : 'Local checks only'), ' · ', review.count === 1 ? t('1 change') : t('{count} changes', { count: review.count })) : null),
     failure ? h('div', { role: 'alert', className: 'bt-error' }, failure) : null,
     h('details', null, h('summary', null, t('Last prepared context')),
       h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => void load() }, t('Refresh context')),
@@ -168,7 +186,7 @@ function EntryRow({ entry, remove, pin, layer, openMove }) {
   }, [confirming])
   const by = entry.source === 'memory panel' ? t('by you') : entry.by ? t('by {name}', { name: entry.by }) : null
   const until = entry.until ? t(entry.expired ? 'ended {day}' : 'until {day}', { day: entry.until }) : null
-  const meta = [entry.added, by, until].filter(Boolean).join(' · ')
+  const meta = [entry.added, by, until, entry.protected ? t('Restored and protected') : null].filter(Boolean).join(' · ')
   const click = async () => {
     if (!confirming) { setConfirming(true); return }
     setBusy(true)
@@ -250,7 +268,7 @@ function changeLine(change) {
 }
 
 function historyLine(row) {
-  const text = row.text.length > 120 ? `${row.text.slice(0, 120)}…` : row.text
+  const text = row.text
   if (row.op === 'remove') return row.scope === 'team' ? t('Removed from team memory: {text}', { text }) : t('Removed: {text}', { text })
   if (row.op === 'replace') return t('Updated: {text}', { text })
   return row.scope === 'team' ? t('Added to team memory: {text}', { text }) : t('Added: {text}', { text })
@@ -265,7 +283,8 @@ export function HistoryRow({ row, undo, now }) {
     return () => clearTimeout(timer)
   }, [confirming])
   const when = ago(Date.parse(row.time), now) ?? t('just now')
-  const meta = [when, row.by === 'user' ? t('by you') : t('by {name}', { name: row.by })].join(' · ')
+  const reasons = { duplicate: 'Same fact', superseded: 'Replaced by a correction', completed: 'Completed task', expired: 'Expired note' }
+  const meta = [when, ...(reasons[row.reason] ? [t(reasons[row.reason])] : []), ...(row.kept ? [t('Kept #{id}', { id: row.kept })] : []), row.by === 'user' ? t('by you') : t('by {name}', { name: row.by })].join(' · ')
   const click = async () => {
     if (!confirming) { setConfirming(true); return }
     setBusy(true)
@@ -274,6 +293,7 @@ export function HistoryRow({ row, undo, now }) {
   return h('li', { className: 'bt-mem-entry', 'data-busy': busy || undefined },
     h('div', { className: 'bt-mem-entry-copy' },
       h('span', { className: 'bt-mem-entry-text' }, historyLine(row)),
+      row.previous ? h('span', { className: 'bt-mem-entry-meta' }, t('Previously {text}', { text: row.previous })) : null,
       h('span', { className: 'bt-mem-entry-meta' }, meta)),
     row.restored
       ? h('span', { className: 'bt-mem-undone' }, t('Undone'))
@@ -496,7 +516,7 @@ export function MemoryDialog({ owner, actions, leaving = false }) {
           h('button', { type: 'button', role: 'menuitem', disabled: count === 0 || view?.summarizing, onClick: regenerate },
             h('span', { className: 'bt-menu-label' }, t('Regenerate summary')))) : null),
       h('div', { className: 'bt-mem-body' },
-        view && page === 'summary' && !owner.group ? h(MemorySettings, { owner, view, actions, load }) : null,
+        view && page === 'summary' && !owner.group ? h(MemorySettings, { owner, view, actions, load, openHistory }) : null,
         error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, hostText(error)) : null,
         view === null ? (error ? null : h(Skeleton))
           : showRecords ? h(Entries, { owner, view, remove, pin, layer, openMove, undoTidy })

@@ -777,6 +777,12 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 		config["memories.use_memories"] = false
 		config["memories.generate_memories"] = false
 		config["features.memories"] = false
+		if o.Review {
+			config["features.shell_tool"] = false
+			config["features.unified_exec"] = false
+			config["features.apps"] = false
+			config["web_search"] = "disabled"
+		}
 	}
 	if o.ResumeID != "" {
 		// A thread let go of a moment ago is resumed only once Codex has let go of it,

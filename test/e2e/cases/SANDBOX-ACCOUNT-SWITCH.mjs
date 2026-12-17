@@ -42,7 +42,7 @@ else {
   await host.start()
   await owner({ action: 'sandbox-settings-set', enabled: true })
   await openFullTeam(host)
-  const bot = await host.bot('create-bot', { name: 'Sandbox switch tester', model: `local-sandbox-antigravity-${account}/default`, workDir })
+  const bot = await host.bot('create-bot', { memoryMode: 'inherit', name: 'Sandbox switch tester', model: `local-sandbox-antigravity-${account}/default`, workDir })
   const first = bot.sessionId ?? bot.id
   const chat = body => host.bot('chat', { botId: bot.id, ...body })
   const state = () => host.bot('state')
@@ -97,7 +97,7 @@ else {
   assert.ok((await chat({ cursor: continued.cursor })).items.some(item => item.kind === 'user' && item.text === previousText))
   note('sandbox-account-switch', { conversationId: first, newPart: continued.sessionId, reply: true, priorHistory: true, messagesDelivered: 1 })
 
-  const stalled = await host.bot('create-bot', { name: 'Interrupted account switch tester', model: `local-sandbox-antigravity-${account}/default`, workDir })
+  const stalled = await host.bot('create-bot', { memoryMode: 'inherit', name: 'Interrupted account switch tester', model: `local-sandbox-antigravity-${account}/default`, workDir })
   const stalePart = stalled.sessionId ?? stalled.id
   const stalledChat = body => host.bot('chat', { botId: stalled.id, ...body })
   await host.bot('send', { sessionId: stalePart, text: previousText })

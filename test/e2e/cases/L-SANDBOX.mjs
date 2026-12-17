@@ -52,7 +52,7 @@ export default async function run({ makeHost, candidate, note }) {
     const bots = []
     for (const [index, sample] of samples.slice(0,2).entries()) {
       await owner({ action:'provider-account-default', kind:'antigravity', accountId:sample.id })
-      const bot = await host.bot('create-bot', { name: 'Sandbox ' + ['A','B'][index], model: 'local-antigravity/default', workDir: sample.folder.hostPath })
+      const bot = await host.bot('create-bot', { memoryMode: 'inherit', name: 'Sandbox ' + ['A','B'][index], model: 'local-antigravity/default', workDir: sample.folder.hostPath })
       assert.equal(bot.accountProfileId, sample.id)
       assert.equal(bot.workDir, sample.folder.hostPath)
       bots.push(bot)

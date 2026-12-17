@@ -42,8 +42,11 @@ const (
 
 // memoryStore is the host's side of the memory library.
 type memoryStore struct {
-	r   *Runtime
-	lib *memory.Store
+	r          *Runtime
+	lib        *memory.Store
+	reviewing  sync.Map
+	stopReview context.CancelFunc
+	worker     sync.WaitGroup
 
 	mu      sync.Mutex
 	reports map[string]memoryReport
@@ -240,6 +243,10 @@ func (m *memoryStore) writable(scope memory.Scope, actor memory.Actor) func() er
 				return
 			}
 			if botActor != "" {
+				if yes(st.bot(botActor)["memoryOff"]) {
+					err = &memory.Error{Code: memory.CodeDenied, Message: "Godbot memory is off."}
+					return
+				}
 				if denied := writeDenied(st, scope, botActor); denied != "" {
 					err = &memory.Error{Code: memory.CodeDenied, Message: denied}
 				}
@@ -490,7 +497,7 @@ func (m *memoryStore) remember(ctx context.Context, call agent.ToolCall) (agent.
 		} else if scope.Kind == "team" && args.Always {
 			change.Topic = ""
 		}
-		result, err = m.lib.Add(change)
+		result, err = m.add(ctx, change)
 	} else {
 		change.Match = replace
 		change.TopicOnly = scope.Kind == "team" && !args.Always
@@ -931,7 +938,7 @@ func (m *memoryStore) panelEntries(files []memory.File, tag string) []any {
 		}
 		out = append(out, map[string]any{"scope": tag, "topic": topic, "text": e.Text, "id": memory.EntryID(e.Entry),
 			"added": value("added"), "by": value("by"), "source": value("source"), "until": value("until"),
-			"pinned": memory.IsPinned(e.Entry), "expired": memory.IsExpired(e.Entry, today)})
+			"protected": e.Meta["restored"] != "", "pinned": memory.IsPinned(e.Entry), "expired": memory.IsExpired(e.Entry, today)})
 	}
 	if out == nil {
 		out = []any{}
@@ -1079,7 +1086,7 @@ func (m *memoryStore) panelMeta() []memory.Pair {
 }
 
 // endpoint serves the memory panel's endpoints.
-func (m *memoryStore) endpoint(endpoint string, body map[string]any) (any, error) {
+func (m *memoryStore) endpoint(ctx context.Context, endpoint string, body map[string]any) (any, error) {
 	if endpoint == "memory-view" {
 		return m.view(body)
 	}
@@ -1120,7 +1127,7 @@ func (m *memoryStore) endpoint(endpoint string, body map[string]any) (any, error
 		if err != nil {
 			return nil, err
 		}
-		if _, err := m.lib.Add(memory.Change{Scope: scope, Topic: optionalTopic(body["topic"]), Text: text,
+		if _, err := m.add(ctx, memory.Change{Scope: scope, Topic: optionalTopic(body["topic"]), Text: text,
 			Meta: m.panelMeta(), Actor: user, Label: p.label(scope), Check: m.writable(scope, user)}); err != nil {
 			return nil, err
 		}

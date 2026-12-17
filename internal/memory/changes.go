@@ -19,14 +19,15 @@ import (
 // writer's line, after the files are read: a Bot or group deleted while the
 // write waited, or a writer that lost its right, refuses it there.
 type Change struct {
-	Scope  Scope
-	Topic  string // where to add, or where to look
-	Text   string
-	Match  string // the entry replaced or removed
-	Meta   []Pair
-	Actor  Actor
-	Label  string
-	Moving bool
+	Scope                 Scope
+	Topic                 string // where to add, or where to look
+	Text                  string
+	Match                 string // the entry replaced or removed
+	Meta                  []Pair
+	Actor                 Actor
+	Label                 string
+	Moving                bool
+	Reason, Kept, Version string
 	// TopicOnly refuses to replace an entry of MEMORY.md (a team entry that every
 	// conversation reads, without always).
 	TopicOnly bool
@@ -264,7 +265,7 @@ func (s *Store) addNow(c Change) (Result, error) {
 	}
 	line := FormatEntry(c.Text, WithID(id, c.Meta))
 	for _, e := range entries {
-		if Squash(e.Text) != Squash(c.Text) {
+		if Squash(e.Text) != Squash(c.Text) && (c.Moving || e.File.Topic != c.Topic || IsExpired(e.Entry, s.Today()) || FactKey(e.Text) != FactKey(c.Text) || expiry(c) != e.Meta["until"]) {
 			continue
 		}
 		if c.Moving && (FormatEntry(e.Text, WithID(e.Meta["id"], e.Pairs())) != line || (c.Scope.Kind == "team" && e.File.Topic == "")) {
@@ -418,6 +419,9 @@ func (s *Store) Replace(c Change) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if c.Version != "" && fingerprint(files) != c.Version {
+			return Result{}, fail(CodeNoMatch, "Memory changed during review. Try again.")
+		}
 		old, err := findOne(files, c.Topic, c.Match, c.Label)
 		if err != nil {
 			return Result{}, err
@@ -439,6 +443,9 @@ func (s *Store) Replace(c Change) (Result, error) {
 		}
 		steps := append([]step{s.writeStep(old.File.Path, JoinLines(r.lines))}, r.steps...)
 		row := movedRow(r, actorRow(c.Actor, Row{"op": "replace", "scope": c.Scope.Key(), "file": old.File.Name, "before": before, "after": line}))
+		if c.Reason != "" {
+			row["reason"] = c.Reason
+		}
 		if err := s.publish("replace", c.Scope, steps, row); err != nil {
 			return Result{}, err
 		}
@@ -485,6 +492,9 @@ func (s *Store) removeNow(c Change, files []File, old Located) (Result, error) {
 		steps = append(steps, s.writeStep(old.File.Path, JoinLines(lines)))
 	}
 	row := actorRow(c.Actor, Row{"op": "remove", "scope": c.Scope.Key(), "file": old.File.Name, "before": before})
+	if c.Reason != "" {
+		row["reason"], row["kept"] = c.Reason, c.Kept
+	}
 	if empty {
 		row["removedTopic"] = true
 	}
@@ -648,6 +658,9 @@ type HistoryRow struct {
 	Text     string `json:"text"`
 	By       string `json:"by"`
 	Restored bool   `json:"restored"`
+	Reason   string `json:"reason,omitempty"`
+	Kept     string `json:"kept,omitempty"`
+	Previous string `json:"previous,omitempty"`
 }
 
 const historyPage = 50
@@ -713,7 +726,11 @@ func (s *Store) History(scopes []Scope, before string) ([]HistoryRow, string, er
 		if row.str("actor") == "user" {
 			by = "user"
 		}
-		out = append(out, HistoryRow{ID: row.str("id"), Time: row.str("time"), Op: row.str("op"), Scope: scope, Text: RowText(line), By: by, Restored: undone[row.str("id")]})
+		previous := ""
+		if row.str("op") == "replace" {
+			previous = RowText(row.str("before"))
+		}
+		out = append(out, HistoryRow{Reason: row.str("reason"), Kept: row.str("kept"), Previous: previous, ID: row.str("id"), Time: row.str("time"), Op: row.str("op"), Scope: scope, Text: RowText(line), By: by, Restored: undone[row.str("id")]})
 	}
 	more := ""
 	if len(slice) > historyPage {
@@ -811,6 +828,22 @@ func (s *Store) Restore(scopes []Scope, id string, label func(Scope) string, pro
 	base := actorRow(User, Row{"scope": scope.Key(), "file": row.str("file"), "restored": id})
 	after, hasAfter := row["after"].(string)
 	before := row.str("before")
+	reviewed := row.str("reason") != ""
+	if reviewed && entryLine(before) {
+		original := Parse(before)
+		if len(original.Entries) != 1 {
+			return refuse("Invalid memory history.")
+		}
+		e := original.Entries[0]
+		if op == "remove" {
+			for _, live := range All(files) {
+				if EntryID(live.Entry) == EntryID(e) {
+					return refuse("This memory ID is already in use.")
+				}
+			}
+		}
+		before = FormatEntry(e.Text, Set(e.Pairs(), "restored", "user"))
+	}
 	main := files[0]
 	switch op {
 	case "add":
@@ -855,7 +888,7 @@ func (s *Store) Restore(scopes []Scope, id string, label func(Scope) string, pro
 			return refusef("The entry the change removed cannot be put back: %s", p)
 		}
 		for _, e := range Match(All(files), back) {
-			if Squash(e.Text) == Squash(back) {
+			if Squash(e.Text) == Squash(back) && !(reviewed && row.str("reason") == "duplicate" && EntryID(e.Entry) == row.str("kept")) {
 				return fail(CodeNoMatch, "The entry the change removed is already in %s (%s); there is nothing to restore.", name, FileName(e.File))
 			}
 		}

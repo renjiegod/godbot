@@ -81,6 +81,7 @@ type terminalEntry struct {
 // terminalLease is a chat held by its terminal (terminal-lease.js
 // claimTeamTerminal): the native session it resumes and how.
 type terminalLease struct {
+	disableNativeMemory        bool
 	part, route, cwd, nativeID string
 	model, effort, preset      string
 	claim                      *terminalClaim
@@ -176,6 +177,7 @@ func (b *botTerminals) releaseClaim(part string, claim *terminalClaim) {
 // --- taking a chat over ------------------------------------------------------------
 
 type terminalOwner struct {
+	disableNativeMemory    bool
 	route, nativeID, cwd   string
 	model, effort          string
 	sandboxKind, sandboxID string
@@ -229,6 +231,11 @@ func (b *botTerminals) owner(botID, part string) (terminalOwner, error) {
 				err = refused("该原生会话同时绑定了其他聊天，无法独占接管。")
 				return
 			}
+		}
+		out.disableNativeMemory = memoryMode(bot) == "godbot"
+		if out.disableNativeMemory && terminalRoute != "local-codex-cli" && terminalRoute != "local-claude-code" {
+			err = refused(nativeMemoryUnsupported)
+			return
 		}
 		out.route, out.nativeID, out.cwd, out.model, out.effort = terminalRoute, id, str(record["cwd"]), model, str(bot["effort"])
 	})
@@ -356,7 +363,7 @@ func (b *botTerminals) take(ctx context.Context, botID, part string, claim *term
 	if err := b.idle(ctx, part); err != nil {
 		return nil, err
 	}
-	lease := &terminalLease{part: part, route: owner.route, cwd: bound, nativeID: owner.nativeID, model: owner.model,
+	lease := &terminalLease{disableNativeMemory: owner.disableNativeMemory, part: part, route: owner.route, cwd: bound, nativeID: owner.nativeID, model: owner.model,
 		effort: owner.effort, preset: preset, claim: claim}
 	if owner.sandboxID != "" {
 		target, err := b.sandboxTarget(ctx, owner)
@@ -423,6 +430,9 @@ func (b *botTerminals) launch(ctx context.Context, lease *terminalLease) (path s
 	for key, value := range b.r.local.launch().Env {
 		extra[key] = value
 	}
+	if lease.disableNativeMemory && def.Kind == cli.KindClaude {
+		extra["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"
+	}
 	env, err = cli.Environment(def.Kind, def.Env, extra, nil)
 	if err != nil {
 		return "", nil, nil, err
@@ -458,6 +468,9 @@ func terminalArgsFor(lease *terminalLease) (args []string, err error) {
 	// A shared Codex daemon may keep the thread's writer after its TUI exits.
 	if command == "codex" {
 		args = append(args, "--no-daemon")
+		if lease.disableNativeMemory {
+			args = append(args, "-c", "features.memories=false", "-c", "memories.use_memories=false", "-c", "memories.generate_memories=false")
+		}
 	}
 	model, err := terminalOption(lease.model)
 	if err != nil {

@@ -79,7 +79,7 @@ else {
   const agy='local-antigravity'
   const route=(view,name)=>view.providers.find(p=>p.route===name)
   async function runLocal(name,routeName,unreported=false) {
-    const bot=await host.bot('create-bot',{name,model:routeName+'/default'})
+    const bot=await host.bot('create-bot',{ name, model: routeName + '/default', ...([agy, 'local-opencode'].includes(routeName) && { memoryMode: 'inherit' }) })
     await settleBotPrompt(host,bot,'Metering fixture '+name)
     return until(async()=>{
       const period=route(await read(),routeName)?.accounts.find(account=>account.attribution==='host')?.periods.today
@@ -93,7 +93,7 @@ else {
   // The account and workspace belong to the archived team request. The current
   // default setting below is deliberately moved before opening the dashboard.
   await owner('provider-account-default',{kind:'antigravity',accountId:'test-alpha'})
-  const bot=await host.bot('create-bot',{name:'Metered team Bot',model:'local-antigravity/default',workDir:roots.alpha})
+  const bot=await host.bot('create-bot',{ memoryMode: 'inherit',name:'Metered team Bot',model:'local-antigravity/default',workDir:roots.alpha})
   await settleBotPrompt(host,bot,'Metered Bot fixture grow:125')
   await openBotChat(host, bot)
   const png = new PNG({ width: 24, height: 16 })
@@ -128,7 +128,7 @@ else {
     return route(result,agy)?.accounts.find(a=>a.accountId==='test-alpha')?.periods.today.tokens>0 && result
   },'usage of a completed full-team sandbox CLI request')
   await owner('provider-account-default',{kind:'antigravity',accountId:'test-beta'})
-  const unmeteredBot=await host.bot('create-bot',{name:'Unmetered team Bot',model:'local-antigravity/default',workDir:roots.beta})
+  const unmeteredBot=await host.bot('create-bot',{ memoryMode: 'inherit',name:'Unmetered team Bot',model:'local-antigravity/default',workDir:roots.beta})
   const beta = await settleBotPrompt(host,unmeteredBot,'Synthetic completion without token usage')
   const expectedAttempts = beta.turns.map(turn => beta.sessionId+'#'+turn+':1:0')
   const missingWire = async () => (await audit()).filter(row=>row.slot==='beta' && row.action==='synthetic-no-usage')

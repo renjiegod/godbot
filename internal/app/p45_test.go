@@ -32,6 +32,7 @@ exec ` + node + ` ` + fixture + ` --no-http-mcp "$@"
 		t.Fatal(err)
 	}
 	h.startChild()
+	h.call("update-bot", map[string]any{"id": agent.id, "memoryMode": "inherit"}, nil)
 	part := h.part(agent.id)
 	h.call("send", map[string]any{"sessionId": part, "text": "call-tool"}, nil)
 	var reply string
