@@ -95,7 +95,14 @@ export function useSessionSwitch(bot: Bot, { onOpened, onStarted }: { onOpened?:
     if (moved === true && mounted.current) setStartingFrom(current)
     else if (moved !== true) done.current.onStarted?.(false)
   })
-  return { pending, error, open, start, starting, canStart, writable, newState }
+  const fork = (mode: 'native' | 'text') => !canStart || !team?.sessionForks?.[current] ? undefined : ask('fork-' + mode, async () => {
+    const result = await call('bot-fork-part', { botId: bot.id, sessionId: current, mode }) as { sessionId?: string; sourceSessionId?: string }
+    if (mounted.current && result?.sessionId && result.sourceSessionId === current) {
+      setStartingFrom(current)
+      refresh?.()
+    }
+  })
+  return { pending, error, open, start, fork, starting, canStart, writable, newState }
 }
 
 // The chat's top-bar button: the sheet's way in, with a dot while another session of
@@ -124,13 +131,16 @@ export function SessionSheet({ bot, visible, onClose, onOpened }: {
   const insets = useSafeAreaInsets()
   const { team } = useTeam()
   const available = useSessionsAvailable(bot)
-  const { pending, error, open, start, starting, canStart, writable, newState } = useSessionSwitch(bot, {
+  const { pending, error, open, start, fork, starting, canStart, writable, newState } = useSessionSwitch(bot, {
     onOpened: (entry, readOnly) => { onOpened?.(entry, readOnly); onClose() },
     onStarted: () => onClose(),
   })
   const entries = botSessions(bot, team)
   const backgroundRunning = entries.some(entry => !entry.current && entry.running)
   const busy = pending !== null || starting
+  const current = entries.find(entry => entry.current)
+  const forkable = !!current && !team?.readOnly && !!team?.sessionForks?.[current.head]
+  const forkDisabled = busy || !canStart || !!current?.running || !!current?.waiting
   const close = () => { if (pending === null) onClose() }
   return (
     <Modal transparent animationType="fade" visible={visible} onRequestClose={close}>
@@ -154,6 +164,18 @@ export function SessionSheet({ bot, visible, onClose, onOpened }: {
               {team?.readOnly ? <Text accessibilityRole="alert" style={[typeScale.small, styles.note, { color: p.ink2 }]}>{hostText(team.readOnly)}</Text> : null}
               <View style={[styles.divider, { backgroundColor: p.line }]} />
               <ScrollView bounces={false} style={styles.list}>
+                {forkable && (['native', 'text'] as const).map(mode => (
+                  <Pressable key={mode} testID={'session-fork-' + mode} accessibilityRole="button"
+                    accessibilityState={{ disabled: forkDisabled, busy: pending === 'fork-' + mode }}
+                    accessibilityHint={current?.running || current?.waiting ? t('Finish the current turn before forking.') : undefined}
+                    disabled={forkDisabled} onPress={() => void fork(mode)}
+                    style={({ pressed }) => [styles.row, pressed && !forkDisabled && { backgroundColor: p.hover }]}>
+                    <View style={styles.mark}><NewSessionIcon size={18} color={forkDisabled ? p.ink3 : p.accent} /></View>
+                    <Text style={[typeScale.settingsRow, { flex: 1, color: forkDisabled ? p.ink3 : p.ink }]}>
+                      {pending === 'fork-' + mode ? t('Forking…') : mode === 'native' ? t('Fork native session') : t('Copy recent text to a new session')}
+                    </Text>
+                  </Pressable>
+                ))}
                 {entries.map(entry => (
                   <SessionRow key={entry.id} entry={entry} label={sessionLabel(entry, bot, team)} p={p}
                     opening={pending === entry.id} disabled={!writable || busy} onPress={() => void open(entry)} />

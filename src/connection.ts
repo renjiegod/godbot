@@ -146,7 +146,12 @@ export interface Question {
   id: string
   question: string
   detail?: string
-  options?: { label: string }[]
+  options?: { label: string; description?: string }[]
+  header?: string
+  signInUrl?: string
+  nativeACP?: boolean
+  nativeAsync?: boolean
+  allowCustom?: boolean
   multiSelect?: boolean
 }
 
@@ -275,6 +280,8 @@ export interface TeamState {
   permissions?: { options?: { value: string; name: string }[]; defaultPreset?: string } | null
   readOnly?: string | null
   partsRunning?: Record<string, boolean>
+  forkModes?: Record<string, 'native' | 'text'>
+  sessionForks?: Record<string, string>
   newSessions?: Record<string, 'opening' | 'empty'>
   emptyParts?: Record<string, string[]>
   // Each part of a Bot's own chat by the first thing the user asked in it (part-titles.js).

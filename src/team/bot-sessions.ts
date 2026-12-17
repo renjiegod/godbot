@@ -108,6 +108,9 @@ const unique = (ids: (string | undefined)[]): string[] =>
 // names (no `partTitles`) numbers every session, and a current part nobody talked in
 // (`newSessions`) is the New session.
 export function sessionLabel(entry: BotSession, bot: Bot, team: TeamState | null): string {
+  const mode = team?.forkModes?.[entry.id] ?? team?.forkModes?.[entry.head]
+  if (mode === 'native') return t('Native fork · {title}', { title: entry.title })
+  if (mode === 'text') return t('Text copy · {title}', { title: entry.title })
   if (entry.title !== '') return entry.title
   if (entry.current && team?.newSessions?.[bot.id] === 'empty') return t('New session')
   return t('Session {number}', { number: entry.number })
