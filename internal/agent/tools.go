@@ -100,6 +100,7 @@ type ToolImage struct {
 const MaxDesktopImageBytes = 8 << 20
 
 const DesktopWindowToolName = "godbot_use_local_window"
+const PhoneScreenshotTool = "phone_screenshot"
 
 // Toolset lists the tools a session's step offers.
 type Toolset interface {
@@ -255,6 +256,11 @@ func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, 
 			if _, exists := b.images.byMessage[messageID]; exists {
 				clear(image.Data)
 				break
+			}
+			if block.Name == PhoneScreenshotTool {
+				b.images.phone = true
+			} else {
+				b.images.desktop = true
 			}
 			b.images.byMessage[messageID] = image
 		}

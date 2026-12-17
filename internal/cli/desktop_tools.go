@@ -13,6 +13,14 @@ import (
 )
 
 func (b Binding) teamToolScope() string {
+	base := b.localToolScope()
+	if b.phoneScope != "" {
+		return base + "\x00" + engineKey(b.Route, b.Account) + "\x00" + b.Cwd + "\x00phone:" + b.phoneScope
+	}
+	return base
+}
+
+func (b Binding) localToolScope() string {
 	if len(b.desktopTools) > 0 {
 		// Rotate the endpoint when a desktop-enabled CLI changes account, folder,
 		// profile or permission schema. Old runtimes keep their old bearer token.
@@ -95,7 +103,7 @@ func (x *Executor) desktopToolSchemas(sessionID, scope string) []llm.ToolSchema 
 }
 
 func (c *teamCall) addDesktopImage(result *TeamResult, lt *liveTurn, image *agent.ToolImage) {
-	if c.Name != agent.DesktopWindowToolName || image == nil || image.Allowed == nil || result.IsError {
+	if (c.Name != agent.DesktopWindowToolName && c.Name != agent.PhoneScreenshotTool) || image == nil || image.Allowed == nil || result.IsError {
 		return
 	}
 	allowed := func() bool {
@@ -119,7 +127,10 @@ func (c *teamCall) finish(result TeamResult) {
 }
 
 func isDesktopToolName(name string) bool {
-	return name == agent.DesktopWindowToolName || strings.HasSuffix(name, "__"+agent.DesktopWindowToolName) ||
-		name == "mcp_godbot_"+agent.DesktopWindowToolName || strings.HasSuffix(name, ":"+agent.DesktopWindowToolName) ||
-		strings.HasSuffix(name, "/"+agent.DesktopWindowToolName)
+	for _, tool := range []string{agent.DesktopWindowToolName, agent.PhoneScreenshotTool} {
+		if name == tool || strings.HasSuffix(name, "__"+tool) || name == "mcp_godbot_"+tool || strings.HasSuffix(name, ":"+tool) || strings.HasSuffix(name, "/"+tool) {
+			return true
+		}
+	}
+	return false
 }

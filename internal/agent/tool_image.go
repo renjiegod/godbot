@@ -16,6 +16,7 @@ type nextToolImages struct {
 	provider, model string
 	byMessage       map[string]*ToolImage
 	observeOnly     bool
+	phone, desktop  bool
 }
 
 func (x *Executor) keepToolImages(ctx context.Context, step *turns.Step, route Route, images *nextToolImages) {

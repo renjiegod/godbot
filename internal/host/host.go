@@ -170,6 +170,7 @@ type Runtime struct {
 	connectors       *connectorHub
 	browsers         *browserViews
 	computers        *computercontrol.Controller
+	phoneControl     phoneControl
 	workbenches      *workbench.Controller
 	remoteBots       *remoteBotMail
 	relayAccount     *relayaccount.Manager
@@ -390,6 +391,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	if cfg.AccountPhone != nil {
 		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
+		cfg.AccountPhone.SetPhoneControl(r.phoneRPC)
 	}
 	return r, nil
 }
@@ -463,10 +465,12 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	if r.cfg.AccountPhone != nil {
+		r.cfg.AccountPhone.SetWorkbenchBots(nil)
+		r.cfg.AccountPhone.SetPhoneControl(nil)
+	}
+	r.phoneControl.close()
 	if r.remoteBots != nil {
-		if r.cfg.AccountPhone != nil {
-			r.cfg.AccountPhone.SetWorkbenchBots(nil)
-		}
 		r.remoteBots.close()
 	}
 	if r.memory.stopReview != nil {
@@ -529,6 +533,7 @@ func (r *Runtime) saveLocked(ctx context.Context, effects ...func(*store.WriteTx
 }
 
 func (r *Runtime) announceTeamSaved() {
+	r.phoneControl.teamSaved(r.st)
 	r.conversations.Add(1)
 	r.publish("revision", map[string]any{"revision": r.st.revision})
 	if r.board != nil {

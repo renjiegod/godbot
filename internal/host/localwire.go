@@ -121,6 +121,7 @@ func (x routedExecutor) PreStep(ctx context.Context, step *turns.Step) (turns.Pr
 		}
 		return decision, nil
 	}
+	x.r.phoneControl.admit(step.SessionID, step.Turn, messages)
 	// Session reminders are logged. Memory is attached only at dispatch.
 	var front []turns.Message
 	if step.Number <= 1 {

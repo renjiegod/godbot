@@ -55,6 +55,8 @@ func reply(value any, err error) team.Reply {
 // reports false for an endpoint the read path answers.
 func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
 	switch endpoint {
+	case "phone-control":
+		return r.phoneControlSettings(ctx, caller, body), true
 	case "bot-directory":
 		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
 	case "chat-input-status":
@@ -822,6 +824,14 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	caller := team.RPCCaller(ctx)
 	if nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
 		principal = mustJSON(object{"userId": nativeWindowOwnerID})
+	}
+	if scope := r.phoneInputScope(ctx, caller, sessionID); scope != "" {
+		fields := object{}
+		if len(principal) > 0 {
+			_ = json.Unmarshal(principal, &fields)
+		}
+		fields["phoneScope"] = scope
+		principal = mustJSON(fields)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()

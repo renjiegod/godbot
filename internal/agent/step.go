@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
@@ -117,7 +118,19 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 			// unrelated tools and unreviewed model replay out of the response.
 			req.Tools = make([]llm.ToolSchema, 0, len(desktopTools))
 			desktopOnly = make(map[string]Tool, len(desktopTools))
-			for _, tool := range desktopTools {
+			selected := desktopTools
+			if images.phone {
+				// A private frame must never let content on one device drive another.
+				selected = nil
+				if !images.desktop {
+					for _, tool := range tools {
+						if strings.HasPrefix(tool.Definition().Name, "phone_") {
+							selected = append(selected, tool)
+						}
+					}
+				}
+			}
+			for _, tool := range selected {
 				schema := tool.Definition()
 				req.Tools = append(req.Tools, schema)
 				desktopOnly[schema.Name] = tool

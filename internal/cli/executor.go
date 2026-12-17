@@ -56,6 +56,7 @@ type Binding struct {
 	StrictACP     bool
 	ACPProfileKey string
 	desktopTools  []llm.ToolSchema
+	phoneScope    string
 }
 
 // ExecutorConfig wires an Executor.
@@ -77,6 +78,8 @@ type ExecutorConfig struct {
 	// Tools are the session's tools; the team server offers those TeamTool names.
 	Tools    agent.Toolset
 	TeamTool func(name string) bool
+	// PhoneScope rotates the loopback tool server for each direct phone grant.
+	PhoneScope func(sessionID string) string
 	// SecretCommand is bound only to a private, direct local CLI step.
 	SecretCommand func(sessionID string) agent.Tool
 	// Bridge is the schema the team server lists a tool with (a connector tool's
@@ -240,6 +243,9 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 // StepBound runs a step using the binding selected by host admission.
 func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (turns.StepEnd, error) {
 	claimed := step.Messages
+	if x.cfg.PhoneScope != nil && b.Sandbox == nil && !isBackground(claimed) {
+		b.phoneScope = x.cfg.PhoneScope(step.SessionID)
+	}
 	var desktopTools, localTools []agent.Tool
 	for _, tool := range x.desktopToolsForStep(step, b) {
 		if tool.Definition().Name == agent.DesktopWindowToolName {
@@ -770,8 +776,16 @@ func (x *Executor) teamTools(sessionID, scope string) []llm.ToolSchema {
 	if err != nil {
 		return out
 	}
+	phoneOK := false
+	if x.cfg.PhoneScope != nil && strings.Contains(scope, "\x00phone:") {
+		phone := x.cfg.PhoneScope(sessionID)
+		phoneOK = phone != "" && strings.HasSuffix(scope, "\x00phone:"+phone)
+	}
 	for _, tool := range tools {
 		schema := tool.Definition()
+		if strings.HasPrefix(schema.Name, "phone_") && !phoneOK {
+			continue
+		}
 		if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
 			continue
 		}

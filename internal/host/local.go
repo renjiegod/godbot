@@ -110,7 +110,14 @@ func newLocalAgents(r *Runtime) *localAgents {
 		},
 		// The team tools, and the connector tools a session may use, expanded for
 		// the CLI (connector-tools.js forStep).
-		TeamTool: func(name string) bool { return teamToolName(name) || r.connectors.isTool(name) },
+		PhoneScope: func(id string) string {
+			binding := r.phoneBinding(id)
+			if binding.grant == nil || binding.paused || binding.turn == 0 {
+				return ""
+			}
+			return binding.scope
+		},
+		TeamTool: func(name string) bool { return teamToolName(name) || isPhoneTool(name) || r.connectors.isTool(name) },
 		Bridge:   r.connectors.bridge,
 		Listed: func(sessionID string, names []string) {
 			if route, ok := l.routeOf(sessionID); ok {

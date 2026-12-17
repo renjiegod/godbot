@@ -119,6 +119,7 @@ export function ConversationTools({ bot, room, sessionId, roster, actions, useSe
     current && h(NewSessionButton, { bot, roster, actions, sessionId, disabledReason: newSessionDisabledReason }),
     bot && (current || viewedPart) && h(SessionMenu, { bot, roster, actions, useSessions, useWork, viewedPart }),
     room && h(GroupSearchButton, { room, actions, disabledReason }),
+    actions.godbot?.phoneButton?.(bot, sessionId, roster, actions),
     actions.godbot?.computerButton?.(bot, sessionId, roster, actions, useComputer),
     actions.godbot?.browserButton?.(bot, sessionId, roster),
     actions.godbot?.nativeButton?.(bot, sessionId, roster, actions, terminalActive),

@@ -70,6 +70,7 @@ const phoneCases = Object.fromEntries(['PHONE', 'PHONE-PAGES'].map(id => {
   const file = 'cases/' + id + '.mjs'
   return [id, { file, frozen: file, scope: 'full' }]
 }))
+phoneCases['PHONE-CONTROL'] = { file: 'go/PHONE-CONTROL.mjs', scope: 'go-phone-control' }
 const goAndroid = values.host === 'go' && values.suite === 'android'
 const androidGoCases = Object.fromEntries(androidCases.map(id => {
   const file = 'cases/' + id + '.mjs'

@@ -1781,6 +1781,13 @@
       "behavior": "Preserve individual mentions in deferred posts, record delivery by message, bound automatic calls and return requested reports. Stage work uses the room cards.",
       "dataFormat": "Optional group ledger parent, delivery records, deferred posts and bounded report deduplication keys. Existing room and work-board history remain readable.",
       "goTask": "GB-661 exercises addressed photos, stop, rework and evidence, report routing, thread search and paired mobile updates."
+    },
+    {
+      "delta": "54b04ec48b16419e3f5ced711be9c7e6bee951de7403bfea3ad04b6de70230a4",
+      "contract": "The Go host offers phone-control-v1 on authenticated team phone links. Browser owners choose a per-Bot ceiling and phones approve one private session.",
+      "behavior": "Bound phone tools to direct owner input. Check the session and each individual action before dispatch. Keep image bytes out of chat history. Allow a native send delay while pacing encrypted relay fragments.",
+      "dataFormat": "Optional phoneControl on a Bot stores a device ID and access level. Grants and pending actions are in memory. Existing pairing keys, link frames and mobile API version are unchanged.",
+      "goTask": "GB-666 covers Android and Web consent, tool policies, device isolation, handoff and revocation with PHONE-CONTROL, Go race tests and a paired test APK."
     }
   ]
 }

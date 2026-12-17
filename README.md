@@ -138,6 +138,8 @@ These examples reflect the projects’ own READMEs. Follow the project links for
 
 Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](https://github.com/renjiegod/godbot-app#remote-access)
 
+To let a Bot operate an Android app, open **Settings → Phone control** on the phone. In the Web workbench, select the device under **Bot details → Phone**. Choose the allowed apps and confirm on the phone. Each session lasts up to ten minutes. Stop it anytime from the floating bar. [Phone access and limits](docs/go-rewrite/phone-control.md)
+
 On supported relays, use **File Transfer Assistant** to send text, links, and files between devices on your account. Pick them up later. The default retention period is seven days.
 
 <p align="center">
