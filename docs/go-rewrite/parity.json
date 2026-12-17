@@ -1725,6 +1725,13 @@
       "behavior": "Clients render complete diagrams locally. Incomplete, invalid and over-limit diagrams retain the original code.",
       "dataFormat": "The Go host stores and forwards the same Markdown. No change to chat fields, storage or mobile protocol.",
       "goTask": "GB-652 covers local and paired chats, source copying, zoom and fallback with Web and Android clients."
+    },
+    {
+      "delta": "bfd05425e27a6b1f09029daf78e9a80895744db6e4a82db78036174fc9f4fb23",
+      "contract": "The generated JavaScript host build ID hashes the current host and shared sources.",
+      "behavior": "Rebuilding the JavaScript package records the fingerprint that includes the shared Mermaid module.",
+      "dataFormat": "The build ID remains a string. The generated value is refreshed.",
+      "goTask": "GB-652 checks a reproducible JavaScript build and uses the Go source commit for standalone release identity."
     }
   ]
 }
