@@ -1211,6 +1211,15 @@ export function Memory({ route, navigation }: any) {
   return <MemoryView key={`${computer?.hostDeviceId ?? ''}:${scope}:${route.params?.id ?? ''}`} route={route} navigation={navigation} />
 }
 
+type MemoryHistoryRow = {
+  id: string; time: string; op: string; scope: string; text: string; previous?: string
+  reason?: string; kept?: string; restored: boolean
+}
+type MemoryHistory = { rows: MemoryHistoryRow[]; more: string | null }
+const memoryReasons: Record<string, string> = {
+  duplicate: 'Same fact', superseded: 'Replaced by a correction', completed: 'Completed task', expired: 'Expired note',
+}
+
 function MemoryView({ route, navigation }: any) {
   const { p } = useTheme()
   const { call, team, online } = useTeam()
@@ -1224,9 +1233,10 @@ function MemoryView({ route, navigation }: any) {
   const owner = useMemo(() => isSection ? { sectionId: id } : isGroup ? { roomId: id } : { botId: id }, [id, isGroup, isSection])
   const [savingPolicy, setSavingPolicy] = useState(false)
   const [view, setView] = useState<{ context?: {
-    mode: 'auto' | 'godbot' | 'inherit'; off: boolean
+    mode: 'auto' | 'godbot' | 'inherit'; off: boolean; upkeep?: boolean
+    review?: { checked: boolean; count: number; at: number } | null
     last?: { native: 'disabled' | 'none' | 'unknown' | 'inherit'; route: string; at: number; chars: number; entries: { scope: string; id: string; topic?: string; chars: number }[] }
-  }; summary?: { text?: string; at?: number } | string | null; entries?: { scope: string; topic: string | null; text: string; added?: string | null; by?: string | null; source?: string | null }[]; error?: string | null } | null>(null)
+  }; summary?: { text?: string; at?: number } | string | null; entries?: { scope: string; topic: string | null; text: string; protected?: boolean; added?: string | null; by?: string | null; source?: string | null }[]; error?: string | null } | null>(null)
   const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null)
   const [savingDescription, setSavingDescription] = useState(false)
   const [asking, setAsking] = useState(false)
@@ -1245,6 +1255,22 @@ function MemoryView({ route, navigation }: any) {
     }, e => { if (latestView.current === ticket) failed(e) })
   }, [call, owner, memoryEnabled])
   useEffect(() => { load() }, [load, team?.revision])
+  const [history, setHistory] = useState<MemoryHistory | null>(null)
+  const [reviewing, setReviewing] = useState(false)
+  const [changing, setChanging] = useState(false)
+  const historyAction = async (op: 'open' | 'more' | 'undo' | 'tidy', rowId?: string) => {
+    if (changing || !online || (!writable && (op === 'tidy' || op === 'undo'))) return
+    setError(null)
+    setChanging(true)
+    setReviewing(op === 'tidy')
+    try {
+      if (op === 'tidy') await call('memory-tidy', owner)
+      if (op === 'undo') await call('memory-restore', { ...owner, id: rowId })
+      const page = await call('memory-history', { ...owner, ...(op === 'more' ? { before: history?.more } : {}) }) as MemoryHistory
+      setHistory(op === 'more' && history ? { ...page, rows: [...history.rows, ...page.rows] } : page)
+    } catch (reason) { failed(reason as Error) }
+    finally { setChanging(false); setReviewing(false); load() }
+  }
   const policy = view?.context
   const last = policy?.last
   const savePolicy = async (patch: Record<string, unknown>) => {
@@ -1257,7 +1283,7 @@ function MemoryView({ route, navigation }: any) {
   }
   const modes = {
     auto: ['Automatic selection', 'Private chats inherit local memory. Shared tasks request native memory off when supported.'],
-    godbot: ['Godbot only', 'Disable native memory. Unsupported local Agents cannot start in this mode.'],
+    godbot: ['Godbot only', policy?.upkeep === undefined ? 'Disable native memory. Unsupported local Agents cannot start in this mode.' : 'Native memory is off by default. Agents without this control cannot start in this mode.'],
     inherit: ['Inherit local memory', 'Use the Agent’s own memory settings, including on shared tasks.'],
   }
   const nativeState = { disabled: 'Native memory off requested', inherit: 'Native memory inherited', unknown: 'Native memory control unavailable', none: 'Direct model' }
@@ -1315,10 +1341,28 @@ function MemoryView({ route, navigation }: any) {
         {!isGroup && !isSection && view && <Section label={t('Memory mode')}>
           {policy ? <>
             {Object.entries(modes).map(([key, [title, hint]]) => <Row key={key} label={t(title)} value={policy.mode === key ? '✓' : ''} hint={policy.mode === key ? t(hint) : undefined}
-              disabled={!writable || savingPolicy} onPress={() => void savePolicy({ memoryMode: key })} />)}
+              disabled={!writable || savingPolicy || changing} onPress={() => void savePolicy({ memoryMode: key })} />)}
             <Row label={t('Use Godbot memory')} hint={t('Project rules still apply. Changes take effect on the next request.')} value={policy.off ? t('Off') : t('On')}
-              disabled={!writable || savingPolicy} onPress={() => void savePolicy({ memoryOff: !policy.off })} />
+              disabled={!writable || savingPolicy || changing} onPress={() => void savePolicy({ memoryOff: !policy.off })} />
           </> : <Row label={t('Update the host to manage memory mode.')} disabled />}
+        </Section>}
+        {policy?.upkeep !== undefined && <Section label={t('Memory upkeep')}>
+          <Row label={t('Memory upkeep')} hint={t('Checks personal notes on save and daily when idle. Model checks may use tokens.')}
+            value={policy.upkeep ? t('On') : t('Off')} disabled={!writable || savingPolicy || changing || policy.off}
+            onPress={() => void savePolicy({ memoryUpkeepOff: policy.upkeep })} />
+          <Row label={t(reviewing ? 'Reviewing notes…' : 'Tidy now')} disabled={!writable || savingPolicy || changing || !policy.upkeep || policy.off}
+            hint={policy.review ? [new Date(policy.review.at).toLocaleString(), t(policy.review.checked ? 'Model and local checks' : 'Local checks only'), t('{count} changes', { count: policy.review.count })].join(' · ') : undefined}
+            onPress={() => void historyAction('tidy')} />
+          <Row label={t(history ? 'Hide history' : 'Change history')} disabled={!online || changing}
+            onPress={() => history ? setHistory(null) : void historyAction('open')} />
+          {history?.rows.length === 0 && <Row label={t('No changes yet')} />}
+          {history?.rows.map(row => <Row key={row.id}
+            label={row.op === 'remove' ? t('Removed: {text}', { text: row.text }) : row.op === 'replace' ? t('Updated: {text}', { text: row.text }) : t('Added: {text}', { text: row.text })}
+            hint={[t(scopes[row.scope] ?? row.scope), new Date(row.time).toLocaleString(), row.reason && memoryReasons[row.reason] ? t(memoryReasons[row.reason]) : '',
+              row.kept ? t('Kept #{id}', { id: row.kept }) : '', row.previous ? t('Previously {text}', { text: row.previous }) : ''].filter(Boolean).join(' · ')}
+            value={t(row.restored ? 'Undone' : 'Undo')} disabled={!writable || changing || row.restored}
+            onPress={() => confirmDanger(t('Undo this change'), t('Undo'), () => void historyAction('undo', row.id), row.text)} />)}
+          {history?.more ? <Row label={t('Load more')} disabled={!online || changing} onPress={() => void historyAction('more')} /> : null}
         </Section>}
         {policy && <Section label={t('Last prepared context')}>
           <Row label={last ? t(nativeState[last.native] ?? nativeState.unknown) : t('No request recorded since startup')} hint={last ? [last.route, new Date(last.at).toLocaleString(), t('Godbot context · {count} characters', { count: last.chars })].join(' · ') : undefined} />
@@ -1338,7 +1382,7 @@ function MemoryView({ route, navigation }: any) {
           {view === null && !error ? <Row label={t('Loading…')} disabled /> : null}
           {(view?.entries ?? []).map((entry, i) => {
             const by = entry.source === 'memory panel' ? t('by you') : entry.by ? t('by {name}', { name: entry.by }) : null
-            const meta = [entry.added, by].filter(Boolean).join(' · ')
+            const meta = [entry.added, by, entry.protected ? t('Restored and protected') : null].filter(Boolean).join(' · ')
             return (
               <Pressable key={i} accessibilityRole="button" disabled={!writable} onPress={() => openEditor({ index: i, scope: entry.scope, topic: entry.topic ?? '', text: entry.text })} style={styles.row}>
                 <View style={{ flex: 1 }}>
