@@ -64,6 +64,10 @@ Open **Remote Access** in the drawer or on the welcome screen. Enable access on 
 
 Switching the app to the background ends the remote desktop or terminal session. Your Bots keep running on the computer.
 
+## Work history
+
+Go to **Bot details → Work history** to find past results by item ID, title or a phrase in the report. Tap a match to open the current card. Search uses your paired host’s board, independently of automatic memory. Update the host if this view is unavailable.
+
 ## Memory
 
 Open **Bot details → Memory** on a paired computer with memory upkeep support. The host defaults to **Godbot only** unless a mode was explicitly saved. For Agents that cannot disable native memory, choose **Automatic selection** or **Inherit local memory** to run them. **Memory upkeep** checks personal notes on save and daily when idle. Model checks can consume tokens. Use **Tidy now** to run a review and **Change history** to see a correction or undo a change on the computer.
