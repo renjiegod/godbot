@@ -251,6 +251,7 @@ export function apply(ctx, godbot) {
   const LIVE_FIELDS = [
     ['partsRunning', {}], ['agentRoutes', {}], ['botGoalWaits', {}], ['nativeTerminals', null],
     ['newSessions', {}], ['emptyParts', {}], ['partTitles', {}], ['partActivity', {}],
+    ['forkModes', {}], ['sessionForks', {}],
     ['secretStore', {}], ['secrets', []], ['connectors', []], ['capabilityStatuses', {}],
     ['phone', null], ['learning', {}], ['learningSettled', {}], ['btwCards', {}],
     ['sideChats', {}], ['imStatus', {}], ['imVia', {}],

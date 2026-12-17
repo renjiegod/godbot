@@ -73792,6 +73792,8 @@ function apply(ctx, godbot) {
     ["emptyParts", {}],
     ["partTitles", {}],
     ["partActivity", {}],
+    ["forkModes", {}],
+    ["sessionForks", {}],
     ["secretStore", {}],
     ["secrets", []],
     ["connectors", []],
