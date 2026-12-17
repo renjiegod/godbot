@@ -5,17 +5,10 @@ import { prepareProviderAccounts } from '../fixtures/provider-account-setup.mjs'
 import { until } from '../host.mjs'
 import { openProviderSettingsFromTeam } from '../provider-settings.mjs'
 
-// E13 (cases/E13.mjs) on the Go host without its sandbox accounts (P6): the frozen
-// file stops at E13.mjs:90, the sandbox settings page. Here the same fixture CLIs,
-// the same page and the same actions, in E13's order, minus every step that reads
-// or writes a sandbox account: the provider list shows each provider once and the
-// three account-capable CLIs their host account as the default (E13.mjs:107-119,
-// the host account of its three), OpenCode keeps its own setup and names the
-// synthetic CLI (120-123), Refresh finds a CLI installed after start (126-131), and
-// a custom ACP agent is added, listed on the usage page, renamed with the same id
-// and removed after a confirmation (checkCustomAgent, 39-66); browsing powered on
-// no guest (133-134); the New Bot picker offers Antigravity once and saves a Bot on
-// it (184-196, with the host account); nothing asked the model (240).
+// Run the provider settings flow with sandbox accounts disabled. Each of the
+// four supported CLIs must expose only its local default account. The Goose
+// CLI installed during the test has independent settings. Browsing the list
+// must leave the guest stopped and must never contact a model.
 const routes = { antigravity:'local-antigravity', claude:'local-claude-code', codex:'local-codex-cli' }
 const selector = (kind, value) => '[' + kind + '="' + value + '"]'
 
@@ -75,8 +68,7 @@ async function checkCustomAgent(host,view) {
 export default async function run({ makeHost, candidate, note, scratch }) {
   const registry = join(scratch,'provider-settings-fixture')
   await mkdir(registry,{mode:0o700})
-  // The fixture also writes two sandbox manifests: the Go host has no sandbox
-  // accounts yet (P6) and never reads them.
+  // Register the fixture manifests without opting in to sandbox accounts.
   const host = await makeHost({env:{GODBOT_SANDBOX_ACCOUNTS_DIR:registry}})
   const fixture = await prepareProviderAccounts(scratch,host,registry)
   await host.install(candidate)
@@ -96,13 +88,17 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   }
   assert.equal(await view.locator('[data-provider-route^="local-sandbox-"]').count(),0,'account-specific routes do not duplicate providers')
   const upstream = await openDetail(view,'local-opencode')
-  assert.equal(await upstream.locator('[data-account-id]').count(),0,'unrelated ACP providers retain their own setup')
+  await entry(upstream,'local').waitFor()
+  const openCodeAccounts = await upstream.locator('[data-account-id]').evaluateAll(nodes => nodes.map(node => node.dataset.accountId))
+  assert.deepEqual(openCodeAccounts,['local'],'OpenCode shows its local account without other providers’ sandbox accounts')
+  assert.equal(await entry(upstream,'local').getAttribute('data-account-default'),'true')
   assert.ok((await upstream.innerText()).includes(join(host.bin,'opencode')),'upstream executable is the synthetic CLI')
   await back(view)
   await writeFile(join(host.bin,'goose'),'#!/bin/sh\necho "Goose fixture 1.0"\n',{mode:0o700})
   await view.locator('[data-agent-action="refresh"]').click()
   await until(() => row(view,'local-goose').isVisible(),'refresh discovers newly installed synthetic provider')
   const discovered = await openDetail(view,'local-goose')
+  assert.equal(await discovered.locator('[data-account-id]').count(),0,'unrelated ACP providers retain their own setup')
   assert.ok((await discovered.innerText()).includes(join(host.bin,'goose')))
   await back(view)
   const custom = await checkCustomAgent(host,view)
