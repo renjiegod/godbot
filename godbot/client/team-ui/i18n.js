@@ -1942,6 +1942,7 @@ const ZH = {
   'Reviewing notes…': '正在整理记忆…',
   'Model and local checks': '模型和本地检查',
   'Local checks only': '仅本地检查',
+  '1 change': '1 条更改',
   '{count} changes': '{count} 条更改',
   'Same fact': '重复记忆',
   'Replaced by a correction': '已被新记录替代',

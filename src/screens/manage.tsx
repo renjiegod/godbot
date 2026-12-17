@@ -1351,7 +1351,7 @@ function MemoryView({ route, navigation }: any) {
             value={policy.upkeep ? t('On') : t('Off')} disabled={!writable || savingPolicy || changing || policy.off}
             onPress={() => void savePolicy({ memoryUpkeepOff: policy.upkeep })} />
           <Row label={t(reviewing ? 'Reviewing notes…' : 'Tidy now')} disabled={!writable || savingPolicy || changing || !policy.upkeep || policy.off}
-            hint={policy.review ? [new Date(policy.review.at).toLocaleString(), t(policy.review.checked ? 'Model and local checks' : 'Local checks only'), t('{count} changes', { count: policy.review.count })].join(' · ') : undefined}
+            hint={policy.review ? [new Date(policy.review.at).toLocaleString(), t(policy.review.checked ? 'Model and local checks' : 'Local checks only'), policy.review.count === 1 ? t('1 change') : t('{count} changes', { count: policy.review.count })].join(' · ') : undefined}
             onPress={() => void historyAction('tidy')} />
           <Row label={t(history ? 'Hide history' : 'Change history')} disabled={!online || changing}
             onPress={() => history ? setHistory(null) : void historyAction('open')} />
