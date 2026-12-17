@@ -594,6 +594,7 @@ type acpSession struct {
 	mode            string
 	compactions     int
 	openCodeReplies openCodeReplies
+	teamTools       bool
 }
 
 func (a *acpProto) serversFor(m *MCP, mode string) []any {
@@ -704,6 +705,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID, cwd: o.Cwd,
 		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
+	o.transportSelected = func(mode string) { s.teamTools = mode != "none" }
 	p, err := a.attach(ctx, s, o)
 	if err != nil {
 		return nil, err
@@ -722,7 +724,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	var listed acpSessionInfo
 	decodeErr := json.Unmarshal(reply, &listed)
-	if o.StrictACP && (decodeErr != nil || string(reply) == "null" || (o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "")) {
+	if decodeErr != nil || string(reply) == "null" || (o.StrictACP && o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "") {
 		_ = s.release(ctx, false)
 		return nil, coded(CodeError, "the agent did not confirm the requested ACP session")
 	}
@@ -822,15 +824,13 @@ func (s *acpSession) missingAntigravityCatalog(listed acpSessionInfo, model stri
 }
 
 func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
-	ladder := a.mcpLadder(o.MCP, o.StrictACP)
+	ladder := a.mcpLadder(o.MCP, o.StrictACP || o.RequireTeamTools)
 	var last error
 	for i, mode := range ladder {
 		reply, err := p.request(ctx, "session/new", map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode)}, 60*time.Second)
 		if err == nil {
-			if o.MCP != nil {
-				a.mu.Lock()
-				a.caps.mcp = mode
-				a.mu.Unlock()
+			if o.transportSelected != nil {
+				o.transportSelected(mode)
 			}
 			return reply, nil
 		}
@@ -838,9 +838,12 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 		if auth := acpSignInFailure(err); auth != nil {
 			return nil, auth
 		}
-		if o.MCP == nil || acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) || i == len(ladder)-1 {
+		if o.MCP == nil || !retryMCPTransport(err) || i == len(ladder)-1 {
 			return nil, err
 		}
+	}
+	if last == nil {
+		last = coded(CodeError, "no supported transport for required Godbot tools")
 	}
 	return nil, last
 }
@@ -855,13 +858,11 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 	}
 	a.mu.Unlock()
 	var last error
-	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP) {
+	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP || o.RequireTeamTools) {
 		reply, err := p.request(ctx, method, map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode), "sessionId": o.ResumeID}, 30*time.Second)
 		if err == nil {
-			if o.MCP != nil {
-				a.mu.Lock()
-				a.caps.mcp = mode
-				a.mu.Unlock()
+			if o.transportSelected != nil {
+				o.transportSelected(mode)
 			}
 			if o.StrictACP {
 				return reply, nil
@@ -869,7 +870,10 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 			var listed struct {
 				SessionID string `json:"sessionId"`
 			}
-			if json.Unmarshal(reply, &listed) == nil && listed.SessionID == "" {
+			if json.Unmarshal(reply, &listed) != nil || string(reply) == "null" || (listed.SessionID != "" && listed.SessionID != o.ResumeID) {
+				return nil, coded(CodeError, "the ACP agent did not confirm the requested session. The saved session was retained.")
+			}
+			if listed.SessionID == "" {
 				// Resume replies may omit the id: the session is the one asked for.
 				var fields map[string]json.RawMessage
 				if json.Unmarshal(reply, &fields) != nil || fields == nil {
@@ -884,14 +888,17 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 		if auth := acpSignInFailure(err); auth != nil {
 			return nil, auth
 		}
-		if acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) {
-			return nil, err
+		if nativeSessionGone(err) && !o.StrictACP {
+			return a.newSession(ctx, p, o)
+		}
+		if !retryMCPTransport(err) {
+			break
 		}
 	}
-	if o.StrictACP {
-		return nil, fmt.Errorf("could not load the bound ACP session: %w", last)
+	if last == nil {
+		return nil, coded(CodeError, "no supported transport for required Godbot tools")
 	}
-	return a.newSession(ctx, p, o)
+	return nil, fmt.Errorf("could not load the bound ACP session: %w", last)
 }
 
 func (a *acpProto) sessions() int {

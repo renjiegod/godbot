@@ -15,6 +15,10 @@ if (failOn.split(',').includes(String(run))) process.exit(1)
 
 const resumeAt = process.argv.indexOf('--resume')
 const resumed = resumeAt === -1 ? 'none' : process.argv[resumeAt + 1]
+if (resumed === 'temporarily-busy') {
+  process.stdout.write(JSON.stringify({type:'result',is_error:true,num_turns:0,result:'temporarily busy'})+'\n')
+  process.exit(1)
+}
 if (resumed !== 'none' && gone.split(',').includes(resumed)) {
   process.stderr.write(`No conversation found with session ID: ${resumed}\n`)
   process.stdout.write(`${JSON.stringify({ type: 'result', subtype: 'error_during_execution', duration_ms: 0, duration_api_ms: 0, is_error: true, num_turns: 0, stop_reason: null, session_id: resumed, total_cost_usd: 0, usage: { input_tokens: 0, output_tokens: 0 } })}\n`)

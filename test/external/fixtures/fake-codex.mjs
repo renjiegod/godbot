@@ -555,6 +555,8 @@ process.stdin.on('data', (chunk) => {
       }
       case 'thread/resume': {
         record('thread/resume', params)
+        if (params.threadId === 'temporarily-busy') { send({jsonrpc:'2.0', id, error:{code:-32603,message:'temporarily busy'}}); break }
+        if (params.threadId === 'wrong-thread') { reply(id, {thread:{id:'other-thread'}}); break }
         if (params.threadId === 'missing') { replyError(id, 'thread missing'); break }
         const extra = unknownField(params, THREAD_RESUME)
         if (extra !== undefined) { replyError(id, extra); break }

@@ -53,6 +53,8 @@ type OpenOptions struct {
 	Model               string
 	Effort              string
 	StrictACP           bool
+	RequireTeamTools    bool
+	transportSelected   func(string)
 	// Instructions are the team's instructions: Claude Code appends them to its
 	// system prompt, Codex takes them as a new thread's developer instructions. An
 	// ACP agent reads them in its first prompt (the Runner's replay).
@@ -295,7 +297,7 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 		s.caps.Resume = a.proto.caps.load || a.proto.caps.resume
 		a.proto.mu.Unlock()
 		s.caps.Question = e.Def.Route() == antigravityRoute
-		s.caps.TeamTools = o.MCP != nil && a.proto.mcpMode() != "none"
+		s.caps.TeamTools = o.MCP != nil && a.teamTools
 	}
 	pumpCtx, stop := context.WithCancel(context.Background())
 	s.stop = stop

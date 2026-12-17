@@ -548,6 +548,8 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'session/load': {
+        if (params.sessionId === 'temporarily-busy') { fail(id, 'temporarily busy'); break }
+        if (params.sessionId === 'wrong-thread') { reply(id,{sessionId:'other-thread'});break }
         const servers = params.mcpServers ?? []
         if (rejectMcp && servers.length > 0) { fail(id, 'Invalid params: mcpServers unsupported'); break }
         if (rejectHttpMcp && servers.some(entry => entry.type === 'http')) { fail(id, 'Invalid params: http mcp unsupported'); break }

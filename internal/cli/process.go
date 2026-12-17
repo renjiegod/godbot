@@ -39,13 +39,14 @@ type procSpec struct {
 // stay apart from the host and from other CLIs, and stopping it reaches every
 // process it started.
 type process struct {
-	cmd    *exec.Cmd
-	stdin  io.WriteCloser
-	stdout *os.File
-	stderr *tailBuffer
-	pid    int
-	done   chan struct{} // closed once the process has exited and been reaped
-	state  *os.ProcessState
+	cmd        *exec.Cmd
+	stdin      io.WriteCloser
+	stdout     *os.File
+	stderr     *tailBuffer
+	stderrDone chan struct{}
+	pid        int
+	done       chan struct{} // closed once the process has exited and been reaped
+	state      *os.ProcessState
 
 	writeMu sync.Mutex
 
@@ -95,9 +96,10 @@ func startProcess(spec procSpec) (*process, error) {
 	}
 	outW.Close()
 	errW.Close()
-	p := &process{cmd: cmd, stdin: stdin, stdout: outR, stderr: &tailBuffer{limit: 4000}, pid: cmd.Process.Pid, signalFirst: spec.SignalFirst,
+	p := &process{cmd: cmd, stdin: stdin, stdout: outR, stderr: &tailBuffer{limit: 4000}, stderrDone: make(chan struct{}), pid: cmd.Process.Pid, signalFirst: spec.SignalFirst,
 		done: make(chan struct{}), descendants: map[int]string{}}
 	go func() {
+		defer close(p.stderrDone)
 		var output io.Writer = p.stderr
 		if spec.DiscardStderr {
 			output = io.Discard

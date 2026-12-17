@@ -496,6 +496,19 @@ func (s *claudeSession) onLine(raw []byte) {
 		// A resume of a conversation the CLI no longer has ends at once, before init
 		// and with no turn; the CLI exits next.
 		if s.resumeID != "" && s.cliSessionID == "" && line.IsError && (line.NumTurns == nil || *line.NumTurns == 0) {
+			// stdout and stderr are independent. The "no conversation" result
+			// sometimes has no text, so allow the short-lived CLI to flush stderr.
+			if len(line.Result) == 0 || decode[string](line.Result) == "" {
+				select {
+				case <-s.proc.stderrDone:
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+			if !noConversation.MatchString(decode[string](line.Result)) && !noConversation.MatchString(s.proc.stderr.String()) {
+				s.isDead = true
+				s.emit(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, firstNonEmpty(decode[string](line.Result), "Claude Code could not resume the saved conversation")), dead: true})
+				return
+			}
 			s.resumeMissing = true
 			s.isDead = true
 			s.emit(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeExit, s.name()+" no longer has this conversation"), dead: true})

@@ -851,15 +851,20 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 		c.mu.Unlock()
 		reply, err := p.request(ctx, "thread/resume", resume, 30*time.Second)
 		if err == nil {
+			var result struct{ Thread struct{ ID string } }
+			if json.Unmarshal(reply, &result) != nil || result.Thread.ID != o.ResumeID {
+				c.drop(thread)
+				return nil, coded(CodeError, "Codex did not confirm the requested thread. The saved thread was retained.")
+			}
 			c.remember(thread, reply)
 			c.mu.Lock()
 			thread.resetEffort = true
 			c.mu.Unlock()
 			return thread, nil
 		}
-		if DeliveryUnknown(err) {
+		if !nativeSessionGone(err) {
 			c.drop(thread)
-			return nil, err
+			return nil, fmt.Errorf("could not resume the saved Codex thread: %w", err)
 		}
 		// The thread is gone: a new one takes the conversation, which the Runner
 		// replays into it.

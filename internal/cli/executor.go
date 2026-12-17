@@ -93,7 +93,8 @@ type ExecutorConfig struct {
 	Background func(sessionID, nativeTurnID, reply string) bool
 	// Native receives the CLI's own tool calls of a running turn (the execution
 	// history the chat and turn-process read).
-	Native func(sessionID string, turn int64, tool ToolEvent)
+	Native            func(sessionID string, turn int64, tool ToolEvent)
+	RequiresTeamTools func(sessionID string) bool
 	// NativeQuestion waits for an owner response. AsyncQuestion posts a
 	// non-blocking card whose answer will be a new message.
 	NativeQuestion func(ctx context.Context, sessionID string, request Request) Answer
@@ -435,6 +436,12 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.mu.Unlock()
 	t := Turn{claimed: WithoutMemory(conversationOf(claimed)), SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
 		Account: b.Account, Sandbox: b.Sandbox, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+	t.RequireTeamTools = x.cfg.RequiresTeamTools != nil && x.cfg.RequiresTeamTools(sessionID)
+	for _, m := range claimed {
+		if decode[string](decode[map[string]json.RawMessage](m.Source)["workItemId"]) != "" {
+			t.RequireTeamTools = true
+		}
+	}
 	attemptedBarrier := false
 	if b.StrictACP {
 		t.ACPProfileKey, t.ACPInput = b.ACPProfileKey, conversationOf(claimed)

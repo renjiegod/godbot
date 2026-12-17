@@ -124,8 +124,12 @@ func newLocalAgents(r *Runtime) *localAgents {
 				r.connectors.listed(sessionID, route, names)
 			}
 		},
-		Background:     l.background,
-		Native:         r.history.native,
+		Background: l.background,
+		Native:     r.history.native,
+		RequiresTeamTools: func(id string) bool {
+			origin := r.engine.CurrentOrigin(id)
+			return origin.Unattended || origin.DelegatedBy != "" || origin.RemoteBot || origin.Kind == "handoff" || origin.Kind == "workflow"
+		},
 		NativeQuestion: r.askNativeQuestion,
 		AsyncQuestion:  r.postAsyncQuestion,
 		Observe: func(sessionID string, e cli.Event) {

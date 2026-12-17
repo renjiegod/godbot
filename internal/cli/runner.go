@@ -125,19 +125,20 @@ func containsInventory(next, previous map[[sha256.Size]byte]struct{}) bool {
 
 // Turn is a turn the engine asks a CLI Bot to run.
 type Turn struct {
-	claimed      []llm.Message
-	context      TurnContext
-	SessionID    string
-	TurnID       string
-	Route        string
-	Model        string
-	Effort       string
-	Preset       Preset
-	Cwd          string
-	Account      *Account
-	Sandbox      *sandbox.Target
-	Instructions string
-	MCP          *MCP
+	claimed          []llm.Message
+	context          TurnContext
+	SessionID        string
+	TurnID           string
+	Route            string
+	Model            string
+	Effort           string
+	Preset           Preset
+	Cwd              string
+	Account          *Account
+	Sandbox          *sandbox.Target
+	Instructions     string
+	MCP              *MCP
+	RequireTeamTools bool
 	// Messages is the conversation as the engine holds it, ending with this turn's
 	// input. What the CLI has read (Record.Handed) is not sent again; a new or
 	// unresumable native session is replayed the last 12 messages or 24 KB.
@@ -387,7 +388,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	// Reopen the native session when its preset, folder or tool endpoint changes.
 	// A model change retunes the live session where the CLI supports it.
 	resetACP := def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
-	reopen := lv.session != nil && (changed || lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || resetACP)
+	reopen := lv.session != nil && (changed || lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || turn.RequireTeamTools && !lv.session.Capabilities().TeamTools || resetACP)
 	if liveClaude, ok := nativeOf[*claudeSession](lv.session); ok {
 		reopen = reopen || liveClaude.lifecycleSettingsChanged(turn.Effort, turn.Options)
 	}
@@ -504,7 +505,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
-		o := OpenOptions{DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
@@ -581,6 +582,15 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		session = opened
 	}
 
+	if turn.MCP != nil && lv.def.Kind == KindACP && !session.Capabilities().TeamTools {
+		if turn.RequireTeamTools || strict || turn.Delivery != nil {
+			return coded(CodeError, "this task requires Godbot tools, but the agent did not accept the MCP connection")
+		}
+		r.notice(lv, turn.TurnID, "Godbot tools unavailable", "This conversation has no team tools. Delegation and work board actions are unavailable.")
+	}
+	if newSession && resume != "" {
+		r.notice(lv, turn.TurnID, "Native history unavailable", "The original session was not found. A new session will receive recent conversation history.")
+	}
 	if configurable, ok := session.native.(interface {
 		configureTurn(context.Context, string, map[string]any) error
 	}); ok && !strict {
@@ -868,6 +878,18 @@ func (r *Runner) resolveFile(ctx context.Context, attachment json.RawMessage, gu
 		path, _ = r.cfg.ResolveFile(ref)
 	}
 	return TextInput(agent.FileHandleText(ref, path))
+}
+
+// notice is an execution-history receipt. It stays out of the reply and
+// conversation replay, even for sessions using non-text tools.
+func (r *Runner) notice(lv *live, turnID, title, detail string) {
+	if r.cfg.OnDiagnostic != nil {
+		r.cfg.OnDiagnostic(lv.id, title, map[string]any{"detail": detail})
+	}
+	if r.cfg.OnEvent != nil {
+		output, _ := json.Marshal(detail)
+		r.cfg.OnEvent(lv.id, Event{Type: EventTool, TurnID: turnID, Tool: &ToolEvent{ID: newID(), Name: "Godbot", Title: title, Status: "updated", Output: output}})
+	}
 }
 
 // armTurnLimits starts the stall and timeout clocks of a turn. Callers hold lv.mu.
