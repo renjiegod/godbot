@@ -889,6 +889,20 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
   font: 12px var(--ds-font-family-code);
 }
 
+.gb-mermaid-toolbar { margin-inline-start: auto; white-space: nowrap; }
+.gb-mermaid-image {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 12px;
+  background: white;
+  cursor: zoom-in;
+}
+.gb-mermaid-image img, .gb-mermaid-full { display: block; margin: auto; }
+.gb-mermaid-zoom { display: flex; align-items: center; font-variant-numeric: tabular-nums; }
+.gb-modal-body:has(> .gb-mermaid-full) { background: white; }
+.gb-modal-body img.gb-mermaid-full { max-width: none; height: auto; }
+
 .gb-md-copy-error {
   padding: 6px 12px;
   font-size: 12px;

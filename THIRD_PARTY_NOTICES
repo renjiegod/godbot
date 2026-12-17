@@ -90,6 +90,10 @@ qrcode-generator 2.0.4 (https://github.com/kazuhikoarase/qrcode-generator)
 Copyright (c) 2009 Kazuhiko Arase. QR pairing codes in the browser use this
 MIT-licensed implementation. See the MIT notice in licenses/DS-Bot-NOTICE.txt.
 
+Mermaid
+The browser diagram worker bundles Mermaid (MIT). The worker includes its
+license and third-party notices from the installed package.
+
 xterm.js
 The browser terminal bundles @xterm/xterm and @xterm/addon-fit (MIT).
 Copyright and license texts are in licenses/xterm-MIT.txt.
