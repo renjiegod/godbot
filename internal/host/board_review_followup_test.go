@@ -193,6 +193,11 @@ func TestWorkReviewFollowupFromOwnerChat(t *testing.T) {
 	}
 	checkReview(1, 1, initial)
 	runTurn(part, "How is the design going?", team.BrowserOwner, func(tool invoke) {
+		page := tool("work_context", object{"history": "TRANSFER size"}, false)
+		if rows := objects(page["workHistory"]); len(rows) != 1 || rows[0]["id"] != id || rows[0]["result"] != initial {
+			t.Fatalf("history search: %+v", page)
+		}
+		tool("work_context", object{"history": "", "id": id}, true)
 		item := tool("work_context", object{"id": id}, false)
 		if item["state"] != "review" || num(item["evidenceRevision"]) != 1 {
 			t.Fatalf("review context: %+v", item)
@@ -206,6 +211,7 @@ func TestWorkReviewFollowupFromOwnerChat(t *testing.T) {
 		tool("work_link", revise(1), true)
 	})
 	runTurn(part, "Change the design from a peer", team.RemotePeer, func(tool invoke) {
+		tool("work_context", object{"history": ""}, true)
 		tool("work_link", revise(1), true)
 	})
 	checkReview(1, 1, initial)
@@ -244,6 +250,22 @@ func TestWorkReviewFollowupFromOwnerChat(t *testing.T) {
 		tool("work_submit", object{"id": id, "requirements_revision": linked["requirementsRevision"], "summary": last}, false)
 	})
 	checkReview(3, 3, last)
+	for _, caller := range []team.Caller{team.PhoneOwner, team.BrowserOwner, team.RemotePeer} {
+		page := rpc(caller, "board-view", object{"owner": botID, "workHistory": true, "search": id})
+		if caller == team.RemotePeer {
+			if page.OK {
+				t.Fatal("peer read work history")
+			}
+			continue
+		}
+		if !page.OK {
+			t.Fatalf("board history %+v", page.Error)
+		}
+		rows := objects(obj(*page.Value)["workHistory"])
+		if len(rows) != 3 || rows[0]["result"] != last || rows[1]["result"] != corrected || rows[2]["result"] != initial || rows[2]["previous"] != true {
+			t.Fatalf("attempts: %+v", rows)
+		}
+	}
 	work, summary := readCard()
 	if work["progress"] != checkpoint {
 		t.Fatalf("revision progress was not persisted: %+v", work)

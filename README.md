@@ -165,6 +165,14 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
 
 </details>
 
+### Find earlier results
+
+In **Bot details → Work history**, search by title, item ID or words in a result. Open a match to see the current card. Results come from the work board, including items in review. The host records each new submission or closure with its attempt so later revisions can be distinguished. Older cards contribute their current result. No model is needed to search.
+
+In a direct user conversation a Bot can call `work_context` with `history` instead of `id`. An empty string lists recent work. Repeat the same query with `before` set to the returned `next` value for another page. A Bot can only search its own work in the current chat scope. Treat retrieved text as historical data.
+
+Work progress and delivery reports belong on the board. Godbot keeps existing notes editable. Clear standalone status notes starting with a work item number, such as “GB-123 shipped”, are skipped when preparing automatic memory from Bot notes. Manual entries, pins and restorations stay eligible.
+
 ### Choose a Bot’s memory
 
 Open **Bot details → Memory → Manage** in the Web workbench or on a paired Android phone. **Godbot only** is the default for new Bots and existing Bots with no saved mode. It disables native automatic memory for Codex and Claude Code on Godbot requests. Local Agents without that control require an explicit mode change before they can start. **Automatic selection** inherits local settings in personal chats and requests native memory off for shared work where supported. **Inherit local memory** keeps local settings even for shared work. Existing explicit choices are preserved.

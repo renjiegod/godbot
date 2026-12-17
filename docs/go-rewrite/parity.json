@@ -1767,6 +1767,13 @@
       "behavior": "The fixture Bot explicitly inherits native memory so the routing scenario exercises supported ACP sessions.",
       "dataFormat": "The test uses the existing Bot memoryMode setting.",
       "goTask": "GB-651 verifies ACP routing through initial selection, follow-up, pinning and restart."
+    },
+    {
+      "delta": "f8e78d3100c0f0c75813879b4ff3c439ed54ac5efab84c8224ee53ca116e44b4",
+      "contract": "Go extends board-view with an owner-scoped workHistory read. The Bot work_context tool accepts history and a pagination cursor.",
+      "behavior": "Bot details on Web and Android retrieve past results only on demand. Unknown hosts show an update hint. Explicit delivery updates stay outside long-term context.",
+      "dataFormat": "Optional per-attempt metadata in board_work_log. Existing board cards and memory files remain readable without a migration.",
+      "goTask": "GB-658 checks scope, evidence across revisions, private history, pagination, preserved memory, and opening the original card."
     }
   ]
 }

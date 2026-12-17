@@ -23,6 +23,7 @@ import { ComputerDrawerPane } from './computer.js'
 import { worksInBackground } from './bot-sessions.js'
 import { SessionIdLine } from './copy-id.js'
 import { t } from './i18n.js'
+import { historyCaption, useWorkHistory } from '../../shared/work-board.js'
 import { nativeMode } from '../native-agent-target.js'
 import { useTurnFacts } from './btw.js'
 import { lastClosedTurn } from './btw-model.js'
@@ -368,6 +369,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
       bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, roster, actions, run, hooks: { useComputer }, Switch }) : null,
       bot && tab === 'details' ? [
         h('button', { key: 'work', type: 'button', className: 'bt-soft', onClick: () => actions.openWorkBoard({ filters: { owner: bot.id } }) }, t('View Bot work')),
+        h(WorkHistory, { key: 'history/' + bot.id, bot, actions }),
         h(RunStats, { key: 'stats', bot, part, actions }),
         bot.agentRouting?.mode !== 'auto' ? h('div', { key: 'model', className: 'bt-drawer-model' },
           h('div', { className: 'bt-section-title' }, t('Model')),
@@ -397,4 +399,27 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
       bot && tab === 'browser' ? (actions.godbot?.browserDrawerPane
         ? actions.godbot.browserDrawerPane(bot, sessionId, roster, actions, { useBrowserTabs, useBrowserPages })
         : h(BrowserCards, { bot, sessionId, roster, actions, useBrowserTabs, useBrowserPages })) : null)]
+}
+
+function WorkHistory({ bot, actions }) {
+  const history = useWorkHistory(actions.readWorkHistory, bot.id)
+  return h('div', { className: 'bt-work-history' },
+    h('button', { type: 'button', className: 'bt-soft', 'aria-expanded': history.open,
+      onClick: history.toggle }, t('Work history')),
+    history.open ? h(Fragment, null,
+      h('small', null, t('Past results stay on the board and are only retrieved on request.')),
+      h('input', { type: 'search', maxLength: 160, placeholder: t('Search title, ID or result'),
+        'aria-label': t('Search title, ID or result'), value: history.query,
+        onChange: e => history.change(e.target.value) }),
+      history.busy ? h('small', { role: 'status' }, t('Loading…')) : null,
+      history.error ? h('small', { role: 'alert' }, t(history.error)) : null,
+      history.rows?.length === 0 ? h('small', { role: 'status' }, t('No results')) : null,
+      history.rows?.map(row => h('button', { type: 'button', className: 'bt-work-history-row',
+        key: row.id + '/' + row.attempt, onClick: () => actions.openWorkBoard({ id: row.id }) },
+        h('strong', null, row.id + ' · ' + row.title),
+        h('small', null, historyCaption(row, t)),
+        row.result ? h('span', null, row.result) : null)),
+      history.next || history.error ? h('button', { type: 'button', className: 'bt-soft',
+        disabled: history.busy, onClick: history.more }, t(history.error ? 'Retry' : 'Load more')) : null
+    ) : null)
 }

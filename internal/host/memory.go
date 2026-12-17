@@ -473,6 +473,9 @@ func (m *memoryStore) remember(ctx context.Context, call agent.ToolCall) (agent.
 	if problem := m.entryProblem(text); problem != "" {
 		return agent.ToolResult{}, memoryError(memory.CodeRefused, problem)
 	}
+	if memory.WorkStatus(text) {
+		return agent.ToolResult{}, memoryError(memory.CodeRefused, "Keep task updates on the work board with work_progress or work_submit. Use work_context with history to find past results. Save lasting decisions separately.")
+	}
 	topic, problem := topicArg(args.Topic)
 	if problem != "" {
 		return agent.ToolResult{}, memoryError(memory.CodeRefused, problem)

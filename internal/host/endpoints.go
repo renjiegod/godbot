@@ -83,6 +83,13 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "browser-frame", "browser-takeover", "browser-give-back", "browser-stop":
 		return r.legacyBrowserEndpoint(ctx, caller, endpoint, body), true
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
+		if endpoint == "board-view" && body["workHistory"] == true {
+			if !caller.IsOwner() {
+				return reply(nil, refused("Work history requires the profile owner.")), true
+			}
+			page, err := r.board.history(ctx, str(body["owner"]), nil, str(body["search"]), str(body["before"]))
+			return reply(page, err), true
+		}
 		return r.board.endpoint(ctx, endpoint, body)
 	case "send":
 		return reply(true, r.send(team.WithRPCCaller(ctx, caller), body)), true
