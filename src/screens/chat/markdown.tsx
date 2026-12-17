@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Clipboard from 'expo-clipboard'
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg'
 import { lexer, type Token, type Tokens } from 'marked'
+import { isMermaidBlock } from '../../../godbot/shared/mermaid.js'
+import { MermaidBlock } from './mermaid.tsx'
 import { useTeam } from '../../team/context.tsx'
 import { t } from '../../ui/i18n.ts'
 import { ImageViewer } from '../../ui/image-viewer.tsx'
@@ -113,12 +115,15 @@ function Block({ token, p, ink, textColor, fs, lh, sessionId, botId, listDepth =
     }
     case 'code': {
       const code = (token as Tokens.Code)
+      const source = (
+        <HScroll fade={ink.bg}>
+          {/* selectable on Android TextView intercepts horizontal drag gestures */}
+          <Text selectable={Platform.OS !== 'android'} style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: 13, lineHeight: 19, color: textColor, paddingHorizontal: 12, paddingVertical: 9 }}>{code.text}</Text>
+        </HScroll>
+      )
       return (
         <View style={{ backgroundColor: ink.fill, borderRadius: radius.input, marginTop: top(6), marginBottom: bottom(6), borderWidth: 1, borderColor: ink.line, overflow: 'hidden' }}>
-          <HScroll fade={ink.bg}>
-            {/* selectable on Android TextView intercepts horizontal drag gestures */}
-            <Text selectable={Platform.OS !== 'android'} style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: 13, lineHeight: 19, color: textColor, paddingHorizontal: 12, paddingVertical: 9 }}>{code.text}</Text>
-          </HScroll>
+          {isMermaidBlock(code) ? <MermaidBlock key={code.text} text={code.text} p={p} color={textColor}>{source}</MermaidBlock> : source}
         </View>
       )
     }
