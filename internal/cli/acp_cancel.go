@@ -17,6 +17,7 @@ const (
 // submit serializes writes and outcome folding. The protocol mutex protects
 // wire, stopping, the cancellation timer and the close handshake.
 type acpPendingPrompt struct {
+	started     int64
 	waitCtx     context.Context
 	token       string
 	wire        int

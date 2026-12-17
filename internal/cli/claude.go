@@ -605,8 +605,11 @@ func (s *claudeSession) onControlRequest(line *claudeLine) {
 		if plan := decode[string](input["plan"]); plan != "" {
 			detail = []byte(plan)
 		}
-	}
-	if len(detail) > 4000 {
+		if len(detail) > 32768 {
+			_ = respond(map[string]any{"behavior": "deny", "message": "Submit a shorter plan for review. The owner must be able to read the entire plan."})
+			return
+		}
+	} else if len(detail) > 4000 {
 		detail = detail[:4000]
 	}
 	s.emit(rawEvent{Event: Event{Type: EventRequest}, request: &pendingRequest{

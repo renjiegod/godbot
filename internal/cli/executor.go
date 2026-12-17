@@ -61,6 +61,7 @@ type Binding struct {
 
 // ExecutorConfig wires an Executor.
 type ExecutorConfig struct {
+	WithdrawApproval func(sessionID, requestID string)
 	// Runner configures the CLI sessions; the executor takes its OnEvent and
 	// OnRecord (the host's hooks are below).
 	Runner RunnerConfig
@@ -728,6 +729,9 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		return
 	}
 	if e.Type == EventWithdraw {
+		if x.cfg.WithdrawApproval != nil {
+			x.cfg.WithdrawApproval(sessionID, e.CommandID)
+		}
 		lt.mu.Lock()
 		if lt.question != nil && lt.questionID == e.CommandID {
 			lt.question()

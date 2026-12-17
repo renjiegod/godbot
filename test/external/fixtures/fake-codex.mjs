@@ -548,7 +548,8 @@ process.stdin.on('data', (chunk) => {
         record('thread/start', params)
         const extra = unknownField(params, THREAD_START)
         if (extra !== undefined) { replyError(id, extra); break }
-        const thread = { id: inboxDir || process.env.GODBOT_E2E_GATE_DIR ? randomUUID() : `thr-${++nextId}`, params, loaded: true }
+        if (process.argv.includes('--native-forks')) writeFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1], params.cwd)
+        const thread = { id: inboxDir || process.env.GODBOT_E2E_GATE_DIR || process.argv.includes('--native-forks') ? randomUUID() : `thr-${++nextId}`, params, loaded: true }
         threads.set(thread.id, thread)
         reply(id, { thread: { id: thread.id },sandbox:{type:params.sandbox === 'read-only'?'readOnly':'workspaceWrite'},approvalPolicy:params.approvalPolicy,model:params.model ?? 'gpt-5.1-codex', reasoningEffort:params.model==='gpt-next'?'low':'high' })
         break
@@ -574,7 +575,16 @@ process.stdin.on('data', (chunk) => {
           ...(process.argv.includes('--paged-models') ? { model: 'gpt-next', model_reasoning_effort: 'max', service_tier: 'priority' } : {}),
         } })
         break
+      case 'thread/fork': {
+        if (!process.argv.includes('--native-forks') || params.cwd !== readFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1], 'utf8')) { fail(id,'fork refused'); break }
+        reply(id, {thread:{id:randomUUID(),cwd:params.cwd}})
+        break
+      }
       case 'thread/read': {
+        if (process.argv.includes('--native-forks')) {
+          reply(id,{thread:{id:params.threadId,cwd:readFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1],'utf8'),turns:params.includeTurns ? [{id:'fork-test',status:'completed',items:[]}] : []}})
+          break
+        }
         if (!inboxDir) { fail(id, 'method not found: thread/read'); break }
         const history = inboxHistory(params.threadId)
         if (!history) { replyError(id, 'missing history'); break }

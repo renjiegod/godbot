@@ -808,6 +808,8 @@ export const JA = {
   "{name} actions": "{name} の操作",
   "Add DSH Agent": "DSH Agent を追加",
   "Remove DSH Agent": "DSH Agent を削除",
+  "Native fork · {title}": "ネイティブ分岐 · {title}",
+  "Text copy · {title}": "テキストのコピー · {title}",
   "Fork native session": "ネイティブセッションを分岐",
   "Copy recent text to a new session": "最近のテキストだけを新しいセッションにコピー",
   "Forking…": "分岐中…",

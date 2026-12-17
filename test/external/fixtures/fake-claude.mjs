@@ -258,6 +258,15 @@ process.stdin.on('data', (chunk) => {
         })
       continue
     }
+    if (text.includes('native-claude-plan')) {
+      const plan = 'full plan\\n' + 'step '.repeat(text.includes('too-long') ? 8000 : 1100) + 'final step'
+      send({type:'control_request',request_id:'cr-plan',request:{subtype:'can_use_tool',tool_name:'ExitPlanMode',input:{plan}}})
+      if (text.includes('withdraw')) setTimeout(() => {
+        send({type:'control_cancel_request',request_id:'cr-plan'})
+        send({type:'result',subtype:'success',session_id:sessionId,result:'withdrawn'})
+      }, 100)
+      continue
+    }
     if (text.includes('native-claude-question')) {
       send({type:'control_request', request_id:'cr-q', request:{subtype:'can_use_tool',tool_name:'AskUserQuestion',
         input:{questions:[{question:'Which fruit?',header:'Choice',multiSelect:true,options:[

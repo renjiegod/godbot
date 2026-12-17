@@ -1076,6 +1076,8 @@ var init_ja = __esm({
       "{name} actions": "{name} の操作",
       "Add DSH Agent": "DSH Agent を追加",
       "Remove DSH Agent": "DSH Agent を削除",
+      "Native fork · {title}": "ネイティブ分岐 · {title}",
+      "Text copy · {title}": "テキストのコピー · {title}",
       "Fork native session": "ネイティブセッションを分岐",
       "Copy recent text to a new session": "最近のテキストだけを新しいセッションにコピー",
       "Forking…": "分岐中…",
@@ -3654,6 +3656,8 @@ var init_ko = __esm({
       // stays in English.
       "Add DSH Agent": "DSH Agent 추가",
       "Remove DSH Agent": "DSH Agent 제거",
+      "Native fork · {title}": "기본 분기 · {title}",
+      "Text copy · {title}": "텍스트 사본 · {title}",
       "Fork native session": "기본 세션 분기",
       "Copy recent text to a new session": "최근 텍스트만 새 세션에 복사",
       "Forking…": "분기 중…",
@@ -6253,6 +6257,8 @@ var init_es = __esm({
       // stays in English.
       "Add DSH Agent": "Añadir DSH Agent",
       "Remove DSH Agent": "Quitar DSH Agent",
+      "Native fork · {title}": "Rama nativa · {title}",
+      "Text copy · {title}": "Copia de texto · {title}",
       "Fork native session": "Bifurcar sesión nativa",
       "Copy recent text to a new session": "Copiar texto reciente a otra sesión",
       "Forking…": "Bifurcando…",
@@ -8828,6 +8834,8 @@ var init_fr = __esm({
       "{name} actions": "Actions pour {name}",
       "Add DSH Agent": "Ajouter DSH Agent",
       "Remove DSH Agent": "Retirer DSH Agent",
+      "Native fork · {title}": "Branche native · {title}",
+      "Text copy · {title}": "Copie du texte · {title}",
       "Fork native session": "Créer une branche de la session native",
       "Copy recent text to a new session": "Copier le texte récent dans une nouvelle session",
       "Forking…": "Création de la branche…",
@@ -11406,6 +11414,8 @@ var init_de = __esm({
       // stays in English.
       "Add DSH Agent": "DSH Agent hinzufügen",
       "Remove DSH Agent": "DSH Agent entfernen",
+      "Native fork · {title}": "Nativer Zweig · {title}",
+      "Text copy · {title}": "Textkopie · {title}",
       "Fork native session": "Native Sitzung verzweigen",
       "Copy recent text to a new session": "Aktuellen Text in neue Sitzung kopieren",
       "Forking…": "Verzweigen…",
@@ -14889,6 +14899,8 @@ var init_i18n = __esm({
       // stays in English.
       "Add DSH Agent": "添加 DSH Agent",
       "Remove DSH Agent": "移除 DSH Agent",
+      "Native fork · {title}": "原生分叉 · {title}",
+      "Text copy · {title}": "文字副本 · {title}",
       "Fork native session": "分叉原生会话",
       "Copy recent text to a new session": "仅复制近期文字到新会话",
       "Forking…": "正在分叉…",
@@ -19258,6 +19270,9 @@ function useBotSessionRows(bot, roster, useSessions) {
   return entries2.map((entry, index) => ({ ...entry, ...details[index] })).sort((a3, b2) => runningRank(b2) - runningRank(a3) || b2.at - a3.at || b2.number - a3.number);
 }
 function sessionLabel(entry, { bot, roster, rowTitle }) {
+  const mode = roster.forkModes?.[entry.id] ?? roster.forkModes?.[entry.head];
+  if (mode === "native") return t("Native fork · {title}", { title: entry.title });
+  if (mode === "text") return t("Text copy · {title}", { title: entry.title });
   if (entry.title !== "") return entry.title;
   const own = typeof rowTitle === "string" ? rowTitle.trim() : "";
   if (own !== "" && own !== bot.name) return own;
@@ -67950,7 +67965,7 @@ body[data-ds-dark-theme] .bt-member-state.bt-mw-ask{color:#f0b84a}
 .bt-member-cards{display:flex;flex-direction:column;gap:6px;padding:2px 8px 8px 50px}
 .bt-mw-card{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border-radius:12px;background:var(--bt-hover);font-size:12px;line-height:17px;color:var(--bt-ink-2);animation:bt-rise .2s ease-out backwards}
 .bt-mw-tool{font-weight:600;color:var(--bt-ink)}
-.bt-mw-text{color:var(--bt-ink);overflow-wrap:anywhere}
+.bt-mw-text{color:var(--bt-ink);overflow-wrap:anywhere;white-space:pre-wrap;max-height:35vh;overflow-y:auto}
 .bt-mw-reason{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .bt-mw-code{display:block;padding:4px 8px;border-radius:6px;background:var(--bt-main);font:11px/16px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--bt-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bt-mw-actions{display:flex;justify-content:flex-end;gap:6px;margin-top:4px}

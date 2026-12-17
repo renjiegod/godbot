@@ -69,10 +69,7 @@ func openHistoryDB(ctx context.Context, path string) (*sql.DB, error) {
 	return db, nil
 }
 
-func (e *Engine) readACPHistory(ctx context.Context, id, cwd string) ([]HistoryTurn, error) {
-	if !filepath.IsAbs(cwd) || e.Launch.guest != nil {
-		return nil, nil
-	}
+func (e *Engine) acpHome() string {
 	home, _ := os.UserHomeDir()
 	if override := e.Launch.Env["HOME"]; override != "" {
 		home = override
@@ -80,16 +77,28 @@ func (e *Engine) readACPHistory(ctx context.Context, id, cwd string) ([]HistoryT
 	if acc := e.Launch.Account; acc != nil && acc.Home != "" {
 		home = acc.Home
 	}
+	return home
+}
+
+func (e *Engine) openCodeDB() (string, error) {
+	if e.Launch.guest != nil || e.Launch.Env["OPENCODE_DB"] != "" {
+		return "", os.ErrNotExist
+	}
+	root := firstNonEmpty(e.Launch.Env["XDG_DATA_HOME"], filepath.Join(e.acpHome(), ".local", "share"))
+	return nativeFile(root, "opencode", "opencode.db")
+}
+
+func (e *Engine) readACPHistory(ctx context.Context, id, cwd string) ([]HistoryTurn, error) {
+	if !filepath.IsAbs(cwd) || e.Launch.guest != nil {
+		return nil, nil
+	}
+	home := e.acpHome()
 	switch e.Def.Route() {
 	case OpenCodeRoute:
 		if !openCodeSessionID.MatchString(id) {
 			return nil, nil
 		}
-		root := firstNonEmpty(e.Launch.Env["XDG_DATA_HOME"], filepath.Join(home, ".local", "share"))
-		if custom := e.Launch.Env["OPENCODE_DB"]; custom != "" {
-			return nil, nil
-		}
-		path, err := nativeFile(root, "opencode", "opencode.db")
+		path, err := e.openCodeDB()
 		if err != nil {
 			return nil, nil
 		}

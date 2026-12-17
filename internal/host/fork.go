@@ -16,9 +16,9 @@ import (
 )
 
 type conversationFork struct {
-	mode, route, cwd, nativeID, handed string
-	source, record                     object
-	lastSeq                            int64
+	mode, route, cwd, nativeID string
+	source, record             object
+	lastSeq                    int64
 }
 
 func forkSource(st *teamState, botID, part string) (object, error) {
@@ -80,11 +80,10 @@ func (r *Runtime) forkConversation(ctx context.Context, botID, part, mode string
 		return nil, refused("会话没有可复制的消息。")
 	}
 	f.lastSeq = log[len(log)-1].Seq
-	drafts, last, err := r.forkDrafts(log)
+	drafts, last, err := r.forkDrafts(log, mode)
 	if err != nil {
 		return nil, err
 	}
-	f.handed = last
 	if mode == "native" {
 		def, ok := cli.Lookup(f.route, nil)
 		if !ok {
@@ -182,7 +181,7 @@ func (f *conversationFork) start(ctx context.Context, part, fresh string, now in
 
 // Copy a bounded, displayable text prefix. Never replay a claim, command,
 // tool result, memory snapshot, attachment reference or a queued input.
-func (r *Runtime) forkDrafts(log []session.Event) ([]session.Draft, string, error) {
+func (r *Runtime) forkDrafts(log []session.Event, mode string) ([]session.Draft, string, error) {
 	transcript, err := session.Transcript(log)
 	if err != nil {
 		return nil, "", err
@@ -203,7 +202,7 @@ func (r *Runtime) forkDrafts(log []session.Event) ([]session.Draft, string, erro
 				continue
 			}
 			if text := strings.TrimSpace(boardMessageText(m)); text != "" {
-				group = append(group, llm.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(object{"kind": "user", "forked": true})})
+				group = append(group, llm.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(object{"kind": "user", "forked": true, "forkMode": mode})})
 			}
 		case session.TypeAssistantMessage:
 			var row struct{ Message llm.Message }
@@ -237,7 +236,22 @@ func (r *Runtime) forkDrafts(log []session.Event) ([]session.Draft, string, erro
 		remaining -= size
 	}
 	if start == len(groups) {
-		return nil, "", refused("最近一个回合超出分叉文字上限。")
+		// Even a long final answer can be branched. Keep the initiating input
+		// and the latest messages, mark omissions and cut only at UTF-8 boundaries.
+		start--
+		g := groups[start]
+		if len(g) > cli.ReplayMessages {
+			g = append(g[:1:1], g[len(g)-cli.ReplayMessages+1:]...)
+			g[0].Content[0].Text += "\n[…]"
+		}
+		share := cli.ReplayBytes / len(g)
+		for i, m := range g {
+			text := m.Content[0].Text
+			if len(text) > share {
+				g[i].Content[0].Text = strings.ToValidUTF8(text[:share-8], "") + "\n[…]"
+			}
+		}
+		groups[start] = g
 	}
 	var out []session.Draft
 	var last string

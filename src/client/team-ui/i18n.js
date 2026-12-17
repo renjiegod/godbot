@@ -1557,6 +1557,8 @@ const ZH = {
   // stays in English.
   'Add DSH Agent': '添加 DSH Agent',
   'Remove DSH Agent': '移除 DSH Agent',
+  'Native fork · {title}': '原生分叉 · {title}',
+  'Text copy · {title}': '文字副本 · {title}',
   'Fork native session': '分叉原生会话',
   'Copy recent text to a new session': '仅复制近期文字到新会话',
   'Forking…': '正在分叉…',

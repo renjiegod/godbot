@@ -146,6 +146,7 @@ func talked(source object, hasSource bool) bool {
 }
 
 type partFacts struct {
+	forkMode  string
 	reference referencePart
 	talked    bool
 	title     string
@@ -163,6 +164,9 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 		if str(row["kind"]) == "user" {
 			if result.reference.title == "" {
 				result.reference.title = partTitle(originalText(data["content"]))
+				if mode := str(row["forkMode"]); yes(row["forked"]) && (mode == "native" || mode == "text") {
+					result.forkMode = mode
+				}
 			}
 			result.reference.at = number(event["time"])
 		}
@@ -191,6 +195,7 @@ func (v *readView) partFacts(id string, includeActivity bool) partFacts {
 
 func (v *readView) conversationFields(ws *workspace, includeActivity bool, references map[string]referencePart) object {
 	titles, activity, empty, fresh := object{}, object{}, object{}, object{}
+	forks := object{}
 	partFactsByID := map[string]partFacts{}
 	for _, bot := range ws.all("bots") {
 		id := str(bot["id"])
@@ -205,6 +210,9 @@ func (v *readView) conversationFields(ws *workspace, includeActivity bool, refer
 					facts = v.partFacts(part.id, includeActivity)
 					partFactsByID[part.id] = facts
 					references[part.id] = facts.reference
+					if facts.forkMode != "" {
+						forks[part.id] = facts.forkMode
+					}
 				}
 				if !facts.talked && part.id != current {
 					blank = append(blank, part.id)
@@ -261,5 +269,9 @@ func (v *readView) conversationFields(ws *workspace, includeActivity bool, refer
 			}
 		}
 	}
-	return object{"partTitles": titles, "partActivity": activity, "emptyParts": empty, "newSessions": fresh}
+	fields := object{"partTitles": titles, "partActivity": activity, "emptyParts": empty, "newSessions": fresh}
+	if len(forks) > 0 {
+		fields["forkModes"] = forks
+	}
+	return fields
 }

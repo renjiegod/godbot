@@ -1213,7 +1213,7 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 		return coded(CodeError, "the ACP binding changed during dispatch")
 	}
 	waitCtx, cancelWait := context.WithCancel(context.Background())
-	call := &acpPendingPrompt{waitCtx: waitCtx, cancelWait: cancelWait, wire: 1, outstanding: 1, token: newID()}
+	call := &acpPendingPrompt{started: time.Now().UnixMilli(), waitCtx: waitCtx, cancelWait: cancelWait, wire: 1, outstanding: 1, token: newID()}
 	s.openCodeReplies.afterPrompt = false
 	s.children = nil
 	s.isRunning = true
@@ -1275,7 +1275,16 @@ func (s *acpSession) writePrompt(p *peer, id string, call *acpPendingPrompt, inp
 	}
 	go func() {
 		reply, err := wait(call.waitCtx, 0)
-		s.settlePrompt(call, acpOutcome(reply, err))
+		event := acpOutcome(reply, err)
+		if err == nil && s.proto.engine.Def.Route() == OpenCodeRoute {
+			s.proto.mu.Lock()
+			version := s.proto.caps.agentVersion
+			s.proto.mu.Unlock()
+			if strings.HasPrefix(version, "1.") && openCodeSessionID.MatchString(id) {
+				event.Usage = s.proto.engine.openCodeTurnUsage(id, s.cwd, call.started, event.Usage)
+			}
+		}
+		s.settlePrompt(call, event)
 	}()
 	return nil
 }

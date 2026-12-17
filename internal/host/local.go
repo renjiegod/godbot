@@ -93,11 +93,12 @@ func newLocalAgents(r *Runtime) *localAgents {
 				}
 			},
 		},
-		Loop:            r.loop,
-		Bind:            l.bind,
-		SaveRecord:      l.saveRecord,
-		BeforeACPPrompt: r.beforeACPPrompt,
-		Tools:           r.tools,
+		Loop:             r.loop,
+		WithdrawApproval: r.toolApprovals.WithdrawAgent,
+		Bind:             l.bind,
+		SaveRecord:       l.saveRecord,
+		BeforeACPPrompt:  r.beforeACPPrompt,
+		Tools:            r.tools,
 		SecretCommand: func(sessionID string) agent.Tool {
 			if r.set == nil || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat {
 				return nil

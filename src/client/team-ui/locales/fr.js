@@ -808,6 +808,8 @@ export const FR = {
   "{name} actions": "Actions pour {name}",
   "Add DSH Agent": "Ajouter DSH Agent",
   "Remove DSH Agent": "Retirer DSH Agent",
+  "Native fork · {title}": "Branche native · {title}",
+  "Text copy · {title}": "Copie du texte · {title}",
   "Fork native session": "Créer une branche de la session native",
   "Copy recent text to a new session": "Copier le texte récent dans une nouvelle session",
   "Forking…": "Création de la branche…",

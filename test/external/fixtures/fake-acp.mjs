@@ -38,6 +38,7 @@ const cursorModes = process.argv.includes('--cursor-modes')
 const agyVersion = process.argv.find(arg => arg.startsWith('--agy-version='))?.split('=')[1]
 const agyTrace = process.argv.find(arg => arg.startsWith('--agy-trace='))?.slice('--agy-trace='.length)
 const agyModes = process.argv.includes('--agy-modes')
+const nativeForks = process.argv.includes('--native-forks')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
 const cursorCatalog = process.argv.includes('--cursor-catalog')
@@ -532,7 +533,7 @@ process.stdin.on('data', (chunk) => {
           ...(mcpCapabilities === undefined ? {} : { mcpCapabilities }),
           loadSession: true,
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
-          sessionCapabilities: { close: {} },
+          sessionCapabilities: { close: {}, ...(nativeForks ? { fork:{}, list:{} } : {}) },
         }
         if (agyVersion) {
           agentCapabilities.promptCapabilities = { image:true, audio:true, embeddedContext:true }
@@ -551,6 +552,20 @@ process.stdin.on('data', (chunk) => {
         reply(id, { models })
         break
       }
+      case 'session/list': {
+        if (!nativeForks) { fail(id, 'unknown method'); break }
+        reply(id, { sessions: Array.from(sessions.values(), s => ({ sessionId:s.id, cwd:s.cwd })) })
+        break
+      }
+      case 'session/fork': {
+        const prior = sessions.get(params.sessionId)
+        if (!nativeForks || !prior || prior.cwd !== params.cwd || params.mcpServers?.length) { fail(id,'unbound session'); break }
+        const child = { ...prior, id: uuidSessions ? randomUUID() : 'ses_' + randomUUID().replaceAll('-', ''), mcp: undefined }
+        sessions.set(child.id, child)
+        saveSaved()
+        reply(id, {sessionId:child.id})
+        break
+      }
       case 'session/new': {
         if (agyTrace) appendFileSync(agyTrace, JSON.stringify(params._meta ?? {}) + '\n')
         if (authRequired) { send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } }); break }
@@ -562,8 +577,8 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         const defaultThought = String(params.cwd ?? '').includes('low-ws') ? 'low' : 'medium'
-        const idPrefix = openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
-        const session = { id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        const idPrefix = nativeForks ? 'ses_' + randomUUID().replaceAll('-', '') : openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
+        const session = { cwd: params.cwd, id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
         if (opencodeEfforts) {
           session.model = openCodeDefaultModel
           session.thoughtLevel = openCodeModels[session.model].efforts[0]
@@ -622,7 +637,7 @@ process.stdin.on('data', (chunk) => {
         saveSaved()
         if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
         const configOptions = []
-        if (loadModes) configOptions.push(modeOption(session))
+        if (loadModes || nativeForks) configOptions.push(modeOption(session))
         if (loadThoughtLevel) configOptions.push({ id: 'thought_level', category: 'thought_level', name: 'Thinking Level',
           currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] })
         reply(id, { sessionId: params.sessionId, ...(configOptions.length ? { configOptions } : {}) })

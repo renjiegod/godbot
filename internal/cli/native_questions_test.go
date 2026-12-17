@@ -58,7 +58,7 @@ func TestCodexScopedPermissions(t *testing.T) {
 
 func TestElicitationFormChoiceValuesAndCancellation(t *testing.T) {
 	f := decode[formPrompt](json.RawMessage(`{"mode":"form","requestedSchema":{"type":"object","required":["q1"],"properties":{"q1":{"type":"string","oneOf":[{"const":"1","title":"Pick"}]},"q1_other":{"type":"string"}}}}`))
-	for _, c := range []struct{ value, want string }{{"option-0", `"q1":"1"`}, {"something else", `"q1_other":"something else"`}, {"", `"action":"cancel"`}} {
+	for _, c := range []struct{ value, want string }{{"pick-choice", `"q1":"1"`}, {"option-0", `"q1_other":"option-0"`}, {"something else", `"q1_other":"something else"`}, {"", `"action":"cancel"`}} {
 		var got string
 		handleForm(func(e rawEvent) {
 			q := e.request.Questions[0]
@@ -69,7 +69,11 @@ func TestElicitationFormChoiceValuesAndCancellation(t *testing.T) {
 				must(t, e.request.reply(nil))
 				return
 			}
-			must(t, e.request.reply(&Answer{Answers: map[string][]string{q.ID: {c.value}}}))
+			value := c.value
+			if value == "pick-choice" {
+				value = q.Choices[0].ID
+			}
+			must(t, e.request.reply(&Answer{Answers: map[string][]string{q.ID: {value}}}))
 		}, "", f, func(v any) { got = jsonOf(v) })
 		if !strings.Contains(got, c.want) {
 			t.Fatalf("got %q, want %q", got, c.want)

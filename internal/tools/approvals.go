@@ -78,6 +78,9 @@ type Owner struct {
 
 // ApprovalConfig wires Approvals to the host.
 type ApprovalConfig struct {
+	// A native prompt can be withdrawn while its approval card is being
+	// constructed. Check after registration to close that race.
+	AgentPending func(sessionID, callID string) bool
 	// Owner says whose a team session is; false leaves the request to Answerer.
 	Owner func(sessionID string) (Owner, bool)
 	// Policy is a session's approval policy (Presets.PolicyOf); nil asks.
@@ -123,6 +126,7 @@ type ApprovalEvent struct {
 }
 
 type approvalEntry struct {
+	callID string
 	card   Card
 	answer func(Outcome) bool
 }
@@ -271,7 +275,16 @@ func detailOf(args json.RawMessage) Detail {
 func (a *Approvals) card(ctx context.Context, req ApprovalRequest, owner Owner) (Outcome, error) {
 	card := Card{ID: a.cfg.NewID(), SessionID: req.SessionID, BotID: owner.BotID, RoomID: owner.RoomID, Tool: req.ToolName,
 		Reason: clip(req.Reason, 500), Detail: detailOf(req.Args), At: a.cfg.Now().UnixMilli(), Answerable: true}
-	entry := &approvalEntry{card: card}
+	if req.ToolName == "approve_agent_action" {
+		var args struct{ Action, Detail string }
+		if json.Unmarshal(req.Args, &args) == nil && (len(args.Detail) > 180 || strings.Contains(args.Detail, "\n")) {
+			// The ordinary reason is a short notification preview. The actual
+			// plan and permission scope must remain readable on the owner card.
+			card.Reason = clip(args.Action, 500)
+			card.Detail.Text = args.Detail
+		}
+	}
+	entry := &approvalEntry{card: card, callID: req.CallID}
 	settle := func(outcome Outcome) bool {
 		a.mu.Lock()
 		if a.pending[card.ID] != entry {
@@ -303,6 +316,10 @@ func (a *Approvals) card(ctx context.Context, req ApprovalRequest, owner Owner) 
 	a.pending[card.ID] = entry
 	a.order = append(a.order, card.ID)
 	a.mu.Unlock()
+	if req.ToolName == "approve_agent_action" && a.cfg.AgentPending != nil && !a.cfg.AgentPending(req.SessionID, req.CallID) {
+		entry.answer(Cancelled)
+		return <-answered, nil
+	}
 	if a.cfg.Note != nil {
 		a.cfg.Note(req.SessionID, &turns.Approval{Tool: card.Tool, Reason: clip(card.Reason, 200)})
 	}
@@ -378,11 +395,20 @@ func (a *Approvals) AnswerIf(id, choice string, allowed func(Card) bool) error {
 
 // Cancel settles every open card of a session as cancelled (cancelApprovals: a
 // group session that leaves its group).
-func (a *Approvals) Cancel(sessionID string) {
+func (a *Approvals) Cancel(sessionID string) { a.cancel(sessionID, "") }
+
+// WithdrawAgent cancels just the matching native action. A separate team tool
+// may still be awaiting the owner's decision in this session.
+func (a *Approvals) WithdrawAgent(sessionID, callID string) {
+	if callID != "" {
+		a.cancel(sessionID, callID)
+	}
+}
+func (a *Approvals) cancel(sessionID, callID string) {
 	a.mu.Lock()
 	var entries []*approvalEntry
 	for _, id := range a.order {
-		if entry := a.pending[id]; entry.card.SessionID == sessionID {
+		if entry := a.pending[id]; entry.card.SessionID == sessionID && (callID == "" || entry.callID == callID && entry.card.Tool == "approve_agent_action") {
 			entries = append(entries, entry)
 		}
 	}

@@ -35,15 +35,15 @@ type formField struct {
 	WriteOnly                                bool
 }
 type formBinding struct {
-	key      string
-	kind     string
-	values   map[string]string
-	other    string
-	field    formField
-	required bool
+	key    string
+	kind   string
+	values map[string]string
+	other  string
+	field  formField
+	omit   string
 }
 
-var privateField = regexp.MustCompile(`(?i)pass(word|phrase)|access[ _-]?token|api[ _-]?key|private[ _-]?key|client[ _-]?secret|credit[ _-]?card|security[ _-]?code|bearer|credentials?|密[码钥]|令牌|口令`)
+var privateField = regexp.MustCompile(`(?i)pass(word|phrase)|(?:^|[^a-z])(?:secret|token|otp|pin)(?:$|[^a-z])|(?:access|refresh|auth|session)[ _-]?token|api[ _-]?key|private[ _-]?key|client[ _-]?secret|credit[ _-]?card|security[ _-]?code|bearer|credentials?|密[码钥]|令牌|口令|验证码`)
 
 func (f formField) options() ([]Option, map[string]string, bool) {
 	opts := []Option{}
@@ -61,7 +61,9 @@ func (f formField) options() ([]Option, map[string]string, bool) {
 		if value == "" || len(value) > 4096 || len(opts) >= 64 {
 			return false
 		}
-		id := fmt.Sprintf("option-%d", len(opts))
+		// A write-in may literally be "omit" or "option-0". Keep protocol
+		// choices distinct from arbitrary owner-entered text.
+		id := newID()
 		values[id] = value
 		opts = append(opts, Option{ID: id, Name: clipText(firstNonEmpty(label, value), 512)})
 		return true
@@ -111,7 +113,7 @@ func (f formPrompt) fields() ([]Question, []formBinding) {
 	for _, key := range keys {
 		for _, suffix := range []string{"_other", "_custom"} {
 			p := schema.Properties[key+suffix]
-			if p.Type == "string" && !seen[key+suffix] {
+			if p.Type == "string" && !seen[key+suffix] && (len(schema.Properties[key].Enum) > 0 || len(schema.Properties[key].OneOf) > 0 || len(schema.Properties[key].AnyOf) > 0 || schema.Properties[key].Type == "array") {
 				folded[key+suffix] = key
 			}
 		}
@@ -142,14 +144,16 @@ func (f formPrompt) fields() ([]Question, []formBinding) {
 				break
 			}
 		}
+		omit := ""
 		if !seen[key] {
-			options = append(options, Option{ID: "omit", Name: "Skip this field"})
+			omit = newID()
+			options = append(options, Option{ID: omit, Name: "Skip this field"})
 		}
 		q := Question{ID: fmt.Sprint(len(qs)), Question: clipText(firstNonEmpty(field.Title, field.Description, key), 2000),
 			Header: clipText(firstNonEmpty(f.ServerName, f.LegacyServer), 180), Choices: options, MultiSelect: field.Type == "array",
 			AllowCustom: len(values) == 0 || other != ""}
 		qs = append(qs, q)
-		bindings = append(bindings, formBinding{key: key, kind: field.Type, field: field, values: values, other: other, required: seen[key]})
+		bindings = append(bindings, formBinding{key: key, kind: field.Type, field: field, values: values, other: other, omit: omit})
 	}
 	if len(qs) > 12 {
 		return nil, nil
@@ -163,7 +167,7 @@ func (b formBinding) fill(out map[string]any, values []string) bool {
 	}
 	var choices []string
 	for _, v := range values {
-		if v == "omit" && !b.required {
+		if b.omit != "" && v == b.omit {
 			return len(values) == 1
 		}
 		if value, ok := b.values[v]; ok {

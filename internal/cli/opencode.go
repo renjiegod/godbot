@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/renjiegod/godbot/internal/llm"
 )
 
 // OpenCodeRoute is the registered route for the OpenCode ACP agent.
@@ -137,7 +139,7 @@ func openCodePermissions(prefix string) string {
 		policy := map[string]any{"*": "ask", "read": map[string]string{"*": "allow", "*.env": "deny", "*.env.*": "deny", "*.env.example": "allow"},
 			"glob": "allow", "grep": "allow", "list": "allow", "external_directory": "deny", "edit": "allow", "bash": "ask", "task": "ask"}
 		if preset == ReadOnly {
-			for _, name := range []string{"edit", "write", "apply_patch", "bash", "shell", "task", "subagent", "skill"} {
+			for _, name := range []string{"edit", "write", "apply_patch", "bash", "shell", "execute", "task", "subagent", "skill"} {
 				policy[name] = "deny"
 			}
 		}
@@ -305,4 +307,90 @@ func openCodeRetry(update map[string]json.RawMessage) string {
 		title += " · " + next.Local().Format("15:04:05 MST")
 	}
 	return title
+}
+
+// 1.19.6 reports only its last model call in session/prompt. Count completed
+// messages only when there is exactly one root input in this dispatch window
+// and all of the replies name it. V2 already aggregates in the protocol.
+func (e *Engine) openCodeTurnUsage(id, cwd string, from int64, reported *llm.Usage) *llm.Usage {
+	if from <= 0 || !openCodeSessionID.MatchString(id) {
+		return reported
+	}
+	path, err := e.openCodeDB()
+	if err != nil {
+		return reported
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 220*time.Millisecond)
+	defer cancel()
+	db, err := openHistoryDB(ctx, path)
+	if err != nil {
+		return reported
+	}
+	defer db.Close()
+	rows, err := db.QueryContext(ctx, `SELECT s.directory, m.id, length(m.data), substr(m.data,1,1048576)
+		FROM message AS m JOIN session AS s ON m.session_id=s.id
+		WHERE s.id=? AND s.parent_id IS NULL AND m.time_created>=?
+		ORDER BY m.time_created,m.id LIMIT 258`, id, from)
+	if err != nil {
+		return reported
+	}
+	defer rows.Close()
+	var sum, last llm.Usage
+	parent, calls, size := "", 0, 0
+	for rows.Next() {
+		var dir, mid string
+		var raw []byte
+		var n int
+		if rows.Scan(&dir, &mid, &n, &raw) != nil || n > 1<<20 || len(raw) > 1<<20 {
+			return reported
+		}
+		size += len(raw)
+		if size > 4<<20 {
+			return reported
+		}
+		var m struct {
+			Role, ParentID string
+			Time           struct{ Completed int64 }
+			Tokens         *struct {
+				Input, Output, Reasoning int
+				Cache                    struct{ Read, Write int }
+			}
+		}
+		if json.Unmarshal(raw, &m) != nil {
+			return reported
+		}
+		if m.Role == "user" {
+			if parent != "" || mid == "" || !sameNativeWorkspace(dir, cwd) {
+				return reported
+			}
+			parent = mid
+			continue
+		}
+		if parent == "" || m.Role != "assistant" || m.ParentID != parent || m.Time.Completed <= 0 || m.Tokens == nil || calls >= 256 {
+			return reported
+		}
+		u := m.Tokens
+		for _, k := range []int{u.Input, u.Output, u.Reasoning, u.Cache.Read, u.Cache.Write} {
+			if k < 0 || k > 100000000 {
+				return reported
+			}
+		}
+		calls++
+		last = llm.Usage{InputTokens: u.Input, OutputTokens: u.Output}
+		sum.InputTokens += u.Input
+		sum.OutputTokens += u.Output
+		if u.Cache.Read > 0 {
+			sum.CacheReadTokens = addTokens(sum.CacheReadTokens, &u.Cache.Read)
+		}
+		if u.Cache.Write > 0 {
+			sum.CacheWriteTokens = addTokens(sum.CacheWriteTokens, &u.Cache.Write)
+		}
+		if u.Reasoning > 0 {
+			sum.ReasoningTokens = addTokens(sum.ReasoningTokens, &u.Reasoning)
+		}
+	}
+	if rows.Err() != nil || calls == 0 || reported != nil && (calls == 1 || reported.InputTokens != last.InputTokens || reported.OutputTokens != last.OutputTokens) {
+		return reported
+	}
+	return &sum
 }

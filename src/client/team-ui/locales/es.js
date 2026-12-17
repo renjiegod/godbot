@@ -810,6 +810,8 @@ export const ES = {
   // stays in English.
   'Add DSH Agent': 'Añadir DSH Agent',
   'Remove DSH Agent': 'Quitar DSH Agent',
+  'Native fork · {title}': 'Rama nativa · {title}',
+  'Text copy · {title}': 'Copia de texto · {title}',
   'Fork native session': 'Bifurcar sesión nativa',
   'Copy recent text to a new session': 'Copiar texto reciente a otra sesión',
   'Forking…': 'Bifurcando…',

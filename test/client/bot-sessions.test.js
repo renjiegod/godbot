@@ -190,3 +190,11 @@ test('a docked card names the conversation that asked for it, unless that one is
   assert.equal(cardOrigin(asking, titles, undefined, 'cur'), undefined, 'a card kept before cards named their part')
   assert.equal(cardOrigin({ ...asking, conversations: undefined }, titles, 'bg1', 'cur'), undefined, 'a host that groups no conversations')
 })
+
+test('a native fork and text copy are distinct from their original in the session picker', () => {
+  const entry = botSessions(bot, roster).find(row => row.current)
+  const shown = mode => sessionLabel(entry, { bot, roster: { ...roster, forkModes: { [entry.id]: mode } } })
+  assert.match(shown('native'), /issues\/2020/)
+  assert.notEqual(shown('native'), shown('text'))
+  assert.notEqual(shown('text'), entry.title)
+})

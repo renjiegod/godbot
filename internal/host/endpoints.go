@@ -944,6 +944,9 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 		if question == nil || str(question["id"]) != questionID {
 			return refusal{"bot/stale", "This question is no longer open"}
 		}
+		if yes(question["nativeAsync"]) && !team.RPCCaller(ctx).IsOwner() {
+			return refused("A profile owner must answer the Agent's question.")
+		}
 		if yes(question["nativeACP"]) {
 			if !team.RPCCaller(ctx).IsOwner() {
 				return refused("A profile owner must answer the Agent's question.")
@@ -1017,6 +1020,9 @@ func (r *Runtime) dismissQuestion(ctx context.Context, sessionID, questionID str
 		}
 		if questionID != "" && str(card["id"]) != questionID {
 			return refusal{"bot/stale", "This question is no longer open"}
+		}
+		if yes(card["nativeAsync"]) && !team.RPCCaller(ctx).IsOwner() {
+			return refused("A profile owner must dismiss the Agent's question.")
 		}
 		if yes(card["nativeACP"]) {
 			if !team.RPCCaller(ctx).IsOwner() {
