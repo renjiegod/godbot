@@ -45,10 +45,14 @@ const lines = drift => Object.values(drift).flat().join('\n')
 
 describe('contract counts from the 0.2.71 baseline', () => {
   const contract = extract(root)
-  test('team channel: 212 baseline endpoints and browser-only migration controls', () => {
+  test('team channel: 212 baseline endpoints, owner memory upkeep and browser-only migration controls', () => {
     const endpoints = contract['team-channel'].endpoints
     const migration = endpoints.filter(entry => entry.name.startsWith('migration-'))
-    assert.equal(endpoints.length - migration.length, 212)
+    const upkeep = endpoints.filter(entry => entry.name === 'memory-tidy')
+    assert.equal(upkeep.length, 1)
+    assert.equal(upkeep[0].readOnly, false)
+    assert.deepEqual(upkeep[0].transports, ['web', 'phone-link', 'typert-remote'])
+    assert.equal(endpoints.length - migration.length - upkeep.length, 212)
     assert.deepEqual(migration.map(entry => entry.name), ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings'])
     for (const entry of migration) assert.deepEqual(entry.transports, ['web'])
     assert.equal(endpoints.filter(entry => entry.readOnly).length, 61)

@@ -161,7 +161,7 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   const explicit = await fixture.audit()
   assert.deepEqual(explicit.map(c=>c.action+'-'+c.slot),['start-alpha','identity-alpha','start-beta','identity-beta'],
     'browsing, aliases, login previews and provider preferences do not start guests')
-  const bot = await host.bot('create-bot',{name:'Pinned sandbox Bot',model:'local-antigravity/default'})
+  const bot = await host.bot('create-bot',{ memoryMode: 'inherit',name:'Pinned sandbox Bot',model:'local-antigravity/default'})
   const original = await preservedBot(host,bot.id)
   assert.equal(original.account,'test-alpha')
   assert.equal(original.kind,'antigravity')

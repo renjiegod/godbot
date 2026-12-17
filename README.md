@@ -166,7 +166,11 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
 
 ### Choose a Bot’s memory
 
-Open **Bot details → Memory → Manage** in the Web workbench or on a paired Android phone. **Automatic selection** keeps the local Agent’s settings for personal chats. For group, delegated and unattended work, Godbot excludes personal notes and requests that Codex and Claude Code turn off native memory. Other adapters report when control is unavailable. **Godbot only** refuses to start unsupported local Agents. **Inherit local memory** keeps the Agent’s settings even on shared tasks.
+Open **Bot details → Memory → Manage** in the Web workbench or on a paired Android phone. **Godbot only** is the default for new Bots and existing Bots with no saved mode. It disables native automatic memory for Codex and Claude Code on Godbot requests. Local Agents without that control require an explicit mode change before they can start. **Automatic selection** inherits local settings in personal chats and requests native memory off for shared work where supported. **Inherit local memory** keeps local settings even for shared work. Existing explicit choices are preserved.
+
+**Memory upkeep** checks personal notes on write and once a day when idle after 03:00 host time. **Tidy now** runs the same review. Semantic checks can use tokens on the Bot’s configured model. If unavailable, local checks still handle expired entries and known duplicates. Model review skips shared scopes, automatic routes, remote and sandbox Agents. Pinned and restored notes stay protected. See **Change history** to inspect a reason and undo individual changes. A restored expired note remains expired until edited.
+
+When both sources are visible, the Agent is asked to use equivalent facts once, apply explicit corrections within their scope and clarify material conflicts. Godbot does not scan or edit the Agent’s memory files. Shared work excludes Godbot personal notes.
 
 **Use Godbot memory** controls Godbot’s own notes and memory tools independently. Switching it off keeps saved entries available for management. Expand **Last prepared context** for the route, source, entry IDs and character counts for the most recent request prepared for this chat since startup. These are input diagnostics, not a delivery receipt or a token bill. Changes apply to the next request. Project files and filesystem permissions still apply. Use a sandbox for file isolation.
 

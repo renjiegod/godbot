@@ -14,6 +14,16 @@ import (
 // temporary directory, read-only preset and lack of a team server keep it
 // separate from the user's turn and native session.
 func (x *Executor) Ask(ctx context.Context, sessionID, system, prompt string) (string, error) {
+	return x.ask(ctx, sessionID, system, prompt, "")
+}
+
+// Review isolates note classification from chat state and rejects a changed
+// binding, a sandbox route, or any attempt to use a tool.
+func (x *Executor) Review(ctx context.Context, sessionID, ref, system, prompt string) (string, error) {
+	return x.ask(ctx, sessionID, system, prompt, ref)
+}
+
+func (x *Executor) ask(ctx context.Context, sessionID, system, prompt, reviewRef string) (string, error) {
 	binding, ok := x.cfg.Bind(ctx, sessionID)
 	if !ok {
 		return "", coded(CodeMissing, "this conversation does not run on a local agent")
@@ -21,6 +31,9 @@ func (x *Executor) Ask(ctx context.Context, sessionID, system, prompt string) (s
 	def, ok := Lookup(binding.Route, x.cfg.Runner.Custom)
 	if !ok {
 		return "", coded(CodeMissing, "the local agent route is unavailable")
+	}
+	if reviewRef != "" && (binding.Refuse != nil || binding.Sandbox != nil || binding.Route+"/"+binding.Model != reviewRef || (def.Kind != KindClaude && def.Kind != KindCodex)) {
+		return "", errors.New("no isolated memory reviewer available")
 	}
 	cwd, err := os.MkdirTemp("", "godbot-aux-")
 	if err != nil {
@@ -38,7 +51,7 @@ func (x *Executor) Ask(ctx context.Context, sessionID, system, prompt string) (s
 		prompt = system + "\n\n" + prompt
 		system = ""
 	}
-	opts := OpenOptions{Cwd: cwd, Preset: ReadOnly, Model: binding.Model, Instructions: system, Ephemeral: true}
+	opts := OpenOptions{Review: reviewRef != "", DisableNativeMemory: true, Cwd: cwd, Preset: ReadOnly, Model: binding.Model, Instructions: system, Ephemeral: true}
 	events := newQueue[Event]()
 	side, err := Open(ctx, def, launch, opts, events.push)
 	if err != nil {
@@ -59,6 +72,9 @@ func (x *Executor) Ask(ctx context.Context, sessionID, system, prompt string) (s
 		event, ok := events.next(ctx)
 		if !ok {
 			return "", context.Cause(ctx)
+		}
+		if reviewRef != "" && (event.Type == EventTool || event.Type == EventRequest) {
+			return "", errors.New("discarded memory review with tool use")
 		}
 		switch event.Type {
 		case EventText:

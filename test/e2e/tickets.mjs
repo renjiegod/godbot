@@ -103,7 +103,7 @@ else if (${JSON.stringify(binary)} === 'claude' && !process.argv.includes('--pri
 }
 
 export async function member(host, name, model) {
-  const bot = await host.bot('create-bot', { name, role: '工单测试', model })
+  const bot = await host.bot('create-bot', { name, role: '工单测试', model, ...(model === 'local-antigravity/default' && { memoryMode: 'inherit' }) })
   return { ...bot, sessionId: bot.sessionId ?? bot.id }
 }
 

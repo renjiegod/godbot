@@ -40,6 +40,9 @@ func TestFreshConversationWaitsForFirstMessageAcrossAgents(t *testing.T) {
 			h := newG2Host(t, bot)
 			_, prompts := setupFreshConversationCLI(t, h, def)
 			h.startChild()
+			if def.Kind == cli.KindACP {
+				h.call("update-bot", map[string]any{"id": bot.id, "memoryMode": "inherit"}, nil)
+			}
 			checkFreshConversation(t, h, bot.id, prompts)
 		})
 	}
@@ -49,7 +52,7 @@ func TestFreshConversationWaitsForFirstMessageAcrossAgents(t *testing.T) {
 		h.startChild()
 		var added struct{ Route string }
 		h.call("local-agent-add", map[string]any{"name": "Fixture ACP", "command": command}, &added)
-		h.call("update-bot", map[string]any{"id": lead.id, "agentRouting": map[string]any{
+		h.call("update-bot", map[string]any{"id": lead.id, "memoryMode": "inherit", "agentRouting": map[string]any{
 			"mode": "auto", "revision": 0, "defaultCandidates": []string{"fixture"},
 			"profiles": []map[string]any{{"id": "fixture", "name": "Fixture", "model": added.Route + "/default"}},
 		}}, nil)

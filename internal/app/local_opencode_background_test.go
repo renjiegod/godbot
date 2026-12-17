@@ -17,6 +17,9 @@ func TestOpenCodeBackgroundReply(t *testing.T) {
 	gate := filepath.Join(t.TempDir(), "native-reply")
 	h.env = append(h.env, "FAKE_OPENCODE_BACKGROUND="+gate)
 	h.startChild()
+	if def.Kind == cli.KindACP {
+		h.call("update-bot", map[string]any{"id": bot.id, "memoryMode": "inherit"}, nil)
+	}
 	part := h.part(bot.id)
 	h.call("send", map[string]any{"sessionId": part, "text": "opencode background fixture"}, nil)
 	h.answer(bot.id, "OpenCode foreground finished")

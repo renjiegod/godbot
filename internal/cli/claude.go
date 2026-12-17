@@ -233,6 +233,9 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	// The stream-json formats exist only in print mode.
 	args = append(args, "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--replay-user-messages")
+	if o.Review {
+		args = append(args, "--tools", "", "--strict-mcp-config", "--no-session-persistence")
+	}
 	if o.ResumeID != "" {
 		args = append(args, "--resume", o.ResumeID)
 	}

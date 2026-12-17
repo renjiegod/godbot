@@ -201,7 +201,7 @@ export default async function botGoals({ makeHost, candidate, previous, note }) 
   note('goal-interruption-reconciliation', { resumed: true, repeated: false, unconfirmedCompletionIgnored: true })
 
   for (const [engine, model] of [['Claude', 'local-claude-code/default'], ['ACP', 'local-opencode/default']]) {
-    const native = await host.bot('create-bot', { name: engine + ' Goal Tester', model })
+    const native = await host.bot('create-bot', { ...(engine === 'ACP' && { memoryMode: 'inherit' }), name: engine + ' Goal Tester', model })
     const context = { botId: native.id, sessionId: native.sessionId ?? native.id }
     await until(async () => (await host.bot('chat', { botId: native.id })).items.some(item => item.kind === 'bot'), engine + ' setup turn')
     const nativeObjective = 'Verify the ' + engine + ' goal fixture.'

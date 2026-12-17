@@ -57,7 +57,7 @@ func (r *Runtime) uiLanguage() string {
 // botOptions are create-bot's fields.
 type botOptions struct {
 	name, role, instructions, brief, model, effort, color, workDir string
-	copyName, sectionID                                            string
+	copyName, sectionID, memoryMode                                string
 	main                                                           bool
 	avatar                                                         object
 	modelOptions                                                   object
@@ -207,6 +207,12 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	bot := object{"id": id, "name": name, "role": clip(strings.TrimSpace(o.role), 24), "instructions": strings.TrimSpace(o.instructions),
 		"createdAt": r.now(), "createdBy": nil, "capabilities": []any{}, "permission": string(tools.DangerFullAccess)}
+	if o.memoryMode != "" {
+		if o.memoryMode != "auto" && o.memoryMode != "godbot" && o.memoryMode != "inherit" {
+			return nil, invalid("Unknown memory mode")
+		}
+		bot["memoryMode"] = o.memoryMode
+	}
 	if o.color != "" {
 		bot["color"] = o.color
 	}

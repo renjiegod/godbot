@@ -72,7 +72,7 @@ func TestAutomaticACPAdmissionAndRecovery(t *testing.T) {
 		"rules":             []map[string]any{{"source": "chat", "candidates": []string{"rejected", "selected", "later"}}},
 		"defaultCandidates": []string{"later"},
 	}
-	h.call("update-bot", map[string]any{"id": bot.id, "agentRouting": config}, nil)
+	h.call("update-bot", map[string]any{"id": bot.id, "memoryMode": "inherit", "agentRouting": config}, nil)
 	if again := h.try("update-bot", map[string]any{"id": bot.id, "agentRouting": config}); again.OK || again.Error.Code != "bot/stale" {
 		t.Fatalf("concurrent config write was accepted: %+v", again)
 	}
