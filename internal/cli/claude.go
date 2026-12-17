@@ -236,7 +236,12 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	if o.Review {
 		args = append(args, "--tools", "", "--strict-mcp-config", "--no-session-persistence")
 	}
-	if o.ResumeID != "" {
+	if fork := o.ClaudeFork; fork != nil {
+		if !nativeUUID.MatchString(fork.From) || !nativeUUID.MatchString(fork.At) || !nativeUUID.MatchString(o.ResumeID) || fork.From == o.ResumeID {
+			return errors.New("invalid Claude Code fork binding")
+		}
+		args = append(args, "--resume", fork.From, "--fork-session", "--session-id", o.ResumeID, "--resume-session-at", fork.At)
+	} else if o.ResumeID != "" {
 		args = append(args, "--resume", o.ResumeID)
 	}
 	if o.Instructions != "" && s.promptDir == "" {

@@ -45,6 +45,7 @@ type Launch struct {
 
 // OpenOptions opens one CLI conversation.
 type OpenOptions struct {
+	ClaudeFork          *ClaudeFork
 	DisableNativeMemory bool
 	Review              bool
 	Cwd                 string

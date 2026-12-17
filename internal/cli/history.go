@@ -24,6 +24,7 @@ import (
 
 // HistoryTurn is one past turn of a native conversation, as the CLI recorded it.
 type HistoryTurn struct {
+	boundary     string         // last completed assistant message, for a pinned Claude fork
 	NativeTurnID string         `json:"nativeTurnId,omitempty"`
 	StartedAt    string         `json:"startedAt,omitempty"`
 	EndedAt      string         `json:"endedAt,omitempty"`
@@ -41,11 +42,16 @@ type HistoryEvent struct {
 }
 
 // ReadHistory reads a conversation's past turns from the CLI's own record: Claude
-// Code's transcript file, Codex's thread/read. It never resumes or subscribes to
+// Code's transcript, Codex thread/read or a local ACP record. It never resumes or subscribes to
 // the conversation, so reading cannot take over a live terminal. An unknown or
 // unreadable record gives no turns.
 func (e *Engine) ReadHistory(ctx context.Context, nativeID, cwd string) ([]HistoryTurn, error) {
+	if e.Launch.guest != nil {
+		return nil, nil
+	}
 	switch e.Def.Kind {
+	case KindACP:
+		return e.readACPHistory(ctx, nativeID, cwd)
 	case KindClaude:
 		configDir := ""
 		if e.Launch.Account != nil && e.Launch.Account.Home != "" {
@@ -108,10 +114,10 @@ func ReadClaudeTranscript(configDir, cwd, nativeID string, maxBytes int64) ([]Hi
 	if info, err := file.Stat(); err != nil || !os.SameFile(info, entry) {
 		return nil, nil
 	}
-	return parseClaudeTranscript(file, maxBytes)
+	return parseClaudeTranscript(file, maxBytes, nativeID, cwd)
 }
 
-func parseClaudeTranscript(file *os.File, maxBytes int64) ([]HistoryTurn, error) {
+func parseClaudeTranscript(file *os.File, maxBytes int64, nativeID, cwd string) ([]HistoryTurn, error) {
 	var turns []HistoryTurn
 	var turn *HistoryTurn
 	names := map[string]string{}
@@ -127,17 +133,25 @@ func parseClaudeTranscript(file *os.File, maxBytes int64) ([]HistoryTurn, error)
 	scanner.Buffer(make([]byte, 64*1024), int(maxBytes))
 	for scanner.Scan() {
 		var row struct {
-			Type          string                     `json:"type"`
-			UUID          string                     `json:"uuid"`
-			Timestamp     string                     `json:"timestamp"`
-			ToolUseResult map[string]json.RawMessage `json:"toolUseResult"`
-			Message       *struct {
+			IsSidechain    bool
+			Cwd, SessionID string
+			Type           string                     `json:"type"`
+			UUID           string                     `json:"uuid"`
+			Timestamp      string                     `json:"timestamp"`
+			ToolUseResult  map[string]json.RawMessage `json:"toolUseResult"`
+			Message        *struct {
 				Content    json.RawMessage `json:"content"`
 				StopReason string          `json:"stop_reason"`
 			} `json:"message"`
 		}
 		if json.Unmarshal(bytes.TrimSpace(scanner.Bytes()), &row) != nil || row.Message == nil {
 			continue
+		}
+		if row.IsSidechain || row.SessionID != "" && row.SessionID != nativeID {
+			continue
+		}
+		if row.Cwd != "" && row.Cwd != cwd && !sameNativeWorkspace(row.Cwd, cwd) {
+			return nil, nil
 		}
 		var blocks []map[string]json.RawMessage
 		if json.Unmarshal(row.Message.Content, &blocks) != nil {
@@ -183,6 +197,7 @@ func parseClaudeTranscript(file *os.File, maxBytes int64) ([]HistoryTurn, error)
 				}
 			}
 			if turn != nil && row.Message.StopReason == "end_turn" {
+				turn.boundary = row.UUID
 				turn.EndedAt = row.Timestamp
 				turn.Status = "completed"
 			}
@@ -532,7 +547,7 @@ func protoField(data []byte, number uint64) ([]byte, bool) {
 			offset += 4
 		case 2:
 			length, err := varint()
-			if err != nil || uint64(offset)+length > uint64(len(data)) {
+			if err != nil || length > uint64(len(data)-offset) {
 				return nil, false
 			}
 			end := offset + int(length)

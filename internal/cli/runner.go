@@ -86,6 +86,7 @@ type RunnerConfig struct {
 
 // Record is what the host keeps to resume a conversation's native session.
 type Record struct {
+	ClaudeFork       *ClaudeFork      `json:"claudeFork,omitempty"`
 	ContextStart     string           `json:"contextStart,omitempty"`
 	ContextKey       string           `json:"contextKey,omitempty"`
 	Route            string           `json:"route"`
@@ -380,6 +381,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 				}
 			}
 		}
+		lv.record.ClaudeFork = nil
 		lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
 	}
 	if turn.context.Key != "" {
@@ -494,6 +496,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Lock()
 	session := lv.session
 	resume := lv.record.NativeID
+	claudeFork := lv.record.ClaudeFork
 	strict := turn.ACPProfileKey != ""
 	restoreDefault := lv.def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
 	dshPresetChanged := turn.Route == DSHRoute && lv.record.Preset != turn.Preset
@@ -505,7 +508,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
-		o := OpenOptions{DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{ClaudeFork: claudeFork, DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
@@ -998,7 +1001,8 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 	var retry *Turn
 	switch e.Type {
 	case EventSession:
-		if e.NativeID != "" && e.NativeID != lv.record.NativeID {
+		if e.NativeID != "" && (e.NativeID != lv.record.NativeID || lv.record.ClaudeFork != nil) {
+			lv.record.ClaudeFork = nil
 			lv.record.NativeID = e.NativeID
 			rec := lv.record
 			record = &rec
@@ -1067,6 +1071,7 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 			// The saved conversation is gone: once, start over in a new one with the
 			// conversation replayed, so the user sees the answer, not this failure.
 			lv.retried = true
+			lv.record.ClaudeFork = nil
 			lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
 			rec := lv.record
 			record = &rec

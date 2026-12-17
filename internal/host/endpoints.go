@@ -156,6 +156,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Renaming a DSH Agent session requires the profile owner."), true
 		}
 		return reply(true, r.renameAgentSession(ctx, str(body["agentId"]), str(body["sessionId"]), body["title"])), true
+	case "bot-fork-part":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the profile owner can fork a conversation."), true
+		}
+		result, err := r.forkConversation(ctx, str(body["botId"]), str(body["sessionId"]), str(body["mode"]))
+		return reply(result, err), true
 	case "bot-new-part":
 		// New session in a Bot's own chat (parts.js newPart): false when its
 		// conversation has no talk yet, so the fresh part it has is reused.

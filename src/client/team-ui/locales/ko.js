@@ -810,6 +810,10 @@ export const KO = {
   // stays in English.
   'Add DSH Agent': 'DSH Agent 추가',
   'Remove DSH Agent': 'DSH Agent 제거',
+  'Fork native session': '기본 세션 분기',
+  'Copy recent text to a new session': '최근 텍스트만 새 세션에 복사',
+  'Forking…': '분기 중…',
+  'Finish the current turn before forking.': '현재 턴이 끝나면 분기할 수 있습니다.',
   'New session': '새 세션',
   'Starting…': '시작하는 중…',
   'Starting a new session…': '새 세션을 시작하는 중…',

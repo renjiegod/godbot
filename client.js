@@ -1076,6 +1076,10 @@ var init_ja = __esm({
       "{name} actions": "{name} の操作",
       "Add DSH Agent": "DSH Agent を追加",
       "Remove DSH Agent": "DSH Agent を削除",
+      "Fork native session": "ネイティブセッションを分岐",
+      "Copy recent text to a new session": "最近のテキストだけを新しいセッションにコピー",
+      "Forking…": "分岐中…",
+      "Finish the current turn before forking.": "現在のターンが終了してから分岐してください。",
       "New session": "新しいセッション",
       "Starting…": "開始中…",
       "Starting a new session…": "新しいセッションを開始しています…",
@@ -3650,6 +3654,10 @@ var init_ko = __esm({
       // stays in English.
       "Add DSH Agent": "DSH Agent 추가",
       "Remove DSH Agent": "DSH Agent 제거",
+      "Fork native session": "기본 세션 분기",
+      "Copy recent text to a new session": "최근 텍스트만 새 세션에 복사",
+      "Forking…": "분기 중…",
+      "Finish the current turn before forking.": "현재 턴이 끝나면 분기할 수 있습니다.",
       "New session": "새 세션",
       "Starting…": "시작하는 중…",
       "Starting a new session…": "새 세션을 시작하는 중…",
@@ -6245,6 +6253,10 @@ var init_es = __esm({
       // stays in English.
       "Add DSH Agent": "Añadir DSH Agent",
       "Remove DSH Agent": "Quitar DSH Agent",
+      "Fork native session": "Bifurcar sesión nativa",
+      "Copy recent text to a new session": "Copiar texto reciente a otra sesión",
+      "Forking…": "Bifurcando…",
+      "Finish the current turn before forking.": "Termina el turno antes de bifurcar.",
       "New session": "Nueva sesión",
       "Starting…": "Iniciando…",
       "Starting a new session…": "Iniciando una nueva sesión…",
@@ -8816,6 +8828,10 @@ var init_fr = __esm({
       "{name} actions": "Actions pour {name}",
       "Add DSH Agent": "Ajouter DSH Agent",
       "Remove DSH Agent": "Retirer DSH Agent",
+      "Fork native session": "Créer une branche de la session native",
+      "Copy recent text to a new session": "Copier le texte récent dans une nouvelle session",
+      "Forking…": "Création de la branche…",
+      "Finish the current turn before forking.": "Terminez le tour avant de créer une branche.",
       "New session": "Nouvelle session",
       "Starting…": "Démarrage…",
       "Starting a new session…": "Démarrage d’une nouvelle session…",
@@ -11390,6 +11406,10 @@ var init_de = __esm({
       // stays in English.
       "Add DSH Agent": "DSH Agent hinzufügen",
       "Remove DSH Agent": "DSH Agent entfernen",
+      "Fork native session": "Native Sitzung verzweigen",
+      "Copy recent text to a new session": "Aktuellen Text in neue Sitzung kopieren",
+      "Forking…": "Verzweigen…",
+      "Finish the current turn before forking.": "Schließe zuerst den aktuellen Durchgang ab.",
       "New session": "Neue Sitzung",
       "Starting…": "Wird gestartet…",
       "Starting a new session…": "Neue Sitzung wird gestartet…",
@@ -14869,6 +14889,10 @@ var init_i18n = __esm({
       // stays in English.
       "Add DSH Agent": "添加 DSH Agent",
       "Remove DSH Agent": "移除 DSH Agent",
+      "Fork native session": "分叉原生会话",
+      "Copy recent text to a new session": "仅复制近期文字到新会话",
+      "Forking…": "正在分叉…",
+      "Finish the current turn before forking.": "请等当前回合结束后再分叉。",
       "New session": "新会话",
       "Starting…": "正在开启…",
       "Starting a new session…": "正在开启新会话…",
@@ -17074,6 +17098,8 @@ function providerRows(builtins2, discovery, catalog) {
 }
 function installGuide(kind) {
   switch (kind) {
+    case "opencode":
+      return "https://opencode.ai/docs/cli/";
     case "antigravity":
       return "https://antigravity.google/docs/install";
     case "claude":
@@ -17086,14 +17112,14 @@ function installGuide(kind) {
 }
 function displayCli(route) {
   if (typeof route !== "string" || !route.startsWith("local-")) return void 0;
-  const match = /^local-sandbox-(antigravity|claude|codex)-[a-z][a-z0-9-]{0,62}(?:_w_[a-f0-9]{16})?$/u.exec(route);
+  const match = /^local-sandbox-(antigravity|claude|codex|opencode)-[a-z][a-z0-9-]{0,62}(?:_w_[a-f0-9]{16})?$/u.exec(route);
   if (!match) return route.slice("local-".length);
-  return { antigravity: "antigravity", claude: "claude-code", codex: "codex-cli" }[match[1]];
+  return { opencode: "opencode", antigravity: "antigravity", claude: "claude-code", codex: "codex-cli" }[match[1]];
 }
 function providerChoices(view, catalog) {
   const detected = view?.detected ?? [];
   const rows2 = detected.filter((row2) => !row2.sandbox && !row2.accountProfileId && !row2.route.startsWith("local-sandbox-"));
-  const names2 = { antigravity: "Antigravity", claude: "Claude Code", codex: "Codex CLI" };
+  const names2 = { opencode: "OpenCode", antigravity: "Antigravity", claude: "Claude Code", codex: "Codex CLI" };
   for (const [baseRoute, kind] of Object.entries(sandboxProviderKinds)) {
     const index = rows2.findIndex((row2) => row2.route === baseRoute);
     const slots = detected.filter((row2) => row2.sandbox && row2.kind === kind);
@@ -17127,6 +17153,7 @@ var sandboxProviderKinds, signInLabels;
 var init_provider_agents_model = __esm({
   "src/client/provider-agents-model.js"() {
     sandboxProviderKinds = {
+      "local-opencode": "opencode",
       "local-antigravity": "antigravity",
       "local-claude-code": "claude",
       "local-codex-cli": "codex"
@@ -19717,6 +19744,7 @@ function QuestionView({ question, onAnswer, onDismiss, onInteract, busy = false,
         { className: "bt-q-text" },
         (0, import_react15.createElement)("p", { className: "bt-q-title", id: titleId }, question.header ? `${question.header} · ` : "", question.question),
         question.detail ? (0, import_react15.createElement)("div", { className: "bt-q-detail" }, question.detail) : null,
+        typeof question.signInUrl === "string" && question.signInUrl.startsWith("https://") ? (0, import_react15.createElement)("a", { href: question.signInUrl, target: "_blank", rel: "noreferrer noopener" }, t("Sign in")) : null,
         raised && multi ? (0, import_react15.createElement)("div", { className: "bt-q-detail" }, t("Choose all that apply")) : null
       ),
       (0, import_react15.createElement)("button", { type: "button", className: "bt-q-x", "aria-label": t("Dismiss question"), title: t("Dismiss"), onClick: onDismiss, disabled: busy }, (0, import_react15.createElement)(CloseIcon))
@@ -19961,7 +19989,7 @@ function PendingQuestion({ sessionId, question, actions, inline, enterToSend = t
       onFail: () => clearJustAnswered("question", question.id)
     });
   };
-  const onDismiss = () => run2(() => actions.dismissQuestion(sessionId));
+  const onDismiss = () => run2(() => actions.dismissQuestion(sessionId, question.id));
   return (0, import_react15.createElement)(
     "div",
     { ref: boxRef, className: bare2 ? "bt-q-hold" : inline ? "bt-q-inline" : "bt-q-dock" },
@@ -53509,7 +53537,7 @@ var workspace_runtime_default = "/* DSH mounts this overlay while a team workspa
 init_theme();
 
 // src/client/model.js
-var agentKinds = { dsh: "dsh", codex: "Codex", claude: "Claude Code", antigravity: "Antigravity" };
+var agentKinds = { dsh: "dsh", codex: "Codex", claude: "Claude Code", antigravity: "Antigravity", opencode: "OpenCode" };
 function textOf(value) {
   if (value == null) return "";
   if (typeof value === "string") return value;
@@ -54042,7 +54070,7 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     roomTodoClear: (roomId) => after(call3("room-todo", { roomId, action: "clear" })),
     send: (sessionId, text2) => after(call3("send", { sessionId: partFor(sessionId), text: text2 })),
     answerQuestion: (sessionId, questionId, answer) => after(call3("answer-question", { sessionId: partFor(sessionId), questionId, answer })),
-    dismissQuestion: (sessionId) => after(call3("dismiss-question", { sessionId })),
+    dismissQuestion: (sessionId, questionId) => after(call3("dismiss-question", { sessionId, questionId })),
     answerView: (sessionId, viewId, action3, values) => after(call3("view-reply", { sessionId: partFor(sessionId), viewId, action: action3, values })),
     dismissView: (sessionId) => after(call3("dismiss-view", { sessionId: partFor(sessionId) })),
     deleteBtw: (sessionId, cardId) => after(call3("btw-delete", { sessionId, cardId })),
@@ -62467,6 +62495,8 @@ var MENU_EXIT_MS2 = 120;
 function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart }) {
   const [open, setOpen] = (0, import_react69.useState)(false);
   const [place, setPlace] = (0, import_react69.useState)(null);
+  const [forking, setForking] = (0, import_react69.useState)(null);
+  const inFlight = (0, import_react69.useRef)(false);
   const [shownPlace, leaving] = useLinger(open ? place : null, MENU_EXIT_MS2);
   const button15 = (0, import_react69.useRef)(null);
   const menu = (0, import_react69.useRef)(null);
@@ -62501,7 +62531,19 @@ function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart })
       window.removeEventListener("keydown", onKey, true);
     };
   }, [open]);
-  if (entries2.length < 2) return null;
+  const current2 = entries2.find((entry) => entry.current);
+  const forkable = current2 && !roster.readOnly && (!viewedPart || current2.head === viewedPart) && roster.sessionForks?.[current2.head] && typeof actions.forkPart === "function";
+  if (entries2.length < 2 && !forkable) return null;
+  const forkDisabled = current2?.running || current2?.waiting || Boolean(forking);
+  const fork = (mode) => {
+    if (!forkable || forkDisabled || inFlight.current) return;
+    inFlight.current = true;
+    setForking(mode);
+    void Promise.resolve(actions.forkPart(bot.id, current2.head, mode)).then(close).catch((error) => actions.reportError(error, "fork-session")).finally(() => {
+      inFlight.current = false;
+      setForking(null);
+    });
+  };
   const elsewhere = entries2.filter((entry) => !entry.current && (entry.running || entry.waiting)).length;
   const label2 = background > 0 ? `${t("Switch session")} · ${t("{count} running in the background", { count: background })}` : t("Switch session");
   const selected = (entry) => viewedPart ? entry.parts.includes(viewedPart) : entry.current;
@@ -62535,31 +62577,50 @@ function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart })
         "data-leaving": leaving || void 0
       },
       (0, import_react69.createElement)("div", { className: "bt-smenu-head", "aria-hidden": true }, t("Sessions"), (0, import_react69.createElement)("span", { className: "bt-smenu-count" }, entries2.length)),
-      (0, import_react69.createElement)("div", { className: "bt-smenu-list" }, entries2.map((entry) => {
-        const name = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle });
-        const meta = sessionMeta(entry, entry.at);
-        return (0, import_react69.createElement)(
-          "div",
-          { key: entry.id, className: "bt-smenu-row", role: "none", "data-current": selected(entry) || void 0 },
-          (0, import_react69.createElement)(
-            "button",
-            {
-              type: "button",
-              role: "menuitemradio",
-              "aria-checked": selected(entry),
-              className: "bt-smenu-item",
-              "data-tone": meta.tone,
-              "data-current": selected(entry) || void 0,
-              title: [name, sessionTime(entry.at)].filter(Boolean).join("\n"),
-              onClick: () => pick2(entry)
-            },
-            (0, import_react69.createElement)("span", { className: "bt-smenu-mark", "aria-hidden": true }, selected(entry) ? (0, import_react69.createElement)(CheckIcon) : null),
-            (0, import_react69.createElement)("span", { className: "bt-smenu-title" }, name),
-            (0, import_react69.createElement)("span", { className: "bt-smenu-meta" }, meta.text)
-          ),
-          (0, import_react69.createElement)(CopyIdButton, { id: entry.id })
-        );
-      }))
+      (0, import_react69.createElement)(
+        "div",
+        { className: "bt-smenu-list" },
+        forkable && (0, import_react69.createElement)(
+          import_react69.Fragment,
+          null,
+          ["native", "text"].map((mode) => (0, import_react69.createElement)("button", {
+            key: mode,
+            type: "button",
+            role: "menuitem",
+            className: "bt-smenu-fork",
+            "data-fork": mode,
+            onClick: () => fork(mode),
+            disabled: forkDisabled,
+            title: current2.running || current2.waiting ? t("Finish the current turn before forking.") : void 0
+          }, (0, import_react69.createElement)(NewSessionIcon), forking === mode ? t("Forking…") : mode === "native" ? t("Fork native session") : t("Copy recent text to a new session"))),
+          (0, import_react69.createElement)("div", { className: "bt-menu-sep", role: "separator" })
+        ),
+        entries2.map((entry) => {
+          const name = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle });
+          const meta = sessionMeta(entry, entry.at);
+          return (0, import_react69.createElement)(
+            "div",
+            { key: entry.id, className: "bt-smenu-row", role: "none", "data-current": selected(entry) || void 0 },
+            (0, import_react69.createElement)(
+              "button",
+              {
+                type: "button",
+                role: "menuitemradio",
+                "aria-checked": selected(entry),
+                className: "bt-smenu-item",
+                "data-tone": meta.tone,
+                "data-current": selected(entry) || void 0,
+                title: [name, sessionTime(entry.at)].filter(Boolean).join("\n"),
+                onClick: () => pick2(entry)
+              },
+              (0, import_react69.createElement)("span", { className: "bt-smenu-mark", "aria-hidden": true }, selected(entry) ? (0, import_react69.createElement)(CheckIcon) : null),
+              (0, import_react69.createElement)("span", { className: "bt-smenu-title" }, name),
+              (0, import_react69.createElement)("span", { className: "bt-smenu-meta" }, meta.text)
+            ),
+            (0, import_react69.createElement)(CopyIdButton, { id: entry.id })
+          );
+        })
+      )
     ), document.body) : null
   );
 }
@@ -62569,6 +62630,8 @@ var SESSION_MENU_CSS = `
 .bt-smenu-head{display:flex;align-items:center;gap:6px;flex:none;padding:4px 8px 6px;font-size:12px;line-height:17px;font-weight:600;color:var(--bt-ink-2)}
 .bt-smenu-count{font-weight:400;color:var(--bt-ink-3)}
 .bt-smenu-list{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto}
+.bt-smenu-fork{flex:none;gap:8px;color:var(--bt-ink)}
+.bt-smenu-fork:disabled{color:var(--bt-ink-3)}
 .bt-smenu-row{display:flex;align-items:center;gap:2px;padding-inline-end:4px;border-radius:6px}
 .bt-smenu-row:hover,.bt-smenu-row[data-current]{background:var(--bt-hover)}
 .bt-menu .bt-smenu-item{flex:1;min-width:0;gap:8px}
@@ -74440,6 +74503,11 @@ function apply(ctx, godbot) {
       return sessionSelection2.open(target, show2, () => after(call("bot-open-part", { botId, sessionId: target })));
     },
     // The follow starts before the ask: DSH can clear the view before the answer lands.
+    forkPart: async (botId, sessionId, mode) => {
+      const result = await after(call("bot-fork-part", { botId, sessionId, mode }));
+      if (result?.sessionId && result.sourceSessionId === sessionId && partFor(botId) === result.sessionId) actions.openSession(botId);
+      return result;
+    },
     newPart: async (botId) => {
       const follow = followFreshPart(botId, partFor(botId));
       try {
@@ -75284,7 +75352,8 @@ function isNativeReportCommand(agent, command) {
 var routes = /* @__PURE__ */ new Map([
   ["local-claude-code", "claude"],
   ["local-codex-cli", "codex"],
-  ["local-antigravity", "antigravity"]
+  ["local-antigravity", "antigravity"],
+  ["local-opencode", "opencode"]
 ]);
 function fromInput(text2, source, provider, fallback) {
   if (typeof text2 !== "string") return;
@@ -76545,7 +76614,7 @@ init_i18n();
 
 // src/client/sandbox-settings.js
 var import_react118 = require("react");
-var sandboxKinds = ["antigravity", "claude", "codex"];
+var sandboxKinds = ["antigravity", "claude", "codex", "opencode"];
 var providerAccountsChanged = "godbot:sandbox-settings-changed";
 function useProviderAccounts(client) {
   const [catalog, setCatalog] = (0, import_react118.useState)(null);
@@ -85876,7 +85945,8 @@ function connectNavigation(ctx, browser, mountBot) {
 var agents3 = /* @__PURE__ */ new Map([
   ["local-claude-code", "Claude Code"],
   ["local-codex-cli", "Codex"],
-  ["local-antigravity", "Antigravity"]
+  ["local-antigravity", "Antigravity"],
+  ["local-opencode", "OpenCode"]
 ]);
 var settings = /* @__PURE__ */ new Set(["model", "effort", "permissions"]);
 var cacheMs = 3e4;
@@ -87450,7 +87520,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     async changeProvider(bot, agent, target2, actions, avatarAfter2, traits) {
       if (agent?.disabled || !agent && target2.startsWith("local-"))
         throw new Error("运行账号已变化，请重新选择提供商。");
-      const hostKind = { "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[agent?.route];
+      const hostKind = { "local-opencode": "opencode", "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[agent?.route];
       if (agent?.accountId || bot.accountProfileId && hostKind) {
         return actions.afterSandboxBinding(client.dispatch({
           action: "sandbox-bot-bind",
@@ -87476,7 +87546,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     sandboxBinding(bot, roster2, actions) {
       if (roster2.readOnly) return null;
       const route = (bot.appliedModel ?? bot.model ?? "").split("/")[0];
-      const kind = bot.sandboxKind ?? { "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[route];
+      const kind = bot.sandboxKind ?? { "local-opencode": "opencode", "local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex" }[route];
       return (0, import_react147.createElement)(SandboxBinding, {
         key: "sandbox-" + bot.id,
         client,

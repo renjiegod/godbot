@@ -170,7 +170,15 @@ func listOf(value any) []any {
 // Open makes fresh the Bot's foreground thread while part goes on in the
 // background (threads.js startOpenPart).
 func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
+	return p.openWithFork(ctx, botID, part, fresh, nil)
+}
+
+func (p parts) openWithFork(ctx context.Context, botID, part, fresh string, fork *conversationFork) error {
 	now := p.r.now()
+	start := recordConversationStart(fresh, now, true)
+	if fork != nil {
+		start = fork.start(ctx, part, fresh, now)
+	}
 	err := p.r.registerPart(ctx, fresh, func(st *teamState) error {
 		bot := st.bot(botID)
 		if bot == nil {
@@ -178,6 +186,11 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 		}
 		if currentPart(bot) != part {
 			return errNotCurrent
+		}
+		if fork != nil {
+			if err := fork.bind(st, botID, part, fresh); err != nil {
+				return err
+			}
 		}
 		p.r.windowPolicy.revoke(botID)
 		open := object{"sessionId": part, "startedAt": now}
@@ -193,7 +206,7 @@ func (p parts) Open(ctx context.Context, botID, part, fresh string) error {
 		bot["threadStartedAt"] = open["startedAt"]
 		st.touchEntity("bots", botID)
 		return nil
-	}, recordConversationStart(fresh, now, true))
+	}, start)
 	if err == nil {
 		p.r.cancelNativeWindows(botID)
 	}

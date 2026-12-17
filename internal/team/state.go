@@ -344,6 +344,24 @@ func (s *Service) state(v *readView, body object) object {
 		"learningAvailable": learningAvailable(v), "botGoals": goalViews(v),
 		"capabilities": capabilityLibrary(ws), "im": imView(ws), "computer": s.computerView(ws),
 	}
+	if s.writable() {
+		forks := object{}
+		sessions := obj(obj(ws.fields["localAgents"])["sessions"])
+		for _, bot := range ws.all("bots") {
+			id := currentPart(bot)
+			record := obj(sessions[id])
+			if id == "" || record == nil || firstString(record["cliSessionId"], record["nativeId"]) == "" || record["claudeFork"] != nil || str(obj(bot["agentRouting"])["mode"]) == "auto" {
+				continue
+			}
+			switch str(record["route"]) {
+			case "local-codex-cli", "local-claude-code", "local-opencode", "local-antigravity":
+				forks[id] = str(record["route"])
+			}
+		}
+		if len(forks) > 0 {
+			answer["sessionForks"] = forks
+		}
+	}
 	if agentRouting {
 		answer["agentRoutingAvailable"] = true
 	}

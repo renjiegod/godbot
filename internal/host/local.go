@@ -279,6 +279,9 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
 			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), Preset: cli.Preset(str(record["preset"])), PromptHash: str(record["promptHash"]), ContextStart: str(record["contextStart"]), ContextKey: str(record["contextKey"])}
+		if fork := obj(record["claudeFork"]); route == "local-claude-code" && fork != nil {
+			b.Record.ClaudeFork = &cli.ClaudeFork{From: str(fork["from"]), At: str(fork["at"])}
+		}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -299,6 +302,9 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 			local["sessions"] = sessions
 		}
 		entry := object{"route": record.Route}
+		if fork := record.ClaudeFork; fork != nil && record.Route == "local-claude-code" {
+			entry["claudeFork"] = object{"from": fork.From, "at": fork.At}
+		}
 		if record.SandboxBinding != nil {
 			bot := st.bot(st.idx.owners[sessionID].BotID)
 			prior := obj(sessions[sessionID])

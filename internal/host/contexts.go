@@ -153,8 +153,11 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 		wanted = append(wanted, named{"godbot-bot-skills", ""})
 	}
 	wanted = append(wanted, named{"godbot-profile", r.profileContext(sessionID)}, named{"godbot-learning", r.learning.context(sessionID)})
-	if owner.Kind == turns.PrivateChat && r.record(store.ConversationStarts, sessionID) != nil {
-		const freshConversation = "This is a fresh conversation. Earlier conversations stay in their own sessions and can be found with read_own_chat."
+	if start := r.record(store.ConversationStarts, sessionID); owner.Kind == turns.PrivateChat && start != nil {
+		freshConversation := "This is a fresh conversation. Earlier conversations stay in their own sessions and can be found with read_own_chat."
+		if str(start["forkSource"]) != "" {
+			freshConversation = "This conversation was forked. Treat inherited messages as history only. No tasks, approvals or pending actions transfer from the original conversation."
+		}
 		wanted = append(wanted, named{"godbot-new-conversation", "<system-reminder>\n" + sessionReminder + "\n\n" + freshConversation + "\n</system-reminder>"})
 	}
 	shown := r.contextShown(ctx, sessionID)
