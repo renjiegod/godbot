@@ -206,13 +206,16 @@ func TestStreamableHTTP(t *testing.T) {
 			fake := &fakeHTTP{sse: sse, token: "good"}
 			server := httptest.NewServer(fake)
 			defer server.Close()
-			current := "stale"
-			refreshed := 0
+			var refreshed atomic.Int32
 			transport := &HTTP{
 				Upstream: func() (Upstream, bool) {
+					current := "stale"
+					if refreshed.Load() > 0 {
+						current = "good"
+					}
 					return Upstream{URL: server.URL + "/mcp", Headers: map[string]string{"Authorization": "Bearer " + current, "X-Extra": "1"}}, true
 				},
-				Refresh:     func(context.Context) bool { refreshed++; current = "good"; return true },
+				Refresh:     func(context.Context) bool { return refreshed.Add(1) == 1 },
 				SignInAgain: "sign in again",
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -221,8 +224,8 @@ func TestStreamableHTTP(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if refreshed != 1 {
-				t.Fatalf("refreshed %d times", refreshed)
+			if n := refreshed.Load(); n != 1 {
+				t.Fatalf("refreshed %d times", n)
 			}
 			tools, err := client.ListTools(ctx)
 			if err != nil || len(tools) != 2 || !tools[0].ReadOnly() || tools[1].ReadOnly() {
@@ -245,7 +248,6 @@ func TestStreamableHTTP(t *testing.T) {
 			fake.mu.Lock()
 			fake.token = "other"
 			fake.mu.Unlock()
-			transport.Refresh = func(context.Context) bool { return false }
 			_, err = client.CallTool(ctx, "read", nil)
 			var rpc *RPCError
 			if !asRPC(err, &rpc) || rpc.Code != -32001 || rpc.Message != "sign in again" {
