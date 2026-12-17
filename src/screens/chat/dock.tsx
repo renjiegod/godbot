@@ -3,7 +3,7 @@ import * as Haptics from 'expo-haptics'
 import { ChevronRightIcon } from '../../ui/icons.tsx'
 import { ViewCard } from './view.tsx'
 import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
-import { ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Pressable } from 'react-native'
+import { Linking, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Pressable } from 'react-native'
 import Animated, { useReducedMotion, useAnimatedStyle, withRepeat, withTiming, withSpring, useSharedValue, withSequence } from 'react-native-reanimated'
 import { useEffect } from 'react'
 import type { Approval, ConnectorRequest, DelegatedWork, Question, ShownView } from '../../connection.ts'
@@ -57,7 +57,7 @@ export function Dock({ question, sessionId, approvals, secrets = [], connectorRe
   const cap = maxHeight ?? Math.round(windowHeight * 0.52)
   const cards: CardEntry[] = []
   for (const approval of approvals) cards.push({ key: `approval-${approval.id}`, title: approval.tool ?? t('Approval'), needs: true, order: 0, body: <ApprovalCard approval={approval} call={call} p={p} bare /> })
-  if (question !== undefined) cards.push({ key: 'question', title: question.question ?? t('Question'), needs: true, order: 1, body: <QuestionCard question={question} sessionId={sessionId} call={call} p={p} bare /> })
+  if (question !== undefined) cards.push({ key: 'question', title: question.nativeACP || question.nativeAsync ? t('Question') : question.question ?? t('Question'), needs: true, order: 1, body: <QuestionCard key={question.id} question={question} sessionId={sessionId} call={call} p={p} bare /> })
   // A key or connector card waits in whichever conversation of the Bot is open; its
   // answer goes back to the one that asked, which the card names when it is another.
   const asked = (askedIn: string | undefined, body: React.ReactNode) => {
@@ -99,9 +99,15 @@ export function QuestionCard({ question, sessionId, call, p , bare = false }: { 
   const [failed, setFailed] = useState(false)
   const options = question.options ?? []
 
+  const customAllowed = question.allowCustom ?? (question.multiSelect === true || options.length === 0)
+  const dismiss = async () => {
+    setBusy(true); setFailed(false)
+    try { await call('dismiss-question', { sessionId, questionId: question.id }) }
+    catch { setFailed(true) } finally { setBusy(false) }
+  }
   const send = async (selected: string[]) => {
     setBusy(true); setFailed(false)
-    try { await call('answer-question', { sessionId, questionId: question.id, answer: { selected, custom: custom.trim() } }); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) }
+    try { await call('answer-question', { sessionId, questionId: question.id, answer: { selected, custom: selected.length && !question.multiSelect ? '' : custom.trim() } }); void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success) }
     catch { setFailed(true) } finally { setBusy(false) }
   }
   const toggle = (label: string) => {
@@ -113,26 +119,36 @@ export function QuestionCard({ question, sessionId, call, p , bare = false }: { 
 
   return (
     <View style={bare ? undefined : [styles.card, { backgroundColor: p.card, borderColor: p.line }]}>
-      {bare ? null : <Text style={[type.settingsRow, { color: p.ink, fontWeight: '600' }]}>{question.question}</Text>}
+      {question.header ? <Text style={[type.small, { color: p.ink2 }]}>{question.header}</Text> : null}
+      {!bare || question.nativeAsync || question.nativeACP ? <Text selectable style={[type.settingsRow, { color: p.ink, fontWeight: '600' }]}>{question.question}</Text> : null}
+      {question.signInUrl?.startsWith('https://') ? <Pressable accessibilityRole="link" onPress={() => { void Linking.openURL(question.signInUrl!).catch(() => setFailed(true)) }}>
+        <Text style={[type.settingsRow, { color: p.accent, paddingVertical: 10 }]}>{t('Open link')}</Text>
+      </Pressable> : null}
       {question.detail ? <Text style={[type.small, { color: p.ink2, marginTop: 4 }]}>{question.detail}</Text> : null}
       <View style={{ marginTop: 12, borderRadius: radius.option, borderWidth: 1, borderColor: p.line, overflow: 'hidden' }}>
         {options.map((option, index) => (
-          <Pressable key={option.label} accessibilityRole="button" disabled={busy} onPress={() => toggle(option.label)}
+          <Pressable key={option.label} accessibilityRole={question.multiSelect ? "checkbox" : "button"} accessibilityState={{ checked: picked.has(option.label), disabled: busy }} disabled={busy} onPress={() => toggle(option.label)}
             style={({ pressed }) => [styles.option, index > 0 && { borderTopWidth: 1, borderTopColor: p.line }, pressed && { backgroundColor: p.hover }]}>
-            <Text style={[type.settingsRow, { color: picked.has(option.label) ? p.accent : p.ink }]}>{option.label}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[type.settingsRow, { color: picked.has(option.label) ? p.accent : p.ink }]}>{picked.has(option.label) ? '✓ ' : ''}{option.label}</Text>
+              {option.description ? <Text style={[type.small, { color: p.ink2, marginTop: 3 }]}>{option.description}</Text> : null}
+            </View>
           </Pressable>
         ))}
       </View>
-      {question.multiSelect === true || options.length === 0
+      {question.multiSelect === true || customAllowed
         ? <View style={styles.answerRow}>
-            <TextInput value={custom} onChangeText={setCustom} placeholder={t('Your answer')} placeholderTextColor={p.ink3}
-              style={[styles.answerInput, { color: p.ink, backgroundColor: p.hover }]} />
+            {customAllowed ? <TextInput editable={!busy} maxLength={8192} value={custom} onChangeText={setCustom} placeholder={t('Your answer')} placeholderTextColor={p.ink3}
+              style={[styles.answerInput, { color: p.ink, backgroundColor: p.hover }]} /> : null}
             <Pressable accessibilityRole="button" disabled={busy || (picked.size === 0 && custom.trim() === '')} onPress={() => void send([...picked])}
               style={[styles.submit, { backgroundColor: p.accent, opacity: busy || (picked.size === 0 && custom.trim() === '') ? 0.35 : 1 }]}>
               <Text style={{ color: p.accentInk, fontSize: 13, fontWeight: '600' }}>{t('Submit')}</Text>
             </Pressable>
           </View>
         : null}
+      {question.nativeACP || question.nativeAsync ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => void dismiss()}>
+        <Text style={[type.settingsRow, { color: p.ink2, paddingVertical: 12, textAlign: 'center' }]}>{t('Skip')}</Text>
+      </Pressable> : null}
       {failed ? <Text style={[type.small, { color: p.danger, marginTop: 8 }]}>{t('This question is no longer open.')}</Text> : null}
     </View>
   )

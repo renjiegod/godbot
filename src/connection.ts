@@ -146,7 +146,12 @@ export interface Question {
   id: string
   question: string
   detail?: string
-  options?: { label: string }[]
+  options?: { label: string; description?: string }[]
+  header?: string
+  signInUrl?: string
+  nativeACP?: boolean
+  nativeAsync?: boolean
+  allowCustom?: boolean
   multiSelect?: boolean
 }
 
