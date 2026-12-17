@@ -34,6 +34,7 @@ import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
 import { LocalUsageContent } from './local-agent-usage.tsx'
 import { MemberWorkSheet } from './chat/member-work.tsx'
 import { workAt, type MemberWorkOpen, type RoomWork } from '../team/member-work.ts'
+import { historyCaption, useWorkHistory } from '../../godbot/shared/work-board.js'
 import { workPhrase } from '../ui/phrases.ts'
 
 export const SHAPES = ['acorn', 'berry', 'bunny', 'gem', 'gumdrop', 'kitty', 'moon', 'peanut', 'star', 'wave']
@@ -218,13 +219,40 @@ function useOpenWhenListed(navigation: any) {
 // ------------------------------------------------------------ Bot details
 
 export function BotDetails({ route, navigation }: any) {
-  const { team, online, hello } = useTeam()
+  const { team, online, hello, computer } = useTeam()
   const bot = botOf(team, route.params?.botId ?? '')
   if (bot === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
-  return <BotDetailsContent key={bot.id} bot={bot} team={team} writable={online && !team?.readOnly}
+  return <BotDetailsContent key={JSON.stringify([computer?.hostDeviceId, bot.id])} bot={bot} team={team} writable={online && !team?.readOnly}
     hasRouting={hello?.capabilities.includes('agent-routing') === true}
     hasFailover={hello?.capabilities.includes('bot-failover') === true}
     hasSectionContext={hello?.capabilities.includes('section-context') === true} navigation={navigation} />
+}
+
+type WorkHistoryRow = { id: string; title: string; state: string; previous: boolean; attempt: number; at: number; result: string }
+
+function BotHistory({ botId, onOpen }: { botId: string; onOpen: (id: string) => void }) {
+  const { call, online } = useTeam()
+  const { p } = useTheme()
+  const history = useWorkHistory(call, botId, online)
+  return <>
+    <Row label={t('Work history')} disabled={!online} onPress={history.toggle}
+      value={history.open ? t('Hide') : undefined} />
+    {history.open && online ? <>
+      <Text style={[typeScale.small, { color: p.ink3, marginHorizontal: 16, marginBottom: 8 }]}>
+        {t('Past results stay on the board and are only retrieved on request.')}
+      </Text>
+      <TextInput style={[typeScale.settingsRow, { color: p.ink, borderColor: p.line, borderWidth: 1, borderRadius: 10, marginHorizontal: 16, paddingHorizontal: 12 }]}
+        placeholder={t('Search title, ID or result')} accessibilityLabel={t('Search title, ID or result')}
+        maxLength={160} placeholderTextColor={p.ink3} value={history.query} onChangeText={history.change}
+        autoCapitalize="none" returnKeyType="search" />
+      {history.busy && <ActivityIndicator color={p.accent} />}
+      {history.error ? <Row label={t(history.error)} value={t('Retry')} onPress={() => void history.more()} /> : null}
+      {history.rows?.length === 0 && <Row label={t('No results')} />}
+      {history.rows?.map((row: WorkHistoryRow) => <Row key={row.id + '/' + row.attempt} label={row.id + ' · ' + row.title}
+        hint={[historyCaption(row, t), row.result].filter(Boolean).join('\n')} onPress={() => onOpen(row.id)} />)}
+      {history.next && !history.error ? <Row label={t('Load more')} disabled={history.busy} onPress={() => void history.more()} /> : null}
+    </> : null}
+  </>
 }
 
 function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSectionContext, navigation }: {
@@ -273,6 +301,7 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
           </View>
           {appearanceOpen && writable ? <BotAppearance bot={bot} save={save} /> : null}
           <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
+          <BotHistory botId={bot.id} onOpen={id => navigation.navigate('WorkBoard', { id })} />
           <DetailStats stats={stats} />
           <DetailTitle text={t('Model')} />
           <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
