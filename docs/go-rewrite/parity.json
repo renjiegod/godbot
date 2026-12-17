@@ -1711,6 +1711,13 @@
       "behavior": "When no summary job is running, show the existing entries alongside the memory context report.",
       "dataFormat": "No new fields or storage changes.",
       "goTask": "GB-644 verifies the populated panel on a paired Go host with an idle summary."
+    },
+    {
+      "delta": "964e092fc7ab3835b7bab367000e98400a9e88702d3be890256ab7b4e5751d10",
+      "contract": "The release tests check crash recovery for the dispatched task and terminal handoff for the saved sandbox session.",
+      "behavior": "The crash test identifies the latest user message when system instructions follow it. The sandbox test waits for the matching mock reply before reading the native session ID.",
+      "dataFormat": "The JavaScript delta changes test fixtures only. It adds no fields to requests or stored state.",
+      "goTask": "GB-644 verifies E4-FULL and SANDBOX-ACCOUNT-SWITCH with the Go host."
     }
   ]
 }
