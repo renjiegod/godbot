@@ -385,7 +385,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		}
 		push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 	}
-	violation := s.strict && s.isRunning && !s.strictConfigMatches()
+	violation := len(s.strictOptions) != 0 && s.isRunning && !s.strictConfigMatches()
 	if violation {
 		s.isRunning = false
 		s.isDead = true
@@ -755,11 +755,9 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	// DSH uses its launch policy. Other agents map the preset to an ACP mode.
 	if o.Preset != "" && !dsh {
-		if mode := ACPMode(o.Preset, s.modes, a.engine.Def.Modes); mode != "" {
-			if auth := acpSignInFailure(s.setOption(ctx, "mode", mode)); auth != nil {
-				_ = s.release(ctx, false)
-				return nil, auth
-			}
+		if err := s.configureFixedMode(ctx, o.Preset); err != nil {
+			_ = s.release(ctx, false)
+			return nil, err
 		}
 	}
 	// A model the agent does not take fails the open: going on would answer with a
@@ -1079,7 +1077,7 @@ func (s *acpSession) applyEffort(ctx context.Context, effort string) error {
 
 func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 	s.proto.mu.Lock()
-	if s.strict && (p != s.proto.peer || s.isDead || s.released || !s.strictConfigMatches()) {
+	if p != s.proto.peer || s.isDead || s.released || !s.strictConfigMatches() {
 		s.proto.mu.Unlock()
 		return coded(CodeError, "the ACP binding changed during dispatch")
 	}
@@ -1122,18 +1120,29 @@ func (s *acpSession) sendPrompt(p *peer, input []Input) error {
 			StopReason string          `json:"stopReason"`
 			Usage      json.RawMessage `json:"usage"`
 		}
-		_ = json.Unmarshal(reply, &result)
+		if err := json.Unmarshal(reply, &result); err != nil || string(reply) == "null" {
+			s.push(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, "invalid ACP prompt response")})
+			return
+		}
 		reason := "completed"
+		var stop error
 		switch result.StopReason {
+		case "end_turn", "":
+			// Older agents omit the reason. Check for actual output in the session.
+		case "max_turn_requests":
+			stop = coded(CodeError, "the agent reached the model request limit for this turn (max_turn_requests)")
+		case "rate_limit", "quota_exceeded":
+			stop = coded(CodeQuota, "the agent reached its usage limit")
 		case "cancelled", "canceled", "interrupted":
 			reason = "interrupted"
 		case "max_tokens":
 			reason = "max-tokens"
 		case "refusal":
-			s.push(rawEvent{Event: Event{Type: EventDone}, err: &llm.Failure{Code: llm.CodeContentRefused, Message: "the agent refused to answer"}})
-			return
+			stop = &llm.Failure{Code: llm.CodeContentRefused, Message: "the agent refused to answer"}
+		default:
+			stop = coded(CodeError, "unexpected ACP stop reason: "+clipText(result.StopReason, 100))
 		}
-		s.push(rawEvent{Event: Event{Type: EventDone, Usage: acpUsage(result.Usage)}, reason: reason})
+		s.push(rawEvent{Event: Event{Type: EventDone, Usage: acpUsage(result.Usage)}, reason: reason, err: stop})
 	}()
 	return nil
 }

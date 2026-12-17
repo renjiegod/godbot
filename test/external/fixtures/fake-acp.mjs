@@ -76,7 +76,7 @@ const noImage = process.argv.includes('--no-image')
 const listsCompact = !process.argv.includes('--no-compact')
 const reportsUsage = !process.argv.includes('--no-usage')
 const WINDOW = 262_000
-const MODES = agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+const MODES = process.argv.includes('--build-plan') ? ['build', 'plan'] : agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
 const modeOption = session => ({
   id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
 })
@@ -206,6 +206,12 @@ async function runPrompt(session, prompt, requestId) {
   const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
   const sessionId = session.id
   if (promptLog) appendFileSync(promptLog, JSON.stringify({ sessionId, text }) + '\n')
+  const stop = text.match(/acp-stop:([a-z_]+)/)
+  if (stop) {
+    if (stop[1] !== 'empty') update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'partial response'}})
+    reply(requestId, {stopReason:stop[1] === 'empty' ? 'end_turn' : stop[1]})
+    return
+  }
   if (disconnectOn && text.includes(disconnectOn)) process.exit(3)
   if (text.includes('fixture stalled reply')) {
     update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture started thinking.' } })
@@ -559,6 +565,8 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'session/set_config_option':
+        if (params.configId === 'mode' && process.argv.includes('--reject-mode')) { fail(id, 'Invalid mode'); break }
+        if (params.configId === 'mode' && process.argv.includes('--ignore-mode')) { reply(id, {configOptions:[modeOption(sessions.get(params.sessionId))]}); break }
         if (opencodeEfforts) {
           const session = sessions.get(params.sessionId)
           const { configId, value } = params
@@ -616,6 +624,7 @@ process.stdin.on('data', (chunk) => {
         }
         break
       case 'session/set_mode':
+        if (process.argv.includes('--reject-mode')) { fail(id, 'Invalid mode'); break }
         if (!MODES.includes(params.modeId)) { refusedModes++; fail(id, 'Internal error') }
         else { sessions.get(params.sessionId).mode = params.modeId; saveSaved(); reply(id, {}) }
         break

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -217,12 +218,13 @@ type Session struct {
 }
 
 type activeTurn struct {
-	id     string
-	native string
-	early  []rawEvent
-	seen   bool
-	cause  *turns.Cause
-	usages int
+	id         string
+	native     string
+	early      []rawEvent
+	seen       bool
+	productive bool
+	cause      *turns.Cause
+	usages     int
 }
 
 // Open starts an engine of its own and opens one conversation on it; closing the
@@ -389,6 +391,9 @@ func (s *Session) receiveLocked(event rawEvent) {
 		// the turn's native id.
 		e := event.Event
 		if s.active != nil && e.Type != EventBackground {
+			if e.Type == EventCompaction || e.Type == EventTasks {
+				s.active.productive = true
+			}
 			e.TurnID = s.active.id
 		}
 		s.emit(e)
@@ -421,13 +426,18 @@ func (s *Session) receiveLocked(event rawEvent) {
 	}
 	switch event.Type {
 	case EventDone:
+		if event.err == nil && event.reason == "completed" && !turn.productive && turn.usages == 0 &&
+			(s.engine.Def.Route() == OpenCodeRoute || s.engine.Def.Route() == antigravityRoute) &&
+			(event.Usage == nil || event.Usage.InputTokens == 0 && event.Usage.OutputTokens == 0) {
+			event.err = coded(CodeError, "the agent ended without text, tool calls or token usage")
+		}
 		if event.err != nil {
 			status := "failed"
 			if event.dead {
 				status = "lost"
 			}
 			failure := Classify(event.err, s.signIn)
-			s.finishLocked(turn, Event{Type: EventDone, Status: status, Failure: failure,
+			s.finishLocked(turn, Event{Type: EventDone, Status: status, Failure: failure, Usage: event.Usage,
 				End: ptr(EndOf("failed", nil, failure, ""))})
 			return
 		}
@@ -450,10 +460,14 @@ func (s *Session) receiveLocked(event rawEvent) {
 		}
 		s.emit(e)
 	case EventRequest:
+		turn.productive = true
 		s.interactions[event.request.ID] = event.request
 		req := event.request.Request
 		s.emit(Event{Type: EventRequest, TurnID: turn.id, NativeTurnID: turn.native, Request: &req})
 	case EventText, EventThought, EventTool:
+		if event.Type == EventTool || event.Type == EventText && strings.TrimSpace(event.Text) != "" {
+			turn.productive = true
+		}
 		if !turn.seen {
 			turn.seen = true
 			s.emit(Event{Type: EventStarted, TurnID: turn.id, NativeTurnID: turn.native})
@@ -540,6 +554,10 @@ func (s *Session) startNamed(ctx context.Context, turnID string, input []Input, 
 		return "", ErrBusy
 	}
 	turn := &activeTurn{id: turnID}
+	// Maintenance commands can legitimately finish without any visible output.
+	if len(input) == 1 && slices.Contains([]string{"/compact", "/clear"}, strings.TrimSpace(input[0].Text)) {
+		turn.productive = true
+	}
 	s.active = turn
 	s.mu.Unlock()
 	named := ""

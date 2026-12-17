@@ -90,8 +90,18 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		return 0, err
 	}
 	if failure != nil {
-		if _, err := step.Append(ctx, session.Draft{Type: session.TypeAssistantAttempt, Data: map[string]any{
-			"turn": step.Turn, "step": step.Number, "stream": a.stream()}}); err != nil {
+		data := map[string]any{"turn": step.Turn, "step": step.Number, "stream": a.stream()}
+		draft := session.Draft{Type: session.TypeAssistantAttempt, Data: data}
+		// Keep visible progress without replaying unfinished tool calls as runnable calls.
+		if prefix := a.interrupted(); len(prefix) > 0 {
+			data["message"] = llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: prefix, Source: modelSource(req, a.replay)}
+			data["interrupted"] = true
+			if a.usage != nil {
+				data["usage"] = a.usage
+			}
+			draft = session.Draft{Type: session.TypeAssistantMessage, Data: data, SurfaceOp: session.Append}
+		}
+		if _, err := step.Append(ctx, draft); err != nil {
 			return 0, err
 		}
 		return 0, failure
@@ -106,6 +116,9 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		if _, err := step.Append(ctx, session.Draft{Type: session.TypeAssistantMessage, Data: data, SurfaceOp: session.Append}); err != nil {
 			return 0, err
 		}
+	}
+	if a.finished().Kind == llm.FinishMaxTokens {
+		return turns.StepMaxTokens, nil
 	}
 	calls := toolCalls(content)
 	if len(calls) == 0 {
