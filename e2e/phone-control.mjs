@@ -9,8 +9,11 @@ import * as ui from './adb.mjs'
 
 assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/)
 assert.equal(ui.shell('getprop ro.kernel.qemu').trim(), '1')
-assert.match(ui.adb(['emu', 'avd', 'name']), /^gb666-api(35|36)\b/)
+const sdk = Number(ui.shell('getprop ro.build.version.sdk').trim())
+assert.ok([32, 35, 36].includes(sdk))
+assert.equal(ui.adb(['emu', 'avd', 'name']).split(/\r?\n/)[0], 'gb666-api' + sdk)
 const viewOnly = process.argv.includes('--view-only')
+const visualAccess = sdk >= 34 && !viewOnly
 const target = 'test.godbot.notebook'
 assert.ok(ui.shell('pm path ' + target).includes('package:'))
 const load = path => import(pathToFileURL(join(process.env.GODBOT_SRC, 'test/e2e', path)))
@@ -75,20 +78,28 @@ try {
   const toggle = label => nodes => nodes.find(n => n.cls.endsWith('Switch') && n.desc === label)
   const app = await ui.scrollTo(toggle('Test Notebook'), 'Test Notebook')
   ui.tap(app)
-  const displayTest = await scroll(/Test a private display/)
-  await delay(900) // UIAutomator temporarily suspends accessibility services during a dump.
-  ui.tap(displayTest)
-  await delay(1800)
-  const probe = await scroll(/Verified via accessibility|Verified inside Godbot only|Display test unavailable/)
-  console.log('Independent display', ui.label(probe), ui.label(await wait(/Display released/)))
-  await shot('display')
-  assert.match(ui.label(probe), /Verified/)
+  if (sdk >= 34) {
+    const displayTest = await scroll(/Test a private display/)
+    await delay(900) // UIAutomator temporarily suspends accessibility services during a dump.
+    ui.tap(displayTest)
+    await delay(1800)
+    const probe = await scroll(/Verified via accessibility|Verified inside Godbot only|Display test unavailable/)
+    console.log('Independent display', ui.label(probe), ui.label(await wait(/Display released/)))
+    await shot('display')
+    assert.match(ui.label(probe), /Verified/)
+  }
   const { width, height } = ui.screenSize()
   for (let i = 0; i < 2; i++) {
     ui.shell(`input swipe ${width / 2} ${Math.round(height * .27)} ${width / 2} ${Math.round(height * .8)} 200`)
     await delay(650)
   }
-  for (const option of viewOnly ? [] : ['Allow control', 'Window images and OCR']) {
+  if (sdk < 34) {
+    await wait('Requires Android 14 or later.')
+    assert.equal(toggle('Window images and OCR')(ui.dumpUi().nodes), undefined)
+  }
+  const options = viewOnly ? [] : ['Allow control']
+  if (visualAccess) options.push('Window images and OCR')
+  for (const option of options) {
     const hit = await ui.scrollTo(toggle(option), option)
     if (!hit.checked) ui.tap(hit)
   }
@@ -105,14 +116,16 @@ try {
   await until(async () => /Expires at|到期/.test(await panel.innerText()), 'grant visible on Web')
   const view = await status(botId)
   assert.equal(view.mode, viewOnly ? 'view' : 'control')
-  assert.equal(view.visual, !viewOnly)
+  assert.equal(view.visual, visualAccess)
   console.log('Android → Web', view.mode, 'visual', view.visual)
   // UIAutomator dumps suspend the service. The test AVD has a fixed Pixel 6
   // display, so exercise the native overlay without suspending it.
   assert.equal(width, 1080)
   assert.equal(height, 2400)
   async function bar(op) {
-    ui.shell('input tap ' + (op === 'stop' ? 740 : 615) + ' 226')
+    // The older system image positions the overlay above the display cutout inset.
+    const y = sdk === 32 ? 110 : 226
+    ui.shell('input tap ' + (op === 'stop' ? 740 : 615) + ' ' + y)
     await until(async () => {
       const current = await status(botId)
       return op === 'stop' ? !current.active : current.active && current.paused === (op === 'pause')
@@ -138,6 +151,7 @@ try {
     await send(host, sid, token)
     await replied(host, bot, marker)
     assert.ok(listed?.includes(name), 'offered ' + name)
+    if (!visualAccess) assert.ok(!listed.includes('phone_screenshot'))
     if (viewOnly) {
       assert.deepEqual(listed.filter(t => t.startsWith('phone_')).sort(),
         ['phone_apps', 'phone_handoff', 'phone_screen', 'phone_status'])
@@ -180,16 +194,21 @@ try {
     ] }, /Marked Hello/)
     await shot('marked')
     await invoke('phone_tap', { target: beforeEdit }, /stale/)
-    const ocr = await invoke('phone_screen', { ocr: true }, /PINE\s*729/i)
-    assert.match(ocr.replace(/\s/g, ''), /台北车站/)
-    await delay(650)
-    const visual = await invoke('phone_screenshot', {}, /Approved phone window/)
-    const png = visual.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)?.[0]
-    assert.ok(png, 'the window PNG reached the model')
-    const bytes = Buffer.from(png, 'base64')
-    assert.ok(bytes.length <= 1_000_000 && bytes.readUInt32BE(16) <= 1200 && bytes.readUInt32BE(20) <= 1200)
-    assert.ok(!JSON.stringify(await host.bot('chat', { botId })).includes(png.slice(0, 90)), 'image omitted from history')
-    console.log('✓ Chinese + Latin OCR and private PNG', bytes.readUInt32BE(16), '×', bytes.readUInt32BE(20), bytes.length, 'bytes')
+    if (visualAccess) {
+      const ocr = await invoke('phone_screen', { ocr: true }, /PINE\s*729/i)
+      assert.match(ocr.replace(/\s/g, ''), /台北车站/)
+      await delay(650)
+      const visual = await invoke('phone_screenshot', {}, /Approved phone window/)
+      const png = visual.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)?.[0]
+      assert.ok(png, 'the window PNG reached the model')
+      const bytes = Buffer.from(png, 'base64')
+      assert.ok(bytes.length <= 1_000_000 && bytes.readUInt32BE(16) <= 1200 && bytes.readUInt32BE(20) <= 1200)
+      assert.ok(!JSON.stringify(await host.bot('chat', { botId })).includes(png.slice(0, 90)), 'image omitted from history')
+      console.log('✓ Chinese + Latin OCR and private PNG', bytes.readUInt32BE(16), '×', bytes.readUInt32BE(20), bytes.length, 'bytes')
+    } else {
+      await invoke('phone_screen', { ocr: true }, /visual access/)
+      console.log('✓ foreground text control only on API', sdk)
+    }
     await invoke('phone_tap', { target: 'Private form' }, /sent/)
     await delay(450)
     const refused = await invoke('phone_screen', {}, /paused|private|sensitive/i)

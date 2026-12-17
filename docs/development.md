@@ -66,7 +66,7 @@ For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://1
 
 ## Test phone control
 
-Use an isolated English Pixel 6 emulator (1080 × 2400, API 35 or 36). The test driver accepts only a disposable AVD named `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.
+Use an isolated English Pixel 6 emulator (1080 × 2400, API 32, 35 or 36). The test driver checks the emulator flag and expects the corresponding disposable AVD name `gb666-api32`, `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.
 
 1. Set `ANDROID_SERIAL` to the disposable emulator. Set `GODBOT_SRC` to the verified Go host checkout with its Node dependencies installed. Set `GODBOT_RELAY_BIN` to a local godbot-relay executable. The test starts a temporary Go workspace, Web browser, relay and scripted model.
 2. Install the new Godbot APK. On the emulator, configure the test screen lock PIN `1234`, keep the screen on while plugged in, and enable **Godbot phone control** in Accessibility. Do not configure either on a personal device for this test.
@@ -79,7 +79,7 @@ adb -s "$ANDROID_SERIAL" install --no-incremental -r "$out/fixture.apk"
 npm run e2e:phone-control
 ```
 
-The test matches the active conversation, sets a Web ceiling, grants access on Android, checks the independent display and compares Web state. It writes to Test Notebook, reads rendered text absent from the accessibility tree, requests a window image, checks sensitive-field handoff, scrolls, goes back and revokes. Screenshots under `e2e/artifacts/` are local test evidence.
+The test matches the active conversation, sets a Web ceiling, grants access on Android and compares Web state. It writes to Test Notebook, rejects a stale control, checks sensitive-field handoff, scrolls, goes back and revokes. On API 35 and 36 it also checks the independent display, reads Chinese and Latin text absent from the accessibility tree, and verifies that a window PNG reaches the test model without appearing in chat history. On API 32 it checks that the image option is unavailable and that OCR is refused. Screenshots under `e2e/artifacts/` are local test evidence.
 
 - `npm run e2e:phone-control -- --view-only` checks the reduced tool list, OCR refusal, and that restarting the test relay does not restore a grant.
 - `npm run e2e:phone-control -- --stop-on-phone` verifies the native Stop button.
