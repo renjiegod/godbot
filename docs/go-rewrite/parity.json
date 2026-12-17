@@ -1760,6 +1760,13 @@
       "behavior": "Regenerate the build identifier and bundled Web client after merging the current main branch.",
       "dataFormat": "No additional changes to the memory or diagram formats.",
       "goTask": "GB-651 verifies the merged tree and refreshes the Android shared source manifest."
+    },
+    {
+      "delta": "54aaec5697b319729630906445877df625625eed34f60cd57c266294a80c708f",
+      "contract": "The ACP routing test uses update-bot to set memoryMode before exercising the routing profiles.",
+      "behavior": "The fixture Bot explicitly inherits native memory so the routing scenario exercises supported ACP sessions.",
+      "dataFormat": "The test uses the existing Bot memoryMode setting.",
+      "goTask": "GB-651 verifies ACP routing through initial selection, follow-up, pinning and restart."
     }
   ]
 }

@@ -55,6 +55,9 @@ async function verifyRouting(host, primary, note) {
   assert.ok(offered.every(model => model.agentRoutingEligible === true))
   await assert.rejects(call('update-bot', { id: primary.id, failover: { triggers: ['network'], agents: [pro] } }), /retired/i)
 
+  // The routing fixture deliberately opts in before using ACP agents that cannot disable native memory.
+  await call('update-bot', { id: primary.id, memoryMode: 'inherit' })
+
   const { page } = host
   await openBotChat(host, primary)
   await page.locator('.bt-head .bt-pill-name').click()
