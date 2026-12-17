@@ -1697,6 +1697,13 @@
       "behavior": "The Go host resumes each requesting conversation on save, approval or cancellation. Direct local CLIs use run_with_secret to pass one authorized key to a foreground command.",
       "dataFormat": "Existing secretRequests, team metadata and vault references carry the changes. The mobile secret-set call may omit scope to grant the requesting Bot only.",
       "goTask": "GB-634 covers card input, restart and reuse, cancellation, denied access and plaintext checks in PRIVATE-SECRETS."
+    },
+    {
+      "delta": "0cae3b5b8c665fe91697182bd7f42e525250ecd55ebd5ae451e3ada8d5f30ac2",
+      "contract": "Web and paired Android use memory-view for policy and context metadata, and update-bot for owner changes.",
+      "behavior": "The Go host separates instructions from scoped records, enforces native memory preferences, and restores the latest named context on replay.",
+      "dataFormat": "Optional memoryMode and memoryOff fields on a Bot, an optional context on memory-view, and per-thread visibility and replay markers on local sessions.",
+      "goTask": "GB-644 covers scope changes, expiry, stale replay, strict ACP, Codex and Claude recovery, current requests and paired settings."
     }
   ]
 }
