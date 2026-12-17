@@ -1858,6 +1858,13 @@
       "behavior": "The Go case checks the local OpenCode account and the DSH case keeps its existing assertion.",
       "dataFormat": "Test assertion only. No stored-data or wire format changes.",
       "goTask": "GB-680 preserves the frozen DSH assertion while verifying the signed Go host."
+    },
+    {
+      "delta": "4ab5e2fa419b718959775d6a32428053e6aa268a365ee922977e01503c2334d2",
+      "contract": "The Web provider smoke test covers four local default accounts when sandbox accounts are disabled.",
+      "behavior": "OpenCode shows only its local account and Goose retains its independent configuration after discovery.",
+      "dataFormat": "Verification only. No stored data or API changes.",
+      "goTask": "GB-679 checks OpenCode provider isolation in the Go Web suite alongside the full E13 release case."
     }
   ]
 }

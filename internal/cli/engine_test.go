@@ -398,47 +398,52 @@ func eventTurnOf(e session.Event) int64 {
 // restart cuts it.
 func nativeBackgroundTurnKeepsItsNote(t *testing.T) {
 	h := newEngineHarness(t, claudeRoute, fakeLaunch(t, "fake-claude-turns.mjs"))
-	note := func() bool {
+	readNote := func() (turns.TurnRecord, bool) {
 		doc, err := h.journal.Load(context.Background())
 		must(t, err)
-		_, ok := doc.Turns[h.sid]
-		return ok
+		record, ok := doc.Turns[h.sid]
+		return record, ok
 	}
-	h.prompt("BACKGROUND 100 SLOW")
-	h.waitFor("the background turn", func(events []session.Event) bool {
-		for _, e := range events {
-			if e.Type == session.TypeTurnStart && eventTurnOf(e) == 2 {
-				return true
-			}
+	checkNote := func(turn int64) {
+		t.Helper()
+		record, ok := readNote()
+		if !ok || record.Turn == nil || *record.Turn != turn {
+			t.Fatalf("missing recovery note for background turn %d: %+v", turn, record)
 		}
-		return false
-	})
-	if !note() {
-		t.Fatal("no recovery note while the background turn runs")
 	}
+	startBackground := func(turn int64) {
+		t.Helper()
+		h.prompt("BACKGROUND 100 SLOW")
+		h.waitFor("the background turn", func(events []session.Event) bool {
+			for _, e := range events {
+				if e.Type == session.TypeTurnStart && eventTurnOf(e) == turn {
+					return true
+				}
+			}
+			return false
+		})
+		// The session log commits before dispatch writes the recovery journal.
+		// Inflight takes the engine lock, so the start event has finished dispatch
+		// before we check the exact turn in both memory and persistent storage.
+		current := h.engine.Inflight().Turns[h.sid]
+		if current.Turn == nil || *current.Turn != turn {
+			t.Fatalf("background turn %d is not active: %+v", turn, current)
+		}
+		checkNote(turn)
+	}
+	startBackground(2)
 	h.waitFor("its end", func(events []session.Event) bool { return len(endsOf(events)) >= 2 })
-	deadline := time.Now().Add(3 * time.Second)
-	for note() && time.Now().Before(deadline) {
-		time.Sleep(20 * time.Millisecond)
+	if _, ok := h.engine.Inflight().Turns[h.sid]; ok {
+		t.Fatal("the finished background turn is still active")
 	}
-	if note() {
+	if _, ok := readNote(); ok {
 		t.Fatal("the finished background turn kept its note")
 	}
 
 	// A restart cuts the next one: its note stays for recovery.
-	h.prompt("BACKGROUND 100 SLOW")
-	h.waitFor("the next background turn", func(events []session.Event) bool {
-		for _, e := range events {
-			if e.Type == session.TypeTurnStart && eventTurnOf(e) == 4 {
-				return true
-			}
-		}
-		return false
-	})
+	startBackground(4)
 	h.engine.Close()
-	if !note() {
-		t.Fatal("the restart dropped the background turn's note")
-	}
+	checkNote(4)
 }
 
 // SEM-CMP-018: a CLI that condensed its own context in a turn and stayed below the
