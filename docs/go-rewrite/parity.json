@@ -1844,6 +1844,20 @@
       "behavior": "The picker refreshes branch labels even when conversation history arrives after the foreground switch.",
       "dataFormat": "Consume existing optional maps. No persistent data changes.",
       "goTask": "GB-679 verifies Android forks followed by Web selection on the same paired host."
+    },
+    {
+      "delta": "6db8385adc37adb0da9565c50759b68c011b347cde9c21975d3433e4d4431ffe",
+      "contract": "E13 covers the OpenCode local account and isolation from other providers’ sandbox accounts.",
+      "behavior": "Adapts the provider settings assertion for the new OpenCode account card.",
+      "dataFormat": "Test assertion only. No stored-data or wire format changes.",
+      "goTask": "GB-680 aligns strict release verification with the OpenCode account surface introduced in GB-679."
+    },
+    {
+      "delta": "38f69375942cf02f8b9a91197be1ae541aece6df4f07271e56c473d040f5946d",
+      "contract": "E13 selects provider account expectations using the host kind.",
+      "behavior": "The Go case checks the local OpenCode account and the DSH case keeps its existing assertion.",
+      "dataFormat": "Test assertion only. No stored-data or wire format changes.",
+      "goTask": "GB-680 preserves the frozen DSH assertion while verifying the signed Go host."
     }
   ]
 }
