@@ -342,6 +342,18 @@ function runTurn(thread, turnId, text, effort, images = []) {
     })
     return
   }
+  if (text.includes('native-async-card')) {
+    notice('item/completed',{threadId:thread.id,turnId,item:{type:'agentMessage',id:'async-1',delivery:'async',text:'Choose',questions:[{title:'Pick a fruit',options:['Pear','Apple']}]}})
+    notice('turn/completed',{threadId:thread.id,turn:{id:turnId,status:'completed'}})
+    return
+  }
+  if (text.includes('native-new-grant')) {
+    void ask('item/permissions/requestApproval',{threadId:thread.id,turnId,permissions:{ network:{enabled:true},unsupported:{dangerous:true} }}).then(answer=>{
+      notice('item/completed',{threadId:thread.id,turnId,item:{id:'decision',type:'agentMessage',text:JSON.stringify(answer.result)}})
+      notice('turn/completed',{threadId:thread.id,turn:{id:turnId,status:'completed'}})
+    })
+    return
+  }
   if (text.includes('answer-question')) {
     void ask('item/tool/requestUserInput', {threadId: thread.id, turnId, questions: [{id:'choice',question:'Choose a fruit'}]}).then(result => {
       notice('item/completed', {threadId:thread.id,turnId,item:{type:'agentMessage',id:'answer',text:JSON.stringify(result)}})
@@ -536,13 +548,16 @@ process.stdin.on('data', (chunk) => {
         record('thread/start', params)
         const extra = unknownField(params, THREAD_START)
         if (extra !== undefined) { replyError(id, extra); break }
-        const thread = { id: inboxDir || process.env.GODBOT_E2E_GATE_DIR ? randomUUID() : `thr-${++nextId}`, params, loaded: true }
+        if (process.argv.includes('--native-forks')) writeFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1], params.cwd)
+        const thread = { id: inboxDir || process.env.GODBOT_E2E_GATE_DIR || process.argv.includes('--native-forks') ? randomUUID() : `thr-${++nextId}`, params, loaded: true }
         threads.set(thread.id, thread)
         reply(id, { thread: { id: thread.id },sandbox:{type:params.sandbox === 'read-only'?'readOnly':'workspaceWrite'},approvalPolicy:params.approvalPolicy,model:params.model ?? 'gpt-5.1-codex', reasoningEffort:params.model==='gpt-next'?'low':'high' })
         break
       }
       case 'thread/resume': {
         record('thread/resume', params)
+        if (params.threadId === 'temporarily-busy') { send({jsonrpc:'2.0', id, error:{code:-32603,message:'temporarily busy'}}); break }
+        if (params.threadId === 'wrong-thread') { reply(id, {thread:{id:'other-thread'}}); break }
         if (params.threadId === 'missing') { replyError(id, 'thread missing'); break }
         const extra = unknownField(params, THREAD_RESUME)
         if (extra !== undefined) { replyError(id, extra); break }
@@ -560,7 +575,16 @@ process.stdin.on('data', (chunk) => {
           ...(process.argv.includes('--paged-models') ? { model: 'gpt-next', model_reasoning_effort: 'max', service_tier: 'priority' } : {}),
         } })
         break
+      case 'thread/fork': {
+        if (!process.argv.includes('--native-forks') || params.cwd !== readFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1], 'utf8')) { fail(id,'fork refused'); break }
+        reply(id, {thread:{id:randomUUID(),cwd:params.cwd}})
+        break
+      }
       case 'thread/read': {
+        if (process.argv.includes('--native-forks')) {
+          reply(id,{thread:{id:params.threadId,cwd:readFileSync(process.argv.find(a => a.startsWith('--state-file=')).split('=')[1],'utf8'),turns:params.includeTurns ? [{id:'fork-test',status:'completed',items:[]}] : []}})
+          break
+        }
         if (!inboxDir) { fail(id, 'method not found: thread/read'); break }
         const history = inboxHistory(params.threadId)
         if (!history) { replyError(id, 'missing history'); break }

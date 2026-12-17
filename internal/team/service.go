@@ -447,7 +447,11 @@ func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) 
 func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body object, phoneDelegation bool) Reply {
 	switch endpoint {
 	case "state":
-		return Success(s.state(v, body))
+		state := s.state(v, body)
+		if !caller.IsOwner() {
+			delete(state, "sessionForks")
+		}
+		return Success(state)
 	case "hello":
 		return Success(s.hello(v, body, caller))
 	case "notices":

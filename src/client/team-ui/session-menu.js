@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChatsIcon, CheckIcon } from './icons.js'
+import { ChatsIcon, CheckIcon, NewSessionIcon } from './icons.js'
 import { stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
 import { backgroundRunning, sessionLabel, sessionMeta, sessionTime, useBotSessionRows } from './bot-sessions.js'
 import { CopyIdButton } from './copy-id.js'
@@ -22,6 +22,8 @@ const MENU_EXIT_MS = 120
 export function SessionMenu({ bot, roster, actions, useSessions, useWork, viewedPart }) {
   const [open, setOpen] = useState(false)
   const [place, setPlace] = useState(null)
+  const [forking, setForking] = useState(null)
+  const inFlight = useRef(false)
   const [shownPlace, leaving] = useLinger(open ? place : null, MENU_EXIT_MS)
   const button = useRef(null)
   const menu = useRef(null)
@@ -57,7 +59,19 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork, viewed
       window.removeEventListener('keydown', onKey, true)
     }
   }, [open])
-  if (entries.length < 2) return null
+  const current = entries.find(entry => entry.current)
+  const forkable = current && !roster.readOnly && (!viewedPart || current.head === viewedPart)
+    && roster.sessionForks?.[current.head] && typeof actions.forkPart === 'function'
+  if (entries.length < 2 && !forkable) return null
+  const forkDisabled = current?.running || current?.waiting || Boolean(forking)
+  const fork = (mode) => {
+    if (!forkable || forkDisabled || inFlight.current) return
+    inFlight.current = true
+    setForking(mode)
+    void Promise.resolve(actions.forkPart(bot.id, current.head, mode)).then(close)
+      .catch(error => actions.reportError(error, 'fork-session'))
+      .finally(() => { inFlight.current = false; setForking(null) })
+  }
   const elsewhere = entries.filter(entry => !entry.current && (entry.running || entry.waiting)).length
   const label = background > 0 ? `${t('Switch session')} · ${t('{count} running in the background', { count: background })}` : t('Switch session')
   const selected = entry => viewedPart ? entry.parts.includes(viewedPart) : entry.current
@@ -76,7 +90,15 @@ export function SessionMenu({ bot, roster, actions, useSessions, useWork, viewed
       ref: menu, className: 'bt-menu bt-smenu-pop', role: 'menu', 'aria-label': t('Sessions'), style: shownPlace, 'data-leaving': leaving || undefined,
     },
     h('div', { className: 'bt-smenu-head', 'aria-hidden': true }, t('Sessions'), h('span', { className: 'bt-smenu-count' }, entries.length)),
-    h('div', { className: 'bt-smenu-list' }, entries.map(entry => {
+    h('div', { className: 'bt-smenu-list' },
+      forkable && h(Fragment, null,
+        ['native', 'text'].map(mode => h('button', {
+          key: mode, type: 'button', role: 'menuitem', className: 'bt-smenu-fork', 'data-fork': mode,
+          onClick: () => fork(mode), disabled: forkDisabled,
+          title: current.running || current.waiting ? t('Finish the current turn before forking.') : undefined,
+        }, h(NewSessionIcon), forking === mode ? t('Forking…') : mode === 'native' ? t('Fork native session') : t('Copy recent text to a new session'))),
+        h('div', { className: 'bt-menu-sep', role: 'separator' })),
+      entries.map(entry => {
       const name = sessionLabel(entry, { bot, roster, rowTitle: entry.rowTitle })
       const meta = sessionMeta(entry, entry.at)
       // Each row's ID can be copied for troubleshooting: the conversation's, which stays
@@ -102,6 +124,8 @@ export const SESSION_MENU_CSS = `
 .bt-smenu-head{display:flex;align-items:center;gap:6px;flex:none;padding:4px 8px 6px;font-size:12px;line-height:17px;font-weight:600;color:var(--bt-ink-2)}
 .bt-smenu-count{font-weight:400;color:var(--bt-ink-3)}
 .bt-smenu-list{display:flex;flex-direction:column;gap:2px;flex:1 1 auto;min-height:0;overflow-y:auto}
+.bt-smenu-fork{flex:none;gap:8px;color:var(--bt-ink)}
+.bt-smenu-fork:disabled{color:var(--bt-ink-3)}
 .bt-smenu-row{display:flex;align-items:center;gap:2px;padding-inline-end:4px;border-radius:6px}
 .bt-smenu-row:hover,.bt-smenu-row[data-current]{background:var(--bt-hover)}
 .bt-menu .bt-smenu-item{flex:1;min-width:0;gap:8px}

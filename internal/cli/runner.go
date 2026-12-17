@@ -86,6 +86,7 @@ type RunnerConfig struct {
 
 // Record is what the host keeps to resume a conversation's native session.
 type Record struct {
+	ClaudeFork       *ClaudeFork      `json:"claudeFork,omitempty"`
 	ContextStart     string           `json:"contextStart,omitempty"`
 	ContextKey       string           `json:"contextKey,omitempty"`
 	Route            string           `json:"route"`
@@ -125,19 +126,20 @@ func containsInventory(next, previous map[[sha256.Size]byte]struct{}) bool {
 
 // Turn is a turn the engine asks a CLI Bot to run.
 type Turn struct {
-	claimed      []llm.Message
-	context      TurnContext
-	SessionID    string
-	TurnID       string
-	Route        string
-	Model        string
-	Effort       string
-	Preset       Preset
-	Cwd          string
-	Account      *Account
-	Sandbox      *sandbox.Target
-	Instructions string
-	MCP          *MCP
+	claimed          []llm.Message
+	context          TurnContext
+	SessionID        string
+	TurnID           string
+	Route            string
+	Model            string
+	Effort           string
+	Preset           Preset
+	Cwd              string
+	Account          *Account
+	Sandbox          *sandbox.Target
+	Instructions     string
+	MCP              *MCP
+	RequireTeamTools bool
 	// Messages is the conversation as the engine holds it, ending with this turn's
 	// input. What the CLI has read (Record.Handed) is not sent again; a new or
 	// unresumable native session is replayed the last 12 messages or 24 KB.
@@ -314,7 +316,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
-		if strict || turn.Route == CursorRoute {
+		if strict || turn.Route == CursorRoute || turn.Route == OpenCodeRoute {
 			// Cursor's CLI applies model controls across sessions in its
 			// process. Each Godbot chat owns its own engine and preferences.
 			prior := r.get(turn.SessionID)
@@ -379,6 +381,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 				}
 			}
 		}
+		lv.record.ClaudeFork = nil
 		lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
 	}
 	if turn.context.Key != "" {
@@ -387,7 +390,7 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	// Reopen the native session when its preset, folder or tool endpoint changes.
 	// A model change retunes the live session where the CLI supports it.
 	resetACP := def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
-	reopen := lv.session != nil && (changed || lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || resetACP)
+	reopen := lv.session != nil && (changed || lv.session.Dead() || lv.preset != turn.Preset || lv.cwd != turn.Cwd || lv.mcpURL != mcpURL(turn.MCP) || turn.RequireTeamTools && !lv.session.Capabilities().TeamTools || resetACP)
 	if liveClaude, ok := nativeOf[*claudeSession](lv.session); ok {
 		reopen = reopen || liveClaude.lifecycleSettingsChanged(turn.Effort, turn.Options)
 	}
@@ -493,6 +496,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	lv.mu.Lock()
 	session := lv.session
 	resume := lv.record.NativeID
+	claudeFork := lv.record.ClaudeFork
 	strict := turn.ACPProfileKey != ""
 	restoreDefault := lv.def.Kind == KindACP && !strict && acpRestoreDefault(turn, lv.record)
 	dshPresetChanged := turn.Route == DSHRoute && lv.record.Preset != turn.Preset
@@ -504,7 +508,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
-		o := OpenOptions{DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{ClaudeFork: claudeFork, DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {
@@ -515,11 +519,9 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 			o.Effort = ""
 		}
 		// Claude Code appends the team instructions to its system prompt and Codex
-		// takes them as a new thread's developer instructions; an ACP agent reads
-		// them at the head of its replay.
-		if lv.def.Kind != KindACP {
-			o.Instructions = turn.Instructions
-		}
+		// takes them as a new thread's developer instructions. ACP only
+		// appends them natively if the agent declares that capability.
+		o.Instructions = turn.Instructions
 		lv.mu.Lock()
 		lv.gen++
 		gen := lv.gen
@@ -581,6 +583,15 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		session = opened
 	}
 
+	if turn.MCP != nil && lv.def.Kind == KindACP && !session.Capabilities().TeamTools {
+		if turn.RequireTeamTools || strict || turn.Delivery != nil {
+			return coded(CodeError, "this task requires Godbot tools, but the agent did not accept the MCP connection")
+		}
+		r.notice(lv, turn.TurnID, "Godbot tools unavailable", "This conversation has no team tools. Delegation and work board actions are unavailable.")
+	}
+	if newSession && resume != "" {
+		r.notice(lv, turn.TurnID, "Native history unavailable", "The original session was not found. A new session will receive recent conversation history.")
+	}
 	if configurable, ok := session.native.(interface {
 		configureTurn(context.Context, string, map[string]any) error
 	}); ok && !strict {
@@ -615,22 +626,15 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 	}
 	fresh := record.Handed == "" || at == -1
-	resolve := func(ctx context.Context, block llm.Block) Input {
-		if block.Type == llm.BlockFile {
-			return r.resolveFile(ctx, block.Attachment, session.engine.Launch.guest)
-		}
-		resolved := r.resolveImage(ctx, block)
-		if strict && resolved.Type != "image" {
-			return Input{Type: "image"}
-		}
-		return resolved
-	}
+	acp, _ := session.native.(*acpSession)
+	nativeHead := newSession && acp != nil && acp.nativeInstructions
+	resolve := r.attachmentResolver(session, strict)
 	var blocks []Input
 	if strict {
 		blocks = renderDelta(ctx, turn.ACPInput, resolve)
 	} else if fresh {
 		head := ""
-		if lv.def.Kind == KindACP && newSession {
+		if lv.def.Kind == KindACP && newSession && !nativeHead {
 			head = turn.Instructions
 		}
 		blocks = renderReplay(ctx, replayWindow(turn.Messages, record.ContextStart, turn.claimed), head, resolve)
@@ -651,7 +655,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		}
 	}
 	switch {
-	case turn.Instructions == "":
+	case turn.Instructions == "" || nativeHead:
 	case strict && (newSession || record.PromptHash != hash):
 		header := TextInput("Follow these instructions from the user's team for this conversation.\n\n" + turn.Instructions)
 		blocks = mergeTextBlocks(append([]Input{header}, blocks...))
@@ -870,6 +874,18 @@ func (r *Runner) resolveFile(ctx context.Context, attachment json.RawMessage, gu
 	return TextInput(agent.FileHandleText(ref, path))
 }
 
+// notice is an execution-history receipt. It stays out of the reply and
+// conversation replay, even for sessions using non-text tools.
+func (r *Runner) notice(lv *live, turnID, title, detail string) {
+	if r.cfg.OnDiagnostic != nil {
+		r.cfg.OnDiagnostic(lv.id, title, map[string]any{"detail": detail})
+	}
+	if r.cfg.OnEvent != nil {
+		output, _ := json.Marshal(detail)
+		r.cfg.OnEvent(lv.id, Event{Type: EventTool, TurnID: turnID, Tool: &ToolEvent{ID: newID(), Name: "Godbot", Title: title, Status: "updated", Output: output}})
+	}
+}
+
 // armTurnLimits starts the stall and timeout clocks of a turn. Callers hold lv.mu.
 func (r *Runner) armTurnLimits(lv *live, turnID string) {
 	lv.heard = r.clock.Now()
@@ -985,10 +1001,16 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 	var retry *Turn
 	switch e.Type {
 	case EventSession:
-		if e.NativeID != "" && e.NativeID != lv.record.NativeID {
+		if e.NativeID != "" && (e.NativeID != lv.record.NativeID || lv.record.ClaudeFork != nil) {
+			lv.record.ClaudeFork = nil
 			lv.record.NativeID = e.NativeID
 			rec := lv.record
 			record = &rec
+		}
+	case EventWithdraw:
+		delete(lv.pending, e.CommandID)
+		if lv.turn != "" && len(lv.pending) == 0 {
+			r.armStall(lv, lv.turn)
 		}
 	case EventRequest:
 		if decision, decided := presetAnswer(lv.preset, *e.Request); decided {
@@ -1049,6 +1071,7 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 			// The saved conversation is gone: once, start over in a new one with the
 			// conversation replayed, so the user sees the answer, not this failure.
 			lv.retried = true
+			lv.record.ClaudeFork = nil
 			lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
 			rec := lv.record
 			record = &rec
@@ -1114,7 +1137,7 @@ func presetAnswer(preset Preset, request Request) (Answer, bool) {
 		return Answer{}, false
 	}
 	switch {
-	case preset == DangerFullAccess:
+	case preset == DangerFullAccess && !request.Explicit:
 		if option := optionOf(request.Options, "allow"); option != "" {
 			return Answer{Decision: option}, true
 		}
@@ -1245,7 +1268,7 @@ func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, inpu
 		lv.mu.Unlock()
 		return ErrTurnEnded
 	}
-	if lv.def.Kind == KindACP {
+	if lv.def.Kind == KindACP && !session.Capabilities().Steer {
 		lv.queue = append(lv.queue, input)
 		lv.mu.Unlock()
 		return nil
@@ -1524,7 +1547,7 @@ func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) e
 	if err := r.closeSession(ctx, lv, detail, code); err != nil {
 		return err
 	}
-	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute) && lv.engine != nil {
+	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute || lv.def.Route() == OpenCodeRoute) && lv.engine != nil {
 		if err := lv.engine.proto.close(ctx, true); err != nil {
 			return err
 		}

@@ -58,6 +58,16 @@ func (r *Runtime) newToolSet() *tools.Set {
 // session's preset (never refuses without a card).
 func (r *Runtime) newApprovals() *tools.Approvals {
 	approvals := tools.NewApprovals(tools.ApprovalConfig{
+		AgentPending: func(sessionID, callID string) bool {
+			if r.local != nil {
+				for _, req := range r.local.exec.Runner().Pending(sessionID) {
+					if req.ID == callID {
+						return true
+					}
+				}
+			}
+			return false
+		},
 		Owner: func(sessionID string) (tools.Owner, bool) {
 			owner := teamView{r}.Owner(sessionID)
 			if owner.BotID == "" || (owner.Kind != turns.PrivateChat && owner.Kind != turns.GroupMember) {

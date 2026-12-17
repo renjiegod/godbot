@@ -51,7 +51,7 @@ func isACPQuestion(request *Request) bool {
 	return request != nil && request.Kind == RequestQuestion && len(request.Questions) == 1 && len(request.Options) > 0
 }
 
-func (x *Executor) bridgeACPQuestion(lt *liveTurn, request Request) {
+func (x *Executor) bridgeNativeQuestion(lt *liveTurn, request Request) {
 	lt.mu.Lock()
 	if x.cfg.NativeQuestion == nil || lt.stopping || lt.ended || lt.acpEnding || lt.question != nil {
 		lt.mu.Unlock()
@@ -59,21 +59,17 @@ func (x *Executor) bridgeACPQuestion(lt *liveTurn, request Request) {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	lt.question = cancel
+	lt.question, lt.questionID = cancel, request.ID
 	lt.mu.Unlock()
 	go func() {
 		defer cancel()
-		choice := x.cfg.NativeQuestion(ctx, lt.sessionID, request)
+		answer := x.cfg.NativeQuestion(ctx, lt.sessionID, request)
 		lt.mu.Lock()
-		lt.question = nil
+		lt.question, lt.questionID = nil, ""
 		lt.mu.Unlock()
 		if ctx.Err() != nil {
 			// Session shutdown withdraws pending requests after sending cancel.
 			return
-		}
-		answer := Answer{Cancel: choice == ""}
-		if !answer.Cancel {
-			answer.Answers = map[string][]string{request.Questions[0].ID: {choice}}
 		}
 		_ = x.runner.Answer(context.Background(), lt.sessionID, request.ID, answer)
 	}()

@@ -125,7 +125,14 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   }
   assert.equal(await view.locator('[data-provider-route^="local-sandbox-"]').count(),0,'account-specific routes do not duplicate providers')
   const upstream = await openDetail(view,'local-opencode')
-  assert.equal(await upstream.locator('[data-account-id]').count(),0,'unrelated ACP providers retain their own setup')
+  if (candidate.kind === 'go') {
+    await entry(upstream,'local').waitFor()
+    const openCodeAccounts = await upstream.locator('[data-account-id]').evaluateAll(nodes => nodes.map(node => node.dataset.accountId))
+    assert.deepEqual(openCodeAccounts,['local'],'OpenCode shows only its local account in this fixture')
+    assert.equal(await entry(upstream,'local').getAttribute('data-account-default'),'true')
+  } else {
+    assert.equal(await upstream.locator('[data-account-id]').count(),0,'unrelated ACP providers retain their own setup')
+  }
   assert.ok((await upstream.innerText()).includes(join(host.bin,'opencode')),'upstream executable is the synthetic CLI')
   await back(view)
   // A program appearing after initial discovery becomes reachable via the

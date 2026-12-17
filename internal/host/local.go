@@ -93,11 +93,12 @@ func newLocalAgents(r *Runtime) *localAgents {
 				}
 			},
 		},
-		Loop:            r.loop,
-		Bind:            l.bind,
-		SaveRecord:      l.saveRecord,
-		BeforeACPPrompt: r.beforeACPPrompt,
-		Tools:           r.tools,
+		Loop:             r.loop,
+		WithdrawApproval: r.toolApprovals.WithdrawAgent,
+		Bind:             l.bind,
+		SaveRecord:       l.saveRecord,
+		BeforeACPPrompt:  r.beforeACPPrompt,
+		Tools:            r.tools,
 		SecretCommand: func(sessionID string) agent.Tool {
 			if r.set == nil || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat {
 				return nil
@@ -124,9 +125,14 @@ func newLocalAgents(r *Runtime) *localAgents {
 				r.connectors.listed(sessionID, route, names)
 			}
 		},
-		Background:     l.background,
-		Native:         r.history.native,
+		Background: l.background,
+		Native:     r.history.native,
+		RequiresTeamTools: func(id string) bool {
+			origin := r.engine.CurrentOrigin(id)
+			return origin.Unattended || origin.DelegatedBy != "" || origin.RemoteBot || origin.Kind == "handoff" || origin.Kind == "workflow"
+		},
 		NativeQuestion: r.askNativeQuestion,
+		AsyncQuestion:  r.postAsyncQuestion,
 		Observe: func(sessionID string, e cli.Event) {
 			switch e.Type {
 			case cli.EventTasks, cli.EventAccepted, cli.EventCompaction, cli.EventDone:
@@ -274,6 +280,9 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Record = cli.Record{Route: route, NativeID: firstString(record["cliSessionId"], record["nativeId"]),
 			Handed: firstString(record["handedId"], record["handed"]), Cwd: str(record["cwd"]), Model: str(record["model"]),
 			Effort: str(record["effort"]), ACPOptions: strs(record["acpOptions"]), Preset: cli.Preset(str(record["preset"])), PromptHash: str(record["promptHash"]), ContextStart: str(record["contextStart"]), ContextKey: str(record["contextKey"])}
+		if fork := obj(record["claudeFork"]); route == "local-claude-code" && fork != nil {
+			b.Record.ClaudeFork = &cli.ClaudeFork{From: str(fork["from"]), At: str(fork["at"])}
+		}
 		if b.Sandbox != nil {
 			binding := b.Sandbox.Binding
 			b.Record.AccountProfileID, b.Record.SandboxBinding = b.Sandbox.Account.ID, &binding
@@ -294,6 +303,9 @@ func (l *localAgents) saveRecord(sessionID string, record cli.Record) {
 			local["sessions"] = sessions
 		}
 		entry := object{"route": record.Route}
+		if fork := record.ClaudeFork; fork != nil && record.Route == "local-claude-code" {
+			entry["claudeFork"] = object{"from": fork.From, "at": fork.At}
+		}
 		if record.SandboxBinding != nil {
 			bot := st.bot(st.idx.owners[sessionID].BotID)
 			prior := obj(sessions[sessionID])
@@ -622,7 +634,7 @@ func (l *localAgents) readModels(ctx context.Context, route string, target *sand
 }
 
 func (l *localAgents) readCLIModels(ctx context.Context, route string, target *sandbox.Target) ([]cli.Model, error) {
-	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+	if kind, _, _ := sandbox.RouteInfo(route); sandbox.SupportsACP(kind) {
 		if target == nil {
 			var err error
 			target, err = l.sandboxCatalogTarget(ctx, route)
@@ -726,7 +738,7 @@ func (l *localAgents) resolveLocalModel(ctx context.Context, ref string) (string
 }
 
 func (l *localAgents) hasModelRoute(route string) bool {
-	if kind, _, _ := sandbox.RouteInfo(route); kind == "antigravity" {
+	if kind, _, _ := sandbox.RouteInfo(route); sandbox.SupportsACP(kind) {
 		return true
 	}
 	_, ok := l.lookup(route)

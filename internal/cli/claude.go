@@ -236,7 +236,12 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	if o.Review {
 		args = append(args, "--tools", "", "--strict-mcp-config", "--no-session-persistence")
 	}
-	if o.ResumeID != "" {
+	if fork := o.ClaudeFork; fork != nil {
+		if !nativeUUID.MatchString(fork.From) || !nativeUUID.MatchString(fork.At) || !nativeUUID.MatchString(o.ResumeID) || fork.From == o.ResumeID {
+			return errors.New("invalid Claude Code fork binding")
+		}
+		args = append(args, "--resume", fork.From, "--fork-session", "--session-id", o.ResumeID, "--resume-session-at", fork.At)
+	} else if o.ResumeID != "" {
 		args = append(args, "--resume", o.ResumeID)
 	}
 	if o.Instructions != "" && s.promptDir == "" {
@@ -469,6 +474,8 @@ func (s *claudeSession) onLine(raw []byte) {
 				s.emit(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name, Title: name, Status: status, Input: block["input"]}}})
 			}
 		}
+	case "control_cancel_request":
+		s.emit(rawEvent{Event: Event{Type: EventWithdraw, CommandID: line.RequestID}})
 	case "control_request":
 		s.onControlRequest(&line)
 	case "control_response":
@@ -494,6 +501,19 @@ func (s *claudeSession) onLine(raw []byte) {
 		// A resume of a conversation the CLI no longer has ends at once, before init
 		// and with no turn; the CLI exits next.
 		if s.resumeID != "" && s.cliSessionID == "" && line.IsError && (line.NumTurns == nil || *line.NumTurns == 0) {
+			// stdout and stderr are independent. The "no conversation" result
+			// sometimes has no text, so allow the short-lived CLI to flush stderr.
+			if len(line.Result) == 0 || decode[string](line.Result) == "" {
+				select {
+				case <-s.proc.stderrDone:
+				case <-time.After(200 * time.Millisecond):
+				}
+			}
+			if !noConversation.MatchString(decode[string](line.Result)) && !noConversation.MatchString(s.proc.stderr.String()) {
+				s.isDead = true
+				s.emit(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, firstNonEmpty(decode[string](line.Result), "Claude Code could not resume the saved conversation")), dead: true})
+				return
+			}
 			s.resumeMissing = true
 			s.isDead = true
 			s.emit(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeExit, s.name()+" no longer has this conversation"), dead: true})
@@ -520,7 +540,7 @@ func (s *claudeSession) onControlRequest(line *claudeLine) {
 		ToolName string                     `json:"tool_name"`
 		Input    map[string]json.RawMessage `json:"input"`
 	}
-	if json.Unmarshal(line.Request, &request) != nil || request.Subtype != "can_use_tool" {
+	if json.Unmarshal(line.Request, &request) != nil {
 		return
 	}
 	requestID := line.RequestID
@@ -533,15 +553,25 @@ func (s *claudeSession) onControlRequest(line *claudeLine) {
 			"response": map[string]any{"subtype": "success", "request_id": requestID, "response": response}})
 		return s.proc.write(raw)
 	}
+	if request.Subtype == "elicitation" || request.Subtype == "mcp_elicitation" {
+		form := decode[formPrompt](line.Request)
+		form.RequestID = requestID
+		handleForm(s.emit, "", form, func(reply any) { _ = respond(reply) })
+		return
+	}
+	if request.Subtype != "can_use_tool" {
+		raw, _ := json.Marshal(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "error", "request_id": requestID, "error": "unsupported control request"}})
+		_ = s.proc.write(raw)
+		return
+	}
 	tool := firstNonEmpty(request.ToolName, "tool")
 	if tool == "AskUserQuestion" {
 		var questions []map[string]json.RawMessage
 		if json.Unmarshal(input["questions"], &questions) == nil && questions != nil {
-			list := make([]Question, len(questions))
-			for i, q := range questions {
-				text := decode[string](q["question"])
-				raw, _ := json.Marshal(q)
-				list[i] = Question{ID: firstNonEmpty(text, fmt.Sprint(i)), Question: text, Raw: raw}
+			list := nativeQuestions(questions, true, false)
+			if len(list) == 0 {
+				_ = respond(map[string]any{"behavior": "deny", "message": "Unsupported question"})
+				return
 			}
 			s.emit(rawEvent{Event: Event{Type: EventRequest}, request: &pendingRequest{
 				Request: Request{ID: requestID, Kind: RequestQuestion, Questions: list},
@@ -564,12 +594,26 @@ func (s *claudeSession) onControlRequest(line *claudeLine) {
 			return
 		}
 	}
+	if tool == "AskUserQuestion" {
+		_ = respond(map[string]any{"behavior": "deny", "message": "Invalid question"})
+		return
+	}
+	action := "Run " + tool
 	detail, _ := json.Marshal(input)
-	if len(detail) > 4000 {
+	if tool == "ExitPlanMode" {
+		action = "Review Claude Code plan and allow implementation"
+		if plan := decode[string](input["plan"]); plan != "" {
+			detail = []byte(plan)
+		}
+		if len(detail) > 32768 {
+			_ = respond(map[string]any{"behavior": "deny", "message": "Submit a shorter plan for review. The owner must be able to read the entire plan."})
+			return
+		}
+	} else if len(detail) > 4000 {
 		detail = detail[:4000]
 	}
 	s.emit(rawEvent{Event: Event{Type: EventRequest}, request: &pendingRequest{
-		Request: Request{ID: requestID, Kind: RequestPermission, Action: "Run " + tool, Detail: string(detail),
+		Request: Request{ID: requestID, Kind: RequestPermission, Action: action, Detail: string(detail), Explicit: tool == "ExitPlanMode",
 			Changes: !claudeReadTools[tool], Own: strings.HasPrefix(tool, "mcp__godbot__"),
 			Options: []Option{{ID: "allow", Kind: "allow_once", Name: "Allow"}, {ID: "deny", Kind: "reject_once", Name: "Deny"}}},
 		reply: func(answer *Answer) error {

@@ -12,7 +12,7 @@ import (
 // supplied a validated binding. It never probes or launches a host executable.
 func sandboxDefinition(route string, target *sandbox.Target) (Definition, bool) {
 	kind, account, tag := sandbox.RouteInfo(route)
-	if target == nil || kind != "antigravity" || kind != target.Kind || account != target.Account.ID ||
+	if target == nil || !sandbox.SupportsACP(kind) || kind != target.Kind || account != target.Account.ID ||
 		(tag != "" && tag != target.Binding.Tag()) {
 		return Definition{}, false
 	}
@@ -55,7 +55,11 @@ func ListSandboxModels(ctx context.Context, route string, target sandbox.Target)
 func (e *Engine) startACP(cwd string) (*process, error) {
 	var spec procSpec
 	if e.Launch.guest != nil {
-		command, err := e.Launch.guest.Command(e.Def.Args)
+		args := e.Def.Args
+		if e.Def.Route() == OpenCodeRoute {
+			args = append([]string{"--godbot-opencode-profile", e.Launch.Env["OPENCODE_CONFIG_CONTENT"], e.Launch.Env["OPENCODE_DB"]}, args...)
+		}
+		command, err := e.Launch.guest.Command(args)
 		if err != nil {
 			return nil, err
 		}

@@ -6,7 +6,7 @@ import { createInterface } from 'node:readline'
 const [log, scenario] = process.argv.slice(2)
 const empty = scenario === 'offline' || (scenario === 'recover' && !existsSync(log))
 const model = { id: 'model', category: 'model', options: [{ value: 'neon' }], currentValue: 'neon' }
-const mode = { id: 'mode', category: 'mode', options: [{ value: 'default' }] }
+const mode = { id: 'mode', category: 'mode', currentValue:'default', options: [{ value: 'default' }] }
 const configOptions = empty || scenario === 'legacy' ? [mode] : [mode, model]
 const models = scenario === 'legacy' ? { availableModels: [{ modelId: 'neon-high' }] } : undefined
 let selected
@@ -31,7 +31,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       break
     case 'session/prompt':
       if (selected !== 'neon') error = { code: -32602, message: 'wrong model' }
-      else result = { stopReason: 'end_turn' }
+      else result = { stopReason: 'end_turn', usage:{ inputTokens: 8, outputTokens: 2 } }
       break
   }
   console.log(JSON.stringify({ jsonrpc: '2.0', id, ...(error ? { error } : { result }) }))

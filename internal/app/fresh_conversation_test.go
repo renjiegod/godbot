@@ -189,7 +189,7 @@ func checkFreshConversation(t *testing.T, h *g2Host, bot string, prompts func() 
 	}
 }
 
-func setupFreshConversationCLI(t *testing.T, h *g2Host, def cli.Definition) (string, func() []string) {
+func setupFreshConversationCLI(t *testing.T, h *g2Host, def cli.Definition, extra ...string) (string, func() []string) {
 	t.Helper()
 	node, err := exec.LookPath("node")
 	if err != nil {
@@ -216,6 +216,9 @@ func setupFreshConversationCLI(t *testing.T, h *g2Host, def cli.Definition) (str
 		fixture, args = "fake-codex.mjs", []string{"--record", log, "--text-only"}
 	case cli.KindClaude:
 		fixture, args = "fake-claude-record.mjs", []string{"--record", log}
+		if len(extra) > 0 && extra[0] == "--native-approvals" {
+			fixture = "fake-claude.mjs"
+		}
 	}
 	switch def.ID {
 	case "antigravity":
@@ -227,7 +230,7 @@ func setupFreshConversationCLI(t *testing.T, h *g2Host, def cli.Definition) (str
 	if err != nil {
 		t.Fatal(err)
 	}
-	encodedArgs, err := json.Marshal(args)
+	encodedArgs, err := json.Marshal(append(args, extra...))
 	if err != nil {
 		t.Fatal(err)
 	}

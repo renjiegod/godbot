@@ -247,6 +247,12 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			}
 			push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 		case "agentMessage", "agent_message":
+			if !started && decode[string](item["delivery"]) == "async" {
+				questions := nativeQuestions(decode[[]map[string]json.RawMessage](item["questions"]), false, true)
+				if len(questions) > 0 {
+					push(rawEvent{Event: Event{Type: EventAsyncQuestion, Request: &Request{ID: id, Kind: RequestQuestion, Questions: questions}}, turn: turn})
+				}
+			}
 			if !started && !thread.deltas[id] {
 				push(rawEvent{Event: Event{Type: EventText, Text: decode[string](item["text"]), TextKey: id}, turn: turn})
 			}
@@ -489,6 +495,7 @@ func codexActivity(item map[string]json.RawMessage) string {
 }
 
 type codexRequestParams struct {
+	Permissions        map[string]json.RawMessage   `json:"permissions"`
 	ThreadID           string                       `json:"threadId"`
 	TurnID             string                       `json:"turnId"`
 	Reason             string                       `json:"reason"`
@@ -569,11 +576,33 @@ func (c *codexProto) onRequest(method string, raw json.RawMessage, respond func(
 			respond(map[string]any{"decision": answer.Decision}, nil)
 		})
 		return
+	case "item/permissions/requestApproval":
+		grant := map[string]json.RawMessage{}
+		for _, k := range []string{"network", "fileSystem"} {
+			if v := params.Permissions[k]; len(v) > 0 && string(v) != "null" {
+				grant[k] = v
+			}
+		}
+		body, _ := json.Marshal(grant)
+		deny := map[string]any{"permissions": map[string]any{}, "scope": "turn"}
+		if len(grant) == 0 || len(body) > 3600 {
+			respond(deny, nil)
+			return
+		}
+		req := oneTimeApproval("Grant Codex access for this turn", string(body)+"\n"+clipText(params.Reason, 400))
+		ask(thread.push, params.TurnID, req, func(answer *Answer) {
+			if answer != nil && answer.Decision == "allow" {
+				respond(map[string]any{"permissions": grant, "scope": "turn"}, nil)
+			} else {
+				respond(deny, nil)
+			}
+		})
+		return
 	case "item/tool/requestUserInput":
-		questions := make([]Question, len(params.Questions))
-		for i, q := range params.Questions {
-			raw, _ := json.Marshal(q)
-			questions[i] = Question{ID: decode[string](q["id"]), Question: decode[string](q["question"]), Raw: raw}
+		questions := nativeQuestions(params.Questions, false, false)
+		if len(questions) == 0 {
+			respond(map[string]any{"answers": map[string]any{}}, nil)
+			return
 		}
 		ask(thread.push, params.TurnID, Request{Kind: RequestQuestion, Questions: questions}, func(answer *Answer) {
 			answers := map[string]any{}
@@ -588,11 +617,24 @@ func (c *codexProto) onRequest(method string, raw json.RawMessage, respond func(
 	case "mcpServer/elicitation/request":
 		// Codex asks before every MCP tool call under on-request. A call to Godbot's
 		// own loopback server is approved here: the host already narrowed what the
-		// Bot may call. Other servers and real form elicitations keep the refusal.
+		// Bot may call. External servers still need a human response.
 		if params.ServerName == codexMCPServer && params.Meta.ApprovalKind == "mcp_tool_call" {
 			respond(map[string]any{"action": "accept", "content": nil, "_meta": nil}, nil)
 			return
 		}
+		if params.Meta.ApprovalKind == "mcp_tool_call" {
+			req := oneTimeApproval("MCP · "+clipText(params.ServerName, 180)+" / "+clipText(params.Meta.ToolName, 180), clipText(params.Message, 3000))
+			ask(thread.push, params.TurnID, req, func(answer *Answer) {
+				action := "decline"
+				if answer != nil && answer.Decision == "allow" {
+					action = "accept"
+				}
+				respond(map[string]any{"action": action, "content": nil, "_meta": nil}, nil)
+			})
+			return
+		}
+		handleForm(thread.push, params.TurnID, decode[formPrompt](raw), func(reply any) { respond(reply, nil) })
+		return
 	}
 	respond(nil, errMethodNotFound(method))
 }
@@ -609,7 +651,9 @@ func firstRaw(values ...json.RawMessage) json.RawMessage {
 // ask surfaces a request and calls answered once with its answer (nil when it is
 // withdrawn).
 func ask(push func(rawEvent), turn string, request Request, answered func(*Answer)) {
-	request.ID = newID()
+	if request.ID == "" {
+		request.ID = newID()
+	}
 	var once sync.Once
 	push(rawEvent{Event: Event{Type: EventRequest}, turn: turn, request: &pendingRequest{Request: request,
 		reply: func(answer *Answer) error {
@@ -807,15 +851,20 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 		c.mu.Unlock()
 		reply, err := p.request(ctx, "thread/resume", resume, 30*time.Second)
 		if err == nil {
+			var result struct{ Thread struct{ ID string } }
+			if json.Unmarshal(reply, &result) != nil || result.Thread.ID != o.ResumeID {
+				c.drop(thread)
+				return nil, coded(CodeError, "Codex did not confirm the requested thread. The saved thread was retained.")
+			}
 			c.remember(thread, reply)
 			c.mu.Lock()
 			thread.resetEffort = true
 			c.mu.Unlock()
 			return thread, nil
 		}
-		if DeliveryUnknown(err) {
+		if !nativeSessionGone(err) {
 			c.drop(thread)
-			return nil, err
+			return nil, fmt.Errorf("could not resume the saved Codex thread: %w", err)
 		}
 		// The thread is gone: a new one takes the conversation, which the Runner
 		// replays into it.

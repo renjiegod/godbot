@@ -398,6 +398,9 @@ func (h hooks) CloseCards(sessionID string) {
 		for _, field := range []string{"questions", "views"} {
 			cards := obj(st.fields[field])
 			if card := obj(cards[sessionID]); card != nil {
+				if yes(card["nativeACP"]) {
+					continue
+				}
 				closed := st.objectField("closedCards")
 				entry := object{"kind": strings.TrimSuffix(field, "s"), "outcome": "replied", "at": h.r.now()}
 				if id := str(card["id"]); id != "" {

@@ -251,6 +251,7 @@ export function apply(ctx, godbot) {
   const LIVE_FIELDS = [
     ['partsRunning', {}], ['agentRoutes', {}], ['botGoalWaits', {}], ['nativeTerminals', null],
     ['newSessions', {}], ['emptyParts', {}], ['partTitles', {}], ['partActivity', {}],
+    ['forkModes', {}], ['sessionForks', {}],
     ['secretStore', {}], ['secrets', []], ['connectors', []], ['capabilityStatuses', {}],
     ['phone', null], ['learning', {}], ['learningSettled', {}], ['btwCards', {}],
     ['sideChats', {}], ['imStatus', {}], ['imVia', {}],
@@ -971,6 +972,13 @@ export function apply(ctx, godbot) {
       return sessionSelection.open(target, show, () => after(call('bot-open-part', { botId, sessionId: target })))
     },
     // The follow starts before the ask: DSH can clear the view before the answer lands.
+    forkPart: async (botId, sessionId, mode) => {
+      const result = await after(call('bot-fork-part', { botId, sessionId, mode }))
+      // A native fork may take longer than a normal selection. Only follow
+      // the confirmed branch, never a different foreground change.
+      if (result?.sessionId && result.sourceSessionId === sessionId && partFor(botId) === result.sessionId) actions.openSession(botId)
+      return result
+    },
     newPart: async (botId) => {
       const follow = followFreshPart(botId, partFor(botId))
       try {

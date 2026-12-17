@@ -54,6 +54,10 @@ const (
 	EventDeliveryError EventType = "delivery-error"
 	// EventRetry reports a recoverable failure the CLI is retrying itself.
 	EventRetry EventType = "retry"
+	// Async questions do not hold a native request open. Their answers are
+	// follow-ups, never permission decisions or in-band RPC responses.
+	EventAsyncQuestion EventType = "async-question"
+	EventWithdraw      EventType = "withdraw"
 	// EventDisconnected: the CLI went away while no turn ran.
 	EventDisconnected EventType = "disconnected"
 )
@@ -137,16 +141,22 @@ const (
 // Option is one answer the CLI offers to a permission request. Kind is ACP's
 // option kind: allow_once, allow_always, reject_once or reject_always.
 type Option struct {
-	ID   string `json:"optionId"`
-	Name string `json:"name,omitempty"`
-	Kind string `json:"kind"`
+	Description string `json:"description,omitempty"`
+	ID          string `json:"optionId"`
+	Name        string `json:"name,omitempty"`
+	Kind        string `json:"kind"`
 }
 
 // Question is one question of a question request.
 type Question struct {
-	ID       string          `json:"id"`
-	Question string          `json:"question"`
-	Raw      json.RawMessage `json:"raw,omitempty"`
+	URL         string          `json:"url,omitempty"`
+	Header      string          `json:"header,omitempty"`
+	Choices     []Option        `json:"choices,omitempty"`
+	MultiSelect bool            `json:"multiSelect,omitempty"`
+	AllowCustom bool            `json:"allowCustom,omitempty"`
+	ID          string          `json:"id"`
+	Question    string          `json:"question"`
+	Raw         json.RawMessage `json:"raw,omitempty"`
 }
 
 // Request is a CLI's permission request or question, in its native protocol's
@@ -158,6 +168,8 @@ type Request struct {
 	Detail    string      `json:"detail,omitempty"`
 	Options   []Option    `json:"options,omitempty"`
 	Questions []Question  `json:"questions,omitempty"`
+	// Explicit requires a human decision even under a full access preset.
+	Explicit bool `json:"explicit,omitempty"`
 	// Changes: the action may change files or run something.
 	Changes bool `json:"changes,omitempty"`
 	// Own: a call to Godbot's own team tool server.
@@ -181,10 +193,11 @@ type BackgroundOutput struct {
 
 // Input is one block of a prompt. Image data is base64 without a data: prefix.
 type Input struct {
-	Type      string `json:"type"` // text or image
+	Type      string `json:"type"` // text, image, audio or embedded resource
 	Text      string `json:"text,omitempty"`
 	MediaType string `json:"mediaType,omitempty"`
 	Data      string `json:"data,omitempty"`
+	URI       string `json:"uri,omitempty"`
 }
 
 // TextInput is a text block.

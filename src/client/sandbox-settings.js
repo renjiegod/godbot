@@ -1,7 +1,7 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { agentKinds } from './model.js'
 
-export const sandboxKinds = ['antigravity', 'claude', 'codex']
+export const sandboxKinds = ['antigravity', 'claude', 'codex', 'opencode']
 export const providerAccountsChanged = 'godbot:sandbox-settings-changed'
 
 export function useProviderAccounts(client) {

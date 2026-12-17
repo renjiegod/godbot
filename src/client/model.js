@@ -1,4 +1,4 @@
-export const agentKinds = { dsh: 'dsh', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity' }
+export const agentKinds = { dsh: 'dsh', codex: 'Codex', claude: 'Claude Code', antigravity: 'Antigravity', opencode: 'OpenCode' }
 
 export function textOf(value) {
   if (value == null) return ''

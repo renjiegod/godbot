@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +45,7 @@ type Launch struct {
 
 // OpenOptions opens one CLI conversation.
 type OpenOptions struct {
+	ClaudeFork          *ClaudeFork
 	DisableNativeMemory bool
 	Review              bool
 	Cwd                 string
@@ -52,9 +54,11 @@ type OpenOptions struct {
 	Model               string
 	Effort              string
 	StrictACP           bool
+	RequireTeamTools    bool
+	transportSelected   func(string, bool)
 	// Instructions are the team's instructions: Claude Code appends them to its
 	// system prompt, Codex takes them as a new thread's developer instructions. An
-	// ACP agent reads them in its first prompt (the Runner's replay).
+	// ACP agent may accept an explicit system prompt, or use the first replay.
 	Instructions string
 	MCP          *MCP
 	// Ephemeral asks for a conversation the CLI does not keep (Codex).
@@ -217,12 +221,13 @@ type Session struct {
 }
 
 type activeTurn struct {
-	id     string
-	native string
-	early  []rawEvent
-	seen   bool
-	cause  *turns.Cause
-	usages int
+	id         string
+	native     string
+	early      []rawEvent
+	seen       bool
+	productive bool
+	cause      *turns.Cause
+	usages     int
 }
 
 // Open starts an engine of its own and opens one conversation on it; closing the
@@ -291,9 +296,10 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 	if a, ok := n.(*acpSession); ok {
 		a.proto.mu.Lock()
 		s.caps.Resume = a.proto.caps.load || a.proto.caps.resume
+		s.caps.Steer = a.proto.caps.steer && !a.strict
 		a.proto.mu.Unlock()
 		s.caps.Question = e.Def.Route() == antigravityRoute
-		s.caps.TeamTools = o.MCP != nil && a.proto.mcpMode() != "none"
+		s.caps.TeamTools = o.MCP != nil && a.teamTools
 	}
 	pumpCtx, stop := context.WithCancel(context.Background())
 	s.stop = stop
@@ -389,6 +395,9 @@ func (s *Session) receiveLocked(event rawEvent) {
 		// the turn's native id.
 		e := event.Event
 		if s.active != nil && e.Type != EventBackground {
+			if e.Type == EventCompaction || e.Type == EventTasks {
+				s.active.productive = true
+			}
 			e.TurnID = s.active.id
 		}
 		s.emit(e)
@@ -421,13 +430,18 @@ func (s *Session) receiveLocked(event rawEvent) {
 	}
 	switch event.Type {
 	case EventDone:
+		if event.err == nil && event.reason == "completed" && !turn.productive && turn.usages == 0 &&
+			(s.engine.Def.Route() == OpenCodeRoute || s.engine.Def.Route() == antigravityRoute) &&
+			(event.Usage == nil || event.Usage.InputTokens == 0 && event.Usage.OutputTokens == 0) {
+			event.err = coded(CodeError, "the agent ended without text, tool calls or token usage")
+		}
 		if event.err != nil {
 			status := "failed"
 			if event.dead {
 				status = "lost"
 			}
 			failure := Classify(event.err, s.signIn)
-			s.finishLocked(turn, Event{Type: EventDone, Status: status, Failure: failure,
+			s.finishLocked(turn, Event{Type: EventDone, Status: status, Failure: failure, Usage: event.Usage,
 				End: ptr(EndOf("failed", nil, failure, ""))})
 			return
 		}
@@ -449,11 +463,25 @@ func (s *Session) receiveLocked(event rawEvent) {
 			e.UsageID = fmt.Sprint(turn.usages)
 		}
 		s.emit(e)
+	case EventWithdraw:
+		if s.interactions[event.CommandID] != nil {
+			delete(s.interactions, event.CommandID)
+			s.emit(Event{Type: EventWithdraw, TurnID: turn.id, CommandID: event.CommandID})
+		}
+	case EventAsyncQuestion:
+		turn.productive = true
+		e := event.Event
+		e.TurnID = turn.id
+		s.emit(e)
 	case EventRequest:
+		turn.productive = true
 		s.interactions[event.request.ID] = event.request
 		req := event.request.Request
 		s.emit(Event{Type: EventRequest, TurnID: turn.id, NativeTurnID: turn.native, Request: &req})
 	case EventText, EventThought, EventTool:
+		if event.Type == EventTool || event.Type == EventText && strings.TrimSpace(event.Text) != "" {
+			turn.productive = true
+		}
 		if !turn.seen {
 			turn.seen = true
 			s.emit(Event{Type: EventStarted, TurnID: turn.id, NativeTurnID: turn.native})
@@ -540,6 +568,10 @@ func (s *Session) startNamed(ctx context.Context, turnID string, input []Input, 
 		return "", ErrBusy
 	}
 	turn := &activeTurn{id: turnID}
+	// Maintenance commands can legitimately finish without any visible output.
+	if len(input) == 1 && slices.Contains([]string{"/compact", "/clear"}, strings.TrimSpace(input[0].Text)) {
+		turn.productive = true
+	}
 	s.active = turn
 	s.mu.Unlock()
 	named := ""
@@ -624,12 +656,12 @@ func (s *Session) canSteerTurn(turnID string) bool {
 	defer s.mu.Unlock()
 	turn, err := s.assertTurnLocked(turnID)
 	return err == nil && s.caps.Steer && len(s.interactions) == 0 &&
-		(s.kind == KindClaude || (s.kind == KindCodex && turn.native != "")) && s.native.canSteer()
+		(s.kind != KindCodex || turn.native != "") && s.native.canSteer()
 }
 
 // Steer adds input to the running turn. Codex takes it into its live turn (or
 // refuses with ErrSteerRefused); Claude Code joins it to the prompt that still
-// waits; an ACP agent cannot take it (ErrSteerUnsupported).
+// waits. Recent Antigravity joins another prompt to the current turn.
 func (s *Session) Steer(ctx context.Context, turnID string, input []Input) error {
 	s.mu.Lock()
 	turn, err := s.assertTurnLocked(turnID)
@@ -642,7 +674,10 @@ func (s *Session) Steer(ctx context.Context, turnID string, input []Input) error
 		return ErrSteerUnsupported
 	}
 	expected := turn.native
-	if s.kind == KindCodex && (expected == "" || !s.native.canSteer()) {
+	if a, ok := s.native.(*acpSession); ok {
+		expected = a.steerToken()
+	}
+	if s.kind == KindACP && len(s.interactions) > 0 || s.kind == KindCodex && (expected == "" || !s.native.canSteer()) {
 		s.mu.Unlock()
 		return ErrSteerRefused
 	}

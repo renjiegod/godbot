@@ -1,6 +1,7 @@
 // The team runtime publishes each sandbox account as a callable engine route.
 // Those routes are execution targets. The settings list groups them under the CLI.
 export const sandboxProviderKinds = {
+  'local-opencode': 'opencode',
   'local-antigravity': 'antigravity',
   'local-claude-code': 'claude',
   'local-codex-cli': 'codex',
@@ -30,6 +31,7 @@ export const signInLabels = {
 
 export function installGuide(kind) {
   switch (kind) {
+    case 'opencode': return 'https://opencode.ai/docs/cli/'
     case 'antigravity': return 'https://antigravity.google/docs/install'
     case 'claude': return 'https://code.claude.com/docs/en/setup'
     case 'codex': return 'https://developers.openai.com/codex/cli/'
@@ -41,15 +43,15 @@ export function installGuide(kind) {
 // used only by the CLI logo and badge tables.
 export function displayCli(route) {
   if (typeof route !== 'string' || !route.startsWith('local-')) return undefined
-  const match = /^local-sandbox-(antigravity|claude|codex)-[a-z][a-z0-9-]{0,62}(?:_w_[a-f0-9]{16})?$/u.exec(route)
+  const match = /^local-sandbox-(antigravity|claude|codex|opencode)-[a-z][a-z0-9-]{0,62}(?:_w_[a-f0-9]{16})?$/u.exec(route)
   if (!match) return route.slice('local-'.length)
-  return { antigravity:'antigravity',claude:'claude-code',codex:'codex-cli' }[match[1]]
+  return { opencode:'opencode',antigravity:'antigravity',claude:'claude-code',codex:'codex-cli' }[match[1]]
 }
 
 export function providerChoices(view, catalog) {
   const detected = view?.detected ?? []
   const rows = detected.filter(row => !row.sandbox && !row.accountProfileId && !row.route.startsWith('local-sandbox-'))
-  const names = { antigravity:'Antigravity', claude:'Claude Code', codex:'Codex CLI' }
+  const names = { opencode:'OpenCode',antigravity:'Antigravity', claude:'Claude Code', codex:'Codex CLI' }
   for (const [baseRoute,kind] of Object.entries(sandboxProviderKinds)) {
     const index = rows.findIndex(row => row.route === baseRoute)
     const slots = detected.filter(row => row.sandbox && row.kind === kind)

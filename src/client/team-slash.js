@@ -7,6 +7,7 @@ const agents = new Map([
   ['local-claude-code', 'Claude Code'],
   ['local-codex-cli', 'Codex'],
   ['local-antigravity', 'Antigravity'],
+  ['local-opencode', 'OpenCode'],
 ])
 const settings = new Set(['model', 'effort', 'permissions'])
 const cacheMs = 30_000

@@ -9,6 +9,54 @@ import (
 	"time"
 )
 
+// configureFixedMode confirms the preset on a direct CLI binding. Unlike
+// automatic routing, explicit bindings may resume an agent that advertises
+// its modes only on session/new. In that case require a successful mode RPC.
+func (s *acpSession) configureFixedMode(ctx context.Context, preset Preset) error {
+	a := s.proto
+	def := a.engine.Def
+	mode := ACPMode(preset, s.modes, def.Modes)
+	if selected := s.openCodeMode(preset); selected != "" {
+		mode = selected
+	} else if def.Route() == OpenCodeRoute && preset != DangerFullAccess && (slices.Contains(s.modes, "build") || len(s.modes) == 0) {
+		// Neither build nor plan guarantees this policy, even if the CLI
+		// accepts set_mode. No downgraded prompt on older installations.
+		return coded(CodeError, "OpenCode did not load the restricted permission profile. No prompt was sent.")
+	}
+	if def.Route() == CursorRoute && preset == WorkspaceWrite && slices.Contains(s.modes, "agent") {
+		mode = "agent"
+	}
+	if def.Route() == OpenCodeRoute && preset == DangerFullAccess && slices.Contains(s.modes, "build") {
+		mode = "build"
+	}
+	if preset == DangerFullAccess {
+		// Full access may use an agent's own more restrictive default.
+		if mode != "" {
+			return acpSignInFailure(s.setOption(ctx, "mode", mode))
+		}
+		return nil
+	}
+	if mode == "" {
+		return coded(CodeError, fmt.Sprintf("%s offers no confirmed mode for %s. No prompt was sent.", def.Name, preset))
+	}
+	var err error
+	if len(s.modes) == 0 {
+		err = s.setOption(ctx, "mode", mode)
+	} else {
+		err = s.confirmStrictOption(ctx, "mode", mode)
+	}
+	if err != nil {
+		return fmt.Errorf("could not confirm %s mode %q: %w", def.Name, mode, err)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	s.strictOptions = map[string]string{"mode": mode}
+	if !s.strictConfigMatches() {
+		return coded(CodeError, "the ACP agent did not retain the requested permission mode")
+	}
+	return nil
+}
+
 func strictACPMode(def Definition, preset Preset, modes []string) string {
 	// Both stock adapters offer a plan mode that can write plan files. Their
 	// unrestricted modes qualify only when the host explicitly approved that
@@ -43,7 +91,7 @@ func strictACPMode(def Definition, preset Preset, modes []string) string {
 func (s *acpSession) configureStrict(ctx context.Context, o OpenOptions, explicitModel bool) error {
 	a := s.proto
 	a.mu.Lock()
-	mode := strictACPMode(a.engine.Def, o.Preset, s.modes)
+	mode := firstNonEmpty(s.openCodeMode(o.Preset), strictACPMode(a.engine.Def, o.Preset, s.modes))
 	a.mu.Unlock()
 	if mode == "" {
 		return coded(CodeError, "the ACP agent does not advertise a mode for the Bot's permission preset")

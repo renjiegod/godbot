@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/sandbox"
 )
 
 func TestOpenCodeListModels(t *testing.T) {
@@ -142,7 +143,7 @@ func TestOpenCodeEffortAcrossTurnsAndRestart(t *testing.T) {
 func TestOpenCodeReturnToDefaultReplaysChat(t *testing.T) {
 	promptLog := filepath.Join(t.TempDir(), "prompts.jsonl")
 	h := newRunner(t, map[string]Launch{
-		OpenCodeRoute: fakeLaunch(t, "fake-acp.mjs", "--legacy-models", "--prompt-log="+promptLog),
+		OpenCodeRoute: fakeLaunch(t, "fake-acp.mjs", "--legacy-models", "--uuid-sessions", "--prompt-log="+promptLog),
 	}, nil)
 	turn := Turn{SessionID: "bot", Route: OpenCodeRoute, Cwd: t.TempDir(), Model: "legacy-fast", TurnID: "first",
 		Messages: []llm.Message{msg("m1", llm.RoleUser, "show-state from the first turn")}}
@@ -168,5 +169,71 @@ func TestOpenCodeReturnToDefaultReplaysChat(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
 	if len(lines) != 2 || !strings.Contains(lines[1], "show-state from the first turn") {
 		t.Fatalf("prior turn was not replayed: %s", raw)
+	}
+}
+
+func TestOpenCodeChildAndRetry(t *testing.T) {
+	s, r := open(t, OpenCodeRoute, fakeLaunch(t, "fake-acp.mjs"), OpenOptions{})
+	start(t, s, "one", "child-output-interop")
+	done := r.wait(t, "parent outcome", is(EventDone, "one"))
+	mustEqual(t, "parent reply", turnText(r, "one"), "parent reply")
+	mustEqual(t, "parent input", done.Usage.InputTokens, 55)
+	mustEqual(t, "no child usage counted", len(r.all(is(EventContext, "one"))), 0)
+	retry := r.wait(t, "retry", is(EventRetry, "one"))
+	if !strings.Contains(retry.Detail, "429") || strings.Contains(retry.Detail, "private response") {
+		t.Fatal(retry.Detail)
+	}
+	tools := r.all(is(EventTool, "one"))
+	if len(tools) != 4 || tools[0].Tool.Agent.Agents[0].Message != "child text" || tools[3].Tool.Agent.Agents[0].Message != "detail only" || tools[3].Tool.Status != "completed" {
+		t.Fatalf("child receipts: %s", jsonOf(tools))
+	}
+}
+
+func TestOpenCodePermissionOverlay(t *testing.T) {
+	var cfg struct {
+		Agent map[string]struct{ Permission map[string]any }
+	}
+	must(t, json.Unmarshal([]byte(openCodePermissions("gb-")), &cfg))
+	for _, name := range []string{"read-only", "workspace-write"} {
+		rules := cfg.Agent["gb-"+name].Permission
+		mustEqual(t, "outside workspace", rules["external_directory"], any("deny"))
+		if name == "read-only" && (rules["edit"] != "deny" || rules["bash"] != "deny") {
+			t.Fatal(rules)
+		}
+		if name == "workspace-write" && (rules["edit"] != "allow" || rules["bash"] != "ask") {
+			t.Fatal(rules)
+		}
+	}
+}
+
+func TestOpenCodeSandboxBinding(t *testing.T) {
+	target := &sandbox.Target{Kind: "opencode", Account: sandbox.Account{ID: "test-alpha"}, Binding: sandbox.Binding{ID: "a", HostCwd: "/owner", GuestCwd: "/work"}}
+	route := sandbox.Route("opencode", "test-alpha") + "_w_" + target.Binding.Tag()
+	def, ok := sandboxDefinition(route, target)
+	if !ok || def.Route() != OpenCodeRoute || !def.CwdPerProcess || !slices.Equal(def.Args, []string{"acp"}) {
+		t.Fatalf("invalid guest route: %+v", def)
+	}
+	for _, other := range []string{sandbox.Route("opencode", "test-other"), sandbox.Route("antigravity", "test-alpha"), OpenCodeRoute} {
+		if _, ok := sandboxDefinition(other, target); ok {
+			t.Fatal("wrong guest account accepted", other)
+		}
+	}
+	target.Binding.HostCwd = "/other"
+	if _, ok := sandboxDefinition(route, target); ok {
+		t.Fatal("relocated workspace accepted")
+	}
+	if _, ok := sandboxDefinition(route, nil); ok {
+		t.Fatal("missing guest binding accepted")
+	}
+}
+
+func TestACPReportedRateLimit(t *testing.T) {
+	err := &RPCError{Code: -32603, Message: "Agent error", Data: json.RawMessage(`{"statusCode":429,"retryAfterMs":1201,"message":"raw response"}`)}
+	f := Classify(mapACPError(err), "")
+	if f.Code != CodeQuota || !strings.Contains(f.Message, "2 s") || strings.Contains(f.Message, "raw response") {
+		t.Fatal(f)
+	}
+	if !DeliveryUnknown(mapACPError(deliveryUnknown{err})) {
+		t.Fatal("ambiguous dispatch classified as a retry")
 	}
 }

@@ -135,6 +135,15 @@ def execute(action, spec, unit, argv, env):
                  "XDG_DATA_HOME", "XDG_CACHE_HOME"):
         if name in os.environ:
             cmd.append("--setenv=" + name + "=" + os.environ[name])
+    if not terminal and spec.get("kind") == "opencode":
+        if len(argv) != 4 or argv[0] != "--godbot-opencode-profile" or argv[3] != "acp" or argv[2] not in ("", ":memory:"):
+            reject("invalid OpenCode launch")
+        if len(argv[1]) > 8192 or set(json.loads(argv[1]).keys()) != {"agent"}:
+            reject("invalid OpenCode permission profile")
+        cmd.append("--setenv=OPENCODE_CONFIG_CONTENT=" + argv[1])
+        if argv[2]:
+            cmd.append("--setenv=OPENCODE_DB=:memory:")
+        argv = ["acp"]
     proc = subprocess.Popen(cmd + ["--", spec["program"]] + argv, env=env,
                             stdin=None if terminal else subprocess.PIPE)
     try:

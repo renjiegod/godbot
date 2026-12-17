@@ -2,7 +2,7 @@
   "$meta": {
     "baseline": "v0.2.71 (29dc3dd)",
     "generatedBy": "node scripts/contracts/check.mjs --write",
-    "appCallersFrom": "renjiegod/godbot-app@57be5fe"
+    "appCallersFrom": "renjiegod/godbot-app@adfea0f7f27ca9d9ade976cf5ff09db54d2fab63"
   },
   "namespaces": [
     {

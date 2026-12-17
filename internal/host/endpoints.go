@@ -156,6 +156,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Renaming a DSH Agent session requires the profile owner."), true
 		}
 		return reply(true, r.renameAgentSession(ctx, str(body["agentId"]), str(body["sessionId"]), body["title"])), true
+	case "bot-fork-part":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the profile owner can fork a conversation."), true
+		}
+		result, err := r.forkConversation(ctx, str(body["botId"]), str(body["sessionId"]), str(body["mode"]))
+		return reply(result, err), true
 	case "bot-new-part":
 		// New session in a Bot's own chat (parts.js newPart): false when its
 		// conversation has no talk yet, so the fresh part it has is reused.
@@ -335,7 +341,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		}
 		return reply(true, r.answerQuestion(team.WithRPCCaller(ctx, caller), sessionID, str(body["questionId"]), obj(body["answer"]), body["requestId"])), true
 	case "dismiss-question":
-		return reply(true, r.dismissQuestion(team.WithRPCCaller(ctx, caller), str(body["sessionId"]))), true
+		return reply(true, r.dismissQuestion(team.WithRPCCaller(ctx, caller), str(body["sessionId"]), str(body["questionId"]))), true
 	case "set-prefs":
 		prefs, err := r.setPrefs(ctx, body)
 		return reply(prefs, err), true
@@ -931,12 +937,15 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 	var text string
 	var source object
 	var native *nativeQuestionWaiter
-	var choice string
+	var choice []string
 	err = r.change(ctx, func(st *teamState) error {
 		questions := obj(st.fields["questions"])
 		question = obj(questions[sessionID])
 		if question == nil || str(question["id"]) != questionID {
 			return refusal{"bot/stale", "This question is no longer open"}
+		}
+		if yes(question["nativeAsync"]) && !team.RPCCaller(ctx).IsOwner() {
+			return refused("A profile owner must answer the Agent's question.")
 		}
 		if yes(question["nativeACP"]) {
 			if !team.RPCCaller(ctx).IsOwner() {
@@ -947,12 +956,24 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 				return refusal{"bot/stale", "This question is no longer open"}
 			}
 			selected := listOf(answer["selected"])
-			if len(selected) != 1 || strings.TrimSpace(str(answer["custom"])) != "" {
+			custom := strings.TrimSpace(str(answer["custom"]))
+			if len(selected) > len(native.choices) || len(custom) > 8192 || custom != "" && !native.custom {
 				return invalid("Choose one of the options offered by the Agent.")
 			}
-			choice = native.choices[str(selected[0])]
-			if choice == "" {
-				return invalid("Choose one of the options offered by the Agent.")
+			seen := map[string]bool{}
+			for _, label := range selected {
+				value := native.choices[str(label)]
+				if value == "" || seen[value] {
+					return invalid("Invalid or duplicate choice.")
+				}
+				seen[value] = true
+				choice = append(choice, value)
+			}
+			if custom != "" {
+				choice = append(choice, custom)
+			}
+			if len(choice) == 0 || !native.multi && len(choice) != 1 {
+				return invalid("Check the number of selected choices.")
 			}
 		} else {
 			var ok bool
@@ -989,13 +1010,19 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 	return nil
 }
 
-func (r *Runtime) dismissQuestion(ctx context.Context, sessionID string) error {
+func (r *Runtime) dismissQuestion(ctx context.Context, sessionID, questionID string) error {
 	var native *nativeQuestionWaiter
 	err := r.change(ctx, func(st *teamState) error {
 		questions := obj(st.fields["questions"])
 		card := obj(questions[sessionID])
 		if card == nil {
 			return nil
+		}
+		if questionID != "" && str(card["id"]) != questionID {
+			return refusal{"bot/stale", "This question is no longer open"}
+		}
+		if yes(card["nativeAsync"]) && !team.RPCCaller(ctx).IsOwner() {
+			return refused("A profile owner must dismiss the Agent's question.")
 		}
 		if yes(card["nativeACP"]) {
 			if !team.RPCCaller(ctx).IsOwner() {
@@ -1011,7 +1038,7 @@ func (r *Runtime) dismissQuestion(ctx context.Context, sessionID string) error {
 		return nil
 	})
 	if err == nil && native != nil {
-		native.reply <- ""
+		native.reply <- nil
 	}
 	return err
 }

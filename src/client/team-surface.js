@@ -384,7 +384,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     async changeProvider(bot, agent, target, actions, avatarAfter, traits) {
       if (agent?.disabled || (!agent && target.startsWith('local-')))
         throw new Error('运行账号已变化，请重新选择提供商。')
-      const hostKind = { 'local-antigravity':'antigravity', 'local-claude-code':'claude', 'local-codex-cli':'codex' }[agent?.route]
+      const hostKind = { 'local-opencode': 'opencode', 'local-antigravity':'antigravity', 'local-claude-code':'claude', 'local-codex-cli':'codex' }[agent?.route]
       if (agent?.accountId || (bot.accountProfileId && hostKind)) {
         return actions.afterSandboxBinding(client.dispatch({
           action:'sandbox-bot-bind', botId:bot.id, kind:agent.kind ?? hostKind,
@@ -407,7 +407,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
     sandboxBinding(bot, roster, actions) {
       if (roster.readOnly) return null
       const route = (bot.appliedModel ?? bot.model ?? '').split('/')[0]
-      const kind = bot.sandboxKind ?? ({ 'local-antigravity': 'antigravity', 'local-claude-code': 'claude', 'local-codex-cli': 'codex' })[route]
+      const kind = bot.sandboxKind ?? ({ 'local-opencode': 'opencode', 'local-antigravity': 'antigravity', 'local-claude-code': 'claude', 'local-codex-cli': 'codex' })[route]
       return h(SandboxBinding, { key: 'sandbox-'+bot.id, client, subject: bot, kind, fullTeam: true,
         onSave: patch => actions.afterSandboxBinding(client.dispatch({ action: 'sandbox-bot-bind', botId: bot.id, ...patch })) })
     },

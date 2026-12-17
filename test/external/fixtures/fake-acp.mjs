@@ -35,7 +35,10 @@ import { setTimeout as delay } from 'node:timers/promises'
 
 const exitAfterTurn = process.argv.includes('--exit-after-turn')
 const cursorModes = process.argv.includes('--cursor-modes')
+const agyVersion = process.argv.find(arg => arg.startsWith('--agy-version='))?.split('=')[1]
+const agyTrace = process.argv.find(arg => arg.startsWith('--agy-trace='))?.slice('--agy-trace='.length)
 const agyModes = process.argv.includes('--agy-modes')
+const nativeForks = process.argv.includes('--native-forks')
 const uuidSessions = process.argv.includes('--uuid-sessions')
 const thoughtLevels = process.argv.includes('--thought-levels')
 const cursorCatalog = process.argv.includes('--cursor-catalog')
@@ -76,7 +79,11 @@ const noImage = process.argv.includes('--no-image')
 const listsCompact = !process.argv.includes('--no-compact')
 const reportsUsage = !process.argv.includes('--no-usage')
 const WINDOW = 262_000
-const MODES = agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+const MODES = process.argv.includes('--build-plan') ? ['build', 'plan'] : agyModes ? ['default', 'accept-edits', 'auto', 'plan'] : cursorModes ? ['agent', 'plan', 'ask'] : ['ask', 'accept-edits', 'bypass']
+if (process.argv.includes('--managed-mode')) {
+  const profiles = Object.keys(JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}').agent ?? {})
+  MODES.push(...profiles)
+}
 const modeOption = session => ({
   id: 'mode', category: 'mode', name: 'Mode', currentValue: session.mode, options: MODES.map(value => ({ value, name: value })),
 })
@@ -206,6 +213,12 @@ async function runPrompt(session, prompt, requestId) {
   const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
   const sessionId = session.id
   if (promptLog) appendFileSync(promptLog, JSON.stringify({ sessionId, text }) + '\n')
+  const stop = text.match(/acp-stop:([a-z_]+)/)
+  if (stop) {
+    if (stop[1] !== 'empty') update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'partial response'}})
+    reply(requestId, {stopReason:stop[1] === 'empty' ? 'end_turn' : stop[1]})
+    return
+  }
   if (disconnectOn && text.includes(disconnectOn)) process.exit(3)
   if (text.includes('fixture stalled reply')) {
     update(sessionId, { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Fixture started thinking.' } })
@@ -277,6 +290,34 @@ async function runPrompt(session, prompt, requestId) {
     }, 20)
     return
   }
+  if (text.includes('agy-steer-')) {
+    const first = session.pendingRequest
+    if (!first) { fail(requestId, 'no active prompt'); return }
+    session.pendingRequest = null
+    const ids = text.includes('agy-steer-first') ? [requestId, first] : [first, requestId]
+    update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:'joined'}})
+    reply(ids[0], {stopReason: text.includes('agy-steer-limit') ? 'max_tokens' : 'end_turn', usage:{inputTokens:12,outputTokens:4}})
+    await new Promise(resolve => setTimeout(resolve, 40))
+    update(sessionId, {sessionUpdate:'agent_message_chunk',content:{type:'text',text:' reply'}})
+    reply(ids[1], {stopReason:'end_turn',usage:{inputTokens:32,outputTokens:6}})
+    return
+  }
+  if (text.includes('agy-swarm')) {
+    const child = 'cbc96439-bf02-44b7-aa32-bd2abd96fb21'
+    const toolCallId = child + ':call_2'
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId:'call_1',kind:'other',title:'Running swarm',rawInput:{action:'add',name:'reviewer'}})
+    update(sessionId, {sessionUpdate:'tool_call_update',toolCallId:'call_1',status:'completed',rawOutput:{conversation_id:child,model:'test-model'}})
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId,kind:'read',rawInput:{path:'notes.txt'},status:'in_progress'})
+    update(sessionId, {sessionUpdate:'tool_call_content_chunk',toolCallId,content:{type:'content',content:{type:'text',text:'child-only'}}})
+    update(sessionId, {sessionUpdate:'tool_call_update',toolCallId,status:'completed'})
+    update(sessionId, {sessionUpdate:'tool_call',toolCallId:'call_3',name:'manage_subagents',rawInput:{action:'kill',conversation_id:child},status:'completed'})
+    finish('parent-only')
+    return
+  }
+  if (text.includes('agy-media')) {
+    finish(blocks.map(b => b.type + ':' + (b.mimeType ?? b.resource?.mimeType ?? '')).join('/'))
+    return
+  }
   if (text.includes('count-sessions')) { finish(`sessions: ${sessions.size}`); return }
   if (text.includes('ignore-interrupt')) { session.ignoreInterrupt = true; return }
   if (/\bhang\b/.test(text)) { session.pendingRequest = requestId; return }
@@ -296,6 +337,29 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'tool_call', toolCallId: 'zero-shell', kind: 'execute', status: 'completed', exitCode: 0,
       content: [{ type: 'content', content: { type: 'text', text: 'fixture content-only output' } }] })
     finish('receipts completed')
+    return
+  }
+  if (text.includes('child-output-interop')) {
+    const child = {id:'ses_child',parentID:sessionId,title:'Explore'}
+    const legacy = {_meta:{'opencode/child-session':child}}
+    update(sessionId,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'child text'},...legacy})
+    update(sessionId,{sessionUpdate:'usage_update',used:999,size:1000,...legacy})
+    update(sessionId,{sessionUpdate:'session_info_update',_meta:{'opencode/retry':{attempt:2,error:{status:429,message:'private response'},nextRetryAt:'2026-12-17T14:00:00Z'}}})
+    const notify = e => send({jsonrpc:'2.0',method:'opencode/session/child_update',params:{rootSessionId:sessionId,childSessionId:'ses_second',parentSessionId:sessionId,title:'Nested',...e}})
+    notify({type:'status',status:'running'})
+    notify({type:'update',update:{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'detail only'}}})
+    notify({type:'status',status:'completed'})
+    update(sessionId,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'parent reply'}})
+    reply(requestId,{stopReason:'end_turn',usage:{inputTokens:55,outputTokens:3,totalTokens:58}})
+    return
+  }
+  if (text.includes('ask-native-form')) {
+    const answer = await ask('elicitation/create', {sessionId, mode:'form', message:'Configure task',
+      requestedSchema:{type:'object',required:['flavors','note'],properties:{
+        flavors:{type:'array', title:'Select fruit',items:{type:'string',anyOf:[{const:'a',title:'Pear'},{const:'b',title:'Apple'}]}},
+        note:{type:'string',title:'Comments'},
+      }}})
+    finish('form: '+JSON.stringify(answer.result))
     return
   }
   if (text.includes('ask-agy-question')) {
@@ -469,9 +533,13 @@ process.stdin.on('data', (chunk) => {
           ...(mcpCapabilities === undefined ? {} : { mcpCapabilities }),
           loadSession: true,
           promptCapabilities: { image: !noImage, audio: false, embeddedContext: false },
-          sessionCapabilities: { close: {} },
+          sessionCapabilities: { close: {}, ...(nativeForks ? { fork:{}, list:{} } : {}) },
         }
-        const agentInfo = openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
+        if (agyVersion) {
+          agentCapabilities.promptCapabilities = { image:true, audio:true, embeddedContext:true }
+          agentCapabilities._meta = { antigravity: { systemPrompt: { append: true }, turnUsage: true } }
+        }
+        const agentInfo = agyVersion ? { name: 'Antigravity', version: agyVersion } : openCodeBackground ? { name: 'OpenCode', version: '2.5.0' } : undefined
         reply(id, { protocolVersion: 1, agentCapabilities, authMethods: [], agentInfo })
         break
       }
@@ -484,7 +552,22 @@ process.stdin.on('data', (chunk) => {
         reply(id, { models })
         break
       }
+      case 'session/list': {
+        if (!nativeForks) { fail(id, 'unknown method'); break }
+        reply(id, { sessions: Array.from(sessions.values(), s => ({ sessionId:s.id, cwd:s.cwd })) })
+        break
+      }
+      case 'session/fork': {
+        const prior = sessions.get(params.sessionId)
+        if (!nativeForks || !prior || prior.cwd !== params.cwd || params.mcpServers?.length) { fail(id,'unbound session'); break }
+        const child = { ...prior, id: uuidSessions ? randomUUID() : 'ses_' + randomUUID().replaceAll('-', ''), mcp: undefined }
+        sessions.set(child.id, child)
+        saveSaved()
+        reply(id, {sessionId:child.id})
+        break
+      }
       case 'session/new': {
+        if (agyTrace) appendFileSync(agyTrace, JSON.stringify(params._meta ?? {}) + '\n')
         if (authRequired) { send({ jsonrpc: '2.0', id, error: { code: -32000, message: 'Authentication required' } }); break }
         const servers = params.mcpServers ?? []
         if (rejectMcp && servers.length > 0) { fail(id, 'Invalid params: mcpServers unsupported'); break }
@@ -494,8 +577,8 @@ process.stdin.on('data', (chunk) => {
           fail(id, 'Invalid params: McpServerStdio malformed'); break
         }
         const defaultThought = String(params.cwd ?? '').includes('low-ws') ? 'low' : 'medium'
-        const idPrefix = openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
-        const session = { id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
+        const idPrefix = nativeForks ? 'ses_' + randomUUID().replaceAll('-', '') : openCodeBackground ? 'ses_fixture' : `acp-${++nextId}`
+        const session = { cwd: params.cwd, id: uuidSessions ? randomUUID() : idPrefix, mcp: undefined, mode: MODES[0], thoughtLevel: defaultThought, model:legacyModels ? 'legacy-std' : 'fake-large' }
         if (opencodeEfforts) {
           session.model = openCodeDefaultModel
           session.thoughtLevel = openCodeModels[session.model].efforts[0]
@@ -533,6 +616,8 @@ process.stdin.on('data', (chunk) => {
         break
       }
       case 'session/load': {
+        if (params.sessionId === 'temporarily-busy') { fail(id, 'temporarily busy'); break }
+        if (params.sessionId === 'wrong-thread') { reply(id,{sessionId:'other-thread'});break }
         const servers = params.mcpServers ?? []
         if (rejectMcp && servers.length > 0) { fail(id, 'Invalid params: mcpServers unsupported'); break }
         if (rejectHttpMcp && servers.some(entry => entry.type === 'http')) { fail(id, 'Invalid params: http mcp unsupported'); break }
@@ -552,13 +637,15 @@ process.stdin.on('data', (chunk) => {
         saveSaved()
         if (opencodeEfforts) { reply(id, { sessionId: session.id, configOptions: openCodeOptions(session) }); break }
         const configOptions = []
-        if (loadModes) configOptions.push(modeOption(session))
+        if (loadModes || nativeForks) configOptions.push(modeOption(session))
         if (loadThoughtLevel) configOptions.push({ id: 'thought_level', category: 'thought_level', name: 'Thinking Level',
           currentValue: session.thoughtLevel, options: [{ value: 'low', name: 'Low' }, { value: 'medium', name: 'Medium' }, { value: 'high', name: 'High' }] })
         reply(id, { sessionId: params.sessionId, ...(configOptions.length ? { configOptions } : {}) })
         break
       }
       case 'session/set_config_option':
+        if (params.configId === 'mode' && process.argv.includes('--reject-mode')) { fail(id, 'Invalid mode'); break }
+        if (params.configId === 'mode' && process.argv.includes('--ignore-mode')) { reply(id, {configOptions:[modeOption(sessions.get(params.sessionId))]}); break }
         if (opencodeEfforts) {
           const session = sessions.get(params.sessionId)
           const { configId, value } = params
@@ -616,6 +703,7 @@ process.stdin.on('data', (chunk) => {
         }
         break
       case 'session/set_mode':
+        if (process.argv.includes('--reject-mode')) { fail(id, 'Invalid mode'); break }
         if (!MODES.includes(params.modeId)) { refusedModes++; fail(id, 'Internal error') }
         else { sessions.get(params.sessionId).mode = params.modeId; saveSaved(); reply(id, {}) }
         break

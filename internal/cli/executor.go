@@ -61,6 +61,7 @@ type Binding struct {
 
 // ExecutorConfig wires an Executor.
 type ExecutorConfig struct {
+	WithdrawApproval func(sessionID, requestID string)
 	// Runner configures the CLI sessions; the executor takes its OnEvent and
 	// OnRecord (the host's hooks are below).
 	Runner RunnerConfig
@@ -93,10 +94,12 @@ type ExecutorConfig struct {
 	Background func(sessionID, nativeTurnID, reply string) bool
 	// Native receives the CLI's own tool calls of a running turn (the execution
 	// history the chat and turn-process read).
-	Native func(sessionID string, turn int64, tool ToolEvent)
-	// NativeQuestion waits for the owner to select a local choice ID. An empty
-	// response dismisses the question.
-	NativeQuestion func(ctx context.Context, sessionID string, request Request) string
+	Native            func(sessionID string, turn int64, tool ToolEvent)
+	RequiresTeamTools func(sessionID string) bool
+	// NativeQuestion waits for an owner response. AsyncQuestion posts a
+	// non-blocking card whose answer will be a new message.
+	NativeQuestion func(ctx context.Context, sessionID string, request Request) Answer
+	AsyncQuestion  func(sessionID string, request Request)
 	// Observe sees every event of every conversation (context, tasks, sessions).
 	Observe func(sessionID string, e Event)
 	// Ended is called after a turn the CLI ran ended (the context check).
@@ -175,6 +178,7 @@ type liveTurn struct {
 	desktopTools []llm.ToolSchema
 	abort        sync.Once
 	question     context.CancelFunc // while a native question waits for the owner
+	questionID   string
 	stopping     bool
 }
 
@@ -293,7 +297,7 @@ func (x *Executor) ChatSteer(sessionID string, turn int64) (func(), bool) {
 		return nil, false
 	}
 	lt.mu.Lock()
-	id, ready := lt.id, !lt.ended && !lt.compacting && len(lt.pending) == 0 && len(lt.carry) == 0
+	id, ready := lt.id, !lt.ended && !lt.compacting && lt.question == nil && len(lt.pending) == 0 && len(lt.carry) == 0
 	lt.mu.Unlock()
 	if !ready || !x.runner.canSteerTurn(sessionID, id) {
 		return nil, false
@@ -375,7 +379,7 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 			if ending {
 				return nil, coded(CodeInterrupted, "the ACP turn is stopping")
 			}
-		} else if input := x.inputOf(ctx, claimed); len(input) > 0 && !lt.background {
+		} else if input := x.inputOf(ctx, sessionID, claimed); len(input) > 0 && !lt.background {
 			lt.mu.Lock()
 			id := lt.id
 			lt.mu.Unlock()
@@ -433,6 +437,12 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.mu.Unlock()
 	t := Turn{claimed: WithoutMemory(conversationOf(claimed)), SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
 		Account: b.Account, Sandbox: b.Sandbox, Instructions: b.Instructions, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+	t.RequireTeamTools = x.cfg.RequiresTeamTools != nil && x.cfg.RequiresTeamTools(sessionID)
+	for _, m := range claimed {
+		if decode[string](decode[map[string]json.RawMessage](m.Source)["workItemId"]) != "" {
+			t.RequireTeamTools = true
+		}
+	}
 	attemptedBarrier := false
 	if b.StrictACP {
 		t.ACPProfileKey, t.ACPInput = b.ACPProfileKey, conversationOf(claimed)
@@ -493,13 +503,22 @@ func (x *Executor) drop(lt *liveTurn) {
 }
 
 // inputOf is the claimed input as the CLI reads it.
-func (x *Executor) inputOf(ctx context.Context, claimed []turns.Message) []Input {
+func (x *Executor) inputOf(ctx context.Context, sessionID string, claimed []turns.Message) []Input {
+	resolve := x.runner.resolveImage
+	if lv := x.runner.get(sessionID); lv != nil {
+		lv.mu.Lock()
+		s := lv.session
+		lv.mu.Unlock()
+		if s != nil {
+			resolve = x.runner.attachmentResolver(s, false)
+		}
+	}
 	var out []Input
 	for _, m := range claimed {
 		if isBackground([]turns.Message{m}) {
 			continue
 		}
-		out = append(out, blocksOfMessage(ctx, m, -1, x.runner.resolveImage)...)
+		out = append(out, blocksOfMessage(ctx, m, -1, resolve)...)
 	}
 	return mergeTextBlocks(out)
 }
@@ -690,7 +709,7 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		return
 	}
 	if lt == nil || lt.background {
-		if e.Type == EventRequest && isACPQuestion(e.Request) {
+		if e.Type == EventRequest && e.Request != nil && e.Request.Kind == RequestQuestion {
 			_ = x.runner.Answer(context.Background(), sessionID, e.Request.ID, Answer{Cancel: true})
 		}
 		return
@@ -701,8 +720,23 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 	if e.TurnID != "" && e.TurnID != id {
 		return
 	}
-	if e.Type == EventRequest && isACPQuestion(e.Request) {
-		x.bridgeACPQuestion(lt, *e.Request)
+	if e.Type == EventRequest && e.Request != nil && e.Request.Kind == RequestQuestion {
+		x.bridgeNativeQuestion(lt, *e.Request)
+		return
+	}
+	if e.Type == EventAsyncQuestion && e.Request != nil && x.cfg.AsyncQuestion != nil {
+		x.cfg.AsyncQuestion(sessionID, *e.Request)
+		return
+	}
+	if e.Type == EventWithdraw {
+		if x.cfg.WithdrawApproval != nil {
+			x.cfg.WithdrawApproval(sessionID, e.CommandID)
+		}
+		lt.mu.Lock()
+		if lt.question != nil && lt.questionID == e.CommandID {
+			lt.question()
+		}
+		lt.mu.Unlock()
 		return
 	}
 	// Save receipts in protocol order so a late result can always find the
@@ -723,6 +757,9 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		lt.compacting = e.Compaction == "started"
 		lt.mu.Unlock()
 	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry:
+		if e.Type == EventRetry && e.Detail != "" && x.cfg.Native != nil {
+			x.cfg.Native(sessionID, lt.turn, ToolEvent{ID: newID(), Name: "Retry", Title: e.Detail, Status: "updated"})
+		}
 		lt.push(item{event: e})
 	}
 }
@@ -1067,8 +1104,7 @@ func (s *turnStream) read(it item) {
 			return
 		}
 		if request.Kind != RequestPermission {
-			// A question the CLI asks on its own channel: Godbot's questions go
-			// through ask_user; this one is withdrawn.
+			// Questions are handled by the native bridge before streaming.
 			_ = x.runner.Answer(context.Background(), lt.sessionID, request.ID, Answer{Cancel: true})
 			return
 		}

@@ -27,6 +27,8 @@ func LoginArgs(kind string) []string {
 	switch kind {
 	case "antigravity":
 		return []string{"acp", "--login"}
+	case "opencode":
+		return []string{"auth", "login"}
 	case "claude":
 		return []string{"auth", "login"}
 	case "codex":
@@ -147,7 +149,7 @@ func (a Account) guest(kind, cwd string) (guest, error) {
 	raw, err := json.Marshal(map[string]any{
 		"machineId": a.MachineID, "uid": a.UID, "guestPath": selection.Workspace.GuestPath, "guestCwd": selection.GuestCwd,
 		"filesystem": selection.Workspace.Filesystem, "source": selection.Workspace.Source, "readOnly": selection.Workspace.ReadOnly,
-		"program": a.Programs[kind],
+		"program": a.Programs[kind], "kind": kind,
 	})
 	return guest{account: a, binding: selection.Binding, spec: string(raw)}, err
 }

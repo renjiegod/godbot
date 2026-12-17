@@ -115,6 +115,9 @@ export function useBotSessionRows(bot, roster, useSessions) {
 // otherwise a current part nobody talked in (`roster.newSessions`) is the New session,
 // and any other is numbered.
 export function sessionLabel(entry, { bot, roster, rowTitle }) {
+  const mode = roster.forkModes?.[entry.id] ?? roster.forkModes?.[entry.head]
+  if (mode === 'native') return t('Native fork · {title}', { title: entry.title })
+  if (mode === 'text') return t('Text copy · {title}', { title: entry.title })
   if (entry.title !== '') return entry.title
   const own = typeof rowTitle === 'string' ? rowTitle.trim() : ''
   if (own !== '' && own !== bot.name) return own

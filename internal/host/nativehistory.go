@@ -31,14 +31,15 @@ type nativeEntry struct {
 }
 
 // NativeTurns reads the turns a conversation's CLI recorded itself: Claude Code's
-// transcript file, Codex's thread/read. Reading never resumes the conversation.
+// transcript, Codex thread/read and the verified local OpenCode / Antigravity
+// records. Reading never resumes a conversation or connects to a guest.
 func (r *Runtime) NativeTurns(ctx context.Context, sessionID string) []team.NativeTurn {
 	var route, nativeID, cwd string
 	r.read(func(st *teamState) {
 		record := obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID])
 		route, nativeID, cwd = str(record["route"]), firstString(record["cliSessionId"], record["nativeId"]), str(record["cwd"])
 	})
-	if nativeID == "" || cwd == "" || (route != "local-claude-code" && route != "local-codex-cli") {
+	if nativeID == "" || cwd == "" || (route != "local-claude-code" && route != "local-codex-cli" && route != cli.OpenCodeRoute && route != "local-antigravity") {
 		return nil
 	}
 	key := sessionID + "\x00" + route + "\x00" + nativeID + "\x00" + cwd

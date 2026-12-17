@@ -11,7 +11,7 @@ import (
 
 // accountKinds are the CLIs whose accounts the page lists (provider-accounts.js).
 var accountKinds = []struct{ kind, route string }{
-	{"antigravity", "local-antigravity"}, {"claude", "local-claude-code"}, {"codex", "local-codex-cli"},
+	{"antigravity", "local-antigravity"}, {"claude", "local-claude-code"}, {"codex", "local-codex-cli"}, {"opencode", "local-opencode"},
 }
 
 const localAccountName = "本机默认"

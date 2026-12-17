@@ -53,6 +53,21 @@ func mapACPError(err error) error {
 	if auth := acpSignInFailure(err); auth != nil {
 		return auth
 	}
+	var rpc *RPCError
+	if !DeliveryUnknown(err) && errors.As(err, &rpc) {
+		var details struct {
+			Status, StatusCode, RetryAfterMs int
+			ErrorName                        string
+		}
+		_ = json.Unmarshal(rpc.Data, &details)
+		if rpc.Code == 429 || details.Status == 429 || details.StatusCode == 429 || details.ErrorName == "RateLimitError" {
+			msg := "the agent reached its usage limit"
+			if ms := details.RetryAfterMs; ms > 0 && ms <= 86400000 {
+				msg += fmt.Sprintf(" (retry in %d s)", (ms+999)/1000)
+			}
+			return &codedError{code: CodeQuota, msg: msg, cause: err}
+		}
+	}
 	return err
 }
 
@@ -60,6 +75,7 @@ func mapACPError(err error) error {
 // CLI binds execution policy at startup keep workers for those settings.
 type acpProto struct {
 	engine        *Engine
+	modePrefix    string
 	cwd           string // the process's folder, for a per-folder worker
 	dshPreset     Preset
 	dshCatalog    bool
@@ -77,17 +93,20 @@ type acpProto struct {
 }
 
 type acpCaps struct {
-	mcp              string // http, stdio, none, or "" when the agent did not say
-	close            bool
-	image            bool
-	load             bool
-	resume           bool
-	version          int
-	openCodeMessages bool
+	mcp                                         string // http, stdio, none, or "" when the agent did not say
+	close                                       bool
+	image                                       bool
+	load                                        bool
+	resume                                      bool
+	version                                     int
+	openCodeMessages, openCodeLegacyUsage       bool
+	agentVersion                                string
+	list, fork                                  bool
+	steer, eager, systemAppend, audio, embedded bool
 }
 
 func newACPProto(e *Engine, cwd string) *acpProto {
-	return &acpProto{engine: e, cwd: cwd, sessionM: map[*acpSession]bool{}, commands: map[string][]string{}, workers: map[string]*acpProto{}}
+	return &acpProto{engine: e, cwd: cwd, modePrefix: "godbot-" + newID()[:8] + "-", sessionM: map[*acpSession]bool{}, commands: map[string][]string{}, workers: map[string]*acpProto{}}
 }
 
 func (a *acpProto) mcpMode() string {
@@ -138,10 +157,16 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 		// session.compaction asks for compaction_update notices.
 		"session": map[string]any{"compaction": map[string]any{}},
 	}
+	if route := a.engine.Def.Route(); route == OpenCodeRoute || route == antigravityRoute {
+		clientCapabilities["elicitation"] = map[string]any{"form": map[string]any{}}
+	}
 	var proc *process
 	var cleanup func()
 	var err error
 	switch a.engine.Def.Route() {
+	case OpenCodeRoute:
+		clientCapabilities["_meta"] = map[string]any{"opencode/child-session-updates": true}
+		proc, err = a.startOpenCode()
 	case CursorRoute:
 		clientCapabilities["_meta"] = map[string]any{"parameterizedModelPicker": true}
 		proc, cleanup, err = a.engine.startCursorACP(a.cwd, a.cursorCatalog)
@@ -205,15 +230,34 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 			SessionCapabilities *struct {
 				Close  json.RawMessage `json:"close"`
 				Resume json.RawMessage `json:"resume"`
+				List   json.RawMessage
+				Fork   json.RawMessage
 			} `json:"sessionCapabilities"`
 			PromptCapabilities *struct {
-				Image bool `json:"image"`
+				Image, Audio, EmbeddedContext bool
 			} `json:"promptCapabilities"`
+			Meta struct {
+				Antigravity struct {
+					SystemPrompt struct{ Append bool }
+				}
+			} `json:"_meta"`
 		} `json:"agentCapabilities"`
 	}
 	_ = json.Unmarshal(reply, &init)
 	caps := acpCaps{load: init.AgentCapabilities.LoadSession, version: init.ProtocolVersion}
-	caps.openCodeMessages = a.engine.Def.Route() == OpenCodeRoute && strings.HasPrefix(init.AgentInfo.Version, "2.")
+	caps.agentVersion = init.AgentInfo.Version
+	if a.engine.Def.Route() == antigravityRoute && init.ProtocolVersion == 1 {
+		caps.steer = agyAtLeast(caps.agentVersion, 1, 5, 0)
+		caps.eager = agyAtLeast(caps.agentVersion, 1, 5, 26)
+		caps.systemAppend = init.AgentCapabilities.Meta.Antigravity.SystemPrompt.Append
+		if pc := init.AgentCapabilities.PromptCapabilities; pc != nil {
+			caps.audio, caps.embedded = pc.Audio, pc.EmbeddedContext
+		}
+	}
+	if a.engine.Def.Route() == OpenCodeRoute {
+		caps.openCodeMessages = strings.HasPrefix(init.AgentInfo.Version, "2.")
+		caps.openCodeLegacyUsage = strings.HasPrefix(init.AgentInfo.Version, "1.")
+	}
 	// Streamable HTTP MCP when declared, the stdio bridge when HTTP is refused, and
 	// a probe http -> stdio -> none when the agent says nothing.
 	if m := init.AgentCapabilities.MCPCapabilities; m != nil && m.HTTP != nil {
@@ -223,8 +267,9 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 		}
 	}
 	if s := init.AgentCapabilities.SessionCapabilities; s != nil {
-		caps.close = len(s.Close) > 0 && string(s.Close) != "null"
-		caps.resume = len(s.Resume) > 0 && string(s.Resume) != "null"
+		caps.close = acpSupported(s.Close)
+		caps.list, caps.fork = acpSupported(s.List), acpSupported(s.Fork)
+		caps.resume = acpSupported(s.Resume)
 	}
 	if pc := init.AgentCapabilities.PromptCapabilities; pc != nil {
 		caps.image = pc.Image
@@ -264,19 +309,32 @@ func (a *acpProto) sessionOf(id string) *acpSession {
 }
 
 type acpUpdate struct {
-	SessionID string                     `json:"sessionId"`
-	Status    string                     `json:"status"`
-	Update    map[string]json.RawMessage `json:"update"`
+	RootSessionID, ChildSessionID, ParentSessionID, Title, Type string
+	SessionID                                                   string                     `json:"sessionId"`
+	Status                                                      string                     `json:"status"`
+	Update                                                      map[string]json.RawMessage `json:"update"`
 }
 
 func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	params := decode[acpUpdate](raw)
 	kind := decode[string](params.Update["sessionUpdate"])
+	if method == "opencode/session/child_update" {
+		params.SessionID = params.RootSessionID
+	}
 	a.mu.Lock()
 	s := a.sessionOf(params.SessionID)
 	if s != nil && (s.isDead || s.closingPrompt() != nil) {
 		a.mu.Unlock()
 		return
+	}
+	if s != nil {
+		if events, child := s.readChild(method, params); child {
+			a.mu.Unlock()
+			for _, e := range events {
+				s.push(e)
+			}
+			return
+		}
 	}
 	// An agent may list a session's commands before it answers session/new.
 	if kind == "available_commands_update" {
@@ -327,11 +385,15 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		}
 		push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 	case method != "session/update":
+	case kind == "session_info_update" && a.engine.Def.Route() == OpenCodeRoute && s.isRunning && !background:
+		if title := openCodeRetry(params.Update); title != "" {
+			push(rawEvent{Event: Event{Type: EventRetry, Detail: title}})
+		}
 	case kind == "agent_message_chunk":
 		push(rawEvent{Event: Event{Type: EventText, Text: acpText(params.Update["content"])}})
 	case kind == "agent_thought_chunk":
 		push(rawEvent{Event: Event{Type: EventThought, Text: acpText(params.Update["content"])}})
-	case kind == "tool_call" || kind == "tool_call_update":
+	case kind == "tool_call" || kind == "tool_call_update" || kind == "tool_call_content_chunk":
 		// A permission request names the call only by id; its title, kind and input
 		// came with the call's own updates, so they are kept here.
 		id := decode[string](params.Update["toolCallId"])
@@ -349,7 +411,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		name := firstNonEmpty(decode[string](call["name"]), decode[string](call["toolName"]), acpToolNames[decode[string](call["kind"])], "工具")
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{ID: id, Name: name,
 			Title: describeCall(call), Summary: decode[string](acpInput(call)["toolSummary"]), Status: acpToolStatus(call, exitCode), Locations: call["locations"], Content: call["content"],
-			Input: call["rawInput"], Output: call["rawOutput"], ExitCode: exitCode}}})
+			Input: call["rawInput"], Output: call["rawOutput"], ExitCode: exitCode, Agent: s.antigravityAgent(call)}}})
 	case kind == "plan":
 		push(rawEvent{Event: Event{Type: EventTool, Tool: &ToolEvent{Name: "plan", Status: "updated", Title: acpPlan(params.Update["entries"])}}})
 	case kind == "usage_update":
@@ -385,7 +447,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		}
 		push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 	}
-	violation := s.strict && s.isRunning && !s.strictConfigMatches()
+	violation := len(s.strictOptions) != 0 && s.isRunning && !s.strictConfigMatches()
 	if violation {
 		s.isRunning = false
 		s.isDead = true
@@ -393,11 +455,31 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	a.mu.Unlock()
 	if violation {
 		s.push(rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, "the ACP agent changed its routing configuration during the turn"), dead: true})
-		go func() { _ = a.close(context.Background(), true) }()
+		go a.stopChangedSession(s)
 		return
 	}
 	for _, e := range events {
 		s.push(e)
+	}
+}
+
+// Quarantine only the offending native conversation when possible. An
+// unconfirmed close must still stop the worker before more work can run.
+func (a *acpProto) stopChangedSession(s *acpSession) {
+	a.mu.Lock()
+	p, canClose, id := a.peer, a.caps.close, s.sessionID
+	a.mu.Unlock()
+	if p != nil && canClose {
+		if _, err := p.request(context.Background(), "session/close", map[string]any{"sessionId": id}, acpCloseWait); err == nil {
+			return
+		}
+	}
+	a.mu.Lock()
+	proc := a.proc
+	same := a.peer == p
+	a.mu.Unlock()
+	if same && proc != nil {
+		_ = proc.stop(true)
 	}
 }
 
@@ -419,6 +501,19 @@ func acpCompaction(status string) string {
 // onRequest handles permissions and Antigravity's native questions. A call to
 // Godbot's own team server is allowed once here, after host-side tool admission.
 func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(any, error)) {
+	if method == "elicitation/create" && (a.engine.Def.Route() == OpenCodeRoute || a.engine.Def.Route() == antigravityRoute) {
+		form := decode[formPrompt](raw)
+		a.mu.Lock()
+		s := a.sessionOf(form.SessionID)
+		ok := s != nil && s.isRunning && !s.loading && !s.released && !s.isDead && s.closingPrompt() == nil
+		a.mu.Unlock()
+		if !ok {
+			respond(map[string]any{"action": "cancel"}, nil)
+			return
+		}
+		handleForm(s.push, "", form, func(reply any) { respond(reply, nil) })
+		return
+	}
 	if method != "session/request_permission" {
 		respond(nil, errMethodNotFound(method))
 		return
@@ -558,26 +653,30 @@ func configOptionOf(options []acpConfigOption, category string) *acpConfigOption
 
 // acpSession is one ACP session.
 type acpSession struct {
-	proto           *acpProto
-	push            func(rawEvent)
-	sessionID       string
-	cwd             string
-	isDead          bool
-	released        bool
-	loading         bool // suppress history while the native session is being restored
-	isRunning       bool
-	pendingPrompt   *acpPendingPrompt
-	strict          bool
-	strictOptions   map[string]string
-	calls           map[string]map[string]json.RawMessage
-	configOptions   []acpConfigOption
-	configChanged   chan struct{} // next config_option_update, under proto.mu
-	modes           []string
-	models          []string
-	model           string
-	mode            string
-	compactions     int
-	openCodeReplies openCodeReplies
+	proto              *acpProto
+	push               func(rawEvent)
+	sessionID          string
+	cwd                string
+	isDead             bool
+	released           bool
+	loading            bool // suppress history while the native session is being restored
+	isRunning          bool
+	pendingPrompt      *acpPendingPrompt
+	strict             bool
+	strictOptions      map[string]string
+	calls              map[string]map[string]json.RawMessage
+	configOptions      []acpConfigOption
+	configChanged      chan struct{} // next config_option_update, under proto.mu
+	modes              []string
+	models             []string
+	model              string
+	mode               string
+	compactions        int
+	openCodeReplies    openCodeReplies
+	children           map[string]*acpChild
+	teamTools          bool
+	nativeInstructions bool
+	submit             sync.Mutex
 }
 
 func (a *acpProto) serversFor(m *MCP, mode string) []any {
@@ -688,6 +787,10 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	s := &acpSession{proto: a, push: push, loading: o.ResumeID != "", sessionID: o.ResumeID, cwd: o.Cwd,
 		strict: o.StrictACP, calls: map[string]map[string]json.RawMessage{}}
+	o.transportSelected = func(mode string, nativeInstructions bool) {
+		s.teamTools = mode != "none"
+		s.nativeInstructions = nativeInstructions
+	}
 	p, err := a.attach(ctx, s, o)
 	if err != nil {
 		return nil, err
@@ -706,7 +809,7 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	var listed acpSessionInfo
 	decodeErr := json.Unmarshal(reply, &listed)
-	if o.StrictACP && (decodeErr != nil || string(reply) == "null" || (o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "")) {
+	if decodeErr != nil || string(reply) == "null" || (o.StrictACP && o.ResumeID != "" && listed.SessionID != "" && listed.SessionID != o.ResumeID) || (o.ResumeID == "" && listed.SessionID == "") {
 		_ = s.release(ctx, false)
 		return nil, coded(CodeError, "the agent did not confirm the requested ACP session")
 	}
@@ -755,11 +858,9 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	}
 	// DSH uses its launch policy. Other agents map the preset to an ACP mode.
 	if o.Preset != "" && !dsh {
-		if mode := ACPMode(o.Preset, s.modes, a.engine.Def.Modes); mode != "" {
-			if auth := acpSignInFailure(s.setOption(ctx, "mode", mode)); auth != nil {
-				_ = s.release(ctx, false)
-				return nil, auth
-			}
+		if err := s.configureFixedMode(ctx, o.Preset); err != nil {
+			_ = s.release(ctx, false)
+			return nil, err
 		}
 	}
 	// A model the agent does not take fails the open: going on would answer with a
@@ -808,15 +909,14 @@ func (s *acpSession) missingAntigravityCatalog(listed acpSessionInfo, model stri
 }
 
 func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
-	ladder := a.mcpLadder(o.MCP, o.StrictACP)
+	ladder := a.mcpLadder(o.MCP, o.StrictACP || o.RequireTeamTools)
 	var last error
 	for i, mode := range ladder {
-		reply, err := p.request(ctx, "session/new", map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode)}, 60*time.Second)
+		params, appended := a.creationParams(o, mode)
+		reply, err := p.request(ctx, "session/new", params, 60*time.Second)
 		if err == nil {
-			if o.MCP != nil {
-				a.mu.Lock()
-				a.caps.mcp = mode
-				a.mu.Unlock()
+			if o.transportSelected != nil {
+				o.transportSelected(mode, appended)
 			}
 			return reply, nil
 		}
@@ -824,9 +924,12 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 		if auth := acpSignInFailure(err); auth != nil {
 			return nil, auth
 		}
-		if o.MCP == nil || acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) || i == len(ladder)-1 {
+		if o.MCP == nil || !retryMCPTransport(err) || i == len(ladder)-1 {
 			return nil, err
 		}
+	}
+	if last == nil {
+		last = coded(CodeError, "no supported transport for required Godbot tools")
 	}
 	return nil, last
 }
@@ -836,18 +939,16 @@ func (a *acpProto) newSession(ctx context.Context, p *peer, o OpenOptions) (json
 func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMessage, error) {
 	a.mu.Lock()
 	method := "session/load"
-	if a.caps.resume && !a.caps.load {
+	if a.caps.resume && (!a.caps.load || a.engine.Def.Route() == antigravityRoute) {
 		method = "session/resume"
 	}
 	a.mu.Unlock()
 	var last error
-	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP) {
+	for _, mode := range a.mcpLadder(o.MCP, o.StrictACP || o.RequireTeamTools) {
 		reply, err := p.request(ctx, method, map[string]any{"cwd": o.Cwd, "mcpServers": a.serversFor(o.MCP, mode), "sessionId": o.ResumeID}, 30*time.Second)
 		if err == nil {
-			if o.MCP != nil {
-				a.mu.Lock()
-				a.caps.mcp = mode
-				a.mu.Unlock()
+			if o.transportSelected != nil {
+				o.transportSelected(mode, false)
 			}
 			if o.StrictACP {
 				return reply, nil
@@ -855,7 +956,10 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 			var listed struct {
 				SessionID string `json:"sessionId"`
 			}
-			if json.Unmarshal(reply, &listed) == nil && listed.SessionID == "" {
+			if json.Unmarshal(reply, &listed) != nil || string(reply) == "null" || (listed.SessionID != "" && listed.SessionID != o.ResumeID) {
+				return nil, coded(CodeError, "the ACP agent did not confirm the requested session. The saved session was retained.")
+			}
+			if listed.SessionID == "" {
 				// Resume replies may omit the id: the session is the one asked for.
 				var fields map[string]json.RawMessage
 				if json.Unmarshal(reply, &fields) != nil || fields == nil {
@@ -870,14 +974,17 @@ func (a *acpProto) load(ctx context.Context, p *peer, o OpenOptions) (json.RawMe
 		if auth := acpSignInFailure(err); auth != nil {
 			return nil, auth
 		}
-		if acpAuthError.MatchString(err.Error()) || acpTimeoutError.MatchString(err.Error()) || DeliveryUnknown(err) {
-			return nil, err
+		if nativeSessionGone(err) && !o.StrictACP {
+			return a.newSession(ctx, p, o)
+		}
+		if !retryMCPTransport(err) {
+			break
 		}
 	}
-	if o.StrictACP {
-		return nil, fmt.Errorf("could not load the bound ACP session: %w", last)
+	if last == nil {
+		return nil, coded(CodeError, "no supported transport for required Godbot tools")
 	}
-	return a.newSession(ctx, p, o)
+	return nil, fmt.Errorf("could not load the bound ACP session: %w", last)
 }
 
 func (a *acpProto) sessions() int {
@@ -989,6 +1096,16 @@ func acpPrompt(input []Input) []map[string]any {
 	var out []map[string]any
 	for _, block := range input {
 		switch {
+		case block.Type == "audio":
+			out = append(out, map[string]any{"type": "audio", "mimeType": block.MediaType, "data": block.Data})
+		case block.Type == "resource":
+			resource := map[string]any{"uri": block.URI, "mimeType": block.MediaType}
+			if block.Data != "" {
+				resource["blob"] = block.Data
+			} else {
+				resource["text"] = block.Text
+			}
+			out = append(out, map[string]any{"type": "resource", "resource": resource})
 		case block.Type == "image":
 			out = append(out, map[string]any{"type": "image", "mimeType": firstNonEmpty(block.MediaType, "image/png"), "data": block.Data})
 		case block.Text != "":
@@ -1052,7 +1169,20 @@ func (s *acpSession) dead() bool {
 	return s.isDead || s.released
 }
 
-func (s *acpSession) canSteer() bool { return false }
+func (s *acpSession) canSteer() bool { return s.steerToken() != "" }
+func (s *acpSession) steerToken() string {
+	s.proto.mu.Lock()
+	defer s.proto.mu.Unlock()
+	if s.acceptsPromptLocked() {
+		return s.pendingPrompt.token
+	}
+	return ""
+}
+func (s *acpSession) acceptsPromptLocked() bool {
+	call := s.pendingPrompt
+	return s.proto.caps.steer && !s.strict && s.isRunning && !s.isDead && !s.released && s.proto.peer != nil &&
+		call != nil && call.wire > 0 && !call.stopping && call.closeDone == nil && s.strictConfigMatches()
+}
 
 // prompt sends session/prompt, whose answer comes only when the agent's turn ends;
 // it returns once the request is away.
@@ -1078,69 +1208,146 @@ func (s *acpSession) applyEffort(ctx context.Context, effort string) error {
 }
 
 func (s *acpSession) sendPrompt(p *peer, input []Input) error {
+	s.submit.Lock()
+	defer s.submit.Unlock()
 	s.proto.mu.Lock()
-	if s.strict && (p != s.proto.peer || s.isDead || s.released || !s.strictConfigMatches()) {
+	if p != s.proto.peer || s.isDead || s.released || !s.strictConfigMatches() {
 		s.proto.mu.Unlock()
 		return coded(CodeError, "the ACP binding changed during dispatch")
 	}
 	waitCtx, cancelWait := context.WithCancel(context.Background())
-	call := &acpPendingPrompt{cancelWait: cancelWait}
+	call := &acpPendingPrompt{waitCtx: waitCtx, cancelWait: cancelWait, wire: 1, outstanding: 1, token: newID()}
+	if s.proto.caps.openCodeLegacyUsage && s.proto.engine != nil && s.proto.engine.Launch.guest == nil && openCodeSessionID.MatchString(s.sessionID) {
+		call.started = time.Now().UnixMilli()
+	}
 	s.openCodeReplies.afterPrompt = false
-	savedMessages := s.proto.caps.openCodeMessages
+	s.children = nil
 	s.isRunning = true
 	s.pendingPrompt = call
 	id := s.sessionID
 	s.proto.mu.Unlock()
-	// The prompt is on the wire before this returns, so a cancel sent next reaches
-	// the agent after it.
-	var onReply func(rpcResult)
-	if savedMessages {
-		onReply = func(reply rpcResult) {
-			s.proto.mu.Lock()
-			defer s.proto.mu.Unlock()
-			if s.pendingPrompt == call && !s.released && !s.isDead && s.closingPrompt() == nil {
-				s.openCodeReplies.afterPrompt = reply.err == nil
-			}
+	if err := s.writePrompt(p, id, call, input); err != nil {
+		s.finishPendingPrompt(call)
+		return err
+	}
+	return nil
+}
+
+func (s *acpSession) steer(ctx context.Context, input []Input, expected string) error {
+	s.submit.Lock()
+	defer s.submit.Unlock()
+	if err := context.Cause(ctx); err != nil {
+		return err
+	}
+	a := s.proto
+	a.mu.Lock()
+	if !s.acceptsPromptLocked() || s.pendingPrompt.token != expected || len(input) == 0 {
+		a.mu.Unlock()
+		return ErrSteerRefused
+	}
+	p, call, id := a.peer, s.pendingPrompt, s.sessionID
+	call.wire++
+	call.outstanding++
+	a.mu.Unlock()
+	if err := s.writePrompt(p, id, call, input); err != nil {
+		call.outstanding--
+		a.mu.Lock()
+		call.wire--
+		call.stopping = true
+		a.mu.Unlock()
+		return err
+	}
+	return nil
+}
+
+// A steer may finish before the first prompt. Mark wire completion from the
+// protocol reader so a late input cannot attach to an already closed turn.
+func (s *acpSession) writePrompt(p *peer, id string, call *acpPendingPrompt, input []Input) error {
+	onReply := func(reply rpcResult) {
+		a := s.proto
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		call.wire--
+		if reply.err != nil {
+			call.stopping = true
+		}
+		if a.caps.openCodeMessages && s.pendingPrompt == call && !s.released && !s.isDead && s.closingPrompt() == nil {
+			s.openCodeReplies.afterPrompt = reply.err == nil
 		}
 	}
 	wait, err := p.sendWithReply("session/prompt", map[string]any{"sessionId": id, "prompt": acpPrompt(input)}, onReply)
 	if err != nil {
-		s.finishPendingPrompt(call)
 		return err
 	}
 	go func() {
-		reply, err := wait(waitCtx, 0)
-		if s.finishPendingPrompt(call) {
-			s.push(rawEvent{Event: Event{Type: EventDone}, reason: "interrupted"})
-			return
+		reply, err := wait(call.waitCtx, 0)
+		event := acpOutcome(reply, err)
+		if err == nil && call.started > 0 {
+			event.Usage = s.proto.engine.openCodeTurnUsage(id, s.cwd, call.started, event.Usage)
 		}
-		if err != nil {
-			s.push(rawEvent{Event: Event{Type: EventDone}, err: mapACPError(err)})
-			return
-		}
-		var result struct {
-			StopReason string          `json:"stopReason"`
-			Usage      json.RawMessage `json:"usage"`
-		}
-		_ = json.Unmarshal(reply, &result)
-		reason := "completed"
-		switch result.StopReason {
-		case "cancelled", "canceled", "interrupted":
-			reason = "interrupted"
-		case "max_tokens":
-			reason = "max-tokens"
-		case "refusal":
-			s.push(rawEvent{Event: Event{Type: EventDone}, err: &llm.Failure{Code: llm.CodeContentRefused, Message: "the agent refused to answer"}})
-			return
-		}
-		s.push(rawEvent{Event: Event{Type: EventDone, Usage: acpUsage(result.Usage)}, reason: reason})
+		s.settlePrompt(call, event)
 	}()
 	return nil
 }
 
-func (s *acpSession) steer(context.Context, []Input, string) error { return ErrSteerUnsupported }
+// Each response owns its own usage. Retain an earlier failure or truncation,
+// and only end the local turn once, after all of its prompts have settled.
+func (s *acpSession) settlePrompt(call *acpPendingPrompt, event rawEvent) {
+	s.submit.Lock()
+	defer s.submit.Unlock()
+	call.outstanding--
+	if event.err != nil || call.outcome.err == nil && (call.outcome.reason == "" || call.outcome.reason == "completed" || event.reason == "interrupted") {
+		call.outcome = event
+	}
+	if call.outstanding > 0 {
+		if event.Usage != nil {
+			s.push(rawEvent{Event: Event{Type: EventUsage, Usage: event.Usage}})
+		}
+		return
+	}
+	if s.finishPendingPrompt(call) {
+		s.push(rawEvent{Event: Event{Type: EventDone}, reason: "interrupted"})
+		return
+	}
+	call.outcome.Usage = event.Usage
+	s.push(call.outcome)
+}
+
+func acpOutcome(reply json.RawMessage, err error) rawEvent {
+	if err != nil {
+		return rawEvent{Event: Event{Type: EventDone}, err: mapACPError(err)}
+	}
+	var result struct {
+		StopReason string          `json:"stopReason"`
+		Usage      json.RawMessage `json:"usage"`
+	}
+	if err := json.Unmarshal(reply, &result); err != nil || string(reply) == "null" {
+		return rawEvent{Event: Event{Type: EventDone}, err: coded(CodeError, "invalid ACP prompt response")}
+	}
+	reason := "completed"
+	var stop error
+	switch result.StopReason {
+	case "end_turn", "":
+		// Older agents omit the reason. Check for actual output in the session.
+	case "max_turn_requests":
+		stop = coded(CodeError, "the agent reached the model request limit for this turn (max_turn_requests)")
+	case "rate_limit", "quota_exceeded":
+		stop = coded(CodeQuota, "the agent reached its usage limit")
+	case "cancelled", "canceled", "interrupted":
+		reason = "interrupted"
+	case "max_tokens":
+		reason = "max-tokens"
+	case "refusal":
+		stop = &llm.Failure{Code: llm.CodeContentRefused, Message: "the agent refused to answer"}
+	default:
+		stop = coded(CodeError, "unexpected ACP stop reason: "+clipText(result.StopReason, 100))
+	}
+	return rawEvent{Event: Event{Type: EventDone, Usage: acpUsage(result.Usage)}, reason: reason, err: stop}
+}
 
 func (s *acpSession) cancel(context.Context) error {
+	s.submit.Lock()
+	defer s.submit.Unlock()
 	a := s.proto
 	a.mu.Lock()
 	if s.released || s.isDead || s.closingPrompt() != nil {
@@ -1148,6 +1355,9 @@ func (s *acpSession) cancel(context.Context) error {
 		return nil
 	}
 	p, call, id := a.peer, s.pendingPrompt, s.sessionID
+	if call != nil {
+		call.stopping = true
+	}
 	a.mu.Unlock()
 	if p == nil {
 		return nil
@@ -1258,6 +1468,18 @@ func mergeCall(known, update map[string]json.RawMessage) map[string]json.RawMess
 	}
 	for key, value := range update {
 		if key == "sessionUpdate" || len(value) == 0 || string(value) == "null" {
+			continue
+		}
+		if key == "content" && decode[string](update["sessionUpdate"]) == "tool_call_content_chunk" {
+			// ACP emits single content items between snapshots. Bound the
+			// accumulated details even when an agent streams unbounded output.
+			if len(out[key])+len(value) > 128<<10 {
+				continue
+			}
+			items := decode[[]json.RawMessage](out[key])
+			if len(items) < 256 {
+				out[key], _ = json.Marshal(append(items, value))
+			}
 			continue
 		}
 		out[key] = value

@@ -1788,6 +1788,76 @@
       "behavior": "Bound phone tools to direct owner input. Check the session and each individual action before dispatch. Keep image bytes out of chat history. Allow a native send delay while pacing encrypted relay fragments.",
       "dataFormat": "Optional phoneControl on a Bot stores a device ID and access level. Grants and pending actions are in memory. Existing pairing keys, link frames and mobile API version are unchanged.",
       "goTask": "GB-666 covers Android and Web consent, tool policies, device isolation, handoff and revocation with PHONE-CONTROL, Go race tests and a paired test APK."
+    },
+    {
+      "delta": "86dca64ce5a205936b93fb90ccdd7e184f813f87094448b8fc81a2416d694c37",
+      "contract": "The simulated ACP worker emits positive mode acknowledgements and stop reasons. No new team endpoint.",
+      "behavior": "Reject unverified restricted modes before dispatch. Preserve refusals, partial turns, quotas and errors.",
+      "dataFormat": "Use existing failure, usage and end reason fields.",
+      "goTask": "GB-679 M1 checks fixed ACP modes and CLI stream termination."
+    },
+    {
+      "delta": "f97aeb5fb8fa861549924e908e246ff04432e38bd061340544237d01132f3a0a",
+      "contract": "Native questions reuse owner cards, with optional choices, detail and secure links. Android now calls dismiss-question.",
+      "behavior": "Send direct replies to the live CLI, keep asynchronous follow-up cards and ask for explicit one-turn grants.",
+      "dataFormat": "Optional question fields preserve older clients. Blocked requests close when their process ends.",
+      "goTask": "GB-679 M2 tests form answers, one-time permissions and stale card IDs."
+    },
+    {
+      "delta": "33ce4dd0b4de51c6fbc070c423822789acaaf7faae9c0c16c4b995e2e844eeb1",
+      "contract": "Protocol fixtures distinguish unavailable sessions, invalid identities and missing tools.",
+      "behavior": "Retain the native binding on transient errors. Require tools for tracked tasks and surface chat fallback.",
+      "dataFormat": "Use existing session records and execution receipts.",
+      "goTask": "GB-679 M3 tests resume failures and MCP negotiation."
+    },
+    {
+      "delta": "a9ca7a9ea6cc80b53476baf7c3742e81dc29f52885e0785a036a07af2346d004",
+      "contract": "Declare OpenCode child activity and registered guest support.",
+      "behavior": "Select a process-scoped agent policy, keep parent text separate, validate registered guest account and workspace.",
+      "dataFormat": "Existing agent, tool, retry, usage and sandbox records remain compatible.",
+      "goTask": "GB-679 M4 tests both OpenCode protocols, mode readback and children."
+    },
+    {
+      "delta": "19acc1a48116be17448756b43eaa5a1062ac48f4b47b0a94d39dd3f0b8dc13e8",
+      "contract": "Antigravity extensions use initialize capability negotiation.",
+      "behavior": "Append instructions once, accept bounded embedded files, and fold overlapping prompts into one turn.",
+      "dataFormat": "The host stores ordinary text, tool and usage events. No extra settings are needed.",
+      "goTask": "GB-679 M5 tests both reply orders, scoped children and media fallback."
+    },
+    {
+      "delta": "094a620589e261d6b594df1bb3a695489cf87347dbe0419f0190c3faec692eef",
+      "contract": "Owner-only Go bot-fork-part, advertised by sessionForks. Shared clients do not call it on legacy hosts.",
+      "behavior": "Read workspace-bound histories and create a distinct native or text branch without starting work.",
+      "dataFormat": "The optional Claude fork, conversation start fields and session provenance extend existing records.",
+      "goTask": "GB-679 M6 verifies original and branched chats in isolated hosts."
+    },
+    {
+      "delta": "b46105a8b56ff4628472537ebf1217793d3d41c0f3ac048bf363ca7f20ad60d4",
+      "contract": "The two clients label native branches and recent text copies. New test fixtures exercise long plans and real fork boundaries.",
+      "behavior": "Keep full approval details, withdraw only the relevant request, and reconcile 1.x usage solely from the confirmed parent.",
+      "dataFormat": "Optional forkModes in team state and additional metadata on inherited messages. Existing workspaces require no migration.",
+      "goTask": "GB-679 M6 cross-client tests cover session ownership, documents, approvals, history and double counting."
+    },
+    {
+      "delta": "a64ed2b1af13dbf45a1aaa4ae1b6904ec9b155a3cb46560b599b67c8d6737892",
+      "contract": "Web includes forkModes and sessionForks when applying incremental team state.",
+      "behavior": "The picker refreshes branch labels even when conversation history arrives after the foreground switch.",
+      "dataFormat": "Consume existing optional maps. No persistent data changes.",
+      "goTask": "GB-679 verifies Android forks followed by Web selection on the same paired host."
+    },
+    {
+      "delta": "6db8385adc37adb0da9565c50759b68c011b347cde9c21975d3433e4d4431ffe",
+      "contract": "E13 covers the OpenCode local account and isolation from other providers’ sandbox accounts.",
+      "behavior": "Adapts the provider settings assertion for the new OpenCode account card.",
+      "dataFormat": "Test assertion only. No stored-data or wire format changes.",
+      "goTask": "GB-680 aligns strict release verification with the OpenCode account surface introduced in GB-679."
+    },
+    {
+      "delta": "38f69375942cf02f8b9a91197be1ae541aece6df4f07271e56c473d040f5946d",
+      "contract": "E13 selects provider account expectations using the host kind.",
+      "behavior": "The Go case checks the local OpenCode account and the DSH case keeps its existing assertion.",
+      "dataFormat": "Test assertion only. No stored-data or wire format changes.",
+      "goTask": "GB-680 preserves the frozen DSH assertion while verifying the signed Go host."
     }
   ]
 }

@@ -123,14 +123,19 @@ func TestCodexApprovalsAndThreadPolicy(t *testing.T) {
 		t.Fatalf("decision %q", turnText(r, "one"))
 	}
 
-	// Godbot's own MCP server is approved without asking; another server is refused.
-	for i, c := range []struct{ server, want string }{{"godbot", `{"_meta":null,"action":"accept","content":null}`}, {"other", `{"error":-32601}`}} {
+	// Only Godbot's own scoped tools bypass the explicit approval card.
+	for i, c := range []struct{ server, want string }{{"godbot", `{"_meta":null,"action":"accept","content":null}`}, {"other", `{"_meta":null,"action":"decline","content":null}`}} {
 		turn := string(rune('a' + i))
 		start(t, s, turn, "elicit "+c.server+" mcp_tool_call list_bots")
+		if c.server == "other" {
+			req := r.wait(t, "external MCP approval", is(EventRequest, turn)).Request
+			mustEqual(t, "explicit approval", req.Explicit, true)
+			must(t, s.Respond(t.Context(), req.ID, Answer{Decision: "deny"}))
+		}
 		r.wait(t, "the end", is(EventDone, turn))
 		mustEqual(t, "answer to "+c.server, turnText(r, turn), c.want)
 	}
-	if requests := r.all(func(e Event) bool { return e.Type == EventRequest && e.TurnID != "one" }); len(requests) != 0 {
+	if requests := r.all(func(e Event) bool { return e.Type == EventRequest && e.TurnID == "a" }); len(requests) != 0 {
 		t.Fatalf("elicitations reached the user: %v", requests)
 	}
 
