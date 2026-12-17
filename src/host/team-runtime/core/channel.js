@@ -851,6 +851,8 @@ export function install(rt) {
         case 'automation-history':
           if (!profileOwner) return fail('Automation is available to the profile owner.', 'bot/refused')
           return ok(await rt.automationSetup({ ...body, action: 'automation.setup.' + endpoint.slice('automation-'.length) }))
+        case 'memory-tidy':
+          return fail('Update the Go host to review memory.', 'bot/refused')
         case 'memory-view':
         case 'memory-ask':
         case 'memory-pin':

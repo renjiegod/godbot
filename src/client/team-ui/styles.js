@@ -1068,6 +1068,7 @@ body[data-ds-dark-theme] .bt-theme-chip i{background:var(--da)}
 .bt-mem-policy label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-weight:500}
 .bt-mem-policy select{max-width:100%;padding:5px 8px;border-radius:8px;background:var(--bt-surface);color:inherit;border:1px solid var(--bt-line);font:inherit}
 .bt-mem-policy p{margin:0;color:var(--bt-ink-3);font-size:13px}
+.bt-mem-review-actions{display:flex;gap:8px;flex-wrap:wrap}
 .bt-mem-policy summary{cursor:pointer}
 .bt-mem-policy details[open]>*{margin-top:7px}
 .bt-mem-summary{transition:opacity .3s ease}

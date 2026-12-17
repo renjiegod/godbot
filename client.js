@@ -15204,7 +15204,25 @@ var init_i18n = __esm({
       "{count} entries": "{count} 条",
       "Manage {name}'s memory": "管理 {name} 的记忆",
       "{name}'s memory": "{name} 的记忆",
+      "Wait for the Bot to be idle and try again.": "请等 Bot 空闲后再整理。",
+      "Memory review is already running.": "正在整理记忆，请稍后再试。",
+      "Memory changed during review. Try again.": "整理期间记忆发生了变化，请重试。",
       "Memory mode": "记忆模式",
+      "Memory upkeep": "自动整理记忆",
+      "Checks personal notes on save and daily when idle. Model checks may use tokens.": "写入时和每天空闲时检查个人记忆。模型检查会消耗用量。",
+      "Tidy now": "立即整理",
+      "Reviewing notes…": "正在整理记忆…",
+      "Model and local checks": "模型和本地检查",
+      "Local checks only": "仅本地检查",
+      "{count} changes": "{count} 条更改",
+      "Same fact": "重复记忆",
+      "Replaced by a correction": "已被新记录替代",
+      "Completed task": "已完成的任务",
+      "Expired note": "已过期",
+      "Kept #{id}": "保留 #{id}",
+      "Previously {text}": "原记录为「{text}」",
+      "Restored and protected": "已恢复并保护",
+      "Native memory is off by default. Agents without this control cannot start in this mode.": "默认关闭 Agent 原生记忆。不支持关闭的 Agent 需要先切换模式。",
       "Automatic selection": "自动选择",
       "Godbot only": "仅 Godbot",
       "Inherit local memory": "沿用本机记忆",
@@ -53850,6 +53868,7 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     memoryAsk: (id, text2) => call3("memory-ask", { ...memoryOf(id), text: text2 }),
     memoryLayer: (id, entry, always) => call3("memory-layer", { ...memoryOf(id), topic: entry.topic, text: entry.text, always }),
     memoryMove: (id, entry, to) => call3("memory-move", { ...memoryOf(id), scope: entry.scope, topic: entry.topic, text: entry.text, to }),
+    memoryTidy: (id) => call3("memory-tidy", { botId: id }),
     memoryTidyUndo: (id, scope, batch) => call3("memory-tidy-undo", { ...memoryOf(id), scope, batch }),
     memoryPin: (id, entry, pin) => call3("memory-pin", { ...memoryOf(id), scope: entry.scope, topic: entry.topic, text: entry.text, pin }),
     memoryForget: (id, entry) => call3("memory-forget", { ...memoryOf(id), scope: entry.scope, topic: entry.topic, text: entry.text }),
@@ -55060,6 +55079,7 @@ body[data-ds-dark-theme] .bt-theme-chip i{background:var(--da)}
 .bt-mem-policy label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-weight:500}
 .bt-mem-policy select{max-width:100%;padding:5px 8px;border-radius:8px;background:var(--bt-surface);color:inherit;border:1px solid var(--bt-line);font:inherit}
 .bt-mem-policy p{margin:0;color:var(--bt-ink-3);font-size:13px}
+.bt-mem-review-actions{display:flex;gap:8px;flex-wrap:wrap}
 .bt-mem-policy summary{cursor:pointer}
 .bt-mem-policy details[open]>*{margin-top:7px}
 .bt-mem-summary{transition:opacity .3s ease}
@@ -65934,12 +65954,27 @@ var memoryModes = {
 };
 var nativeMemory = { disabled: "Native memory off requested", inherit: "Native memory inherited", unknown: "Native memory control unavailable", none: "Direct model" };
 var noteLabels = { own: "Own notes", group: "Group notes", team: "Team notes", section: "Section notes" };
-function MemorySettings({ view, owner, actions, load }) {
+function MemorySettings({ view, owner, actions, load, openHistory }) {
   const [saving, setSaving] = (0, import_react82.useState)(false);
   const [failure, setFailure] = (0, import_react82.useState)("");
+  const [reviewing, setReviewing] = (0, import_react82.useState)(false);
   const context = view.context;
   if (!context) return (0, import_react82.createElement)("small", null, t("Update the host to manage memory mode."));
-  const { mode, off, last } = context;
+  const { mode, off, last, review, upkeep } = context;
+  const tidy = async () => {
+    setSaving(true);
+    setReviewing(true);
+    setFailure("");
+    try {
+      await actions.memoryTidy(owner.id);
+    } catch (error) {
+      setFailure(hostText(error?.message ?? String(error)));
+    } finally {
+      await load();
+      setSaving(false);
+      setReviewing(false);
+    }
+  };
   const save = async (patch) => {
     setSaving(true);
     setFailure("");
@@ -65966,9 +66001,22 @@ function MemorySettings({ view, owner, actions, load }) {
         Object.entries(memoryModes).map(([key, [title2]]) => (0, import_react82.createElement)("option", { key, value: key }, t(title2)))
       )
     ),
-    (0, import_react82.createElement)("p", null, t(memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
+    (0, import_react82.createElement)("p", null, t(mode === "godbot" && upkeep !== void 0 ? "Native memory is off by default. Agents without this control cannot start in this mode." : memoryModes[mode]?.[1] ?? memoryModes.auto[1])),
     (0, import_react82.createElement)("label", null, t("Use Godbot memory"), (0, import_react82.createElement)("input", { type: "checkbox", checked: !off, disabled: saving, onChange: (e) => void save({ memoryOff: !e.target.checked }) })),
     (0, import_react82.createElement)("p", null, t("Project rules still apply. Changes take effect on the next request.")),
+    upkeep === void 0 ? null : (0, import_react82.createElement)(
+      import_react82.Fragment,
+      null,
+      (0, import_react82.createElement)("label", null, t("Memory upkeep"), (0, import_react82.createElement)("input", { type: "checkbox", checked: upkeep, disabled: off || saving, onChange: (e) => void save({ memoryUpkeepOff: !e.target.checked }) })),
+      (0, import_react82.createElement)("p", null, t("Checks personal notes on save and daily when idle. Model checks may use tokens.")),
+      (0, import_react82.createElement)(
+        "div",
+        { className: "bt-mem-review-actions" },
+        (0, import_react82.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: off || !upkeep || saving, onClick: () => void tidy() }, t(reviewing ? "Reviewing notes…" : "Tidy now")),
+        (0, import_react82.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", disabled: saving, onClick: openHistory }, t("Change history"))
+      ),
+      review ? (0, import_react82.createElement)("p", { role: "status" }, new Date(review.at).toLocaleString(), " · ", t(review.checked ? "Model and local checks" : "Local checks only"), " · ", t("{count} changes", { count: review.count })) : null
+    ),
     failure ? (0, import_react82.createElement)("div", { role: "alert", className: "bt-error" }, failure) : null,
     (0, import_react82.createElement)(
       "details",
@@ -66030,7 +66078,7 @@ function EntryRow({ entry, remove, pin, layer, openMove }) {
   }, [confirming]);
   const by = entry.source === "memory panel" ? t("by you") : entry.by ? t("by {name}", { name: entry.by }) : null;
   const until = entry.until ? t(entry.expired ? "ended {day}" : "until {day}", { day: entry.until }) : null;
-  const meta = [entry.added, by, until].filter(Boolean).join(" · ");
+  const meta = [entry.added, by, until, entry.protected ? t("Restored and protected") : null].filter(Boolean).join(" · ");
   const click = async () => {
     if (!confirming) {
       setConfirming(true);
@@ -66157,7 +66205,7 @@ function changeLine(change) {
   return change.scope === "team" ? t("Added to team memory: {text}", { text: text2 }) : t("Added: {text}", { text: text2 });
 }
 function historyLine(row2) {
-  const text2 = row2.text.length > 120 ? `${row2.text.slice(0, 120)}…` : row2.text;
+  const text2 = row2.text;
   if (row2.op === "remove") return row2.scope === "team" ? t("Removed from team memory: {text}", { text: text2 }) : t("Removed: {text}", { text: text2 });
   if (row2.op === "replace") return t("Updated: {text}", { text: text2 });
   return row2.scope === "team" ? t("Added to team memory: {text}", { text: text2 }) : t("Added: {text}", { text: text2 });
@@ -66171,7 +66219,8 @@ function HistoryRow({ row: row2, undo, now }) {
     return () => clearTimeout(timer);
   }, [confirming]);
   const when3 = ago(Date.parse(row2.time), now) ?? t("just now");
-  const meta = [when3, row2.by === "user" ? t("by you") : t("by {name}", { name: row2.by })].join(" · ");
+  const reasons2 = { duplicate: "Same fact", superseded: "Replaced by a correction", completed: "Completed task", expired: "Expired note" };
+  const meta = [when3, ...reasons2[row2.reason] ? [t(reasons2[row2.reason])] : [], ...row2.kept ? [t("Kept #{id}", { id: row2.kept })] : [], row2.by === "user" ? t("by you") : t("by {name}", { name: row2.by })].join(" · ");
   const click = async () => {
     if (!confirming) {
       setConfirming(true);
@@ -66187,6 +66236,7 @@ function HistoryRow({ row: row2, undo, now }) {
       "div",
       { className: "bt-mem-entry-copy" },
       (0, import_react82.createElement)("span", { className: "bt-mem-entry-text" }, historyLine(row2)),
+      row2.previous ? (0, import_react82.createElement)("span", { className: "bt-mem-entry-meta" }, t("Previously {text}", { text: row2.previous })) : null,
       (0, import_react82.createElement)("span", { className: "bt-mem-entry-meta" }, meta)
     ),
     row2.restored ? (0, import_react82.createElement)("span", { className: "bt-mem-undone" }, t("Undone")) : (0, import_react82.createElement)("button", {
@@ -66465,7 +66515,7 @@ function MemoryDialog({ owner, actions, leaving = false }) {
       (0, import_react82.createElement)(
         "div",
         { className: "bt-mem-body" },
-        view && page === "summary" && !owner.group ? (0, import_react82.createElement)(MemorySettings, { owner, view, actions, load }) : null,
+        view && page === "summary" && !owner.group ? (0, import_react82.createElement)(MemorySettings, { owner, view, actions, load, openHistory }) : null,
         error ? (0, import_react82.createElement)("div", { className: "bt-error", role: "alert", style: { padding: 0 } }, hostText(error)) : null,
         view === null ? error ? null : (0, import_react82.createElement)(Skeleton2) : showRecords ? (0, import_react82.createElement)(Entries, { owner, view, remove, pin, layer, openMove, undoTidy }) : page === "history" ? (0, import_react82.createElement)(History, { owner, actions, undo, now }) : (0, import_react82.createElement)(Summary, { owner, view, regenerate })
       ),
