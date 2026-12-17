@@ -94,9 +94,10 @@ type ExecutorConfig struct {
 	// Native receives the CLI's own tool calls of a running turn (the execution
 	// history the chat and turn-process read).
 	Native func(sessionID string, turn int64, tool ToolEvent)
-	// NativeQuestion waits for the owner to select a local choice ID. An empty
-	// response dismisses the question.
-	NativeQuestion func(ctx context.Context, sessionID string, request Request) string
+	// NativeQuestion waits for an owner response. AsyncQuestion posts a
+	// non-blocking card whose answer will be a new message.
+	NativeQuestion func(ctx context.Context, sessionID string, request Request) Answer
+	AsyncQuestion  func(sessionID string, request Request)
 	// Observe sees every event of every conversation (context, tasks, sessions).
 	Observe func(sessionID string, e Event)
 	// Ended is called after a turn the CLI ran ended (the context check).
@@ -175,6 +176,7 @@ type liveTurn struct {
 	desktopTools []llm.ToolSchema
 	abort        sync.Once
 	question     context.CancelFunc // while a native question waits for the owner
+	questionID   string
 	stopping     bool
 }
 
@@ -293,7 +295,7 @@ func (x *Executor) ChatSteer(sessionID string, turn int64) (func(), bool) {
 		return nil, false
 	}
 	lt.mu.Lock()
-	id, ready := lt.id, !lt.ended && !lt.compacting && len(lt.pending) == 0 && len(lt.carry) == 0
+	id, ready := lt.id, !lt.ended && !lt.compacting && lt.question == nil && len(lt.pending) == 0 && len(lt.carry) == 0
 	lt.mu.Unlock()
 	if !ready || !x.runner.canSteerTurn(sessionID, id) {
 		return nil, false
@@ -690,7 +692,7 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		return
 	}
 	if lt == nil || lt.background {
-		if e.Type == EventRequest && isACPQuestion(e.Request) {
+		if e.Type == EventRequest && e.Request != nil && e.Request.Kind == RequestQuestion {
 			_ = x.runner.Answer(context.Background(), sessionID, e.Request.ID, Answer{Cancel: true})
 		}
 		return
@@ -701,8 +703,20 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 	if e.TurnID != "" && e.TurnID != id {
 		return
 	}
-	if e.Type == EventRequest && isACPQuestion(e.Request) {
-		x.bridgeACPQuestion(lt, *e.Request)
+	if e.Type == EventRequest && e.Request != nil && e.Request.Kind == RequestQuestion {
+		x.bridgeNativeQuestion(lt, *e.Request)
+		return
+	}
+	if e.Type == EventAsyncQuestion && e.Request != nil && x.cfg.AsyncQuestion != nil {
+		x.cfg.AsyncQuestion(sessionID, *e.Request)
+		return
+	}
+	if e.Type == EventWithdraw {
+		lt.mu.Lock()
+		if lt.question != nil && lt.questionID == e.CommandID {
+			lt.question()
+		}
+		lt.mu.Unlock()
 		return
 	}
 	// Save receipts in protocol order so a late result can always find the
@@ -1067,8 +1081,7 @@ func (s *turnStream) read(it item) {
 			return
 		}
 		if request.Kind != RequestPermission {
-			// A question the CLI asks on its own channel: Godbot's questions go
-			// through ask_user; this one is withdrawn.
+			// Questions are handled by the native bridge before streaming.
 			_ = x.runner.Answer(context.Background(), lt.sessionID, request.ID, Answer{Cancel: true})
 			return
 		}

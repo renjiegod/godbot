@@ -127,6 +127,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 		Background:     l.background,
 		Native:         r.history.native,
 		NativeQuestion: r.askNativeQuestion,
+		AsyncQuestion:  r.postAsyncQuestion,
 		Observe: func(sessionID string, e cli.Event) {
 			switch e.Type {
 			case cli.EventTasks, cli.EventAccepted, cli.EventCompaction, cli.EventDone:

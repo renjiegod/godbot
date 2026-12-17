@@ -304,6 +304,15 @@ async function runPrompt(session, prompt, requestId) {
     finish('receipts completed')
     return
   }
+  if (text.includes('ask-native-form')) {
+    const answer = await ask('elicitation/create', {sessionId, mode:'form', message:'Configure task',
+      requestedSchema:{type:'object',required:['flavors','note'],properties:{
+        flavors:{type:'array', title:'Select fruit',items:{type:'string',anyOf:[{const:'a',title:'Pear'},{const:'b',title:'Apple'}]}},
+        note:{type:'string',title:'Comments'},
+      }}})
+    finish('form: '+JSON.stringify(answer.result))
+    return
+  }
   if (text.includes('ask-agy-question')) {
     // Shape captured by T3 Code's AntigravityProtocol.test.ts. An interaction
     // may have several allow_once choices with unrelated, opaque identifiers.

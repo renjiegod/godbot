@@ -9,7 +9,7 @@ import (
 func TestNativeACPQuestionOwnerAndRecovery(t *testing.T) {
 	r, _ := openConnectorRuntime(t)
 	ctx := t.Context()
-	waiter := &nativeQuestionWaiter{id: "question", choices: map[string]string{"Pick me": "0"}, reply: make(chan string, 1)}
+	waiter := &nativeQuestionWaiter{id: "question", choices: map[string]string{"Pick me": "0"}, reply: make(chan []string, 1)}
 	if err := r.change(ctx, func(st *teamState) error {
 		questions := st.objectField("questions")
 		questions["part"] = object{"id": waiter.id, "nativeACP": true}
@@ -30,7 +30,7 @@ func TestNativeACPQuestionOwnerAndRecovery(t *testing.T) {
 	}
 	select {
 	case id := <-waiter.reply:
-		if id != "0" {
+		if len(id) != 1 || id[0] != "0" {
 			t.Fatalf("selected choice ID %q", id)
 		}
 	default:

@@ -261,7 +261,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     roomTodoClear: roomId => after(call('room-todo', { roomId, action: 'clear' })),
     send: (sessionId, text) => after(call('send', { sessionId: partFor(sessionId), text })),
     answerQuestion: (sessionId, questionId, answer) => after(call('answer-question', { sessionId: partFor(sessionId), questionId, answer })),
-    dismissQuestion: sessionId => after(call('dismiss-question', { sessionId })),
+    dismissQuestion: (sessionId, questionId) => after(call('dismiss-question', { sessionId, questionId })),
     answerView: (sessionId, viewId, action, values) => after(call('view-reply', { sessionId: partFor(sessionId), viewId, action, values })),
     dismissView: sessionId => after(call('dismiss-view', { sessionId: partFor(sessionId) })),
     deleteBtw: (sessionId, cardId) => after(call('btw-delete', { sessionId, cardId })),

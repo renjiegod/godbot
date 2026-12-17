@@ -138,6 +138,9 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 		// session.compaction asks for compaction_update notices.
 		"session": map[string]any{"compaction": map[string]any{}},
 	}
+	if route := a.engine.Def.Route(); route == OpenCodeRoute || route == antigravityRoute {
+		clientCapabilities["elicitation"] = map[string]any{"form": map[string]any{}}
+	}
 	var proc *process
 	var cleanup func()
 	var err error
@@ -419,6 +422,19 @@ func acpCompaction(status string) string {
 // onRequest handles permissions and Antigravity's native questions. A call to
 // Godbot's own team server is allowed once here, after host-side tool admission.
 func (a *acpProto) onRequest(method string, raw json.RawMessage, respond func(any, error)) {
+	if method == "elicitation/create" && (a.engine.Def.Route() == OpenCodeRoute || a.engine.Def.Route() == antigravityRoute) {
+		form := decode[formPrompt](raw)
+		a.mu.Lock()
+		s := a.sessionOf(form.SessionID)
+		ok := s != nil && s.isRunning && !s.loading && !s.released && !s.isDead && s.closingPrompt() == nil
+		a.mu.Unlock()
+		if !ok {
+			respond(map[string]any{"action": "cancel"}, nil)
+			return
+		}
+		handleForm(s.push, "", form, func(reply any) { respond(reply, nil) })
+		return
+	}
 	if method != "session/request_permission" {
 		respond(nil, errMethodNotFound(method))
 		return

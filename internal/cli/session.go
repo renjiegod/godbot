@@ -459,6 +459,16 @@ func (s *Session) receiveLocked(event rawEvent) {
 			e.UsageID = fmt.Sprint(turn.usages)
 		}
 		s.emit(e)
+	case EventWithdraw:
+		if s.interactions[event.CommandID] != nil {
+			delete(s.interactions, event.CommandID)
+			s.emit(Event{Type: EventWithdraw, TurnID: turn.id, CommandID: event.CommandID})
+		}
+	case EventAsyncQuestion:
+		turn.productive = true
+		e := event.Event
+		e.TurnID = turn.id
+		s.emit(e)
 	case EventRequest:
 		turn.productive = true
 		s.interactions[event.request.ID] = event.request

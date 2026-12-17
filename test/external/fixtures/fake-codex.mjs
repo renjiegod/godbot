@@ -342,6 +342,18 @@ function runTurn(thread, turnId, text, effort, images = []) {
     })
     return
   }
+  if (text.includes('native-async-card')) {
+    notice('item/completed',{threadId:thread.id,turnId,item:{type:'agentMessage',id:'async-1',delivery:'async',text:'Choose',questions:[{title:'Pick a fruit',options:['Pear','Apple']}]}})
+    notice('turn/completed',{threadId:thread.id,turn:{id:turnId,status:'completed'}})
+    return
+  }
+  if (text.includes('native-new-grant')) {
+    void ask('item/permissions/requestApproval',{threadId:thread.id,turnId,permissions:{ network:{enabled:true},unsupported:{dangerous:true} }}).then(answer=>{
+      notice('item/completed',{threadId:thread.id,turnId,item:{id:'decision',type:'agentMessage',text:JSON.stringify(answer.result)}})
+      notice('turn/completed',{threadId:thread.id,turn:{id:turnId,status:'completed'}})
+    })
+    return
+  }
   if (text.includes('answer-question')) {
     void ask('item/tool/requestUserInput', {threadId: thread.id, turnId, questions: [{id:'choice',question:'Choose a fruit'}]}).then(result => {
       notice('item/completed', {threadId:thread.id,turnId,item:{type:'agentMessage',id:'answer',text:JSON.stringify(result)}})

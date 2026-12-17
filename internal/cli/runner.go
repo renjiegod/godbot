@@ -990,6 +990,11 @@ func (r *Runner) handle(lv *live, gen int, e Event) {
 			rec := lv.record
 			record = &rec
 		}
+	case EventWithdraw:
+		delete(lv.pending, e.CommandID)
+		if lv.turn != "" && len(lv.pending) == 0 {
+			r.armStall(lv, lv.turn)
+		}
 	case EventRequest:
 		if decision, decided := presetAnswer(lv.preset, *e.Request); decided {
 			// The preset answers what it already decides: full access allows,
@@ -1114,7 +1119,7 @@ func presetAnswer(preset Preset, request Request) (Answer, bool) {
 		return Answer{}, false
 	}
 	switch {
-	case preset == DangerFullAccess:
+	case preset == DangerFullAccess && !request.Explicit:
 		if option := optionOf(request.Options, "allow"); option != "" {
 			return Answer{Decision: option}, true
 		}

@@ -46,7 +46,7 @@ var workbenchSessionFields = map[string][]string{
 	"exchange":                {"a", "b", "sessionId", "page", "before"},
 	"exchange-text":           {"a", "b", "sessionId", "id"},
 	"answer-question":         {"sessionId", "questionId", "answer", "requestId"},
-	"dismiss-question":        {"sessionId"},
+	"dismiss-question":        {"sessionId", "questionId"},
 	"view-reply":              {"sessionId", "viewId", "action", "values"},
 	"dismiss-view":            {"sessionId"},
 	"approval-answer":         {"sessionId", "id", "choice"},
@@ -267,7 +267,7 @@ func addWorkbenchControls(view, state object) {
 		}
 	}
 	cards := map[string][]string{
-		"questions": {"id", "callId", "callSessionId", "question", "detail", "options", "allowCustom", "multiSelect", "askedAt"},
+		"questions": {"id", "callId", "callSessionId", "question", "detail", "options", "allowCustom", "multiSelect", "askedAt", "header", "nativeACP", "nativeAsync"},
 		"views":     {"id", "callId", "callSessionId", "title", "view", "askedAt"},
 	}
 	for field, keys := range cards {
