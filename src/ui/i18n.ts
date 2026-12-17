@@ -10,6 +10,7 @@ const ZH = DICTIONARY.zh as Record<string, string>
 const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown', 'Remove'])
 
 const MOBILE_ZH: Record<string, string> = {
+  'Stop group goal?': '停止群目标？',
   'Desktop executor': '桌面执行器',
   'A compatible signed Godbot desktop app is required.': '需要兼容的已签名 Godbot 桌面应用。',
   "Desktop access is available in this Bot's own private chat.": '这个 Bot 可以在自己的私聊中使用电脑操控。',

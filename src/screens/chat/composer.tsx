@@ -51,7 +51,7 @@ export function Composer({ draftKey, loadReferences, name, conversation, running
   const read = useRef<{ request: () => Promise<unknown>; expires: number; value: Promise<BotDirectory> } | null>(null)
   const addresses = useMemo(() => {
     const options = mentionBots(bots, sections, localName, t('Ungrouped'), loadDirectory ? directory : undefined)
-    return everyone ? [{ id: 'everyone', name: t('Everyone') }, ...options] : options
+    return everyone ? [{ id: 'everyone', name: t('Call everyone'), label: 'all' }, ...options] : options
   }, [bots, sections, localName, directory, loadDirectory, everyone])
   const mentions = useBotMentions(text, setText, addresses, !focused)
   useEffect(() => {

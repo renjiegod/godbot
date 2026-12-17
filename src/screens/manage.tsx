@@ -34,7 +34,7 @@ import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
 import { LocalUsageContent } from './local-agent-usage.tsx'
 import { MemberWorkSheet } from './chat/member-work.tsx'
 import { workAt, type MemberWorkOpen, type RoomWork } from '../team/member-work.ts'
-import { historyCaption, useWorkHistory } from '../../godbot/shared/work-board.js'
+import { historyCaption, useWorkHistory, useGroupActivity, receiptCaption } from '../../godbot/shared/work-board.js'
 import { workPhrase } from '../ui/phrases.ts'
 
 export const SHAPES = ['acorn', 'berry', 'bunny', 'gem', 'gumdrop', 'kitty', 'moon', 'peanut', 'star', 'wave']
@@ -1018,6 +1018,107 @@ const ROOM_MODES: [string, string][] = [['admin', 'Admin leads'], ['everyone', '
 
 // The desktop's group overview (details-drawer.js GroupOverview): members with the
 // admin marked, the goal, who answers, memory and usage. Its gear opens the group settings.
+type GroupMessage = { seq: number; who?: string; name?: string; text: string; delivery?: Record<string, string> }
+type GroupStage = { title: string; status: string; acceptance?: string; evidence?: string; feedback?: string;
+  tasks?: { id: string; task: string; botId: string; status: string; note?: string }[] }
+type CollaborationRoom = Room & {
+  waitingPosts?: number
+  todos?: { id: string; text: string; done?: boolean }[]
+  goal?: { id: string; status: string; title: string; objective?: string; acceptance?: string; summary?: string; stages?: GroupStage[] }
+}
+
+function GroupCollaboration({ room, members, navigation }: { room: CollaborationRoom; members: Bot[]; navigation: any }) {
+  const { p } = useTheme()
+  const { call, online, refresh, team } = useTeam()
+  const { error, run } = useWrite(navigation)
+  const log = useGroupActivity(call, room, online)
+  const [brief, setBrief] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [goals, setGoals] = useState(false)
+  const [list, setList] = useState(false)
+  const goal = room.goal
+  const admin = members.find(m => m.id === room.admin)
+  const locked = !online || !!team?.readOnly || busy
+  const input = { ...typeScale.settingsRow, color: p.ink, borderColor: p.line, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginVertical: 6 }
+  const write = async (endpoint: string, fields: Record<string, unknown>) => {
+    if (locked) return
+    setBusy(true)
+    try {
+      if (await run(endpoint, { roomId: room.id, ...fields })) {
+        if (endpoint === 'goal-draft') setBrief('')
+        refresh?.()
+      }
+    } finally { setBusy(false) }
+  }
+  const control = (action: string) => void write('goal-control', { goalId: goal?.id, action })
+  const todos = [...(room.todos ?? [])].sort((a, b) => Number(!!a.done) - Number(!!b.done))
+  const toggleLabel = (open: boolean) => open ? t('Hide') : undefined
+  const labels: Record<string, string> = { drafting: 'Draft', active: 'In progress', paused: 'Paused', stopped: 'Stopped',
+    complete: 'Goal reached', passed: 'Done', pending: 'Queued', reported: 'Awaiting review', done: 'Done', working: 'Working', cancelled: 'Cancelled' }
+  return <>
+    <Row label={t('Topics and delivery')} value={toggleLabel(log.open)} disabled={!online}
+      hint={room.waitingPosts ? t('{count} queued messages', { count: room.waitingPosts }) : undefined} onPress={log.toggle} />
+    {online && log.open && <>
+      <TextInput accessibilityLabel={t('Search group messages')} placeholder={t('Search group messages')}
+        placeholderTextColor={p.ink3} style={input} maxLength={200} value={log.query} onChangeText={log.search} />
+      <Row label={t('Refresh')} onPress={log.refresh} disabled={log.busy} />
+      {log.topic > 0 && <>
+        <Row label={t('All messages')} value={'#' + log.topic} onPress={() => log.select(0)} />
+        {!team?.readOnly && <>
+          <TextInput multiline editable={!log.posting} placeholder={t('Reply in this topic')} placeholderTextColor={p.ink3}
+            style={input} maxLength={4000} value={log.draft} onChangeText={log.setDraft} />
+          <Row label={t('Reply')} disabled={log.posting || !log.draft.trim()} onPress={() => void log.send()} />
+          {admin && <Row label={t('Ask admin to summarize')} disabled={log.posting}
+            onPress={() => void log.send('@' + admin.name + ' ' + t('Summarize decisions, disagreements, owners and next steps for this topic.'))} />}
+        </>}
+      </>}
+      {log.error ? <Text style={{ color: p.danger }}>{t(log.error)}</Text> : null}
+      {log.busy ? <ActivityIndicator color={p.accent} /> : !log.error && !log.rows.length && <Row label={t('No results')} />}
+      {log.rows.map((m: GroupMessage) => <Row key={m.seq} label={'#' + m.seq + ' · ' + (m.who || m.name || t('You'))}
+        hint={[m.text, receiptCaption(m, members, t)].filter(Boolean).join('\n')} onPress={() => log.select(m.seq)} />)}
+      {log.more && <Row label={t('Load more')} disabled={log.busy} onPress={log.loadMore} />}
+    </>}
+    <BotHistory botId={'room/' + room.id} onOpen={id => navigation.navigate('WorkBoard', { id })} />
+    <Row label={t('Group goal')} hint={goal?.title} value={goals ? t('Hide') : goal && t(labels[goal.status] ?? goal.status)}
+      onPress={() => setGoals(!goals)} />
+    {goals && <>
+      {goal && <>
+        <Row label={goal.objective || goal.title} hint={[goal.acceptance, goal.summary].filter(Boolean).join('\n')} />
+        {goal.stages?.map((stage, i) => <Fragment key={i}>
+          <Row label={(i + 1) + '. ' + stage.title} value={t(labels[stage.status] ?? stage.status)}
+            hint={[stage.acceptance, stage.feedback, stage.evidence].filter(Boolean).join('\n')} />
+          {stage.tasks?.map((task, index) => <Row key={task.id ?? index}
+            label={(members.find(m => m.id === task.botId)?.name ?? t('Former member')) + ' · ' + task.task}
+            hint={task.note} value={t(labels[task.status] ?? task.status)} />)}
+        </Fragment>)}
+        {goal.status === 'active' && <Row label={t('Pause')} disabled={locked} onPress={() => control('pause')} />}
+        {goal.status === 'paused' && <Row label={t('Resume')} disabled={locked} onPress={() => control('resume')} />}
+        {['active', 'paused', 'drafting'].includes(goal.status)
+          ? <Row label={t('Stop')} disabled={locked} onPress={() => confirmDanger(t('Stop group goal?'), t('Stop'), () => control('stop'))} />
+          : <Row label={t('Clear')} disabled={locked} onPress={() => control('clear')} />}
+      </>}
+      {!goal && (admin ? <>
+        <TextInput multiline value={brief} maxLength={2000} onChangeText={setBrief} placeholder={t('Set a goal')}
+          placeholderTextColor={p.ink3} style={input} editable={!locked} />
+        <Row label={t('Set a goal')} disabled={locked || !brief.trim()} onPress={() => void write('goal-draft', { text: brief.trim() })} />
+      </> : <Row label={t('No group admin')} />)}
+    </>}
+    <Row label={t('Shared to-dos')} value={list ? t('Hide') : String(todos.filter(item => !item.done).length)} onPress={() => setList(!list)} />
+    {list && <>
+      {!todos.length && <Row label={t('No shared to-dos yet. Ask a Bot in this group to add one.')} />}
+      {todos.map(item => <Row key={item.id} label={(item.done ? '☑ ' : '☐ ') + item.text} disabled={locked}
+        onPress={() => void write('room-todo', { id: item.id, done: !item.done })}
+        end={!locked && <Pressable accessibilityRole="button" accessibilityLabel={t('Delete') + ' ' + item.text}
+          onPress={event => { event.stopPropagation(); confirmDanger(item.text, t('Delete'), () => void write('room-todo', { action: 'remove', id: item.id })) }}>
+          <Text style={{ padding: 10, color: p.danger }}>{t('Delete')}</Text>
+        </Pressable>} />)}
+      {todos.some(item => item.done) && <Row label={t('Clear completed')} disabled={locked}
+        onPress={() => confirmDanger(t('Clear completed'), t('Clear'), () => void write('room-todo', { action: 'clear' }))} />}
+    </>}
+    {error && <Text style={{ color: p.danger }}>{error}</Text>}
+  </>
+}
+
 export function GroupDetails({ route, navigation }: any) {
   const { p, dark } = useTheme()
   const { team, hello } = useTeam()
@@ -1047,6 +1148,9 @@ export function GroupDetails({ route, navigation }: any) {
           <SessionIdLine id={room.sessionId ?? room.id} testID="group-session-copy" />
           <Row label={t('Show group board')} onPress={()=>navigation.navigate('WorkBoard',{filters:{room:room.id}})} />
         </View>
+        {hello?.capabilities.includes('group-collaboration-v1')
+          ? <GroupCollaboration key={room.id} room={room} members={members} navigation={navigation} />
+          : <Row label={t('Update the host for group collaboration.')} />}
         {notice
           ? <Text style={[typeScale.small, { color: p.ink2, marginTop: 14 }]} numberOfLines={5}>{notice}</Text>
           : <Pressable accessibilityRole="button" onPress={() => navigation.navigate('GroupSettings', { roomId: room.id })} style={{ alignItems: 'center', paddingVertical: 14 }}>
