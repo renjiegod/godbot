@@ -280,6 +280,7 @@ export interface TeamState {
   permissions?: { options?: { value: string; name: string }[]; defaultPreset?: string } | null
   readOnly?: string | null
   partsRunning?: Record<string, boolean>
+  forkModes?: Record<string, 'native' | 'text'>
   sessionForks?: Record<string, string>
   newSessions?: Record<string, 'opening' | 'empty'>
   emptyParts?: Record<string, string[]>

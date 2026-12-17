@@ -232,3 +232,10 @@ test('a docked card names the conversation that asked for it, unless that one is
   assert.equal(cardOrigin(asking, team, undefined, 'cur'), undefined, 'a card kept before cards named their part')
   assert.equal(cardOrigin({ ...asking, conversations: undefined } as Bot, team, 'bg1', 'cur'), undefined, 'a host that groups no conversations')
 })
+
+test('the session sheet distinguishes native branches and recent text copies', () => {
+  const entry = botSessions(bot, team).find(row => row.current)!
+  const shown = (mode: 'native' | 'text') => sessionLabel(entry, bot, { ...team, forkModes: { [entry.id]: mode } })
+  assert.equal(shown('native'), 'Native fork · ' + entry.title)
+  assert.equal(shown('text'), 'Text copy · ' + entry.title)
+})

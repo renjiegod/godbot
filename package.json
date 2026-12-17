@@ -63,6 +63,7 @@
     "e2e:fake-host": "node e2e/fake-host.mjs",
     "e2e:phone-control": "node e2e/phone-control.mjs",
     "e2e:pages": "node e2e/pages.mjs",
+    "e2e:cli-adapters": "node e2e/cli-adapters.mjs",
     "e2e:message-queue": "node e2e/message-queue.mjs",
     "e2e:incompatible": "node e2e/incompatible.mjs"
   },
