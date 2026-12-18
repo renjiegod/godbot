@@ -27,7 +27,7 @@
 
 在宿主仓运行 go test -race ./...、npm run contracts:check、npm run build、npm run typecheck 和 npm test。进入 web 后执行 npm ci、npm run build 和 npm test，确认内嵌工作台资源和锁定构建一致。运行 node scripts/e2e.mjs --host go --suite g3 --strict 验证本地 CLI 集成。
 
-在 Android 仓通过 GODBOT_SRC 指定已提交的宿主检出，运行 npm run sync:godbot、npm run check:godbot、npm run typecheck 及 npm test。使用独立模拟器，设置 ANDROID_SERIAL、GODBOT_RELAY_BIN、GODBOT_SRC 和 GODBOT_E2E_APK 后执行 npm run e2e:cli-adapters。该测试会清空选中模拟器上的测试 App 数据，启动隔离 Go 宿主和中继，检查两端连续答题、原生分叉、文字副本、来源标识和双向置顶。另用 npm run e2e:message-queue 验证排队与运行中追加。
+进入同一工作树的 `app/`，运行 npm ci、npm run sync:godbot、npm run check:godbot、npm run typecheck 及 npm test。使用独立模拟器，设置 ANDROID_SERIAL、GODBOT_RELAY_BIN 和 GODBOT_E2E_APK 后执行 npm run e2e:cli-adapters。该测试会清空选中模拟器上的测试 App 数据，启动隔离 Go 宿主和中继，检查两端连续答题、原生分叉、文字副本、来源标识和双向置顶。另用 npm run e2e:message-queue 验证排队与运行中追加。
 
 验收签名产物时再指定 GODBOT_E2E_HOST_MANIFEST 和 GODBOT_E2E_HOST_PUBLIC_KEY。测试会验证签名、源码提交、启动的构建 ID 和 Web 资源摘要，同时记录 APK 摘要。正式发布还需执行发行流程中的严格套件、公开下载校验及覆盖升级。
 

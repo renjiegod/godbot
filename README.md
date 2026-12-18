@@ -8,7 +8,7 @@
 
 <p>Godbot connects Codex, Claude Code, and other coding agents across your computers.<br>Mention a remote Bot with <code>@</code> and get results in the same chat. From your browser or Android, open a remote terminal or control a Mac desktop.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
 
@@ -134,20 +134,20 @@ These examples reflect the projects’ own READMEs. Follow the project links for
 
 ## Android and Remote Workbench
 
-[Download the Android APK](https://github.com/renjiegod/godbot-app/releases/latest), then sign in to the same relay account as your computer. [QR pairing](https://github.com/renjiegod/godbot-app#install-and-pair) is also available.
+[Download the Android APK](https://123.57.160.164/download/latest), then sign in to the same relay account as your computer. [QR pairing](app/README.md#install-and-pair) is also available.
 
 In **Mobile workbench → Create new Bot**, choose a computer and one of its local Agents. Bots using different computers appear together. Each computer stores chats and files separately for each phone, outside its existing team. To grant phone access, open **Chat tools → Phone control** in the mobile Bot’s chat, choose apps and unlock to confirm.
 
-Choose an existing team under **Computer workbenches**. Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](https://github.com/renjiegod/godbot-app#remote-access)
+Choose an existing team under **Computer workbenches**. Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](app/README.md#remote-access)
 
 To let a Bot from the existing desktop team operate an Android app, open **Settings → Phone control** on the phone. In the Web workbench, select the device under **Bot details → Phone**. Choose the allowed apps and confirm on the phone. Each session lasts up to ten minutes. Stop it anytime from the floating bar. [Phone access and limits](docs/go-rewrite/phone-control.md)
 
 On supported relays, use **File Transfer Assistant** to send text, links, and files between devices on your account. Pick them up later. The default retention period is seven days.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android team drawer with Bots, groups and messages waiting for you">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="An interactive release checklist and chart in an Android chat">
-  <br><sub>The built-in demo team in <a href="https://github.com/renjiegod/godbot-app">Godbot for Android</a></sub>
+  <img src="app/docs/screenshots/team.png" width="25%" alt="Android team drawer with Bots, groups and messages waiting for you">
+  <img src="app/docs/screenshots/chat.png" width="25%" alt="An interactive release checklist and chart in an Android chat">
+  <br><sub>The built-in demo team in <a href="app/README.md">Godbot for Android</a></sub>
 </p>
 
 ## Working with a team
@@ -212,10 +212,10 @@ Run `godbot upgrade` to verify and install a release. It restarts the service if
 
 ## Build from source
 
-Check out a [stable release tag](https://github.com/renjiegod/godbot/releases) and use the Go toolchain in its `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
+One clone includes the desktop host, Web workbench and [Android app](app/README.md). Use the Go toolchain in `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
 
 ```sh
-git clone --depth 1 --branch v1.1.89 https://github.com/renjiegod/godbot.git
+git clone https://github.com/renjiegod/godbot.git
 cd godbot
 go build -o ./godbot ./cmd/godbot
 GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
@@ -223,9 +223,13 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 Open the one-time sign-in link printed in the terminal. [Workbench guide (中文)][guide] · [Feature coverage](FEATURE_PARITY.md) · [Verification records](VERIFICATION.md)
 
+In the same checkout, run `npm --prefix app ci` to set up Android and generate the shared modules. See the [contributor guide](CONTRIBUTING.md) and [Android build steps](app/docs/development.md).
+
+In [Releases](https://github.com/renjiegod/godbot/releases), host tags such as `v1.x.y` carry signed platform archives. `android-vX.Y.Z` tags carry the APK and its checksum. GitHub Latest stays on the legacy DSH plugin. Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
+
 ## License
 
-Godbot is available under the [MIT License](LICENSE). Third-party components retain their own licenses. See [third-party notices](THIRD_PARTY_NOTICES).
+The desktop host and Web workbench use the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES). The Android client under `app/` uses [Apache 2.0](app/LICENSE). See its [NOTICE](app/NOTICE) for attribution.
 
 [guide]: docs/user-guide.zh-CN.md#团队工作台
 [cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli

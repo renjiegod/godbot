@@ -58,19 +58,14 @@ Go 配对工作台通过 `workbench-sync-v1` 协商状态和聊天增量。同�
 ## 怎么用
 
 ```sh
-npm run contracts:check                                   # 对照源码；有漂移退出 1，源码读不出来或 --root 不是 Godbot 检出退出 2
-node scripts/contracts/check.mjs --app ../godbot-app      # 同时核对 App 的调用方标记
-npm run contracts:write -- --app <godbot-app> --app-ref <提交>   # 有意改动后重写清单
-node --test test/contracts/contracts.test.js              # 正例 + 负例
+npm run contracts:check                      # 默认核对当前提交的 Android 调用方
+npm run contracts:write                      # 有意改动后重写清单
+node --test test/contracts/contracts.test.js  # 正例和负例
 ```
 
-脚本用 `fileURLToPath`/`pathToFileURL` 处理自身位置，检出目录带空格、非 ASCII 字符或经软链调用都能正常运行。
-
-不带 `--app` 时，App 的调用方标记按清单里记录的值保留、不做核对（输出里会提示）。当前清单的 App 标记来自
-`renjiegod/godbot-app@eb0204c`（Android 0.1.53 的发布提交）的 `src/`、`App.tsx` 和同步来的 `godbot/`。
-
-CI 接线建议（交 godbot-Codex）：在 godbot 的验证工作流里加一步 `npm run contracts:check`（只依赖 `npm ci` 装好的
-`typescript`）；如果 CI 能检出 godbot-app，再加 `--app <路径>`。负例用例已在 `npm test` 的 glob 里，会随单测一起跑。
+脚本默认扫描仓库内的 `app/src/`、`app/App.tsx` 以及 [Android 同步脚本](../app/scripts/sync-godbot.mjs)列出的共享源码。
+在根目录执行 `npm ci` 后即可检查，不需要另行检出 Android 或构建 APK。缺少 App 源码时命令返回 2，契约漂移时返回 1。
+如需对比历史独立检出，可使用 `--app <目录>`，指定目录须带有当时的 `godbot/` 共享副本。
 
 漂移输出示例（在 `channel.js` 加一个 `case 'brand-new':` 之后）：
 
@@ -79,7 +74,7 @@ team-channel: 1 difference(s)
   + endpoints[brand-new] added: {"name":"brand-new","source":"src/host/team-runtime/core/channel.js#handle","readOnly":false,"transports":["web","phone-link","typert-remote"],"callers":[]}
 
 The public contract drifted. If the change is intended, record it in the parity ledger and run:
-  node scripts/contracts/check.mjs --write --app <godbot-app checkout>
+  npm run contracts:write
 ```
 
 ## 检查什么、不检查什么
@@ -106,8 +101,8 @@ The public contract drifted. If the change is intended, record it in the parity 
   的地方——函数的第一或第二个参数（排除 `h`、`t`、`openSettings`、`includes` 等已知不是端点的辅助函数）、
   `endpoint:` 属性、`const endpoint = … ? 'a' : 'b'`，或作为参数的三元表达式的分支。只出现在翻译表、样式类名、
   菜单 ID 里的不算。
-- `app`：同样的规则扫 godbot-app 的 `src/` 和 `App.tsx`，跳过 `*.test.*` 和演示宿主 `demo.ts`。
-  `app-shared`：只在 App 同步来的 `godbot/` 共享模块里调用（看板的 `board-view`、`board-item`、`board-discussion`、
+- `app`：同样的规则扫 `app/src/` 和 `app/App.tsx`，跳过 `*.test.*` 和演示宿主 `demo.ts`。
+  `app-shared`：只在 App 使用的共享源码里调用（看板的 `board-view`、`board-item`、`board-discussion`、
   `board-comment` 和 `file-download`）。
 - `e2e`：从 `test/e2e` 场景和驱动中出现的端点名标注潜在覆盖。扫描时跳过录制器和比较器。实际调用记录可在对应场景的 golden 中核对。
 - 扫描是启发式的。漏掉的两处已写进 `callers.manual.json`，检查时仍要求这个名字还在对应客户端的代码里。

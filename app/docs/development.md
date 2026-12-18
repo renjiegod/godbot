@@ -4,16 +4,22 @@
 
 ## Build from source
 
+Clone [Godbot](../../README.md) once. The Go host and Web sources live at the top level. The Android app lives in `app/` with an independent npm lockfile, version, Expo configuration and [license](../LICENSE). Run the following from the repository root and stay in `app/` for the remaining examples.
+
 Use Node.js 24, JDK 17, and the Android SDK with platform 36. Set `ANDROID_HOME` to the SDK path. Use a development build because Godbot includes a local Expo native module.
 
 ```sh
+cd app
 npm ci
+npm run check:godbot
 npm run typecheck
 npm test
 npm run android
 ```
 
-The shared link, UI definitions, and file-transfer code in `godbot/` are checked in. To refresh them, run `GODBOT_SRC=/path/to/godbot npm run sync:godbot` with a checkout of the maintained Godbot Go source. The sync defaults to `../godbot`. [`godbot/SOURCE.json`](../godbot/SOURCE.json) records the source revision and file hashes. Run `npm run check:godbot` to check those hashes or `GODBOT_SRC=/path/to/godbot npm run check:godbot` to also verify the copies against their source checkout.
+`npm ci` runs [sync-godbot.mjs](../scripts/sync-godbot.mjs) to generate `app/godbot/` for Metro. Its local `SOURCE.json` records the current commit, dirty state and each file's SHA-256. Edit the originals under [src/](../../src/), then run `npm run sync:godbot` and `npm run check:godbot` after source changes or switching revisions. The checker compares the generated files and manifest against the same checkout. A source ZIP can be used for development. Release builds require a clean Git checkout.
+
+The root [contract checker](../../contracts/README.md) reads the same source list without requiring an APK or generated files. Shared changes should include both clients and their tests in one PR.
 
 ### Build a release APK
 
@@ -30,23 +36,21 @@ For encrypted Firebase push, set `GODBOT_GOOGLE_SERVICES_JSON` to your project's
 
 ### Tests and CI
 
-The [CI workflow](../.github/workflows/ci.yml) runs type checking and tests, checks the shared files against their recorded revision, and builds a debug-signed APK and checksum for every push and pull request, uploaded as `godbot-android-debug-signed`. A CI build is never a release, and the release key is not kept in GitHub: shared files synced from uncommitted desktop changes fail a build of `main`.
+The [Android workflow](../../.github/workflows/android.yml) on pull requests and pushes to `main` checks the generated files against the workflow commit, runs type checking and tests, then builds a debug-signed APK with a checksum. The artifact is named `godbot-android-debug-signed`. Only the release machine holds the signing key.
 
 ### Releases
 
-A release APK is built once and the published APK is the one that was verified. The release tool (godbot-server `release/`, run by the release bot) does every step on the release machine; no GitHub Actions workflow builds, signs or publishes a release.
+1. Merge the app and shared changes to `renjiegod/godbot`. The release tool prepares `app/package.json` and `app/package-lock.json` together. `app.config.js` derives the increasing versionCode. The root DSH package version is independent.
+2. In a clean worktree the release tool runs `node scripts/release-apk.mjs build` from `app/`. It checks the shared source revision, runs tests and builds one signed APK. The draft includes the APK, checksum, gzip copy and `app-metadata.json`.
+3. Verify the pinned certificate, the versionCode against GitHub and the relay, and an in-place upgrade over the last public stable APK. The first migration uses the APK from the old repository. Attach `verification.json` to that same draft.
+4. The tag `android-vX.Y.Z` points at the exact tested commit. Promotion verifies the tag, APK and receipts, and leaves GitHub Latest on the legacy DSH plugin. Prereleases stay on GitHub.
+5. Switch the relay manifest to the verified public APK last. Read back `/app/latest.json` and the `/download/latest` redirect, then verify the downloaded bytes. Existing clients use the same relay paths, package ID, signing certificate and versionCode sequence.
 
-1. Set `version` in `package.json` (the versionCode follows from it, see `app.config.js`), sync `godbot/` from a committed desktop revision, and merge to `main`.
-2. `godbot-release candidate android` runs `node scripts/release-apk.mjs build` in a clean checkout of the commit: type checks and tests, the shared files against the godbot revision they came from, Expo prebuild and Gradle, signed with the release key from the release machine's keychain. It stages the APK on a draft release with its checksum, the gzip copy the relay serves, and `app-metadata.json` (version, versionCode, signing certificate, SHA-256). It refuses an APK that is not signed with the pinned certificate, whose versionCode does not come after the last release, or whose last release was signed with another key.
-3. The release tool verifies the draft APK — its digest, the certificate, the versionCode against GitHub and the relay, an upgrade install over the last public APK on an emulator — and attaches `verification.json` to the draft.
-4. It pushes the tag that names the version, for example `v0.1.1`, on the candidate's commit, then runs `node scripts/release-apk.mjs promote`, which publishes the draft only when the tag, the APK, the `.sha256`, the gzip copy, `app-metadata.json` and `verification.json` agree; it never rebuilds, and a published release is never changed.
-5. The relay's `/app/latest.json` is switched to the published APK last (`godbot-relay app publish` on the relay machine), and read back from `/app/latest.json` and `/download/latest`.
-
-The [end-to-end scripts](../e2e/) require `adb` and an Android emulator. Pairing tests accept `GODBOT_E2E_APK` to override the APK path.
+Run `npm --prefix .. ci` to install the host test drivers. By default they use the same checkout. `GODBOT_SRC` selects an alternate host for E2E only. The [end-to-end scripts](../e2e/) require `adb` and an Android emulator. Pairing tests accept `GODBOT_E2E_APK` to override the APK path.
 
 | Check | Run |
 | --- | --- |
-| Pair a standalone host, exercise a real PTY and verify background teardown on a dedicated emulator | `GODBOT_SRC=/path/to/godbot GODBOT_E2E_MACHINE_RELAY=ws://127.0.0.1:18793/v1/link GODBOT_E2E_APK=/path/to/app.apk ANDROID_SERIAL=emulator-5594 npm run e2e:remote` (start a local relay first) |
+| Pair a standalone host, exercise a real PTY and verify background teardown on a dedicated emulator | `GODBOT_E2E_MACHINE_RELAY=ws://127.0.0.1:18793/v1/link GODBOT_E2E_APK=/path/to/app.apk ANDROID_SERIAL=emulator-5594 npm run e2e:remote` (start a local relay first) |
 | Pair and send a message to a test computer | `GODBOT_E2E_PAIRING_URI='godbot://pair?…' npm run e2e:android` |
 | Exercise settings and chat against a real Godbot test harness | `GODBOT_E2E_CONTROL=http://127.0.0.1:47781 npm run e2e:pages` |
 | Check the upgrade prompt for an outdated computer | `npm run e2e:incompatible` |
@@ -62,11 +66,11 @@ updated by that field). Set `GODBOT_E2E_DESKTOP_CONTAINER` if the receipt lives
 inside your staging container. `GODBOT_E2E_FORCE_TURN=1` checks the selected RTC
 candidate pair before exercising input.
 
-For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://127.0.0.1:<port>/v1/link` to generate a pairing link and receive test messages. Set `GODBOT_E2E_RELAY_PORT` if the script needs to map the emulator's relay port with `adb reverse`. The host repository also provides `node scripts/e2e.mjs --host go --case PHONE-ANDROID` for testing the Android app against the Go workbench and relay.
+For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://127.0.0.1:<port>/v1/link` to generate a pairing link and receive test messages. Set `GODBOT_E2E_RELAY_PORT` if the script needs to map the emulator's relay port with `adb reverse`. The repository root also provides `node scripts/e2e.mjs --host go --case PHONE-ANDROID` for testing the Android app against the Go workbench and relay.
 
 ## Test the mobile workbench
 
-Run `npm run e2e:mobile-workbench` with `GODBOT_SRC`, `GODBOT_RELAY_BIN` and a disposable emulator in `ANDROID_SERIAL`. This test clears the test app, connects two temporary Go hosts using a local relay, launches the Codex and Claude CLI fixtures, and compares the phone with the execution databases and the desktop teams. It covers app restart, computer selection, offline recovery, scoped phone control and switching to the desktop. Pass `-- --zh` for a Chinese run on API 33 or later. Pass `-- --account` to register both computers and the phone on a disposable loopback relay instead of using QR codes. Evidence stays in the printed temporary directory. Never share pairing links or the temporary service configuration.
+Run `npm run e2e:mobile-workbench` with `GODBOT_RELAY_BIN` and a disposable emulator in `ANDROID_SERIAL`. This test clears the test app, connects two temporary Go hosts using a local relay, launches the Codex and Claude CLI fixtures, and compares the phone with the execution databases and the desktop teams. It covers app restart, computer selection, offline recovery, scoped phone control and switching to the desktop. Pass `-- --zh` for a Chinese run on API 33 or later. Pass `-- --account` to register both computers and the phone on a disposable loopback relay instead of using QR codes. Evidence stays in the printed temporary directory. Never share pairing links or the temporary service configuration.
 
 Point `GODBOT_SRC` at an older checkout such as `v1.1.106` and run `npm run e2e:mobile-workbench -- --legacy` to check the upgrade prompt, disabled creation and continued access to the desktop team.
 
@@ -76,7 +80,7 @@ Pass `-- --grant` in English for the optional phone-only control check. Use a di
 
 Use an isolated English Pixel 6 emulator (1080 × 2400, API 32, 35 or 36). The test driver checks the emulator flag and expects the corresponding disposable AVD name `gb666-api32`, `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.
 
-1. Set `ANDROID_SERIAL` to the disposable emulator. Set `GODBOT_SRC` to the verified Go host checkout with its Node dependencies installed. Set `GODBOT_RELAY_BIN` to a local godbot-relay executable. The test starts a temporary Go workspace, Web browser, relay and scripted model.
+1. Set `ANDROID_SERIAL` to the disposable emulator. Install the root dependencies with `npm --prefix .. ci`. The optional `GODBOT_SRC` selects another host for compatibility tests. Set `GODBOT_RELAY_BIN` to a local godbot-relay executable. The test starts a temporary Go workspace, Web browser, relay and scripted model.
 2. Install the new Godbot APK. On the emulator, configure the test screen lock PIN `1234`, keep the screen on while plugged in, and enable **Godbot phone control** in Accessibility. Do not configure either on a personal device for this test.
 3. Build the local offline target with JDK 17 and Android build tools 36.0.0. The generated key only signs the disposable fixture.
 

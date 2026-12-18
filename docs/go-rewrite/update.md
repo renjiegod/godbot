@@ -29,6 +29,13 @@ host and the legacy JS plugin read `renjiegod/godbot`. The Go installer and upda
 the platform's Go archive from the release list. GitHub's repository-wide latest release
 continues to serve the legacy DSH plugin, including installs from a GitHub version tag.
 
+The [Android client](../../app/README.md) shares this repository. Its releases use
+`android-vX.Y.Z` and never take GitHub Latest. Paired phones read `/app/latest.json`
+from their relay and verify the APK size and SHA-256. The QR link uses `/download/latest`.
+If the first 30 releases are all for other platforms, the host checks subsequent
+pages for an applicable signed archive. The DSH reader can consult GitHub Latest
+when the first full page contains no matching npm archive.
+
 Earlier Go hosts can update through the final signed release in `renjiegod/godbot-host-releases`.
 That update moves them to the new feed. The previous channel also holds the earlier Go downloads.
 
