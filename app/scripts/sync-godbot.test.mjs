@@ -12,6 +12,7 @@ function git(root, ...args) {
 
 function fakeGodbot(root) {
   const put = (path, text) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), text) }
+  put('.gitignore', '/app/godbot/\n')
   put('src/link/index.ts', "export * from './keys.ts'\n")
   put('src/link/keys.ts', 'export const k = 1\n')
   put('src/link/keys.test.ts', 'not copied\n')
@@ -26,13 +27,12 @@ function fakeGodbot(root) {
 test('sync copies the shared files and records their hashes; check finds drift', (t) => {
   const tmp = mkdtempSync(join(tmpdir(), 'godbot-sync-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  const godbot = join(tmp, 'godbot')
+  const godbot = tmp
   const app = join(tmp, 'app')
   fakeGodbot(godbot)
   mkdirSync(app)
-  const env = { GODBOT_SRC: godbot }
 
-  const { count, record } = sync(app, env)
+  const { count, record } = sync(app)
   assert.equal(count, 2 + CLIENT_FILES.length + SHARED_FILES.length + 1)
   assert.equal(readFileSync(join(app, 'godbot/link/keys.ts'), 'utf8'), 'export const k = 1\n')
   assert.equal(readFileSync(join(app, 'godbot/client/team-ui/locales/ja.js'), 'utf8'), 'export default {}\n')
@@ -40,49 +40,40 @@ test('sync copies the shared files and records their hashes; check finds drift',
   assert.equal(record.files['link/keys.test.ts'], undefined)
   assert.deepEqual(record.godbot, { commit: git(godbot, 'rev-parse', 'HEAD'), dirty: false })
   assert.deepEqual(JSON.parse(readFileSync(join(app, 'godbot/SOURCE.json'), 'utf8')), record)
-  assert.deepEqual(check(app, env).problems, [])
+  assert.deepEqual(check(app).problems, [])
 
   // A hand edit of a copy, and a change at the source, both show up.
   writeFileSync(join(app, 'godbot/shared/file-chunks.js'), '// edited\n')
-  assert.deepEqual(check(app, env).problems, ['differs shared/file-chunks.js'])
-  sync(app, env)
+  assert.deepEqual(check(app).problems, ['differs shared/file-chunks.js'])
+  sync(app)
   writeFileSync(join(godbot, 'src/link/keys.ts'), 'export const k = 2\n')
-  assert.deepEqual(check(app, env).problems, ['SOURCE.json records a different Godbot checkout revision or dirty state', 'differs link/keys.ts'])
-  assert.equal(sync(app, env).record.godbot.dirty, true)
+  assert.deepEqual(check(app).problems, ['SOURCE.json records a different Godbot checkout revision or dirty state', 'differs link/keys.ts'])
+  assert.equal(sync(app).record.godbot.dirty, true)
   writeFileSync(join(app, 'godbot/link/extra.ts'), '')
-  assert.deepEqual(check(app, env).problems, ['extra link/extra.ts'])
+  assert.deepEqual(check(app).problems, ['extra link/extra.ts'])
 })
 
-test('without a source checkout, check verifies the copies against SOURCE.json', (t) => {
+test('a source archive works for development but cannot identify a signed release', t => {
   const tmp = mkdtempSync(join(tmpdir(), 'godbot-sync-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  const godbot = join(tmp, 'godbot')
+  fakeGodbot(tmp)
   const app = join(tmp, 'app')
-  fakeGodbot(godbot)
-  mkdirSync(app)
-  sync(app, { GODBOT_SRC: godbot })
-  rmSync(godbot, { recursive: true, force: true })
-  const none = {}
-  assert.deepEqual(check(app, none), { problems: [], against: 'record' })
-  writeFileSync(join(app, 'godbot/link/keys.ts'), 'tampered\n')
-  assert.deepEqual(check(app, none).problems, ['differs link/keys.ts'])
+  rmSync(join(tmp, '.git'), { recursive: true, force: true })
+  assert.deepEqual(sync(app).record.godbot, { commit: null, dirty: true })
+  assert.deepEqual(check(app).problems, [])
 })
 
-test('check refuses an invalid explicit checkout and verifies source provenance', (t) => {
+test('a missing parent source or forged manifest cannot pass a check', t => {
   const tmp = mkdtempSync(join(tmpdir(), 'godbot-sync-'))
   t.after(() => rmSync(tmp, { recursive: true, force: true }))
-  const godbot = join(tmp, 'godbot')
-  fakeGodbot(godbot)
+  fakeGodbot(tmp)
   const app = join(tmp, 'app')
-  mkdirSync(app)
-  const env = { GODBOT_SRC: godbot }
-  const { record } = sync(app, env)
-  const invalid = { GODBOT_SRC: join(tmp, 'missing') }
-  assert.throws(() => sync(app, invalid), /No Godbot checkout/)
-  assert.match(check(app, invalid).problems[0], /No Godbot checkout/)
+  const { record } = sync(app)
   const manifest = join(app, 'godbot/SOURCE.json')
   writeFileSync(manifest, JSON.stringify({ ...record, godbot: { ...record.godbot, commit: '0'.repeat(40) } }))
-  assert.match(check(app, env).problems[0], /different Godbot checkout revision/)
-  rmSync(join(godbot, 'src/link'), { recursive: true, force: true })
-  assert.throws(() => sync(app, env), /missing the current Godbot shared sources:\nsrc\/link\/index\.ts/)
+  assert.match(check(app).problems[0], /different Godbot checkout revision/)
+  rmSync(join(tmp, 'src/link'), { recursive: true, force: true })
+  assert.throws(() => sync(app), /Missing Godbot shared sources/)
+  assert.match(check(app).problems[0], /Missing Godbot shared sources/)
+  assert.equal(readFileSync(join(app, 'godbot/link/keys.ts'), 'utf8'), 'export const k = 1\n')
 })

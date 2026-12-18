@@ -1,5 +1,6 @@
 // Real Go hosts, relay, Android app and two distinct local CLI fixtures.
 // Clears only this app on a disposable emulator selected by ANDROID_SERIAL.
+import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
@@ -11,8 +12,8 @@ import * as ui from './adb.mjs'
 import { mobileTarget } from '../src/team/mobile-workbench.ts'
 import { makeBoardViewLink } from '../src/team/work-board-link.ts'
 
-const src = process.env.GODBOT_SRC
-assert.ok(src && process.env.GODBOT_RELAY_BIN, 'Set GODBOT_SRC and GODBOT_RELAY_BIN')
+const src = hostSource
+assert.ok(process.env.GODBOT_RELAY_BIN, 'Set GODBOT_RELAY_BIN')
 assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/, 'Select a disposable emulator')
 assert.equal(ui.shell('getprop ro.kernel.qemu').trim(), '1')
 const apk = process.env.GODBOT_E2E_APK ?? fileURLToPath(new URL('../android/app/build/outputs/apk/release/app-release.apk', import.meta.url))

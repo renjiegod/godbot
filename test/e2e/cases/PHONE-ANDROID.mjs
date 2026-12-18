@@ -1,6 +1,6 @@
 // PHONE-ANDROID: the real Godbot Android app on an emulator pairs with this Godbot through a
 // godbot-server relay, loads the team, sends the Main Bot a message and shows the Bot's reply.
-// Needs GODBOT_RELAY_BIN (godbot-relay), GODBOT_ANDROID_E2E (a godbot-app checkout with a built
+// Needs GODBOT_RELAY_BIN (godbot-relay), GODBOT_ANDROID_E2E (the app/ directory with a built
 // APK) and a running emulator; ANDROID_SERIAL picks one when several are attached.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
@@ -45,7 +45,7 @@ function screenText(ui) {
 
 export default async function check({ makeHost, candidate, reportDir, scratch, note }) {
   const app = process.env.GODBOT_ANDROID_E2E
-  if (!app) throw new EnvironmentError('Set GODBOT_ANDROID_E2E to a godbot-app checkout to run PHONE-ANDROID')
+  if (!app) throw new EnvironmentError('Set GODBOT_ANDROID_E2E to the app/ directory to run PHONE-ANDROID')
   const ui = await import(pathToFileURL(join(app, 'e2e', 'adb.mjs')).href)
   try { ui.adb(['get-state'], { timeout: 10_000 }) }
   catch { throw new EnvironmentError('No Android emulator or device is attached (adb get-state failed)') }

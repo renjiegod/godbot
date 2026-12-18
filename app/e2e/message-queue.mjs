@@ -1,5 +1,6 @@
 // Steer and queue from both clients while a fixture turn is held open, then edit and remove queued messages.
-// Requires GODBOT_SRC (Go host checkout), GODBOT_RELAY_BIN and a disposable ANDROID_SERIAL.
+// Requires GODBOT_RELAY_BIN and a disposable ANDROID_SERIAL.
+import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -11,8 +12,7 @@ import { adb, clearFocused, field, find, hideKeyboard, install, openUrl, PACKAGE
 
 const app = fileURLToPath(new URL('../', import.meta.url))
 const apk = process.env.GODBOT_E2E_APK ?? join(app, 'android/app/build/outputs/apk/release/app-release.apk')
-const source = process.env.GODBOT_SRC
-assert.ok(source, 'Set GODBOT_SRC to the Go host checkout')
+const source = hostSource
 assert.ok(process.env.GODBOT_RELAY_BIN, 'Set GODBOT_RELAY_BIN to a local godbot-relay binary')
 assert.ok(existsSync(apk), `No APK at ${apk}`)
 assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/, 'Select a disposable Android emulator with ANDROID_SERIAL')

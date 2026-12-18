@@ -1,5 +1,5 @@
 // Match the JS portion of a commit, so its ledger entry can be added in the same commit.
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -35,7 +35,15 @@ function main() {
     entries.set(row.delta, row)
   }
 
-  const commits = git(['rev-list', '--reverse', '--topo-order', frozen + '..' + head], root).trim()
+  // The second parent of the Android import is an independent repository.
+  // Its old root src/ and package.json were never part of the DSH host. Exclude
+  // only that exact history and keep auditing all new merges and resolutions.
+  const androidImport = '51b9094b43e31a0dbec6f8518f7f24f9588c3c28'
+  const revisions = [frozen + '..' + head]
+  if (spawnSync('git', ['merge-base', '--is-ancestor', androidImport, head], { cwd: root }).status === 0) {
+    revisions.push('^' + androidImport)
+  }
+  const commits = git(['rev-list', '--reverse', '--topo-order', ...revisions], root).trim()
   let reviewed = 0
   const missing = []
   for (const commit of commits ? commits.split('\n') : []) {

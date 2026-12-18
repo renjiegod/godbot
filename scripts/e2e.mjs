@@ -25,7 +25,7 @@ import { completedCases } from '../test/e2e/release-checkpoint.mjs'
 import { bundledComputerBlocker, bundledComputerHostOptions, prepareBundledComputerFixture } from '../test/e2e/bundled-computer-host.mjs'
 
 const goSuites = { g2: goSuite, g3: g3Suite, 'p4-1': Object.keys(goP41Cases), 'p4-2': Object.keys(goP42Cases), 'p4-3': goP43Suite, 'p4-4': p44Suite, 'p4-5': Object.keys(p45Cases), 'p4-6': p46Suite, web: webSuite }
-const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|all|live-connectors|live-routines|g2|g3|p4-1|p4-2|p4-3|p4-4|p4-5|p4-6|web] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
+const usage = 'node scripts/e2e.mjs [--host js|go] [--case E0|--suite release|android|all|live-connectors|live-routines|g2|g3|p4-1|p4-2|p4-3|p4-4|p4-5|p4-6|web] [--artifact <tgz>] [--previous <tgz>] [--report-dir <output>] [--resume-from <interrupted release report>]\n' +
   '  [--strict [--allow-skip <case> ... --waiver-reason <text>]] [--retries <0-3>] [--jobs <1-8>] [--record-golden <dir> | --replay-golden <dir> | --capture-trace]\n\n' +
   '--strict      a skipped case fails the run unless --allow-skip names it (a release verdict needs --strict)\n' +
   '--retries n   run a failed case again on the same archive, up to n more times; every attempt stays in the report\n' +
@@ -122,6 +122,8 @@ if (values.help) {
   }
   if (!goHost && ((values.case && ![...all, ...live, ...androidCases].includes(values.case)) || (values.suite && !Object.hasOwn(suites, values.suite)))) throw new Error('Unknown case or suite')
   const cases = values.case ? [values.case] : goAndroid ? androidCases : goHost && !goRelease ? goSuites[values.suite ?? 'g2'] : suites[values.suite ?? 'release']
+  // Only opt-in Android cases may install the in-tree APK on a test emulator.
+  if (goAndroid || androidCases.includes(values.case)) process.env.GODBOT_ANDROID_E2E ??= join(repository, 'app')
   const goBundledComputer = goHost && cases.includes(bundledComputerId)
   const companionDirectory = values['go-macos-companion']
   if (companionDirectory !== undefined && (!goBundledComputer || !goArtifact || !companionDirectory.trim())) {

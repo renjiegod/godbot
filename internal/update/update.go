@@ -256,18 +256,31 @@ func (c Candidate) Archive() string { return c.archive.Name }
 
 // Releases lists the published Godbot releases this platform can install, newest first.
 func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
-	body, err := c.get(ctx, c.API+"/repos/"+Repo+"/releases?per_page=30", maxSmallAsset*8)
-	if err != nil {
-		return nil, err
-	}
-	var list []release
-	if err := json.Unmarshal(body, &list); err != nil {
-		return nil, fmt.Errorf("the release feed is not a list of releases: %w", err)
-	}
+	// Keep the usual check to one request. An entire page can now consist
+	// of Android or DSH releases. Continue until a usable host is visible.
+	const pageSize = 30
+	const maxPages = 10
 	out := []Candidate{}
-	for _, r := range list {
-		if cand, ok := c.releaseCandidate(r); ok {
-			out = append(out, cand)
+	for page := 1; page <= maxPages; page++ {
+		url := fmt.Sprintf("%s/repos/%s/releases?per_page=%d", c.API, Repo, pageSize)
+		if page > 1 {
+			url += fmt.Sprintf("&page=%d", page)
+		}
+		body, err := c.get(ctx, url, maxSmallAsset*8)
+		if err != nil {
+			return nil, err
+		}
+		var list []release
+		if err := json.Unmarshal(body, &list); err != nil {
+			return nil, fmt.Errorf("the release feed is not a list of releases: %w", err)
+		}
+		for _, r := range list {
+			if cand, ok := c.releaseCandidate(r); ok {
+				out = append(out, cand)
+			}
+		}
+		if len(out) > 0 || len(list) < pageSize {
+			break
 		}
 	}
 	for i := 1; i < len(out); i++ {
@@ -294,7 +307,7 @@ func (c Config) releaseCandidate(r release) (Candidate, bool) {
 			cand.sig = a
 		}
 	}
-	// A JS release (dsh-godbot-<v>.tgz) has no platform archive and is never offered.
+	// Android APKs and DSH tarballs are never installable as Go hosts.
 	return cand, cand.archive.URL != "" && cand.sums.URL != "" && cand.sig.URL != ""
 }
 

@@ -12,7 +12,7 @@
 //   node scripts/release-apk.mjs build --commit <sha> --out <dir> [--repo <owner/name>]
 //   node scripts/release-apk.mjs check-signature <apk>
 //   node scripts/release-apk.mjs describe <apk> --commit <sha> [--run-url <url>] [--repo <owner/name>]
-//   node scripts/release-apk.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
+//   node scripts/release-apk.mjs promote --repo <owner/name> --tag <android-vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
 //
 // build runs in a checkout at <sha> with nothing changed and its dependencies
 // installed, with the release key in GODBOT_ANDROID_KEYSTORE (a file),
@@ -50,7 +50,8 @@ export const PACKAGE = 'io.github.renjiegod.godbot'
 export const REQUIRED_CHECKS = ['signature', 'version-code', 'upgrade-install']
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const COMMIT = /^[0-9a-f]{40}$/
-const TAG = /^v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)$/
+const LEGACY_REPO = 'renjiegod/godbot-app'
+const TAG = /^android-v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)$/
 
 export class ReleaseError extends Error {}
 const fail = message => { throw new ReleaseError(message) }
@@ -58,7 +59,7 @@ const sha256 = data => createHash('sha256').update(data).digest('hex')
 export const apkName = version => `godbot-${version}.apk`
 
 export function tagVersion(tag) {
-  return TAG.exec(String(tag ?? ''))?.[1] ?? fail(`${tag} is not a version tag like v1.2.3`)
+  return TAG.exec(String(tag ?? ''))?.[1] ?? fail(`${tag} is not a version tag like android-v1.2.3`)
 }
 
 /** A certificate fingerprint in the AB:CD:… form, from that form or plain hex. */
@@ -133,23 +134,44 @@ function newer(a, b) {
 }
 
 const releaseVersion = release => TAG.exec(String(release?.tag_name ?? ''))?.[1] ?? null
+function releaseList(gh, repo) {
+  // Android builds can be separated by more than a page of Go releases.
+  const pages = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`]))
+  if (!Array.isArray(pages) || !pages.every(Array.isArray)) fail(`Invalid release list from ${repo}`)
+  return pages.flat()
+}
+
 const assetDownload = (gh, repo, asset) => Buffer.from(gh(['api', '-H', 'Accept: application/octet-stream', `repos/${repo}/releases/assets/${asset.id}`], { binary: true }))
 
 /**
- * The newest published release before `version`, with its versionCode and signing
+ * The newest published Android release preceding the candidate, with its versionCode and signing
  * certificate: from its app-metadata.json, or read from its APK for releases made
  * before app-metadata.json existed.
  */
 export function previousRelease({ repo, version, gh = runGh, tools, run = runTool }) {
-  const releases = JSON.parse(gh(['api', `repos/${repo}/releases?per_page=100`]))
-  const published = releases.filter(item => !item?.draft && releaseVersion(item) && newer(version, releaseVersion(item)))
-  published.sort((a, b) => (newer(releaseVersion(a), releaseVersion(b)) ? -1 : 1))
+  if (repo === LEGACY_REPO) fail('The old Android repository is read-only')
+  const published = releaseList(gh, repo).filter(item => !item?.draft && releaseVersion(item))
+  // Bootstrap only the first Android build in the shared repository. Old
+  // version tags are ambiguous in godbot, so accept v* only in the old repo.
+  if (!published.length && repo === 'renjiegod/godbot') {
+    repo = LEGACY_REPO
+    for (const item of releaseList(gh, repo)) {
+      const mapped = { ...item, tag_name: 'android-' + item.tag_name }
+      if (!item.draft && releaseVersion(mapped) && item.assets?.some(asset => asset.name === apkName(releaseVersion(mapped)))) published.push(mapped)
+    }
+    if (!published.length) fail('No previous Android APK found for the repository migration')
+  }
+  published.sort((a, b) => newer(releaseVersion(a), releaseVersion(b)) ? -1 : newer(releaseVersion(b), releaseVersion(a)) ? 1 : 0)
   const release = published[0]
   if (!release) return null
   const versionName = releaseVersion(release)
+  if (!newer(version, versionName)) fail(`Android ${version} must follow the published ${versionName}`)
   const metadata = release.assets?.find(item => item?.name === 'app-metadata.json')
   if (metadata) {
     const record = JSON.parse(assetDownload(gh, repo, metadata).toString('utf8'))
+    if (!Number.isSafeInteger(record.versionCode) || !record.certSha256 || (record.versionName && record.versionName !== versionName)) {
+      fail(`Invalid app-metadata.json for Android ${versionName}`)
+    }
     return { versionName, versionCode: record.versionCode, certSha256: record.certSha256 }
   }
   const apk = release.assets?.find(item => item?.name === apkName(versionName)) ?? fail(`${release.tag_name} has neither app-metadata.json nor ${apkName(versionName)}`)
@@ -184,7 +206,7 @@ export function describe(apk, { commit, runUrl = null, repo = null, root = ROOT,
   if (previous && !(badge.versionCode > previous.versionCode)) problems.push(`versionCode ${badge.versionCode} does not come after ${previous.versionName}'s ${previous.versionCode}`)
   if (previous?.certSha256 && previous.certSha256 !== pin) problems.push(`${previous.versionName} was signed with ${previous.certSha256}, not the pinned ${pin}`)
   const source = JSON.parse(readFileSync(join(root, 'godbot/SOURCE.json'), 'utf8')).godbot
-  if (source?.dirty !== false || !COMMIT.test(String(source?.commit ?? ''))) problems.push('godbot/SOURCE.json does not name a committed godbot revision')
+  if (source?.dirty !== false || source?.commit !== commit) problems.push('godbot/SOURCE.json does not identify this clean source commit')
   if (problems.length) fail(`This APK cannot be a release:\n- ${problems.join('\n- ')}`)
   const bytes = readFileSync(apk)
   return {
@@ -192,7 +214,7 @@ export function describe(apk, { commit, runUrl = null, repo = null, root = ROOT,
     package: PACKAGE,
     versionName: version,
     versionCode: badge.versionCode,
-    tag: 'v' + version,
+    tag: 'android-v' + version,
     commit,
     apk: { name: apkName(version), sha256: sha256(bytes), size: statSync(apk).size },
     certSha256,
@@ -205,7 +227,6 @@ export function describe(apk, { commit, runUrl = null, repo = null, root = ROOT,
 
 // The release key comes in these, never from the repository; app.config.js signs with them.
 export const SIGNING_ENV = ['GODBOT_ANDROID_KEYSTORE', 'GODBOT_ANDROID_KEYSTORE_PASSWORD', 'GODBOT_ANDROID_KEY_ALIAS', 'GODBOT_ANDROID_KEY_PASSWORD']
-const GODBOT_GIT = 'https://github.com/renjiegod/godbot.git'
 
 // A release builds the same on any machine: in CI's locale and time zone, whatever the release machine's are.
 export const BUILD_ENV = { LANG: 'C.UTF-8', LC_ALL: 'C.UTF-8', TZ: 'UTC' }
@@ -224,9 +245,8 @@ export const checksumLine = (name, bytes) => `${sha256(bytes)}  ${name}\n`
  * Build the release APK of `commit` in `cwd`, a checkout at that commit with
  * nothing changed and its dependencies installed, signed with the release key
  * named by SIGNING_ENV: type checks and tests, the shared Godbot files checked
- * against the committed godbot revision they came from (GODBOT_SRC, a checkout
- * of it; cloned when unset), Expo prebuild and Gradle. Writes into `out` the APK,
- * its .sha256, the gzip copy the relay serves, app-metadata.json (describe: the
+ * against the same clean source tree, Expo prebuild and Gradle. Writes into
+ * `out` the APK, its .sha256, a gzip copy, app-metadata.json (describe: the
  * pinned certificate, a versionCode after the last release of `repo`), and
  * release.json: the draft release that carries them. Answers release.json.
  */
@@ -248,25 +268,11 @@ export async function build({ commit, out, repo = null, cwd = ROOT, env = proces
   run('npm', ['ci', '--no-audit', '--no-fund'], { cwd })
   run('npm', ['run', 'typecheck'], { cwd })
   run('npm', ['test'], { cwd })
-  // The shared files must be the committed godbot revision SOURCE.json names.
+  // npm ci generates the Metro inputs from this worktree, including the
+  // revision and file hashes. A different checkout cannot supply this APK.
+  run('npm', ['run', 'check:godbot'], { cwd })
   const source = JSON.parse(readFileSync(join(cwd, 'godbot/SOURCE.json'), 'utf8')).godbot
-  if (source?.dirty !== false || !COMMIT.test(String(source?.commit ?? ''))) fail('godbot/ was synced from uncommitted godbot changes; a release needs a committed source')
-  let godbotSrc = env.GODBOT_SRC
-  let clone = null
-  if (godbotSrc) {
-    const at = read('git', ['-C', godbotSrc, 'rev-parse', 'HEAD'])
-    if (at !== source.commit) fail(`GODBOT_SRC is at ${at}, not the godbot commit ${source.commit} that godbot/SOURCE.json names`)
-  } else {
-    clone = mkdtempSync(join(tmpdir(), 'godbot-src-'))
-    godbotSrc = join(clone, 'godbot')
-    run('git', ['clone', '--quiet', '--filter=blob:none', GODBOT_GIT, godbotSrc])
-    run('git', ['-C', godbotSrc, 'checkout', '--quiet', '--detach', source.commit])
-  }
-  try {
-    run('npm', ['run', 'check:godbot'], { cwd, env: { GODBOT_SRC: godbotSrc } })
-  } finally {
-    if (clone) rmSync(clone, { recursive: true, force: true })
-  }
+  if (source?.dirty !== false || source?.commit !== commit) fail('Shared files must come from the same clean source commit')
 
   run('npx', ['expo', 'prebuild', '--platform', 'android', '--no-install'], { cwd })
   const android = join(cwd, 'android')
@@ -283,7 +289,7 @@ export async function build({ commit, out, repo = null, cwd = ROOT, env = proces
   metadata.built = { ...metadata.built, by: 'godbot-release', platform: `${process.platform}-${process.arch}`, node: process.version }
   writeFileSync(join(out, 'app-metadata.json'), JSON.stringify(metadata, null, 2) + '\n')
   writeFileSync(apk + '.sha256', checksumLine(name, readFileSync(apk)))
-  // The relay serves this copy with Content-Encoding: gzip to clients that accept it.
+  // Keep the verified gzip sidecar for offline and self-hosted distribution.
   run('gzip', ['-9', '-k', '-n', apk], { cwd: out })
   if (!existsSync(apk + '.gz')) fail(`gzip wrote no ${name}.gz`)
   const release = {
@@ -335,7 +341,8 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
   const pkg = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
   if (pkg.version !== version) fail(`${tag} does not match package.json version ${pkg.version}`)
   const pin = pinnedCertificate(cwd)
-  const releases = JSON.parse(gh(['api', `repos/${repo}/releases?per_page=100`]))
+  if (repo === LEGACY_REPO) fail('The old Android repository is read-only')
+  const releases = releaseList(gh, repo)
   const matching = releases.filter(item => item?.tag_name === tag)
   if (matching.length === 0) fail(`There is no release candidate for ${tag}: build one on its commit first (godbot-release candidate android)`)
   if (matching.length > 1) fail(`${matching.length} releases name ${tag}; delete the stale drafts first`)
@@ -357,6 +364,8 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
   const expect = (ok, message) => { if (!ok) problems.push(message) }
   expect(metadata?.schema === CANDIDATE_SCHEMA, `app-metadata.json is not a ${CANDIDATE_SCHEMA} record`)
   expect(metadata?.tag === tag && metadata?.versionName === version, `app-metadata.json describes ${metadata?.tag}, not ${tag}`)
+  expect(metadata?.godbot?.commit === metadata?.commit && COMMIT.test(metadata?.commit ?? ''), 'The Android and shared source revisions must match')
+  expect(metadata?.package === PACKAGE && metadata?.versionCode === expectedVersionCode(version, cwd), 'Unexpected Android package or versionCode')
   expect(metadata?.certSha256 === pin, `app-metadata.json names the certificate ${metadata?.certSha256}, not the pinned ${pin}`)
   if (release.draft) expect(release.target_commitish === metadata?.commit, `The draft targets ${release.target_commitish}, not ${metadata?.commit}`)
   if (download) {
@@ -397,7 +406,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
     log(`${tag} is ready to publish (dry run): ${apkAsset.name} ${actual}${how}`)
     return { tag, published: false, changed: false, downloaded: download, metadata }
   }
-  gh(['api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', `make_latest=${version.includes('-') ? 'false' : 'true'}`])
+  gh(['api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', 'make_latest=false'])
   log(`Published ${tag}: ${apkAsset.name} ${actual}${how}`)
   return { tag, published: true, changed: true, downloaded: download, metadata }
 }

@@ -3,7 +3,7 @@
 // A member of a group runs a turn of fixture connector calls, the first one held open. The
 // web's member work panel and the app's work sheet open the same turn while it runs and once
 // it has ended, and show the same runs of calls in the same states; the phone stops a member.
-// Opt-in: needs GODBOT_RELAY_BIN, GODBOT_ANDROID_E2E (a godbot-app checkout with a built APK,
+// Opt-in: needs GODBOT_RELAY_BIN, GODBOT_ANDROID_E2E (the app/ directory with a built APK,
 // or GODBOT_E2E_APK) and a test emulator (ANDROID_SERIAL picks one when several are attached).
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

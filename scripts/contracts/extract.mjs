@@ -7,6 +7,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
+import { sharedFiles } from '../../app/scripts/sync-godbot.mjs'
 
 // ---------------------------------------------------------------------------
 // Source access and AST helpers
@@ -674,12 +675,15 @@ export const AREAS = ['team-channel', 'feed-events', 'rpc', 'mobile-api', 'link'
 
 export function extract(root, { app } = {}) {
   const src = createSource(root)
+  const inTree = app === join(root, 'app')
   const scans = {
     web: corpus([join(root, 'src/client'), join(root, 'src/team'), join(root, 'src/shared')], ['.js']),
     e2e: corpus([join(root, 'test/e2e')], ['.js', '.mjs'], { exclude: E2E_OBSERVER }),
     // The App's own code, and the shared modules it copies from this repository.
     app: app ? corpus([join(app, 'src'), join(app, 'App.tsx')], ['.ts', '.tsx', '.js']) : undefined,
-    appShared: app ? corpus([join(app, 'godbot')], ['.ts', '.tsx', '.js']) : undefined,
+    appShared: app ? corpus(inTree
+      ? sharedFiles(root).map(([from]) => join(root, from))
+      : [join(app, 'godbot')], ['.ts', '.tsx', '.js']) : undefined,
   }
   return {
     'team-channel': teamChannel(src, scans),

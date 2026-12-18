@@ -1,5 +1,6 @@
 // Run against a loopback relay and an emulator. A temporary standalone target and its
 // paired phone are created for this run. The shell writes a unique receipt on the target.
+import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -7,11 +8,11 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { adb, find, install, openUrl, PACKAGE, screenshot, shell, sleep, tap, typeText, waitFor } from './adb.mjs'
-const src = process.env.GODBOT_SRC
+const src = hostSource
 const serial = process.env.ANDROID_SERIAL
 const relay = new URL(process.env.GODBOT_E2E_MACHINE_RELAY ?? 'ws://127.0.0.1:18793/v1/link')
-if (!src || !/^emulator-\d+$/.test(serial ?? '') || relay.hostname !== '127.0.0.1')
-  throw new Error('Set GODBOT_SRC, ANDROID_SERIAL for a dedicated emulator, and a loopback-only test relay.')
+if (!/^emulator-\d+$/.test(serial ?? '') || relay.hostname !== '127.0.0.1')
+  throw new Error('Set ANDROID_SERIAL for a dedicated emulator, and a loopback-only test relay.')
 const cli = resolve(src, 'computer-host/cli.mjs'),
   home = mkdtempSync(join(tmpdir(), 'gb-machine-phone-')),
   offer = join(home, 'offer')

@@ -193,6 +193,35 @@ func TestReleasesFollowTheChannel(t *testing.T) {
 	}
 }
 
+func TestFindHostBeyondAndroidReleases(t *testing.T) {
+	f := newFeed(t)
+	f.add("1.1.107", releaseOpts{})
+	android := map[string]any{"tag_name": "android-v9.0.0", "assets": []any{map[string]string{
+		"name": "godbot-9.0.0.apk", "browser_download_url": "https://example.invalid/android",
+	}}}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Query().Get("page") {
+		case "":
+			page := make([]any, 30)
+			for i := range page {
+				page[i] = android
+			}
+			json.NewEncoder(w).Encode(page)
+		case "2":
+			json.NewEncoder(w).Encode(append(f.releases, android))
+		default:
+			http.Error(w, "unnecessary page", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	cfg := f.config(t, "1.1.106")
+	cfg.API = server.URL
+	got, err := cfg.Find(t.Context(), "")
+	if err != nil || got == nil || got.Version != "1.1.107" {
+		t.Fatalf("expected the signed Go host on page two, got %#v, %v", got, err)
+	}
+}
+
 func versionsOf(list []Candidate) []string {
 	out := []string{}
 	for _, c := range list {

@@ -1,4 +1,4 @@
-name: CI
+name: Verify Godbot Android
 
 on:
   push:
@@ -8,6 +8,10 @@ on:
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: app
 
 jobs:
   test:
@@ -19,29 +23,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      # godbot/ is a copy of files from godbot at the commit SOURCE.json records.
-      # A pull request may carry a copy of uncommitted changes while it is worked on;
-      # main may not, since every APK built from main can become a release.
-      - name: Check the synced Godbot files
-        env:
-          EVENT: ${{ github.event_name }}
+      - run: npm run check:godbot
+      - name: Check the source revision used by Metro
         run: |
-          dirty=$(node -p "require('./godbot/SOURCE.json').godbot.dirty === true")
-          commit=$(node -p "require('./godbot/SOURCE.json').godbot.commit")
-          if [ "$dirty" = "true" ]; then
-            if [ "$EVENT" = "pull_request" ]; then
-              echo "::warning::godbot/ was synced from uncommitted godbot changes; run npm run sync:godbot from a committed checkout before merging"
-              exit 0
-            fi
-            echo "::error::godbot/ was synced from uncommitted godbot changes; run npm run sync:godbot from a committed checkout"
-            exit 1
-          fi
-          git clone --quiet --filter=blob:none https://github.com/renjiegod/godbot.git "$RUNNER_TEMP/godbot"
-          git -C "$RUNNER_TEMP/godbot" checkout --quiet --detach "$commit"
-          GODBOT_SRC="$RUNNER_TEMP/godbot" npm run check:godbot
+          node -e "const origin = require('./godbot/SOURCE.json').godbot
+            if (origin.dirty || origin.commit !== process.env.GITHUB_SHA) throw new Error('Unexpected source revision')"
 
   android:
     name: Android APK (debug-signed)
@@ -53,6 +43,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: npm ci
       # Restores what Gradle downloads (Gradle itself, the dependencies, their transforms)
       # from a cache keyed on every *.gradle file, those of the native modules npm ci just
@@ -68,7 +59,7 @@ jobs:
       # signed with the release key only on the release machine, by the release tool
       # (scripts/release-apk.mjs build). The release key is not kept in GitHub.
       - name: Build the APK
-        working-directory: android
+        working-directory: app/android
         # Then stop Gradle's daemon: it goes on writing to ~/.gradle after the build, and the
         # cache setup-java saves at the end of the job fails if it changes while being read.
         run: |
@@ -83,5 +74,5 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: godbot-android-debug-signed
-          path: dist/
+          path: app/dist/
           retention-days: 14

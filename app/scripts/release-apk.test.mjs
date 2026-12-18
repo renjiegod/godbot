@@ -37,7 +37,7 @@ function appRoot(version, { dirty = false } = {}) {
   put('package.json', JSON.stringify({ name: 'godbot-app', version }))
   copyFileSync(join(repoRoot, 'app.config.js'), join(root, 'app.config.js'))
   put('release/signing-cert.sha256', readFileSync(join(repoRoot, 'release/signing-cert.sha256'), 'utf8'))
-  put('godbot/SOURCE.json', JSON.stringify({ godbot: { commit: 'b'.repeat(40), dirty } }))
+  put('godbot/SOURCE.json', JSON.stringify({ godbot: { commit: COMMIT, dirty } }))
   return root
 }
 
@@ -102,7 +102,7 @@ function fakeGh(releases, files) {
     calls.push(args)
     const path = args.at(-1)
     if (args[1] === '-X') return '{}'
-    if (/releases\?per_page=100$/.test(path)) return JSON.stringify(releases)
+    if (/releases\?per_page=100$/.test(path)) return JSON.stringify([releases])
     const id = /releases\/assets\/(\d+)$/.exec(path)?.[1]
     if (id && binary) return files[names.get(id)]
     throw new Error('unexpected gh ' + args.join(' '))
@@ -115,24 +115,25 @@ test('describe reads the last release from app-metadata.json, or from its APK wh
   const apk = writeApk(root, '0.1.24')
   const run = fakeRun({ versionName: '0.1.24', versionCode: 102499, previous: { versionName: '0.1.23', versionCode: 102399 } })
   const withMetadata = { 'app-metadata.json': Buffer.from(JSON.stringify({ versionCode: 102399, certSha256: PIN })) }
-  const releases = [{ tag_name: 'v0.1.23', draft: false, assets: [asset(1, 'app-metadata.json', withMetadata['app-metadata.json'])] }]
+  const releases = [{ tag_name: 'android-v0.1.23', draft: false, assets: [asset(1, 'app-metadata.json', withMetadata['app-metadata.json'])] }]
   assert.deepEqual(describe(apk, { commit: COMMIT, root, tools, run, repo: 'r/r', gh: fakeGh(releases, withMetadata).gh }).previous, { versionName: '0.1.23', versionCode: 102399 })
 
   const oldApk = { 'godbot-0.1.23.apk': Buffer.from('old apk') }
-  const older = [{ tag_name: 'v0.1.23', draft: false, assets: [asset(2, 'godbot-0.1.23.apk', oldApk['godbot-0.1.23.apk'])] }]
+  const older = [{ tag_name: 'android-v0.1.23', draft: false, assets: [asset(2, 'godbot-0.1.23.apk', oldApk['godbot-0.1.23.apk'])] }]
   assert.equal(describe(apk, { commit: COMMIT, root, tools, run, repo: 'r/r', gh: fakeGh(older, oldApk).gh }).previous.versionCode, 102399)
 
   const ahead = { 'app-metadata.json': Buffer.from(JSON.stringify({ versionCode: 102499, certSha256: PIN })) }
-  const sameCode = [{ tag_name: 'v0.1.23', draft: false, assets: [asset(3, 'app-metadata.json', ahead['app-metadata.json'])] }]
+  const sameCode = [{ tag_name: 'android-v0.1.23', draft: false, assets: [asset(3, 'app-metadata.json', ahead['app-metadata.json'])] }]
   assert.throws(() => describe(apk, { commit: COMMIT, root, tools, run, repo: 'r/r', gh: fakeGh(sameCode, ahead).gh }), /does not come after/)
   const otherKey = { 'app-metadata.json': Buffer.from(JSON.stringify({ versionCode: 102399, certSha256: fingerprint(DEBUG_HEX) })) }
-  const rekeyed = [{ tag_name: 'v0.1.23', draft: false, assets: [asset(4, 'app-metadata.json', otherKey['app-metadata.json'])] }]
+  const rekeyed = [{ tag_name: 'android-v0.1.23', draft: false, assets: [asset(4, 'app-metadata.json', otherKey['app-metadata.json'])] }]
   assert.throws(() => describe(apk, { commit: COMMIT, root, tools, run, repo: 'r/r', gh: fakeGh(rekeyed, otherKey).gh }), /was signed with/)
 })
 
-function candidate(version = '0.1.24', { draft = true, id = 7, tag = 'v' + version, verification = {} } = {}) {
+function candidate(version = '0.1.24', { draft = true, id = 7, tag = 'android-v' + version, verification = {} } = {}) {
   const apk = Buffer.from('apk ' + version)
-  const metadata = { schema: 'godbot.android-candidate.v1', versionName: version, versionCode: 102499, tag: 'v' + version, commit: COMMIT,
+  const metadata = { schema: 'godbot.android-candidate.v1', versionName: version, versionCode: 102499, tag: 'android-v' + version, commit: COMMIT,
+    package: 'io.github.renjiegod.godbot', godbot: { commit: COMMIT },
     apk: { name: `godbot-${version}.apk`, sha256: sha256(apk), size: apk.length }, certSha256: PIN }
   const verified = { schema: VERIFICATION_SCHEMA, apk: { sha256: sha256(apk) }, versionCode: 102499, certSha256: PIN, result: 'passed',
     checks: [{ id: 'signature', status: 'passed' }, { id: 'version-code', status: 'passed' }, { id: 'upgrade-install', status: 'passed' }], ...verification }
@@ -154,22 +155,53 @@ const fakeGit = ({ tagged = COMMIT, onMain = true } = {}) => (args) => {
   throw new Error('unexpected git ' + args.join(' '))
 }
 
+test('the first shared-repo APK uses the old repository only for its baseline, including older pages', () => {
+  const root = appRoot('0.1.92')
+  const apk = writeApk(root, '0.1.92')
+  const old = { tag_name: 'v0.1.91', assets: [{ name: 'godbot-0.1.91.apk' }, { id: 8, name: 'app-metadata.json' }] }
+  const mixed = [{ tag_name: 'v1.1.108' }, { tag_name: 'v0.2.71' }, { tag_name: 'android-v0.1.92', draft: true }]
+  const run = fakeRun({ versionName: '0.1.92', versionCode: 109299 })
+  let migrated = false
+  const gh = args => {
+    const path = args.at(-1)
+    if (path.includes('/releases/assets/')) {
+      assert.equal(path, `repos/renjiegod/${migrated ? 'godbot' : 'godbot-app'}/releases/assets/8`)
+      return JSON.stringify({ versionCode: 109199, certSha256: PIN })
+    }
+    assert.deepEqual(args.slice(1, 3), ['--paginate', '--slurp'])
+    if (path.includes('godbot-app/')) {
+      assert.equal(migrated, false)
+      return JSON.stringify([[old]])
+    }
+    return JSON.stringify([mixed, migrated ? [{ ...old, tag_name: 'android-v0.1.91' }] : []])
+  }
+  for (migrated of [false, true]) {
+    const described = describe(apk, { commit: COMMIT, root, tools, gh, run, repo: 'renjiegod/godbot' })
+    assert.deepEqual(described.previous, { versionName: '0.1.91', versionCode: 109199 })
+  }
+})
+
+test('promote refuses the desktop tag namespace and old repository', async () => {
+  await assert.rejects(promote({ repo: 'r/r', tag: 'v0.1.24' }), /android-v/)
+  await assert.rejects(promote({ repo: 'renjiegod/godbot-app', tag: 'android-v0.1.24', cwd: appRoot('0.1.24') }), /read-only/)
+})
+
 test('promote publishes the verified draft APK and re-checks a published one', async () => {
   const root = appRoot('0.1.24')
   const { release, files } = candidate()
   const { gh, calls } = fakeGh([release], files)
-  const result = await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh, git: fakeGit(), log: () => {} })
+  const result = await promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh, git: fakeGit(), log: () => {} })
   assert.equal(result.changed, true)
-  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/r/r/releases/7', '-F', 'draft=false', '-f', 'make_latest=true'])
+  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/r/r/releases/7', '-F', 'draft=false', '-f', 'make_latest=false'])
   const published = candidate('0.1.24', { draft: false })
   const again = fakeGh([published.release], published.files)
-  assert.equal((await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: again.gh, git: fakeGit(), log: () => {} })).changed, false)
+  assert.equal((await promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh: again.gh, git: fakeGit(), log: () => {} })).changed, false)
   assert.equal(again.calls.some(args => args[1] === '-X'), false)
 })
 
 test('promote refuses an unverified APK, a broken gzip copy, a wrong tag and an older version', async () => {
   const root = appRoot('0.1.24')
-  const run = (made, git = {}, extra = []) => promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: fakeGh([made.release, ...extra], made.files).gh, git: fakeGit(git), log: () => {} })
+  const run = (made, git = {}, extra = []) => promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh: fakeGh([made.release, ...extra], made.files).gh, git: fakeGit(git), log: () => {} })
   await assert.rejects(run(candidate('0.1.24', { verification: { checks: [{ id: 'signature', status: 'passed' }, { id: 'version-code', status: 'passed' }] } })), /no upgrade-install check/)
   await assert.rejects(run(candidate('0.1.24', { verification: { checks: [{ id: 'signature', status: 'passed' }, { id: 'version-code', status: 'passed' }, { id: 'upgrade-install', status: 'waived' }] } })), /upgrade-install check is waived/)
   const waived = candidate('0.1.24', { verification: { checks: [{ id: 'signature', status: 'passed' }, { id: 'version-code', status: 'passed' }, { id: 'upgrade-install', status: 'waived', reason: 'No emulator image for API 36 on this machine' }] } })
@@ -180,7 +212,7 @@ test('promote refuses an unverified APK, a broken gzip copy, a wrong tag and an 
   await assert.rejects(run(broken), /\.gz does not unpack to the APK/)
   await assert.rejects(run(candidate(), { tagged: 'c'.repeat(40) }), /points at c{40}/)
   await assert.rejects(run(candidate(), { onMain: false }), /is not on main/)
-  await assert.rejects(run(candidate(), {}, [{ id: 9, tag_name: 'v0.1.25', draft: false, assets: [] }]), /v0\.1\.25 is already published/)
+  await assert.rejects(run(candidate(), {}, [{ id: 9, tag_name: 'android-v0.1.25', draft: false, assets: [] }]), /v0\.1\.25 is already published/)
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -199,7 +231,7 @@ test('promote without the download checks the APK and its gzip copy by the SHA-2
   const root = appRoot('0.1.24')
   const check = (made, { git = { tagged: '' }, dryRun = true } = {}) => {
     const fake = fakeGh([made.release], made.files)
-    return { calls: fake.calls, done: promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: fake.gh, git: fakeGit(git), dryRun, beforeTag: true, download: false, log: () => {} }) }
+    return { calls: fake.calls, done: promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh: fake.gh, git: fakeGit(git), dryRun, beforeTag: true, download: false, log: () => {} }) }
   }
   const fetched = (made, calls) => calls.map(args => /releases\/assets\/(\d+)$/.exec(args.at(-1))?.[1]).filter(Boolean)
     .map(id => made.release.assets.find(entry => String(entry.id) === id).name).sort()
@@ -237,11 +269,11 @@ test('a download cut short exits 75 so the release tool tries again; a failed ch
   const { gh } = fakeGh([made.release], made.files)
   const apkId = String(made.release.assets.find(entry => entry.name === 'godbot-0.1.24.apk').id)
   const cut = (args, options) => { if (args.at(-1).endsWith('/releases/assets/' + apkId)) throw new Error('gh: unexpected EOF'); return gh(args, options) }
-  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: cut, git: fakeGit(), log: () => {} }).catch(error => error)), 75)
-  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh, git: fakeGit({ onMain: false }), log: () => {} }).catch(error => error)), 1)
+  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh: cut, git: fakeGit(), log: () => {} }).catch(error => error)), 75)
+  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh, git: fakeGit({ onMain: false }), log: () => {} }).catch(error => error)), 1)
   const garbled = candidate()
   garbled.files['app-metadata.json'] = Buffer.from('{')
-  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: fakeGh([garbled.release], garbled.files).gh, git: fakeGit(), log: () => {} }).catch(error => error)), 1)
+  assert.equal(exitCode(await promote({ repo: 'r/r', tag: 'android-v0.1.24', cwd: root, gh: fakeGh([garbled.release], garbled.files).gh, git: fakeGit(), log: () => {} }).catch(error => error)), 1)
   await assert.rejects(main(['promote', '--repo', 'r/r', '--no-such-flag']), error => error instanceof ReleaseError && /no-such-flag/.test(error.message))
   // The release tool reads the usage line to know promote takes --no-download.
   assert.ok(readFileSync(new URL('./release-apk.mjs', import.meta.url), 'utf8').includes('[--before-tag] [--no-download]'))
@@ -249,27 +281,25 @@ test('a download cut short exits 75 so the release tool tries again; a failed ch
 })
 
 // A checkout of COMMIT for build(): git, the toolchain and Gradle answered by fakes; describe is the real one.
-function buildWorld({ head = COMMIT, status = '', godbotAt = 'b'.repeat(40), env: extraEnv = {}, dirty = false, cert = PIN_HEX } = {}) {
+function buildWorld({ head = COMMIT, status = '', env: extraEnv = {}, dirty = false, cert = PIN_HEX } = {}) {
   const version = '0.1.44'
   const root = appRoot(version, { dirty })
   const out = join(mkdtempSync(join(tmpdir(), 'godbot-apk-out-')), 'candidate')
   const keystore = join(mkdtempSync(join(tmpdir(), 'godbot-key-')), 'release.jks')
   writeFileSync(keystore, 'not a real keystore')
-  const src = mkdtempSync(join(tmpdir(), 'godbot-src-'))
   const env = {
     GODBOT_ANDROID_KEYSTORE: keystore, GODBOT_ANDROID_KEYSTORE_PASSWORD: 'p', GODBOT_ANDROID_KEY_ALIAS: 'godbot', GODBOT_ANDROID_KEY_PASSWORD: 'k',
-    JAVA_HOME: '/jdk', GODBOT_SRC: src, ...extraEnv,
+    JAVA_HOME: '/jdk', ...extraEnv,
   }
   const steps = []
   const read = (file, args) => {
-    if (file === 'git' && args[0] === '-C') return godbotAt
     if (file === 'git' && args[0] === 'rev-parse') return head
     if (file === 'git' && args[0] === 'status') return status
     throw new Error('unexpected read ' + file + ' ' + args.join(' '))
   }
   const apkBytes = Buffer.from('the signed APK ' + version)
   const run = (file, args, options = {}) => {
-    steps.push([file, ...args].join(' ') + (options.env?.GODBOT_SRC ? ` (GODBOT_SRC=${options.env.GODBOT_SRC === src ? 'given' : 'clone'})` : ''))
+    steps.push([file, ...args].join(' '))
     if (file === './gradlew' && args[0] === 'assembleRelease') {
       const dir = join(root, 'android/app/build/outputs/apk/release')
       mkdirSync(dir, { recursive: true })
@@ -285,18 +315,19 @@ test('build signs the APK of a clean checkout with the release key and names wha
   const world = buildWorld()
   const release = await build(world.args)
   assert.deepEqual(world.steps, [
-    'npm ci --no-audit --no-fund', 'npm run typecheck', 'npm test', 'npm run check:godbot (GODBOT_SRC=given)',
+    'npm ci --no-audit --no-fund', 'npm run typecheck', 'npm test', 'npm run check:godbot',
     'npx expo prebuild --platform android --no-install', './gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a', './gradlew --stop',
     `gzip -9 -k -n ${join(world.out, 'godbot-0.1.44.apk')}`,
   ])
   assert.deepEqual(release.assets, ['godbot-0.1.44.apk', 'godbot-0.1.44.apk.sha256', 'godbot-0.1.44.apk.gz', 'app-metadata.json'])
   for (const name of release.assets) assert.ok(existsSync(join(world.out, name)), name)
-  assert.equal(release.tag, 'v0.1.44')
+  assert.equal(release.tag, 'android-v0.1.44')
   assert.equal(release.title, 'Godbot for Android 0.1.44')
   const metadata = JSON.parse(readFileSync(join(world.out, 'app-metadata.json'), 'utf8'))
   assert.equal(metadata.apk.sha256, sha256(world.apkBytes))
   assert.equal(metadata.certSha256, PIN)
   assert.equal(metadata.commit, COMMIT)
+  assert.equal(metadata.godbot.commit, COMMIT)
   assert.equal(metadata.built.by, 'godbot-release')
   assert.equal(readFileSync(join(world.out, 'godbot-0.1.44.apk.sha256'), 'utf8'), checksumLine('godbot-0.1.44.apk', world.apkBytes))
   assert.deepEqual(JSON.parse(readFileSync(join(world.out, 'release.json'), 'utf8')), release)
@@ -309,8 +340,10 @@ test('build never falls back to the debug key, and refuses another commit, local
   await assert.rejects(build(buildWorld({ env: { GODBOT_ANDROID_KEYSTORE: '/nowhere/release.jks' } }).args), /no keystore at \/nowhere/)
   await assert.rejects(build(buildWorld({ head: 'c'.repeat(40) }).args), /at c{40}, not a{40}/)
   await assert.rejects(build(buildWorld({ status: ' M app.json' }).args), /local changes/)
-  await assert.rejects(build(buildWorld({ dirty: true }).args), /uncommitted godbot changes/)
-  await assert.rejects(build(buildWorld({ godbotAt: 'd'.repeat(40) }).args), /GODBOT_SRC is at d{40}, not the godbot commit b{40}/)
+  await assert.rejects(build(buildWorld({ dirty: true }).args), /same clean source commit/)
+  const otherSource = buildWorld()
+  writeFileSync(join(otherSource.root, 'godbot/SOURCE.json'), JSON.stringify({ godbot: { commit: 'd'.repeat(40), dirty: false } }))
+  await assert.rejects(build(otherSource.args), /same clean source commit/)
   // A build with another key stops at describe, after Gradle, before anything is written for the draft.
   const other = buildWorld({ cert: DEBUG_HEX })
   await assert.rejects(build(other.args), /not the release certificate|pinned/)

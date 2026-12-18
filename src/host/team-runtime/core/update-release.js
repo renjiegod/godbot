@@ -104,19 +104,24 @@ export function releaseDetails(release) {
  * repository has none.
  */
 export async function newestRelease({ repo, name, prerelease, net, api = GITHUB_API }) {
-  const releases = await net.json(`${api.replace(/\/+$/, '')}/repos/${repo}/releases?per_page=30`)
+  const base = `${api.replace(/\/+$/, '')}/repos/${repo}/releases`
+  const releases = await net.json(`${base}?per_page=30`)
   if (!Array.isArray(releases)) throw new Error('GitHub answered without a list of releases')
   let best = null
-  for (const release of releases) {
-    if (release === null || typeof release !== 'object' || release.draft) continue
+  const consider = release => {
+    if (release === null || typeof release !== 'object' || release.draft) return
     const version = cleanVersion(release.tag_name)
-    if (!version || ((release.prerelease || version.includes('-')) && !prerelease)) continue
-    if (best !== null && !newer(version, best.version)) continue
+    if (!version || ((release.prerelease || version.includes('-')) && !prerelease)) return
+    if (best !== null && !newer(version, best.version)) return
     const assets = Array.isArray(release.assets) ? release.assets : []
     const file = assets.find(asset => asset?.name === assetName(name, version))
-    if (typeof file?.browser_download_url !== 'string') continue
+    if (typeof file?.browser_download_url !== 'string') return
     best = { version, release, assets, file }
   }
+  for (const release of releases) consider(release)
+  // GitHub Latest stays on the stable DSH package even when Go and Android
+  // builds have filled the first page. Apply the same archive and digest rules.
+  if (!best && releases.length === 30) consider(await net.json(`${base}/latest`))
   if (best === null) return null
   const { version, release, assets, file } = best
   let sha256 = /^sha256:([0-9a-f]{64})$/i.exec(String(file.digest ?? ''))?.[1]?.toLowerCase() ?? null

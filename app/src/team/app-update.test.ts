@@ -40,3 +40,16 @@ test('only a higher version code is an update', () => {
   assert.equal(isNewer(manifest, 100199), false)
   assert.equal(isNewer(manifest, 100299), false)
 })
+
+test('the relay can move existing installs from the Android repository to the shared repository', () => {
+  const base = 'https://relay.example.org/app/latest.json'
+  const urls = [
+    'https://github.com/renjiegod/godbot-app/releases/download/v0.1.91/godbot-0.1.91.apk',
+    'https://github.com/renjiegod/godbot/releases/download/android-v0.1.92/godbot-0.1.92.apk',
+  ]
+  for (const [index, url] of urls.entries()) {
+    const item = parseManifest({ versionName: '0.1.' + (91 + index), versionCode: 109199 + index * 100, url, sha256: sha, size: 42 }, base)
+    assert.equal(item.url, url)
+    assert.equal(isNewer(item, 109199), index === 1)
+  }
+})

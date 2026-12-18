@@ -1,5 +1,6 @@
 // Disposable emulator only. Uses the actual Go workbench/browser driver,
 // the local Go relay, and a separate offline fixture app. See docs/development.md.
+import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -16,7 +17,7 @@ const viewOnly = process.argv.includes('--view-only')
 const visualAccess = sdk >= 34 && !viewOnly
 const target = 'test.godbot.notebook'
 assert.ok(ui.shell('pm path ' + target).includes('package:'))
-const load = path => import(pathToFileURL(join(process.env.GODBOT_SRC, 'test/e2e', path)))
+const load = path => import(pathToFileURL(join(hostSource, 'test/e2e', path)))
 const { createHost, openBrowser, until } = await load('host.mjs')
 const { goHostDriver, buildGoHost } = await load('go-host.mjs')
 const { startRelay } = await load('phone-relay.mjs')

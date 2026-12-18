@@ -11,27 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          path: host
-      - uses: actions/checkout@v4
-        with:
-          repository: renjiegod/godbot-app
-          ref: adfea0f7f27ca9d9ade976cf5ff09db54d2fab63
-          path: android
-          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 24.14.0
           cache: npm
-          cache-dependency-path: host/package-lock.json
       - run: npm ci
-        working-directory: host
-      - run: npm run contracts:check -- --app ../android
-        working-directory: host
+      - run: npm run contracts:check
       - run: node test/fixtures/go-migration/verify.mjs
-        working-directory: host
       - name: Verify migration credentials with both historical DSH readers
-        working-directory: host
         run: |
           readers="$RUNNER_TEMP/credential-readers"
           for rc in 1 5; do

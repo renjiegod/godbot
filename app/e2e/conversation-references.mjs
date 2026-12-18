@@ -1,5 +1,6 @@
 // Run against a local Go checkout, a local relay and a disposable emulator.
-// Set GODBOT_SRC, GODBOT_RELAY_BIN, ANDROID_SERIAL and optionally GODBOT_E2E_APK.
+// Set GODBOT_RELAY_BIN, ANDROID_SERIAL and optionally GODBOT_E2E_APK.
+import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
@@ -10,8 +11,8 @@ import { adb, field, find, hideKeyboard, install, openUrl, PACKAGE, shell, sleep
 
 const app = fileURLToPath(new URL('../', import.meta.url))
 const apk = process.env.GODBOT_E2E_APK ?? join(app, 'android/app/build/outputs/apk/release/app-release.apk')
-const source = process.env.GODBOT_SRC
-assert.ok(source && process.env.GODBOT_RELAY_BIN, 'Set GODBOT_SRC and GODBOT_RELAY_BIN')
+const source = hostSource
+assert.ok(process.env.GODBOT_RELAY_BIN, 'Set GODBOT_RELAY_BIN')
 assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/, 'Select a disposable Android emulator')
 assert.equal(shell('getprop ro.kernel.qemu').trim(), '1')
 const moduleOf = name => import(pathToFileURL(resolve(source, 'test/e2e', name + '.mjs')).href)
