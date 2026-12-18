@@ -231,6 +231,6 @@ func (r *Runtime) commitSecretRequest(ctx context.Context, id, value string, all
 		_ = r.cfg.Vault.Delete(obsolete)
 	}
 	vault.entries = next
-	vault.publishLegacy(raw)
+	vault.publishSecrets(raw)
 	return entry, notes, nil
 }

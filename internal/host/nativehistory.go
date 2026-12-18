@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
@@ -65,6 +66,7 @@ func (r *Runtime) NativeTurns(ctx context.Context, sessionID string) []team.Nati
 	if err != nil {
 		history = nil
 	}
+	redact := r.redactLog
 	turns := make([]team.NativeTurn, 0, len(history))
 	for _, turn := range history {
 		native := team.NativeTurn{}
@@ -72,7 +74,7 @@ func (r *Runtime) NativeTurns(ctx context.Context, sessionID string) []team.Nati
 			native.StartedAt = at
 		}
 		for _, event := range turn.Events {
-			native.Events = append(native.Events, nativeRow(event))
+			native.Events = append(native.Events, secrets.RedactDeep(nativeRow(event), redact).(map[string]any))
 		}
 		turns = append(turns, native)
 	}

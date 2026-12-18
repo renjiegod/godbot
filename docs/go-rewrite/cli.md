@@ -96,6 +96,16 @@ Codex/ACP 客户端的结构；代码按 Godbot 的 JS 行为重写，文件头�
 常见安装目录，再叠加定义自带的变量和宿主的启动配置；账号的私有 HOME（0700）优先，Claude 另设 `CLAUDE_CONFIG_DIR`、Codex 另设
 `CODEX_HOME`。
 
+### Bot 授权的密钥
+
+`Runner.Start` 每轮读取该会话所属 Bot 的最新授权。Codex app-server、Claude Code 和 ACP（含 Antigravity、OpenCode）使用相同的启动环境。持密的引擎只属于当前会话。变量名和值均未变化时可复用，新授权、轮换或撤权会在下一轮关闭旧进程并按原生会话绑定恢复。密钥不会进入 `Record`、进程参数或全局环境。沙箱、独立账号、登录、探测、辅助请求和手动终端不通过这条路径注入密钥。
+
+已启动的进程无法原地修改环境。授权变化不会立即中断当前回合，下一轮换进程时该 CLI 的后台作业可能停止。紧急撤权还需停止相关任务并在服务商处吊销密钥。
+
+宿主对 CLI 报告的事件、回传工具输出及诊断信息脱敏。第三方 CLI 自己控制 Shell 环境、原生历史和模型请求。即使工作台只显示 `[REDACTED]`，命令原始输出也可能已经到达模型。只用可信工具，避免打印环境或请求头。Codex 的 `shell_environment_policy` 等用户设置仍可过滤变量，宿主不会覆盖这些策略。
+
+`go test -race ./internal/cli -run 'TestNativeSecretEnvironmentAcrossCLIs|TestCLISecretOutput'` 使用模拟协议端和真实子 Shell。`node scripts/e2e.mjs --host go --case PRIVATE-SECRETS --strict` 覆盖密钥卡片、隔离、重启、撤权与明文扫描。
+
 ## 7. 执行历史
 
 Claude Code 读账号配置目录下与工作目录对应的那一个转录文件（不跨项目搜索、不跟随符号链接）；Codex 用 `thread/read` 读绑定的线程，

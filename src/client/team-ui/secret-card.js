@@ -1,9 +1,9 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-// Secret cards: a Bot's request_secret shows a card where the user types a key the
-// Bot never sees, or lets the Bot use a key that is already saved. The settings page
+// Secret cards let the user grant a Bot a new or previously saved key. The settings page
 // lists the saved keys and who may use them. Values only ever travel from these
 // inputs to the host; nothing here reads one back.
 import { createElement as h, useEffect, useId, useRef, useState } from 'react'
+import { standaloneHost } from '#godbot-client-platform'
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from './icons.js'
 import { BotAvatar, BotMark } from './mark.js'
 import { contentText, currentPart } from './text.js'
@@ -123,7 +123,9 @@ export function SecretCard({ sessionId, bot, request, roster, actions, inline = 
       h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value, onChange: next => { hold(); setValue(next) }, onEnter: save, label: t('Value of {name}', { name: request.name }), autoFocus: replacing })),
       request.kind === 'fill' ? h(ScopeSwitch, { value: scope, onChange: next => { hold(); setScope(next) }, bot }) : null) : null,
     h('div', { className: 'bt-secret-note', id: noteId },
-      t("{bot} never sees the value. It reaches {bot}'s shell as ", { bot: bot.name }), h('code', null, `$DSH_SECRET_${request.name}`), '.',
+      standaloneHost
+        ? t('Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.', { bot: bot.name, name: request.name })
+        : h('span', null, t("{bot} never sees the value. It reaches {bot}'s shell as ", { bot: bot.name }), h('code', null, '$DSH_SECRET_' + request.name), '.'),
       filling && value !== '' && !long ? t(' At least {count} characters.', { count: MIN_VALUE }) : ''),
     warn,
     error ? h('div', { className: 'bt-secret-error', role: 'alert' }, error) : null,
@@ -372,8 +374,10 @@ export function SecretsPage({ roster, actions, run, Section }) {
   return [
     h(SecretStoreCard, { key: 'store', store: roster.secretStore, actions, run, Section }),
     h('p', { key: 'about', className: 'bt-secret-about' },
-      t('Keys your Bots asked for. Bots never see the values: they use them as '), h('code', null, '$DSH_SECRET_NAME'),
-      t(' in their shell, and every value is replaced by '), h('code', null, '[secret:NAME]'), t(' before anything goes to a model.')),
+      standaloneHost
+        ? t('Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.')
+        : h('span', null, t('Keys your Bots asked for. Bots never see the values: they use them as '), h('code', null, '$DSH_SECRET_NAME'),
+          t(' in their shell, and every value is replaced by '), h('code', null, '[secret:NAME]'), t(' before anything goes to a model.'))),
     h(Section, { key: 'list', title: t('Secrets · {count}', { count: secrets.length }), action: addBtn },
       secrets.length === 0 && !adding ? h('div', { className: 'bt-set-row' }, h('span', { className: 'bt-set-hint' }, t('No keys yet. When a Bot needs one, it shows a card in its chat.'))) : null,
       secrets.map(secret => h(SecretRow, { key: secret.name, secret, roster, actions, run, open: open === secret.name, onToggle: () => setOpen(open === secret.name ? null : secret.name) })),

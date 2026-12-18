@@ -1353,6 +1353,8 @@ var init_ja = __esm({
       "{name} needs a key": "{name} にはシークレットが必要です",
       "Saved for {scope}": "保存しました（対象: {scope}）",
       "Value of {name}": "{name} の値",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot} が実行するプログラムは環境変数 {name} を読み取れます。ローカル CLI は出力をモデルに送信する場合があります。信頼できるツールにのみ許可してください。",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "許可されたシェルとローカル CLI はキー名と同じ環境変数を受け取ります。Godbot は出力内の既知の値を隠します。外部ツールが独自にログを保存する場合があります。",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} がこの値を直接見ることはありません。{bot} のシェルには次の環境変数として渡されます: ",
       " At least {count} characters.": " {count} 文字以上で入力してください。",
       "At least {count} characters.": "{count} 文字以上で入力してください。",
@@ -3942,6 +3944,8 @@ var init_ko = __esm({
       "{name} needs a key": "{name}에 시크릿이 필요합니다",
       "Saved for {scope}": "저장됨 · 사용 범위: {scope}",
       "Value of {name}": "{name}의 값",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot}이 실행하는 프로그램은 환경 변수 {name}을 읽을 수 있습니다. 로컬 CLI는 명령 출력을 모델에 보낼 수 있습니다. 신뢰하는 도구에만 권한을 부여하세요.",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "허용된 셸과 로컬 CLI는 키 이름과 같은 환경 변수를 받습니다. Godbot은 출력에서 알려진 값을 숨깁니다. 외부 도구는 자체 로그를 저장할 수 있습니다.",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot}은(는) 실제 값을 볼 수 없으며, {bot}의 셸에 다음 환경 변수로 전달됩니다: ",
       " At least {count} characters.": " 최소 {count}자 이상이어야 합니다.",
       "At least {count} characters.": "최소 {count}자 이상이어야 합니다.",
@@ -6543,6 +6547,8 @@ var init_es = __esm({
       "{name} needs a key": "{name} necesita una clave",
       "Saved for {scope}": "Guardado para {scope}",
       "Value of {name}": "Valor de {name}",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "Los programas de {bot} pueden leer {name}. Las CLI locales pueden enviar la salida al modelo. Autoriza solo herramientas de confianza.",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "Los shells y las CLI locales autorizados reciben las claves por nombre. Godbot oculta los valores conocidos en su salida. Las herramientas externas pueden guardar sus propios registros.",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} nunca ve el valor. Llega al terminal de {bot} como ",
       " At least {count} characters.": " Al menos {count} caracteres.",
       "At least {count} characters.": "Al menos {count} caracteres.",
@@ -9111,6 +9117,8 @@ var init_fr = __esm({
       "{name} needs a key": "{name} a besoin d’une clé",
       "Saved for {scope}": "Enregistré pour {scope}",
       "Value of {name}": "Valeur de {name}",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "Les programmes de {bot} peuvent lire {name}. Les CLI locales peuvent envoyer la sortie au modèle. Réservez cet accès aux outils fiables.",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "Les shells et les CLI locales autorisés reçoivent les clés sous leur nom. Godbot masque les valeurs connues dans ses sorties. Les outils externes peuvent conserver leurs propres journaux.",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} ne voit jamais la valeur. Elle est transmise au shell de {bot} sous la forme ",
       " At least {count} characters.": " Au moins {count} caractères.",
       "At least {count} characters.": "Au moins {count} caractères.",
@@ -11700,6 +11708,8 @@ var init_de = __esm({
       "{name} needs a key": "{name} benötigt einen Schlüssel",
       "Saved for {scope}": "Gespeichert für {scope}",
       "Value of {name}": "Wert von {name}",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "Programme von {bot} können {name} lesen. Lokale CLIs können Befehlsausgaben an ihr Modell senden. Erteile nur vertrauenswürdigen Tools Zugriff.",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "Autorisierte Shells und lokale CLIs erhalten Schlüssel unter ihrem Namen. Godbot maskiert bekannte Werte in der Ausgabe. Externe Tools können eigene Protokolle führen.",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} sieht den Wert nie im Klartext. Er wird in der Shell von {bot} bereitgestellt als ",
       " At least {count} characters.": " Mindestens {count} Zeichen.",
       "At least {count} characters.": "Mindestens {count} Zeichen.",
@@ -15256,6 +15266,8 @@ var init_i18n = __esm({
       "{name} needs a key": "{name} 需要一个密钥",
       "Saved for {scope}": "已保存，可用范围：{scope}",
       "Value of {name}": "{name} 的值",
+      "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot} 运行的程序可以读取环境变量 {name}。本机 CLI 可能把命令输出发给模型。请只授权给可信工具。",
+      "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "获授权的 Shell 和本机 CLI 会按密钥原名读取环境变量。Godbot 会在输出中隐藏已知密钥，外部工具可能另存日志。",
       "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} 永远看不到这个值。它会作为下面的环境变量进入 {bot} 的 shell：",
       " At least {count} characters.": " 至少 {count} 个字符。",
       "At least {count} characters.": "至少 {count} 个字符。",
@@ -23580,9 +23592,7 @@ function SecretCard({ sessionId, bot, request: request4, roster, actions, inline
     (0, import_react24.createElement)(
       "div",
       { className: "bt-secret-note", id: noteId },
-      t("{bot} never sees the value. It reaches {bot}'s shell as ", { bot: bot.name }),
-      (0, import_react24.createElement)("code", null, `$DSH_SECRET_${request4.name}`),
-      ".",
+      standaloneHost ? t("Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.", { bot: bot.name, name: request4.name }) : (0, import_react24.createElement)("span", null, t("{bot} never sees the value. It reaches {bot}'s shell as ", { bot: bot.name }), (0, import_react24.createElement)("code", null, "$DSH_SECRET_" + request4.name), "."),
       filling && value !== "" && !long ? t(" At least {count} characters.", { count: MIN_VALUE }) : ""
     ),
     warn,
@@ -23914,11 +23924,15 @@ function SecretsPage({ roster, actions, run: run2, Section: Section3 }) {
     (0, import_react24.createElement)(
       "p",
       { key: "about", className: "bt-secret-about" },
-      t("Keys your Bots asked for. Bots never see the values: they use them as "),
-      (0, import_react24.createElement)("code", null, "$DSH_SECRET_NAME"),
-      t(" in their shell, and every value is replaced by "),
-      (0, import_react24.createElement)("code", null, "[secret:NAME]"),
-      t(" before anything goes to a model.")
+      standaloneHost ? t("Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.") : (0, import_react24.createElement)(
+        "span",
+        null,
+        t("Keys your Bots asked for. Bots never see the values: they use them as "),
+        (0, import_react24.createElement)("code", null, "$DSH_SECRET_NAME"),
+        t(" in their shell, and every value is replaced by "),
+        (0, import_react24.createElement)("code", null, "[secret:NAME]"),
+        t(" before anything goes to a model.")
+      )
     ),
     (0, import_react24.createElement)(
       Section3,
@@ -23933,6 +23947,7 @@ var import_react24, MIN_VALUE, NONE, KeyIcon, LockIcon, WarnIcon, MASK_BY_CSS, i
 var init_secret_card = __esm({
   "src/client/team-ui/secret-card.js"() {
     import_react24 = require("react");
+    init_dsh_platform();
     init_icons2();
     init_mark();
     init_text();

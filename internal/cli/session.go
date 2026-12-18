@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/sandbox"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -41,6 +43,7 @@ type Launch struct {
 	Env     map[string]string
 	Account *Account
 	guest   *sandbox.Execution
+	grants  map[string]string // private to a single conversation; never serialized
 }
 
 // OpenOptions opens one CLI conversation.
@@ -128,11 +131,12 @@ type Engine struct {
 	Def    Definition
 	Launch Launch
 	proto  protocol
+	mask   secrets.Masker
 }
 
 // NewEngine prepares an engine; nothing starts until a conversation opens.
 func NewEngine(def Definition, launch Launch) (*Engine, error) {
-	e := &Engine{Def: def, Launch: launch}
+	e := &Engine{Def: def, Launch: launch, mask: secrets.MaskValues(launch.grants)}
 	switch def.Kind {
 	case KindClaude:
 		e.proto = newClaudeProto(e)
@@ -174,6 +178,7 @@ func (e *Engine) env(extra map[string]string) ([]string, error) {
 	for key, value := range e.Launch.Env {
 		merged[key] = value
 	}
+	maps.Copy(merged, e.Launch.grants)
 	for key, value := range extra {
 		merged[key] = value
 	}
@@ -270,8 +275,14 @@ func (e *Engine) Open(ctx context.Context, o OpenOptions, onEvent func(Event)) (
 	}
 	s := &Session{engine: e, kind: e.Def.Kind, signIn: e.Def.SignIn, out: newQueue[Event](),
 		onEvent: onEvent, interactions: map[string]*pendingRequest{}, delivered: make(chan struct{})}
+	s.redact.mask = e.mask
 	if o.MCP != nil {
 		s.redact.secrets = []string{o.MCP.Token}
+	}
+	if note := o.OnDiagnostic; note != nil && len(e.mask) > 0 {
+		o.OnDiagnostic = func(text string, fields map[string]any) {
+			note(e.mask.Command(text), secrets.RedactDeep(fields, e.mask.Command).(map[string]any))
+		}
 	}
 	n, err := retryMissingCatalog(ctx, o.OnDiagnostic, func() (native, error) {
 		// Notifications from an abandoned open must not reach the next one.
@@ -362,7 +373,7 @@ func (s *Session) deliver() {
 
 // emit queues an event for delivery; callers hold s.mu, so wire order is kept.
 func (s *Session) emit(e Event) {
-	s.out.push(s.redact.event(e))
+	s.redact.emit(e, s.out.push)
 }
 
 func (s *Session) receive(event rawEvent) {
@@ -901,7 +912,7 @@ func (s *Session) Tasks() []BackgroundTask {
 	if !ok || s.Dead() {
 		return nil
 	}
-	return t.backgroundTasks()
+	return s.redact.tasks(t.backgroundTasks())
 }
 
 func (s *Session) listed(taskID string, output bool) (tasker, bool) {
@@ -925,7 +936,9 @@ func (s *Session) TaskOutput(ctx context.Context, taskID string) (TaskOutput, er
 	if !ok {
 		return TaskOutput{}, ErrTaskEnded
 	}
-	return t.taskOutput(ctx, taskID)
+	result, err := t.taskOutput(ctx, taskID)
+	result.Output = s.redact.mask.Command(result.Output)
+	return result, maskedError(s.redact.mask, err)
 }
 
 // StopTask stops a listed background task; the CLI tells its model it was

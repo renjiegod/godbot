@@ -2,8 +2,10 @@ package secrets
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -231,7 +233,7 @@ func TestPlaceholders(t *testing.T) {
 			t.Fatalf("NormalizeName(%q) = %q, want %q", raw, got, want)
 		}
 	}
-	if EnvName("A") != "DSH_SECRET_A" || !NamePattern.MatchString("API_KEY_2") || NamePattern.MatchString("2KEY") {
+	if EnvName("A") != "A" || !NamePattern.MatchString("API_KEY_2") || NamePattern.MatchString("2KEY") {
 		t.Fatal("names")
 	}
 }
@@ -243,12 +245,14 @@ func TestRedactor(t *testing.T) {
 		{Name: "PIN", Value: "4821"},
 		{Name: "QUOTE", Value: `pa"ss/word x`},
 		{Name: "TINY", Value: "abc"},
+		{Name: "PREFIX", Value: "[REDACTED]-fixture"},
 	})
 	for input, want := range map[string]string{
-		"key=supersecret-value-2 and supersecret-value": "key=[secret:LONGER] and [secret:LONG]",
-		"pin 4821, not 148210 or x4821":                 "pin [secret:PIN], not 148210 or x4821",
-		`{"p":"pa\"ss/word x"}`:                         `{"p":"[secret:QUOTE]"}`,
-		"q=pa%22ss%2Fword%20x":                          "q=[secret:QUOTE]",
+		"key=supersecret-value-2 and supersecret-value": "key=[REDACTED] and [REDACTED]",
+		"key=[REDACTED]-fixture":                        "key=[REDACTED]",
+		"pin 4821, not 148210 or x4821":                 "pin [REDACTED], not 148210 or x4821",
+		`{"p":"pa\"ss/word x"}`:                         `{"p":"[REDACTED]"}`,
+		"q=pa%22ss%2Fword%20x":                          "q=[REDACTED]",
 		"abc stays":                                     "abc stays",
 		"nothing here":                                  "nothing here",
 	} {
@@ -257,7 +261,7 @@ func TestRedactor(t *testing.T) {
 		}
 	}
 	deep := RedactDeep(map[string]any{"a": []any{"x 4821", 3.0}, "b": "supersecret-value"}, redact)
-	if !reflect.DeepEqual(deep, map[string]any{"a": []any{"x [secret:PIN]", 3.0}, "b": "[secret:LONG]"}) {
+	if !reflect.DeepEqual(deep, map[string]any{"a": []any{"x [REDACTED]", 3.0}, "b": "[REDACTED]"}) {
 		t.Fatalf("RedactDeep = %v", deep)
 	}
 }
@@ -300,5 +304,34 @@ func TestMacKeychain(t *testing.T) {
 	}
 	if _, err := keyring.Get(service, account); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("after Delete: %v", err)
+	}
+}
+
+func TestEncodedSecretsAndChunkBoundaries(t *testing.T) {
+	value := "credential ?/>=&+✓"
+	forms := []string{value, EncodeURLComponent(value), url.QueryEscape(value), strings.ToLower(EncodeURLComponent(value))}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding, base64.URLEncoding, base64.RawURLEncoding} {
+		forms = append(forms, enc.EncodeToString([]byte(value)))
+	}
+	mask := NewMasker([]Named{{Name: "TEST_KEY", Value: value}})
+	for i, form := range forms {
+		if mask.Redact("header="+form) != "header=[REDACTED]" {
+			t.Errorf("form %d unmasked", i)
+		}
+		for cut := 0; cut <= len(form); cut++ {
+			left, tail := mask.Split(form[:cut])
+			right, tail := mask.Split(tail + form[cut:])
+			if left+right+mask.Command(tail) != Redacted {
+				t.Fatalf("form %d, cut %d", i, cut)
+			}
+		}
+	}
+}
+
+func TestNativeNamesDoNotChangeLaunchSettings(t *testing.T) {
+	for _, name := range []string{"HOME", "PATH", "LD_PRELOAD", "BASH_ENV", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "GODBOT_MCP_TOKEN", "CODEX_HOME", "DSH_SECRET_KEY", "BAD=NAME"} {
+		if len(Environment([]Named{{Name: name, Value: "fixture"}})) != 0 {
+			t.Errorf("reserved name %s reached process", name)
+		}
 	}
 }

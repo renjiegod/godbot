@@ -40,14 +40,9 @@ func (x *Executor) desktopToolsForStep(step *turns.Step, binding Binding) []agen
 	}
 	var tools []agent.Tool
 	selected := x.cfg.Loop.DesktopToolsForStep(step, binding.Route)
-	if x.cfg.SecretCommand != nil && binding.Account == nil {
-		if tool := x.cfg.SecretCommand(step.SessionID); tool != nil {
-			selected = append(slices.Clone(selected), tool)
-		}
-	}
 	for _, tool := range selected {
 		schema := tool.Definition()
-		if schema.Name != agent.DesktopWindowToolName && schema.Name != "run_with_secret" {
+		if schema.Name != agent.DesktopWindowToolName {
 			continue
 		}
 		tools = append(tools, agent.ToolFunc{Schema: schema, Run: func(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {

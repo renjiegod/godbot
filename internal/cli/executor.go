@@ -18,6 +18,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/sandbox"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -81,8 +82,6 @@ type ExecutorConfig struct {
 	TeamTool func(name string) bool
 	// PhoneScope rotates the loopback tool server for each direct phone grant.
 	PhoneScope func(sessionID string) string
-	// SecretCommand is bound only to a private, direct local CLI step.
-	SecretCommand func(sessionID string) agent.Tool
 	// Bridge is the schema the team server lists a tool with (a connector tool's
 	// expanded input schema); false leaves the tool out (one the CLI transport
 	// cannot express). Nil lists every TeamTool as it is.
@@ -855,10 +854,21 @@ func (x *Executor) teamCall(ctx context.Context, sessionID, scope string, call T
 	}
 	release := x.runner.holdStall(sessionID)
 	defer release()
+	// These MCP calls become assistant tool blocks in the session log.
+	// Keep a native CLI's accidental echoes out of the log and its receipts,
+	// including late results after the granted value has been rotated.
+	var mask secrets.Masker
+	if live := x.runner.get(sessionID); live != nil && live.engine != nil {
+		mask = live.engine.mask
+		if len(mask) != 0 {
+			call.Arguments = secrets.RedactJSON(call.Arguments, mask.Redact)
+		}
+	}
 	tc := &teamCall{TeamCall: call, ctx: ctx, reply: make(chan TeamResult)}
 	lt.push(item{call: tc})
 	select {
 	case result := <-tc.reply:
+		result.Text = mask.Redact(result.Text)
 		return result
 	case <-ctx.Done():
 		return TeamResult{Text: "the call was cancelled", IsError: true}

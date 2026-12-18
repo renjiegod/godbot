@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -387,11 +388,43 @@ func claudeToolResult(block map[string]json.RawMessage, details map[string]json.
 // configuration in tool or error output.
 type redactor struct {
 	secrets []string
+	mask    secrets.Masker
+	pending Event
+	tools   map[string]string
 }
 
 var turnKey = regexp.MustCompile(`gbturn_[a-f0-9]{48}`)
 
-func (r redactor) event(e Event) Event {
+func (r *redactor) event(e Event) Event {
+	if len(r.mask) != 0 {
+		e.Text, e.Detail = r.mask.Command(e.Text), r.mask.Command(e.Detail)
+		e.Tool = r.tool(e.Tool)
+		if e.Background != nil {
+			bg := *e.Background
+			bg.Text, bg.Tool = r.mask.Command(bg.Text), r.tool(bg.Tool)
+			e.Background = &bg
+		}
+		if e.Request != nil {
+			request := maskObject(r.mask, e.Request)
+			request.ID, request.Kind = e.Request.ID, e.Request.Kind
+			e.Request = request
+		}
+		if e.End != nil {
+			end := *e.End
+			end.Error = maskFailure(r.mask, end.Error)
+			if end.Reason != nil {
+				cause := *end.Reason
+				cause.Reason = r.mask.Redact(cause.Reason)
+				end.Reason = &cause
+			}
+			e.End = &end
+		}
+		e.Failure = maskFailure(r.mask, e.Failure)
+		e.Tasks = r.tasks(e.Tasks)
+		if e.Meta != nil {
+			e.Meta = secrets.RedactDeep(e.Meta, r.mask.Command).(map[string]any)
+		}
+	}
 	raw, err := json.Marshal(e)
 	if err != nil {
 		return e

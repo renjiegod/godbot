@@ -33,7 +33,7 @@ Use message_bot when a Bot needs to act or needs a fact. Include the task and a 
 For remote Bots use the full godbot://bot/ address from the picker or list_bots. Reuse it on follow-up. Omit work_intent across machines. Only set conversation from a receipt for that Bot.
 [Reply from …] closes the exchange. Report relevant results to the user. Do not thank or answer the sender.
 For your personal skills call read_bot_skill with no arguments to list skills and find their directory. For edits read by name first and use save_bot_skill with complete SKILL.md and matching name and description in frontmatter. Project, CLI and shared skills are separate.
-Use request_secret for credentials, never ask for them in chat or print them. Use the returned environment variable. list_secrets lists names.
+Use request_secret for credentials, never ask in chat. Trusted shell commands read authorized keys by name from the environment. Never print values or put them in arguments, logs, files or messages. list_secrets lists names.
 Only automation creates durable reminders, schedules or future checks. Confirm only after creation.
 </team>`
 	promptDelegated = `<delegation>

@@ -8,7 +8,7 @@ package tools
 // after a short grace the command moves to the background (core/steer.js). A
 // command runs in a fresh `bash -c` in its workdir, confined by the session's
 // sandbox mode when a runner is present, with the Bot's secrets as
-// DSH_SECRET_<NAME>.
+// native environment variables.
 
 import (
 	"bytes"
@@ -25,6 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 // MaxOutputBytes is how much of each stream a foreground result keeps
@@ -74,7 +75,7 @@ type SandboxFacts struct {
 
 // process is one running command.
 type process struct {
-	redact   func(string) string
+	mask     secrets.Masker
 	cmd      *exec.Cmd
 	mu       sync.Mutex
 	stdout   bytes.Buffer
@@ -91,18 +92,30 @@ type streamWriter struct {
 	p       *process
 	h       *JobHandle
 	channel string
+	pending string
 }
 
-func (w streamWriter) Write(b []byte) (int, error) {
+// Mask before the first job read or spill. Each pipe keeps its own
+// incomplete suffix until the next write, even across job_output calls.
+func (w *streamWriter) Write(b []byte) (int, error) {
+	text, pending := w.p.mask.Split(w.pending + string(b))
+	w.pending = pending
+	w.emit(text)
+	return len(b), nil
+}
+
+func (w *streamWriter) emit(text string) {
+	if text == "" {
+		return
+	}
 	w.p.mu.Lock()
 	if w.channel == "stderr" {
-		w.p.stderr.Write(b)
+		w.p.stderr.WriteString(text)
 	} else {
-		w.p.stdout.Write(b)
+		w.p.stdout.WriteString(text)
 	}
 	w.p.mu.Unlock()
-	w.h.Write(w.channel, string(b))
-	return len(b), nil
+	w.h.Write(w.channel, text)
 }
 
 func (s *Set) bash(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
@@ -141,12 +154,14 @@ func (s *Set) bash(ctx context.Context, call agent.ToolCall) (agent.ToolResult, 
 		timeout = time.Duration(*args.TimeoutMS) * time.Millisecond
 	}
 	timeout = min(timeout, 10*time.Minute)
-	variables, redact := s.secretEnv(ctx, call.SessionID)
-	env := append(withoutSecretEnv(s.cfg.Env()), variables...)
+	env, mask, err := s.shellEnv(ctx, call.SessionID)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
 	var proc *process
-	spec := JobSpec{Redact: redact, Owner: call.SessionID, Kind: "bash", Label: args.Command, ToolCall: &JobToolCall{CallID: call.CallID, RootCallID: call.CallID},
+	spec := JobSpec{Owner: call.SessionID, Kind: "bash", Label: mask.Redact(args.Command), ToolCall: &JobToolCall{CallID: call.CallID, RootCallID: call.CallID},
 		Append: call.Append, Watch: !args.RunInBackground, Start: func(h *JobHandle) (<-chan JobOutcome, func(string)) {
-			proc = &process{redact: redact}
+			proc = &process{mask: mask}
 			return s.spawn(proc, h, args.Command, workdir, env, policy)
 		}}
 	if ctx.Err() != nil {
@@ -223,8 +238,9 @@ func (s *Set) spawn(proc *process, h *JobHandle, command, workdir string, env []
 	cmd.Dir = workdir
 	cmd.Env = env
 	cmd.Stdin = nil
-	cmd.Stdout = streamWriter{proc, h, "stdout"}
-	cmd.Stderr = streamWriter{proc, h, "stderr"}
+	stdout := &streamWriter{p: proc, h: h, channel: "stdout"}
+	stderr := &streamWriter{p: proc, h: h, channel: "stderr"}
+	cmd.Stdout, cmd.Stderr = stdout, stderr
 	proc.cmd = cmd
 	if err := startGroup(cmd); err != nil {
 		proc.err = err
@@ -254,6 +270,8 @@ func (s *Set) spawn(proc *process, h *JobHandle, command, workdir string, env []
 	go func() {
 		err := cmd.Wait()
 		close(exited)
+		stdout.emit(proc.mask.Command(stdout.pending))
+		stderr.emit(proc.mask.Command(stderr.pending))
 		proc.mu.Lock()
 		defer proc.mu.Unlock()
 		var exitErr *exec.ExitError
@@ -360,16 +378,8 @@ func (s *Set) foregroundResult(call agent.ToolCall, proc *process, cwd string, p
 	if proc.err != nil && proc.cmd != nil && proc.cmd.Process == nil {
 		return agent.ToolResult{}, fmt.Errorf("bash could not start: %w", proc.err)
 	}
-	// Redact before truncation and before any spill to disk, even if the
-	// key was revoked while the command was running.
-	clean := func(b *bytes.Buffer) []byte {
-		if proc.redact == nil {
-			return b.Bytes()
-		}
-		return []byte(proc.redact(b.String()))
-	}
-	stdout := s.stream(call, "stdout", clean(&proc.stdout))
-	stderr := s.stream(call, "stderr", clean(&proc.stderr))
+	stdout := s.stream(call, "stdout", proc.stdout.Bytes())
+	stderr := s.stream(call, "stderr", proc.stderr.Bytes())
 	value := ShellResult{Kind: "foreground", Cwd: cwd, Stdout: &stdout, Stderr: &stderr, Stopped: proc.stopped, TimedOut: proc.timedOut > 0}
 	if proc.timedOut > 0 {
 		value.TimeoutMS = proc.timedOut.Milliseconds()
@@ -450,4 +460,4 @@ func streamText(stream StreamResult) string {
 	return stream.Text + "\n[output truncated; full output: " + path + "]"
 }
 
-var _ io.Writer = streamWriter{}
+var _ io.Writer = (*streamWriter)(nil)

@@ -346,7 +346,7 @@ func TestP6Connectors(t *testing.T) {
 	}
 	send("TICKET echo imported-1")
 	got := h.ticketReply(lead.id, "imported-1")
-	if strings.Contains(got, headerValue) || !strings.Contains(got, "[secret:CONNECTOR_IMPORTED_HEAD_X_FIXTURE_KEY]") {
+	if strings.Contains(got, headerValue) || !strings.Contains(got, "[REDACTED]") {
 		t.Fatalf("the Bot read %q", got)
 	}
 	tickets.mu.Lock()

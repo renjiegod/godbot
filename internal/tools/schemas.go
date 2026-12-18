@@ -70,6 +70,10 @@ func Catalog() *Schemas {
 		for i := range s.Team {
 			tool := &s.Team[i]
 			switch tool.Name {
+			case "request_secret":
+				tool.Description = "Request a credential by its native environment variable name in a secure card in your own chat. Trusted programs can read all authorized keys in ordinary shell commands. Local CLI processes refresh on the next turn. Never put values in arguments or output. A card ends the turn. A saved, authorized key returns its name only."
+			case "list_secrets":
+				tool.Description = "List saved key names, purposes, scopes and the native shell variable names available to this Bot. Never returns values."
 			case "list_bots":
 				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
 			case "message_bot":

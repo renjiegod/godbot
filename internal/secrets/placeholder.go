@@ -5,8 +5,11 @@
 package secrets
 
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"regexp"
 	"sort"
 	"strings"
@@ -14,7 +17,7 @@ import (
 	"unicode/utf8"
 )
 
-// EnvPrefix is the environment prefix of a secret inside a Bot's shell.
+// EnvPrefix is the legacy marker for capability and web_fetch references.
 const EnvPrefix = "DSH_SECRET_"
 
 // Value limits (secrets.js). A value shorter than WholeValue is replaced only
@@ -34,9 +37,6 @@ var (
 	nameEnvPrefix  = regexp.MustCompile(`(?i)^DSH_SECRET_`)
 	nameSeparators = regexp.MustCompile(`[\s-]+`)
 )
-
-// EnvName is the variable a secret has in a Bot's shell.
-func EnvName(name string) string { return EnvPrefix + name }
 
 // NormalizeName turns what a Bot or a user typed into a secret name.
 func NormalizeName(raw string) string {
@@ -89,90 +89,145 @@ type Named struct {
 	Value string
 }
 
+const Redacted = "[REDACTED]"
+
 type redaction struct {
 	value string
-	label string
 	short bool
 }
 
-// Redactor returns a function that replaces every known value in a string with
-// [secret:<NAME>]: longest values first, JSON-escaped and URL-encoded forms too,
-// short values only where no letter or digit touches them.
-func Redactor(entries []Named) func(string) string {
-	return redactor(entries, true)
+// Masker is an immutable snapshot. Keep it for the lifetime of the command,
+// including late output after a key has been rotated or revoked.
+type Masker []redaction
+
+func MaskValues(values map[string]string) Masker {
+	entries := make([]Named, 0, len(values))
+	for name, value := range values {
+		entries = append(entries, Named{Name: name, Value: value})
+	}
+	return NewMasker(entries)
 }
 
-// CommandRedactor also masks a short credential embedded in a longer
-// identifier. A program's output can concatenate a prefix with its key.
-func CommandRedactor(entries []Named) func(string) string {
-	return redactor(entries, false)
-}
-
-func redactor(entries []Named, wordBoundary bool) func(string) string {
-	var pairs []redaction
+func NewMasker(entries []Named) Masker {
+	var pairs Masker
+	seen := make(map[string]bool)
 	for _, entry := range entries {
-		if jsLength(entry.Value) < MinValue {
+		value := entry.Value
+		if jsLength(value) < MinValue {
 			continue
 		}
-		label := "[secret:" + entry.Name + "]"
-		short := wordBoundary && jsLength(entry.Value) < WholeValue
-		pairs = append(pairs, redaction{entry.Value, label, short})
-		escaped := jsonEscaped(entry.Value)
-		if escaped != entry.Value {
-			pairs = append(pairs, redaction{escaped, label, short})
-		}
-		if utf8.ValidString(entry.Value) {
-			if encoded := EncodeURLComponent(entry.Value); encoded != entry.Value && encoded != escaped {
-				pairs = append(pairs, redaction{encoded, label, short})
+		add := func(form string) {
+			if !seen[form] {
+				pairs = append(pairs, redaction{form, jsLength(form) < WholeValue})
+				seen[form] = true
 			}
 		}
+		add(value)
+		add(jsonEscaped(value))
+		if escaped, err := json.Marshal(value); err == nil {
+			add(string(escaped[1 : len(escaped)-1]))
+		}
+		for _, encoded := range []string{EncodeURLComponent(value), url.QueryEscape(value), url.PathEscape(value)} {
+			add(encoded)
+			// Lowercase only escape digits. Literal letters are case sensitive.
+			if strings.Contains(encoded, "%") {
+				b := []byte(encoded)
+				for i := 0; i+2 < len(b); i++ {
+					if b[i] == '%' {
+						copy(b[i:i+3], strings.ToLower(encoded[i:i+3]))
+						i += 2
+					}
+				}
+				add(string(b))
+			}
+		}
+		for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.URLEncoding} {
+			encoded := encoding.EncodeToString([]byte(value))
+			add(encoded)
+			add(strings.TrimRight(encoded, "="))
+		}
 	}
-	sort.SliceStable(pairs, func(i, j int) bool { return len(pairs[i].value) > len(pairs[j].value) })
-	if len(pairs) == 0 {
-		return func(text string) string { return text }
+	sort.Slice(pairs, func(i, j int) bool { return len(pairs[i].value) > len(pairs[j].value) })
+	return pairs
+}
+
+func Redactor(entries []Named) func(string) string { return NewMasker(entries).Redact }
+
+// Redact avoids masking short substrings of ordinary words in prose.
+func (m Masker) Redact(text string) string {
+	out, _ := m.mask(text, true, true)
+	return out
+}
+
+// Command also masks a short credential embedded in a longer identifier.
+func (m Masker) Command(text string) string {
+	out, _ := m.mask(text, false, true)
+	return out
+}
+
+// Split returns the safe part of a stream and a possible credential prefix.
+// Prepend the prefix to the next chunk, then call Command at end of stream.
+func (m Masker) Split(text string) (string, string) {
+	return m.mask(text, false, false)
+}
+
+func (m Masker) mask(text string, wordBoundary, final bool) (string, string) {
+	if len(m) == 0 || text == "" {
+		return text, ""
 	}
-	return func(text string) string {
+	if final {
 		found := false
-		for _, pair := range pairs {
+		for _, pair := range m {
 			if strings.Contains(text, pair.value) {
 				found = true
 				break
 			}
 		}
 		if !found {
-			return text
+			return text, ""
 		}
-		var out strings.Builder
-		previous := rune(-1)
-		for i := 0; i < len(text); {
-			matched := false
-			for _, pair := range pairs {
-				if !strings.HasPrefix(text[i:], pair.value) {
-					continue
-				}
-				if pair.short {
-					next, _ := utf8.DecodeRuneInString(text[i+len(pair.value):])
-					if isWordRune(previous) || (i+len(pair.value) < len(text) && isWordRune(next)) {
-						continue
-					}
-				}
-				out.WriteString(pair.label)
-				last, _ := utf8.DecodeLastRuneInString(pair.value)
-				previous = last
-				i += len(pair.value)
-				matched = true
-				break
-			}
-			if matched {
+	}
+	var out strings.Builder
+	start := 0
+scan:
+	for i := 0; i < len(text); {
+		for _, pair := range m {
+			if text[i] != pair.value[0] {
 				continue
 			}
-			r, size := utf8.DecodeRuneInString(text[i:])
-			out.WriteString(text[i : i+size])
-			previous = r
-			i += size
+			if !final && len(text)-i < len(pair.value) && strings.HasPrefix(pair.value, text[i:]) {
+				out.WriteString(text[start:i])
+				return out.String(), text[i:]
+			}
+			if !strings.HasPrefix(text[i:], pair.value) {
+				continue
+			}
+			if wordBoundary && pair.short {
+				before, _ := utf8.DecodeLastRuneInString(text[:i])
+				after, _ := utf8.DecodeRuneInString(text[i+len(pair.value):])
+				if isWordRune(before) || isWordRune(after) {
+					continue
+				}
+			}
+			out.WriteString(text[start:i])
+			out.WriteString(Redacted)
+			i += len(pair.value)
+			start = i
+			continue scan
 		}
-		return out.String()
+		// Preserve existing markers, but first check for a longer value that
+		// itself starts with the marker.
+		if strings.HasPrefix(text[i:], Redacted) {
+			i += len(Redacted)
+			continue
+		}
+		i++
 	}
+	if start == 0 {
+		return text, ""
+	}
+	out.WriteString(text[start:])
+	return out.String(), ""
 }
 
 func isWordRune(r rune) bool {
@@ -197,6 +252,20 @@ func RedactDeep(value any, redact func(string) string) any {
 	switch typed := value.(type) {
 	case string:
 		return redact(typed)
+	case json.RawMessage:
+		return RedactJSON(typed, redact)
+	case []string:
+		out := make([]string, len(typed))
+		for i, item := range typed {
+			out[i] = redact(item)
+		}
+		return out
+	case map[string]string:
+		out := make(map[string]string, len(typed))
+		for key, item := range typed {
+			out[key] = redact(item)
+		}
+		return out
 	case []any:
 		out := make([]any, len(typed))
 		for i, item := range typed {
@@ -211,6 +280,24 @@ func RedactDeep(value any, redact func(string) string) any {
 		return out
 	}
 	return value
+}
+
+// RedactJSON decodes escaped strings without changing JSON number precision.
+func RedactJSON(raw json.RawMessage, redact func(string) string) json.RawMessage {
+	if len(raw) == 0 {
+		return nil
+	}
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	if !json.Valid(raw) || decoder.Decode(&value) != nil {
+		return json.RawMessage(redact(string(raw)))
+	}
+	out, err := json.Marshal(RedactDeep(value, redact))
+	if err != nil {
+		return nil
+	}
+	return out
 }
 
 // EntryLookup resolves placeholders for one Bot: a name resolves when the Bot may

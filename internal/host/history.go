@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -138,6 +139,9 @@ func (h *execHistory) record(sessionID string, turn int64, row historyRow, seq i
 	var previous historyRow
 	if prior != "" {
 		_ = json.Unmarshal([]byte(prior), &previous)
+	}
+	if mask := h.r.secretStore.mask.Load(); mask != nil && len(*mask) > 0 {
+		row = secrets.RedactDeep(row, mask.Redact).(historyRow)
 	}
 	merged := merge(previous, row)
 	if seq > 0 && row["type"] != "tool" {

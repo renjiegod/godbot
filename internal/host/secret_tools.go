@@ -11,7 +11,7 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-const secretUsage = " Read it from the environment inside the program. On a local CLI use Godbot's run_with_secret tool. If unavailable, stop and report that limitation. Never print, log, save, forward or put the value in command arguments."
+const secretUsage = " Run the trusted program normally. It can read all authorized keys by name from its environment. Local CLIs refresh at the next turn. If a key is missing, report it. Never print, log, save, forward or put values in command arguments."
 
 func (r *Runtime) secretTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	owner := teamView{r}.Owner(call.SessionID)
@@ -31,8 +31,8 @@ func (r *Runtime) secretTool(ctx context.Context, call agent.ToolCall) (agent.To
 			row := e.Metadata()
 			allowed := e.CanUse(owner.BotID) && c.values[e.Name] != ""
 			row["canUse"] = allowed
-			if allowed {
-				row["env"] = secrets.EnvName(e.Name)
+			if env := secrets.EnvName(e.Name); allowed && env != "" {
+				row["env"] = env
 			}
 			rows = append(rows, row)
 		}
@@ -46,6 +46,9 @@ func (r *Runtime) secretTool(ctx context.Context, call agent.ToolCall) (agent.To
 	if !secrets.NamePattern.MatchString(name) {
 		return agent.TextResult("A key name uses capitals, digits, and underscores and starts with a letter."), nil
 	}
+	if secrets.EnvName(name) == "" {
+		return agent.TextResult("This variable is reserved for the runtime. Choose a credential name."), nil
+	}
 	purpose := strings.TrimSpace(args.Purpose)
 	if purpose == "" {
 		return agent.TextResult("Provide a short purpose for this key."), nil
@@ -57,7 +60,7 @@ func (r *Runtime) secretTool(ctx context.Context, call agent.ToolCall) (agent.To
 				return agent.TextResult("This saved key is unavailable. Check Settings → Secrets."), nil
 			}
 			if e.CanUse(owner.BotID) {
-				return agent.TextResult(name + " is already saved. Use " + secrets.EnvName(name) + "." + secretUsage), nil
+				return agent.TextResult(name + " is already saved. Environment variable " + name + "." + secretUsage), nil
 			}
 			kind = "allow"
 		}

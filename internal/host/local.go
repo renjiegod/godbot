@@ -72,6 +72,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 		Runner: cli.RunnerConfig{
 			Stall:     cli.ReplyStall,
 			LaunchFor: func(string, *cli.Account) cli.Launch { return l.launch() },
+			Secrets:   (hostSecrets{r}).Usable,
 			CustomFor: l.customAgents,
 			Context:   r.memory.render,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {
@@ -99,16 +100,6 @@ func newLocalAgents(r *Runtime) *localAgents {
 		SaveRecord:       l.saveRecord,
 		BeforeACPPrompt:  r.beforeACPPrompt,
 		Tools:            r.tools,
-		SecretCommand: func(sessionID string) agent.Tool {
-			if r.set == nil || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat {
-				return nil
-			}
-			env, err := cli.Environment("", nil, nil, nil)
-			if err != nil {
-				return nil
-			}
-			return r.set.SecretCommand(env)
-		},
 		// The team tools, and the connector tools a session may use, expanded for
 		// the CLI (connector-tools.js forStep).
 		PhoneScope: func(id string) string {

@@ -128,22 +128,3 @@ func TestDesktopImagesReachOnlyTheScopedCLITurn(t *testing.T) {
 		t.Fatal("native CLI's old desktop endpoint stayed open after rebinding")
 	}
 }
-
-func TestSecretCommandOnlyOnDirectLocalCLI(t *testing.T) {
-	x := NewExecutor(ExecutorConfig{Loop: agent.New(agent.Config{}), SecretCommand: func(string) agent.Tool { return agent.ToolFunc{Schema: llm.ToolSchema{Name: "run_with_secret"}} }})
-	defer x.Close(context.Background(), false)
-	step := &turns.Step{SessionID: "fixture", Turn: 1, Number: 1}
-	const route = "local-codex-cli"
-	for _, binding := range []Binding{{Route: route, Sandbox: &sandbox.Target{}}, {Route: route, Account: &Account{}}, {Route: "provider"}} {
-		if len(x.desktopToolsForStep(step, binding)) != 0 {
-			t.Fatal("host command offered outside the direct local CLI")
-		}
-	}
-	tools := x.desktopToolsForStep(step, Binding{Route: route})
-	if len(tools) != 1 {
-		t.Fatal("missing scoped command")
-	}
-	if _, err := tools[0].Execute(t.Context(), agent.ToolCall{Name: "run_with_secret", SessionID: "fixture", Turn: 1}); err == nil {
-		t.Fatal("command ran outside a live CLI request")
-	}
-}

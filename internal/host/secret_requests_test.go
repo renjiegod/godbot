@@ -2,7 +2,9 @@ package host
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -244,7 +246,23 @@ func TestSecretStaysOutOfCrossMachineMail(t *testing.T) {
 	if err != nil || len(transport.delivered) != 1 || bytes.Contains(mustJSON(transport.delivered), []byte(marker)) || bytes.Contains(mustJSON(target.engine.InboxRows()), []byte(marker)) {
 		t.Fatal("unexpected cross-machine delivery", err)
 	}
-	if transport.delivered[0].Message != "body [secret:FIXTURE]" {
+	if transport.delivered[0].Message != "body [REDACTED]" {
 		t.Fatal("message was not redacted")
+	}
+}
+
+func TestSecretLogMaskFollowsVaultChanges(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	const name = "LOG_ACCESS_KEY"
+	redact := r.LogRedactor()
+	for _, value := range []string{"initial-test+key /1", "rotated-test+key /2"} {
+		if err := r.setSecret(t.Context(), name, value, "log"); err != nil {
+			t.Fatal(err)
+		}
+		for _, form := range []string{value, base64.StdEncoding.EncodeToString([]byte(value)), url.QueryEscape(value)} {
+			if redact("log "+form) != "log [REDACTED]" {
+				t.Fatal("saved credential reached a host log")
+			}
+		}
 	}
 }

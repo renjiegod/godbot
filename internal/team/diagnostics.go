@@ -18,13 +18,12 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 	"unicode/utf16"
-	"unicode/utf8"
+
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 const (
@@ -33,8 +32,6 @@ const (
 	diagnosticsStackLines    = 8
 	diagnosticsTextMax       = 2000
 	diagnosticsReportEntries = 20
-	secretMinValue           = 4
-	secretWholeValue         = 8
 )
 
 // Shapes of credentials that are not saved keys: provider keys, bearer tokens, and
@@ -63,9 +60,15 @@ func cleanDiagnosticText(text string, redact func(string) string, home string) s
 	if redact != nil {
 		out = redact(out)
 	}
-	for _, c := range credentialPatterns {
-		out = c.pattern.ReplaceAllString(out, c.replacement)
+	// Shape-based fallback rules must not rename a saved-key marker.
+	parts := strings.Split(out, secrets.Redacted)
+	for i, part := range parts {
+		for _, c := range credentialPatterns {
+			part = c.pattern.ReplaceAllString(part, c.replacement)
+		}
+		parts[i] = part
 	}
+	out = strings.Join(parts, secrets.Redacted)
 	if len(home) > 1 {
 		out = strings.ReplaceAll(out, home, "~")
 		// JSON and Windows paths spell the same folder with doubled or forward slashes.
@@ -106,85 +109,10 @@ func utf16Prefix(s string, n int) string {
 	return s
 }
 
-// A secret value the redactor replaces with [secret:NAME].
-type SecretValue struct {
-	Name  string
-	Value string
-}
+type SecretValue = secrets.Named
 
-type redactPair struct {
-	value, label string
-	short        bool
-}
-
-// secretRedactor is the JS redactor(entries): every known value, longest first, in
-// its plain, JSON-escaped and URL-encoded forms; values shorter than 8 characters
-// only as whole words.
 func secretRedactor(entries []SecretValue) func(string) string {
-	var pairs []redactPair
-	for _, e := range entries {
-		if utf16Len(e.Value) < secretMinValue {
-			continue
-		}
-		label := "[secret:" + e.Name + "]"
-		short := utf16Len(e.Value) < secretWholeValue
-		pairs = append(pairs, redactPair{e.Value, label, short})
-		escaped := jsonEscaped(e.Value)
-		if escaped != e.Value {
-			pairs = append(pairs, redactPair{escaped, label, short})
-		}
-		if encoded := encodeURLComponent(e.Value); encoded != e.Value && encoded != escaped {
-			pairs = append(pairs, redactPair{encoded, label, short})
-		}
-	}
-	if len(pairs) == 0 {
-		return nil
-	}
-	sort.SliceStable(pairs, func(i, j int) bool { return len(pairs[i].value) > len(pairs[j].value) })
-	return func(text string) string {
-		if !slices.ContainsFunc(pairs, func(p redactPair) bool { return strings.Contains(text, p.value) }) {
-			return text
-		}
-		// One pass, so a label already written is never matched again.
-		var out strings.Builder
-		for i := 0; i < len(text); {
-			matched := false
-			for _, p := range pairs {
-				if !strings.HasPrefix(text[i:], p.value) {
-					continue
-				}
-				if p.short && (letterOrDigitBefore(text, i) || letterOrDigitAfter(text, i+len(p.value))) {
-					continue
-				}
-				out.WriteString(p.label)
-				i += len(p.value)
-				matched = true
-				break
-			}
-			if !matched {
-				_, size := utf8.DecodeRuneInString(text[i:])
-				out.WriteString(text[i : i+size])
-				i += size
-			}
-		}
-		return out.String()
-	}
-}
-
-func letterOrDigitBefore(s string, i int) bool {
-	if i == 0 {
-		return false
-	}
-	r, _ := utf8.DecodeLastRuneInString(s[:i])
-	return unicode.IsLetter(r) || unicode.IsNumber(r)
-}
-
-func letterOrDigitAfter(s string, i int) bool {
-	if i >= len(s) {
-		return false
-	}
-	r, _ := utf8.DecodeRuneInString(s[i:])
-	return unicode.IsLetter(r) || unicode.IsNumber(r)
+	return secrets.Redactor(entries)
 }
 
 // jsonEscaped is JSON.stringify(value).slice(1, -1).
@@ -195,21 +123,6 @@ func jsonEscaped(value string) string {
 	encoder.Encode(value)
 	out := string(unescapeLineSeparators(bytes.TrimSuffix(buf.Bytes(), []byte("\n"))))
 	return out[1 : len(out)-1]
-}
-
-// encodeURLComponent is the JS encodeUrlComponent: encodeURIComponent with
-// !'()* encoded too.
-func encodeURLComponent(value string) string {
-	var out strings.Builder
-	for _, b := range []byte(value) {
-		switch {
-		case b >= 'A' && b <= 'Z', b >= 'a' && b <= 'z', b >= '0' && b <= '9', b == '-', b == '_', b == '.', b == '~':
-			out.WriteByte(b)
-		default:
-			fmt.Fprintf(&out, "%%%02X", b)
-		}
-	}
-	return out.String()
 }
 
 // DiagnosticEntry is one kept entry: time (ms), level, source, text, optional facts
@@ -450,6 +363,17 @@ func (d *Diagnostics) clean(text string) string {
 	return cleanDiagnosticText(text, d.redact, d.home)
 }
 
+// MaskSaved is for process logs, where non-secret fields (e.g. a local
+// first-login URL) must be retained.
+func (d *Diagnostics) MaskSaved(text string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.redact != nil {
+		return d.redact(text)
+	}
+	return text
+}
+
 // Clean removes saved secret values, credential shapes and the home folder from
 // a text, as every entry is cleaned.
 func (d *Diagnostics) Clean(text string) string {
@@ -478,10 +402,7 @@ func (d *Diagnostics) Note(text string, fields map[string]any) DiagnosticEntry {
 		if value == nil || value == "" {
 			continue
 		}
-		if s, ok := value.(string); ok {
-			value = d.clean(s)
-		}
-		entry[key] = value
+		entry[key] = secrets.RedactDeep(value, d.clean)
 	}
 	entry["text"] = d.clean(text)
 	// Frames only: the first line repeats the message, which is already the text.
@@ -556,7 +477,7 @@ func (d *Diagnostics) Entries() []DiagnosticEntry {
 	for i, entry := range list {
 		copied := DiagnosticEntry{}
 		for key, value := range entry {
-			copied[key] = value
+			copied[key] = secrets.RedactDeep(value, d.clean)
 		}
 		copied["text"] = d.clean(jsText(entry["text"]))
 		if stack := jsTruthyText(entry["stack"]); stack != "" {
