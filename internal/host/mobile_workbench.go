@@ -20,10 +20,11 @@ import (
 // listeners and feed must never become the phone team's defaults. Sessions
 // continue running when the phone selects a Bot on a different computer.
 type mobileWorkbenches struct {
-	mu     sync.Mutex
-	teams  map[string]*mobileTeam
-	calls  sync.WaitGroup
-	closed bool
+	opening sync.Map // workspace key → *sync.Mutex, serializes first connection with offline edits
+	mu      sync.Mutex
+	teams   map[string]*mobileTeam
+	calls   sync.WaitGroup
+	closed  bool
 }
 
 type mobileTeam struct {
@@ -67,6 +68,13 @@ func (r *Runtime) serveMobile(ctx context.Context, peer link.Request, call func(
 	return call(entry, entry.runtime.phoneRPC)
 }
 
+func (m *mobileWorkbenches) lockHome(key string) func() {
+	lock, _ := m.opening.LoadOrStore(key, &sync.Mutex{})
+	mu := lock.(*sync.Mutex)
+	mu.Lock()
+	return mu.Unlock
+}
+
 func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	// The home key includes both the authenticated account and the phone's
 	// link identity. Names, request payloads and rotating tunnel IDs play no role.
@@ -75,6 +83,7 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	r.updateDrain.RLock()
 	defer r.updateDrain.RUnlock()
 	m := &r.mobile
+	defer m.lockHome(key)()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.closed || r.updateDraining {
@@ -83,7 +92,7 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	entry := m.teams[key]
 	if entry == nil {
 		var err error
-		entry, err = r.openMobile(peer, filepath.Join(r.home.Dir, "mobile-workbenches", key))
+		entry, err = r.openMobile(peer, filepath.Join(r.home.Dir, mobileHomes, key))
 		if err != nil {
 			r.warn("godbot: could not open mobile workbench: %s", err)
 			return nil, &link.CallError{Code: "HOST_ERROR", Message: "Could not open the mobile workbench."}
@@ -95,6 +104,14 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	}
 	m.calls.Add(1)
 	return entry, nil
+}
+
+func (r *Runtime) mobileRuntime(home *store.Home, device string, publish func(string, any) error) (*Runtime, error) {
+	return Open(r.ctx, Config{
+		Home: home, mobileDevice: device, mobileAgents: r.local, Publish: publish,
+		MCPBridge: r.cfg.MCPBridge, Sandbox: r.cfg.Sandbox, UserHome: r.cfg.UserHome,
+		Now: r.cfg.Now, LookupEnv: r.cfg.LookupEnv,
+	})
 }
 
 func (r *Runtime) openMobile(peer link.Request, path string) (*mobileTeam, error) {
@@ -110,11 +127,7 @@ func (r *Runtime) openMobile(peer link.Request, path string) (*mobileTeam, error
 	publish := func(event string, value any) error {
 		return r.cfg.AccountPhone.PublishMobile(peer, event, value)
 	}
-	child, err := Open(r.ctx, Config{
-		Home: home, mobileDevice: peer.DeviceID, mobileAgents: r.local, Publish: publish,
-		MCPBridge: r.cfg.MCPBridge, Sandbox: r.cfg.Sandbox, UserHome: r.cfg.UserHome,
-		Now: r.cfg.Now, LookupEnv: r.cfg.LookupEnv,
-	})
+	child, err := r.mobileRuntime(home, peer.DeviceID, publish)
 	if err != nil {
 		root.Close()
 		home.Close()
@@ -201,7 +214,7 @@ func (l *localAgents) mobileCatalog() object {
 
 // Recheck the exact route at submission. Never resolve a missing route by
 // falling back to a default provider or another machine.
-func (l *localAgents) mobileModel(ctx context.Context, ref string, creating bool, mode string) error {
+func (l *localAgents) mobileModel(ctx context.Context, ref string, checkMemory bool, mode string) error {
 	unavailable := refused("Choose an available local Agent on this computer.")
 	route, model := splitRef(ref)
 	if !isLocalRef(ref) || model == "" || strings.TrimSpace(ref) != ref {
@@ -213,7 +226,7 @@ func (l *localAgents) mobileModel(ctx context.Context, ref string, creating bool
 	for _, kind := range []string{"detected", "custom"} {
 		for _, row := range objects(catalog[kind]) {
 			if str(row["route"]) == route && row["signedIn"] != false {
-				if creating && yes(row["requiresNativeMemory"]) && mode == "godbot" {
+				if checkMemory && yes(row["requiresNativeMemory"]) && mode == "godbot" {
 					return refused(nativeMemoryUnsupported)
 				}
 				return nil

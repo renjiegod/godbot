@@ -35,6 +35,15 @@ func engineOf(ref string) string {
 // menu change: its name, role, instructions and color, its model, thinking level
 // and model options. A model or level that does not pass leaves the rest unchanged.
 func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, error) {
+	return r.updateBotChecked(ctx, body, botUpdateOptions{})
+}
+
+type botUpdateOptions struct {
+	beforeCommit  func(object) error
+	phoneSettings bool // A desktop edit cannot start a turn or inherit phone access.
+}
+
+func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpdateOptions) (object, error) {
 	id := str(body["id"])
 	var bot object
 	r.read(func(st *teamState) {
@@ -197,6 +206,11 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 		live := st.bot(id)
 		if live == nil {
 			return refused("Unknown Bot")
+		}
+		if opts.beforeCommit != nil {
+			if err := opts.beforeCommit(live); err != nil {
+				return err
+			}
 		}
 		if modelRef != nil && !st.modelStillAvailable(*modelRef) {
 			return refused("远程 Agent 已移除或模型不存在")
@@ -387,6 +401,10 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 				return err
 			}
 		}
+		if opts.phoneSettings {
+			// A grant was made on the phone for the previous configuration.
+			tx.AfterCommit(func() { r.phoneControl.revokeBot(id) })
+		}
 		if revokeWindow {
 			tx.AfterCommit(func() { r.windowPolicy.revoke(id) })
 		}
@@ -414,7 +432,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 			r.noteProfile(id, role, instructions)
 		}
 	}
-	if modelChanged {
+	if modelChanged && !opts.phoneSettings {
 		// A new model lifted what blocked the Bot; a held greeting goes out on it.
 		var blocked bool
 		r.read(func(st *teamState) { blocked = st.bot(id)["blocked"] != nil })

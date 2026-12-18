@@ -22,6 +22,7 @@ import {
 import { applyColorScheme, readColorSchemePref, THEME_PREF_KEY } from './color-scheme.js'
 import { SessionView } from './SessionView.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
+import { PhoneBotsButton, PhoneBotsDialog } from './PhoneBots.js'
 import { ClusterButton } from './ClusterButton.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { resolveSessionTarget } from './session-helpers.js'
@@ -301,6 +302,7 @@ function RemoteWorkbenchStatus({ route, selection, openPicker, goLocal }) {
 
 function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker, openInbox, openTransfer, hash, navigateHash }) {
   const [mounted, setMounted] = useState(false)
+  const [phoneBotsOpen, setPhoneBotsOpen] = useState(false)
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
   const locationRoute = useMemo(() => createLocalNavigation(ctx, navigateHash), [ctx, navigateHash])
 
@@ -337,7 +339,9 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
       manageLocale: false,
       locationRoute,
       clusterButton: props => h(ClusterButton, props),
-      computerButton: () => h(ComputerControlsButton, { onOpen: openPicker }),
+      computerButton: ({ wide }) => h(Fragment, null,
+        h(PhoneBotsButton, { wide, onOpen: () => setPhoneBotsOpen(true) }),
+        h(ComputerControlsButton, { onOpen: openPicker })),
       onInbox: openInbox,
       onTransfer: openTransfer,
     })
@@ -414,6 +418,7 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
     label: t('Setting up your Main Bot…'),
   })),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
+  phoneBotsOpen && h(PhoneBotsDialog, { close: () => setPhoneBotsOpen(false) }),
   hasReview ? h(Suspense, { fallback: h(PageLoadingTransition, { variant: 'panel', overlay: true, label: t('Loading…') }) },
     h(LazyWorkspaceReview, { state: workspaceReviewState })) : null,
   rosterStore && !mounted ? h(TeamSessionSync, {
