@@ -64,7 +64,7 @@ export function readMobileRoster(text: string | null): MobileBot[] {
   } catch { return [] }
 }
 
-export function verifiedCreation(result: Bot, team: TeamState, name: string, model: string): Bot | undefined {
+export function verifiedCreation(result: Bot, team: TeamState, name: string, model: string, permission: string): Bot | undefined {
   if (!result?.id) return undefined
-  return team.bots.find(bot => bot.id === result.id && bot.name === name && bot.model === model)
+  return team.bots.find(bot => bot.id === result.id && bot.name === name && bot.model === model && bot.permission === permission)
 }

@@ -32,7 +32,7 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 1. **On your computer**, [set up the Godbot workbench][workbench] and sign in to the local Agent you want to use. Leave Godbot running. Your agents use the tools and files on that computer.
 2. **On Android**, open [the latest release][apk] and choose `godbot-<version>.apk` under **Assets**. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
 3. **Sign in on both devices.** In the Web sidebar, open **Account → Relay account**. On the phone, tap **Sign in to relay account**. Use the same account on the same relay. If the relay offers **Sign in with GitHub**, use the same GitHub account on both devices.
-4. **Create a Bot.** Open **Mobile workbench → Create new Bot**, name it and choose a computer and a local Agent. Keep the CLI default or pick one of the Agent’s models. The private chat opens after the computer confirms creation.
+4. **Create a Bot.** Open **Mobile workbench → Create new Bot**, name it and choose a computer and a local Agent. Keep the CLI default or pick one of the Agent’s models. Computer permissions start at **Workspace**. Choose **Read only** or **Full access** before creation if needed. Enforcement depends on the local Agent. The private chat opens after the computer confirms creation.
 
 **Prefer a QR code?** Skip account sign-in. In **Settings → Phone** on your computer, check the relay address and turn on **Phone access**. Once online, select **Show** under **Pair a phone**. On Android, tap **Pair a computer → Use the camera** to scan this one-time code, or paste the pairing link and tap **Pair**. The separate **Phone app** code downloads the APK.
 

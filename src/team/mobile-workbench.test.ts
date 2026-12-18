@@ -38,12 +38,13 @@ test('Agent choices never include providers, sandbox shortcuts or remote AG-UI e
 })
 
 test('a receipt needs the same Bot and route in fresh host state and the directory omits private text', () => {
-  const bot = { id: 'same-id', name: 'Builder', model: 'local-codex-cli/default', avatar: { image: 'private photo', shape: 'star' }, role: 'private note' }
+  const bot = { id: 'same-id', name: 'Builder', model: 'local-codex-cli/default', permission: 'workspace-write', avatar: { image: 'private photo', shape: 'star' }, role: 'private note' }
   const team = { revision: 2, bots: [bot] }
-  assert.equal(verifiedCreation(bot, team, bot.name, bot.model), bot)
-  assert.equal(verifiedCreation(bot, { ...team, bots: [] }, bot.name, bot.model), undefined)
-  assert.equal(verifiedCreation(bot, team, 'Another', bot.model), undefined)
-  assert.equal(verifiedCreation(bot, team, bot.name, 'local-claude-code/default'), undefined)
+  assert.equal(verifiedCreation(bot, team, bot.name, bot.model, bot.permission), bot)
+  assert.equal(verifiedCreation(bot, { ...team, bots: [] }, bot.name, bot.model, bot.permission), undefined)
+  assert.equal(verifiedCreation(bot, team, 'Another', bot.model, bot.permission), undefined)
+  assert.equal(verifiedCreation(bot, team, bot.name, 'local-claude-code/default', bot.permission), undefined)
+  assert.equal(verifiedCreation(bot, team, bot.name, bot.model, 'read-only'), undefined)
   const text = JSON.stringify(mobileRoster(team))
   assert.doesNotMatch(text, /private/)
   assert.equal(readMobileRoster(text)[0].agent, 'Codex CLI')

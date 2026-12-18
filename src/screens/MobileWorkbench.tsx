@@ -16,7 +16,7 @@ import { t } from '../ui/i18n.ts'
 import { Avatar } from '../ui/marks.tsx'
 import { type as font, useTheme } from '../ui/tokens.ts'
 import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
-import { BackRow, Row, Screen, Section } from './manage.tsx'
+import { BackRow, PermissionPicker, Row, Screen, Section } from './manage.tsx'
 import { ModelPicker, useModelDraft } from './model-menu.tsx'
 
 export type MobilePage =
@@ -241,6 +241,8 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
   const [model, pick] = useState('')
   const { draft, reset } = useModelDraft()
   const [allowMemory, setAllowMemory] = useState(false)
+  const [permission, setPermission] = useState('workspace-write')
+  const permissions = team?.permissions?.options ?? []
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
   const request = useRef(false)
@@ -252,7 +254,7 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
   const look = lookOf({ id: name || 'mobile' })
   const clash = team?.bots?.some(bot => bot.name.toLowerCase() === name.toLowerCase())
   const valid = !!name && !/[@\n\t\r]/.test(name)
-  const canCreate = active && online && team && !team.readOnly && selected && valid && !clash && !busy && !discoveryError && (!selected.requiresNativeMemory || allowMemory)
+  const canCreate = active && online && team && !team.readOnly && selected && permissions.some(item => item.value === permission) && valid && !clash && !busy && !discoveryError && (!selected.requiresNativeMemory || allowMemory)
   const create = async () => {
     if (!active || !canCreate || request.current) return
     request.current = true
@@ -261,14 +263,14 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
     try {
       const created = await call('create-bot', {
         ...(selected?.requiresNativeMemory && allowMemory ? { memoryMode: 'auto' } : {}),
-        name, model, avatar: { shape: look.shape }, color: look.color,
+        name, model, permission, avatar: { shape: look.shape }, color: look.color,
         ...(draft.effort ? { effort: draft.effort } : {}),
         ...(Object.keys(draft.modelOptions ?? {}).length ? { modelOptions: draft.modelOptions } : {}),
       }) as Bot
       if (!mounted.current) return
       const verified = await call('state', { avatars: 'ref', sessionOrder: true }) as TeamState
       if (!mounted.current) return
-      if (!verifiedCreation(created, verified, name, model)) throw new Error(t('Could not confirm creation. Refresh your Bot list before trying again.'))
+      if (!verifiedCreation(created, verified, name, model, permission)) throw new Error(t('Could not confirm creation. Refresh your Bot list before trying again.'))
       remember(active.target.hostDeviceId, mobileRoster(verified))
       navigate({ kind: 'chat', target: active.target.hostDeviceId, botId: created.id })
     } catch (err) {
@@ -309,7 +311,7 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
             options.map(agent => <Choice key={agent.route} label={agent.name}
               hint={[agent.version, cliStatus(agent)].filter(Boolean).join(' · ')}
               selected={selected === agent} disabled={busy || agent.signedIn === false}
-              onPress={() => { Keyboard.dismiss(); reset(); setAllowMemory(false); setFailure(''); pick(agent.route + '/default') }} />)}
+              onPress={() => { Keyboard.dismiss(); reset(); setPermission('workspace-write'); setAllowMemory(false); setFailure(''); pick(agent.route + '/default') }} />)}
         </Section>
         {online && options.some(agent => agent.signedIn === false) && <Row label={t('Sign in on the computer, then refresh.')}
           value={t('Refresh')} onPress={reload} />}
@@ -317,6 +319,12 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
           <Text style={[font.caption, { color: p.ink2, marginBottom: 6 }]}>{t('Model')}</Text>
           <ModelPicker key={selected.route} current={model} agentRoute={selected.route} draft={draft}
             onPick={ref => { reset(); pick(ref) }} />
+          <Text style={[font.caption, { color: p.ink2, marginTop: 14, marginBottom: 6 }]}>{t('Computer permissions')}</Text>
+          {permissions.length ? <PermissionPicker options={permissions} saved={permission} repick={false} disabled={busy}
+            onPick={setPermission} /> : <Text style={[font.small, { color: p.danger }]}>{t('This computer did not report its permissions.')}</Text>}
+          {permission === 'danger-full-access' && <Text style={[font.small, { color: p.danger, marginTop: 8 }]}>
+            {t('Full access lets this Agent change files outside the workspace without asking.')}
+          </Text>}
         </View> : null}
         {selected?.requiresNativeMemory && <Section label={t('Memory')}>
           <Row label={t('Allow native memory in private chat')}

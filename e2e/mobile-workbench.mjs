@@ -148,6 +148,9 @@ async function create(host, bot, computer, agent, model) {
   const choice = await wait(agent)
   ui.tap(choice)
   await ui.waitFor(nodes => nodes.find(node => agent.test(node.desc) && /Selected|已选/.test(node.desc)), 'selected Agent')
+  const permission = computer === 'Atlas' ? 'workspace-write' : 'read-only'
+  await wait('Computer permissions', '电脑执行权限')
+  if (permission === 'read-only') await tap('Read only', '仅可查看')
   await shot(computer + '-create')
   ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Create', '创建'), 'Create'))
   const input = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'mobile Bot chat')
@@ -166,10 +169,11 @@ async function create(host, bot, computer, agent, model) {
     assert.equal(rows.length, 1)
     assert.equal(JSON.parse(rows[0].data).name, bot)
     assert.equal(JSON.parse(rows[0].data).model, model)
+    assert.equal(JSON.parse(rows[0].data).permission, permission)
     const history = db.prepare('select line from session_events where session_id=? order by seq').all(rows[0].id)
     assert.ok(history.some(row => row.line.includes('GODBOT-PHONE-TEST off ' + computer)))
     assert.ok(history.some(row => row.line.includes('Phone tools off 0')))
-    note('verified', { name: bot, computer, model, session: rows[0].id, events: history.length })
+    note('verified', { name: bot, computer, model, permission, session: rows[0].id, events: history.length })
   } finally { db.close() }
   let send, home
   if (grant && computer === 'Atlas') {

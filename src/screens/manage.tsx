@@ -650,7 +650,7 @@ function DetailTitle({ text }: { text: string }) {
 const PRESET_LABELS: Record<string, string> = { 'read-only': 'Read only', 'workspace-write': 'Workspace', 'danger-full-access': 'Full access' }
 
 // An inherited preset can be saved explicitly, as on the Web.
-function PermissionPicker({ options, saved, repick, disabled, onPick }: {
+export function PermissionPicker({ options, saved, repick, disabled, onPick }: {
   options: { value: string; name: string }[]; saved?: string; repick: boolean; disabled: boolean; onPick: (value: string) => void
 }) {
   const { p } = useTheme()
