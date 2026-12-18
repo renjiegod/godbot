@@ -47,6 +47,9 @@ func TestMobileWorkbenchPersistenceIdentityAndRestartGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if bot["permission"] != "workspace-write" {
+		t.Fatal("unexpected default computer permission", bot["permission"])
+	}
 	id := str(bot["id"])
 	hasBot := func(target *Runtime) (found bool) {
 		target.read(func(st *teamState) { found = st.bot(id) != nil })
@@ -56,6 +59,16 @@ func TestMobileWorkbenchPersistenceIdentityAndRestartGate(t *testing.T) {
 	first.runtime.read(func(st *teamState) { count = len(st.all("bots")) })
 	if count != 1 || !hasBot(first.runtime) {
 		t.Fatal("unexpected initial roster")
+	}
+	for _, preset := range []string{"read-only", "danger-full-access", "invalid", "auto"} {
+		created, err := first.runtime.createBot(ctx, botOptions{name: preset, permission: preset})
+		if preset == "invalid" || preset == "auto" {
+			if err == nil {
+				t.Fatalf("accepted invalid preset %s", preset)
+			}
+		} else if err != nil || created["permission"] != preset {
+			t.Fatalf("did not apply %s before creation: %v", preset, err)
+		}
 	}
 	if first.runtime.home.Dir == r.home.Dir || first.runtime.cfg.WorkDir == r.cfg.WorkDir || hasBot(r) {
 		t.Fatal("mobile data shared with desktop")

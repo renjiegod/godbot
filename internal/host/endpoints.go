@@ -188,7 +188,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if body["modelOptions"] != nil && modelOptions == nil {
 			return reply(nil, invalid("Model options must be an object")), true
 		}
-		bot, err := r.createBot(ctx, botOptions{memoryMode: str(body["memoryMode"]), name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
+		bot, err := r.createBot(ctx, botOptions{memoryMode: str(body["memoryMode"]), permission: str(body["permission"]), name: str(body["name"]), role: str(body["role"]), color: str(body["color"]),
 			instructions: str(body["instructions"]), brief: str(body["brief"]), avatar: obj(body["avatar"]), model: str(body["model"]),
 			effort: str(body["effort"]), workDir: str(body["workDir"]), modelOptions: modelOptions})
 		return reply(bot, err), true
