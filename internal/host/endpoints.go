@@ -82,6 +82,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
 	}
 	switch endpoint {
+	case "phone-bots", "phone-bot-update":
+		return r.phoneBotSettings(ctx, caller, endpoint, body), true
 	case "browser-frame", "browser-takeover", "browser-give-back", "browser-stop":
 		return r.legacyBrowserEndpoint(ctx, caller, endpoint, body), true
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":

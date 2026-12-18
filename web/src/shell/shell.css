@@ -140,8 +140,48 @@ html, body, #root {
 }
 
 .gb-workspace-actions[data-computer-controls]:not([data-rail]) {
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
+.gb-workspace-actions:not([data-rail]) [data-phone-bots] {
+  flex: 1 1 100%;
+  gap: 8px;
+  padding: 0 10px;
+  font: 500 13px var(--bt-font);
+  color: var(--bt-ink);
+}
+[data-phone-bots] span { flex: 1; text-align: start; }
+.gb-phone-bot-row.bt-btn {
+  padding: 10px 12px;
+  gap: 12px;
+  text-align: start;
+  white-space: normal;
+}
+.gb-phone-bot-row .bt-set-copy { flex: 1; }
+.gb-phone-bot-heading, .gb-phone-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.gb-phone-bot-heading { color: var(--bt-ink-2); font-size: 13px; }
+[data-phone-bot-edit], [data-phone-bot-edit] fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gb-phone-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: 12px;
+}
+.gb-phone-fields .bt-select { min-width: 0; text-overflow: ellipsis; }
+.gb-phone-warning { color: var(--bt-danger); }
+[data-phone-bot-edit] summary { cursor: pointer; font-weight: 500; }
+[data-phone-bot-edit] details > * + * { margin-top: 8px; }
+[data-phone-bot-edit] .gb-modal-actions { justify-content: flex-end; }
 
 .gb-computer-controls-back {
   display: inline-flex;
