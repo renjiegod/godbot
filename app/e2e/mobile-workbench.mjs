@@ -1,0 +1,362 @@
+// Real Go hosts, relay, Android app and two distinct local CLI fixtures.
+// Clears only this app on a disposable emulator selected by ANDROID_SERIAL.
+import { hostSource } from './host-source.mjs'
+import assert from 'node:assert/strict'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import * as ui from './adb.mjs'
+import { mobileTarget } from '../src/team/mobile-workbench.ts'
+import { makeBoardViewLink } from '../src/team/work-board-link.ts'
+
+const src = hostSource
+assert.ok(process.env.GODBOT_RELAY_BIN, 'Set GODBOT_RELAY_BIN')
+assert.match(process.env.ANDROID_SERIAL ?? '', /^emulator-\d+$/, 'Select a disposable emulator')
+assert.equal(ui.shell('getprop ro.kernel.qemu').trim(), '1')
+const apk = process.env.GODBOT_E2E_APK ?? fileURLToPath(new URL('../android/app/build/outputs/apk/release/app-release.apk', import.meta.url))
+const load = name => import(pathToFileURL(resolve(src, 'test/e2e', name)))
+const { openBrowser, until } = await load('host.mjs')
+const { buildGoHost, goHostDriver } = await load('go-host.mjs')
+const { startRelay } = await load('phone-relay.mjs')
+const scratch = await mkdtemp(join(tmpdir(), 'mobile-workbench-'))
+const evidence = []
+const note = (name, value) => evidence.push({ name, value })
+const step = name => { console.log('✓', name); note('step', name) }
+const candidate = await buildGoHost(scratch)
+note('build', { version: candidate.version, build: candidate.buildId, host: candidate.sha256, apk: createHash('sha256').update(await readFile(apk)).digest('hex') })
+console.log('Evidence', scratch, candidate.buildId)
+const { browser } = await openBrowser()
+const hosts = []
+const paired = new Map()
+const account = process.argv.includes('--account')
+const grant = process.argv.includes('--grant')
+const legacy = process.argv.includes('--legacy')
+if (grant) {
+  // This optional test uses a disposable AVD whose lock and accessibility
+  // service were configured by the tester, never a personal device.
+  assert.match(ui.adb(['emu','avd','name']).split(/\r?\n/)[0], /^gb683[a-z0-9-]*$/)
+  assert.match(ui.shell('pm path test.godbot.notebook'), /package:/)
+}
+const login = { username: 'mobilefixture', password: randomBytes(16).toString('hex') }
+const wait = (...patterns) => ui.waitFor(nodes => ui.find(nodes, ...patterns), String(patterns[0]), { timeout: 28_000 })
+const tap = async (...patterns) => ui.tap(await wait(...patterns))
+const shot = async name => writeFile(join(scratch, name + '.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+const back = () => ui.shell('input keyevent 4')
+const write = async (node, text) => {
+  ui.tap(node)
+  await ui.sleep(500)
+  ui.typeText(text)
+  await ui.sleep(350)
+  await ui.hideKeyboard()
+}
+const start = async (binary, name) => {
+  const host = await goHostDriver.createHost({ scratch, browser, reportDir: scratch, note })
+  hosts.push(host)
+  const fixture = pathToFileURL(resolve(src, 'test/external/fixtures/fake-' + binary + '.mjs')).href
+  await writeFile(join(host.bin, binary), [
+    '#!/usr/bin/env node',
+    'process.env.GODBOT_E2E_GATE_DIR = ' + JSON.stringify(host.workspace),
+    'if (process.argv.includes("--version")) console.log("1.0 fixture")',
+    'else if (process.argv.includes("status")) console.log(JSON.stringify({loggedIn:true}))',
+    'else import(' + JSON.stringify(fixture) + ')',
+  ].join('\n'), { mode: 0o700 })
+  await host.install(candidate)
+  await host.start()
+  if (account) {
+    const result = await host.rpc('godbot/account', { action: hosts.length === 1 ? 'register' : 'login', name, server: relay.url, ...login })
+    assert.equal(result.username, login.username)
+    return host
+  }
+  await host.bot('phone-set', { server: relay.url, on: true })
+  await until(async () => (await host.bot('phone-set')).status === 'online', name + ' online')
+  const url = new URL((await host.bot('phone-pair')).pairing.uri)
+  paired.set(host, { name, server: url.searchParams.get('server'), hostDeviceId: url.searchParams.get('host'), hostKey: url.searchParams.get('key') })
+  url.searchParams.set('name', name)
+  ui.openUrl(url.href)
+  await tap('Pair', '配对')
+  return host
+}
+
+async function loginPhone() {
+  await tap('Sign in to relay account', '登录中继账号')
+  const input = (...patterns) => ui.waitFor(nodes => ui.field(nodes, ...patterns), 'relay input')
+  const server = await input('Relay server', '中继服务器')
+  ui.tap(server)
+  await ui.sleep(500)
+  ui.clearFocused()
+  ui.typeText(relay.url)
+  await ui.hideKeyboard()
+  assert.equal((await input('Relay server', '中继服务器')).text, relay.url)
+  await write(await input('Account name', '账号名称'), login.username)
+  await write(await input('Password', '密码'), login.password)
+  await tap('Sign in', '登录')
+  await wait(/^Atlas/)
+  await wait(/^Birch/)
+  step('same-account Agent targets discovered without QR or desktop settings')
+}
+
+async function notebook(host, bot, send, home) {
+  const toggle = label => nodes => nodes.find(node => node.cls.endsWith('Switch') && node.desc === label)
+  const control = await ui.scrollTo(toggle('Allow control'), 'control permission')
+  if (!control.checked) ui.tap(control)
+  await write(await ui.waitFor(nodes => ui.field(nodes, 'Search apps'), 'filter input'), 'Notebook')
+  ui.tap(await ui.scrollTo(toggle('Test Notebook'), 'offline test app'))
+  const { width, height } = ui.screenSize()
+  ui.shell('input swipe ' + Math.round(width / 2) + ' ' + Math.round(height * 0.3) + ' ' + Math.round(width / 2) + ' ' + Math.round(height * 0.82) + ' 260')
+  await ui.sleep(650)
+  ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Start phone control (1)'), 'start one session'))
+  const confirm = await wait(/Allow once/i)
+  await ui.sleep(900)
+  ui.tap(confirm)
+  await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
+  await ui.sleep(700)
+  ui.typeText('1234')
+  ui.shell('input keyevent 66')
+  await ui.sleep(1600)
+  // UIAutomator suspends the accessibility service on every hierarchy
+  // dump. Use the pre-grant button bounds and verify actual host events.
+  await shot('phone-granted')
+  back()
+  await ui.sleep(950)
+  ui.tap(send)
+  const parent = join(host.godbotHome, 'mobile-workbenches')
+  const db = new DatabaseSync(join(parent, (await readdir(parent))[0], 'godbot.db'), { readOnly: true })
+  try {
+    const has = text => db.prepare('select 1 from session_events where instr(line, ?) > 0 limit 1').get(text)
+    await until(() => ui.focusedWindow().includes('test.godbot.notebook'), 'opened selected foreground notebook', 22000)
+    await until(() => has('Mobile notebook ready'), 'verified notebook text and handed control back', 22000)
+    await shot('phone-notebook')
+    back()
+    await ui.sleep(1200)
+    assert.ok(ui.focusedWindow().includes(ui.PACKAGE))
+    ui.tap(home)
+    await ui.sleep(800)
+    await tap(new RegExp(bot + '.*Atlas'))
+    await wait(/Mobile notebook ready/)
+    await tap('Chat tools')
+    await tap('Phone control')
+    await wait(/Session ended\./)
+    await wait(/No access granted\./)
+    assert.ok(!ui.find(ui.dumpUi().nodes, 'Stop phone control'), 'leaving the phone workbench revoked access')
+    step('phone-only grant, actual foreground notebook, handoff and revocation')
+  } finally { db.close() }
+}
+
+async function create(host, bot, computer, agent, model) {
+  const choice = await wait(agent)
+  ui.tap(choice)
+  await ui.waitFor(nodes => nodes.find(node => agent.test(node.desc) && /Selected|已选/.test(node.desc)), 'selected Agent')
+  const permission = computer === 'Atlas' ? 'workspace-write' : 'read-only'
+  await wait('Computer permissions', '电脑执行权限')
+  if (permission === 'read-only') await tap('Read only', '仅可查看')
+  await shot(computer + '-create')
+  ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Create', '创建'), 'Create'))
+  const input = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'mobile Bot chat')
+  await write(input, 'GODBOT-PHONE-TEST off ' + computer)
+  await tap('Send', '发送')
+  await wait(/Phone tools off 0/)
+  await shot(computer + '-chat')
+  const desktop = await host.bot('state')
+  assert.ok(!desktop.bots.some(row => row.name === bot), 'desktop roster unchanged')
+  const parent = join(host.godbotHome, 'mobile-workbenches')
+  const dirs = await readdir(parent)
+  assert.equal(dirs.length, 1)
+  const db = new DatabaseSync(join(parent, dirs[0], 'godbot.db'), { readOnly: true })
+  try {
+    const rows = db.prepare("select id,data from entities where kind='bots'").all()
+    assert.equal(rows.length, 1)
+    assert.equal(JSON.parse(rows[0].data).name, bot)
+    assert.equal(JSON.parse(rows[0].data).model, model)
+    assert.equal(JSON.parse(rows[0].data).permission, permission)
+    const history = db.prepare('select line from session_events where session_id=? order by seq').all(rows[0].id)
+    assert.ok(history.some(row => row.line.includes('GODBOT-PHONE-TEST off ' + computer)))
+    assert.ok(history.some(row => row.line.includes('Phone tools off 0')))
+    note('verified', { name: bot, computer, model, permission, session: rows[0].id, events: history.length })
+  } finally { db.close() }
+  let send, home
+  if (grant && computer === 'Atlas') {
+    await write(await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer'), 'GODBOT-PHONE-TEST notebook')
+    send = await wait('Send')
+    home = await wait('Mobile workbench')
+  }
+  await tap('Chat tools', '聊天工具')
+  await tap('Phone control', '手机操控')
+  await wait(/Accessibility settings|无障碍设置/)
+  const panel = ui.dumpUi().nodes.map(ui.label).join(' ')
+  assert.ok(panel.includes(bot) && !/Choose this phone in Web|请在网页/.test(panel), 'no Web ceiling needed')
+  await shot(computer + '-access')
+  if (grant && computer === 'Atlas') await notebook(host, bot, send, home)
+  back()
+  await tap('Mobile workbench', '手机工作台')
+  await wait(new RegExp(bot + '.*' + computer))
+  step(computer + ' · ' + model + ' · verified history, isolated roster and no implicit phone access')
+}
+
+async function checkOlderHost() {
+  assert.ok(!account && !grant, '--legacy uses manual team pairing only')
+  await tap('Create new Bot', '新建 Bot')
+  await write(await wait('Bot name', 'Bot 名字'), 'NoFallback')
+  const host = await start('codex', 'Older')
+  await wait(/Update Godbot on this computer to use the mobile workbench|请升级这台电脑上的 Godbot/)
+  await shot('unsupported')
+  const roster = (await host.bot('state')).bots.map(row => row.id)
+  ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Create', '创建'), 'disabled create action'))
+  await wait(/Update Godbot on this computer to use the mobile workbench|请升级这台电脑上的 Godbot/)
+  assert.deepEqual((await host.bot('state')).bots.map(row => row.id), roster)
+  back()
+  await tap(/^Older.*(existing|电脑)/)
+  await wait('Open team list', '打开团队列表')
+  assert.ok(!(await host.bot('state')).bots.some(row => row.name === 'NoFallback'))
+  step('unsupported host shows an upgrade hint, keeps its desktop available and receives no fallback writes')
+}
+
+let relay, port
+try {
+  relay = await startRelay(scratch, note)
+  port = 'tcp:' + new URL(relay.url).port
+  ui.adb(['reverse', port, port])
+  ui.install(apk)
+  ui.shell('pm clear ' + ui.PACKAGE)
+  ui.shell('pm grant ' + ui.PACKAGE + ' android.permission.POST_NOTIFICATIONS')
+  if (grant) {
+    console.log('Enable Godbot accessibility on the disposable AVD after app reset')
+    await until(() => ui.shell('settings get secure enabled_accessibility_services').includes('expo.modules.godbotnative.PhoneControlService'),
+      'test accessibility service', 90000)
+    await ui.sleep(2000)
+  }
+  if (Number(ui.shell('getprop ro.build.version.sdk')) >= 33) {
+    ui.shell('cmd locale set-app-locales ' + ui.PACKAGE + ' --locales ' + (process.argv.includes('--zh') ? 'zh-CN' : 'en-US'))
+  }
+  ui.launch()
+  await wait('Mobile workbench', '手机工作台')
+  await shot('empty')
+  step('unpaired phone owns the startup screen')
+  if (legacy) await checkOlderHost()
+  else await checkMobileWorkbench()
+} catch (error) {
+  await shot('failure').catch(() => {})
+  throw error
+} finally {
+  if (port) ui.adb(['reverse', '--remove', port])
+  await Promise.allSettled(hosts.map(host => host.close()))
+  await Promise.allSettled([relay?.close(), browser.close()])
+  await writeFile(join(scratch, 'results.json'), JSON.stringify(evidence, null, 2), { mode: 0o600 })
+}
+
+async function checkMobileWorkbench() {
+  const examples = [
+    ['codex', 'Atlas', 'Orbit', /^Codex( CLI)?\b/, 'local-codex-cli/default'],
+    ['claude', 'Birch', 'Quartz', /^Claude Code\b/, 'local-claude-code/default'],
+  ]
+  if (account) {
+    for (const [binary, name] of examples) await start(binary, name)
+    await loginPhone()
+  }
+  for (const [binary, name, bot, agent, model] of examples) {
+    await tap('Create new Bot', '新建 Bot')
+    await write(await wait('Bot name', 'Bot 名字'), bot)
+    const host = account ? hosts[name === 'Atlas' ? 0 : 1] : await start(binary, name)
+    if (account) await tap(new RegExp('^' + name))
+    else await wait(new RegExp(name))
+    await create(host, bot, name, agent, model)
+  }
+  const home = async () => {
+    await wait(/Orbit.*Atlas/)
+    await wait(/Quartz.*Birch/)
+  }
+  await home()
+  await shot('both')
+  ui.shell('am force-stop ' + ui.PACKAGE)
+  if (account) ui.adb(['reverse', '--remove', port])
+  ui.launch()
+  await home()
+  if (account) {
+    const cached = await wait(/Orbit.*Atlas.*(Offline|离线)/i)
+    ui.tap(cached)
+    await home()
+    ui.adb(['reverse', port, port])
+    await tap('Refresh', '刷新')
+    await wait(/^Atlas.*(existing|电脑)/)
+    step('cached account roster visible offline, usable only after authentication')
+  }
+  step('both Bots restored after cold launch')
+  await tap('Refresh', '刷新')
+  await wait('Refresh', '刷新')
+  await home()
+  await tap('Create new Bot', '新建 Bot')
+  await tap(/^Atlas/)
+  await tap(/^Codex( CLI)?\b/)
+  await wait(/^Codex.*(Selected|已选)/)
+  await tap(/^Birch/)
+  await wait(/^Claude Code\b/)
+  assert.ok(!ui.find(ui.dumpUi().nodes, /^(Claude|Codex).*(Selected|已选)/), 'switching computer clears previous Agent')
+  back()
+  await home()
+  await hosts[0].stop()
+  await tap(/Orbit.*Atlas/)
+  await wait(/not connected|offline|未连接|没有连上|离线/i)
+  await shot('offline')
+  await hosts[0].start()
+  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  assert.ok(!ui.find(ui.dumpUi().nodes, /off Birch/))
+  await tap('Mobile workbench', '手机工作台')
+  await tap(/Quartz.*Birch/)
+  await wait(/GODBOT-PHONE-TEST off Birch/)
+  assert.ok(!ui.find(ui.dumpUi().nodes, /off Atlas/))
+  await tap('Mobile workbench', '手机工作台')
+  await home()
+  step('offline, reconnect and cross-host history isolation')
+  await tap(/^Atlas.*(existing|电脑)/)
+  await tap('Open team list', '打开团队列表')
+  await tap('Mobile workbench', '手机工作台')
+  await home()
+  step('desktop team still accessible, return to mobile roster')
+  if (!account) {
+    const phone = (await hosts[1].bot('phone-set')).phones[0]
+    const target = mobileTarget(paired.get(hosts[1]), phone.id)
+    const openBoard = async (id, host) => {
+      ui.openUrl(makeBoardViewLink(randomUUID(), id))
+      await wait('New work item', '新建工作项')
+      assert.ok((await host.bot('phone-set')).phones[0].connected)
+    }
+    ui.shell('am force-stop ' + ui.PACKAGE)
+    await openBoard(target.hostDeviceId, hosts[1])
+    back()
+    await home()
+    await openBoard(paired.get(hosts[0]).hostDeviceId, hosts[0])
+    back()
+    await tap('Open team list', '打开团队列表')
+    await tap('Mobile workbench', '手机工作台')
+    await home()
+    step('cold phone board link and foreground desktop board link open only their own workspaces')
+  }
+  if (account) {
+    const status = await hosts[0].rpc('godbot/account', { action: 'status' })
+    const phones = status.devices.filter(row => !row.workbenchId && !row.machineId)
+    assert.equal(phones.length, 1)
+    await hosts[0].rpc('godbot/account', { action: 'revoke', deviceId: phones[0].id })
+    await tap('Refresh', '刷新')
+    await wait('Sign in to relay account', '登录中继账号')
+    assert.ok(!ui.find(ui.dumpUi().nodes, /Orbit|Quartz/))
+    step('revoking the phone hides the account roster')
+  } else {
+    await tap(/Quartz.*Birch/)
+    await wait(/GODBOT-PHONE-TEST off Birch/)
+    await tap(/Quartz.*Birch/)
+    await wait('Run on', '运行电脑')
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Delete Bot', '删除 Bot'), 'Delete Bot'))
+    const confirm = await ui.waitFor(nodes => nodes.find(n => /Button/.test(n.cls) && /^(Delete Bot|删除 Bot)$/i.test(n.text || n.desc)), 'confirm deletion')
+    ui.tap(confirm)
+    await wait(/Orbit.*Atlas/)
+    assert.ok(!ui.find(ui.dumpUi().nodes, /Quartz/))
+    ui.shell('am force-stop ' + ui.PACKAGE)
+    ui.launch()
+    await wait(/Orbit.*Atlas/)
+    await wait(/^Birch.*(existing|电脑)/)
+    assert.ok(!ui.find(ui.dumpUi().nodes, /Quartz/))
+    step('deletion confirmed on the host and removed from the mobile directory after restart')
+  }
+}

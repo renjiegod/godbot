@@ -1872,6 +1872,13 @@
       "behavior": "Android chooses a local Agent on each computer and chats through its own roster. Only a new direct request on the granting phone can operate the selected apps.",
       "dataFormat": "A separate Godbot home under mobile-workbenches is keyed by verified phone and pairing or account identity. Existing desktop databases and relay frames stay unchanged.",
       "goTask": "GB-683 checks two phone identities, desktop isolation, built-in and registered ACP Agents, explicit consent, and revocation over a loopback relay."
+    },
+    {
+      "delta": "d4b0f5210d75ce04bc475ae25bd393b4248e9d146349a0940ed740bb9b8763d9",
+      "contract": "Android caller checks read app/ and its shared files in this checkout. Go and DSH keep their respective signed archive and npm package checks.",
+      "behavior": "An Android-only page of releases cannot mask a Go host or the DSH Latest package. Opt-in phone tests locate app/ in the same worktree.",
+      "dataFormat": "Android uses android-v tags and the existing relay manifest. The Metro copy and SOURCE.json are generated locally from the release commit.",
+      "goTask": "GB-688 verifies separate Go, Android and DSH release selection, the unified contracts and Android pairing through the relay."
     }
   ]
 }

@@ -8,7 +8,7 @@
 
 <p>Godbot 把分布在多台电脑上的 Codex、Claude Code 等编程 Agent 连成一个团队。<br>在单聊里 <code>@</code> 远程 Bot，结果直接回到原对话。你也能从浏览器或 Android 打开远程终端、控制 Mac 桌面。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
 
 <a href="docs/demo/godbot-zh.mp4?raw=1"><img src="docs/demo/review-zh.gif" width="880" alt="审查员发现 README 的测试命令有误。从聊天打开工作卡，核对证据和测试结果，填写验收意见，再回到执行会话。"></a>
 
@@ -134,20 +134,20 @@ EOF
 
 ## Android 与远程工作台
 
-[下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，用电脑上的中继账号登录。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
+[下载 Android APK](https://123.57.160.164/download/latest)，用电脑上的中继账号登录。也支持[扫码配对](app/README.zh-CN.md#安装与配对)。
 
 在 **手机工作台 → 新建 Bot** 选择一台电脑和它的本地 Agent。不同电脑上的手机 Bot 可以放在同一个列表里。会话和文件按手机身份保存在选中的电脑上，与原电脑团队分开。要操控手机，从该 Bot 私聊的 **聊天工具 → 手机操控** 选择应用并解锁确认。
 
-从 **电脑工作台** 打开已有团队，电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
+从 **电脑工作台** 打开已有团队，电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](app/README.zh-CN.md#远程访问)
 
 要让原电脑团队的 Bot 操作手机，先在 Android 打开 **设置 → 手机操控**，在 Web 的 **Bot 详情 → 手机** 选择设备，再回到手机选择应用并确认。每次最多 10 分钟，可在悬浮条随时停止。[支持的操作和授权范围](docs/go-rewrite/phone-control.md)
 
 在支持文件传输的中继上，还可以用 **文件传输助手** 给同账号设备发送文本、链接和文件。接收端可以稍后领取，默认保留 7 天。
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/team.png" width="25%" alt="Android 演示团队中的 Bot、群聊和待处理消息">
-  <img src="https://raw.githubusercontent.com/renjiegod/godbot-app/2508d2e0bebdca38adcf3163178783f7f5be9b0a/docs/screenshots/chat.png" width="25%" alt="Android 聊天里的发布检查图表和交互控件">
-  <br><sub><a href="https://github.com/renjiegod/godbot-app">Godbot Android</a> 内置演示团队</sub>
+  <img src="app/docs/screenshots/team-zh.png" width="25%" alt="Android 演示团队中的 Bot、群聊和待处理消息">
+  <img src="app/docs/screenshots/chat-zh.png" width="25%" alt="Android 聊天里的发布检查图表和交互控件">
+  <br><sub><a href="app/README.zh-CN.md">Godbot Android</a> 内置演示团队</sub>
 </p>
 
 ## 团队协作
@@ -214,10 +214,10 @@ EOF
 
 ## 从源码运行
 
-按要构建的[稳定版标签](https://github.com/renjiegod/godbot/releases)检出源码，使用该版本 `go.mod` 指定的 Go 工具链。下面的示例在临时工作区和空闲端口启动，按 Ctrl+C 停止。
+一次克隆就能开发电脑端、Web 工作台和 [Android App](app/README.zh-CN.md)。电脑端使用 `go.mod` 指定的 Go 工具链。下面的命令在临时工作区和空闲端口启动服务，按 Ctrl+C 停止。
 
 ```sh
-git clone --depth 1 --branch v1.1.89 https://github.com/renjiegod/godbot.git
+git clone https://github.com/renjiegod/godbot.git
 cd godbot
 go build -o ./godbot ./cmd/godbot
 GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-open
@@ -225,9 +225,13 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 打开终端打印的一次性登录链接。[工作台指南][guide] · [功能对照](FEATURE_PARITY.md) · [验证记录](VERIFICATION.md)
 
+在同一目录运行 `npm --prefix app ci` 即可准备 Android 源码和共享模块。详见[开发指南](CONTRIBUTING.md#中文)和 [Android 构建步骤](app/docs/development.md)。
+
+[发布列表](https://github.com/renjiegod/godbot/releases)中，`v1.x.y` 等宿主标签提供签名的平台归档，`android-vX.Y.Z` 提供 APK 和校验文件。仓库的 GitHub Latest 保留给旧版 DSH 插件。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
+
 ## 许可证
 
-Godbot 采用 [MIT 许可证](LICENSE)。第三方组件沿用各自的许可证，详见[第三方声明](THIRD_PARTY_NOTICES)。
+电脑端与 Web 采用 [MIT 许可证](LICENSE)，参见[第三方声明](THIRD_PARTY_NOTICES)。`app/` 下的 Android 客户端采用 [Apache 2.0](app/LICENSE)，保留[来源和许可声明](app/NOTICE)。
 
 [guide]: docs/user-guide.zh-CN.md#团队工作台
 [cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli

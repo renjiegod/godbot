@@ -25,6 +25,7 @@ function sandbox(prefix = 'godbot-contracts-') {
   cpSync(join(root, 'bin'), join(dir, 'bin'), { recursive: true })
   cpSync(join(root, 'contracts'), join(dir, 'contracts'), { recursive: true })
   cpSync(join(root, 'package.json'), join(dir, 'package.json'))
+  symlinkSync(join(root, 'app'), join(dir, 'app'))
   symlinkSync(join(root, 'src/client'), join(dir, 'src/client'))
   symlinkSync(join(root, 'src/team'), join(dir, 'src/team'))
   symlinkSync(join(root, 'src/shared'), join(dir, 'src/shared'))

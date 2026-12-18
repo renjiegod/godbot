@@ -3,10 +3,10 @@
 // source serves now, or rewrites the contract from the source with --write.
 //
 //   node scripts/contracts/check.mjs                 # check; exit 1 on drift
-//   node scripts/contracts/check.mjs --app ../godbot-app
+//   node scripts/contracts/check.mjs --app /path/to/another/app
 //   node scripts/contracts/check.mjs --write --app <dir> --app-ref <commit>
 //
-// Without --app the App's caller marks are taken as recorded and not verified.
+// By default verify the Android caller marks directly from this checkout.
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
@@ -94,7 +94,7 @@ export function write({ root, contracts = join(root, 'contracts'), app, ref }) {
     const meta = {
       baseline: `v${BASELINE.version} (${BASELINE.commit})`,
       generatedBy: 'node scripts/contracts/check.mjs --write',
-      ...(app ? { appCallersFrom: `renjiegod/godbot-app@${appRef(app, ref) ?? 'unknown'}` } : {}),
+      ...(app ? { appCallersFrom: app === join(root, 'app') ? 'app/' : `external@${appRef(app, ref) ?? 'unknown'}` } : {}),
     }
     writeFileSync(join(contracts, `${area}.json`), JSON.stringify({ $meta: meta, ...value }, null, 2) + '\n')
   }
@@ -123,16 +123,15 @@ async function main() {
   // characters must resolve to itself, not to its percent-encoded spelling.
   const root = resolve(values.root ?? fileURLToPath(new URL('../..', import.meta.url)))
   if (!existsSync(join(root, 'package.json')) || !existsSync(join(root, 'src/host'))) throw new Error(`not a Godbot checkout: ${root}`)
-  if (values.app !== undefined && !existsSync(values.app)) throw new Error(`no godbot-app checkout at ${resolve(values.app)}`)
+  const app = values.app ? resolve(values.app) : join(root, 'app')
+  if (!existsSync(join(app, 'App.tsx')) || !existsSync(join(app, 'src'))) throw new Error(`Missing Android sources at ${app}`)
   const contracts = values.contracts ? resolve(values.contracts) : join(root, 'contracts')
-  const app = values.app ? resolve(values.app) : undefined
   if (values.write) {
     write({ root, contracts, app, ref: values['app-ref'] })
     console.log(`contracts written to ${contracts}`)
     return
   }
   const drift = check({ root, contracts, app })
-  if (!app) console.log('note: App caller marks not verified (pass --app <godbot-app checkout>)')
   const areas = Object.keys(drift)
   if (areas.length === 0) {
     console.log(`contracts match the source (${AREAS.length} areas, baseline v${BASELINE.version})`)
@@ -144,7 +143,7 @@ async function main() {
     if (drift[area].length > 60) console.log(`  … ${drift[area].length - 60} more`)
   }
   console.log('\nThe public contract drifted. If the change is intended, record it in the parity ledger and run:')
-  console.log('  node scripts/contracts/check.mjs --write --app <godbot-app checkout>')
+  console.log('  npm run contracts:write')
   process.exitCode = 1
 }
 

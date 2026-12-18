@@ -207,6 +207,19 @@ test('the newest release carrying the archive wins, prereleases only on that cha
   assert.equal(await newestRelease({ repo: REPO, name: PKG.name, prerelease: false, net: fakeNet({ [LIST]: [] }) }), null)
 })
 
+test('DSH still checks its package when all recent releases are Go hosts or APKs', async () => {
+  const stable = release('0.2.71')
+  const mixed = Array.from({ length: 30 }, (_, i) => i % 2
+    ? { tag_name: 'v1.1.106', assets: [{ name: 'godbot-1.1.106-darwin-arm64.tar.gz' }] }
+    : { tag_name: 'android-v0.1.92', assets: [{ name: 'godbot-0.1.92.apk' }] })
+  const latest = LIST.split('?')[0] + '/latest'
+  const net = fakeNet({ [LIST]: mixed, [latest]: stable.body })
+  const options = { repo: REPO, name: PKG.name, prerelease: false, net }
+  assert.equal((await newestRelease(options)).version, '0.2.71')
+  assert.deepEqual(net.calls, [LIST, latest])
+  assert.equal(await newestRelease({ ...options, net: fakeNet({ [LIST]: mixed, [latest]: mixed[0] }) }), null)
+})
+
 test('release notes keep published changes from generated and hand-written releases', () => {
   const sourceNotice = 'The corresponding source for the bundled Mac video encoder is attached as an archive.'
   const changelog = '**Full Changelog**: https://github.com/example/project/compare/v1...v2'

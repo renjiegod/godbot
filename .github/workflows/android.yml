@@ -1,0 +1,78 @@
+name: Verify Godbot Android
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  test:
+    name: Typecheck and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run check:godbot
+      - name: Check the source revision used by Metro
+        run: |
+          node -e "const origin = require('./godbot/SOURCE.json').godbot
+            if (origin.dirty || origin.commit !== process.env.GITHUB_SHA) throw new Error('Unexpected source revision')"
+
+  android:
+    name: Android APK (debug-signed)
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+      # Restores what Gradle downloads (Gradle itself, the dependencies, their transforms)
+      # from a cache keyed on every *.gradle file, those of the native modules npm ci just
+      # installed included, so changing a dependency starts a new cache. Gradle's build
+      # cache stays off: every APK is still compiled from source.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: gradle
+      - run: npx expo prebuild --platform android --no-install
+      # Every CI build is debug-signed and never a release: releases are built once and
+      # signed with the release key only on the release machine, by the release tool
+      # (scripts/release-apk.mjs build). The release key is not kept in GitHub.
+      - name: Build the APK
+        working-directory: app/android
+        # Then stop Gradle's daemon: it goes on writing to ~/.gradle after the build, and the
+        # cache setup-java saves at the end of the job fails if it changes while being read.
+        run: |
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+          ./gradlew --stop
+      - name: Checksum
+        run: |
+          version=$(node -p "require('./package.json').version")
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/godbot-$version.apk"
+          (cd dist && sha256sum "godbot-$version.apk" > "godbot-$version.apk.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: godbot-android-debug-signed
+          path: app/dist/
+          retention-days: 14
