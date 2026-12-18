@@ -30,7 +30,7 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 ## Install and pair
 
 1. **On your computer**, [set up the Godbot workbench][workbench] and sign in to the local Agent you want to use. Leave Godbot running. Your agents use the tools and files on that computer.
-2. **On Android**, [download the stable APK][apk]. For checksums and specific versions, see the `android-v` tags under [Android releases][releases]. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
+2. **On Android**, [download the stable APK][apk]. For checksums and specific versions, look for `godbot-X.Y.Z.apk` in [Godbot releases][releases]. Desktop-only releases omit the APK. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
 3. **Sign in on both devices.** In the Web sidebar, open **Account → Relay account**. On the phone, tap **Sign in to relay account**. Use the same account on the same relay. If the relay offers **Sign in with GitHub**, use the same GitHub account on both devices.
 4. **Create a Bot.** Open **Mobile workbench → Create new Bot**, name it and choose a computer and a local Agent. Keep the CLI default or pick one of the Agent’s models. Computer permissions start at **Workspace**. Choose **Read only** or **Full access** before creation if needed. Enforcement depends on the local Agent. The private chat opens after the computer confirms creation.
 
@@ -130,7 +130,7 @@ See the [development guide](docs/development.md) for demo builds, testing, signi
 
 Godbot for Android is based on the DS Bot phone app and licensed under [Apache 2.0](LICENSE). See [NOTICE](NOTICE) for attribution and third-party licenses. [DSH Go](https://github.com/ccch1mneyyy/dsh-Go) was a reference for the original documentation.
 
-[releases]: https://github.com/renjiegod/godbot/releases?q=Android
+[releases]: https://github.com/renjiegod/godbot/releases
 [apk]: https://123.57.160.164/download/latest
 [workbench]: ../README.md#quick-start
 [remote]: ../docs/go-rewrite/computer-cluster.md#request-a-terminal-or-desktop-from-a-workbench

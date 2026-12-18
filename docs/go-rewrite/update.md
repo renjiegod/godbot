@@ -29,9 +29,13 @@ host and the legacy JS plugin read `renjiegod/godbot`. The Go installer and upda
 the platform's Go archive from the release list. GitHub's repository-wide latest release
 continues to serve the legacy DSH plugin, including installs from a GitHub version tag.
 
-The [Android client](../../app/README.md) shares this repository. Its releases use
-`android-vX.Y.Z` and never take GitHub Latest. Paired phones read `/app/latest.json`
-from their relay and verify the APK size and SHA-256. The QR link uses `/download/latest`.
+The [Android client](../../app/README.md) and desktop use one `vX.Y.Z` release.
+A desktop-only release leaves the previous APK and relay manifest in place.
+An Android-only release has no host archive. A joint release carries both
+packages, verified at one source commit. The host ignores releases without
+its exact platform archive, signed sums and signature. Historical `android-v*`
+links remain valid. Paired phones read `/app/latest.json` from their relay,
+compare versionCode and verify APK size and SHA-256. The QR link uses `/download/latest`.
 If the first 30 releases are all for other platforms, the host checks subsequent
 pages for an applicable signed archive. The DSH reader can consult GitHub Latest
 when the first full page contains no matching npm archive.

@@ -38,10 +38,12 @@ npm --prefix app run e2e:mobile-workbench
 
 ## Release channels
 
+Use one `vX.Y.Z` tag per Godbot release. Include only the platforms that changed. When both ship, build and verify both from the same commit and publish the draft once. Preserve existing `android-v*` downloads.
+
 | Component | Source and distribution |
 | --- | --- |
 | Go host | `vX.Y.Z` with a signed archive for the target OS and CPU. See [install and self-update](docs/go-rewrite/update.md). |
-| Android | `android-vX.Y.Z` with `godbot-X.Y.Z.apk` and its checksum. Installed phones read `/app/latest.json` on their paired relay. The QR download entry is `/download/latest`. |
+| Android | `vX.Y.Z` with `godbot-X.Y.Z.apk` and its checksum. Installed phones read `/app/latest.json` on their paired relay. The QR download entry is `/download/latest`. |
 | Legacy DSH | Root `package.json` and `dsh-godbot-X.Y.Z.tgz`. The repository-wide GitHub Latest is reserved for this channel. |
 
 Keep the existing Android application ID, signing certificate and increasing versionCode. The first unified release must upgrade over the last stable APK from the previous distribution. No retagging of historical downloads is needed. CI artifacts use a debug key.
@@ -53,4 +55,4 @@ Keep the existing Android application ID, signing certificate and increasing ver
 - 电脑端代码位于 `cmd/` 和 `internal/`，Web 界面在 `web/`。修改共享模块请改 `src/` 原文件，更新已纳入版本控制的构建产物，并运行 `npm run contracts:check`。
 - 在根目录运行 `npm --prefix app ci` 会从同一份源码生成 `app/godbot/`。更新源码或切换提交后运行 `npm --prefix app run sync:godbot` 和 `npm --prefix app run check:godbot`。生成目录、密钥、配对链接和本地数据都不提交。
 - 本地 Android 开发使用 Node.js 24、JDK 17 和 Android SDK 36。设置 `ANDROID_HOME`，在根目录执行 `npm --prefix app run android`。跨端测试使用独立模拟器、测试中继和临时宿主。脚本可能清空所选模拟器的 App 数据。
-- 宿主按平台选择带签名的 `vX.Y.Z` 归档。Android 使用 `android-vX.Y.Z`，继续沿用原包名、签名证书和递增的 versionCode。手机通过配对中继的 `/app/latest.json` 检查更新，下载二维码使用 `/download/latest`。GitHub Latest 留给旧 DSH 插件。CI 生成的 APK 使用调试签名。
+- 每个版本共用一条 `vX.Y.Z` 发布记录，只附有改动的平台安装包。双端同发时使用同一提交，验收完成后一次公开。宿主按平台选择带签名的归档。Android 继续沿用原包名、签名证书和递增的 versionCode。手机通过配对中继的 `/app/latest.json` 检查更新，下载二维码使用 `/download/latest`。GitHub Latest 留给旧 DSH 插件。CI 生成的 APK 使用调试签名。

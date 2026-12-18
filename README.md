@@ -225,7 +225,7 @@ Open the one-time sign-in link printed in the terminal. [Workbench guide (中文
 
 In the same checkout, run `npm --prefix app ci` to set up Android and generate the shared modules. See the [contributor guide](CONTRIBUTING.md) and [Android build steps](app/docs/development.md).
 
-In [Releases](https://github.com/renjiegod/godbot/releases), host tags such as `v1.x.y` carry signed platform archives. `android-vX.Y.Z` tags carry the APK and its checksum. GitHub Latest stays on the legacy DSH plugin. Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
+Each [Godbot release](https://github.com/renjiegod/godbot/releases) uses one `vX.Y.Z` tag and includes packages for the platforms that changed. Computers look for the newest signed archive for their OS and CPU. Android checks for the latest stable APK. GitHub Latest stays on the legacy DSH plugin. Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
 
 ## License
 

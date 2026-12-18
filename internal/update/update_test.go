@@ -196,7 +196,7 @@ func TestReleasesFollowTheChannel(t *testing.T) {
 func TestFindHostBeyondAndroidReleases(t *testing.T) {
 	f := newFeed(t)
 	f.add("1.1.107", releaseOpts{})
-	android := map[string]any{"tag_name": "android-v9.0.0", "assets": []any{map[string]string{
+	android := map[string]any{"tag_name": "v9.0.0", "assets": []any{map[string]string{
 		"name": "godbot-9.0.0.apk", "browser_download_url": "https://example.invalid/android",
 	}}}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -206,6 +206,11 @@ func TestFindHostBeyondAndroidReleases(t *testing.T) {
 			for i := range page {
 				page[i] = android
 			}
+			page[0] = map[string]any{"tag_name": "android-v2.0.0", "assets": android["assets"]}
+			page[1] = map[string]any{"tag_name": "v3.0.0", "assets": []asset{
+				{Name: ArchiveName("3.0.0", "testos", "testarch"), URL: "https://example.invalid/host", State: "starter"},
+				{Name: sumsName, URL: "https://example.invalid/sums"}, {Name: sigName, URL: "https://example.invalid/sig"},
+			}}
 			json.NewEncoder(w).Encode(page)
 		case "2":
 			json.NewEncoder(w).Encode(append(f.releases, android))
@@ -219,6 +224,58 @@ func TestFindHostBeyondAndroidReleases(t *testing.T) {
 	got, err := cfg.Find(t.Context(), "")
 	if err != nil || got == nil || got.Version != "1.1.107" {
 		t.Fatalf("expected the signed Go host on page two, got %#v, %v", got, err)
+	}
+}
+
+func TestUnifiedReleaseSelectsSignedHostAndItsNotes(t *testing.T) {
+	f := newFeed(t)
+	f.add("2.0.4", releaseOpts{goos: "another-os"})
+	f.add("2.0.3", releaseOpts{})
+	f.add("2.0.2", releaseOpts{})
+	for i, version := range []string{"2.0.4", "2.0.3"} {
+		f.releases[i]["assets"] = append(f.releases[i]["assets"].([]map[string]any),
+			map[string]any{"name": "godbot-" + version + ".apk", "browser_download_url": f.srv.URL + "/unused.apk"})
+	}
+	f.releases[1]["body"] = "2.0.3 notes"
+	cfg := f.config(t, "2.0.0")
+	candidate, err := cfg.Find(t.Context(), "")
+	if err != nil || candidate == nil || candidate.Version != "2.0.3" {
+		t.Fatalf("wrong platform selected: %#v, %v", candidate, err)
+	}
+	c := &Controller{cfg: cfg, candidate: candidate}
+	view := c.viewLocked()
+	if view["notes"] != "2.0.3 notes" || view["notesUrl"] != "https://github.com/"+Repo+"/releases/tag/v2.0.3" {
+		t.Fatalf("unexpected release details: %v", view)
+	}
+	if _, err := cfg.Fetch(t.Context(), *candidate); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestExplicitHostBeyondNewerMixedPage(t *testing.T) {
+	f := newFeed(t)
+	f.add("2.0.3", releaseOpts{})
+	f.add("2.0.1", releaseOpts{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			json.NewEncoder(w).Encode(f.releases[1:])
+			return
+		}
+		first := make([]any, 30)
+		first[0] = f.releases[0]
+		for i := 1; i < len(first); i++ {
+			first[i] = map[string]any{"tag_name": "v2.0.2", "assets": []asset{{Name: "godbot-2.0.2.apk"}}}
+		}
+		json.NewEncoder(w).Encode(first)
+	}))
+	defer server.Close()
+	cfg := f.config(t, "2.0.0")
+	cfg.API = server.URL
+	for _, version := range []string{"v2.0.1", "2.0.2", "invalid"} {
+		got, err := cfg.Find(t.Context(), version)
+		if err != nil || (version == "v2.0.1" && (got == nil || got.Version != "2.0.1")) || (version != "v2.0.1" && got != nil) {
+			t.Fatalf("Find(%q) returned %#v, %v", version, got, err)
+		}
 	}
 }
 

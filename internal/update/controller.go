@@ -374,15 +374,17 @@ func (c *Controller) viewLocked() map[string]any {
 		installed = c.installed
 	}
 	var notes string
+	notesURL := "https://github.com/" + Repo + "/releases"
 	if c.candidate != nil {
 		latest, notes = c.candidate.Version, c.candidate.Notes
+		notesURL += "/tag/" + c.candidate.Tag
 	}
 	if c.note != "" {
 		errorText = c.note
 	}
 	view := map[string]any{"name": "godbot", "source": "archive", "phase": c.phase, "mode": c.mode,
 		"current": c.cfg.Current, "installed": installed, "enabled": c.enabled, "latest": latest,
-		"available": c.candidate != nil, "notes": notes, "notesUrl": "https://github.com/" + Repo + "/releases",
+		"available": c.candidate != nil, "notes": notes, "notesUrl": notesURL,
 		"repoUrl": "https://github.com/" + Repo, "error": errorText,
 		"checking": c.checking || (c.fresh && c.installed == ""), "checkFailed": c.failed, "checkedAt": int64(0),
 		"waiting": append([]Waiting{}, c.waiting...)}

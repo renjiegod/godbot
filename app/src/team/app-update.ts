@@ -44,6 +44,15 @@ export function parseManifest(value: unknown, base: string): AppManifest {
   if (!Number.isSafeInteger(size) || (size as number) <= 0) throw new Error('The update has no size.')
   const absolute = resolveUrl(url, base)
   if (!/^https?:\/\//i.test(absolute)) throw new Error('The update address is invalid.')
+  // Only the official GitHub releases have a fixed APK layout. The relay may
+  // also serve its own APK or point to a self-hosted download URL.
+  const official = /^https?:\/\/github\.com\/renjiegod\/godbot(?:-app)?\/releases\/download\/([^?#]*)/i.exec(absolute)
+  if (official) {
+    const file = `godbot-${versionName}.apk`
+    if (official[1] !== `v${versionName}/${file}` && official[1] !== `android-v${versionName}/${file}`) {
+      throw new Error('The update address is invalid.')
+    }
+  }
   return {
     versionName,
     versionCode: versionCode as number,

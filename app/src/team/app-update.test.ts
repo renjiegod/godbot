@@ -53,3 +53,18 @@ test('the relay can move existing installs from the Android repository to the sh
     assert.equal(isNewer(item, 109199), index === 1)
   }
 })
+
+test('a desktop-only release leaves the last APK current until the next release with Android', () => {
+  const base = 'https://relay.example.org/app/latest.json'
+  const prefix = 'https://github.com/renjiegod/godbot/releases/download/'
+  const current = 200000099
+  const item = { versionName: '2.0.2', versionCode: 200000299, sha256: sha, size: 42 }
+  const last = parseManifest({ ...item, versionName: '2.0.0', versionCode: current, url: prefix + 'android-v2.0.0/godbot-2.0.0.apk' }, base)
+  assert.equal(isNewer(last, current), false)
+  const next = parseManifest({ ...item, url: prefix + 'v2.0.2/godbot-2.0.2.apk' }, base)
+  assert.equal(isNewer(next, current), true)
+  assert.equal(isNewer(next, next.versionCode), false)
+  for (const path of ['v2.0.1/godbot-2.0.2.apk', 'v2.0.2/godbot-2.0.1.apk', 'v2.0.2/godbot-2.0.2.apk.gz', 'v2.0.2/godbot-2.0.2-linux-amd64.tar.gz']) {
+    assert.throws(() => parseManifest({ ...item, url: prefix + path }, base), /address is invalid/)
+  }
+})

@@ -229,6 +229,7 @@ func comparePre(a, b string) int {
 
 type asset struct {
 	Name   string `json:"name"`
+	State  string `json:"state"`
 	URL    string `json:"browser_download_url"`
 	Size   int64  `json:"size"`
 	Digest string `json:"digest"`
@@ -256,6 +257,10 @@ func (c Candidate) Archive() string { return c.archive.Name }
 
 // Releases lists the published Godbot releases this platform can install, newest first.
 func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
+	return c.releases(ctx, "")
+}
+
+func (c Config) releases(ctx context.Context, want string) ([]Candidate, error) {
 	// Keep the usual check to one request. An entire page can now consist
 	// of Android or DSH releases. Continue until a usable host is visible.
 	const pageSize = 30
@@ -275,7 +280,7 @@ func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
 			return nil, fmt.Errorf("the release feed is not a list of releases: %w", err)
 		}
 		for _, r := range list {
-			if cand, ok := c.releaseCandidate(r); ok {
+			if cand, ok := c.releaseCandidate(r); ok && (want == "" || cand.Version == want) {
 				out = append(out, cand)
 			}
 		}
@@ -297,9 +302,13 @@ func (c Config) releaseCandidate(r release) (Candidate, bool) {
 		return Candidate{}, false
 	}
 	cand := Candidate{Version: version, Tag: r.Tag, Notes: r.Notes}
+	archive := ArchiveName(version, c.GOOS, c.GOARCH)
 	for _, a := range r.Assets {
+		if a.State != "" && a.State != "uploaded" {
+			continue
+		}
 		switch a.Name {
-		case ArchiveName(version, c.GOOS, c.GOARCH):
+		case archive:
 			cand.archive = a
 		case sumsName:
 			cand.sums = a
@@ -307,22 +316,22 @@ func (c Config) releaseCandidate(r release) (Candidate, bool) {
 			cand.sig = a
 		}
 	}
-	// Android APKs and DSH tarballs are never installable as Go hosts.
+	// A vX.Y.Z tag can contain an APK alone or alongside the host archives.
 	return cand, cand.archive.URL != "" && cand.sums.URL != "" && cand.sig.URL != ""
 }
 
 // Find answers the named version, or the newest when version is "".
 func (c Config) Find(ctx context.Context, version string) (*Candidate, error) {
-	list, err := c.Releases(ctx)
-	if err != nil {
+	want := CleanVersion(version)
+	if version != "" && want == "" {
+		return nil, nil
+	}
+	// For explicit updates, other installable versions must not end the search.
+	list, err := c.releases(ctx, want)
+	if err != nil || len(list) == 0 {
 		return nil, err
 	}
-	for _, cand := range list {
-		if version == "" || cand.Version == CleanVersion(version) {
-			return &cand, nil
-		}
-	}
-	return nil, nil
+	return &list[0], nil
 }
 
 // VerifySums checks the signature over a SHA256SUMS file and answers the digest it
