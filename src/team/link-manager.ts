@@ -17,6 +17,7 @@ import type { RpcClient } from '../../godbot/link/index.ts'
 import type { PhoneIdentity, SavedComputer } from '../store.ts'
 import { hostText, t } from '../ui/i18n.ts'
 import { checkHello, helloRequest, type Hello, type HelloVerdict } from './hello.ts'
+import { supportsMobile, upgradeForMobile, workspaceEvent } from './mobile-workbench.ts'
 import { createNoticeCursor, type NoticeCursorAnswer } from './notices.ts'
 
 const RETRY_MS = 2_000
@@ -104,6 +105,7 @@ export const offline = () => Object.assign(new Error(t('Not connected to the com
 
 function sameTarget(a: { computer: SavedComputer; identity: PhoneIdentity }, computer: SavedComputer, identity: PhoneIdentity): boolean {
   return a.computer.hostDeviceId === computer.hostDeviceId && a.computer.server === computer.server && a.computer.hostKey === computer.hostKey
+    && a.computer.mobileHostDeviceId === computer.mobileHostDeviceId
     && a.computer.relayAccount?.sessionId === computer.relayAccount?.sessionId
     && a.computer.relayAccount?.kind === computer.relayAccount?.kind
     && a.identity.deviceId === identity.deviceId && a.identity.accessToken === identity.accessToken
@@ -115,6 +117,7 @@ export type LinkManager = ReturnType<typeof createLinkManager>
 
 export function createLinkManager(deps: LinkDeps) {
   let target: { computer: SavedComputer; identity: PhoneIdentity } | null = null
+  let desktop: { computer: SavedComputer; identity: PhoneIdentity } | null = null
   let screens = 0
   let keep = false
   // Something else has the phone's one relay connection (pairing a computer).
@@ -196,19 +199,26 @@ export function createLinkManager(deps: LinkDeps) {
         schedule()
         return
       }
+      if (computer.mobileHostDeviceId && !supportsMobile(answer)) {
+        set({ fatal: true, error: t(upgradeForMobile) })
+        void client.close()
+        return
+      }
       hadLink = true
       incompatible = false
       failStreak = 0
       nextAt = 0
       set({ client, online: true, hello: answer, error: null })
       // Push: hand this computer the phone's key and tell the relay where to push.
-      void deps.setupPush(client, computer.hostDeviceId).catch(() => {})
+      if (!computer.mobileHostDeviceId) void deps.setupPush(client, computer.hostDeviceId).catch(() => {})
       const host = computer.hostDeviceId
       const save = () => { try { deps.saveCursor?.(host, cursor.snapshot()) } catch { /* best effort */ } }
       const { sameBoot, since } = cursor.connect(answer)
       save()
-      client.onEvent(({ event, data }: { event: string; data: any }) => {
+      client.onEvent(({ event: name, data }: { event: string; data: any }) => {
         if (snap.client !== client) return
+        const event = workspaceEvent(!!computer.mobileHostDeviceId, name)
+        if (!event) return
         if (event === 'notice') {
           if (!cursor.acceptLive(answer.boot, data)) return
           save()
@@ -232,6 +242,10 @@ export function createLinkManager(deps: LinkDeps) {
       if (!current()) return
       attempt = null
       void mine.client?.close().catch(() => {})
+      if ((failure as { code?: string })?.code === 'MOBILE_UNSUPPORTED') {
+        set({ fatal: true, error: t(upgradeForMobile) })
+        return
+      }
       incompatible = false
       const accountFailure = computer.relayAccount && (rejected(failure) || (failure as { code?: string })?.code === 'ACCOUNT_SESSION_ENDED')
       set({ error: accountFailure ? t('Check this device under Relay account and sign in again if needed.') : errorText(failure) })
@@ -263,6 +277,7 @@ export function createLinkManager(deps: LinkDeps) {
   }
 
   function setTarget(computer: SavedComputer, identity: PhoneIdentity): void {
+    if (!computer.mobileHostDeviceId) desktop = { computer, identity }
     if (target !== null && sameTarget(target, computer, identity)) {
       target = { computer, identity }
       return
@@ -324,12 +339,26 @@ export function createLinkManager(deps: LinkDeps) {
         if (!held) return
         held = false
         screens -= 1
+        if (screens === 0 && target?.computer.mobileHostDeviceId) {
+          // Leaving a phone Bot revokes its tunnel, even if the desktop's
+          // notifications normally keep the background link alive.
+          stop()
+          target = null
+          void Promise.resolve().then(() => {
+            if (screens === 0 && keep && target === null && desktop) {
+              setTarget(desktop.computer, desktop.identity)
+              void connect()
+            }
+          })
+          return
+        }
         if (!wanted()) stop()
       }
     },
     /** "Keep connected in background" wants the link, until releaseKeepAlive(). */
     holdForKeepAlive(computer: SavedComputer, identity: PhoneIdentity): void {
       // The screen may have selected a different computer while the task read storage.
+      if (target?.computer.mobileHostDeviceId && !computer.mobileHostDeviceId) desktop = { computer, identity }
       if (screens === 0) setTarget(computer, identity)
       keep = true
       void connect()

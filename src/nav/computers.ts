@@ -1,4 +1,5 @@
 import { createContext } from 'react'
+import type { BoardLink } from '../team/work-board-link.ts'
 import type { AccountDeviceRow } from '../team/relay-account.ts'
 
 export interface AccountDeviceDirectory {
@@ -13,6 +14,11 @@ export interface AccountDeviceDirectory {
 // Callbacks must not ride route params (non-serializable). These change which
 // computer the app links to; Boot owns that state.
 export interface ComputerActions {
+  home: () => void
+  mobileBotId?: string
+  mobileBoard?: BoardLink
+  boardLink?: BoardLink | null
+  consumeBoardLink?: () => void
   /** Show pairing for another computer, keeping the current ones. */
   add: () => void
   account: () => void
@@ -27,4 +33,4 @@ export interface ComputerActions {
 }
 
 const noop = () => {}
-export const ComputersCtx = createContext<ComputerActions>({ add: noop, account: noop, transfers: noop, machines: noop, switchTo: noop, reload: noop })
+export const ComputersCtx = createContext<ComputerActions>({ home: noop, add: noop, account: noop, transfers: noop, machines: noop, switchTo: noop, reload: noop })

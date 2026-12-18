@@ -153,8 +153,10 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
       // Show the write's effect at once; the reply's state (or a full reload
       // on failure) puts the computer's truth back over it.
       const write: Write = { endpoint, payload: payload as Record<string, unknown> }
-      if (OPTIMISTIC.has(endpoint)) writes.current.push(write)
-      setTeam(prev => optimistic(prev, endpoint, write.payload))
+      if (!computer.mobileHostDeviceId && OPTIMISTIC.has(endpoint)) {
+        writes.current.push(write)
+        setTeam(prev => optimistic(prev, endpoint, write.payload))
+      }
       try {
         const chat = endpoint === 'chat' || endpoint === 'room-chat'
         const request = chat ? {
@@ -180,7 +182,7 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
       }
       throw localized(failure)
     }
-  }, [apply, stateRequest])
+  }, [apply, stateRequest, computer.mobileHostDeviceId])
 
   useEffect(() => {
     let stopped = false

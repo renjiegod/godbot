@@ -2,7 +2,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { StackActions, useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, Image, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Alert, BackHandler, Image, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { targetOf } from '../team/push-payload.ts'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -17,7 +17,7 @@ import { hostText, t } from '../ui/i18n.ts'
 import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, RoomAvatar } from '../ui/marks.tsx'
-import { ArrowDownIcon, BoardIcon, ChevronRightIcon, ClockIcon, DotsIcon, FolderIcon, GaugeIcon, GearIcon, MonitorIcon, PlusIcon, SearchIcon, SidebarIcon, SideIcon, TransferIcon } from '../ui/icons.tsx'
+import { ArrowDownIcon, BoardIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DotsIcon, FolderIcon, GaugeIcon, GearIcon, MonitorIcon, PlusIcon, SearchIcon, SidebarIcon, SideIcon, TransferIcon } from '../ui/icons.tsx'
 import { ChatView, prefetchChat } from '../screens/Chat.tsx'
 import { chatLayout } from '../screens/chat/layout.ts'
 import { SessionsButton, SessionSheet, useSessionsAvailable } from '../screens/chat/sessions.tsx'
@@ -131,6 +131,11 @@ function DrawerContent() {
           <PlusIcon size={16} color={p.ink2} />
         </IconButton>
       </View>
+      {!DEMO && <Pressable accessibilityRole="button" accessibilityLabel={t('Mobile workbench')} onPress={computers.home}
+        style={({ pressed }) => [styles.needsRow, { backgroundColor: pressed ? p.hover : p.btnTonal, borderRadius: 12 }]}>
+        <ChevronLeftIcon size={16} color={p.ink2} />
+        <Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]}>{t('Mobile workbench')}</Text>
+      </Pressable>}
       <AppUpgradeNotice onPress={() => openScreen('Settings', { screen: 'About', initial: false })} />
       {searching ? (
         <View style={[styles.search, { backgroundColor: p.btnTonal, borderColor: p.btnBorder }]}>
@@ -232,6 +237,7 @@ function Pill({ title, bot, room, bots, conversation, model }: {
 }
 
 function BotTools({ bot }: { bot: Bot }) {
+  const { computer } = useTeam()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const [open, setOpen] = useState(false)
   const close = () => setOpen(false)
@@ -253,8 +259,10 @@ function BotTools({ bot }: { bot: Bot }) {
         <SessionIdLine wrap id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} />
       </View>
       <Row label={t('Usage')} onPress={usage} />
-      <Row label={t('Browser')} onPress={() => show('BotBrowser', { bot })} />
-      <Row label={t('Computer')} onPress={() => show('BotComputer', { botId })} />
+      {!computer?.mobileHostDeviceId && <>
+        <Row label={t('Browser')} onPress={() => show('BotBrowser', { bot })} />
+        <Row label={t('Computer')} onPress={() => show('BotComputer', { botId })} />
+      </>}
       <Row label={t('Phone control')} onPress={() => show('PhoneControl', { botId })} />
       <Row label={t('View Bot work')} onPress={() => show('WorkBoard', { filters: { owner: botId } })} />
     </ActionPanel> : null}
@@ -263,23 +271,27 @@ function BotTools({ bot }: { bot: Bot }) {
 
 function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions }: { title: string; bot?: Parameters<typeof Avatar>[0]['bot']; room?: Room; bots?: Bot[]; onMenu: () => void; onPill?: () => void; onSide?: () => void; sessions?: React.ReactNode }) {
   const { p } = useTheme()
-  const { team, online, error } = useTeam()
+  const { team, online, error, computer } = useTeam()
+  const mobile = !!computer?.mobileHostDeviceId
+  const computers = useContext(ComputersCtx)
   const pending = pendingCountOf(team) > 0
   const insets = useSafeAreaInsets()
-  const conversation = chatLayout(team?.prefs?.layout, bot !== undefined) === 'conversation'
+  const conversation = mobile || chatLayout(team?.prefs?.layout, bot !== undefined) === 'conversation'
   const currentModel = conversation && bot ? modelOf({ ...bot, model: bot.appliedModel ?? bot.model }, team?.models ?? []) : undefined
   const model = currentModel && isLocalModel(currentModel.ref) && currentModel.ref.endsWith('/default')
     ? `${currentModel.provider} · ${currentModel.name}` : currentModel?.name
-  const identity = <Pill title={title} bot={bot} room={room} bots={bots} conversation={conversation} model={model} />
+  const identity = <Pill title={title} bot={bot} room={room} bots={bots} conversation={conversation} model={mobile ? [computer?.name, model].filter(Boolean).join(' · ') : model} />
   // The link dropped after the team loaded: the screen keeps what it shows and says so.
   const reconnecting = team !== null && !online
   return (
     <View style={{ backgroundColor: p.main }}>
     <View style={[styles.chatHeader, { paddingTop: insets.top + 4 }, conversation && styles.conversationHeader]}>
-      <IconButton label={t('Open team list')} size="lg" variant="ghost" hitSlop={8} onPress={onMenu}>
+      {mobile ? <IconButton label={t('Mobile workbench')} size="lg" variant="ghost" hitSlop={8} onPress={computers.home}>
+        <ChevronLeftIcon size={22} color={p.ink2} />
+      </IconButton> : <IconButton label={t('Open team list')} size="lg" variant="ghost" hitSlop={8} onPress={onMenu}>
         <SidebarIcon size={20} color={p.ink2} />
         {pending ? <View style={{ position: 'absolute', top: 8, right: 8, width: 8, height: 8, borderRadius: 4, backgroundColor: p.accent }} /> : null}
-      </IconButton>
+      </IconButton>}
       <View style={[styles.chatHeading, conversation && styles.conversationHeading]}>
         {title === '' ? null
           : bot === undefined && room === undefined ? <Text style={[typeScale.headerTitle, { color: p.ink }]} numberOfLines={1}>{title}</Text>
@@ -306,13 +318,14 @@ function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions 
 
 function ChatScreenB({ route, navigation }: any) {
   const { team, error, linked, call, computer } = useTeam()
+  const { home, mobileBotId } = useContext(ComputersCtx)
   const { p, dark } = useTheme()
   const drawer = useDrawer()
   const params = route.params as ChatTarget | undefined
   // On launch the saved chat is read while the team state is still on its way.
   useEffect(() => { if (linked === true && team === null && params !== undefined) prefetchChat(call, computer?.hostDeviceId ?? '', params) }, [linked, team === null])
   const key = lastChatKey(computer?.hostDeviceId ?? 'demo')
-  const fallback = primaryBot(team) ?? team?.bots?.[0]
+  const fallback = computer?.mobileHostDeviceId ? undefined : primaryBot(team) ?? team?.bots?.[0]
   const kind = params?.kind ?? 'bot'
   const id = params?.id ?? fallback?.id ?? ''
   const bot = kind === 'bot' ? team?.bots?.find(b => b.id === id) : undefined
@@ -342,19 +355,24 @@ function ChatScreenB({ route, navigation }: any) {
   }, [team === null, key, params, missing, fallback?.id, navigation])
   const header = <Header title={bot?.name ?? room?.name ?? ''} bot={bot} room={room} bots={team?.bots ?? []} onMenu={() => drawer.open()} onPill={() => { if (bot) navigation.navigate('BotDetails', { botId: bot.id }); else if (room) navigation.navigate('GroupDetails', { roomId: room.id }) }} onSide={bot !== undefined && bot.sessionId !== undefined ? () => navigation.navigate('Side', { bot, sessionId: bot.sessionId }) : undefined}
     sessions={bot !== undefined && sessionsAvailable ? <SessionsButton bot={bot} onPress={() => setSessionsOpen(true)} /> : undefined} />
+  if (mobileBotId && missing) return <View style={{ flex: 1, backgroundColor: p.main }}>
+    {header}
+    <Text style={[typeScale.small, { color: p.ink2, textAlign: 'center', margin: 24 }]}>{t('This Bot is no longer in your mobile workbench.')}</Text>
+  </View>
   if (team === null) return (
     <View style={{ flex: 1, backgroundColor: p.main }}>
       {header}
       <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12 }}>
         <ActivityIndicator color={p.accent} />
         <Text style={[typeScale.caption, { color: p.ink3, textAlign: 'center' }]}>{error ?? t('Connecting…')}</Text>
-        <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Settings', { screen: 'Computers', initial: false })} hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
-          <Text style={[typeScale.caption, { color: p.accent }]}>{t('Connections')}</Text>
+        <Pressable accessibilityRole="button" onPress={mobileBotId ? home : () => navigation.navigate('Settings', { screen: 'Computers', initial: false })} hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={[typeScale.caption, { color: p.accent }]}>{t(mobileBotId ? 'Mobile workbench' : 'Connections')}</Text>
         </Pressable>
       </View>
     </View>
   )
   const onMissing = () => {
+    if (mobileBotId) { home(); return }
     if (fallback !== undefined) navigation.setParams({ kind: 'bot', id: fallback.id, readOnlyPart: undefined })
     else void SecureStore.deleteItemAsync(key).catch(() => {})
   }
@@ -509,11 +527,12 @@ const PUSH = Platform.OS === 'android' ? 'slide_from_right' as const : 'default'
 const RISE = Platform.OS === 'android' ? 'slide_from_bottom' as const : 'default' as const
 function Inner({ initial }: { initial: ChatTarget | null }) {
   const { p } = useTheme()
+  const { mobileBoard } = useContext(ComputersCtx)
   return (
     <View style={{ flex: 1 }}>
     <NoticeBanner />
     <BackgroundNotices />
-    <Stack.Navigator initialRouteName="Chat" screenOptions={{ headerShown: false, animation: PUSH, contentStyle: { backgroundColor: p.main } }}>
+    <Stack.Navigator initialRouteName={mobileBoard ? 'WorkBoard' : 'Chat'} screenOptions={{ headerShown: false, animation: PUSH, contentStyle: { backgroundColor: p.main } }}>
       <Stack.Screen name="Chat" component={ChatScreenB} initialParams={initial ?? undefined} />
       <Stack.Screen name="BotDetails" component={BotDetails} />
       <Stack.Screen name="SharedCapabilities" component={Capabilities} />
@@ -521,7 +540,7 @@ function Inner({ initial }: { initial: ChatTarget | null }) {
       <Stack.Screen name="GroupSettings" component={GroupSettings} />
       <Stack.Screen name="Memory" component={Memory} />
       <Stack.Screen name="Automation" component={Automation} />
-      <Stack.Screen name="WorkBoard" component={WorkBoardScreen} />
+      <Stack.Screen name="WorkBoard" component={WorkBoardScreen} initialParams={mobileBoard} />
       <Stack.Screen name="WorkbenchMaintenance" component={WorkbenchMaintenance} />
       <Stack.Screen name="Folder" component={Folder} />
       <Stack.Screen name="Usage" component={Usage} />
@@ -543,6 +562,7 @@ function Inner({ initial }: { initial: ChatTarget | null }) {
 export default function ShellB() {
   const { p } = useTheme()
   const { computer } = useTeam()
+  const { mobileBotId, home } = useContext(ComputersCtx)
   const { width: windowWidth } = useWindowDimensions()
   const width = Math.min(Math.max(windowWidth * 0.85, windowWidth - 44), 340, windowWidth)
   const key = lastChatKey(computer?.hostDeviceId ?? 'demo')
@@ -567,6 +587,12 @@ export default function ShellB() {
     update()
     return navigation.addListener('state', update)
   }, [navigation])
+  useEffect(() => {
+    if (!mobileBotId || top !== 'Chat') return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { home(); return true })
+    return () => sub.remove()
+  }, [mobileBotId, home, top])
+  if (computer?.mobileHostDeviceId) return <Inner initial={mobileBotId ? { kind: 'bot', id: mobileBotId } : null} />
   if (saved === undefined) return <View style={{ flex: 1, backgroundColor: p.main }} />
   const server = DEMO ? undefined : computer?.server
   return (

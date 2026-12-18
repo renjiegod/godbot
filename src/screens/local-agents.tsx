@@ -20,7 +20,7 @@ export function useDiscoveredAgents(enabled = true) {
   const [error, setError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
-    if (!enabled || !online) return
+    if (!enabled || !online) { setView(null); setError(null); return }
     let active = true
     setError(null)
     void call('local-agents').then(result => {

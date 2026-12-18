@@ -20,6 +20,11 @@ export function parseBoardViewLink(url?: string | null) {
   return match ? { viewId: match[1], host: match[2] } : null
 }
 
+export function parseBoardLink(url?: string | null) {
+  return parseBoardCommentLink(url) ?? parseBoardViewLink(url)
+}
+export type BoardLink = NonNullable<ReturnType<typeof parseBoardLink>>
+
 export function boardCommentTarget(data: unknown) {
   const item = data as { workItemId?: unknown; commentId?: unknown } | null
   return item && typeof item.workItemId === 'string' && /^GB-[1-9]\d{0,14}$/.test(item.workItemId)

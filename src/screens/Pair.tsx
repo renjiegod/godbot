@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions } from 'expo-camera'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 // Modified for Godbot. See NOTICE.
 import { identityFingerprint, type RpcClient } from '../../godbot/link/index.ts'
@@ -13,8 +13,8 @@ import { previewPairing, type PairingPreview } from '../team/pairing-link.ts'
 import { t } from '../ui/i18n.ts'
 import { radius, type as typeScale, useTheme } from '../ui/tokens.ts'
 
-export function Pair({ identity, offer, machineEntry = false, accountName, onAccount, onPaired, onMachine, onMachines, onTransfers, onCancel }: {
-  identity: PhoneIdentity; offer?: string | null; machineEntry?: boolean; accountName?: string; onAccount: () => void
+export function Pair({ identity, offer, machineEntry = false, activateTeam = true, accountName, onAccount, onPaired, onMachine, onMachines, onTransfers, onCancel }: {
+  identity: PhoneIdentity; offer?: string | null; machineEntry?: boolean; activateTeam?: boolean; accountName?: string; onAccount: () => void
   onPaired: (computer: SavedComputer) => void; onCancel?: () => void; onMachine: (machine: SavedMachine) => void; onMachines?: () => void; onTransfers: () => void
 }) {
   const { p } = useTheme()
@@ -30,6 +30,14 @@ export function Pair({ identity, offer, machineEntry = false, accountName, onAcc
   // The relay keeps one connection per phone: "Keep connected in background" lets go of its
   // link while this screen pairs, and takes it back after.
   useEffect(() => linkManager.pause(), [])
+  useEffect(() => {
+    if (!onCancel) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!busyRef.current) onCancel()
+      return true
+    })
+    return () => sub.remove()
+  }, [onCancel])
 
   const connecting = useRef<RpcClient | null>(null)
   const mounted = useRef(true)
@@ -48,7 +56,7 @@ export function Pair({ identity, offer, machineEntry = false, accountName, onAcc
         if (mounted.current) onMachine(await rememberMachine(offer, hello))
       } else {
         await client.close()
-        if (mounted.current) onPaired(await addComputer(offer))
+        if (mounted.current) onPaired(await addComputer(offer, activateTeam))
       }
     } catch (failure) {
       const code = String((failure as { code?: unknown })?.code ?? '')
@@ -56,7 +64,7 @@ export function Pair({ identity, offer, machineEntry = false, accountName, onAcc
         ? 'Get a new pairing offer from the device.' : errorText(failure))
     }
     finally { await connecting.current?.close().catch(() => {}); connecting.current = null; busyRef.current = false; if (mounted.current) setBusy(false) }
-  }, [identity, onPaired, onMachine])
+  }, [identity, onPaired, onMachine, activateTeam])
 
   useEffect(() => {
     if (offer === null || offer === undefined) return

@@ -1,21 +1,23 @@
 import 'react-native-gesture-handler'
 import { StatusBar } from 'expo-status-bar'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Alert, Linking, Modal, Text, useColorScheme, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { DefaultTheme, NavigationContainer, StackActions, useNavigationContainerRef, type NavigationState } from '@react-navigation/native'
 import { setLang, t } from './src/ui/i18n.ts'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
-import { loadComputer, loadIdentity, listMachines, onPrefsChange, readPrefs, selectAccountComputer, setActiveComputer, type PhoneIdentity, type SavedComputer } from './src/store.ts'
+import { loadComputer, loadIdentity, listComputers, onPrefsChange, readPrefs, writePrefs, selectAccountComputer, setActiveComputer, type PhoneIdentity, type SavedComputer } from './src/store.ts'
 import { ComputersCtx, type ComputerActions } from './src/nav/computers.ts'
 import { errorText } from './src/team/link.ts'
 import { isPairingLink } from './src/team/pairing-link.ts'
-import { parseBoardCommentLink, parseBoardViewLink } from './src/team/work-board-link.ts'
+import { parseBoardLink, type BoardLink } from './src/team/work-board-link.ts'
 import { pauseKeepAlive, syncKeepAlive } from './src/team/keepalive.ts'
 import { loadSeen } from './src/team/seen.ts'
 import { DEMO, DemoProvider, TeamProvider, useTeam } from './src/team/context.tsx'
 import { ErrorBoundary } from './src/ui/error-boundary.tsx'
 import { palette, ThemeContext, useTheme } from './src/ui/tokens.ts'
+import { MobileWorkbench, type MobilePage, type MobileSource } from './src/screens/MobileWorkbench.tsx'
+import { mobileTarget } from './src/team/mobile-workbench.ts'
 import { Pair } from './src/screens/Pair.tsx'
 import { RelayAccount } from './src/screens/RelayAccount.tsx'
 import { FileTransfer } from './src/screens/FileTransfer.tsx'
@@ -69,30 +71,19 @@ function ThemedShell({ lang }: { lang?: string }) {
   const navState = useRef<NavigationState | undefined>(undefined)
   const { team, computer } = useTeam()
   const navigation = useNavigationContainerRef()
-  const pendingLink = useRef<ReturnType<typeof parseBoardCommentLink> | ReturnType<typeof parseBoardViewLink>>(null)
+  const { boardLink: link, consumeBoardLink } = useContext(ComputersCtx)
+  const handled = useRef<BoardLink | null>(null)
   const openComment = useCallback(() => {
-    const link = pendingLink.current
-    if (!link || !navigation.isReady()) return
-    pendingLink.current = null
+    if (!link || handled.current === link || !navigation.isReady()) return
+    handled.current = link
+    consumeBoardLink?.()
     if (link.host !== computer?.hostDeviceId) {
       Alert.alert(t('Work board'), t('This link belongs to another paired computer.'))
       return
     }
     navigation.dispatch(StackActions.push('WorkBoard', 'viewId' in link ? { viewId: link.viewId } : { id: link.id, comment: link.comment }))
-  }, [computer?.hostDeviceId, navigation])
-  useEffect(() => {
-    let active = true
-    const open = (url?: string | null) => {
-      const link = parseBoardCommentLink(url) ?? parseBoardViewLink(url)
-      if (active && link) {
-        pendingLink.current = link
-        openComment()
-      }
-    }
-    void Linking.getInitialURL().then(open)
-    const subscription = Linking.addEventListener('url', (event) => open(event.url))
-    return () => { active = false; subscription.remove() }
-  }, [openComment])
+  }, [computer?.hostDeviceId, navigation, link, consumeBoardLink])
+  useEffect(openComment, [openComment])
   const value = useMemo(() => ({ dark, p: palette(dark, team?.prefs?.theme, team?.prefs?.accent) }), [dark, team?.prefs?.theme, team?.prefs?.accent])
   const navTheme = useMemo(() => ({
     dark,
@@ -127,10 +118,15 @@ function Linked({ computer, identity, lang }: { computer: SavedComputer; identit
   )
 }
 
+const desktopKey = (host: SavedComputer) => host.hostDeviceId + '/' + (host.relayAccount?.sessionId ?? '')
+
 function Boot() {
   const { p } = useTheme()
   const [identity, setIdentity] = useState<PhoneIdentity | null>(null)
   const [computer, setComputer] = useState<SavedComputer | null | undefined>(undefined)
+  const [mobile, setMobile] = useState<MobilePage | null>({ kind: 'home' })
+  const [pairedHosts, setPairedHosts] = useState<SavedComputer[]>()
+  const [boardLink, setBoardLink] = useState<BoardLink | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [appearance, setAppearance] = useState<{theme?:string; accent?:string}>()
   const [machines, setMachines] = useState(false)
@@ -156,13 +152,52 @@ function Boot() {
     void loadSeen().finally(() => setSeenReady(true))
     void pruneExpiredTransferCache().catch(() => {})
     if (DEMO) return
-    Promise.all([loadIdentity(), loadComputer(), listMachines()])
-      .then(([nextIdentity, saved, known]) => { setIdentity(nextIdentity); setComputer(saved ?? null); if (!saved && known.length) setMachines(true) })
+    Promise.all([loadIdentity(), loadComputer(), readPrefs()])
+      .then(([nextIdentity, saved, prefs]) => {
+        if (saved && prefs.lastDesktop === desktopKey(saved)) setMobile(null)
+        setIdentity(nextIdentity); setComputer(saved ?? null)
+      })
       .catch(failure => setBootError(errorText(failure)))
   }, [])
 
   useEffect(() => {
+    if (!identity || computer === undefined) return
+    if (!computer && mobile === null) { setMobile({ kind: 'home' }); return }
+    const lastDesktop = mobile === null && computer ? desktopKey(computer) : ''
+    void readPrefs().then(prefs => {
+      if ((prefs.lastDesktop ?? '') !== lastDesktop) return writePrefs({ lastDesktop })
+    }).catch(() => {})
+  }, [identity, computer, mobile === null])
+
+  useEffect(() => {
+    if (!identity || adding || mobile === null) return
+    let live = true
+    void listComputers().then(({ computers }) => { if (live) setPairedHosts(computers) })
+      .catch(error => { if (live) setBootError(errorText(error)) })
+    return () => { live = false }
+  }, [identity, adding, mobile === null])
+
+  const sources = useMemo<MobileSource[]>(() => {
+    if (!identity) return []
+    const manual: MobileSource[] = (pairedHosts ?? []).map(host => ({ computer: host, target: mobileTarget(host, identity.deviceId) }))
+    if (!account || !devices) return manual
+    for (const device of devices) {
+      const host = accountComputer(account, device, 'team-host')
+      if (!host) continue
+      manual.push({ computer: host, target: mobileTarget(host, account.teamIdentity.deviceId),
+        online: device.links.some(link => link.deviceId === host.hostDeviceId && link.online === true) })
+    }
+    return manual
+  }, [identity, pairedHosts, account, devices])
+
+  useEffect(() => {
     if (!relay.ready || computer === undefined || (account && !devices)) return
+    if (mobile && account && openFirstAccountTeam.current) {
+      openFirstAccountTeam.current = false
+      setAccountOpen(false)
+      setAdding(false)
+    }
+    if (mobile && !computer?.relayAccount) return
     if (computer && !computer.relayAccount) return
     const teams = account && devices ? devices.flatMap(device => {
       const target = accountComputer(account, device, 'team-host')
@@ -182,12 +217,32 @@ function Boot() {
       }
     }).catch(failure => { if (live) setBootError(errorText(failure)) })
     return () => { live = false }
-  }, [account, computer, devices, relay.ready])
+  }, [account, computer, devices, relay.ready, mobile === null])
+
+  // Read links once at the root, including cold launches without a navigator.
+  // A phone board link may only select its exact, authenticated workspace.
+  useEffect(() => {
+    if (!boardLink || DEMO || mobile?.kind !== 'home' || !identity || computer === undefined ||
+        adding || accountOpen || machines || !relay.ready || !pairedHosts) return
+    if (boardLink.host === computer?.hostDeviceId) {
+      setMobile(null) // the linked desktop navigator will consume the link
+      return
+    }
+    if (sources.some(row => row.target.hostDeviceId === boardLink.host)) {
+      setMobile({ kind: 'board', target: boardLink.host, link: boardLink })
+    } else {
+      if (account && devices === null && !relay.error) return
+      Alert.alert(t('Work board'), t('This link belongs to another paired computer.'))
+    }
+    setBoardLink(null)
+  }, [boardLink, mobile, identity, computer, adding, accountOpen, machines, relay.ready, relay.error, pairedHosts, account, devices, sources])
 
   // A pairing link opened from the system camera arrives on whatever screen is showing.
   useEffect(() => {
     // Pair.tsx asks the person to confirm the computer before anything is sent.
     const open = (url?: string | null) => {
+      const link = parseBoardLink(url)
+      if (link) { setBoardLink(link); return }
       if (!isPairingLink(url)) return
       const review = () => { setOffer(url); setAdding(true) }
       if (machineBusy.current) {
@@ -201,7 +256,25 @@ function Boot() {
     return () => subscription.remove()
   }, [])
 
-  const paired = useCallback((next: SavedComputer) => { setAdding(false); setOffer(null); setMachines(false); setComputer(next) }, [])
+  const activateTeam = !mobile || (mobile.kind === 'home' && !!offer)
+  const paired = useCallback((next: SavedComputer) => {
+    setAdding(false); setMachines(false)
+    if (activateTeam || !computer) setComputer(next)
+    // A direct team pairing link opens the linked team. In the mobile creation
+    // flow keep the draft and select the newly authorized execution target.
+    if (mobile?.kind === 'create' && identity) setMobile({ ...mobile, target: mobileTarget(next, identity.deviceId).hostDeviceId })
+    else if (activateTeam) setMobile(null)
+    setOffer(null)
+  }, [mobile, identity, activateTeam, computer])
+  const desktop = useCallback((target: SavedComputer) => {
+    const select = target.relayAccount
+      ? selectAccountComputer(target, target.relayAccount.sessionId) : setActiveComputer(target.hostDeviceId)
+    void select.then(loadComputer).then(next => {
+      if (next?.hostDeviceId !== target.hostDeviceId || next.hostKey !== target.hostKey ||
+        next.relayAccount?.sessionId !== target.relayAccount?.sessionId) throw new Error(t('Connection changed'))
+      setComputer(next); setMobile(null); setAdding(false); setOffer(null)
+    }).catch(error => Alert.alert(t('Connections'), errorText(error)))
+  }, [])
   const openMachines = useCallback(() => { setInitialMachine(null); setAdding(false); setOffer(null); setMachines(true) }, [])
   const closeAccount = useCallback(() => { relay.cancelGitHub(); openFirstAccountTeam.current = false; setAccountOpen(false) }, [relay.cancelGitHub])
   const openAccountDevice = useCallback((row: AccountDeviceRow) => {
@@ -215,12 +288,21 @@ function Boot() {
       const target = accountComputer(account, device, 'team-host')
       if (!target) return
       void selectAccountComputer(target, account.deviceId).then(loadComputer).then(next => {
-        if (next?.relayAccount?.sessionId === account.deviceId) { paired(next); closeAccount() }
+        if (next?.relayAccount?.sessionId === account.deviceId && next.hostDeviceId === target.hostDeviceId) {
+          setComputer(next); setMobile(null); setAdding(false); setOffer(null); closeAccount()
+        }
       }).catch(failure => setBootError(errorText(failure)))
     }
-  }, [account, accountTargets, closeAccount, devices, openMachines, paired])
+  }, [account, accountTargets, closeAccount, devices, openMachines])
 
+  const home = useCallback(() => setMobile({ kind: 'home' }), [])
+  const consumeBoardLink = useCallback(() => setBoardLink(null), [])
   const actions = useMemo<ComputerActions>(() => ({
+    home,
+    mobileBotId: mobile?.kind === 'chat' ? mobile.botId : undefined,
+    mobileBoard: mobile?.kind === 'board' ? mobile.link : undefined,
+    boardLink,
+    consumeBoardLink,
     add: () => setAdding(true),
     account: () => setAccountOpen(true),
     transfers: () => setTransferOpen(true),
@@ -236,7 +318,7 @@ function Boot() {
     machines: colors => { setAppearance(colors); setInitialMachine(null); setMachines(true) },
     switchTo: id => void setActiveComputer(id).then(loadComputer).then(next => setComputer(next ?? null)),
     reload: () => void loadComputer().then(next => setComputer(next ?? null)),
-  }), [account, devices, openAccountDevice, relay.busy, relay.error, relay.refresh])
+  }), [account, devices, openAccountDevice, relay.busy, relay.error, relay.refresh, mobile, boardLink, home, consumeBoardLink])
 
   if (DEMO && lang !== undefined && seenReady) {
     return <ComputersCtx.Provider value={actions}><DemoProvider><ThemedShell lang={lang} /></DemoProvider></ComputersCtx.Provider>
@@ -246,18 +328,23 @@ function Boot() {
   let content: React.ReactNode
   if (accountOpen) content = <ThemeProvider><RelayAccount defaultServer={computer?.server ?? DEFAULT_RELAY} account={account}
     devices={devices?.map(accountDeviceRow) ?? null} busy={relay.busy} error={relay.error} onClose={closeAccount}
-    onLogin={credentials => { openFirstAccountTeam.current = computer === null && !machines; relay.login(credentials) }}
-    onLoginWithGitHub={server => { openFirstAccountTeam.current = computer === null && !machines; relay.loginWithGitHub(server) }}
+    onLogin={credentials => { openFirstAccountTeam.current = (mobile !== null || computer === null) && !machines; relay.login(credentials) }}
+    onLoginWithGitHub={server => { openFirstAccountTeam.current = (mobile !== null || computer === null) && !machines; relay.loginWithGitHub(server) }}
     githubAuthorization={relay.githubAuthorization} onReopenGitHub={relay.reopenGitHub} onCancelGitHub={relay.cancelGitHub}
     onRefresh={() => relay.refresh()} onSignOut={relay.signOut} onRevoke={relay.revoke} onOpen={openAccountDevice} /></ThemeProvider>
   else if (machines && !adding) content = <ThemeProvider appearance={appearance}><RemoteComputers identity={identity} initial={initialMachine}
     accountDevices={accountTargets} accountName={account?.username}
     onAccount={() => { setInitialMachine(null); setAccountOpen(true) }} onTransfers={actions.transfers} onSession={noteSession}
     onPair={() => setAdding(true)} onBack={() => { setInitialMachine(null);setMachines(false) }}/></ThemeProvider>
-  else if (computer === null || adding) content = <ThemeProvider><Pair identity={identity} offer={offer} machineEntry={machines} onPaired={paired}
+  else if (adding) content = <ThemeProvider><Pair identity={identity} offer={offer} machineEntry={machines} activateTeam={activateTeam} onPaired={paired}
     accountName={account?.username} onAccount={actions.account} onTransfers={actions.transfers}
     onMachine={value => {setInitialMachine(value);setMachines(true);setAdding(false);setOffer(null)}}
-    onMachines={openMachines} onCancel={computer !== null || machines ? () => { setAdding(false); setOffer(null) } : undefined} /></ThemeProvider>
+    onMachines={openMachines} onCancel={() => { setAdding(false); setOffer(null) }} /></ThemeProvider>
+  else if (mobile || !computer) content = <ComputersCtx.Provider value={actions}><ThemeProvider>
+    <MobileWorkbench page={mobile ?? { kind: 'home' }} navigate={setMobile} desktop={desktop} actions={actions} sources={sources} identity={identity}>
+      <ThemedShell lang={lang} />
+    </MobileWorkbench>
+  </ThemeProvider></ComputersCtx.Provider>
   else content = <ComputersCtx.Provider value={actions}><Linked key={computer.hostDeviceId + (computer.relayAccount?.sessionId ?? '')} computer={computer} identity={identity} lang={lang} /></ComputersCtx.Provider>
   const closeTransfer = () => setTransferOpen(false)
   return <>

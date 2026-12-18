@@ -61,6 +61,7 @@
     "e2e:android": "node e2e/android.mjs",
     "e2e:demo": "node e2e/demo-check.mjs",
     "e2e:fake-host": "node e2e/fake-host.mjs",
+    "e2e:mobile-workbench": "node e2e/mobile-workbench.mjs",
     "e2e:phone-control": "node e2e/phone-control.mjs",
     "e2e:pages": "node e2e/pages.mjs",
     "e2e:cli-adapters": "node e2e/cli-adapters.mjs",

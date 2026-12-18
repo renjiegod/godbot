@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from 'react'
+import { ComputersCtx } from '../nav/computers.ts'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ElementRef, type ReactNode } from 'react'
 import {
   BackHandler,
   Pressable,
@@ -218,6 +219,20 @@ const styles = StyleSheet.create({
 export function WorkBoardScreen({ route, navigation }: any) {
   const { computer, hello } = useTeam(),
     { p } = useTheme()
+  const { home, mobileBoard } = useContext(ComputersCtx)
+  const exit = useCallback(() => {
+    if (mobileBoard && !navigation.canGoBack()) home()
+    else navigation.goBack()
+  }, [home, mobileBoard, navigation])
+  useEffect(() => {
+    if (!mobileBoard) return
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (!navigation.isFocused() || navigation.canGoBack()) return false
+      home()
+      return true
+    })
+    return () => sub.remove()
+  }, [home, mobileBoard, navigation])
   const supported = useRef<{ id?: string; supported: boolean } | null>(null)
   if (hello)
     supported.current = { id: computer?.hostDeviceId, supported: hello.capabilities.includes('work-board-v1') }
@@ -225,10 +240,10 @@ export function WorkBoardScreen({ route, navigation }: any) {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: p.main }]}>
       {available ? (
-        <BoardContent key={computer?.hostDeviceId} route={route} navigation={navigation} />
+        <BoardContent key={computer?.hostDeviceId} route={route} navigation={navigation} exit={exit} />
       ) : (
         <>
-          <SheetHeader title={t('Work board')} left={{ label: t('Back'), onPress: () => navigation.goBack() }} />
+          <SheetHeader title={t('Work board')} left={{ label: t('Back'), onPress: exit }} />
           <Text style={{ padding: 18, color: p.ink }}>
             {t(hello ? 'Upgrade the paired host to use the work board.' : 'Connecting…')}
           </Text>
@@ -237,7 +252,7 @@ export function WorkBoardScreen({ route, navigation }: any) {
     </SafeAreaView>
   )
 }
-function BoardContent({ route, navigation }: any) {
+function BoardContent({ route, navigation, exit }: any) {
   const { p, dark } = useTheme(),
     insets = useSafeAreaInsets()
   const { computer, call, onFeed, online, team, hello } = useTeam()
@@ -644,7 +659,7 @@ function BoardContent({ route, navigation }: any) {
       <View style={[styles.screen, selected || form ? { display: 'none' } : null]}>
         <SheetHeader
           title={t('Work board')}
-          left={{ label: t('Back'), onPress: () => navigation.goBack() }}
+          left={{ label: t('Back'), onPress: exit }}
           right={{
             label: t('New work item'),
             disabled,

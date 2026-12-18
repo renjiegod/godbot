@@ -93,3 +93,26 @@ test('account revocation removes the account selection and preserves QR pairings
   assert.equal(await store.loadAccount(), null)
   assert.equal((await store.loadComputer())?.hostDeviceId, paired.hostDeviceId)
 })
+
+test('adding an Agent computer preserves the desktop selection and saves no pairing code', async () => {
+  const original = await store.addComputer(offer('d-desk', 'Current team'))
+  const next = await store.addComputer({ ...offer('d-agent', 'Agent computer'), code: 'ephemeral-agent-test' }, false)
+  assert.equal((await store.loadComputer())?.hostDeviceId, original.hostDeviceId)
+  assert.ok((await store.listComputers()).computers.some(row => row.hostDeviceId === next.hostDeviceId))
+  assert.ok(![...disk.values()].some(value => value.includes('ephemeral-agent-test')))
+})
+
+test('an offline directory needs the same account session, and deletion wins over earlier writes', async () => {
+  const { offlineSources, saveSources, loadDirectory, saveDirectory } = await import('./mobile-directory.ts')
+  const key = 'mobile-' + 'a'.repeat(64)
+  const other = 'mobile-' + 'b'.repeat(64)
+  await saveSources('this-login', [{ id: key, name: 'Laptop' }])
+  assert.deepEqual(await offlineSources('this-login'), [{ id: key, name: 'Laptop' }])
+  assert.deepEqual(await offlineSources('other-login'), [])
+  const row = { id: 'bot-1', name: 'Builder', agent: 'Codex CLI' }
+  await Promise.all([saveDirectory(key, [row]), saveDirectory(other, [row]), saveDirectory(key, [])])
+  assert.deepEqual(await loadDirectory(key), [])
+  assert.deepEqual(await loadDirectory(other), [row])
+  await saveSources('this-login', [])
+  assert.deepEqual(await offlineSources('this-login'), [])
+})

@@ -64,6 +64,14 @@ candidate pair before exercising input.
 
 For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://127.0.0.1:<port>/v1/link` to generate a pairing link and receive test messages. Set `GODBOT_E2E_RELAY_PORT` if the script needs to map the emulator's relay port with `adb reverse`. The host repository also provides `node scripts/e2e.mjs --host go --case PHONE-ANDROID` for testing the Android app against the Go workbench and relay.
 
+## Test the mobile workbench
+
+Run `npm run e2e:mobile-workbench` with `GODBOT_SRC`, `GODBOT_RELAY_BIN` and a disposable emulator in `ANDROID_SERIAL`. This test clears the test app, connects two temporary Go hosts using a local relay, launches the Codex and Claude CLI fixtures, and compares the phone with the execution databases and the desktop teams. It covers app restart, computer selection, offline recovery, scoped phone control and switching to the desktop. Pass `-- --zh` for a Chinese run on API 33 or later. Pass `-- --account` to register both computers and the phone on a disposable loopback relay instead of using QR codes. Evidence stays in the printed temporary directory. Never share pairing links or the temporary service configuration.
+
+Point `GODBOT_SRC` at an older checkout such as `v1.1.106` and run `npm run e2e:mobile-workbench -- --legacy` to check the upgrade prompt, disabled creation and continued access to the desktop team.
+
+Pass `-- --grant` in English for the optional phone-only control check. Use a disposable AVD named `gb683` with an optional lowercase suffix, no personal data, the offline Test Notebook below and test screen lock PIN `1234`. Enable Godbot accessibility **after** the driver announces the app reset. The test grants access to that one app, verifies the foreground window and reads the result back from the isolated mobile workbench database.
+
 ## Test phone control
 
 Use an isolated English Pixel 6 emulator (1080 × 2400, API 32, 35 or 36). The test driver checks the emulator flag and expects the corresponding disposable AVD name `gb666-api32`, `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.
