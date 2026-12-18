@@ -328,6 +328,19 @@ func TestEncodedSecretsAndChunkBoundaries(t *testing.T) {
 	}
 }
 
+func TestBrowserAndPythonURLRedaction(t *testing.T) {
+	mask := NewMasker([]Named{{Name: "FIXTURE", Value: "fixture! one/two+*~"}})
+	for name, form := range map[string]string{
+		"encodeURIComponent": "fixture!%20one%2Ftwo%2B*~",
+		"URLSearchParams":    "fixture%21+one%2Ftwo%2B*%7E",
+		"urllib.parse.quote": "fixture%21%20one/two%2B%2A~",
+	} {
+		if mask.Redact("key="+form) != "key=[REDACTED]" {
+			t.Errorf("unmasked %s form", name)
+		}
+	}
+}
+
 func TestNativeNamesDoNotChangeLaunchSettings(t *testing.T) {
 	for _, name := range []string{"HOME", "PATH", "LD_PRELOAD", "BASH_ENV", "DYLD_INSERT_LIBRARIES", "NODE_OPTIONS", "GODBOT_MCP_TOKEN", "CODEX_HOME", "DSH_SECRET_KEY", "BAD=NAME"} {
 		if len(Environment([]Named{{Name: name, Value: "fixture"}})) != 0 {

@@ -108,6 +108,13 @@ func MaskValues(values map[string]string) Masker {
 	return NewMasker(entries)
 }
 
+// Derive common browser and Python variants from the escaped component.
+// Only literal punctuation differs, and percent signs are already escaped.
+var (
+	jsComponent   = strings.NewReplacer("%21", "!", "%27", "'", "%28", "(", "%29", ")", "%2A", "*")
+	formComponent = strings.NewReplacer("%2A", "*", "~", "%7E")
+)
+
 func NewMasker(entries []Named) Masker {
 	var pairs Masker
 	seen := make(map[string]bool)
@@ -127,7 +134,13 @@ func NewMasker(entries []Named) Masker {
 		if escaped, err := json.Marshal(value); err == nil {
 			add(string(escaped[1 : len(escaped)-1]))
 		}
-		for _, encoded := range []string{EncodeURLComponent(value), url.QueryEscape(value), url.PathEscape(value)} {
+		component, query := EncodeURLComponent(value), url.QueryEscape(value)
+		for _, encoded := range []string{
+			component, query, url.PathEscape(value),
+			jsComponent.Replace(component),            // encodeURIComponent
+			formComponent.Replace(query),              // URLSearchParams
+			strings.ReplaceAll(component, "%2F", "/"), // urllib.parse.quote
+		} {
 			add(encoded)
 			// Lowercase only escape digits. Literal letters are case sensitive.
 			if strings.Contains(encoded, "%") {
