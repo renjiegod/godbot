@@ -12,7 +12,6 @@ import { sandboxAccountsEnabled, sandboxSettings, setSandboxEnabled } from './sa
 import { SandboxLifecycle } from './sandbox-lifecycle.js'
 import { ProviderAccounts } from './provider-accounts.js'
 import { ProviderUsage } from './provider-usage.js'
-import { nativeUsageAdapters } from './native-provider-quota.js'
 import { AutomationApi } from './automation-api.js'
 import { AutomationSetup } from './automation-setup.js'
 import { NativeRoutines } from './native-routines.js'
@@ -44,7 +43,7 @@ export function readOnlyWorkspaceSnapshot(stateDir, runtime) {
 
 /** Management and automation share the Bot roster, its sessions and its work receipts. */
 export class GodbotService {
-  constructor({ stateDir, runtime, config = {}, subprocess }) {
+  constructor({ stateDir, runtime, config = {} }) {
     if (runtime.readOnly()) throw new Error(runtime.readOnly())
     this.stateDir = stateDir
     this.runtime = runtime
@@ -59,7 +58,7 @@ export class GodbotService {
       this.automationSetup = new AutomationSetup(this)
       this.routines = new NativeRoutines(this)
       this.budgets = new UsagePolicy(this)
-      this.providerUsage = new ProviderUsage(stateDir, config.drivers ?? {}, { nativeProviders: nativeUsageAdapters(subprocess) })
+      this.providerUsage = new ProviderUsage(stateDir, config.drivers ?? {})
       this.providerAccounts = new ProviderAccounts(stateDir, config.drivers ?? {}, {
         inUse: (kind, account) => Object.values(runtime.state.bots).some(bot =>
           (bot.accountProfileId ?? null) === account && (account ? bot.sandboxKind === kind : runtime.engineOfBot(bot) === localRoutes[kind])),

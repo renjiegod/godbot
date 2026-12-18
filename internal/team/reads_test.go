@@ -488,3 +488,36 @@ func TestAgentReceiptPreviewAndDetail(t *testing.T) {
 		t.Fatalf("agent tool detail %#v", detail)
 	}
 }
+
+func TestRetiredCLIDoesNotReturnFromCachedCatalog(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home,
+		`INSERT INTO entities(kind,id,position,data) VALUES
+		('bots','old',0,'{"id":"old","model":"local-gemini-cli/default","sessionId":"original","failover":{"agents":["local-gemini-cli/old"]}}')`,
+		`INSERT INTO team_fields(name,value) VALUES ('localAgents','{
+			"detected":[{"route":"local-gemini-cli","name":"Gemini CLI"},{"route":"local-antigravity","name":"Antigravity"}],
+			"models":{"local-gemini-cli":[{"id":"flash"}],"local-antigravity":[{"id":"gemini-flash"}]},
+			"custom":[{"id":"custom","name":"Custom"}]}')`,
+		`INSERT INTO settings(name,data) VALUES ('model-catalog','{"default":"local-gemini-cli/default",
+			"models":[{"ref":"local-gemini-cli/saved"},{"ref":"google/gemini-flash"}]}')`)
+	s := NewService(NewRepository(home, root), Config{})
+	for _, caller := range []Caller{BrowserOwner, PhoneOwner} {
+		state := obj(value(t, call(t, s, caller, "state", object{})))
+		bot := objects(state["bots"])[0]
+		if bot["model"] != "local-gemini-cli/default" || bot["sessionId"] != "original" {
+			t.Fatalf("legacy Bot binding changed: %+v", bot)
+		}
+		key := str(state["modelsKey"])
+		if strings.Contains(key, "local-gemini-cli") || !strings.Contains(key, "local-antigravity/gemini-flash") ||
+			!strings.Contains(key, "google/gemini-flash") || !strings.Contains(key, "local-acp-custom/default") {
+			t.Fatalf("unexpected selectable models: %s", key)
+		}
+		found := objects(obj(value(t, call(t, s, caller, "local-agents", object{})))["detected"])
+		if len(found) != 1 || found[0]["route"] != "local-antigravity" {
+			t.Fatalf("unexpected detected agents: %+v", found)
+		}
+		if rows := objects(value(t, call(t, s, caller, "local-agent-models", object{"route": "local-gemini-cli"}))); len(rows) != 0 {
+			t.Fatalf("retired models returned: %+v", rows)
+		}
+	}
+}

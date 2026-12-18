@@ -10,6 +10,7 @@ import { BotMark } from './mark.js'
 import { KeyIcon, MaskedInput } from './secret-card.js'
 import { SPRING_POP, SPRING_SHAPE, SPRING_TAP, spring, stepMenuFocus, useLinger, useViewport, viewBottom } from './motion.js'
 import { hostText, t } from './i18n.js'
+import { isRetiredAgent } from '../../shared/retired-agents.js'
 import { isLocalRoute, modelsFor, routeOf } from './agent-routes.js'
 
 const MENU_EXIT_MS = 120
@@ -552,6 +553,7 @@ const modelMenuLabel = bot => t('Model for {name}', { name: bot.name })
 // `onPick`/`onPickEffort` replace saving to the Bot, for a Bot that does not exist yet.
 // `withEfforts: false` keeps the Thinking level out, for a pick that has no level of its own.
 export function ModelMenu(props) {
+  if (isRetiredAgent(props.bot?.model ?? props.bot?.appliedModel)) return h('span', { className: 'bt-set-hint' }, t('Agent unavailable'))
   return props.inline ? h(InlineModelMenu, props) : h(PopupModelMenu, props)
 }
 

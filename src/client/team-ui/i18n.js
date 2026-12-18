@@ -15,6 +15,7 @@ import {
 export const NAMESPACE = 'godbot'
 
 const ZH = {
+  'This local agent is no longer supported. Choose another agent in Bot details.': '已停止支持这个本地 Agent，请在 Bot 详情中选择其他 Agent。',
   'Topics and delivery': '话题与投递',
   'Search group messages': '搜索群消息',
   'Reply in this topic': '回复此话题',

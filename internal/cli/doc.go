@@ -4,7 +4,7 @@
 
 // Package cli runs local agent CLIs as Godbot turn executors (P3, plan decision 4):
 // Claude Code over its stream-json line protocol, Codex over its app-server JSON-RPC
-// and every other agent (Antigravity, Devin, Cursor, Gemini, …) over the Agent Client
+// and every other agent (Antigravity, Devin, Cursor, Qwen, …) over the Agent Client
 // Protocol. A CLI Bot's turn is executed by a driver here directly; it is not
 // disguised as a model adapter.
 //

@@ -2,6 +2,7 @@
 // Korean (ko) localization for Godbot client and DSH settings namespaces.
 
 export const KO = {
+  'This local agent is no longer supported. Choose another agent in Bot details.': '이 로컬 에이전트는 더 이상 지원되지 않습니다. Bot 세부 정보에서 다른 에이전트를 선택하세요.',
   "Send a message to begin.": "메시지를 보내 대화를 시작하세요.",
   "Send a message or type / for commands.": "메시지를 보내거나 / 를 입력해 명령어를 확인하세요.",
   "Set or view this Bot conversation’s goal": "이 대화의 목표 설정 또는 확인",

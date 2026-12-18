@@ -1,3 +1,4 @@
+import { isRetiredAgent } from '../../godbot/shared/retired-agents.js'
 import type { Bot, TeamState } from '../connection.ts'
 
 export interface SessionStats {
@@ -64,7 +65,7 @@ export function agentForModel(ref?: string): string {
 }
 
 export function modelsForAgent<T extends { ref: string }>(models: T[], route: string): T[] {
-  return models.filter(model => agentForModel(model.ref) === route)
+  return isRetiredAgent(route) ? [] : models.filter(model => agentForModel(model.ref) === route)
 }
 
 // A model pick stays within its execution engine. The settings flow changes engines.

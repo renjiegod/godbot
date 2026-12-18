@@ -2,6 +2,7 @@
 // German (de) localization for Godbot client and DSH settings namespaces.
 
 export const DE = {
+  'This local agent is no longer supported. Choose another agent in Bot details.': 'Dieser lokale Agent wird nicht mehr unterstützt. Wähle in den Bot-Details einen anderen Agenten aus.',
   "Send a message to begin.": "Sende eine Nachricht, um zu beginnen.",
   "Send a message or type / for commands.": "Sende eine Nachricht oder gib / für Befehle ein.",
   "Set or view this Bot conversation’s goal": "Ziel dieser Unterhaltung festlegen oder ansehen",

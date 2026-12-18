@@ -81,11 +81,14 @@ func TestDefinitions(t *testing.T) {
 			t.Fatalf("definition %+v", def)
 		}
 	}
-	mustEqual(t, "ACP agents", acp, 23)
-	mustEqual(t, "all", len(defs), 25)
+	mustEqual(t, "ACP agents", acp, 22)
+	mustEqual(t, "all", len(defs), 24)
 	defs[0].Args = append(defs[0].Args, "changed")
 	if got, _ := Lookup(defs[0].Route(), nil); len(got.Args) != 1 {
 		t.Fatal("Builtin handed out the shared definition")
+	}
+	if IsRoute("local-gemini-cli") {
+		t.Fatal("retired Gemini CLI route resolved")
 	}
 	if _, ok := Lookup("local-nothing", nil); ok {
 		t.Fatal("an unknown route resolved")

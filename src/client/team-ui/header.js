@@ -7,6 +7,7 @@ import { botState, BotAvatar, RoomAvatar } from './mark.js'
 import { AgentBadge } from './agent-badge.js'
 import { Caret, modelOf, servedOf, useEfforts } from './model-menu.js'
 import { SpeedMark, effortName, speedOf } from './model-options.js'
+import { isRetiredAgent, retiredAgentName, retiredAgentHint } from '../../shared/retired-agents.js'
 import { isLocalRoute, routeOf } from './agent-routes.js'
 import { ActivityIndicator } from './activity-row.js'
 import { clockLabel, openingTurn, unseenSince } from './cells.js'
@@ -69,8 +70,9 @@ export function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
   // A faster speed shows as bolts after the level; standard shows nothing.
   const speed = speedOf(served?.options, bot.modelOptions)
   const fast = speed !== undefined && speed.bolts > 0
-  const name = model && local && ref.endsWith('/default') ? model.provider + ' · ' + t('CLI default') : model?.name
-  const label = name
+  const retired = isRetiredAgent(ref)
+  const name = retired ? retiredAgentName : model && local && ref.endsWith('/default') ? model.provider + ' · ' + t('CLI default') : model?.name
+  const label = retired ? t(retiredAgentHint) : name
     ? [t('Model: {model}', { model: name }), t('Thinking level'), level, ...(fast ? [t('Speed: {speed}', { speed: speed.name })] : [])].join(' · ')
     : t('Choose a model')
   if (!model && roster.readOnly) return null
@@ -80,7 +82,7 @@ export function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
   },
   h('span', { className: 'gb-bot-model-copy' },
     h('span', { className: 'gb-bot-model-name' }, name ?? label),
-    model ? h('span', { className: 'gb-bot-model-effort' }, level, fast ? h(SpeedMark, { speed }) : null) : null),
+    model ? h('span', { className: 'gb-bot-model-effort' }, retired ? t('Agent unavailable') : level, !retired && fast ? h(SpeedMark, { speed }) : null) : null),
   !roster.readOnly && h(Caret))
 }
 

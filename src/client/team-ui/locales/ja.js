@@ -2,6 +2,7 @@
 // Japanese (ja) localization for Godbot client and DSH settings namespaces.
 
 export const JA = {
+  'This local agent is no longer supported. Choose another agent in Bot details.': 'このローカルエージェントのサポートは終了しました。Bot の詳細で別のエージェントを選択してください。',
   "Send a message to begin.": "メッセージを送信して始めましょう。",
   "Send a message or type / for commands.": "メッセージを送信するか、/ でコマンドを表示します。",
   "Set or view this Bot conversation’s goal": "この会話の目標を設定または確認",

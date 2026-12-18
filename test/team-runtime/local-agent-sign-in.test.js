@@ -51,8 +51,8 @@ test('the CLI output gives the sign-in link, the device code and the callback po
 })
 
 test('a sign-in command names the CLI\'s own program, or one on the PATH', () => {
-  const spec = { command: 'gemini' }
-  assert.deepEqual(commandOf('gemini', spec, '/opt/bin/gemini'), { file: '/opt/bin/gemini', args: [] })
+  const spec = { command: 'qwen' }
+  assert.deepEqual(commandOf('qwen', spec, '/opt/bin/qwen'), { file: '/opt/bin/qwen', args: [] })
   assert.deepEqual(commandOf('agy acp --login', { command: 'agy' }, '/x/agy'), { file: '/x/agy', args: ['acp', '--login'] })
   assert.equal(commandOf('', spec, '/x'), undefined)
   assert.equal(commandOf('godbot-no-such-program-here login', spec, '/x'), undefined)
@@ -62,7 +62,7 @@ test('Claude Code and Codex sign in on pipes; other built-in CLIs through a term
   const { signIns } = { signIns: createLocalSignIn({}) }
   assert.deepEqual(signIns.methodsOf(ENGINES['local-claude-code']), ['browser'])
   assert.deepEqual(signIns.methodsOf(ENGINES['local-codex-cli']), ['device', 'browser'])
-  assert.deepEqual(signIns.methodsOf(ENGINES['local-gemini-cli']), ['terminal'])
+  assert.deepEqual(signIns.methodsOf(ENGINES['local-qwen-code']), ['terminal'])
   assert.deepEqual(signIns.methodsOf({ name: 'Custom', command: 'x' }), [])
 })
 
@@ -132,7 +132,7 @@ test('cancelling, starting again and timing out end the CLI', { timeout: 20_000 
   const third = await signIns.start({ route: 'local-claude-code' })
   const timedOut = await until(signIns, third, view => view.state === 'failed', 'timed out')
   assert.equal(timedOut.error.reason, 'timeout')
-  await assert.rejects(signIns.start({ route: 'local-gemini-cli' }), /not installed/u)
+  await assert.rejects(signIns.start({ route: 'local-qwen-code' }), /not installed/u)
 })
 
 test('a terminal sign-in runs the CLI\'s sign-in command and ends once the CLI says it is signed in', { timeout: 20_000 }, async (t) => {
@@ -146,23 +146,23 @@ test('a terminal sign-in runs the CLI\'s sign-in command and ends once the CLI s
   }
   const lifted = []
   const signIns = createLocalSignIn({
-    target: route => (route === 'local-gemini-cli' ? { route, spec: ENGINES[route], path: '/opt/bin/gemini' } : undefined),
+    target: route => (route === 'local-qwen-code' ? { route, spec: ENGINES[route], path: '/opt/bin/qwen' } : undefined),
     probe: async () => signed,
     signedIn: async route => { lifted.push(route) },
     terminals: () => service,
   })
   t.after(() => signIns.dispose())
-  const start = await signIns.start({ route: 'local-gemini-cli', cols: 90, rows: 28 })
+  const start = await signIns.start({ route: 'local-qwen-code', cols: 90, rows: 28 })
   assert.equal(start.kind, 'terminal')
   assert.equal(start.state, 'waiting')
   assert.deepEqual(start.terminal, { cols: 90, rows: 28 })
-  assert.equal(opened[0].command, '/opt/bin/gemini')
+  assert.equal(opened[0].command, '/opt/bin/qwen')
   assert.equal(opened[0].env.TERM, 'xterm-256color')
   assert.equal(signIns.terminalOf(start.loginId).terminalId, 'term-1')
   await assert.rejects(signIns.check({ loginId: start.loginId }), /still says it is not signed in/u)
   signed = true
   const done = await until(signIns, start, view => view.state === 'done', 'signed in')
   assert.equal(done.verified, true)
-  assert.deepEqual(lifted, ['local-gemini-cli'])
+  assert.deepEqual(lifted, ['local-qwen-code'])
   assert.deepEqual(closed, ['term-1'])
 })

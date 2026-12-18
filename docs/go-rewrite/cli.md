@@ -23,7 +23,7 @@ P3 的目标是让 Claude Code、Codex、Antigravity 等本机 CLI 作为一等�
 | `fake-acp.mjs` | `TestACPCancelAndPermission`、`TestACPToolsUsageAndThoughts`、`TestACPTeamToolCalls`、`TestACPResumeModesAndCustomAgents`、`TestACPAgentThatExits`、SEM-APR-008、SEM-APR-010、`TestRunnerStallAndTimeout` | `session/cancel`、`session/request_permission`、工具合并与退出码、Devin 用量口径、图片块、`/compact`、自家 MCP 调用（四种 CLI 标记方式）自动允许、`session/load`、预设 → 模式（含 Antigravity 自己的模式与按目录进程）、自定义定义、登录要求、停滞检测、权限收紧 |
 | `fake-local-startup.mjs` | `TestJSONRPCStartupIsSharedAndRetried` | Codex 与 ACP 并发打开共用一次握手；握手被拒后可重试 |
 | `echo-argv-env.mjs` | `TestMinimalEnvironmentAndPrivateHome` | 最小环境、私有 HOME 与 `CLAUDE_CONFIG_DIR`/`CODEX_HOME`、宿主密钥不外泄、参数原样传递 |
-| `fake-claude-login.mjs`、`fake-codex-login.mjs`、`fake-gemini-login.mjs` | `TestClaudeSignInOnPipes`、`TestCodexDeviceSignIn`、`TestTerminalSignIn` | 管道登录：BROWSER 截获链接、粘贴代码或回调地址、设备码、失败文案脱敏、凭据文件检查 |
+| `fake-claude-login.mjs`、`fake-codex-login.mjs`、`fake-qwen-login.mjs` | `TestClaudeSignInOnPipes`、`TestCodexDeviceSignIn`、`TestTerminalSignIn` | 管道登录：BROWSER 截获链接、粘贴代码或回调地址、设备码、失败文案脱敏、凭据文件检查 |
 
 `recorded/` 是录下的协议样本，`windows-shims/` 是 Windows 专用，Go 版只支持 Unix，二者不是可运行的 CLI。
 

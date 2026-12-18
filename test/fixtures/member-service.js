@@ -13,7 +13,6 @@ import { getSandboxWorkspace, resolveSandboxLaunch } from '../../src/host/sandbo
 import { sandboxAccountsEnabled, sandboxSettings, setSandboxEnabled } from '../../src/host/sandbox-settings.js'
 import { assertProviderAccountSelectable, getDefaultProviderAccount, ProviderAccounts } from '../../src/host/provider-accounts.js'
 import { ProviderUsage } from '../../src/host/provider-usage.js'
-import { nativeUsageAdapters } from '../../src/host/native-provider-quota.js'
 import { TeamImportBridge } from './team-import.js'
 import { AutomationApi } from '../../src/host/automation-api.js'
 import { NativeRoutines } from '../../src/host/native-routines.js'
@@ -52,7 +51,7 @@ function storedReply(interaction, decision, answer) {
 }
 
 export class GodbotService {
-  constructor({ stateDir, openDriver, teamRuntime, subprocess, driverConfig = {}, config = {} }) {
+  constructor({ stateDir, openDriver, teamRuntime, driverConfig = {}, config = {} }) {
     this.store = new Store(stateDir)
     this.automation = new AutomationApi(this, config.automation)
     this.routines = new NativeRoutines(this)
@@ -65,7 +64,7 @@ export class GodbotService {
     this.stopTimeoutMs = config.stopTimeoutMs || 30000
     this.openDriver = openDriver
     this.driverConfig = Object.keys(driverConfig).length ? driverConfig : (config.drivers ?? {})
-    this.providerUsage = new ProviderUsage(stateDir, this.driverConfig, { nativeProviders: nativeUsageAdapters(subprocess) })
+    this.providerUsage = new ProviderUsage(stateDir, this.driverConfig)
     this.providerAccounts = new ProviderAccounts(stateDir, this.driverConfig, {
       inUse: (kind, id) => {
         if (this.store.all('members').some(m => m.kind === kind && (m.accountProfileId ?? null) === id)) return true

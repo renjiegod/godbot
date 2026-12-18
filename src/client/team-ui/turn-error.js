@@ -1,3 +1,4 @@
+import { isRetiredAgent, retiredAgentHint } from '../../shared/retired-agents.js'
 import { createElement as h, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { currentPart, isHiddenTurn } from './text.js'
 import { CheckIcon, CopyIcon } from './icons.js'
@@ -89,6 +90,7 @@ const FIX_LABELS = {
   'use-account': () => t('Use a DeepSeek account instead'),
   'sign-in-again': () => t('Sign in again'),
   model: () => t('Pick another model'),
+  details: () => t('Conversation details'),
   'top-up': () => t('Top up ↗'),
   'local-sign-in': () => t('Sign in'),
 }
@@ -182,7 +184,8 @@ export function FailureCell({ node, sessionId, useRoster, useTurnClock, actions 
   const [joining, setJoining] = useState(null)
   const blocked = bot?.blocked?.code === data.code ? bot.blocked : undefined
   const provider = blocked?.provider ?? host?.provider ?? providerOf(bot, roster)
-  const text = failureText(data.code, { name: bot?.name ?? t('This Bot'), provider: providerName(roster, provider), status: data.status ?? blocked?.status })
+  const retired = isRetiredAgent(provider) && data.code?.startsWith('LOCAL_AGENT_')
+  const text = retired ? t(retiredAgentHint) : failureText(data.code, { name: bot?.name ?? t('This Bot'), provider: providerName(roster, provider), status: data.status ?? blocked?.status })
   const facts = failureFacts(data, blocked)
   const current = bot !== undefined && currentPart(bot) === sessionId && !later
   // The key route never takes the account's credential, so a sign-in alone leaves the Bot
@@ -227,15 +230,17 @@ export function FailureCell({ node, sessionId, useRoster, useTurnClock, actions 
     'use-account': viaAccount,
     'sign-in-again': () => actions.signIn(),
     model: actions.showDetails ? () => actions.showDetails(sessionId) : undefined,
+    details: actions.showDetails ? () => actions.showDetails(sessionId) : undefined,
     'model-settings': manageModels(actions),
     'local-sign-in': () => setSigning(value => !value),
   }
   const localSignIn = signInRoute(provider)
-  const fixes = fixesFor(data.code, { canSignIn, official, topUp: topUp !== undefined, onAccount: provider === ACCOUNT, localSignIn }).filter(fix => fix === 'top-up' || runs[fix] !== undefined)
+  const offered = retired ? ['details'] : fixesFor(data.code, { canSignIn, official, topUp: topUp !== undefined, onAccount: provider === ACCOUNT, localSignIn })
+  const fixes = offered.filter(fix => fix === 'top-up' || runs[fix] !== undefined)
   // A turn another Bot asked for answers that Bot, which was already told it failed.
   // Retry would answer the user's last message instead, so it is not offered.
   const asked = isHiddenTurn(roster, sessionId, data.turn)
-  const retrying = !asked && typeof actions.resume === 'function' && retryShown(data.code, blocked)
+  const retrying = !retired && !asked && typeof actions.resume === 'function' && retryShown(data.code, blocked)
   // Once a credential failure is fixed, going on is the next step.
   const retryFirst = retrying && (fixes.length === 0 || CREDENTIAL_CODES.has(data.code))
   const resume = () => {

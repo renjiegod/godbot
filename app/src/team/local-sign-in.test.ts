@@ -9,7 +9,8 @@ test('Claude Code and Codex sign in on the phone; other CLIs on the computer; an
   const caps = ['state', LOGIN_CAPABILITY]
   assert.equal(signInPlace('local-claude-code', caps), 'phone')
   assert.equal(signInPlace('local-codex-cli', caps), 'phone')
-  assert.equal(signInPlace('local-gemini-cli', caps), 'computer')
+  assert.equal(signInPlace('local-qwen-code', caps), 'computer')
+  assert.equal(signInPlace('local-gemini-cli', caps), null)
   assert.equal(signInPlace('local-claude-code', ['state']), 'update-godbot')
   assert.equal(signInPlace('local-acp-agent-1', caps), null)
   assert.equal(signInPlace('local-sandbox-claude-a', caps), null)

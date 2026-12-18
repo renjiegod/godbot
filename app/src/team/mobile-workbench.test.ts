@@ -33,7 +33,7 @@ test('both handshakes must support the phone workspace and feeds never cross', (
 })
 
 test('Agent choices never include providers, sandbox shortcuts or remote AG-UI endpoints', () => {
-  const routes = ['local-codex-cli', 'local-acp-agent-1', 'local-sandbox-claude', 'ag-ui-1', 'godbot-builtin', 'local-wrong/default']
+  const routes = ['local-codex-cli', 'local-acp-agent-1', 'local-sandbox-claude', 'ag-ui-1', 'godbot-builtin', 'local-wrong/default', 'local-gemini-cli']
   assert.deepEqual(mobileAgents(routes.map(route => ({ name: route, route }))).map(item => item.route), routes.slice(0, 2))
 })
 

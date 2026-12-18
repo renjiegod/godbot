@@ -270,6 +270,7 @@ var JA, HOST_ERRORS_JA, DSH_JA;
 var init_ja = __esm({
   "src/client/team-ui/locales/ja.js"() {
     JA = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "このローカルエージェントのサポートは終了しました。Bot の詳細で別のエージェントを選択してください。",
       "Send a message to begin.": "メッセージを送信して始めましょう。",
       "Send a message or type / for commands.": "メッセージを送信するか、/ でコマンドを表示します。",
       "Set or view this Bot conversation’s goal": "この会話の目標を設定または確認",
@@ -2826,6 +2827,7 @@ var KO, HOST_ERRORS_KO, DSH_KO;
 var init_ko = __esm({
   "src/client/team-ui/locales/ko.js"() {
     KO = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "이 로컬 에이전트는 더 이상 지원되지 않습니다. Bot 세부 정보에서 다른 에이전트를 선택하세요.",
       "Send a message to begin.": "메시지를 보내 대화를 시작하세요.",
       "Send a message or type / for commands.": "메시지를 보내거나 / 를 입력해 명령어를 확인하세요.",
       "Set or view this Bot conversation’s goal": "이 대화의 목표 설정 또는 확인",
@@ -5427,6 +5429,7 @@ var ES, HOST_ERRORS_ES, DSH_ES;
 var init_es = __esm({
   "src/client/team-ui/locales/es.js"() {
     ES = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "Este agente local ya no es compatible. Elige otro agente en los detalles del Bot.",
       "Send a message to begin.": "Envía un mensaje para empezar.",
       "Send a message or type / for commands.": "Envía un mensaje o escribe / para ver los comandos.",
       "Set or view this Bot conversation’s goal": "Define o consulta el objetivo de esta conversación",
@@ -8028,6 +8031,7 @@ var FR, HOST_ERRORS_FR, DSH_FR;
 var init_fr = __esm({
   "src/client/team-ui/locales/fr.js"() {
     FR = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "Cet agent local n’est plus pris en charge. Choisissez un autre agent dans les détails du Bot.",
       "Send a message to begin.": "Envoyez un message pour commencer.",
       "Send a message or type / for commands.": "Envoyez un message ou tapez / pour voir les commandes.",
       "Set or view this Bot conversation’s goal": "Définir ou voir l’objectif de cette conversation",
@@ -10584,6 +10588,7 @@ var DE, HOST_ERRORS_DE, DSH_DE;
 var init_de = __esm({
   "src/client/team-ui/locales/de.js"() {
     DE = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "Dieser lokale Agent wird nicht mehr unterstützt. Wähle in den Bot-Details einen anderen Agenten aus.",
       "Send a message to begin.": "Sende eine Nachricht, um zu beginnen.",
       "Send a message or type / for commands.": "Sende eine Nachricht oder gib / für Befehle ein.",
       "Set or view this Bot conversation’s goal": "Ziel dieser Unterhaltung festlegen oder ansehen",
@@ -13336,6 +13341,7 @@ var init_i18n = __esm({
     init_packs();
     NAMESPACE = "godbot";
     ZH = {
+      "This local agent is no longer supported. Choose another agent in Bot details.": "已停止支持这个本地 Agent，请在 Bot 详情中选择其他 Agent。",
       "Topics and delivery": "话题与投递",
       "Search group messages": "搜索群消息",
       "Reply in this topic": "回复此话题",
@@ -17091,11 +17097,21 @@ var init_dsh_platform = __esm({
   }
 });
 
+// src/shared/retired-agents.js
+var isRetiredAgent, retiredAgentName, retiredAgentHint;
+var init_retired_agents = __esm({
+  "src/shared/retired-agents.js"() {
+    isRetiredAgent = (ref) => typeof ref === "string" && /^local-gemini-cli(?:\/|$)/u.test(ref);
+    retiredAgentName = "Gemini CLI";
+    retiredAgentHint = "This local agent is no longer supported. Choose another agent in Bot details.";
+  }
+});
+
 // src/client/provider-agents-model.js
 function providerRows(builtins2, discovery, catalog) {
   const byRoute = new Map(builtins2.map((agent) => [agent.route, { ...agent }]));
   for (const agent of discovery?.detected ?? []) {
-    if (agent.sandbox || agent.accountProfileId || agent.route.startsWith("local-sandbox-")) continue;
+    if (isRetiredAgent(agent.route) || agent.sandbox || agent.accountProfileId || agent.route.startsWith("local-sandbox-")) continue;
     byRoute.set(agent.route, { ...byRoute.get(agent.route), ...agent, detected: true });
   }
   for (const agent of discovery?.custom ?? []) byRoute.set(agent.route, { ...agent, custom: true });
@@ -17130,7 +17146,7 @@ function displayCli(route) {
 }
 function providerChoices(view, catalog) {
   const detected = view?.detected ?? [];
-  const rows2 = detected.filter((row2) => !row2.sandbox && !row2.accountProfileId && !row2.route.startsWith("local-sandbox-"));
+  const rows2 = detected.filter((row2) => !isRetiredAgent(row2.route) && !row2.sandbox && !row2.accountProfileId && !row2.route.startsWith("local-sandbox-"));
   const names2 = { opencode: "OpenCode", antigravity: "Antigravity", claude: "Claude Code", codex: "Codex CLI" };
   for (const [baseRoute, kind] of Object.entries(sandboxProviderKinds)) {
     const index = rows2.findIndex((row2) => row2.route === baseRoute);
@@ -17164,6 +17180,7 @@ function providerChoices(view, catalog) {
 var sandboxProviderKinds, signInLabels;
 var init_provider_agents_model = __esm({
   "src/client/provider-agents-model.js"() {
+    init_retired_agents();
     sandboxProviderKinds = {
       "local-opencode": "opencode",
       "local-antigravity": "antigravity",
@@ -17195,12 +17212,6 @@ var init_agent_logos = __esm({
         "d": "M11.503.131 1.891 5.678a.84.84 0 0 0-.42.726v11.188c0 .3.162.575.42.724l9.609 5.55a1 1 0 0 0 .998 0l9.61-5.55a.84.84 0 0 0 .42-.724V6.404a.84.84 0 0 0-.42-.726L12.497.131a1.01 1.01 0 0 0-.996 0M2.657 6.338h18.55c.263 0 .43.287.297.515L12.23 22.918c-.062.107-.229.064-.229-.06V12.335a.59.59 0 0 0-.295-.51l-9.11-5.257c-.109-.063-.064-.23.061-.23",
         "hex": "000000",
         "title": "Cursor"
-      },
-      "gemini-cli": {
-        "kind": "path",
-        "d": "M11.04 19.32Q12 21.51 12 24q0-2.49.93-4.68.96-2.19 2.58-3.81t3.81-2.55Q21.51 12 24 12q-2.49 0-4.68-.93a12.3 12.3 0 0 1-3.81-2.58 12.3 12.3 0 0 1-2.58-3.81Q12 2.49 12 0q0 2.49-.96 4.68-.93 2.19-2.55 3.81a12.3 12.3 0 0 1-3.81 2.58Q2.49 12 0 12q2.49 0 4.68.96 2.19.93 3.81 2.55t2.55 3.81",
-        "hex": "8E75B2",
-        "title": "Google Gemini"
       },
       "opencode": {
         "kind": "path",
@@ -17265,6 +17276,7 @@ var init_agent_logos = __esm({
 
 // src/client/team-ui/agent-routes.js
 function modelsFor(models, ref) {
+  if (isRetiredAgent(ref)) return [];
   const list = models ?? [];
   return isLocalRoute(ref) ? list.filter((model) => routeOf(model.ref) === routeOf(ref)) : list.filter((model) => !isLocalRoute(model.ref));
 }
@@ -17281,6 +17293,7 @@ function agentAvatar(engine) {
 var PREFIX, CUSTOM_PREFIX, BUILTIN_AGENT, AGENT_BADGES, CUSTOM, logoOf, badgeOf, isLocalRoute, routeOf;
 var init_agent_routes = __esm({
   "src/client/team-ui/agent-routes.js"() {
+    init_retired_agents();
     init_provider_agents_model();
     init_inks();
     init_agent_logos();
@@ -17294,7 +17307,6 @@ var init_agent_routes = __esm({
       "cursor-cli": ["CU", "magenta"],
       "dsh": ["DS", "sky"],
       "copilot-cli": ["GH", "graphite"],
-      "gemini-cli": ["GM", "yellow"],
       "antigravity": ["AG", "sky"],
       "opencode": ["OC", "blue"],
       "cline": ["CL", "cyan"],
@@ -17321,7 +17333,7 @@ var init_agent_routes = __esm({
       if (engine.startsWith(CUSTOM_PREFIX)) return CUSTOM;
       return displayCli(engine) === void 0 ? void 0 : AGENT_BADGES[displayCli(engine)];
     };
-    isLocalRoute = (ref) => badgeOf(String(ref ?? "").split("/")[0]) !== void 0;
+    isLocalRoute = (ref) => isRetiredAgent(ref) || badgeOf(String(ref ?? "").split("/")[0]) !== void 0;
     routeOf = (ref) => String(ref ?? "").split("/")[0];
   }
 });
@@ -24770,6 +24782,7 @@ function useModelPicker({ bot, roster, actions, run: run2, onPick, onPickEffort,
   };
 }
 function ModelMenu(props) {
+  if (isRetiredAgent(props.bot?.model ?? props.bot?.appliedModel)) return (0, import_react26.createElement)("span", { className: "bt-set-hint" }, t("Agent unavailable"));
   return props.inline ? (0, import_react26.createElement)(InlineModelMenu, props) : (0, import_react26.createElement)(PopupModelMenu, props);
 }
 function PopupModelMenu({ bot, roster, actions, run: run2, wide = false, onPick, onPickEffort, onPickOption, withEfforts = true }) {
@@ -24992,6 +25005,7 @@ var init_model_menu = __esm({
     init_secret_card();
     init_motion();
     init_i18n();
+    init_retired_agents();
     init_agent_routes();
     MENU_EXIT_MS = 120;
     servedOf = (roster, ref) => (roster.models ?? []).find((model) => model.ref === ref);
@@ -25336,7 +25350,6 @@ var init_local_agent_engines = __esm({
       },
       "cursor-cli": { name: "Cursor CLI", kind: "acp", command: "cursor-agent", args: ["acp"], version: ["--version"], signIn: "cursor-agent login", signedIn: { args: ["status"] } },
       "copilot-cli": { name: "GitHub Copilot", kind: "acp", command: "copilot", args: ["--acp"], version: ["--version"], signIn: "copilot" },
-      "gemini-cli": { name: "Gemini CLI", kind: "acp", command: "gemini", args: ["--acp"], version: ["--version"], signIn: "gemini", signedIn: { file: [".gemini", "oauth_creds.json"] } },
       "antigravity": {
         name: "Antigravity",
         kind: "acp",
@@ -25373,8 +25386,7 @@ var init_local_agent_engines = __esm({
     quotaKinds = {
       "local-antigravity": "antigravity",
       "local-claude-code": "claude",
-      "local-codex-cli": "codex",
-      "local-gemini-cli": "gemini"
+      "local-codex-cli": "codex"
     };
     quotaKind = (route) => Object.hasOwn(quotaKinds, route) ? quotaKinds[route] : void 0;
     CUSTOM_PREFIX2 = `${ROUTE_PREFIX}acp-`;
@@ -37791,7 +37803,8 @@ function RunModeCard({ bot, roster, actions, run: run2, Card: Card3 }) {
   const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits();
   const { agents: agents4, known, scanning, refresh } = useLocalAgents(open && (standaloneHost || mode === "local"), actions);
   const others = agents4.filter((agent2) => displayCli(agent2.route) !== displayCli(bot.engine));
-  const engineName = (roster.models ?? []).find((model) => model.provider === bot.engine)?.providerName ?? bot.engine;
+  const retired = isRetiredAgent(bot.engine);
+  const engineName = retired ? retiredAgentName : (roster.models ?? []).find((model) => model.provider === bot.engine)?.providerName ?? bot.engine;
   const pickModel = (ref) => {
     if (ref !== target) reset();
     setTarget(ref);
@@ -37823,7 +37836,7 @@ function RunModeCard({ bot, roster, actions, run: run2, Card: Card3 }) {
         "span",
         { className: "bt-set-copy" },
         (0, import_react33.createElement)("span", { className: "bt-bs-label" }, bot.engine === void 0 ? standaloneHost ? BUILTIN_AGENT.name : t("Godbot model") : engineName, bot.engine === void 0 ? null : (0, import_react33.createElement)(AgentBadge, { engine: bot.engine })),
-        (0, import_react33.createElement)("span", { className: "bt-set-hint" }, bot.engine === void 0 ? t("Answers with a model served by Godbot, with Godbot's tools.") : t("Answers through this CLI on your computer, with its own tools and sign-in."))
+        (0, import_react33.createElement)("span", { className: "bt-set-hint" }, retired ? t(retiredAgentHint) : bot.engine === void 0 ? t("Answers with a model served by Godbot, with Godbot's tools.") : t("Answers through this CLI on your computer, with its own tools and sign-in."))
       ),
       roster.readOnly ? null : (0, import_react33.createElement)("button", { type: "button", className: "bt-soft bt-soft-sm", "aria-expanded": open, onClick: () => open ? setOpen(false) : start() }, open ? t("Cancel") : t("Change"))
     ),
@@ -37870,6 +37883,7 @@ function RunModeCard({ bot, roster, actions, run: run2, Card: Card3 }) {
 var import_react33, shortVersion, SIGNED_IN, RunModeSwitch, ReadingModels, AGENT_CARDS_CSS;
 var init_agent_cards = __esm({
   "src/client/team-ui/agent-cards.js"() {
+    init_retired_agents();
     import_react33 = require("react");
     init_provider_agents_model();
     init_agent_routes();
@@ -62361,6 +62375,7 @@ init_mark();
 init_agent_badge();
 init_model_menu();
 init_model_options();
+init_retired_agents();
 init_agent_routes();
 
 // src/client/team-ui/new-session.js
@@ -62711,8 +62726,9 @@ function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
   const level = effortName(reasoning?.efforts?.find((item) => item.id === effort)) ?? effort ?? t("Default");
   const speed = speedOf(served?.options, bot.modelOptions);
   const fast = speed !== void 0 && speed.bolts > 0;
-  const name = model && local && ref.endsWith("/default") ? model.provider + " · " + t("CLI default") : model?.name;
-  const label2 = name ? [t("Model: {model}", { model: name }), t("Thinking level"), level, ...fast ? [t("Speed: {speed}", { speed: speed.name })] : []].join(" · ") : t("Choose a model");
+  const retired = isRetiredAgent(ref);
+  const name = retired ? retiredAgentName : model && local && ref.endsWith("/default") ? model.provider + " · " + t("CLI default") : model?.name;
+  const label2 = retired ? t(retiredAgentHint) : name ? [t("Model: {model}", { model: name }), t("Thinking level"), level, ...fast ? [t("Speed: {speed}", { speed: speed.name })] : []].join(" · ") : t("Choose a model");
   if (!model && roster.readOnly) return null;
   return (0, import_react70.createElement)(
     roster.readOnly ? "span" : "button",
@@ -62726,7 +62742,7 @@ function BotHeaderModel({ bot, roster, actions, sessionId, onOpen }) {
       "span",
       { className: "gb-bot-model-copy" },
       (0, import_react70.createElement)("span", { className: "gb-bot-model-name" }, name ?? label2),
-      model ? (0, import_react70.createElement)("span", { className: "gb-bot-model-effort" }, level, fast ? (0, import_react70.createElement)(SpeedMark, { speed }) : null) : null
+      model ? (0, import_react70.createElement)("span", { className: "gb-bot-model-effort" }, retired ? t("Agent unavailable") : level, !retired && fast ? (0, import_react70.createElement)(SpeedMark, { speed }) : null) : null
     ),
     !roster.readOnly && (0, import_react70.createElement)(Caret)
   );
@@ -64532,6 +64548,7 @@ function fileMentionSource(ctx, sessionId) {
 }
 
 // src/client/team-ui/turn-error.js
+init_retired_agents();
 var import_react75 = require("react");
 init_text();
 init_icons2();
@@ -64623,6 +64640,7 @@ var FIX_LABELS = {
   "use-account": () => t("Use a DeepSeek account instead"),
   "sign-in-again": () => t("Sign in again"),
   model: () => t("Pick another model"),
+  details: () => t("Conversation details"),
   "top-up": () => t("Top up ↗"),
   "local-sign-in": () => t("Sign in")
 };
@@ -64697,7 +64715,8 @@ function FailureCell({ node, sessionId, useRoster, useTurnClock, actions }) {
   const [joining, setJoining] = (0, import_react75.useState)(null);
   const blocked = bot?.blocked?.code === data.code ? bot.blocked : void 0;
   const provider = blocked?.provider ?? host?.provider ?? providerOf(bot, roster);
-  const text2 = failureText2(data.code, { name: bot?.name ?? t("This Bot"), provider: providerName(roster, provider), status: data.status ?? blocked?.status });
+  const retired = isRetiredAgent(provider) && data.code?.startsWith("LOCAL_AGENT_");
+  const text2 = retired ? t(retiredAgentHint) : failureText2(data.code, { name: bot?.name ?? t("This Bot"), provider: providerName(roster, provider), status: data.status ?? blocked?.status });
   const facts = failureFacts(data, blocked);
   const current2 = bot !== void 0 && currentPart(bot) === sessionId && !later;
   const moveToAccount = () => {
@@ -64755,13 +64774,15 @@ function FailureCell({ node, sessionId, useRoster, useTurnClock, actions }) {
     "use-account": viaAccount,
     "sign-in-again": () => actions.signIn(),
     model: actions.showDetails ? () => actions.showDetails(sessionId) : void 0,
+    details: actions.showDetails ? () => actions.showDetails(sessionId) : void 0,
     "model-settings": manageModels(actions),
     "local-sign-in": () => setSigning((value) => !value)
   };
   const localSignIn = signInRoute(provider);
-  const fixes = fixesFor(data.code, { canSignIn, official, topUp: topUp !== void 0, onAccount: provider === ACCOUNT, localSignIn }).filter((fix) => fix === "top-up" || runs[fix] !== void 0);
+  const offered = retired ? ["details"] : fixesFor(data.code, { canSignIn, official, topUp: topUp !== void 0, onAccount: provider === ACCOUNT, localSignIn });
+  const fixes = offered.filter((fix) => fix === "top-up" || runs[fix] !== void 0);
   const asked = isHiddenTurn(roster, sessionId, data.turn);
-  const retrying = !asked && typeof actions.resume === "function" && retryShown(data.code, blocked);
+  const retrying = !retired && !asked && typeof actions.resume === "function" && retryShown(data.code, blocked);
   const retryFirst = retrying && (fixes.length === 0 || CREDENTIAL_CODES.has(data.code));
   const resume = () => {
     setRetry("busy");
@@ -77293,10 +77314,9 @@ function usageDetail(route, settings2, consumption) {
 var activeSources = {
   "claude-usage": "Claude Code /usage",
   "codex-app-server": "Codex app-server",
-  "antigravity-statusline": "Antigravity 状态栏",
-  "gemini-cli-model": "Gemini CLI /model"
+  "antigravity-statusline": "Antigravity 状态栏"
 };
-var kindSources = { antigravity: "Antigravity", claude: "Claude Code", codex: "Codex", gemini: "Gemini CLI" };
+var kindSources = { antigravity: "Antigravity", claude: "Claude Code", codex: "Codex" };
 var quotaStates = { unchecked: "尚未同步", stale: "上次读数", "signed-out": "账号未登录", unavailable: "暂无额度数据" };
 var reasonLabels = {
   "not-authenticated": "请先登录当前账号，再刷新额度。",

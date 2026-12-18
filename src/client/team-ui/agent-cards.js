@@ -2,6 +2,7 @@
 // What a Bot runs on, as the user chooses it: the local agent cards of the Create Bot
 // form and the Runs on card of a Bot's settings. Changing it starts a new part of every
 // conversation of the Bot, so it asks first.
+import { isRetiredAgent, retiredAgentHint, retiredAgentName } from '../../shared/retired-agents.js'
 import { createElement as h, useState } from 'react'
 import { displayCli } from '../provider-agents-model.js'
 import { agentAvatar, BUILTIN_AGENT, isLocalRoute, routeOf } from './agent-routes.js'
@@ -117,7 +118,8 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
   const { traits, reset, onPickEffort, onPickOption } = useDraftModelTraits()
   const { agents, known, scanning, refresh } = useLocalAgents(open && (standaloneHost || mode === 'local'), actions)
   const others = agents.filter(agent => displayCli(agent.route) !== displayCli(bot.engine))
-  const engineName = (roster.models ?? []).find(model => model.provider === bot.engine)?.providerName ?? bot.engine
+  const retired = isRetiredAgent(bot.engine)
+  const engineName = retired ? retiredAgentName : (roster.models ?? []).find(model => model.provider === bot.engine)?.providerName ?? bot.engine
   const pickModel = (ref) => {
     if (ref !== target) reset()
     setTarget(ref)
@@ -142,7 +144,7 @@ export function RunModeCard({ bot, roster, actions, run, Card }) {
     h('div', { className: 'bt-set-row bt-bs-row' },
       h('span', { className: 'bt-set-copy' },
         h('span', { className: 'bt-bs-label' }, bot.engine === undefined ? (standaloneHost ? BUILTIN_AGENT.name : t('Godbot model')) : engineName, bot.engine === undefined ? null : h(AgentBadge, { engine: bot.engine })),
-        h('span', { className: 'bt-set-hint' }, bot.engine === undefined ? t('Answers with a model served by Godbot, with Godbot\'s tools.') : t('Answers through this CLI on your computer, with its own tools and sign-in.'))),
+        h('span', { className: 'bt-set-hint' }, retired ? t(retiredAgentHint) : bot.engine === undefined ? t('Answers with a model served by Godbot, with Godbot\'s tools.') : t('Answers through this CLI on your computer, with its own tools and sign-in.'))),
       roster.readOnly ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', 'aria-expanded': open, onClick: () => (open ? setOpen(false) : start()) }, open ? t('Cancel') : t('Change'))),
     open && !roster.readOnly ? h('div', { className: 'bt-runmode' },
       standaloneHost

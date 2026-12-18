@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
@@ -15,7 +16,7 @@ import { member } from '../tickets.mjs'
 // same way; once signed in from the card or from Settings, the Bot answers it without
 // a Retry click, and only once.
 // Codex: Settings → Local agents signs it in with the device code `codex login
-// --device-auth` prints. Gemini CLI: its own sign-in screen runs in a terminal on
+// --device-auth` prints. Qwen Code: its own sign-in screen runs in a terminal on
 // the page, and the sign-in ends once the CLI's check finds its credential.
 const fixture = name => JSON.stringify(new URL('../../external/fixtures/' + name, import.meta.url).href)
 
@@ -46,9 +47,14 @@ else if (args[0] === 'login' && args[1] === 'status') { if (existsSync(flag)) co
 else if (args[0] === 'login') run(${fixture('fake-codex-login.mjs')});
 else run(${fixture('fake-codex.mjs')});
 `, { mode: 0o700 })
-  await writeFile(join(host.bin, 'gemini'), `#!/usr/bin/env node
+  await writeFile(join(host.bin, 'qwen'), `#!/usr/bin/env node
 if (process.argv.includes('--version')) console.log('0.30.0 fixture');
-else import(${fixture('fake-gemini-login.mjs')}).catch(e => { console.error(e); process.exit(1); });
+else import(${fixture('fake-qwen-login.mjs')}).catch(e => { console.error(e); process.exit(1); });
+`, { mode: 0o700 })
+  // A leftover executable on PATH must not be probed or offered as an Agent.
+  const retiredProbe = join(host.root, 'retired-cli-invoked')
+  await writeFile(join(host.bin, 'gemini'), `#!/usr/bin/env node
+require('node:fs').writeFileSync(${JSON.stringify(retiredProbe)}, 'unexpected invocation')
 `, { mode: 0o700 })
   await host.install(context.candidate)
   await host.start()
@@ -150,19 +156,22 @@ else import(${fixture('fake-gemini-login.mjs')}).catch(e => { console.error(e); 
   await codex.screenshot({ path: join(host.reportDir, 'codex-device-code.png') })
   await codex.locator('[data-signin-done]').waitFor({ timeout: 20_000 })
 
-  // Gemini CLI: Settings → Local agents → Gemini CLI → Sign in opens its screen in
+  // Qwen Code: Settings → Local agents → Qwen Code → Sign in opens its screen in
   // a terminal on the page; the code typed there signs it in.
   await view.getByRole('button', { name: '返回提供商列表' }).click()
-  await view.locator('[data-provider-route="local-gemini-cli"]').click()
-  const gemini = view.locator('[data-provider-detail="local-gemini-cli"]')
-  await gemini.waitFor()
-  await gemini.locator('[data-agent-action="sign-in"]').click()
-  const screen = gemini.locator('[data-local-sign-in="local-gemini-cli"] .bt-signin-term')
+  await view.locator('[data-provider-route="local-qwen-code"]').waitFor()
+  assert.equal(await view.locator('[data-provider-route="local-gemini-cli"]').count(), 0)
+  assert.equal(existsSync(retiredProbe), false)
+  await view.locator('[data-provider-route="local-qwen-code"]').click()
+  const qwen = view.locator('[data-provider-detail="local-qwen-code"]')
+  await qwen.waitFor()
+  await qwen.locator('[data-agent-action="sign-in"]').click()
+  const screen = qwen.locator('[data-local-sign-in="local-qwen-code"] .bt-signin-term')
   await screen.waitFor()
   await until(async () => /Enter the authorization code/u.test(await screen.evaluate(node => node.shadowRoot?.textContent ?? '')), 'the CLI\'s sign-in screen on the page')
   await screen.click()
   await page.keyboard.type('fixture-code')
-  await gemini.locator('[data-local-sign-in="local-gemini-cli"]').screenshot({ path: join(host.reportDir, 'gemini-terminal.png') })
+  await qwen.locator('[data-local-sign-in="local-qwen-code"]').screenshot({ path: join(host.reportDir, 'qwen-terminal.png') })
   await page.keyboard.press('Enter')
-  await gemini.locator('[data-local-sign-in="local-gemini-cli"] [data-signin-done]').waitFor({ timeout: 20_000 })
+  await qwen.locator('[data-local-sign-in="local-qwen-code"] [data-signin-done]').waitFor({ timeout: 20_000 })
 }

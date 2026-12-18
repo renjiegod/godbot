@@ -7,6 +7,7 @@ import { ensureUnlock } from './gate.ts'
 import type { Hello } from './hello.ts'
 import { createLinkManager, errorText, LINK_REFRESH, offline, type FeedHandler, type LinkSnapshot } from './link-manager.ts'
 import { loadNoticeCursor, saveNoticeCursor } from './notice-cursor-store.ts'
+import { selectableCatalog } from './local-agents.ts'
 import { withLeadLook } from './lead-look.ts'
 import { OPTIMISTIC, optimistic, withWrites, type Write } from './optimistic.ts'
 import { setupPushFor } from './push-link.ts'
@@ -135,8 +136,9 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
     revision.current = next.revision
     if (typeof next.liveKey === 'string') liveKey.current = next.liveKey
     if (typeof next.modelsKey === 'string') modelsKey.current = next.modelsKey
+    const visible = selectableCatalog(next)
     setTeam(prev => {
-      const merged = next.unchanged === true && prev !== null ? { ...prev, ...next } : next
+      const merged = visible.unchanged === true && prev !== null ? { ...prev, ...visible } : visible
       return fillPhotos(withLeadLook(withWrites(merged, writes.current)), prev)
     })
   }, [])

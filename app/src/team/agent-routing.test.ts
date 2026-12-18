@@ -8,7 +8,7 @@ const configured: AgentRouting = {
   revision: 2,
   profiles: [
     { id: 'a', name: 'OpenCode', model: 'local-opencode/default' },
-    { id: 'b', name: 'Gemini', model: 'local-gemini-cli/default' },
+    { id: 'b', name: 'Antigravity', model: 'local-antigravity/default' },
   ],
   rules: [{ source: 'inbox', candidates: ['b'] }],
   defaultCandidates: ['a', 'b'],

@@ -101,7 +101,6 @@ var builtin = []Definition{
 	{ID: "cursor-cli", Name: "Cursor CLI", Kind: KindACP, Command: "cursor-agent", Commands: []string{"cursor-agent", "agent"}, Args: []string{"acp"}, SignIn: "cursor-agent login", SignedIn: &SignedInCheck{Args: []string{"status"}}, CwdPerProcess: true},
 	{ID: "dsh", Name: "DeepSeek Harness", Kind: KindACP, Command: "dsh", Args: []string{"--profile", "acp"}, SignIn: "dsh tui"},
 	{ID: "copilot-cli", Name: "GitHub Copilot", Kind: KindACP, Command: "copilot", Args: []string{"--acp"}, SignIn: "copilot"},
-	{ID: "gemini-cli", Name: "Gemini CLI", Kind: KindACP, Command: "gemini", Args: []string{"--acp"}, SignIn: "gemini", SignedIn: &SignedInCheck{File: []string{".gemini", "oauth_creds.json"}}},
 	{ID: "antigravity", Name: "Antigravity", Kind: KindACP, Command: "agy", Args: []string{"acp"}, SignIn: "agy acp --login", CwdPerProcess: true,
 		Modes: map[Preset][]string{ReadOnly: {"default"}, WorkspaceWrite: {"accept-edits"}, DangerFullAccess: {"auto"}}},
 	{ID: "opencode", Name: "OpenCode", Kind: KindACP, CwdPerProcess: true, Command: "opencode", Args: []string{"acp"}, SignIn: "opencode auth login"},

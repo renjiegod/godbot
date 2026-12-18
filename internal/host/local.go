@@ -248,6 +248,10 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Route, b.Model = "", ""
 		return b, false
 	}
+	if b.Sandbox == nil && !cli.IsRoute(route) {
+		b.Refuse = &llm.Failure{Code: cli.CodeMissing, Message: "This local agent is no longer supported. Choose another agent in Bot details."}
+		return b, true
+	}
 	if effort != "" || len(picks) > 0 {
 		models, err := l.readModels(ctx, route, b.Sandbox, false)
 		// The catalog probe already exhausted its retries. Don't probe again
