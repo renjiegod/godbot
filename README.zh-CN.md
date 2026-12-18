@@ -227,7 +227,7 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 在同一目录运行 `npm --prefix app ci` 即可准备 Android 源码和共享模块。详见[开发指南](CONTRIBUTING.md#中文)和 [Android 构建步骤](app/docs/development.md)。
 
-[发布列表](https://github.com/renjiegod/godbot/releases)中，`v1.x.y` 等宿主标签提供签名的平台归档，`android-vX.Y.Z` 提供 APK 和校验文件。仓库的 GitHub Latest 保留给旧版 DSH 插件。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
+[发布列表](https://github.com/renjiegod/godbot/releases)中，电脑和 Android 共用 `vX.Y.Z`。每版只提供有改动的平台安装包。电脑按系统和架构查找最新签名归档，手机只接收包含 APK 的稳定版。仓库的 GitHub Latest 保留给旧版 DSH 插件。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
 
 ## 许可证
 

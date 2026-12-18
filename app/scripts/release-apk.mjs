@@ -3,7 +3,7 @@
 // commit on main, signed with the release key from the release machine's
 // keychain, and staged on a draft GitHub release with app-metadata.json beside it
 // (version, versionCode, signing certificate, SHA-256). The release tool verifies
-// that APK and attaches verification.json. After pushing the version tag it runs
+// that APK and attaches android-verification.json. After pushing the version tag it runs
 // `promote`, which publishes the draft only when the tag, the APK and both
 // records agree: nothing is rebuilt, and a published release is never changed.
 // The relay's /app/latest.json is switched to the published APK afterwards. No
@@ -12,7 +12,7 @@
 //   node scripts/release-apk.mjs build --commit <sha> --out <dir> [--repo <owner/name>]
 //   node scripts/release-apk.mjs check-signature <apk>
 //   node scripts/release-apk.mjs describe <apk> --commit <sha> [--run-url <url>] [--repo <owner/name>]
-//   node scripts/release-apk.mjs promote --repo <owner/name> --tag <android-vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
+//   node scripts/release-apk.mjs promote --repo <owner/name> --tag <vX.Y.Z> [--dry-run] [--before-tag] [--no-download]
 //
 // build runs in a checkout at <sha> with nothing changed and its dependencies
 // installed, with the release key in GODBOT_ANDROID_KEYSTORE (a file),
@@ -23,7 +23,7 @@
 //
 // promote --no-download checks the APK and its gzip copy by the SHA-256 GitHub
 // records for the stored assets instead of downloading them: verify downloaded
-// and checked exactly those bytes (its verification.json names the gzip copy's
+// and checked exactly those bytes (its android-verification.json names the gzip copy's
 // SHA-256 too). (The release tool looks for "[--before-tag] [--no-download]" in
 // the usage line above to know a commit's promote takes the flag.)
 //
@@ -46,12 +46,12 @@ import { gunzipSync } from 'node:zlib'
 export const CANDIDATE_SCHEMA = 'godbot.android-candidate.v1'
 export const VERIFICATION_SCHEMA = 'godbot.android-verification.v1'
 export const PACKAGE = 'io.github.renjiegod.godbot'
-// What verification.json must show passed (or waived, with a reason) for a release.
+// What android-verification.json must show passed (or waived, with a reason) for a release.
 export const REQUIRED_CHECKS = ['signature', 'version-code', 'upgrade-install']
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const COMMIT = /^[0-9a-f]{40}$/
 const LEGACY_REPO = 'renjiegod/godbot-app'
-const TAG = /^android-v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)$/
+const TAG = /^v(\d+\.\d+\.\d+(?:-[a-z]+\.\d+)?)$/
 
 export class ReleaseError extends Error {}
 const fail = message => { throw new ReleaseError(message) }
@@ -59,7 +59,7 @@ const sha256 = data => createHash('sha256').update(data).digest('hex')
 export const apkName = version => `godbot-${version}.apk`
 
 export function tagVersion(tag) {
-  return TAG.exec(String(tag ?? ''))?.[1] ?? fail(`${tag} is not a version tag like android-v1.2.3`)
+  return TAG.exec(String(tag ?? ''))?.[1] ?? fail(`${tag} is not a version tag like v1.2.3`)
 }
 
 /** A certificate fingerprint in the AB:CD:… form, from that form or plain hex. */
@@ -133,7 +133,13 @@ function newer(a, b) {
   return x.pre.localeCompare(y.pre, 'en', { numeric: true }) > 0
 }
 
-const releaseVersion = release => TAG.exec(String(release?.tag_name ?? ''))?.[1] ?? null
+// New v* releases can contain either platform or both. Historical Android
+// releases use android-v* in this repository and v* in the old one.
+function releaseVersion(release) {
+  const version = TAG.exec(String(release?.tag_name ?? '').replace(/^android-v/, 'v'))?.[1]
+  return version && release.assets?.some(asset => asset.name === apkName(version) &&
+    (!asset.state || asset.state === 'uploaded')) ? version : null
+}
 function releaseList(gh, repo) {
   // Android builds can be separated by more than a page of Go releases.
   const pages = JSON.parse(gh(['api', '--paginate', '--slurp', `repos/${repo}/releases?per_page=100`]))
@@ -151,14 +157,10 @@ const assetDownload = (gh, repo, asset) => Buffer.from(gh(['api', '-H', 'Accept:
 export function previousRelease({ repo, version, gh = runGh, tools, run = runTool }) {
   if (repo === LEGACY_REPO) fail('The old Android repository is read-only')
   const published = releaseList(gh, repo).filter(item => !item?.draft && releaseVersion(item))
-  // Bootstrap only the first Android build in the shared repository. Old
-  // version tags are ambiguous in godbot, so accept v* only in the old repo.
+  // Fall back to the old repository only before the first APK here.
   if (!published.length && repo === 'renjiegod/godbot') {
     repo = LEGACY_REPO
-    for (const item of releaseList(gh, repo)) {
-      const mapped = { ...item, tag_name: 'android-' + item.tag_name }
-      if (!item.draft && releaseVersion(mapped) && item.assets?.some(asset => asset.name === apkName(releaseVersion(mapped)))) published.push(mapped)
-    }
+    published.push(...releaseList(gh, repo).filter(item => !item?.draft && releaseVersion(item)))
     if (!published.length) fail('No previous Android APK found for the repository migration')
   }
   published.sort((a, b) => newer(releaseVersion(a), releaseVersion(b)) ? -1 : newer(releaseVersion(b), releaseVersion(a)) ? 1 : 0)
@@ -214,7 +216,7 @@ export function describe(apk, { commit, runUrl = null, repo = null, root = ROOT,
     package: PACKAGE,
     versionName: version,
     versionCode: badge.versionCode,
-    tag: 'android-v' + version,
+    tag: 'v' + version,
     commit,
     apk: { name: apkName(version), sha256: sha256(bytes), size: statSync(apk).size },
     certSha256,
@@ -295,7 +297,7 @@ export async function build({ commit, out, repo = null, cwd = ROOT, env = proces
   const release = {
     tag: metadata.tag,
     version,
-    title: `Godbot for Android ${version}`,
+    title: metadata.tag,
     prerelease: version.includes('-'),
     notes: '',
     generateNotes: true,
@@ -306,18 +308,18 @@ export async function build({ commit, out, repo = null, cwd = ROOT, env = proces
   return release
 }
 
-/** Problems with a verification.json record for `metadata`; empty when it vouches for the APK. */
+/** Problems with an android-verification.json record for `metadata`; empty when it vouches for the APK. */
 export function verificationProblems(verified, metadata, pin) {
-  if (verified?.schema !== VERIFICATION_SCHEMA) return [`verification.json is not a ${VERIFICATION_SCHEMA} record`]
+  if (verified?.schema !== VERIFICATION_SCHEMA) return [`android-verification.json is not a ${VERIFICATION_SCHEMA} record`]
   const problems = []
-  if (verified.apk?.sha256 !== metadata?.apk?.sha256) problems.push(`verification.json verified ${verified.apk?.sha256}, not ${metadata?.apk?.sha256}`)
-  if (verified.versionCode !== metadata?.versionCode) problems.push(`verification.json names versionCode ${verified.versionCode}, not ${metadata?.versionCode}`)
-  if (verified.certSha256 !== pin) problems.push(`verification.json names the certificate ${verified.certSha256}, not ${pin}`)
-  if (verified.result !== 'passed') problems.push('verification.json does not say passed')
+  if (verified.apk?.sha256 !== metadata?.apk?.sha256) problems.push(`android-verification.json verified ${verified.apk?.sha256}, not ${metadata?.apk?.sha256}`)
+  if (verified.versionCode !== metadata?.versionCode) problems.push(`android-verification.json names versionCode ${verified.versionCode}, not ${metadata?.versionCode}`)
+  if (verified.certSha256 !== pin) problems.push(`android-verification.json names the certificate ${verified.certSha256}, not ${pin}`)
+  if (verified.result !== 'passed') problems.push('android-verification.json does not say passed')
   const checks = new Map((Array.isArray(verified.checks) ? verified.checks : []).map(item => [item?.id, item]))
   for (const id of REQUIRED_CHECKS) {
     const check = checks.get(id)
-    if (!check) problems.push(`verification.json has no ${id} check`)
+    if (!check) problems.push(`android-verification.json has no ${id} check`)
     else if (check.status !== 'passed' && !(check.status === 'waived' && String(check.reason ?? '').trim())) problems.push(`The ${id} check is ${check.status}`)
   }
   return problems
@@ -328,12 +330,12 @@ export const recordedDigest = asset => /^sha256:([0-9a-f]{64})$/.exec(String(ass
 
 /**
  * Publish the draft release for `tag` once its APK, app-metadata.json,
- * verification.json, the gzip copy and the tag agree, or re-check a release that
+ * android-verification.json, the gzip copy and the tag agree, or re-check a release that
  * is already published. With `beforeTag` the tag does not have to exist yet.
  *
  * With `download: false` the APK is not downloaded: GitHub's recorded SHA-256 for
  * it must be app-metadata.json's, and the gzip copy's must be the one
- * verification.json names (the gzip copy is downloaded and unpacked when it names
+ * android-verification.json names (the gzip copy is downloaded and unpacked when it names
  * none). The records and the sidecar are small and always read.
  */
 export async function promote({ repo, tag, dryRun = false, beforeTag = false, download = true, cwd = ROOT, gh = runGh, git = runGit, log = message => console.error(message) }) {
@@ -347,6 +349,15 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
   if (matching.length === 0) fail(`There is no release candidate for ${tag}: build one on its commit first (godbot-release candidate android)`)
   if (matching.length > 1) fail(`${matching.length} releases name ${tag}; delete the stale drafts first`)
   const [release] = matching
+  // A shared draft may be checked here. Only the release coordinator can
+  // publish it, after validating the host signatures and its full suite.
+  const apk = apkName(version)
+  const expected = new Set([apk, apk + '.gz', apk + '.sha256', 'app-metadata.json', 'android-verification.json'])
+  if (release.draft && !dryRun && release.assets?.some(item => !expected.has(item.name))) {
+    fail('Use the unified release tool to promote a draft containing other platforms')
+  }
+  if (new Set(release.assets?.map(item => item.name)).size !== release.assets?.length) fail('Ambiguous release assets')
+  if (Boolean(release.prerelease) !== version.includes('-')) fail('Incorrect release channel for ' + tag)
   const assetOf = name => release.assets?.find(item => item?.name === name) ?? fail(`The ${tag} release has no ${name}`)
   // A download that fails is not a failed check: it leaves this function as is (exit 75).
   const json = (name) => {
@@ -354,7 +365,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
     try { return JSON.parse(bytes.toString('utf8')) } catch { return fail(`${name} is not readable JSON`) }
   }
   const metadata = json('app-metadata.json')
-  const verified = json('verification.json')
+  const verified = json('android-verification.json')
   const apkAsset = assetOf(apkName(version))
   const gzAsset = assetOf(apkAsset.name + '.gz')
   const recorded = recordedDigest(apkAsset)
@@ -374,6 +385,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
   } else {
     expect(recorded === metadata?.apk?.sha256, `GitHub records ${apkAsset.digest ?? 'no digest'} for ${apkAsset.name}, not app-metadata.json's sha256:${metadata?.apk?.sha256}`)
   }
+  expect(metadata?.apk?.name === apkAsset.name, 'Unexpected APK name in app-metadata.json')
   expect(apkAsset.size === metadata?.apk?.size, `${apkAsset.name} has ${apkAsset.size} bytes, not ${metadata?.apk?.size}`)
   const sidecar = assetDownload(gh, repo, assetOf(apkAsset.name + '.sha256')).toString('utf8').trim().split(/\s+/)[0]?.toLowerCase()
   expect(sidecar === actual, `${apkAsset.name}.sha256 does not state the APK's SHA-256`)
@@ -384,7 +396,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
     try { unzipped = sha256(gunzipSync(gz, { maxOutputLength: 512 * 1024 * 1024 })) } catch { /* not gzip: the check below fails */ }
     expect(unzipped === actual, `${apkAsset.name}.gz does not unpack to the APK`)
   } else {
-    expect(recordedDigest(gzAsset) === verifiedGzip, `GitHub records ${gzAsset.digest ?? 'no digest'} for ${gzAsset.name}, not the sha256:${verifiedGzip} verification.json names`)
+    expect(recordedDigest(gzAsset) === verifiedGzip, `GitHub records ${gzAsset.digest ?? 'no digest'} for ${gzAsset.name}, not the sha256:${verifiedGzip} android-verification.json names`)
   }
   problems.push(...verificationProblems(verified, metadata, pin))
   let tagged = ''

@@ -42,9 +42,9 @@ The [Android workflow](../../.github/workflows/android.yml) on pull requests and
 
 1. Merge the app and shared changes to `renjiegod/godbot`. The release tool prepares `app/package.json` and `app/package-lock.json` together. `app.config.js` derives the increasing versionCode. The root DSH package version is independent.
 2. In a clean worktree the release tool runs `node scripts/release-apk.mjs build` from `app/`. It checks the shared source revision, runs tests and builds one signed APK. The draft includes the APK, checksum, gzip copy and `app-metadata.json`.
-3. Verify the pinned certificate, the versionCode against GitHub and the relay, and an in-place upgrade over the last public stable APK. The first migration uses the APK from the old repository. Attach `verification.json` to that same draft.
-4. The tag `android-vX.Y.Z` points at the exact tested commit. Promotion verifies the tag, APK and receipts, and leaves GitHub Latest on the legacy DSH plugin. Prereleases stay on GitHub.
-5. Switch the relay manifest to the verified public APK last. Read back `/app/latest.json` and the `/download/latest` redirect, then verify the downloaded bytes. Existing clients use the same relay paths, package ID, signing certificate and versionCode sequence.
+3. Verify the pinned certificate, the versionCode against GitHub and the relay, and an in-place upgrade over the last public stable APK. The first migration uses the APK from the old repository. Attach `android-verification.json` to that same draft. The host uses `verification.json` for its own results.
+4. The tag `vX.Y.Z` points at the exact tested commit. Include signed host archives on the same draft when the desktop also changed. The release tool verifies all selected packages and publishes once. GitHub Latest stays on the legacy DSH plugin. Prereleases stay on GitHub.
+5. Switch the relay manifest to the verified public APK last. Read back `/app/latest.json` and the `/download/latest` redirect, then verify the downloaded bytes. Desktop-only releases leave this manifest untouched. The upgrade baseline is the newest stable release containing the matching APK, including historical `android-v*` releases. Existing clients use the same relay paths, package ID, signing certificate and versionCode sequence.
 
 Run `npm --prefix .. ci` to install the host test drivers. By default they use the same checkout. `GODBOT_SRC` selects an alternate host for E2E only. The [end-to-end scripts](../e2e/) require `adb` and an Android emulator. Pairing tests accept `GODBOT_E2E_APK` to override the APK path.
 
