@@ -44,9 +44,10 @@ func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body ob
 // diagnostics answers the three diagnostics reads from this host's own entries.
 func (s *Service) diagnostics(v *readView, endpoint string, body object) Reply {
 	d := s.config.Diagnostics
-	// Saved values are redacted as the frozen host does; an encrypted store keeps
-	// them out of this process, so only a plaintext one contributes.
-	d.SetRedactor(secretRedactor(plaintextSecretValues(v.secretsDocument())))
+	// Writable hosts already follow the live vault, including encrypted keys.
+	if !s.writable() {
+		d.SetRedactor(secretRedactor(plaintextSecretValues(v.secretsDocument())))
+	}
 	switch endpoint {
 	case "diagnostics":
 		team, models := diagnosticTeam(v.workspace())

@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -20,6 +21,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/sandbox"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -68,6 +70,9 @@ type RunnerConfig struct {
 	// LaunchFor says how a route starts for an account; nil starts the installed
 	// CLI as the account.
 	LaunchFor func(route string, account *Account) Launch
+	// Secrets resolves only the current Bot's grants at turn dispatch. Discovery,
+	// sign-in, auxiliary requests and sandbox guests never use this hook.
+	Secrets func(context.Context, string) ([]secrets.Named, error)
 	// OnEvent receives every conversation's events, in order per conversation.
 	OnEvent func(sessionID string, e Event)
 	// OnRecord receives a conversation's native binding whenever it changes, for
@@ -257,14 +262,14 @@ func (r *Runner) engineFor(def Definition, account *Account) (*Engine, error) {
 	if e := r.engines[key]; e != nil {
 		return e, nil
 	}
-	e, err := r.newEngine(def, account)
+	e, err := r.newEngine(def, account, nil)
 	if err == nil {
 		r.engines[key] = e
 	}
 	return e, err
 }
 
-func (r *Runner) newEngine(def Definition, account *Account) (*Engine, error) {
+func (r *Runner) newEngine(def Definition, account *Account, grants map[string]string) (*Engine, error) {
 	launch := Launch{Account: account}
 	if r.cfg.LaunchFor != nil {
 		launch = r.cfg.LaunchFor(def.Route(), account)
@@ -272,6 +277,7 @@ func (r *Runner) newEngine(def Definition, account *Account) (*Engine, error) {
 			launch.Account = account
 		}
 	}
+	launch.grants = grants
 	return NewEngine(def, launch)
 }
 
@@ -316,16 +322,24 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	var engine *Engine
 	if turn.Sandbox == nil {
 		var err error
-		if strict || turn.Route == CursorRoute || turn.Route == OpenCodeRoute {
-			// Cursor's CLI applies model controls across sessions in its
-			// process. Each Godbot chat owns its own engine and preferences.
+		var grants map[string]string
+		if r.cfg.Secrets != nil && turn.Account == nil {
+			values, err := r.cfg.Secrets(ctx, turn.SessionID)
+			if err != nil {
+				return err
+			}
+			grants = secrets.Environment(values)
+		}
+		if len(grants) != 0 || strict || turn.Route == CursorRoute || turn.Route == OpenCodeRoute {
+			// Process environment and some ACP preferences are process-wide.
+			// Never put a credential-bearing engine in the shared route pool.
 			prior := r.get(turn.SessionID)
 			if prior != nil && prior.engine != nil && prior.def.Route() == turn.Route &&
-				prior.acpProfileKey == turn.ACPProfileKey &&
+				prior.acpProfileKey == turn.ACPProfileKey && maps.Equal(prior.engine.Launch.grants, grants) &&
 				engineKey(turn.Route, prior.engine.Launch.Account) == engineKey(turn.Route, turn.Account) {
 				engine = prior.engine
 			} else {
-				engine, err = r.newEngine(def, turn.Account)
+				engine, err = r.newEngine(def, turn.Account, grants)
 			}
 		} else {
 			engine, err = r.engineFor(def, turn.Account)
@@ -447,6 +461,9 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 			if cleanup := r.closeLive(context.Background(), lv, TextSessionClosed, CodeInterrupted); cleanup != nil {
 				return errors.Join(runErr, ErrBusy, cleanup)
 			}
+		}
+		if engine != nil {
+			runErr = maskedError(engine.mask, runErr)
 		}
 		return runErr
 	}
@@ -1547,7 +1564,7 @@ func (r *Runner) closeLive(ctx context.Context, lv *live, detail, code string) e
 	if err := r.closeSession(ctx, lv, detail, code); err != nil {
 		return err
 	}
-	if (lv.acpProfileKey != "" || lv.def.Route() == CursorRoute || lv.def.Route() == OpenCodeRoute) && lv.engine != nil {
+	if lv.engine != nil && (len(lv.engine.Launch.grants) != 0 || lv.acpProfileKey != "" || lv.def.Route() == CursorRoute || lv.def.Route() == OpenCodeRoute) {
 		if err := lv.engine.proto.close(ctx, true); err != nil {
 			return err
 		}

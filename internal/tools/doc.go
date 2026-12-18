@@ -3,7 +3,7 @@
 // and schemas (their effects belong to the host, through Team), approval cards
 // with competing answers, the permission presets, the workspace execution
 // policies, an optional OS sandbox (macOS Seatbelt, Linux bwrap), background
-// jobs, outbound redaction with $DSH_SECRET_<NAME> placeholders, and the
+// jobs, native credential variables, outbound redaction, and the
 // GODBOT_TEST=1 approval-policy file.
 //
 // The references are frozen: dsh 0.2.2-rc.5 (the tool plugins, dsh-user-approval,

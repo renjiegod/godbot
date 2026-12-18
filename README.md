@@ -39,7 +39,12 @@ Choose how to connect your first Bot.
 
 When a Bot calls `request_secret` in its own chat, enter the key in the masked card. The default grants access only to that Bot. Saving or canceling returns a notice to the conversation that asked. Manage access in **Settings → Secrets**. The `list_secrets` tool returns metadata and permissions only.
 
-The built-in shell receives authorized keys as `DSH_SECRET_<NAME>`. A local CLI Bot uses `run_with_secret` to give one key to one command. The shared CLI process does not inherit it. This command is unavailable on sandbox or alternate-account routes. Only authorize trusted programs. Have them read the environment directly and keep values out of command arguments, files, and messages.
+The standalone host exports each authorized credential under its saved name. For example, grant `GITHUB_TOKEN` to the Bot and run `gh repo view` normally. Programs can read several credentials at once. Change `DSH_SECRET_GITHUB_TOKEN` to `GITHUB_TOKEN` in old shell scripts. Keep `$DSH_SECRET_<NAME>` in existing MCP and capability settings.
+
+- The built-in shell reads grants for each new command. For long jobs use `bash` with `run_in_background`, then `job_output` or `job_kill`.
+- A local CLI refreshes grants on the next turn. A process with credentials belongs to one conversation. Changing a grant or value replaces that process and can stop its background tasks. Running processes retain their original environment. For immediate revocation, stop the task and revoke the credential at the provider.
+- Grant access only to trusted Bots. Their programs and children can read all granted values. Local CLIs may filter variables, keep their own logs or send raw command output to a model. Godbot masks known values and common encodings as `[REDACTED]` in text it handles. Keep values out of arguments, files and messages. Avoid environment dumps and debug traces.
+- Sandbox and alternate accounts, sign-in, model discovery and manual terminal takeover do not receive team keys. Runtime variables such as `PATH` and `HOME` are reserved.
 
 ## Cross-machine messaging
 

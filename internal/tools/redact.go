@@ -1,9 +1,8 @@
 package tools
 
 // Secrets in and out (core/secrets.js). A Bot's shell gets each secret it may
-// use as DSH_SECRET_<NAME>, so "$DSH_SECRET_<NAME>" in a command expands to the
-// value; web_fetch expands the placeholder in its URL. Every stored value leaves
-// a tool result before it is recorded, and RedactModels takes it out of every
+// use under its native name. web_fetch and MCP retain $DSH_SECRET_<NAME>
+// references. Tool results are masked before recording. RedactModels cleans every
 // model request before the request leaves the host.
 
 import (
@@ -115,20 +114,36 @@ func redactorOf(ctx context.Context, store Secrets) func(string) string {
 	return secrets.Redactor(values)
 }
 
-// secretEnv is the DSH_SECRET_<NAME> environment of a session's shell.
-func (s *Set) secretEnv(ctx context.Context, sessionID string) ([]string, func(string) string) {
-	if s.cfg.Secrets == nil {
-		return nil, nil
+// shellEnv takes a fresh grant snapshot for every command. Strip inherited
+// copies first, including names that belong to another Bot.
+func (s *Set) shellEnv(ctx context.Context, sessionID string) ([]string, secrets.Masker, error) {
+	var grants, stored []secrets.Named
+	if store := s.cfg.Secrets; store != nil {
+		var err error
+		stored, err = store.Stored(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		grants, err = store.Usable(ctx, sessionID)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
-	values, err := s.cfg.Secrets.Usable(ctx, sessionID)
-	if err != nil {
-		return nil, nil
+	blocked := make(map[string]bool, len(stored))
+	for _, entry := range stored {
+		blocked[secrets.EnvName(entry.Name)] = true
 	}
-	out := make([]string, 0, len(values))
-	for _, value := range values {
-		out = append(out, secrets.EnvName(value.Name)+"="+value.Value)
+	env := []string{}
+	for _, item := range s.cfg.Env() {
+		key, _, _ := strings.Cut(item, "=")
+		if !blocked[key] && !strings.HasPrefix(key, secrets.EnvPrefix) {
+			env = append(env, item)
+		}
 	}
-	return out, secrets.CommandRedactor(values)
+	for key, value := range secrets.Environment(grants) {
+		env = append(env, key+"="+value)
+	}
+	return env, secrets.NewMasker(grants), nil
 }
 
 // lookup resolves placeholders for a session.
@@ -147,21 +162,6 @@ func (s *Set) lookup(ctx context.Context, sessionID string) secrets.Lookup {
 	}
 }
 
-func redactJSON(raw json.RawMessage, redact func(string) string) json.RawMessage {
-	if len(raw) == 0 {
-		return raw
-	}
-	var value any
-	if json.Unmarshal(raw, &value) != nil {
-		return json.RawMessage(redact(string(raw)))
-	}
-	out, err := json.Marshal(secrets.RedactDeep(value, redact))
-	if err != nil {
-		return raw
-	}
-	return out
-}
-
 func redactBlocks(blocks []llm.Block, redact func(string) string) []llm.Block {
 	if blocks == nil {
 		return nil
@@ -170,7 +170,7 @@ func redactBlocks(blocks []llm.Block, redact func(string) string) []llm.Block {
 	for i, block := range blocks {
 		block.Text = redact(block.Text)
 		if block.Arguments != "" {
-			block.Arguments = string(redactJSON(json.RawMessage(block.Arguments), redact))
+			block.Arguments = string(secrets.RedactJSON(json.RawMessage(block.Arguments), redact))
 		}
 		out[i] = block
 	}
@@ -180,7 +180,7 @@ func redactBlocks(blocks []llm.Block, redact func(string) string) []llm.Block {
 // redactResult takes stored values out of every field of a result.
 func redactResult(result agent.ToolResult, redact func(string) string) agent.ToolResult {
 	result.Content = redactBlocks(result.Content, redact)
-	result.Meta = redactJSON(result.Meta, redact)
+	result.Meta = secrets.RedactJSON(result.Meta, redact)
 	if result.Error != nil {
 		copied := *result.Error
 		copied.Message = redact(copied.Message)

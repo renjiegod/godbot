@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
@@ -39,17 +40,23 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Sandbox:           r.cfg.Sandbox,
 		VaultKeyDirectory: vaultKeyDirectory,
 		Secrets:           hostSecrets{r},
-		Team:              teamTools{r},
-		Desktop:           r.desktopToolset(),
-		Phone:             r.phoneTools,
-		Connectors:        r.connectors,
-		Subagent:          subagentTool{r},
-		Inbox:             engineHooks{r},
-		Images:            r.files,
-		Skills:            tools.ServiceFunc(r.loadSkill),
-		TestPolicy:        tools.TestPolicyPath(r.home.Dir),
-		SpillDir:          filepath.Join(r.home.Dir, "tool-output"),
-		Now:               r.cfg.Now,
+		// Match the CLI base environment. A locked store or a deleted key must
+		// not make a host credential with the same name visible to a shell.
+		Env: func() []string {
+			base, _ := cli.Environment("", nil, nil, nil)
+			return base
+		},
+		Team:       teamTools{r},
+		Desktop:    r.desktopToolset(),
+		Phone:      r.phoneTools,
+		Connectors: r.connectors,
+		Subagent:   subagentTool{r},
+		Inbox:      engineHooks{r},
+		Images:     r.files,
+		Skills:     tools.ServiceFunc(r.loadSkill),
+		TestPolicy: tools.TestPolicyPath(r.home.Dir),
+		SpillDir:   filepath.Join(r.home.Dir, "tool-output"),
+		Now:        r.cfg.Now,
 	})
 }
 

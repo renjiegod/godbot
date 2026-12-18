@@ -106,8 +106,6 @@ func (h *JobHandle) ID() string { return h.job.view.ID }
 
 // JobSpec starts a job.
 type JobSpec struct {
-	// Redact captures the credential grants at process start for later notices and reads.
-	Redact   func(string) string
 	Owner    string
 	Kind     string
 	Label    string
@@ -127,7 +125,6 @@ type jobChunk struct {
 }
 
 type job struct {
-	redact   func(string) string
 	view     JobView
 	toolCall *JobToolCall
 	append   Appender
@@ -206,7 +203,7 @@ func (j *Jobs) Start(ctx context.Context, spec JobSpec) (string, error) {
 	for j.store[id] != nil {
 		id = jobID(spec.Kind)
 	}
-	entry := &job{redact: spec.Redact, view: JobView{ID: id, Kind: spec.Kind, Label: spec.Label, Status: JobRunning, StartedAt: j.cfg.Now().UnixMilli(), Owner: spec.Owner},
+	entry := &job{view: JobView{ID: id, Kind: spec.Kind, Label: spec.Label, Status: JobRunning, StartedAt: j.cfg.Now().UnixMilli(), Owner: spec.Owner},
 		toolCall: spec.ToolCall, append: spec.Append, done: make(chan struct{})}
 	if spec.Watch {
 		entry.watchers = 1
@@ -255,6 +252,9 @@ func (j *Jobs) settle(entry *job, outcome JobOutcome) {
 		}
 		detail += entry.killReason
 	}
+	// The cancel closure captures the process, including its environment.
+	// Settled jobs keep only already-masked output and metadata.
+	entry.cancel = nil
 	entry.view.Status = outcome.Status
 	entry.view.Detail = detail
 	entry.view.FinishedAt = j.cfg.Now().UnixMilli()
@@ -315,7 +315,7 @@ func (j *Jobs) noticeLocked(entry *job) turns.Message {
 	head := "background job " + view.ID + detail
 	text := head + ". Read its output with job_output."
 	if entry.total <= j.cfg.InlineBytes {
-		output := entry.outputText()
+		output := renderChunks(entry.output)
 		inline := head + ". No new output."
 		if output != "" {
 			inline = head + ". Output:\n" + strings.TrimSuffix(output, "\n")
@@ -328,14 +328,6 @@ func (j *Jobs) noticeLocked(entry *job) turns.Message {
 	summary := boundSummary(fmt.Sprintf("%s %s %s", view.Kind, view.Label, view.StatusLine()))
 	return turns.Message{Role: llm.RoleUser, Content: textBlocks(text),
 		Source: mustJSON(map[string]string{"kind": turns.KindToolJobs, "form": "notice", "summary": summary})}
-}
-
-func (entry *job) outputText() string {
-	text := renderChunks(entry.output)
-	if entry.redact != nil {
-		return entry.redact(text)
-	}
-	return text
 }
 
 // renderChunks is renderModelDelta: stdout, then one [stderr] section.
@@ -444,7 +436,7 @@ func (j *Jobs) Read(id, owner string) (JobRead, error) {
 	if err != nil {
 		return JobRead{}, err
 	}
-	text := entry.outputText()
+	text := renderChunks(entry.output)
 	entry.output = nil
 	return JobRead{Job: entry.view, Text: text}, nil
 }
@@ -542,8 +534,11 @@ func (j *Jobs) Release(owner string) {
 	sort.Slice(live, func(a, b int) bool { return live[a].view.StartedAt < live[b].view.StartedAt })
 	j.mu.Unlock()
 	for _, entry := range live {
-		if entry.cancel != nil {
-			entry.cancel("teardown")
+		j.mu.Lock()
+		cancel := entry.cancel
+		j.mu.Unlock()
+		if cancel != nil {
+			cancel("teardown")
 		}
 	}
 	for _, entry := range live {

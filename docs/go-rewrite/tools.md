@@ -95,9 +95,12 @@ Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`s
 
 ## 6. 密钥与测试接缝
 
-- Bot 的 shell 拿到它能用的每个密钥 `DSH_SECRET_<名称>`，所以命令里的 `$DSH_SECRET_<名称>` 直接展开；`web_fetch` 把 URL 里的占位符换成
-  URL 编码的值。工具结果去掉所有已存的值；`RedactModels` 包住模型网关，请求离开前去掉 messages、工具调用参数和 system 里的值。
-  `StaticSecrets` 与 `EntrySecrets`（团队 `secrets.json` 条目 + `internal/secrets` 密钥库）实现 `Secrets`。
+- `request_secret` 按目标程序需要的变量名申请密钥。`list_secrets` 返回元数据、`canUse` 和可注入的 `env` 名称。示例中，`AWS_ACCESS_KEY_ID` 和 `AWS_SECRET_ACCESS_KEY` 可以一起授权给同一个 Bot，受信任的 SDK 从环境读取两者。无需专用前台命令。
+- 内置 `bash` 每次启动时重新读取会话所属 Bot 的授权。宿主先选取最小基础环境，移除同名旧值及旧前缀，再按原名设置可用密钥。现有 Shell 脚本须改读原名。`web_fetch` 的 URL 以及 MCP 和 capability 的引用仍使用 `$DSH_SECRET_<名称>`，保留原有解析和授权方式。
+- 变量名须符合 `[A-Z][A-Z0-9_]{0,63}`。进程身份、启动器、动态加载器、解释器和宿主控制变量（如 `HOME`、`PATH`、`BASH_ENV`、`LD_*`、`GODBOT_*`）保留，完整范围见 [EnvName](../../internal/secrets/environment.go)。存量保留名仍可供 capability 引用。
+- 内置作业启动时保留一份脱敏规则。标准输出与错误流分别处理跨块的密钥片段，再写入作业缓冲和长输出文件。`job_output` 等待结束不影响作业存活。后台作业不能跨宿主重启，长连接客户端需自行设置总时限，并只输出状态摘要。
+- 工具结果、发往内置模型的消息、CLI 回传事件和诊断使用 `[REDACTED]`。匹配明文、JSON 转义、常见 URL 编码、标准及 URL 安全 Base64（含有无填充的形式）。沿用保存密钥的最小长度 4 个 UTF-16 码元。普通文本中 4–7 个码元的短值按词边界匹配，命令输出还会匹配嵌入的短值。切勿依赖脱敏来保护任意变换、二进制附件或外部程序自行发送的数据。
+- 本机 CLI 的进程隔离、刷新时机和外部模型边界见[本机 CLI 说明](cli.md#6-进程与环境)。
 - **审批策略文件**：Go 宿主没有 dsh 插件，e2e 的 `ticket-policy.mjs`（`tools/pre-execute` 返回 ask）改成文件。只在 `GODBOT_TEST=1` 时读，
   位置是 `GODBOT_TEST_APPROVAL_POLICY`，否则 `$GODBOT_HOME/test-approval-policy.json`（`TestPolicyPath`）。每次调用都重读，测试可以在宿主运行中写入：
 

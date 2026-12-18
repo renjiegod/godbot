@@ -1923,6 +1923,8 @@ const ZH = {
   '{name} needs a key': '{name} 需要一个密钥',
   'Saved for {scope}': '已保存，可用范围：{scope}',
   'Value of {name}': '{name} 的值',
+  "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot} 运行的程序可以读取环境变量 {name}。本机 CLI 可能把命令输出发给模型。请只授权给可信工具。",
+  "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "获授权的 Shell 和本机 CLI 会按密钥原名读取环境变量。Godbot 会在输出中隐藏已知密钥，外部工具可能另存日志。",
   "{bot} never sees the value. It reaches {bot}'s shell as ": '{bot} 永远看不到这个值。它会作为下面的环境变量进入 {bot} 的 shell：',
   ' At least {count} characters.': ' 至少 {count} 个字符。',
   'At least {count} characters.': '至少 {count} 个字符。',

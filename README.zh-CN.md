@@ -39,7 +39,12 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 
 Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写密钥。默认仅授权发起请求的 Bot。保存或取消后，原会话会收到通知。可在**设置 → 密钥**调整权限。`list_secrets` 只返回元数据和授权信息。
 
-内置 Shell 通过 `DSH_SECRET_<名称>` 读取已授权的密钥。本机 CLI Bot 通过 `run_with_secret` 给单次命令传入一个密钥，共享的 CLI 进程不会继承它。沙箱或独立账号环境不提供此命令。请只授权可信程序，让程序直接读取环境变量，避免把值写进命令行参数、文件或消息。
+独立版按密钥原名设置环境变量。比如将 `GITHUB_TOKEN` 授权给 Bot 后，直接运行 `gh repo view` 即可。多把密钥可同时生效，程序直接从环境读取。旧 Shell 脚本请将 `DSH_SECRET_GITHUB_TOKEN` 改为 `GITHUB_TOKEN`。已保存的 MCP 和 capability 配置继续使用 `$DSH_SECRET_<名称>` 占位符。
+
+- 内置 Shell 在每条命令启动时刷新授权。长任务可用 `bash` 的 `run_in_background`，通过 `job_output` 读取结果、`job_kill` 停止。
+- 本机 CLI 在下一轮对话刷新授权。持密进程按会话隔离，授权或值发生变化时重启对应进程，可能中断其后台任务。运行中的进程仍保留启动时的环境。紧急撤销时请同时停止任务并在服务商处吊销凭据。
+- 仅向可信 Bot 授权。它运行的程序和子进程能读取全部已授权密钥。本机 CLI 可能自行过滤变量、写日志或把命令输出发给模型。Godbot 在自己处理的文本输出中将已知值及常见编码替换为 `[REDACTED]`。避免打印环境变量、开启调试回显，或把值放入参数、文件、消息。
+- 沙箱账号、独立账号、登录、模型探测和手动接管的终端不注入团队密钥。`PATH`、`HOME` 等运行时保留变量不能被覆盖。详见[密钥与作业说明](docs/go-rewrite/tools.md#6-密钥与测试接缝)。
 
 ## 分布式通信
 

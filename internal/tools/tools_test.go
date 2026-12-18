@@ -291,16 +291,16 @@ func TestSecretPlaceholdersAndRedaction(t *testing.T) {
 	h := newHarness(t, func(_ *harness, cfg *Config) { cfg.Secrets = store })
 	chat := h.session("chat", botChat("ada"))
 	h.model.say(calls(
-		call("c1", "bash", map[string]any{"description": "Echo", "command": `echo "$DSH_SECRET_TOKEN" "[$DSH_SECRET_OTHER]"`}),
+		call("c1", "bash", map[string]any{"description": "Echo", "command": `echo "$TOKEN" "[$OTHER]"`}),
 		call("c2", "web_fetch", map[string]any{"url": server.URL + "/?key=$DSH_SECRET_TOKEN"})), say("done"))
 	h.prompt(chat, "go")
 	h.settle()
 	shell := h.waitResult(chat, "c1")
-	if shell.text() != "[secret:TOKEN] []\n" {
+	if shell.text() != "[REDACTED] []\n" {
 		t.Fatalf("shell %q", shell.text())
 	}
 	fetched := h.waitResult(chat, "c2")
-	if want := "Fetched " + server.URL + "/?key=[secret:TOKEN] (HTTP 200)\n\n" + webFetchNotice + "\n\necho [secret:TOKEN]\n\na & b"; fetched.text() != want {
+	if want := "Fetched " + server.URL + "/?key=[REDACTED] (HTTP 200)\n\n" + webFetchNotice + "\n\necho [REDACTED]\n\na & b"; fetched.text() != want {
 		t.Fatalf("fetched %q", fetched.text())
 	}
 	mu.Lock()
@@ -325,7 +325,7 @@ func TestSecretPlaceholdersAndRedaction(t *testing.T) {
 	stream.Close()
 	sent := model.seen()[0]
 	raw, _ := json.Marshal(sent.Messages)
-	if strings.Contains(string(raw), tokenValue) || strings.Contains(sent.System, tokenValue) || !strings.Contains(string(raw), "[secret:TOKEN]") {
+	if strings.Contains(string(raw), tokenValue) || strings.Contains(sent.System, tokenValue) || !strings.Contains(string(raw), "[REDACTED]") {
 		t.Fatalf("sent %s / %q", raw, sent.System)
 	}
 }
@@ -675,7 +675,7 @@ func TestForegroundAtTheLimit(t *testing.T) {
 	}
 }
 
-func TestSecretCommandScopeAndSpill(t *testing.T) {
+func TestNativeSecretScopeRefreshAndSpill(t *testing.T) {
 	dir := t.TempDir()
 	h := newHarness(t, func(h *harness, cfg *Config) {
 		cfg.SpillDir = dir
@@ -684,34 +684,85 @@ func TestSecretCommandScopeAndSpill(t *testing.T) {
 	})
 	owner := h.session("owner", botChat("owner"))
 	observer := h.session("observer", botChat("observer"))
-	tool := h.set.SecretCommand([]string{"PATH=/bin:/usr/bin", "DSH_SECRET_INHERITED=foreign"})
-	call := agent.ToolCall{Name: "run_with_secret", SessionID: observer, CallID: "fixture", Arguments: mustJSON(map[string]string{"name": "TOKEN", "command": `test -z "$DSH_SECRET_INHERITED$DSH_SECRET_SECOND" && test -n "$DSH_SECRET_TOKEN" && printf "%s\n%70000s" "$DSH_SECRET_TOKEN" end`})}
-	if _, err := tool.Execute(t.Context(), call); err == nil {
-		t.Fatal("unauthorized command executed")
+	h.set.cfg.Env = func() []string {
+		return []string{"PATH=/bin:/usr/bin", "DSH_SECRET_INHERITED=foreign", "TOKEN=stale", "SECOND=stale"}
 	}
-	call.SessionID = owner
-	result, err := tool.Execute(t.Context(), call)
-	if err != nil || !strings.Contains(text(result), "end") || strings.Contains(text(result), tokenValue) {
-		t.Fatal("secret command failed", err)
+	check := func(id, command string) agent.ToolResult {
+		t.Helper()
+		result, err := run(t, h.set, id, "bash", map[string]any{"description": "Check native environment", "command": command})
+		var shell ShellResult
+		if err != nil || json.Unmarshal(result.Meta, &shell) != nil || shell.ExitCode == nil || *shell.ExitCode != 0 {
+			t.Fatal("shell grant check failed", err)
+		}
+		return result
+	}
+	check(observer, `test -z "$DSH_SECRET_INHERITED$TOKEN$DSH_SECRET_SECOND" && test -n "$SECOND"`)
+	result := check(owner, `test -n "$TOKEN" && test -n "$SECOND" && test -z "$DSH_SECRET_TOKEN" && printf "%s %s\n%70000s" "$TOKEN" "$SECOND" end`)
+	if !strings.Contains(text(result), "end") || strings.Contains(text(result), tokenValue) {
+		t.Fatal("shell output did not match")
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 1 {
 		t.Fatal("expected one long output")
 	}
 	content, err := os.ReadFile(filepath.Join(dir, files[0].Name()))
-	if err != nil || !strings.HasPrefix(string(content), "[secret:TOKEN]") || strings.Contains(string(content), tokenValue) {
+	if err != nil || !strings.HasPrefix(string(content), "[REDACTED] [REDACTED]") || strings.Contains(string(content), tokenValue) {
 		t.Fatal("spill was not redacted")
 	}
+	h.set.cfg.Secrets = StaticSecrets{Values: []secrets.Named{{Name: "TOKEN", Value: "rotated-fixture"}, {Name: "SECOND", Value: "other-fixture"}}, Bots: map[string][]string{"SECOND": {"observer"}}, BotOf: func(id string) string { return id }}
+	check(owner, `test "${TOKEN:0:7}" = rotated && test -z "$SECOND"`)
 	h.set.cfg.Governance = &Governance{Rules: func() []Rule { return []Rule{{Enabled: true, Origin: "any", Tool: "bash", Effect: "deny"}} }}
-	if _, err := tool.Execute(t.Context(), call); codeOf(err) != CodePolicyDenied {
+	if _, err := run(t, h.set, owner, "bash", map[string]string{"description": "Denied command", "command": "true"}); codeOf(err) != CodePolicyDenied {
 		t.Fatal("bash policy did not apply")
 	}
 }
 
 func TestBackgroundJobRedactsBeforeNotice(t *testing.T) {
-	entry := &job{redact: secrets.Redactor([]secrets.Named{{Name: "TOKEN", Value: tokenValue}}), output: []jobChunk{{"stdout", tokenValue[:5]}, {"stdout", tokenValue[5:]}}}
-	notice := NewJobs(JobsConfig{}).noticeLocked(entry)
-	if value := string(mustJSON(notice)); strings.Contains(value, tokenValue) || !strings.Contains(value, "[secret:TOKEN]") {
-		t.Fatal("unredacted background completion")
+	notices := make(chan turns.Message, 1)
+	dir := t.TempDir()
+	s := New(Config{
+		Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "owner", Cwd: dir}},
+		Secrets:  StaticSecrets{Values: []secrets.Named{{Name: "TOKEN", Value: tokenValue}}},
+		Jobs:     NewJobs(JobsConfig{Notifier: notifierFunc(func(m turns.Message) { notices <- m })}),
+	})
+	defer s.jobs.Close()
+	result, err := run(t, s, "bot", "bash", map[string]any{
+		"description":       "Use the launch grant after rotation",
+		"command":           `while [ ! -f ready ]; do sleep 0.02; done; printf "%s" "$TOKEN"; printf "%s" "$TOKEN" >&2`,
+		"run_in_background": true,
+	})
+	var job ShellResult
+	if err != nil || json.Unmarshal(result.Meta, &job) != nil || job.JobID == "" {
+		t.Fatal("start job", err)
+	}
+	s.cfg.Secrets = StaticSecrets{}
+	if err := os.WriteFile(filepath.Join(dir, "ready"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case notice := <-notices:
+		if value := string(mustJSON(notice)); strings.Contains(value, tokenValue) || strings.Count(value, secrets.Redacted) != 2 {
+			t.Fatal("unredacted background completion")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing completion")
+	}
+}
+
+func TestStreamWriterRedactsBeforeBackgroundRead(t *testing.T) {
+	p := &process{mask: secrets.NewMasker([]secrets.Named{{Name: "KEY", Value: tokenValue}})}
+	jobs := NewJobs(JobsConfig{})
+	entry := &job{view: JobView{ID: "job", Owner: "owner", Status: JobRunning}}
+	jobs.store["job"] = entry
+	w := &streamWriter{p: p, h: &JobHandle{j: jobs, job: entry}, channel: "stdout"}
+	for i, chunk := range []string{"start " + tokenValue[:6], tokenValue[6:] + "!"} {
+		_, _ = w.Write([]byte(chunk))
+		out, err := jobs.Read("job", "owner")
+		if err != nil || out.Text != []string{"start ", "[REDACTED]!"}[i] {
+			t.Fatalf("unsafe job read %d", i)
+		}
+	}
+	if p.stdout.String() != "start [REDACTED]!" {
+		t.Fatal("unsafe foreground output")
 	}
 }

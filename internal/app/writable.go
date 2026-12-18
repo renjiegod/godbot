@@ -108,6 +108,7 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		home.Close()
 		return nil, nil, err
 	}
+	diagnostics.SetRedactor(rt.LogRedactor())
 	cfg.transferHandler = rt.FileTransfers()
 	cfg.relayAccount = rt.RelayAccount()
 	coordinator, clusterErr := cluster.NewCoordinator(ctx, cfg.home, hostname, rt.ClusterWorker)

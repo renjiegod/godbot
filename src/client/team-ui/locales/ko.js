@@ -1104,6 +1104,8 @@ export const KO = {
   '{name} needs a key': '{name}에 시크릿이 필요합니다',
   'Saved for {scope}': '저장됨 · 사용 범위: {scope}',
   'Value of {name}': '{name}의 값',
+  "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot}이 실행하는 프로그램은 환경 변수 {name}을 읽을 수 있습니다. 로컬 CLI는 명령 출력을 모델에 보낼 수 있습니다. 신뢰하는 도구에만 권한을 부여하세요.",
+  "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "허용된 셸과 로컬 CLI는 키 이름과 같은 환경 변수를 받습니다. Godbot은 출력에서 알려진 값을 숨깁니다. 외부 도구는 자체 로그를 저장할 수 있습니다.",
   "{bot} never sees the value. It reaches {bot}'s shell as ": '{bot}은(는) 실제 값을 볼 수 없으며, {bot}의 셸에 다음 환경 변수로 전달됩니다: ',
   ' At least {count} characters.': ' 최소 {count}자 이상이어야 합니다.',
   'At least {count} characters.': '최소 {count}자 이상이어야 합니다.',

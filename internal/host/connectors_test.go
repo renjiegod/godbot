@@ -194,6 +194,24 @@ func callTool(t *testing.T, h *connectorHub, name string) (agent.ToolResult, err
 	return agent.ToolResult{}, nil
 }
 
+func TestStdioConnectorStillResolvesExplicitSecretReferences(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	for name, value := range map[string]string{"SERVICE_USER": "first-test-value", "SERVICE_TOKEN": "second-test-value"} {
+		if err := r.setSecret(ctx, name, value, "connector test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	entry := customEntry("fixture", object{"command": "fixture-only", "env": object{
+		"ACCOUNT": "$DSH_SECRET_SERVICE_USER", "AUTH": "Bearer $DSH_SECRET_SERVICE_TOKEN",
+	}})
+	transport, _, _ := r.connectors.transportFor(nil, entry)
+	stdio, ok := transport.(*connectors.Stdio)
+	if !ok || stdio.Env["ACCOUNT"] != "first-test-value" || stdio.Env["AUTH"] != "Bearer second-test-value" || stdio.Env["SERVICE_TOKEN"] != "" {
+		t.Fatal("connector did not preserve explicit environment mappings")
+	}
+}
+
 func TestHTTPMCPCapabilityIsScopedToAttachedBot(t *testing.T) {
 	service := startOAuthService(t)
 	service.access = "test-capability-token"

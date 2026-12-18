@@ -44,6 +44,7 @@ type secretCache struct {
 
 	legacyPassphrase string
 	unlocked         atomic.Pointer[unlockedSecrets]
+	mask             atomic.Pointer[secrets.Masker] // lock-free for diagnostics and event writers
 }
 
 type unlockedSecrets struct {
@@ -130,6 +131,7 @@ func (c *secretCache) load(ctx context.Context, r *Runtime) error {
 		}
 	}
 	c.loaded = true
+	c.publishMask()
 	return nil
 }
 
@@ -150,10 +152,11 @@ func (c *secretCache) loadLegacy(raw []byte, payload secrets.TeamPayload) {
 		c.values[entry.Name] = entry.Value
 	}
 	c.locked, c.loaded = false, true
-	c.publishLegacy(raw)
+	c.publishSecrets(raw)
 }
 
-func (c *secretCache) publishLegacy(raw []byte) {
+func (c *secretCache) publishSecrets(raw []byte) {
+	c.publishMask()
 	if c.legacyPassphrase == "" {
 		return
 	}
@@ -242,13 +245,36 @@ func (r *Runtime) redactStored(text string) string {
 	return r.storedSecretRedactor()(text)
 }
 
-func (r *Runtime) storedSecretRedactor() func(string) string {
-	_, values := r.storedSecrets()
-	named := make([]secrets.Named, 0, len(values))
-	for name, value := range values {
-		named = append(named, secrets.Named{Name: name, Value: value})
+func (c *secretCache) publishMask() {
+	mask := secrets.MaskValues(c.values)
+	c.mask.Store(&mask)
+}
+
+// LogRedactor warms the initial snapshot and follows subsequent vault updates.
+func (r *Runtime) LogRedactor() func(string) string {
+	r.storedSecretRedactor()
+	return r.redactLog
+}
+
+// redactLog must not acquire the vault or workspace locks. Either can be held
+// when a diagnostic is produced.
+func (r *Runtime) redactLog(text string) string {
+	if m := r.secretStore.mask.Load(); m != nil {
+		return m.Redact(text)
 	}
-	return secrets.Redactor(named)
+	return text
+}
+
+func (r *Runtime) storedSecretRedactor() func(string) string {
+	c := &r.secretStore
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.load(r.ctx, r) == nil && !c.locked {
+		if mask := c.mask.Load(); mask != nil {
+			return mask.Redact
+		}
+	}
+	return func(text string) string { return text }
 }
 
 // setSecret stores a value under name: a new entry no Bot may use, an existing
@@ -358,8 +384,8 @@ func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoi
 	}
 	value := strings.TrimSpace(str(body["value"]))
 	if endpoint == "secret-set" {
-		if n := utf16Length(value); n < secrets.MinValue || n > secrets.MaxValue {
-			return team.Failure("bot/refused", "A key must have 4 to 16384 characters.")
+		if n := utf16Length(value); n < secrets.MinValue || n > secrets.MaxValue || strings.ContainsRune(value, 0) {
+			return team.Failure("bot/refused", "A key must have 4 to 16384 characters without NUL.")
 		}
 	}
 	var purpose *string
@@ -413,7 +439,7 @@ func (r *Runtime) saveSecretsLocked(ctx context.Context) error {
 		c.loaded = false
 		return err
 	}
-	c.publishLegacy(raw)
+	c.publishSecrets(raw)
 	r.liveChanged()
 	return nil
 }

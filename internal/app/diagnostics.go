@@ -11,7 +11,7 @@ import (
 
 // diagnosticsHandler keeps every warning and error the host logs as a diagnostics
 // entry too (cleaned there), so the report shows what actually went wrong in this
-// run. Records still reach the process log unchanged.
+// run. Mask saved secrets before forwarding to the process log as well.
 type diagnosticsHandler struct {
 	slog.Handler
 	diagnostics *team.Diagnostics
@@ -44,11 +44,26 @@ func (h diagnosticsHandler) Handle(ctx context.Context, record slog.Record) erro
 		}
 		h.diagnostics.Note(text, map[string]any{"level": level, "source": "host", "code": code})
 	}
-	return h.Handler.Handle(ctx, record)
+	clean := slog.NewRecord(record.Time, record.Level, h.diagnostics.MaskSaved(record.Message), record.PC)
+	add := func(a slog.Attr) bool {
+		value := a.Value.Resolve()
+		if text := value.String(); text != "" {
+			if safe := h.diagnostics.MaskSaved(text); safe != text {
+				a.Value = slog.StringValue(safe)
+			}
+		}
+		clean.AddAttrs(a)
+		return true
+	}
+	for _, a := range h.attrs {
+		add(a)
+	}
+	record.Attrs(add)
+	return h.Handler.Handle(ctx, clean)
 }
 
 func (h diagnosticsHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return diagnosticsHandler{Handler: h.Handler.WithAttrs(attrs), diagnostics: h.diagnostics, attrs: append(append([]slog.Attr{}, h.attrs...), attrs...)}
+	return diagnosticsHandler{Handler: h.Handler, diagnostics: h.diagnostics, attrs: append(append([]slog.Attr{}, h.attrs...), attrs...)}
 }
 
 func (h diagnosticsHandler) WithGroup(name string) slog.Handler {
