@@ -3,6 +3,7 @@ import { AppState } from 'react-native'
 import * as SecureStore from 'expo-secure-store'
 import { GodbotNative } from '../../modules/godbot-native/index.ts'
 import { ensureUnlock } from './gate.ts'
+import { teamMethod } from '../connection.ts'
 import { linkManager } from './link.ts'
 import { phonePump, type PhoneActivity, type PhoneOptions, type PhoneInfo, type Operation } from './phone-control.ts'
 import { t } from '../ui/i18n.ts'
@@ -45,7 +46,7 @@ function clientFor(host: string) {
 
 export async function phoneInfo(host: string): Promise<PhoneInfo> {
   const client = clientFor(host)
-  const info = await client.rpc<PhoneInfo>('control.info', { name: GodbotNative?.phoneControlStatus().name ?? 'Android' })
+  const info = await client.rpc<PhoneInfo>(teamMethod(client, 'control.info'), { name: GodbotNative?.phoneControlStatus().name ?? 'Android' })
   if (clientFor(host) !== client) throw new Error(t('Connection changed'))
   return info
 }
@@ -60,7 +61,7 @@ export async function startPhoneSession(host: string, hostName: string, bot: str
     await ensureUnlock('phone-control-start')
     if (clientFor(host) !== client || AppState.currentState !== 'active') throw new Error(t('Connection changed'))
     const at = Date.now()
-    const grant = await client.rpc<{ grantId: string; ttlMs: number }>('control.start', options)
+    const grant = await client.rpc<{ grantId: string; ttlMs: number }>(teamMethod(client, 'control.start'), options)
     grantId = grant.grantId
     if (!grantId || !Number.isSafeInteger(grant.ttlMs) || grant.ttlMs < 1 || grant.ttlMs > 600_000 || clientFor(host) !== client) throw new Error(t('Connection changed'))
     const outcome = await native.startPhoneControl(grantId, bot, options.apps, options.mode, options.visual)
@@ -79,7 +80,7 @@ export async function startPhoneSession(host: string, hostName: string, bot: str
     const connected = () => linkManager.snapshot().client === client && linkManager.snapshot().host === host
     const session = phonePump(options, grantId, expires, {
       now: Date.now, active: connected,
-      rpc: (method, body) => client.rpc(method, body, { timeoutMs: method === 'control.next' ? 20_000 : 7000 }),
+      rpc: (method, body) => client.rpc(teamMethod(client, method), body, { timeoutMs: method === 'control.next' ? 20_000 : 7000 }),
       execute: cmd => native.executePhoneControl(grantId, JSON.stringify({ ...cmd, localDeadline: Date.now() + cmd.ttlMs })),
       local: operation => native.changePhoneControl(grantId, operation),
       state(view, ended) {
@@ -102,7 +103,7 @@ export async function startPhoneSession(host: string, hostName: string, bot: str
   } catch (error) {
     if (grantId) {
       void native.changePhoneControl(grantId, 'stop').catch(() => {})
-      void client.rpc('control.stop', { grantId }).catch(() => {})
+      void client.rpc(teamMethod(client, 'control.stop'), { grantId }).catch(() => {})
     }
     throw error
   } finally { starting = false }

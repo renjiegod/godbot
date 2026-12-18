@@ -3,6 +3,8 @@ import { GodbotNative } from '../modules/godbot-native/index.ts'
 // Modified for Godbot. See NOTICE.
 import { RelayTransport, RpcClient, SecureTransport } from '../godbot/link/index.ts'
 import { loadAccount, type PhoneIdentity, type SavedComputer } from './store.ts'
+import { helloRequest } from './team/hello.ts'
+import { supportsMobile, upgradeForMobile } from './team/mobile-workbench.ts'
 import type { ConnectorsView } from './team/connectors.ts'
 
 type BotResult<T> = { ok: true; value: T } | { ok: false; error: { code: string; message: string } }
@@ -345,6 +347,8 @@ export interface ShownView { id?: string; title?: string; view?: unknown }
 
 // The relay under each link, for push registration and background liveness checks.
 const relays = new WeakMap<RpcClient, { transport: RelayTransport; receivedFrames: () => number; account: boolean }>()
+const mobileClients = new WeakSet<RpcClient>()
+export const teamMethod = (client: RpcClient, method: string) => mobileClients.has(client) ? 'mobile.' + method : method
 export const relayOf = (client: RpcClient): RelayTransport | undefined => relays.get(client)?.transport
 export const relayFramesReceived = (client: RpcClient): number => relays.get(client)?.receivedFrames() ?? 0
 export const isRelayAccountLink = (client: RpcClient): boolean => relays.get(client)?.account ?? false
@@ -361,15 +365,16 @@ export async function openLink(computer: SavedComputer, identity: PhoneIdentity,
     throw Object.assign(new Error('Your relay account session ended. Sign in again.'), { code: 'ACCOUNT_SESSION_ENDED' })
   }
   const local = account === undefined ? identity : choice?.kind === 'team-host' ? account.teamIdentity : account.machineIdentity
+  const targetDeviceId = computer.mobileHostDeviceId ?? computer.hostDeviceId
   let receivedFrames = 0
   const relay = new RelayTransport(computer.server, {
     deviceId: local.deviceId,
     identityKey: local.publicKey,
     accessToken: local.accessToken,
-    targetDeviceId: computer.hostDeviceId,
+    targetDeviceId,
     accountToken: account?.token,
     // Offer Godbot's push extension; it is used only when the relay supports it.
-    push: account === undefined,
+    push: account === undefined && !computer.mobileHostDeviceId,
     sendDelay: GodbotNative?.relaySendDelay ? ms => GodbotNative!.relaySendDelay(ms) : undefined,
     createSocket(url) {
       const socket = new WebSocket(url)
@@ -378,13 +383,20 @@ export async function openLink(computer: SavedComputer, identity: PhoneIdentity,
       return socket
     },
   })
-  const secure = new SecureTransport(relay, local, { deviceId: computer.hostDeviceId, identityKey: computer.hostKey }, {
+  const secure = new SecureTransport(relay, local, { deviceId: targetDeviceId, identityKey: computer.hostKey }, {
     hello: { name: phoneName(), ...(pairingCode === undefined || account !== undefined ? {} : { pairingCode }) },
   })
   const client = new RpcClient(secure)
   relays.set(client, { transport: relay, receivedFrames: () => receivedFrames, account: account !== undefined })
   onClient?.(client)
   await client.connect()
+  if (computer.mobileHostDeviceId) {
+    // Negotiate before opening any execution store. The link manager then
+    // performs another hello on mobile.bot and uses only that team's cursors.
+    const hello = await callBot(client, 'hello', helloRequest())
+    if (!supportsMobile(hello)) throw Object.assign(new Error(upgradeForMobile), { code: 'MOBILE_UNSUPPORTED' })
+    mobileClients.add(client)
+  }
   return client
 }
 
@@ -392,7 +404,7 @@ export async function openLink(computer: SavedComputer, identity: PhoneIdentity,
 export async function callBot<T>(client: RpcClient, endpoint: string, payload: unknown = {}, signal?: AbortSignal): Promise<T> {
   // Starting a sandbox for an explicit quota check can take up to 165 seconds.
   const quotaRefresh = endpoint === 'local-agent-quota' && (payload as { refresh?: boolean } | null)?.refresh === true
-  const result = await client.rpc<BotResult<T>>('bot', { endpoint, payload }, quotaRefresh ? { signal, timeoutMs: 180_000 } : { signal })
+  const result = await client.rpc<BotResult<T>>(teamMethod(client, 'bot'), { endpoint, payload }, quotaRefresh ? { signal, timeoutMs: 180_000 } : { signal })
   if (!result.ok) throw Object.assign(new Error(result.error.message), { code: result.error.code })
   return result.value
 }
@@ -403,7 +415,7 @@ export async function callBot<T>(client: RpcClient, endpoint: string, payload: u
  * same reply, so the phone needs no second round trip.
  */
 export async function callBotState<T>(client: RpcClient, endpoint: string, payload: unknown, state: unknown, signal?: AbortSignal): Promise<{ value: T; state?: TeamState }> {
-  const result = await client.rpc<BotResult<T> & { state?: TeamState }>('bot', { endpoint, payload, state }, { signal })
+  const result = await client.rpc<BotResult<T> & { state?: TeamState }>(teamMethod(client, 'bot'), { endpoint, payload, state }, { signal })
   if (!result.ok) throw Object.assign(new Error(result.error.message), { code: result.error.code })
   return { value: result.value, state: result.state }
 }

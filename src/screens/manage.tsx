@@ -221,11 +221,61 @@ function useOpenWhenListed(navigation: any) {
 export function BotDetails({ route, navigation }: any) {
   const { team, online, hello, computer } = useTeam()
   const bot = botOf(team, route.params?.botId ?? '')
+  const { home } = useContext(ComputersCtx)
+  // Let the authoritative roster reach the mobile directory before unmounting.
+  useEffect(() => {
+    if (computer?.mobileHostDeviceId && online && team?.bots && !bot) home()
+  }, [computer?.mobileHostDeviceId, online, team?.bots, bot, home])
   if (bot === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
+  if (computer?.mobileHostDeviceId) return <MobileBotDetails bot={bot} navigation={navigation} />
   return <BotDetailsContent key={JSON.stringify([computer?.hostDeviceId, bot.id])} bot={bot} team={team} writable={online && !team?.readOnly}
     hasRouting={hello?.capabilities.includes('agent-routing') === true}
     hasFailover={hello?.capabilities.includes('bot-failover') === true}
     hasSectionContext={hello?.capabilities.includes('section-context') === true} navigation={navigation} />
+}
+
+function MobileBotDetails({ bot, navigation }: { bot: Bot; navigation: any }) {
+  const { computer, online, team } = useTeam()
+  const { home } = useContext(ComputersCtx)
+  const { p, dark } = useTheme()
+  const { run, error } = useWrite(navigation)
+  const [editing, setEditing] = useState(false)
+  const writable = online && !team?.readOnly
+  const save = (patch: Record<string, unknown>) => writable ? run('update-bot', { id: bot.id, ...patch }) : Promise.resolve(false)
+  const permissions = team?.permissions
+  const model = bot.appliedModel ?? bot.model
+  return <Screen title={bot.name}>
+    <BackRow title={t('Bot details')} onBack={() => navigation.goBack()} />
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 56 }}>
+      {error ? <Text accessibilityRole="alert" style={[typeScale.small, { color: p.danger }]}>{error}</Text> : null}
+      <View style={styles.detailIdentity}>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Edit Bot avatar')} onPress={() => setEditing(!editing)} disabled={!writable}>
+          <Avatar bot={bot} dark={dark} size={64} ring={p.main} />
+        </Pressable>
+        <DetailIdentity bot={bot} writable={writable} save={save} />
+      </View>
+      {editing && writable && <BotAppearance bot={bot} save={save} />}
+      <Section inset={0} label={t('Mobile workbench')}>
+        <Row label={t('Run on')} value={computer?.name} hint={computer?.mobileHostDeviceId?.slice(-8)} />
+        <Row label={t('Agent')} value={team?.models?.find(row => row.ref === model)?.providerName ?? modelRoute(model)} />
+        <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
+        <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
+      </Section>
+      <DetailTitle text={t('Model')} />
+      <ModelMenu bot={bot} readOnly={!writable} onManage={home} />
+      {permissions?.options?.length ? <>
+        <DetailTitle text={t('Permissions')} />
+        <PermissionPicker options={permissions.options} saved={bot.permission ?? permissions.defaultPreset} repick={bot.permission === undefined}
+          disabled={!writable} onPick={permission => void save({ permission })} />
+      </> : null}
+      <DetailAbout bot={bot} writable={writable} onSave={instructions => save({ instructions })} />
+      {team?.memory !== false && <MemorySummary bot={bot} onOpen={() => navigation.navigate('Memory', { id: bot.id, name: bot.name, group: false })} />}
+      {writable && <Section inset={0} label={t('Manage')}>
+        <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })}
+          onConfirm={() => void run('delete-bot', { id: bot.id })} />
+      </Section>}
+    </ScrollView>
+  </Screen>
 }
 
 type WorkHistoryRow = { id: string; title: string; state: string; previous: boolean; attempt: number; at: number; result: string }
@@ -600,7 +650,7 @@ function DetailTitle({ text }: { text: string }) {
 const PRESET_LABELS: Record<string, string> = { 'read-only': 'Read only', 'workspace-write': 'Workspace', 'danger-full-access': 'Full access' }
 
 // An inherited preset can be saved explicitly, as on the Web.
-function PermissionPicker({ options, saved, repick, disabled, onPick }: {
+export function PermissionPicker({ options, saved, repick, disabled, onPick }: {
   options: { value: string; name: string }[]; saved?: string; repick: boolean; disabled: boolean; onPick: (value: string) => void
 }) {
   const { p } = useTheme()

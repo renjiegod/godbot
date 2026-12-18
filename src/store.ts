@@ -13,6 +13,8 @@ export interface StoredComputer extends SavedComputer { addedAt: number }
 interface ComputerList { activeId: string | null; computers: StoredComputer[] }
 
 export type SavedComputer = Omit<PairingOffer, 'code'> & {
+  /** Only in memory. Never save this scoped connection as the active desktop. */
+  mobileHostDeviceId?: string
   relayAccount?: { sessionId: string; kind: 'team-host' | 'computer-host' }
 }
 
@@ -74,15 +76,15 @@ export async function listComputers(): Promise<ComputerList> {
   return list
 }
 
-export async function addComputer(offer: PairingOffer): Promise<SavedComputer> {
+export async function addComputer(offer: PairingOffer, activate = true): Promise<SavedComputer> {
   const list = await listComputers()
   // Pairing again with a known computer (new Server address, new key) replaces its entry in place.
   const known = list.computers.find(item => item.hostDeviceId === offer.hostDeviceId)
   const computer: StoredComputer = { server: offer.server, hostDeviceId: offer.hostDeviceId, hostKey: offer.hostKey, name: offer.name, addedAt: known?.addedAt ?? Date.now() }
   list.computers = known === undefined ? [...list.computers, computer] : list.computers.map(item => item === known ? computer : item)
-  list.activeId = computer.hostDeviceId
+  if (activate || !list.activeId) list.activeId = computer.hostDeviceId
   await SecureStore.setItemAsync(COMPUTERS, JSON.stringify(list), LOCAL)
-  await selectAccountComputer(null)
+  if (activate) await selectAccountComputer(null)
   return computer
 }
 

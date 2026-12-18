@@ -7,6 +7,7 @@ export interface DiscoveredAgent {
   version?: string
   accountProfileId?: string
   sandbox?: boolean
+  requiresNativeMemory?: boolean
   signedIn?: boolean | null
 }
 

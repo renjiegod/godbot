@@ -29,12 +29,20 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 
 ## Install and pair
 
-1. **On your computer**, [set up the Godbot workbench][workbench] and connect a Bot to your project. Leave Godbot running. Your agents use the tools and files on that computer.
+1. **On your computer**, [set up the Godbot workbench][workbench] and sign in to the local Agent you want to use. Leave Godbot running. Your agents use the tools and files on that computer.
 2. **On Android**, open [the latest release][apk] and choose `godbot-<version>.apk` under **Assets**. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
 3. **Sign in on both devices.** In the Web sidebar, open **Account → Relay account**. On the phone, tap **Sign in to relay account**. Use the same account on the same relay. If the relay offers **Sign in with GitHub**, use the same GitHub account on both devices.
-4. **Open a chat.** The app selects an online workbench when available. To switch, go to **Settings → Connections → Relay account** and tap **Open** beside the computer under **Account devices**.
+4. **Create a Bot.** Open **Mobile workbench → Create new Bot**, name it and choose a computer and a local Agent. Keep the CLI default or pick one of the Agent’s models. Computer permissions start at **Workspace**. Choose **Read only** or **Full access** before creation if needed. Enforcement depends on the local Agent. The private chat opens after the computer confirms creation.
 
-**Prefer a QR code?** Skip account sign-in. In **Settings → Phone** on your computer, check the relay address and turn on **Phone access**. Once online, select **Show** under **Pair a phone**. On Android, tap **Use the camera** to scan this one-time code, or paste the pairing link and tap **Pair**. The separate **Phone app** code downloads the APK.
+**Prefer a QR code?** Skip account sign-in. In **Settings → Phone** on your computer, check the relay address and turn on **Phone access**. Once online, select **Show** under **Pair a phone**. On Android, tap **Pair a computer → Use the camera** to scan this one-time code, or paste the pairing link and tap **Pair**. The separate **Phone app** code downloads the APK.
+
+## Mobile workbench
+
+**My Bots** lists Bots from multiple computers together. For example, create a developer with Codex CLI on your laptop and a reviewer with Claude Code on your desktop. Tap a Bot to chat. The list shows its computer and Agent. Use **Refresh** to check each computer.
+
+- Each computer keeps a separate roster, working folder and history for each authenticated phone. The phone caches a summary of the roster. Changing accounts or pairing identities can open a different workspace. If a computer goes offline, the list is still available and the chat reconnects to the original computer when it returns.
+- Connect a team by QR code or use a workbench signed in to your relay account. Pairing just a remote desktop or terminal does not grant Agent access. Upgrade older hosts to use this feature. Some Agents require a choice about native memory before creation.
+- To open the existing team, select a computer under **Computer workbenches**. Tap **Mobile workbench** in the team drawer to return. The app remembers the last workspace. Mobile Bots stay separate from the desktop team.
 
 ## Follow a test run from your phone
 
@@ -57,7 +65,9 @@ Choose a project you trust. Open the same Bot chat you use on your computer and 
 
 ## Phone control
 
-The Bot on your computer can read or operate selected Android apps in the foreground. The phone runs the APK. Your model and CLI stay on the computer. Use a compatible Go host, a connected team and a phone with a screen lock.
+Phone control is optional. To use it with a **mobile Bot**, set a screen lock, open **Chat tools → Phone control** in that Bot’s private chat and review the accessibility disclosure. Enable the service if you agree. Choose the apps, level of access and optional images or OCR for this session. Unlock to confirm and send a new instruction in the chat. No Web setup is required.
+
+For **Bots in the existing desktop team**, the computer owner sets a ceiling first.
 
 1. Open **Settings → Phone control** on Android. Review the disclosure and enable the Godbot accessibility service in system settings if you agree.
 2. In the Web workbench, open **Bot details → Phone**. Match the device ID and save the maximum access level.

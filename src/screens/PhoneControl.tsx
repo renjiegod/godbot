@@ -149,9 +149,11 @@ export function PhoneControl({ route, navigation }: any) {
         </Section>
         {online && info && state && supported ? <>
           <Section inset={0} label={t('Bot')}>
-            {!bot && <Row label={t('Choose this phone in Web → Bot details → Phone control, then refresh.')} onPress={refresh} />}
-            {info.bots.map(row => <Row key={row.botId} label={row.name} value={bot === row ? '✓' : undefined}
-              hint={level(row.mode)} disabled={busy} onPress={() => { setBot(row.botId); setControl(false); setVisual(false); select([]) }} />)}
+            {!bot && <Row label={t(computer?.mobileHostDeviceId ? 'This Bot is no longer in your mobile workbench.' : 'Choose this phone in Web → Bot details → Phone control, then refresh.')} onPress={refresh} />}
+            {computer?.mobileHostDeviceId
+              ? bot && <Row label={bot.name} hint={t('No access granted. Choose apps and unlock to start a session.')} />
+              : info.bots.map(row => <Row key={row.botId} label={row.name} value={bot === row ? '✓' : undefined}
+                hint={level(row.mode)} disabled={busy} onPress={() => { setBot(row.botId); setControl(false); setVisual(false); select([]) }} />)}
           </Section>
           {bot && state.enabled ? <>
             <Section inset={0} label={t('Access for this session')}>
