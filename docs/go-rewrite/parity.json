@@ -1886,6 +1886,13 @@
       "behavior": "The built-in shell resolves grants per command. Local CLI turns isolate credential-bearing processes by conversation and refresh them when grants change. The Web card explains CLI output visibility. The legacy DSH runtime keeps its own environment convention.",
       "dataFormat": "Existing vault entries, scopes and MCP references are unchanged. The standalone host uses [REDACTED] for saved values and common encodings.",
       "goTask": "GB-698 covers multi-key sessions, isolation, rotation, revocation, redaction, connector compatibility and the PRIVATE-SECRETS end-to-end scenario."
+    },
+    {
+      "delta": "f5940b4ef501ab25fafe8fa9ee6719c26a07d7693f27fbbdd60a228ad21f1f2f",
+      "contract": "Phone Bots is a local owner action. Paired workbenches display the shared actions in the same order.",
+      "behavior": "REMOTE-COMPUTERS checks the Phone Bots entry on the owner page and its absence in the paired workbench.",
+      "dataFormat": "Verification only. Existing stored data and wire formats are unchanged.",
+      "goTask": "GB-702 checks the owner-only Phone Bots action from GB-700 in the strict Go release suite."
     }
   ]
 }
