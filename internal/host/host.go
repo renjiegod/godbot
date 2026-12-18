@@ -73,6 +73,10 @@ type Config struct {
 	// WorkbenchMachine serves approved local sessions inside the workbench.
 	WorkbenchMachine *computer.WorkbenchHost
 	AccountPhone     *link.Phone
+	// A phone's execution workspace has its own store and no listener, account
+	// or desktop team. Only the installed local Agent catalog is shared.
+	mobileDevice string
+	mobileAgents *localAgents
 	// Publish sends a feed event (the SSE hub).
 	Publish func(event string, value any) error
 	// Diag is the host's diagnostics log; nil keeps nothing.
@@ -171,6 +175,7 @@ type Runtime struct {
 	browsers         *browserViews
 	computers        *computercontrol.Controller
 	phoneControl     phoneControl
+	mobile           mobileWorkbenches
 	workbenches      *workbench.Controller
 	remoteBots       *remoteBotMail
 	relayAccount     *relayaccount.Manager
@@ -392,6 +397,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	if cfg.AccountPhone != nil {
 		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
 		cfg.AccountPhone.SetPhoneControl(r.phoneRPC)
+		cfg.AccountPhone.SetMobileWorkbench(r.serveMobile)
 	}
 	return r, nil
 }
@@ -468,7 +474,9 @@ func (r *Runtime) Close() {
 	if r.cfg.AccountPhone != nil {
 		r.cfg.AccountPhone.SetWorkbenchBots(nil)
 		r.cfg.AccountPhone.SetPhoneControl(nil)
+		r.cfg.AccountPhone.SetMobileWorkbench(nil)
 	}
+	r.mobile.close()
 	r.phoneControl.close()
 	if r.remoteBots != nil {
 		r.remoteBots.close()

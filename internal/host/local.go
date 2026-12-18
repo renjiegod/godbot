@@ -483,7 +483,10 @@ func probeVersion(ctx context.Context, path string, args []string) string {
 
 // detected is the list the Local agents page shows.
 func (l *localAgents) detected() []any {
-	guestRoutes := l.sandboxRoutes()
+	var guestRoutes []any
+	if l.r.cfg.mobileAgents == nil {
+		guestRoutes = l.sandboxRoutes()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	routes := make([]string, 0, len(l.found))
@@ -518,7 +521,18 @@ func (l *localAgents) detected() []any {
 // publish writes what the read path shows: the CLIs found and the models they
 // listed (state.localAgents.detected and .models, catalog.go).
 func (l *localAgents) publish() {
-	detected := l.detected()
+	var detected, custom []any
+	if l.r.cfg.mobileAgents == nil {
+		detected = l.detected()
+	} else {
+		// Use the same projection on disk and over RPC. The team catalog
+		// additionally indexes a custom Agent by the ID in its route.
+		catalog := l.mobileCatalog()
+		detected, custom = listOf(catalog["detected"]), listOf(catalog["custom"])
+		for _, row := range objects(custom) {
+			row["id"] = strings.TrimPrefix(str(row["route"]), cli.CustomPrefix)
+		}
+	}
 	l.mu.Lock()
 	models := object{}
 	for route, list := range l.models {
@@ -531,6 +545,10 @@ func (l *localAgents) publish() {
 	l.mu.Unlock()
 	_ = l.r.change(l.r.ctx, func(st *teamState) error {
 		local := st.objectField("localAgents")
+		if custom != nil && string(mustJSON(local["custom"])) != string(mustJSON(custom)) {
+			local["custom"] = custom
+			st.touch("localAgents")
+		}
 		if string(mustJSON(local["detected"])) == string(mustJSON(detected)) && string(mustJSON(local["models"])) == string(mustJSON(models)) {
 			return nil
 		}
@@ -791,6 +809,9 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 }
 
 func (l *localAgents) view() object {
+	if l.r.cfg.mobileAgents != nil {
+		return l.mobileCatalog()
+	}
 	return object{"available": true, "detected": l.detected(), "custom": l.customView()}
 }
 

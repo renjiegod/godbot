@@ -18,6 +18,9 @@ import (
 // customAgents are the ACP agents the user typed in (state.localAgents.custom), in
 // the order the page lists them.
 func (l *localAgents) customAgents() []cli.CustomAgent {
+	if l.r.cfg.mobileAgents != nil {
+		return l.r.cfg.mobileAgents.customAgents()
+	}
 	var out []cli.CustomAgent
 	l.r.read(func(st *teamState) {
 		out = customAgentDefinitions(st)

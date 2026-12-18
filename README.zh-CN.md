@@ -134,11 +134,13 @@ EOF
 
 ## Android 与远程工作台
 
-[下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，用电脑上的中继账号登录，选择在线工作台。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
+[下载 Android APK](https://github.com/renjiegod/godbot-app/releases/latest)，用电脑上的中继账号登录。也支持[扫码配对](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#安装与配对)。
 
-电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
+在 **手机工作台 → 新建 Bot** 选择一台电脑和它的本地 Agent。不同电脑上的手机 Bot 可以放在同一个列表里。会话和文件按手机身份保存在选中的电脑上，与原电脑团队分开。要操控手机，从该 Bot 私聊的 **聊天工具 → 手机操控** 选择应用并解锁确认。
 
-要让电脑上的 Bot 操作手机，先在 Android 打开 **设置 → 手机操控**，在 Web 的 **Bot 详情 → 手机** 选择设备，再回到手机选择应用并确认。每次最多 10 分钟，可在悬浮条随时停止。[支持的操作和授权范围](docs/go-rewrite/phone-control.md)
+从 **电脑工作台** 打开已有团队，电脑上的 Bot 会继续跑任务。你可以在手机上继续对话、`@` 另一台电脑上的 Bot、处理审批或验收工作卡。[手机远程控制指南](https://github.com/renjiegod/godbot-app/blob/main/README.zh-CN.md#远程访问)
+
+要让原电脑团队的 Bot 操作手机，先在 Android 打开 **设置 → 手机操控**，在 Web 的 **Bot 详情 → 手机** 选择设备，再回到手机选择应用并确认。每次最多 10 分钟，可在悬浮条随时停止。[支持的操作和授权范围](docs/go-rewrite/phone-control.md)
 
 在支持文件传输的中继上，还可以用 **文件传输助手** 给同账号设备发送文本、链接和文件。接收端可以稍后领取，默认保留 7 天。
 

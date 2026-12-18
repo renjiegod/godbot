@@ -58,7 +58,7 @@ func (r *Runtime) uiLanguage() string {
 // botOptions are create-bot's fields.
 type botOptions struct {
 	name, role, instructions, brief, model, effort, color, workDir string
-	copyName, sectionID, memoryMode                                string
+	copyName, sectionID, memoryMode, permission                    string
 	main                                                           bool
 	avatar                                                         object
 	modelOptions                                                   object
@@ -100,6 +100,10 @@ func cleanBotAvatar(value any) (object, error) {
 // bootstrap): GodBot, with no model of its own, so it runs on the profile
 // default and its greeting waits until the user picks one.
 func (r *Runtime) bootstrap(ctx context.Context) error {
+	if r.cfg.mobileDevice != "" {
+		// A phone starts with an empty roster. Never add a desktop Main Bot.
+		return nil
+	}
 	var has bool
 	r.read(func(st *teamState) {
 		for _, id := range st.mainBotIDs() {
@@ -208,6 +212,18 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	}
 	bot := object{"id": id, "name": name, "role": clip(strings.TrimSpace(o.role), 24), "instructions": strings.TrimSpace(o.instructions),
 		"createdAt": r.now(), "createdBy": nil, "capabilities": []any{}, "permission": string(tools.DangerFullAccess)}
+	if r.cfg.mobileDevice != "" {
+		// Choose the computer permission before registering the session or
+		// starting the greeting. A phone's first Bot has no desktop defaults.
+		permission := firstString(o.permission, string(tools.WorkspaceWrite))
+		if !tools.SandboxMode(permission).Valid() {
+			return nil, invalid("Choose a valid computer permission.")
+		}
+		bot["permission"] = permission
+		// Eligibility only. No command can be issued without a separate,
+		// unlocked, short-lived grant on this phone and fresh direct input.
+		bot["phoneControl"] = object{"deviceId": r.cfg.mobileDevice, "mode": "control"}
+	}
 	if o.memoryMode != "" {
 		if o.memoryMode != "auto" && o.memoryMode != "godbot" && o.memoryMode != "inherit" {
 			return nil, invalid("Unknown memory mode")

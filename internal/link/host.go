@@ -319,6 +319,10 @@ func (h *HostLink) DropReady(code string) {
 // Emit tells every connected phone that something changed. A phone more than 64 events
 // behind is dropped; it reconnects and reads the team again.
 func (h *HostLink) Emit(event string, data json.RawMessage) {
+	h.emit(event, data, nil)
+}
+
+func (h *HostLink) emit(event string, data json.RawMessage, peer *Request) {
 	if len(data) == 0 {
 		data = json.RawMessage("null")
 	}
@@ -331,6 +335,9 @@ func (h *HostLink) Emit(event string, data json.RawMessage) {
 		return
 	}
 	for _, t := range h.tunnelsWhere(func(t *tunnel) bool { return t.stage == stageReady }) {
+		if peer != nil && (t.deviceID != peer.DeviceID || t.accountKind != peer.AccountKind || t.accountDeviceID != peer.AccountDeviceID) {
+			continue
+		}
 		if t.accountKind == relayaccount.WorkbenchClient || h.opts.FeedAllowed != nil && !h.opts.FeedAllowed(t.deviceID) {
 			continue
 		}

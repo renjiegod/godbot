@@ -147,6 +147,8 @@ type Service struct {
 	secrets        secretMemory
 	notices        noticeRing
 	avatarMu       sync.Mutex
+
+	mobileWorkspace bool
 }
 
 func NewService(repo *Repository, config Config) *Service {
@@ -198,6 +200,18 @@ func (s *Service) publishLive() {
 
 // BootID identifies this lifetime of the HTTP owner and its feed.
 func (s *Service) BootID() string { return s.boot }
+
+// MobileService reuses only the host's build information. In particular, the
+// desktop's phone listener, push, credentials and feed are not inherited.
+func (s *Service) MobileService(repo *Repository, cfg Config) *Service {
+	if s != nil {
+		cfg.Version, cfg.BuildID, cfg.ClientSHA256, cfg.OS = s.config.Version, s.config.BuildID, s.config.ClientSHA256, s.config.OS
+	}
+	cfg.DisableUpdateCheck = true
+	service := NewService(repo, cfg)
+	service.mobileWorkspace = true
+	return service
+}
 
 func (s *Service) FeedHello(ctx context.Context) (FeedCursor, error) {
 	cursor := FeedCursor{API: apiVersion, Boot: s.boot, Seq: s.notices.cursor()}
@@ -654,6 +668,16 @@ func (s *Service) hello(v *readView, body object, caller Caller) object {
 				advertised[index] = "agent-routing"
 			}
 		}
+	}
+	if s.mobileWorkspace {
+		advertised = slices.DeleteFunc(slices.Clone(advertised), func(name string) bool {
+			switch name {
+			case "host-maintenance-v1", "local-agent-quota-refresh-v1", "local-agent-login", "agent-routing", "unified-automation",
+				"room-chat", "feed-room", "group-collaboration-v1", "member-work", "stop-member-work", "section-context", "rpc":
+				return true
+			}
+			return false
+		})
 	}
 	return object{
 		"api": api, "apiMin": apiVersion, "apiMax": apiVersion, "boot": s.boot, "seq": s.notices.cursor(),

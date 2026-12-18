@@ -119,6 +119,7 @@ type Phone struct {
 	workbenchMachine WorkbenchMachine
 	workbenchBots    WorkbenchBots
 	phoneControl     PhoneControl
+	mobileWorkbench  MobileWorkbench
 	workbenchWaits   map[string]int
 }
 
@@ -494,6 +495,9 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request.TunnelID))
 		return p.advertiseWorkbenchBots(req.Endpoint, reply), nil
 	}
+	if strings.HasPrefix(method, "mobile.") {
+		return p.callMobile(ctx, request, method, params)
+	}
 	// Only the authenticated team phone path reaches control. A workbench
 	// peer may use bot RPC but cannot register itself as an Android executor.
 	if strings.HasPrefix(method, "control.") {
@@ -520,6 +524,10 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 	p.mu.Lock()
 	host := p.team
 	p.mu.Unlock()
+	return p.callTeam(ctx, params, host, false)
+}
+
+func (p *Phone) callTeam(ctx context.Context, params json.RawMessage, host Team, mobile bool) (any, error) {
 	fields := linkproto.Payload{}
 	if trimmed := bytes.TrimSpace(params); len(trimmed) > 0 && trimmed[0] == '{' {
 		_ = json.Unmarshal(trimmed, &fields)
@@ -539,9 +547,17 @@ func (p *Phone) callBot(ctx context.Context, params json.RawMessage) (any, error
 		payload = []byte("null")
 	}
 	before, _ := host.FeedHello(ctx)
-	result := p.advertiseWorkbenchMachine(endpoint, host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload}))
-	if endpoint == "hello" && p.controlHandler() != nil {
-		result = team.WithHelloCapability(result, "phone-control-v1")
+	result := host.Call(ctx, team.PhoneOwner, team.Request{Endpoint: endpoint, Payload: payload})
+	if !mobile {
+		result = p.advertiseWorkbenchMachine(endpoint, result)
+	}
+	if endpoint == "hello" {
+		if mobile || p.controlHandler() != nil {
+			result = team.WithHelloCapability(result, "phone-control-v1")
+		}
+		if mobile || p.mobileHandler() != nil {
+			result = team.WithHelloCapability(result, MobileCapability)
+		}
 	}
 	p.recordBotReply(endpoint, result)
 	if wanted == nil || !result.OK {

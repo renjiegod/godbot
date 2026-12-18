@@ -1865,6 +1865,13 @@
       "behavior": "OpenCode shows only its local account and Goose retains its independent configuration after discovery.",
       "dataFormat": "Verification only. No stored data or API changes.",
       "goTask": "GB-679 checks OpenCode provider isolation in the Go Web suite alongside the full E13 release case."
+    },
+    {
+      "delta": "e0a1964e59ad858c7f536913b71ec7551631c6580760bdc1bdc0b9a0e938f6d0",
+      "contract": "The Go team phone link negotiates mobile-workbench-v1, with mobile.bot calls, scoped events and separate mobile.control grants. PHONE-CONTROL also exercises local-agent-remove on the desktop.",
+      "behavior": "Android chooses a local Agent on each computer and chats through its own roster. Only a new direct request on the granting phone can operate the selected apps.",
+      "dataFormat": "A separate Godbot home under mobile-workbenches is keyed by verified phone and pairing or account identity. Existing desktop databases and relay frames stay unchanged.",
+      "goTask": "GB-683 checks two phone identities, desktop isolation, built-in and registered ACP Agents, explicit consent, and revocation over a loopback relay."
     }
   ]
 }
