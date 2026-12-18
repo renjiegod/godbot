@@ -467,11 +467,14 @@ async function headerGeometry(page) {
 
 async function verifySharedMenus({ owner, controller, remote, firstSession, worker }) {
   const { page } = controller
-  const actionLabels = view => view.locator('.gb-workspace-actions button').evaluateAll(buttons =>
+  const ownerPhoneBots = '.gb-workspace-actions button[data-phone-bots]'
+  await owner.page.locator(ownerPhoneBots).waitFor()
+  assert.equal(await page.locator(ownerPhoneBots).count(), 0, 'Phone Bots is exclusive to the local owner')
+  const actionLabels = view => view.locator('.gb-workspace-actions button:not([data-phone-bots])').evaluateAll(buttons =>
     buttons.map(button => button.getAttribute('aria-label') ?? button.title))
   const ownerLabels = await actionLabels(owner.page)
   assert.ok(ownerLabels.length >= 4)
-  assert.deepEqual(await actionLabels(page), ownerLabels, 'the workspace action names and order match the target')
+  assert.deepEqual(await actionLabels(page), ownerLabels, 'the shared workspace action names and order match the target')
   const settings = /^(Settings|设置)$/u
   const footerSettings = view => view.locator('.bt-leftcol-foot').getByRole('button', { name: settings })
   await footerSettings(owner.page).waitFor()
