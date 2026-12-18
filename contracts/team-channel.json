@@ -1800,7 +1800,8 @@
         "typert-remote"
       ],
       "callers": [
-        "web"
+        "web",
+        "e2e"
       ]
     },
     {

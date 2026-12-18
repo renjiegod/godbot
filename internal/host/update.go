@@ -45,6 +45,29 @@ func (r *Runtime) ManagedUpdateGate(delay time.Duration, interrupt bool, action 
 }
 
 func (r *Runtime) updateGate(delay time.Duration, action func() error, managed, interrupt bool) (waiting []update.Waiting, ran bool, err error) {
+	// Keep every execution team fenced until the one activation returns.
+	// A phone can have left this computer with a turn still running here.
+	r.mobile.mu.Lock()
+	defer r.mobile.mu.Unlock()
+	teams := []*Runtime{r}
+	for _, entry := range r.mobile.teams {
+		teams = append(teams, entry.runtime)
+	}
+	var enter func(int) bool
+	enter = func(i int) bool {
+		if i == len(teams) {
+			if action != nil {
+				ran, err = true, action()
+			}
+			return managed && ran && err == nil
+		}
+		return teams[i].holdUpdateActivity(delay, interrupt, &waiting, func() bool { return enter(i + 1) })
+	}
+	enter(0)
+	return waiting, ran, err
+}
+
+func (r *Runtime) holdUpdateActivity(delay time.Duration, interrupt bool, waiting *[]update.Waiting, next func() bool) (drained bool) {
 	r.engine.WithUpdateActivity(func(activity turns.UpdateActivity) bool {
 		terminals := r.terminals
 		terminals.mu.Lock()
@@ -69,29 +92,26 @@ func (r *Runtime) updateGate(delay time.Duration, action func() error, managed, 
 			{Kind: "terminals", Count: max(len(terminals.opening), len(terminals.claims))},
 		} {
 			if reason.Count != 0 {
-				waiting = append(waiting, reason)
+				*waiting = append(*waiting, reason)
 			}
 		}
-		if !interrupt && len(waiting) != 0 {
+		if !interrupt && len(*waiting) != 0 {
 			return false
 		}
 		if terminals.updateActivityAt.After(last) {
 			last = terminals.updateActivityAt
 		}
 		if delay > 0 && r.cfg.Now().Sub(last) < delay {
-			waiting = append(waiting, update.Waiting{Kind: "idle"})
+			*waiting = append(*waiting, update.Waiting{Kind: "idle"})
 			return false
 		}
-		if action != nil {
-			ran, err = true, action()
-		}
-		if managed && ran && err == nil {
+		drained = next()
+		if drained {
 			terminals.stopping = true
-			return true
 		}
-		return false
+		return drained
 	})
-	return waiting, ran, err
+	return drained
 }
 
 func (r *Runtime) update(ctx context.Context, caller team.Caller, endpoint string, body object) (team.Reply, bool) {

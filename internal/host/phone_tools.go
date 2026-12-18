@@ -78,7 +78,7 @@ func phoneSchema(op phoneOperation) llm.ToolSchema {
 // A queued prompt cannot gain access from a grant that started after it was
 // sent. The scope is an inert marker, never the phone's grant ID.
 func (r *Runtime) phoneInputScope(ctx context.Context, caller team.Caller, sid string) string {
-	if !nativeWindowOwner(ctx, caller) {
+	if !nativeWindowOwner(ctx, caller) || (r.cfg.mobileDevice != "" && (caller != team.PhoneOwner || team.PhoneDevice(ctx) != r.cfg.mobileDevice)) {
 		return ""
 	}
 	c := &r.phoneControl
