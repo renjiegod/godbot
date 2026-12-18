@@ -35,7 +35,7 @@ type LocalUsageRequest struct {
 // localQuotaKinds are the routes whose official quota a page can read
 // (engines.js quotaKind).
 var localQuotaKinds = map[string]string{
-	"local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex", "local-gemini-cli": "gemini",
+	"local-antigravity": "antigravity", "local-claude-code": "claude", "local-codex-cli": "codex",
 }
 
 const usageDay = 24 * time.Hour

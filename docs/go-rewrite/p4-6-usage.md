@@ -32,7 +32,7 @@ Go 入口：`go test -race -run TestP46 ./internal/app`（回执、按 Bot 的�
 
 ## 3. 还没做
 
-- 官方额度复用已打包的 Python 探针。当前覆盖 Antigravity、Claude 与 Codex，Gemini CLI 的终端额度查询待移植。
+- 官方额度复用已打包的 Python 探针。当前覆盖 Antigravity、Claude 与 Codex。
 - 多人共享与 OIDC：`automation.people.*`、`/share/` 站点、导出、事件流、组织账号登录。半成品（未编译、未测试）存在
   `~/.local/state/dsh-godbot/GB-181/p4-6/wip/`，不在仓库里。
 - 诊断：NEW-SESSION-HANDOFF 与 TURN-OUTCOMES 缺的是本机 CLI 的换段与回合结果（P3/G3），不是日志本身。

@@ -2,6 +2,7 @@
 // Local-agent routes and their badge marks, kept free of React so plain modules
 // (the create-Bot payload, tests) can use them. An agent shows its own logo
 // (agent-logos.js); the monogram is for agents without one.
+import { isRetiredAgent } from '../../shared/retired-agents.js'
 import { displayCli as cliOf } from '../provider-agents-model.js'
 import { INKS } from './inks.js'
 import { AGENT_LOGOS } from './agent-logos.js'
@@ -22,7 +23,6 @@ export const AGENT_BADGES = {
   'cursor-cli': ['CU', 'magenta'],
   'dsh': ['DS', 'sky'],
   'copilot-cli': ['GH', 'graphite'],
-  'gemini-cli': ['GM', 'yellow'],
   'antigravity': ['AG', 'sky'],
   'opencode': ['OC', 'blue'],
   'cline': ['CL', 'cyan'],
@@ -53,13 +53,14 @@ export const badgeOf = (engine) => {
 }
 
 // A model ref's provider part is a local-agent route when the CLIs serve it.
-export const isLocalRoute = ref => badgeOf(String(ref ?? '').split('/')[0]) !== undefined
+export const isLocalRoute = ref => isRetiredAgent(ref) || badgeOf(String(ref ?? '').split('/')[0]) !== undefined
 
 export const routeOf = ref => String(ref ?? '').split('/')[0]
 
 // The models a pick can go to from `ref`: a local agent lists only its own, and
 // everything else lists Godbot's models. What a Bot runs on changes in its settings.
 export function modelsFor(models, ref) {
+  if (isRetiredAgent(ref)) return []
   const list = models ?? []
   return isLocalRoute(ref)
     ? list.filter(model => routeOf(model.ref) === routeOf(ref))

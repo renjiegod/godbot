@@ -1,6 +1,7 @@
 // Modified for Godbot. See NOTICE.
 // Bot and group management screens, mirroring the desktop details drawer and
 // settings forms. Every write goes through the same endpoints the desktop calls.
+import { isRetiredAgent, retiredAgentHint, retiredAgentName } from '../../godbot/shared/retired-agents.js'
 import { Children, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useIsFocused } from '@react-navigation/native'
 import { ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
@@ -13,6 +14,7 @@ import { ComputersCtx, type AccountDeviceDirectory } from '../nav/computers.ts'
 import * as ImagePicker from 'expo-image-picker'
 import { DEMO, useTeam } from '../team/context.tsx'
 import { legacyAutomationView, type AutomationView } from '../team/automation.ts'
+import { mobileAgents } from '../team/mobile-workbench.ts'
 import { agentChoices, type DiscoveredAgent } from '../team/local-agents.ts'
 import { memorySummaryText } from '../team/memory.ts'
 import { agentForModel, botPrivacyBlock, GODBOT_BUILTIN, isLocalModel, modelRoute, modelsForAgent, sessionFigures, sessionUsage, watchTurns, type SessionStats, type TurnWatch } from '../team/bot-details.ts'
@@ -257,12 +259,16 @@ function MobileBotDetails({ bot, navigation }: { bot: Bot; navigation: any }) {
       {editing && writable && <BotAppearance bot={bot} save={save} />}
       <Section inset={0} label={t('Mobile workbench')}>
         <Row label={t('Run on')} value={computer?.name} hint={computer?.mobileHostDeviceId?.slice(-8)} />
-        <Row label={t('Agent')} value={team?.models?.find(row => row.ref === model)?.providerName ?? modelRoute(model)} />
+        {!isRetiredAgent(model) && <Row label={t('Agent')} value={team?.models?.find(row => row.ref === model)?.providerName ?? modelRoute(model)} />}
         <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
         <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
       </Section>
-      <DetailTitle text={t('Model')} />
-      <ModelMenu bot={bot} readOnly={!writable} onManage={home} />
+      {isRetiredAgent(model)
+        ? <BotRunMode bot={bot} team={team} writable={writable} save={save} configureGodbot={home} mobileOnly />
+        : <>
+          <DetailTitle text={t('Model')} />
+          <ModelMenu bot={bot} readOnly={!writable} onManage={home} />
+        </>}
       {permissions?.options?.length ? <>
         <DetailTitle text={t('Permissions')} />
         <PermissionPicker options={permissions.options} saved={bot.permission ?? permissions.defaultPreset} repick={bot.permission === undefined}
@@ -354,8 +360,10 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
           <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
           <BotHistory botId={bot.id} onOpen={id => navigation.navigate('WorkBoard', { id })} />
           <DetailStats stats={stats} />
-          <DetailTitle text={t('Model')} />
-          <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
+          {!isRetiredAgent(bot.model ?? bot.appliedModel) && <>
+            <DetailTitle text={t('Model')} />
+            <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
+          </>}
           {permissions?.options && permissions.options.length > 0 ? (
             <>
               <DetailTitle text={t('Permissions')} />
@@ -893,7 +901,8 @@ function defaultModelForAgent(models: NonNullable<TeamState['models']>, route: s
   return (preferred ?? available[0])?.ref ?? (isLocalModel(route) ? `${route}/default` : undefined)
 }
 
-function BotRunMode({ bot, team, writable, save, configureGodbot }: {
+function BotRunMode({ bot, team, writable, save, configureGodbot, mobileOnly = false }: {
+  mobileOnly?: boolean
   bot: Bot; team: TeamState | null; writable: boolean; save: (patch: Record<string, unknown>) => Promise<boolean>; configureGodbot: () => void
 }) {
   const [changing, setChanging] = useState(false)
@@ -905,8 +914,8 @@ function BotRunMode({ bot, team, writable, save, configureGodbot }: {
   const fixed = bot.accountProfileId !== undefined
   const catalog = team?.models ?? []
   const current = modelOf(bot, catalog)
-  const label = engine === GODBOT_BUILTIN ? 'Godbot' : current?.provider ?? bot.engine ?? engine
-  const choices = agentChoices(agents, catalog).filter(agent => agent.route !== engine &&
+  const label = isRetiredAgent(engine) ? retiredAgentName : engine === GODBOT_BUILTIN ? 'Godbot' : current?.provider ?? bot.engine ?? engine
+  const choices = mobileOnly ? mobileAgents(agents).filter(agent => agent.signedIn !== false) : agentChoices(agents, catalog).filter(agent => agent.route !== engine &&
     !agent.sandbox && !agent.accountProfileId && !agent.route.startsWith('local-sandbox-'))
   const close = () => { setChanging(false); setTargetAgent(undefined); setTargetModel(undefined); reset() }
   const pick = () => {
@@ -935,7 +944,8 @@ function BotRunMode({ bot, team, writable, save, configureGodbot }: {
   }
   return (
     <Section inset={0} label={t('Runs on')}>
-      <Row label={label} hint={t(fixed ? 'Manage the sandbox account and its working folder in Godbot Web.'
+      <Row label={label} hint={t(isRetiredAgent(engine) ? retiredAgentHint
+        : fixed ? 'Manage the sandbox account and its working folder in Godbot Web.'
         : engine === GODBOT_BUILTIN ? 'Built-in agent · model providers'
           : isLocalModel(engine) ? 'Answers through this CLI on your computer, with its own tools and sign-in.'
             : 'Remote agent')}

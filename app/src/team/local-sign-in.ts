@@ -3,6 +3,7 @@
 // the computer runs the CLI's own login (godbot's local-agents/sign-in.js) and
 // hands the phone its link and code. The CLI keeps the credential; neither the phone
 // nor Godbot sees it.
+import { isRetiredAgent } from '../../godbot/shared/retired-agents.js'
 import { t } from '../ui/i18n.ts'
 
 /** The capability a computer announces in `hello` once it has the sign-in endpoints. */
@@ -23,7 +24,6 @@ export const PHONE_METHODS: Record<string, string> = {
 const NAMES: Record<string, string> = {
   'local-claude-code': 'Claude Code',
   'local-codex-cli': 'Codex CLI',
-  'local-gemini-cli': 'Gemini CLI',
   'local-antigravity': 'Antigravity',
 }
 
@@ -48,7 +48,7 @@ export const ACTIVE_STATES = new Set(['starting', 'waiting', 'verifying', 'exite
 
 /** A built-in local agent route; not a custom ACP agent or a sandbox account. */
 export const isLocalAgentRoute = (route: string | undefined): route is string =>
-  typeof route === 'string' && /^local-(?!acp-|sandbox-)/u.test(route)
+  typeof route === 'string' && !isRetiredAgent(route) && /^local-(?!acp-|sandbox-)/u.test(route)
 
 export const agentNameOf = (route: string, named?: string) => named || NAMES[route] || route.replace(/^local-/u, '')
 

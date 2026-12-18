@@ -27,7 +27,6 @@ const CLIS = {
     login: [{ id: 'device', args: ['login', '--device-auth'], code: true }, { id: 'browser', args: ['login'], paste: 'callback' }] },
   'cursor-cli': { name: 'Cursor CLI', kind: 'acp', command: 'cursor-agent', args: ['acp'], version: ['--version'], signIn: 'cursor-agent login', signedIn: { args: ['status'] } },
   'copilot-cli': { name: 'GitHub Copilot', kind: 'acp', command: 'copilot', args: ['--acp'], version: ['--version'], signIn: 'copilot' },
-  'gemini-cli': { name: 'Gemini CLI', kind: 'acp', command: 'gemini', args: ['--acp'], version: ['--version'], signIn: 'gemini', signedIn: { file: ['.gemini', 'oauth_creds.json'] } },
   'antigravity': {
     name: 'Antigravity', kind: 'acp', command: 'agy', args: ['acp'], version: ['--version'], signIn: 'agy acp --login',
     cwdPerProcess: true,
@@ -63,7 +62,6 @@ const quotaKinds = {
   'local-antigravity': 'antigravity',
   'local-claude-code': 'claude',
   'local-codex-cli': 'codex',
-  'local-gemini-cli': 'gemini',
 }
 export const quotaKind = route => Object.hasOwn(quotaKinds, route) ? quotaKinds[route] : undefined
 

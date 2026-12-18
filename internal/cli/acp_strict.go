@@ -58,19 +58,11 @@ func (s *acpSession) configureFixedMode(ctx context.Context, preset Preset) erro
 }
 
 func strictACPMode(def Definition, preset Preset, modes []string) string {
-	// Both stock adapters offer a plan mode that can write plan files. Their
-	// unrestricted modes qualify only when the host explicitly approved that
-	// preset for this turn.
-	unrestricted := ""
-	switch def.ID {
-	case "opencode":
-		unrestricted = "build"
-	case "gemini-cli":
-		unrestricted = "yolo"
-	}
-	if unrestricted != "" && !def.Custom {
-		if preset == DangerFullAccess && slices.Contains(modes, unrestricted) {
-			return unrestricted
+	// OpenCode's plan mode can write plan files. Only allow build for a
+	// turn explicitly approved for unrestricted access.
+	if def.Route() == OpenCodeRoute {
+		if preset == DangerFullAccess && slices.Contains(modes, "build") {
+			return "build"
 		}
 		return ""
 	}

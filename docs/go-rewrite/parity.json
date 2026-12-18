@@ -1879,6 +1879,13 @@
       "behavior": "An Android-only page of releases cannot mask a Go host or the DSH Latest package. Opt-in phone tests locate app/ in the same worktree.",
       "dataFormat": "Android uses android-v tags and the existing relay manifest. The Metro copy and SOURCE.json are generated locally from the release commit.",
       "goTask": "GB-688 verifies separate Go, Android and DSH release selection, the unified contracts and Android pairing through the relay."
+    },
+    {
+      "delta": "f9c952e83be45200a074c8e2be6e28710f66223ee1111065d6d93613f7f2ff58",
+      "contract": "Go and JS remove the standalone Gemini CLI from built-in discovery, sign-in, model and quota choices. Antigravity, Gemini API models and user-defined ACP agents remain available.",
+      "behavior": "Web and Android keep old Bots visible and offer an explicit agent change. A saved local-gemini-cli route cannot launch a process or become a new selection through cached discovery.",
+      "dataFormat": "Existing Bot bindings, messages and usage history stay in place. No schema or wire changes.",
+      "goTask": "GB-691 verifies old catalogs, rejected turns, switching agents and a v1.1.106 upgrade. LOCAL-SIGNIN exercises terminal login with Qwen Code and detects any probe of the retired executable."
     }
   ]
 }

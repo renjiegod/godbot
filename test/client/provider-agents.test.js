@@ -89,7 +89,8 @@ test('official quota meters preserve units and unknown coverage stays separate f
   assert.equal(accountConsumption(provider,null),host)
   assert.equal(accountConsumption(provider,'a'),guest)
   assert.equal(accountConsumption(provider,'b'),undefined)
-  assert.equal(quotaKind('local-gemini-cli'),'gemini')
+  assert.equal(quotaKind('local-gemini-cli'),undefined)
+  assert.equal(quotaKind('local-antigravity'),'antigravity')
   assert.equal(quotaKind('local-opencode'),undefined)
   assert.deepEqual(quotaPercent({usedPercent:0}),{value:0,label:'已用'})
   assert.deepEqual(quotaPercent({remainingPercent:75}),{value:75,label:'剩余'})
@@ -97,7 +98,7 @@ test('official quota meters preserve units and unknown coverage stays separate f
   assert.equal(quotaPercent({usedPercent:null}),undefined)
   assert.equal(quotaWindowLabel('antigravity-statusline',{id:'3p-weekly'}),'第三方模型 · 7 天')
   assert.equal(quotaWindowLabel('codex-app-server',{id:'codex/primary',label:'Codex · 主要窗口',windowMinutes:300}),'Codex · 5 小时')
-  assert.equal(quotaWindowLabel('gemini-cli-model',{id:'Flash'}),'Flash')
+  assert.equal(quotaWindowLabel('antigravity-statusline',{id:'gemini-weekly'}),'Gemini · 7 天')
   assert.equal(usageCount(null),'—')
 })
 
@@ -140,4 +141,18 @@ test('a Bot usage view splits its own calls by agent and account and by model, b
   assert.deepEqual(botModelRows(single,'week').map(row=>row.label),['opus','sonnet'])
   assert.deepEqual(botAgentRows(null,'week'),[])
   assert.deepEqual(botModelRows({providers:[]},'today'),[])
+})
+
+test('a removed CLI stays out of discovery and model choices, without changing its old Bots into API Bots', () => {
+  const old = { route: 'local-gemini-cli', name: 'Gemini CLI' }
+  const agy = builtins[0]
+  const cached = { detected: [old, agy] }
+  const models = [{ ref: old.route + '/default' }, { ref: agy.route + '/gemini-flash' }, { ref: 'google/gemini-flash' }]
+  assert.deepEqual(providerRows([], cached).map(item => item.route), [agy.route])
+  assert.deepEqual(providerChoices(cached), [agy])
+  assert.equal(badgeOf(old.route), undefined)
+  assert.ok(isLocalRoute(models[0].ref))
+  assert.deepEqual(modelsFor(models, models[0].ref), [])
+  assert.deepEqual(modelsFor(models, models[1].ref), [models[1]])
+  assert.deepEqual(modelsFor(models), [models[2]])
 })

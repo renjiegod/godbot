@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { useTeam } from '../team/context.tsx'
 import { isRemoteAgent } from '../team/bot-details.ts'
-import type { DiscoveredAgent, LocalAgentsView } from '../team/local-agents.ts'
+import { availableAgents, type DiscoveredAgent, type LocalAgentsView } from '../team/local-agents.ts'
 import { signInPlace } from '../team/local-sign-in.ts'
 import { hostText, t } from '../ui/i18n.ts'
 import { useTheme } from '../ui/tokens.ts'
@@ -31,7 +31,7 @@ export function useDiscoveredAgents(enabled = true) {
     return () => { active = false }
   }, [call, online, enabled, attempt])
   return {
-    agents: [...(view?.detected ?? []), ...(view?.custom ?? [])],
+    agents: availableAgents(view),
     loading: online && view === null && error === null,
     available: view?.available,
     error,

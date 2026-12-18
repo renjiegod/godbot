@@ -5,7 +5,9 @@ import { pageIsLocal, signInCommand, signInFailure, signInRoute, signInStep } fr
 test('the sign-in panel offers built-in local agents only, not custom ACP agents or sandbox accounts', () => {
   assert.equal(signInRoute('local-claude-code'), true)
   assert.equal(signInRoute('local-codex-cli'), true)
-  assert.equal(signInRoute('local-gemini-cli'), true)
+  assert.equal(signInRoute('local-qwen-code'), true)
+  assert.equal(signInRoute('local-gemini-cli'), false)
+  assert.equal(signInCommand('local-gemini-cli'), undefined)
   assert.equal(signInRoute('local-acp-agent-1'), false)
   assert.equal(signInRoute('local-sandbox-claude-alpha'), false)
   assert.equal(signInRoute('deepseek-official'), false)

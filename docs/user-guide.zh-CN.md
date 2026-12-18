@@ -262,9 +262,11 @@ DSH Web 0.2.2-rc.1 的网页搜索设置页提供内置 DeepSeek 选项。要选
 
 这次升级退役旧的 Bot 故障转移。现有 Bot 以固定模式继续使用原来的主 Agent。原配置和历史可查阅。能迁移的 ACP 候选会生成待确认草稿。旧备用 Bot 可通过显式派工处理任务。
 
-自动模式首版使用本机 ACP 启动器。沙箱账号使用固定模式。OpenCode 的 `build` 和 Gemini CLI 的 `yolo` 只适用于明确授予完整权限的直接用户回合。两者较低权限模式的内置策略需要单独验证。使用其他权限预设时，宿主按 Agent 实际声明和确认的模式判断能否使用。
+自动模式首版使用本机 ACP 启动器。沙箱账号使用固定模式。OpenCode 的 `build` 只适用于明确授予完整权限的直接用户回合。其较低权限模式的内置策略需要单独验证。使用其他权限预设时，宿主按 Agent 实际声明和确认的模式判断能否使用。
 
 ## 本地 Agent 与沙箱多账号
+
+Godbot 不再内置独立的 Gemini CLI。原有 Bot 和聊天记录会保留。要继续使用这些 Bot，请打开 **Bot 详情 → 运行方式 → 更换**，选择其他 Agent。如果配置过自动路由，也请在 **Agent 路由** 中替换原来的 Gemini CLI 候选。通过 Antigravity 或 API 使用 Gemini 模型不受影响。
 
 打开 **设置 → 本地 Agent**。列表按提供商显示本机检测到的 CLI、自定义 ACP 以及已有隔离环境支持的 Agent。点开 Antigravity、Claude Code 或 Codex，即可管理该提供商的本机账号和隔离账号。
 
@@ -296,7 +298,7 @@ sudo apt install qemu-system-arm qemu-utils qemu-efi-aarch64 ipxe-qemu openssh-c
 | --- | --- | --- |
 | Claude Code | `claude auth login --claudeai` | 页面和宿主在同一台电脑上时，打开登录页面，浏览器完成后自动结束。在其他设备上打开时，登录页面会显示授权码，把它粘贴回 Godbot。 |
 | Codex | `codex login --device-auth` | 打开 `auth.openai.com/codex/device`，输入页面显示的一次性码。账号不允许设备码登录时，可以改用浏览器登录（`codex login`）。 |
-| 其他内置 CLI（Gemini、Cursor、Devin、Qwen 等） | 该 CLI 的登录命令 | 页面里打开一个终端，按 CLI 自己的登录界面操作，链接可以直接点开。 |
+| 其他内置 CLI（Cursor、Devin、Qwen 等） | 该 CLI 的登录命令 | 页面里打开一个终端，按 CLI 自己的登录界面操作，链接可以直接点开。 |
 
 自定义 ACP Agent 没有已知的登录命令，需要按它自己的文档登录。沙箱账号仍用下面的 `godbot sandbox login`。
 

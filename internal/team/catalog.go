@@ -97,7 +97,7 @@ func (v *readView) catalog() ([]object, string) {
 	stored := v.setting("model-catalog")
 	for _, model := range objects(stored["models"]) {
 		ref := str(model["ref"])
-		if ref != "" && !seen[ref] {
+		if ref != "" && !seen[ref] && !unknownBuiltin(ref) {
 			models = append(models, model)
 			seen[ref] = true
 		}
@@ -110,6 +110,9 @@ func (v *readView) catalog() ([]object, string) {
 		} else {
 			ref = str(preset["model"])
 		}
+	}
+	if unknownBuiltin(ref) {
+		ref = ""
 	}
 	if ref == "" && len(models) > 0 {
 		ref = str(models[0]["ref"])
@@ -277,7 +280,7 @@ func providersView(v *readView, writable bool) object {
 func localAgents(v *readView) object {
 	stored := obj(v.workspace().fields["localAgents"])
 	return object{"available": nonNull(stored["available"], true), "custom": nonNull(stored["custom"], []any{}),
-		"detected": nonNull(stored["detected"], []any{})}
+		"detected": detectedAgents(stored)}
 }
 
 func localAgentModels(v *readView, route string) []object {

@@ -113,12 +113,12 @@ func TestCodexDeviceSignIn(t *testing.T) {
 	}
 }
 
-// fake-gemini-login.mjs is an interactive sign-in screen that stays open; its
+// fake-qwen-login.mjs is an interactive sign-in screen that stays open; its
 // credential file under the account's home says it worked.
 func TestTerminalSignIn(t *testing.T) {
 	home := filepath.Join(t.TempDir(), "home")
-	def := definition(t, "local-gemini-cli")
-	launch := fakeLaunch(t, "fake-gemini-login.mjs")
+	def := definition(t, "local-qwen-code")
+	launch := fakeLaunch(t, "fake-qwen-login.mjs")
 	launch.Account = &Account{ID: "work", Home: home}
 	methods := LoginMethods(def)
 	mustEqual(t, "method", methods[0].ID, "terminal")
@@ -126,7 +126,7 @@ func TestTerminalSignIn(t *testing.T) {
 	must(t, err)
 	defer login.Cancel()
 	view := waitView(t, login, func(v LoginView) bool { return v.URL != "" })
-	mustEqual(t, "link", view.URL, "https://accounts.google.example/o/oauth2/auth?state=fixture")
+	mustEqual(t, "link", view.URL, "https://accounts.qwen.example/o/oauth2/auth?state=fixture")
 	if ok, known := SignedIn(context.Background(), def, launch); ok || !known {
 		t.Fatal("signed in before the code")
 	}

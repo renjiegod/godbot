@@ -63,6 +63,8 @@ const start = async (binary, name) => {
     'else if (process.argv.includes("status")) console.log(JSON.stringify({loggedIn:true}))',
     'else import(' + JSON.stringify(fixture) + ')',
   ].join('\n'), { mode: 0o700 })
+  // An executable left on PATH must not turn a retired CLI back into a mobile target.
+  if (!legacy) await writeFile(join(host.bin, 'gemini'), '#!/bin/sh\necho fixture\n', { mode: 0o700 })
   await host.install(candidate)
   await host.start()
   if (account) {
@@ -147,6 +149,7 @@ async function notebook(host, bot, send, home) {
 
 async function create(host, bot, computer, agent, model) {
   const choice = await wait(agent)
+  assert.ok(!ui.find(ui.dumpUi().nodes, /Gemini CLI|local-gemini-cli/i), 'retired CLI not offered on ' + computer)
   ui.tap(choice)
   await ui.waitFor(nodes => nodes.find(node => agent.test(node.desc) && /Selected|已选/.test(node.desc)), 'selected Agent')
   const permission = computer === 'Atlas' ? 'workspace-write' : 'read-only'

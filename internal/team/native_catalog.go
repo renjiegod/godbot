@@ -1,17 +1,37 @@
 package team
 
-import "strings"
+import (
+	"strings"
 
-// Display names from the frozen local-agent registry. A route stored on a Bot
-// remains displayable while its executable is absent or a driver is offline.
-var nativeNames = map[string]string{
-	"local-devin-cli": "Devin CLI", "local-claude-code": "Claude Code", "local-codex-cli": "Codex CLI",
-	"local-cursor-cli": "Cursor CLI", "local-dsh": "DeepSeek Harness", "local-copilot-cli": "GitHub Copilot", "local-gemini-cli": "Gemini CLI",
-	"local-antigravity": "Antigravity", "local-opencode": "OpenCode", "local-cline": "Cline", "local-kilo": "Kilo CLI",
-	"local-goose": "Goose", "local-grok-cli": "Grok CLI", "local-kimi-cli": "Kimi CLI", "local-qwen-code": "Qwen Code",
-	"local-codebuddy": "CodeBuddy Code", "local-qoder": "Qoder CLI", "local-minimax-code": "MiniMax Code",
-	"local-glm-cli": "GLM Agent", "local-kiro-cli": "Kiro CLI", "local-factory-droid": "Factory Droid",
-	"local-auggie": "Auggie CLI", "local-mistral-vibe": "Mistral Vibe", "local-junie": "Junie", "local-iflow": "iFlow CLI",
+	"github.com/renjiegod/godbot/internal/cli"
+)
+
+// Use the same registry as discovery. An installed or offline CLI remains
+// recognizable, but a saved Bot cannot re-register a removed built-in.
+var nativeNames = func() map[string]string {
+	names := map[string]string{}
+	for _, def := range cli.Builtin() {
+		names[def.Route()] = def.Name
+	}
+	return names
+}()
+
+// Older workspaces may have cached discovery or model rows for removed CLIs.
+// Keep the original Bot and conversation bindings for history and engine changes.
+func unknownBuiltin(ref string) bool {
+	route, _, _ := strings.Cut(ref, "/")
+	return strings.HasPrefix(route, cli.RoutePrefix) && nativeNames[route] == "" &&
+		!strings.HasPrefix(route, cli.CustomPrefix) && !strings.HasPrefix(route, "local-sandbox-")
+}
+
+func detectedAgents(stored object) []object {
+	detected := []object{}
+	for _, agent := range objects(stored["detected"]) {
+		if !unknownBuiltin(str(agent["route"])) {
+			detected = append(detected, agent)
+		}
+	}
+	return detected
 }
 
 type nativeRoute struct {
@@ -32,7 +52,7 @@ func (v *readView) nativeCatalog() []*nativeRoute {
 			routes = append(routes, entry)
 		}
 	}
-	for _, agent := range objects(stored["detected"]) {
+	for _, agent := range detectedAgents(stored) {
 		id := str(agent["route"])
 		register(id, firstString(agent["name"], nativeNames[id]))
 	}

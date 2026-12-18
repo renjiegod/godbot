@@ -3,8 +3,8 @@ import { accountConsumption, accountText, botAgentRows, botModelRows, localTime,
 import style from './provider-agents.css'
 
 const activeSources = { 'claude-usage':'Claude Code /usage', 'codex-app-server':'Codex app-server',
-  'antigravity-statusline':'Antigravity 状态栏', 'gemini-cli-model':'Gemini CLI /model' }
-const kindSources = { antigravity:'Antigravity',claude:'Claude Code',codex:'Codex',gemini:'Gemini CLI' }
+  'antigravity-statusline':'Antigravity 状态栏' }
+const kindSources = { antigravity:'Antigravity',claude:'Claude Code',codex:'Codex' }
 const quotaStates = { unchecked:'尚未同步', stale:'上次读数', 'signed-out':'账号未登录', unavailable:'暂无额度数据' }
 const reasonLabels = { 'not-authenticated':'请先登录当前账号，再刷新额度。', 'not-reported':'当前账号未报告可用的额度窗口。',
   'source-unavailable':'暂时无法从该账号读取额度。', unsupported:'此提供商未开放可读取的官方额度接口。',

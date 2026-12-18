@@ -2,6 +2,7 @@
 // Spanish (es) localization for Godbot client and DSH settings namespaces.
 
 export const ES = {
+  'This local agent is no longer supported. Choose another agent in Bot details.': 'Este agente local ya no es compatible. Elige otro agente en los detalles del Bot.',
   "Send a message to begin.": "Envía un mensaje para empezar.",
   "Send a message or type / for commands.": "Envía un mensaje o escribe / para ver los comandos.",
   "Set or view this Bot conversation’s goal": "Define o consulta el objetivo de esta conversación",

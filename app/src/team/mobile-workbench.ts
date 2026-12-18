@@ -4,6 +4,7 @@ import type { Bot, TeamState } from '../connection.ts'
 import type { SavedComputer } from '../store.ts'
 import { modelRoute } from './bot-details.ts'
 import { checkHello } from './hello.ts'
+import { isRetiredAgent, retiredAgentName } from '../../godbot/shared/retired-agents.js'
 import { agentNameOf } from './local-sign-in.ts'
 import type { DiscoveredAgent } from './local-agents.ts'
 
@@ -33,7 +34,7 @@ export function workspaceEvent(mobile: boolean, event: string): string | null {
 
 export function mobileAgents(agents: DiscoveredAgent[]): DiscoveredAgent[] {
   return agents.filter(agent => typeof agent.route === 'string' && /^local-[^/\s]+$/.test(agent.route)
-    && !agent.sandbox && !agent.route.startsWith('local-sandbox-') && !!agent.name)
+    && !isRetiredAgent(agent.route) && !agent.sandbox && !agent.route.startsWith('local-sandbox-') && !!agent.name)
 }
 
 // The directory is only a cache. Never persist chat text, credentials, avatar
@@ -50,7 +51,7 @@ export function mobileRoster(team: TeamState): MobileBot[] {
   return team.bots.map(bot => {
     const ref = bot.appliedModel || bot.model
     const provider = team.models?.find(item => item.ref === ref)?.providerName
-    return { id: bot.id, name: bot.name, agent: agentNameOf(modelRoute(ref), provider), color: bot.color, shape: bot.avatar?.shape }
+    return { id: bot.id, name: bot.name, agent: isRetiredAgent(ref) ? retiredAgentName : agentNameOf(modelRoute(ref), provider), color: bot.color, shape: bot.avatar?.shape }
   })
 }
 

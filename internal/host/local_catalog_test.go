@@ -39,3 +39,31 @@ func TestAntigravityUnavailableCatalogStopsBinding(t *testing.T) {
 		}
 	}
 }
+
+func TestRetiredCLICannotRunOrBeSelected(t *testing.T) {
+	ctx := t.Context()
+	r, _ := openConnectorRuntime(t)
+	const route = "local-gemini-cli"
+	const ref = route + "/default"
+	if _, err := r.resolveModel(ctx, ref); err == nil {
+		t.Fatal("retired CLI selectable for a new or updated Bot")
+	}
+	if err := r.change(ctx, func(st *teamState) error {
+		if _, ok := canRouteAgent(st, ref); ok {
+			t.Fatal("retired CLI eligible for auto routing")
+		}
+		st.objectField("bots")["old"] = object{"id": "old", "name": "Old", "model": ref, "sessionId": "original",
+			"modelOptions": object{"old": "value"}}
+		st.touchEntity("bots", "old")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	b, ok := r.local.bind(ctx, "original")
+	if !ok || b.Route != route || b.Refuse == nil || b.Refuse.Code != cli.CodeMissing {
+		t.Fatalf("legacy binding should stop before probing or dispatch: %+v", b)
+	}
+	if _, err := r.updateBot(ctx, object{"id": "old", "model": "local-antigravity/default", "changeEngine": true}); err != nil {
+		t.Fatalf("could not switch away from retired CLI: %v", err)
+	}
+}

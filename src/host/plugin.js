@@ -91,7 +91,7 @@ export async function apply(ctx, config = {}) {
   mountTeamRuntime(ctx, stateDir, config.teamWorkspace ?? config.dsBot, async (runtime, child) => {
     const scope = workspaceOperations(runtime, () => {
       const subprocess = ctx.get('subprocess')
-      const service = new GodbotService({ stateDir, config, subprocess, runtime })
+      const service = new GodbotService({ stateDir, config, runtime })
       const terminals = new BotTerminals(service, subprocess)
       const computers = new RemoteComputers(stateDir)
       const computerHost = new BundledComputerHost({ stateDir })

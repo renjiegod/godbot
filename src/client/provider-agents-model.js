@@ -1,3 +1,5 @@
+import { isRetiredAgent } from '../shared/retired-agents.js'
+
 // The team runtime publishes each sandbox account as a callable engine route.
 // Those routes are execution targets. The settings list groups them under the CLI.
 export const sandboxProviderKinds = {
@@ -10,7 +12,7 @@ export const sandboxProviderKinds = {
 export function providerRows(builtins, discovery, catalog) {
   const byRoute = new Map(builtins.map(agent => [agent.route, { ...agent }]))
   for (const agent of discovery?.detected ?? []) {
-    if (agent.sandbox || agent.accountProfileId || agent.route.startsWith('local-sandbox-')) continue
+    if (isRetiredAgent(agent.route) || agent.sandbox || agent.accountProfileId || agent.route.startsWith('local-sandbox-')) continue
     byRoute.set(agent.route, { ...byRoute.get(agent.route), ...agent, detected: true })
   }
   for (const agent of discovery?.custom ?? []) byRoute.set(agent.route, { ...agent, custom: true })
@@ -50,7 +52,7 @@ export function displayCli(route) {
 
 export function providerChoices(view, catalog) {
   const detected = view?.detected ?? []
-  const rows = detected.filter(row => !row.sandbox && !row.accountProfileId && !row.route.startsWith('local-sandbox-'))
+  const rows = detected.filter(row => !isRetiredAgent(row.route) && !row.sandbox && !row.accountProfileId && !row.route.startsWith('local-sandbox-'))
   const names = { opencode:'OpenCode',antigravity:'Antigravity', claude:'Claude Code', codex:'Codex CLI' }
   for (const [baseRoute,kind] of Object.entries(sandboxProviderKinds)) {
     const index = rows.findIndex(row => row.route === baseRoute)

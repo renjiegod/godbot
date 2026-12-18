@@ -43,7 +43,7 @@ test('ACP Bot approvals follow the effective DSH session permissions', async t =
     assert.deepEqual(modes['read-only'], ['default'])
   })
 
-  for (const route of ['local-claude-code', 'local-codex-cli', 'local-antigravity', 'local-cursor-cli', 'local-gemini-cli', 'local-opencode']) {
+  for (const route of ['local-claude-code', 'local-codex-cli', 'local-antigravity', 'local-cursor-cli', 'local-qwen-code', 'local-opencode']) {
     await t.test(`${route} uses the live session policy for chat and terminal`, () => {
       bot.model = `${route}/default`
       delete bot.permission

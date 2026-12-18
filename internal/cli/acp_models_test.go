@@ -21,14 +21,14 @@ func TestACPListModels(t *testing.T) {
 		want  []choice
 	}{
 		{
-			name:  "Gemini config options",
-			route: "local-gemini-cli",
+			name:  "Qwen config options",
+			route: "local-qwen-code",
 			flag:  "--thought-levels",
 			want:  []choice{{"default", "CLI default"}, {"fake-large", "Fake Large"}, {"fake-small", "Fake Small"}},
 		},
 		{
-			name:  "Gemini legacy models",
-			route: "local-gemini-cli",
+			name:  "Qwen legacy models",
+			route: "local-qwen-code",
 			flag:  "--legacy-models",
 			want:  []choice{{"legacy-std", "Legacy Standard"}, {"legacy-fast", "Legacy Fast"}},
 		},
