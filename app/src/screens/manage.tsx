@@ -14,6 +14,8 @@ import * as ImagePicker from 'expo-image-picker'
 import { DEMO, useTeam } from '../team/context.tsx'
 import { legacyAutomationView, type AutomationView } from '../team/automation.ts'
 import { agentChoices, type DiscoveredAgent } from '../team/local-agents.ts'
+import { groupDirectoryUnsupported, groupMembers, groupSelection, remoteGroupChoices } from '../team/group-members.ts'
+import { readBotDirectory, type BotDirectory } from '../team/mention-directory.ts'
 import { memorySummaryText } from '../team/memory.ts'
 import { agentForModel, botPrivacyBlock, GODBOT_BUILTIN, isLocalModel, modelRoute, modelsForAgent, sessionFigures, sessionUsage, watchTurns, type SessionStats, type TurnWatch } from '../team/bot-details.ts'
 import { conversationOfPart, currentPart } from '../team/bot-sessions.ts'
@@ -1180,7 +1182,7 @@ export function GroupDetails({ route, navigation }: any) {
   const memberWork = hello?.capabilities?.includes('member-work') === true
   const working = (team?.work?.rooms?.[room.id] ?? []) as RoomWork[]
   const bots = team?.bots ?? []
-  const members = (room.members ?? []).map(id => botOf(team, id)).filter((bot): bot is Bot => bot !== undefined)
+  const members = groupMembers(room, bots)
   const admin = botOf(team, room.admin ?? '')
   const mode = admin !== undefined ? (room.mode ?? 'admin') : 'everyone'
   const notice = (room as { notice?: string }).notice
@@ -1215,13 +1217,14 @@ export function GroupDetails({ route, navigation }: any) {
         </View>
         {members.map(member => {
           const entry = working.find(item => item.botId === member.id)
-          const at = memberWork ? workAt(entry) : undefined
+          const remote = !!room.remoteMembers?.[member.id]
+          const at = memberWork && !remote ? workAt(entry) : undefined
           return (
-            <Pressable key={member.id} accessibilityRole="button" onPress={() => navigation.navigate('BotDetails', { botId: member.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
+            <Pressable key={member.id} disabled={remote} accessibilityRole={remote ? 'text' : 'button'} onPress={() => navigation.navigate('BotDetails', { botId: member.id })} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}>
               <Avatar bot={member} dark={dark} size={32} ring={p.main} working={entry !== undefined} />
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <Text style={[typeScale.settingsRow, { color: p.ink }]} numberOfLines={1}>{member.name}</Text>
+                  <Text style={[typeScale.settingsRow, { color: p.ink }]} numberOfLines={remote ? 2 : 1}>{member.name}</Text>
                   {member.id === room.admin ? <Text style={{ fontSize: 11, lineHeight: 16, paddingHorizontal: 6, borderRadius: 6, overflow: 'hidden', backgroundColor: p.hover, color: p.ink3 }}>{t('Admin')}</Text> : null}
                 </View>
                 {entry !== undefined
@@ -1258,17 +1261,75 @@ export function GroupDetails({ route, navigation }: any) {
   )
 }
 
+function useGroupDirectory(active: boolean) {
+  const { call, online, computer, hello } = useTeam()
+  const [reload, setReload] = useState(0)
+  const [result, setResult] = useState<{ directory?: BotDirectory; error?: string }>()
+  useEffect(() => {
+    setResult(undefined)
+    if (!active || !online || DEMO) return
+    let current = true
+    void call('bot-directory', { group: true }).then(readBotDirectory).then(directory => {
+      if (current) setResult({ directory })
+    }).catch(error => {
+      if (current) setResult({ error: groupDirectoryUnsupported(error)
+        ? 'Update the host to add Bots from other devices.' : 'Could not load Bots on other computers.' })
+    })
+    return () => { current = false }
+  }, [active, online, call, computer?.hostDeviceId, hello?.boot, reload])
+
+  const directory = result?.directory
+  const bots = directory ? remoteGroupChoices(directory, computer?.name || t('This workbench'), t('Ungrouped')) : []
+  const pending = online && !DEMO && !result
+  const notes: string[] = []
+  if (pending) notes.push(t('Finding Bots on other computers…'))
+  else if (!online) notes.push(t('Offline'))
+  else if (result?.error || directory?.error) notes.push(t(result?.error || 'Could not load Bots on other computers.'))
+  else if (!directory?.machines.length) notes.push(t('No remote workbenches yet.'))
+  for (const machine of directory?.machines ?? []) {
+    if (machine.error || !machine.bots.length) notes.push([machine.name || machine.id, machine.error ? t('Bots unavailable') : t('No Bots on this machine')].join(' · '))
+  }
+  return { bots, notes, pending, refresh: online && !pending && !DEMO ? () => setReload(value => value + 1) : undefined }
+}
+
+function RemoteGroupBots({ directory, members, render }: {
+  directory: ReturnType<typeof useGroupDirectory>; members?: Set<string>; render: (bot: Bot) => React.ReactNode
+}) {
+  const { p } = useTheme()
+  const options = directory.bots.filter(bot => !members?.has(bot.id))
+  const notes = [...directory.notes]
+  if (options.length) notes.unshift(t('Remote Bots receive group text on their own devices and use their own permissions.'))
+  else if (directory.bots.length) notes.push(t('All available remote Bots are already members.'))
+  return <Section label={t('Bots on other devices')}>
+    <View style={styles.row}>
+      <Text accessibilityLiveRegion="polite" style={[typeScale.small, { flex: 1, color: p.ink2 }]}>{notes.join('\n')}</Text>
+      {directory.pending && <ActivityIndicator color={p.accent} />}
+      {directory.refresh && <Pressable accessibilityRole="button" onPress={directory.refresh} hitSlop={8} style={{ padding: 8 }}>
+        <Text style={[typeScale.small, { color: p.accent }]}>{t('Refresh')}</Text>
+      </Pressable>}
+    </View>
+    {options.map(render)}
+  </Section>
+}
+
 export function GroupSettings({ route, navigation }: any) {
   const { p, dark } = useTheme()
   const { team } = useTeam()
   const { run, error } = useWrite(navigation)
   const [adding, setAdding] = useState(false)
+  const [joining, setJoining] = useState(false)
+  const directory = useGroupDirectory(adding)
   const room = roomOf(team, route.params?.roomId ?? '')
   if (room === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
   const bots = team?.bots ?? []
   const members = new Set(room.members ?? [])
   const update = (patch: Record<string, unknown>) => void run('update-room', { id: room.id, ...patch })
-  const current = bots.filter(bot => members.has(bot.id))
+  const current = groupMembers(room, bots)
+  const addMember = (bot: Bot) => <Row key={bot.id} label={bot.name} onPress={() => {
+    setAdding(false)
+    setJoining(true)
+    void run('update-room', { id: room.id, add: [bot.id] }).finally(() => setJoining(false))
+  }} />
   const outside = bots.filter(bot => !members.has(bot.id) && !bot.private)
   const hasAdmin = current.some(bot => bot.id === room.admin)
   const mode = hasAdmin ? (room.mode ?? 'admin') : 'everyone'
@@ -1285,13 +1346,13 @@ export function GroupSettings({ route, navigation }: any) {
               <View key={bot.id} style={styles.row}>
                 <Avatar bot={bot} dark={dark} size={32} ring={p.card} />
                 <View style={{ flex: 1, minWidth: 0, marginLeft: 10 }}>
-                  <Text style={[typeScale.settingsRow, { color: p.ink }]} numberOfLines={1}>{bot.name}</Text>
+                  <Text style={[typeScale.settingsRow, { color: p.ink }]} numberOfLines={room.remoteMembers?.[bot.id] ? 2 : 1}>{bot.name}</Text>
                   {leads && <Text style={[typeScale.caption, { color: p.accent }]}>{t('Admin')}</Text>}
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel={action + ' · ' + bot.name}
+                {!room.remoteMembers?.[bot.id] && <Pressable accessibilityRole="button" accessibilityLabel={action + ' · ' + bot.name}
                   onPress={() => update({ admin: leads ? null : bot.id })} style={{ padding: 10 }}>
                   <Text style={[typeScale.small, { color: p.accent }]}>{action}</Text>
-                </Pressable>
+                </Pressable>}
                 {current.length > 2 && (
                   <Pressable accessibilityRole="button" accessibilityLabel={t('Remove') + ' · ' + bot.name}
                     onPress={() => update({ remove: [bot.id] })} style={{ padding: 10 }}>
@@ -1301,15 +1362,14 @@ export function GroupSettings({ route, navigation }: any) {
               </View>
             )
           })}
-          {outside.length > 0 && current.length < 12 && (
+          {joining ? <ActivityIndicator color={p.accent} style={{ padding: 12 }} /> : members.size < 12 && (
             <>
               <Row label={adding ? t('Cancel') : t('Add member')} onPress={() => setAdding(!adding)} />
-              {adding && outside.map(bot => (
-                <Row key={bot.id} label={bot.name} onPress={() => { setAdding(false); update({ add: [bot.id] }) }} />
-              ))}
+              {adding && outside.map(addMember)}
             </>
           )}
         </Section>
+        {adding && members.size < 12 && <RemoteGroupBots directory={directory} members={members} render={addMember} />}
         <Section label={t('Profile')}>
           <Field label={t('Name')} value={room.named === true ? room.name : ''} placeholder={t('Name after members')} onSave={name => update({ name })} />
           <Field label={t('Notice')} value={room.notice} multiline placeholder={t('Shared instructions every member reads before speaking…')} onSave={notice => update({ notice })} />
@@ -1331,56 +1391,66 @@ export function GroupSettings({ route, navigation }: any) {
 
 export function NewGroup({ navigation }: any) {
   const { p, dark } = useTheme()
-  const { team } = useTeam()
+  const { team, online } = useTeam()
   const { run, error } = useWrite(navigation)
   const [picked, setPicked] = useState<Set<string>>(new Set())
   const [admin, setAdmin] = useState<string | null>(null)
   const bots = (team?.bots ?? []).filter(bot => !bot.private)
+  const directory = useGroupDirectory(true)
+  const [busy, setBusy] = useState(false)
   const open = useOpenWhenListed(navigation)
-  // As on the desktop: an admin and at least one more Bot, and the admin opens
-  // by asking what the group is for. The first Bot picked leads until another is chosen.
-  const lead = admin !== null && picked.has(admin) ? admin : [...picked][0] ?? null
-  const ready = lead !== null && picked.size >= 2
-  const create = () => {
-    if (!ready) return
-    const members = [lead, ...[...picked].filter(id => id !== lead)]
-    void run('create-room', { members, admin: lead, greet: true }, value => open({ kind: 'room', id: (value as Room).id }))
+  const { admin: lead, missing, payload } = groupSelection(picked, admin, bots, directory.bots)
+  const disabled = busy || !online || !!team?.readOnly
+  const create = async () => {
+    if (!payload || disabled) return
+    setBusy(true)
+    await run('create-room', payload, value => open({ kind: 'room', id: (value as Room).id }))
+    setBusy(false)
+  }
+  const renderChoice = (bot: Bot, local: boolean) => {
+    const on = picked.has(bot.id)
+    const locked = disabled || (!on && picked.size >= 12)
+    const togglePick = () => setPicked(prev => {
+      const next = new Set(prev)
+      if (next.has(bot.id)) next.delete(bot.id)
+      else if (next.size < 12) next.add(bot.id)
+      return next
+    })
+    return (
+      // Keep a stable native row while Create disables and re-enables choices.
+      // Flattening the row during sheet dismissal can reparent a mounted checkbox.
+      <View key={bot.id} collapsable={false} style={[styles.row, locked && { opacity: 0.5 }]}>
+        <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on, disabled: locked }} disabled={locked} onPress={togglePick}
+          style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
+          <Avatar bot={bot} dark={dark} size={32} ring={p.card} />
+          <Text style={[typeScale.settingsRow, { color: p.ink, flex: 1, minWidth: 0, marginLeft: 10 }]} numberOfLines={2}>{bot.name}</Text>
+        </Pressable>
+        {lead === bot.id ? <Text style={[typeScale.caption, styles.adminTag, { color: p.accent, backgroundColor: p.hover, flexShrink: 0 }]}>{t('Admin')}</Text>
+          : local && on && picked.size > 1 ? (
+            <Pressable accessibilityRole="button" disabled={locked} onPress={() => setAdmin(bot.id)} hitSlop={6}>
+              <Text style={[typeScale.caption, { color: p.ink3, paddingHorizontal: 6, paddingVertical: 6 }]}>{t('Make admin')}</Text>
+            </Pressable>
+          ) : null}
+        <Pressable accessible={false} disabled={locked} onPress={togglePick} hitSlop={8}
+          style={[styles.check, { marginLeft: 4, flexShrink: 0, borderColor: on ? p.accent : p.line2, backgroundColor: on ? p.accent : 'transparent' }]}>
+          {on ? <CheckIcon size={14} color={p.accentInk} /> : null}
+        </Pressable>
+      </View>
+    )
   }
   return (
     <Sheet>
       <SheetHeader title={t('Create group chat')} left={{ label: t('Cancel'), onPress: () => navigation.goBack() }}
-        right={{ label: t('Create'), onPress: create, disabled: !ready, strong: true }} />
+        right={{ label: t('Create'), onPress: () => void create(), disabled: !payload || disabled, strong: true }} />
       <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Text style={[typeScale.small, { color: p.ink3, marginHorizontal: 18, marginTop: 14 }]}>{t('Pick at least two Bots. The admin leads the group.')}</Text>
+        <Text style={[typeScale.small, { color: p.ink3, marginHorizontal: 18, marginTop: 14 }]}>{t('Pick 2–12 Bots. Only a Bot on this workbench can be admin.')}</Text>
         {error ? <Text style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 10 }]}>{error}</Text> : null}
-        {/* One list: tick the members; among them, the admin is marked and another
-            member can take the role. */}
-        <Section label={t('Members')}>
-          {bots.map(bot => {
-            const on = picked.has(bot.id)
-            const leads = on && lead === bot.id
-            const togglePick = () => setPicked(prev => { const next = new Set(prev); if (next.has(bot.id)) next.delete(bot.id); else if (next.size < 12) next.add(bot.id); return next })
-            return (
-              <View key={bot.id} style={styles.row}>
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={togglePick}
-                  style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center' }}>
-                  <Avatar bot={bot} dark={dark} size={32} ring={p.card} />
-                  <Text style={[typeScale.settingsRow, { color: p.ink, flex: 1, minWidth: 0, marginLeft: 10 }]} numberOfLines={1}>{bot.name}</Text>
-                </Pressable>
-                {leads ? <Text style={[typeScale.caption, styles.adminTag, { color: p.accent, backgroundColor: p.hover, flexShrink: 0 }]}>{t('Admin')}</Text>
-                  : on && picked.size > 1 ? (
-                    <Pressable accessibilityRole="button" onPress={() => setAdmin(bot.id)} hitSlop={6}>
-                      <Text style={[typeScale.caption, { color: p.ink3, paddingHorizontal: 6, paddingVertical: 6 }]}>{t('Make admin')}</Text>
-                    </Pressable>
-                  ) : null}
-                <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={togglePick} hitSlop={8}
-                  style={[styles.check, { marginLeft: 4, flexShrink: 0, borderColor: on ? p.accent : p.line2, backgroundColor: on ? p.accent : 'transparent' }]}>
-                  {on ? <CheckIcon size={14} color={p.accentInk} /> : null}
-                </Pressable>
-              </View>
-            )
-          })}
-        </Section>
+        {!directory.pending && missing.length > 0 && <Row label={t('Remove unavailable selections ({count})', { count: missing.length })}
+          onPress={() => setPicked(new Set([...picked].filter(id => !missing.includes(id))))} />}
+        {!!bots.length && <Section label={t('This workbench')}>{bots.map(bot => renderChoice(bot, true))}</Section>}
+        <RemoteGroupBots directory={directory} render={bot => renderChoice(bot, false)} />
+        {payload && (lead ? <Row label={t('Unset admin')} disabled={disabled} onPress={() => setAdmin('')} />
+          : <Row label={t('No admin. Everyone answers.')} />)}
       </ScrollView>
     </Sheet>
   )

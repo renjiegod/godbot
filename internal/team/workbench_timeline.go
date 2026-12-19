@@ -44,15 +44,19 @@ func workbenchPublicText(v *readView, redact func(string) string) func(string) s
 	if redact == nil {
 		redact = secretRedactor(plaintextSecretValues(v.secretsDocument()))
 	}
-	return func(text string) string {
-		if redact != nil {
-			text = redact(text)
-		}
-		for _, entry := range credentialPatterns {
-			text = entry.pattern.ReplaceAllString(text, entry.replacement)
-		}
-		return text
+	return func(text string) string { return WorkbenchPublicText(text, redact) }
+}
+
+// WorkbenchPublicText applies the same secret and credential filtering to text
+// sent to another workbench as to reads of the paired timeline.
+func WorkbenchPublicText(text string, redact func(string) string) string {
+	if redact != nil {
+		text = redact(text)
 	}
+	for _, entry := range credentialPatterns {
+		text = entry.pattern.ReplaceAllString(text, entry.replacement)
+	}
+	return text
 }
 
 func (s *Service) workbenchChat(v *readView, fields object, room, full bool, publicText func(string) string) Reply {

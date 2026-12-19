@@ -401,7 +401,7 @@ func (r *Runtime) deleteBot(ctx context.Context, id string) error {
 			members = slices.DeleteFunc(members, func(member string) bool { return member == id })
 			room["members"] = anyList(members)
 			if !yes(room["named"]) {
-				room["name"] = r.autoRoomName(st, members)
+				room["name"] = r.autoRoomName(st, room, members)
 			}
 			if str(room["admin"]) == id {
 				room["admin"] = nil

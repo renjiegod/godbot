@@ -11,6 +11,11 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
+func (r *Runtime) canInviteRemote(sessionID string) bool {
+	origin := r.engine.CurrentOrigin(sessionID)
+	return !origin.ReadOnly && !origin.RemoteBot && (teamView{r}).Owner(sessionID).Kind == turns.PrivateChat
+}
+
 // Only translate the tool's named fields. The owner API also accepts permissions,
 // folders and a replacement roster, none of which a member may supply here.
 func (r *Runtime) updateGroupTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
@@ -18,8 +23,26 @@ func (r *Runtime) updateGroupTool(ctx context.Context, call agent.ToolCall) (age
 	if err := json.Unmarshal(call.Arguments, &args); err != nil || str(args["group"]) == "" {
 		return agent.TextResult("Supply the group chat name."), nil
 	}
-	out, err := r.applyRoomUpdate(ctx, nil, func(st *teamState) (object, error) {
-		return groupToolPatch(st, call.SessionID, args)
+	resolve := func(st *teamState) (object, error) { return groupToolPatch(st, call.SessionID, args) }
+	var initial object
+	if len(remoteGroupTargets(object{"add": args["add_members"]})) > 0 {
+		if !r.canInviteRemote(call.SessionID) {
+			return agent.TextResult("Invite remote group members from your own local conversation."), nil
+		}
+		// Authorize before looking up any remote address, then check again
+		// under the write lock after the network call.
+		var err error
+		r.read(func(st *teamState) { initial, err = resolve(st) })
+		if err != nil {
+			return agent.TextResult("Could not update the group: " + err.Error()), nil
+		}
+	}
+	out, err := r.applyRoomUpdate(ctx, initial, func(st *teamState) (object, error) {
+		patch, err := resolve(st)
+		if err == nil && initial != nil && patch["id"] != initial["id"] {
+			return nil, refused("The group changed. Choose it again.")
+		}
+		return patch, err
 	})
 	if err != nil {
 		return agent.TextResult("Could not update the group: " + err.Error()), nil
@@ -80,6 +103,21 @@ func groupToolPatch(st *teamState, sessionID string, args object) (object, error
 			}
 			ids := []string{}
 			for _, name := range names {
+				if target := str(name); strings.HasPrefix(target, botAddressPrefix) {
+					if key == "remove_members" && obj(room["remoteMembers"])[target] == nil {
+						return nil, refused("That remote Bot is not a member.")
+					}
+					ids = append(ids, target)
+					continue
+				}
+				if key == "remove_members" && remoteAliasTaken(room, str(name)) {
+					for id, raw := range obj(room["remoteMembers"]) {
+						if strings.EqualFold(str(obj(raw)["name"]), str(name)) {
+							ids = append(ids, id)
+						}
+					}
+					continue
+				}
 				id, err := resolve(str(name))
 				if err != nil {
 					return nil, err

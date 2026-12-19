@@ -54,7 +54,7 @@ func (r *Runtime) checkRoomText(id, text string) error {
 	}
 	var members []team.RoundMember
 	for _, id := range room.Members {
-		if m, ok := store.Member(id); ok {
+		if m, ok := room.Member(store, id); ok {
 			members = append(members, m)
 		}
 	}

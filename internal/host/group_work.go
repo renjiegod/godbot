@@ -36,6 +36,9 @@ func (r *Runtime) groupAdminTool(ctx context.Context, call agent.ToolCall) (agen
 	var id string
 	var err error
 	var members []string
+	if call.Name == "create_group" && len(remoteGroupTargets(args)) > 0 && !r.canInviteRemote(call.SessionID) {
+		return botMessageError(refused("Invite remote group members from your own local conversation."))
+	}
 	r.read(func(st *teamState) {
 		self := st.idx.owners[call.SessionID].BotID
 		if !st.isMain(self) || self == "" {
@@ -54,6 +57,12 @@ func (r *Runtime) groupAdminTool(ctx context.Context, call agent.ToolCall) (agen
 			ids = append(ids, str(bot["id"]))
 		}
 		for _, name := range strs(args["members"]) {
+			if strings.HasPrefix(name, botAddressPrefix) {
+				if !slices.Contains(members, name) {
+					members = append(members, name)
+				}
+				continue
+			}
 			peer, e := groupMemberNamed(st, ids, name)
 			if e != nil {
 				err = e

@@ -58,6 +58,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "phone-control":
 		return r.phoneControlSettings(ctx, caller, body), true
 	case "bot-directory":
+		if yes(body["group"]) {
+			return r.groupDirectory(ctx, caller), true
+		}
 		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
 	case "chat-input-status":
 		if caller != team.PhoneOwner || !team.WorkbenchSession(ctx) {
@@ -267,9 +270,15 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		deleted, err := r.deleteAside(ctx, str(body["sessionId"]), str(body["cardId"]))
 		return reply(object{"deleted": deleted}, err), true
 	case "create-room":
+		if !groupDirectoryOwner(ctx, caller) && len(remoteGroupTargets(body)) > 0 {
+			return team.Failure("bot/forbidden", "Only a workbench owner can invite remote Bots."), true
+		}
 		room, err := r.createRoom(ctx, body)
 		return reply(room, err), true
 	case "update-room":
+		if !groupDirectoryOwner(ctx, caller) && len(remoteGroupTargets(body)) > 0 {
+			return team.Failure("bot/forbidden", "Only a workbench owner can invite remote Bots."), true
+		}
 		if _, moving := body["workDir"]; moving && !caller.IsOwner() {
 			return team.Failure("bot/refused", "Working folders require the profile owner."), true
 		}

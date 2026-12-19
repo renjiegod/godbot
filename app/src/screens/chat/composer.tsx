@@ -4,7 +4,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import type { Bot, TeamState } from '../../connection.ts'
+import type { Bot, Room, TeamState } from '../../connection.ts'
 import { editMentionDraft, mentionBots, mentionWireText, missingBotDirectory, readBotDirectory, type BotDirectory, type SelectedMention } from '../../team/mention-directory.ts'
 import { BotMentionOptions, HighlightedBotInput, useBotMentions } from '../../ui/bot-mentions.tsx'
 import { t } from '../../ui/i18n.ts'
@@ -31,10 +31,10 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: out.uri, mediaType: 'image/jpeg', data: out.base64 ?? '' }
 }
 
-export function Composer({ draftKey, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, everyone, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
+export function Composer({ draftKey, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
   draftKey: string; loadReferences?: LoadReferences
   name: string; conversation: boolean; running: boolean; canStop: boolean; canAttach: boolean
-  bots: Bot[]; everyone: boolean; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
+  bots: Bot[]; room?: Room; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
   sendTarget?: ChatSendTarget
   phoneChat?: PhoneChat
   onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute) => Promise<void>; onStop: () => void; p: Palette
@@ -53,10 +53,11 @@ export function Composer({ draftKey, phoneChat, loadReferences, name, conversati
   const [directory, setDirectory] = useState<BotDirectory>()
   const [directoryStatus, setDirectoryStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
   const read = useRef<{ request: () => Promise<unknown>; expires: number; value: Promise<BotDirectory> } | null>(null)
+  const everyone = !!room && bots.length > 1
   const addresses = useMemo(() => {
-    const options = mentionBots(bots, sections, localName, t('Ungrouped'), loadDirectory ? directory : undefined)
+    const options = mentionBots(bots, sections, localName, t('Ungrouped'), loadDirectory ? directory : undefined, room?.remoteMembers)
     return everyone ? [{ id: 'everyone', name: t('Call everyone'), label: 'all' }, ...options] : options
-  }, [bots, sections, localName, directory, loadDirectory, everyone])
+  }, [bots, sections, localName, directory, loadDirectory, everyone, room?.remoteMembers])
   const mentions = useBotMentions(text, setText, addresses, !focused)
   useEffect(() => {
     if (!mentions.searching || !loadDirectory) return

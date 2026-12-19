@@ -133,6 +133,7 @@ export interface Room {
   preview?: string
   lastAt?: number
   members?: string[]
+  remoteMembers?: Record<string, { id: string; name: string; machineId: string; machineName: string; botName: string }>
   admin?: string
   mode?: string
   notice?: string

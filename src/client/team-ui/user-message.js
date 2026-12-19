@@ -1,4 +1,5 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
+import { remoteMember, roomMembers } from './sources.js'
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
 import { memo } from './react-compat.js'
 import * as ui from '#godbot-client-primitives'
@@ -90,7 +91,7 @@ export function hostContent(content, { referenceLabels, skillNames } = {}) {
 // In a group only its members are called; elsewhere a mention opens that Bot's chat.
 export function mentionableBots(roster, sessionId) {
   const room = roster.roomsById[sessionId]
-  if (room) return room.members.map(id => roster.byId[id]).filter(Boolean)
+  if (room) return roomMembers(roster, room)
   return roster.byId[sessionId] ? roster.bots : []
 }
 
@@ -110,7 +111,8 @@ export function userTextParts(text, bots, referenceLabels = []) {
 
 function UserText({ text, bots, referenceLabels, skillNames, references, actions }) {
   return userTextParts(text, bots, referenceLabels).map((part, index) => (part.bot
-    ? h('button', { key: index, type: 'button', className: 'bt-umention', title: `@${part.bot.name}`, onClick: () => actions.openSession(part.bot.id) },
+    ? h(remoteMember(part.bot.id) ? 'span' : 'button', { key: index, className: 'bt-umention', title: `@${part.bot.name}`,
+        ...(remoteMember(part.bot.id) ? { 'data-static': '' } : { type: 'button', onClick: () => actions.openSession(part.bot.id) }) },
       h(BotMark, { bot: part.bot, size: 16 }), part.label)
     : h(Fragment, { key: index }, ui.projectUserText(part.text, referenceLabels, skillNames, 'skill', references))))
 }
@@ -123,7 +125,7 @@ export function BotMention({ node, raw, interactive, sessionId, useRoster, actio
   const bot = mentionableBots(roster, sessionId).find(item => item.id === node.data.botId)
   if (!bot) return raw
   const mark = h(BotMark, { bot, size: 16 })
-  return interactive
+  return interactive && !remoteMember(bot.id)
     ? h('button', { type: 'button', className: 'bt-umention', title: `@${bot.name}`, onClick: () => actions.openSession(bot.id) }, mark, node.data.label)
     : h('span', { className: 'bt-umention', 'data-static': '', title: `@${bot.name}` }, mark, node.data.label)
 }

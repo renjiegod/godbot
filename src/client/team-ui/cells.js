@@ -2,6 +2,7 @@ import { readComponentReceipt } from '../../shared/component-receipt.js'
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { memo } from './react-compat.js'
+import { remoteMember, roomMember } from './sources.js'
 import { createPortal } from 'react-dom'
 import { MarkdownText, writeClipboard } from '#godbot-client-primitives'
 import { inkText } from './inks.js'
@@ -17,7 +18,7 @@ import { SecretToolCell } from './secret-card.js'
 import { ConnectorToolCell, MailToolCell } from './connectors.js'
 import { HandoffCall } from './handoff-card.js'
 import { AppAccessCall, ComputerCallRow, ComputerHandoffCall } from './computer.js'
-import { mdLabels, t } from './i18n.js'
+import { hostText, mdLabels, t } from './i18n.js'
 import { call } from './api.js'
 import { failureLabel } from './diagnostics.js'
 import { withoutEmptyParts } from './part-dividers.js'
@@ -145,9 +146,12 @@ const foldArea = (body, code, codeHead, actions) => (code === undefined ? body
 const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
   const { shown, folded, control, code, codeHead } = useFold(text, { limit: fold, whole, live })
   const key = msgKey ? `${msgKey}:${index}` : undefined
+  // Match the full remote name before a shorter local name. Remote members
+  // have no local chat to link to.
+  const remote = roster.roomsById?.[sessionId]?.remoteMembers
   const linkedText = useMemo(
-    () => (nativeReport || shown === '' ? '' : linkMentions(shown, roster.bots, selfId)),
-    [nativeReport, shown, roster.bots, selfId],
+    () => (nativeReport || shown === '' ? '' : linkMentions(shown, remote ? [...roster.bots, ...Object.values(remote)] : roster.bots, selfId)),
+    [nativeReport, shown, roster.bots, remote, selfId],
   )
   const body = nativeReport ? actions.godbot.renderReport(nativeReport, text, roster.byId[selfId], sessionId)
     : shown === '' ? null : h(MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
@@ -530,7 +534,9 @@ export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [tex
     scheduleGroupChains(flow)
     return () => scheduleGroupChains(flow)
   }, [bot.id])
-  const lead = h('button', { type: 'button', className: 'bt-lead', 'aria-label': t("Open {name}'s chat", { name: bot.name }), onClick: () => actions.openSession(bot.id) },
+  const remote = remoteMember(bot.id)
+  const lead = h(remote ? 'span' : 'button', remote ? { className: 'bt-lead' }
+    : { type: 'button', className: 'bt-lead', 'aria-label': t("Open {name}'s chat", { name: bot.name }), onClick: () => actions.openSession(bot.id) },
     h(BotMark, { bot, size: 22 }))
   const flat = layoutOf(roster.prefs) === 'flat'
   const took = Number.isFinite(duration) && duration >= 1000 ? elapsedLabel(duration) : undefined
@@ -819,7 +825,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
     case 'btw': return h(BtwCardView, { key, card: row.card, sessionId, actions, onDeleted: onBtwDelete })
     case 'post': {
       // A member's message in a group's earlier part, as the live row shows it.
-      const poster = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
+      const poster = roomMember(roster, roster.roomsById[sessionId], row.botId) ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
       return h(GroupMessage, {
         key, bot: poster, text: row.file ? stripLongNote(row.text) : row.text, texts: row.texts, room: roster.roomsById[sessionId], sessionId, roster, actions,
         msgKey: `${sessionId}:post:${row.seq ?? row.time}`, useUi, time: row.time, duration: row.duration, claims: row.claims, changes: row.changes, work: row.work,
@@ -830,7 +836,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       // A round notice from a group_relay result on an earlier part, the row the
       // live chat draws for it.
       const reply = row.reply
-      const speaker = roster.byId[reply.botId] ?? { id: reply.botId, name: reply.name ?? t('a Bot'), color: reply.color ?? 'gray' }
+      const speaker = roomMember(roster, roster.roomsById[sessionId], reply.botId) ?? { id: reply.botId, name: reply.name ?? t('a Bot'), color: reply.color ?? 'gray' }
       return h(RelayEvent, { key, reply, bot: speaker, sessionId, actions })
     }
     case 'event': {
@@ -1249,7 +1255,9 @@ function helperFailureReason(reply) {
 function RelayEvent({ reply, bot, sessionId, actions }) {
   if (reply.kind === 'failed') {
     return h('div', { className: 'bt-event bt-event-error', role: 'status', title: [reply.code, reply.status, reply.text].filter(Boolean).join(' · ') },
-      t('{name} stopped: {reason}. Switch its model or ask it to go on.', { name: bot.name, reason: failureLabel(reply.code, reply.text) }))
+      remoteMember(bot.id)
+        ? t('No reply from {name} · {reason}', { name: bot.name, reason: hostText(reply.text || t('Remote Bots unavailable')) })
+        : t('{name} stopped: {reason}. Switch its model or ask it to go on.', { name: bot.name, reason: failureLabel(reply.code, reply.text) }))
   }
   if (reply.kind === 'helper-failed') {
     return h('div', { className: 'bt-event bt-event-error', role: 'status', title: reply.text || undefined },
@@ -1386,7 +1394,7 @@ function GroupReplies({ sessionId, callId, done, content, roster, actions, useUi
   const room = roster.roomsById[sessionId]
   return h('div', { className: 'bt-group-replies' },
     stackReplies(replies).map(({ reply, index, texts, time, duration, claims, changes, work }) => {
-      const bot = roster.byId[reply.botId] ?? { id: reply.botId, name: reply.name, color: reply.color ?? 'gray' }
+      const bot = roomMember(roster, room, reply.botId) ?? { id: reply.botId, name: reply.name, color: reply.color ?? 'gray' }
       if (reply.kind === 'user') {
         return h('div', { key: `user-${index}`, className: 'bt-urow' },
           h('div', { className: 'bt-ububble', 'data-text-interaction-source': '' }, h(MarkdownText, { text: reply.text, labels: mdLabels(), variant: 'compact' })),
@@ -1402,7 +1410,7 @@ function GroupReplies({ sessionId, callId, done, content, roster, actions, useUi
       return h(GroupMessage, { key: `${reply.botId}-${index}`, bot, texts, room, sessionId, roster, actions, msgKey: callId ? `${sessionId}:${callId}:${index}` : undefined, useUi, time, duration, claims, changes, work })
     }),
     pending.map((id, at) => {
-      const bot = roster.byId[id]
+      const bot = roomMember(roster, room, id)
       if (!bot) return null
       const [tool, phrase, turn] = doing[at] ?? []
       const inner = [

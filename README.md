@@ -123,6 +123,8 @@ You can also choose **Work board → New work item → Assign to Bot** to set an
 
 On the Web or Android, select the group name and open **Manage members** to add or remove Bots, assign an admin, or clear the role. In **Admin leads** mode, the admin answers plain messages. Without an admin, members answer in turn. Use `@Name` to call a member or `@all` to call everyone.
 
+When creating a group or adding members, choose public Bots from paired workbenches or workbenches on the same account. Use `@` to select a member by device, such as `@Reviewer · Linux`. When called, it receives the group notice and recent group text since it joined. Attachments stay on the group host. Remote members use their own device’s folder and permissions. Only a local Bot can be admin. Stopping the wait or removing a member prevents its pending reply from appearing in the group. Work already started on the other device may continue.
+
 <details>
 <summary><strong>Exploring other multi-agent tools?</strong></summary>
 

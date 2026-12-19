@@ -1,4 +1,5 @@
 import { createElement as h, Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { roomMember } from '../../../src/client/team-ui/sources.js'
 import { ChatRows, DelegatedToolsButton, Elapsed, PartStart, ThinkingRow, renderChatRows } from '../../../src/client/team-ui/cells.js'
 import { BotAvatar, RoomAvatar } from '../../../src/client/team-ui/mark.js'
 import { MemberDock } from '../../../src/client/team-ui/member-status.js'
@@ -266,7 +267,7 @@ export function SessionView({
       const tool = activeTool ?? work.activeTools?.[sessionId]
       const reply = replyWait ?? work.replyWaits?.[sessionId]
       if (tool || reply === 'waiting' || reply === 'retrying') {
-        liveStatuses.push({ id, name: roster.byId[botId]?.name, tool, reply })
+        liveStatuses.push({ id, name: roomMember(roster, roster.roomsById?.[target?.roomId], botId)?.name, tool, reply })
       }
     }
     const turns = {}

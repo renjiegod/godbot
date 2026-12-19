@@ -209,7 +209,7 @@ type boardEnv struct {
 
 var botEnvKeys = []string{"id", "name", "private", "sessionId", "role", "model", "appliedModel", "workDir", "sectionId",
 	"openParts", "parts", "segments", "archivedConversations", "conversations", "threads", "accountProfileId"}
-var roomEnvKeys = []string{"id", "name", "private", "members", "admin", "sessionId", "parts", "sessions", "tasks", "goal",
+var roomEnvKeys = []string{"id", "name", "private", "members", "remoteMembers", "admin", "sessionId", "parts", "sessions", "tasks", "goal",
 	"mode", "sectionId", "workBoardTasksRevision"}
 
 func pick(value object, keys []string) object {
@@ -250,7 +250,7 @@ func (b *board) env() *boardEnv {
 		room := env.rooms[id]
 		visible := !yes(room["private"])
 		for _, member := range strs(room["members"]) {
-			visible = visible && env.allowed["bot/"+member]
+			visible = visible && (env.allowed["bot/"+member] || obj(room["remoteMembers"])[member] != nil)
 		}
 		if visible {
 			env.visibleRooms = append(env.visibleRooms, room)

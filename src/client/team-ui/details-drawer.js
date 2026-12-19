@@ -1,7 +1,7 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { GroupActivity } from './group-activity.js'
 import { createElement as h, Fragment, useEffect, useRef, useState } from 'react'
-import { isMainOf } from './sources.js'
+import { isMainOf, remoteMember, roomMembers } from './sources.js'
 import { HEADER, currentPart, runStatsOf, stripHeader, usageOf } from './text.js'
 import { PlusIcon, ShareIcon, CloseIcon, ChevronLeftIcon, GearIcon } from './icons.js'
 import { botState, BotMark, BotAvatar } from './mark.js'
@@ -184,7 +184,7 @@ function About({ text, title = 'About', label, placeholder, onSave }) {
 // cuts into the one before, and how many more there are.
 const PILE_MAX = 4
 function MemberPile({ room, roster }) {
-  const members = room.members.map(id => roster.byId[id]).filter(Boolean)
+  const members = roomMembers(roster, room)
   const shown = members.length > PILE_MAX ? members.slice(0, PILE_MAX - 1) : members
   const more = members.length - shown.length
   return h('span', { className: 'bt-pile', 'aria-hidden': true },
@@ -197,9 +197,11 @@ const markOf = entry => (entry?.state === 'ask' ? 'alert' : entry?.state === 'wo
 // One member: its mark, name and what it is doing on one surface that opens its chat;
 // Stop beside it while it works here, and the approvals it waits on below.
 function MemberRow({ member, entry, room, roster, actions }) {
+  const remote = remoteMember(member.id)
   return h('div', { role: 'listitem', className: 'bt-member' },
     h('div', { className: 'bt-member-row' },
-      h('button', { type: 'button', className: 'bt-member-open', title: t("Open {name}'s chat", { name: member.name }), onClick: () => actions.openSession(member.id) },
+      h(remote ? 'span' : 'button', remote ? { className: 'bt-member-open', title: member.name }
+        : { type: 'button', className: 'bt-member-open', title: t("Open {name}'s chat", { name: member.name }), onClick: () => actions.openSession(member.id) },
         h(BotMark, { bot: member, size: 32, state: markOf(entry) }),
         h('span', { className: 'bt-member-text' },
           h('span', { className: 'bt-member-line' },
@@ -214,7 +216,7 @@ function MemberRow({ member, entry, room, roster, actions }) {
 // A group's overview: what members read, who is in it, who answers, and what it
 // remembers. Changes are made in its settings.
 function GroupOverview({ room, roster, actions, usage, useWork, openSettings }) {
-  const members = room.members.map(id => roster.byId[id]).filter(Boolean)
+  const members = roomMembers(roster, room)
   const { entries } = useMemberWork(room, useWork)
   return [
     room.notice

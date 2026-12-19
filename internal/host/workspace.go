@@ -248,7 +248,7 @@ func (r *Runtime) routeRoomMessage(ctx context.Context, roomID string, content [
 	r.read(func(st *teamState) {
 		room = cloneObject(st.room(roomID))
 		for _, id := range strs(room["members"]) {
-			if bot := st.bot(id); bot != nil {
+			if bot := groupBot(st, room, id); bot != nil {
 				members = append(members, bot)
 			}
 		}

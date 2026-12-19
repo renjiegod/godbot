@@ -9,6 +9,7 @@ import type { AgentRoute, Approval, Bot, DelegatedToolsRef, Question, Room } fro
 import { createChatCache, joinChatItems } from '../team/chat-cache.ts'
 import { connectorCanConnectOnMobile } from '../team/connectors.ts'
 import { canPlan, type ChatRoute } from '../team/phone-plan.ts'
+import { groupMembers } from '../team/group-members.ts'
 import { useTeam } from '../team/context.tsx'
 import { anchoredItems } from '../../godbot/shared/work-board.js'
 import { agentNameOf, signInPlace } from '../team/local-sign-in.ts'
@@ -305,8 +306,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const mentionBots = useMemo(() => {
     const bots = team?.bots ?? []
     if (room === undefined) return bots.filter(item => item.id !== bot?.id)
-    const byId = new Map(bots.map(item => [item.id, item]))
-    return (room.members ?? []).map(member => byId.get(member)).filter(item => item !== undefined)
+    return groupMembers(room, bots)
   }, [team?.bots, room, bot?.id])
   const question: Question | undefined = team?.questions?.[sessionId]
   const approvals = (team?.work?.approvals ?? []).filter((entry: Approval) => entry.sessionId === sessionId || (entry.roomId !== undefined && entry.roomId === room?.id))
@@ -328,7 +328,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const activeTool = doingPart !== undefined ? activeTools?.[doingPart] : undefined
   const running = doing !== undefined || roomWork.length > 0 || activeTool !== undefined
   const replies = room !== undefined
-    ? roomWork.map(member => ({ sessionId: member.sessionId, name: team?.bots?.find(bot => bot.id === member.botId)?.name }))
+    ? roomWork.map(member => ({ sessionId: member.sessionId, name: mentionBots.find(bot => bot.id === member.botId)?.name }))
     : [{ sessionId, name: undefined }]
   const waitingForReply = replies.flatMap(({ sessionId, name }) => {
     const status = sessionId ? team?.work?.replyWaits?.[sessionId] : undefined
@@ -344,7 +344,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   // it and opens the list (chat/background-tasks.tsx). A host that does not list it
   // leaves the line as it was.
   const tasks = bot !== undefined ? partTasks(team?.work, sessionId) : []
-  const doingBot = bot ?? (roomMember !== undefined ? team?.bots?.find(b => b.id === roomMember.botId) : undefined)
+  const doingBot = bot ?? (roomMember !== undefined ? mentionBots.find(b => b.id === roomMember.botId) : undefined)
   const doingText = activeTool?.summary ?? activeTool?.name
     ?? (doing !== undefined ? workPhrase(inlineTool ? { ...doing, tool: inlineTool.name, target: inlineTool.text } : doing)
       : roomMember !== undefined ? `${doingBot?.name ?? ''} · ${workPhrase(roomMember)}` : '')
@@ -590,8 +590,9 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
     'tools' in row && toolGroupOpen(row, openSteps) ? [row, ...row.tools] : [row]).reverse(), [groupedRows, openSteps])
   // Group rows show each member's name, color and mark; a team refresh that changes
   // none of these keeps the same map, so the rows are not drawn again.
-  const memberKey = JSON.stringify((team?.bots ?? []).map(entry => [entry.id, entry.name, entry.color, entry.avatar?.shape, entry.avatar?.imageRef ?? entry.avatar?.image?.length]))
-  const botsById = useMemo(() => new Map((team?.bots ?? []).map(entry => [entry.id, entry])), [memberKey])
+  const authors: Bot[] = [...(team?.bots ?? []), ...Object.values(room?.remoteMembers ?? {})]
+  const memberKey = JSON.stringify(authors.map(entry => [entry.id, entry.name, entry.color, entry.avatar?.shape, entry.avatar?.imageRef ?? entry.avatar?.image?.length]))
+  const botsById = useMemo(() => new Map(authors.map(entry => [entry.id, entry])), [memberKey])
   const canStop = room !== undefined ? roomWork.length > 0 : running
   const inRoom = room !== undefined
   const admin = room?.admin
@@ -694,7 +695,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       {delegated ? <DelegatedProgressRow work={delegated} p={p}
         onOpenTools={canReadDelegated && delegated.canInspect && sessionId
           ? () => openDelegatedTools({ botId: bot.id, sessionId, turn: delegated.turn }) : undefined} />
-        : running && doingBot ? (memberWork && roomMember !== undefined && workAt(roomMember) !== undefined
+        : running && doingBot ? (memberWork && roomMember !== undefined && !room?.remoteMembers?.[roomMember.botId] && workAt(roomMember) !== undefined
           ? <ActionRow bot={doingBot} doing={doingText} note={doingNote} p={p} dark={dark} conversation={conversation}
             onPress={() => openWork(roomMember.botId, workAt(roomMember) ?? {})} />
           : <ActionRow bot={doingBot} doing={doingText} p={p} dark={dark} conversation={conversation}
@@ -740,7 +741,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
           ? { host: computer.hostDeviceId, hostName: computer.name, botId: bot.id, bot: bot.name, sessionId } : undefined}
         draftKey={chatKey} loadReferences={bot && !room && online && hello ? loadReferences : undefined}
         sendTarget={supportsSendMode && bot !== undefined ? queue : undefined}
-        canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} everyone={room !== undefined && mentionBots.length > 1}
+        canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} room={room}
         localName={computer?.name || t('This workbench')} sections={team?.sections} loadDirectory={room === undefined && online ? loadMentionDirectory : undefined}
         onSend={send} onStop={stop} p={p} />}
       <Actions visible={menuText !== null} text={menuText ?? ''} p={p}

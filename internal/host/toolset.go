@@ -256,7 +256,7 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 		}
 		for _, room := range st.all("rooms") {
 			if st.isMain(self) || containsID(strs(room["members"]), self) {
-				rooms = append(rooms, room)
+				rooms = append(rooms, cloneObject(pick(room, []string{"id", "name", "sectionId", "mode", "admin", "notice", "members", "remoteMembers", "workDir", "permission"})))
 			}
 		}
 	})
@@ -296,6 +296,13 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 				memberNames = append(memberNames, bot.name)
 			}
 		}
+		for _, target := range members {
+			if remote := obj(obj(room["remoteMembers"])[target]); remote != nil {
+				name := str(remote["name"])
+				memberNames = append(memberNames, name)
+				kept = append(kept, row{id: target, name: name})
+			}
+		}
 		if args.Bot != "" {
 			found := false
 			for _, bot := range kept {
@@ -332,6 +339,10 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 	}
 	lines := []string{"Bots:"}
 	for _, bot := range bots {
+		if strings.HasPrefix(bot.id, botAddressPrefix) {
+			lines = append(lines, "- "+bot.name+" (remote group member)")
+			continue
+		}
 		if bot.private && bot.id != self {
 			tags := []string{}
 			if bot.role != "" {
@@ -379,8 +390,8 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 func roomLine(room object, self string, names, sections map[string]string) string {
 	var members []string
 	for _, id := range strs(room["members"]) {
-		name, ok := names[id]
-		if !ok {
+		name := firstString(obj(obj(room["remoteMembers"])[id])["name"], names[id])
+		if name == "" {
 			continue
 		}
 		if id == str(room["admin"]) {
@@ -404,11 +415,15 @@ func roomLine(room object, self string, names, sections map[string]string) strin
 		first, _, _ := strings.Cut(notice, "\n")
 		parts = append(parts, "notice: "+clip(first, 100))
 	}
+	scope := "members"
+	if len(obj(room["remoteMembers"])) > 0 {
+		scope = "local members"
+	}
 	if dir := str(room["workDir"]); dir != "" {
-		parts = append(parts, "members work in "+dir+" here")
+		parts = append(parts, scope+" work in "+dir+" here")
 	}
 	if permission := str(room["permission"]); permission != "" {
-		parts = append(parts, "members work with the "+permission+" permissions here")
+		parts = append(parts, scope+" work with the "+permission+" permissions here")
 	}
 	return "- \"" + str(room["name"]) + "\" — " + strings.Join(parts, "; ")
 }
