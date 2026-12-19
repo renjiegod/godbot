@@ -18,8 +18,8 @@ import (
 // it must never fall through to an unrestricted executor.
 type phonePlan struct {
 	phoneIntent
-	id, bot, session, original, text, scope string
-	expires                                 time.Time
+	id, bot, session, original, text, scope, pkg string
+	expires                                      time.Time
 }
 
 const phonePlanTTL = 2 * time.Minute
@@ -29,15 +29,21 @@ func (p *phonePlan) valid(id, sid string) bool {
 }
 
 func (r *Runtime) planPhone(peer link.Request, raw json.RawMessage) (any, error) {
-	var req struct{ BotID, SessionID, Text, Target, RequestID string }
+	var req struct {
+		BotID, SessionID, Text, Target, RequestID string
+		Agent, AsGoal                             bool
+	}
 	if peer.DeviceID != r.cfg.mobileDevice || json.Unmarshal(raw, &req) != nil || req.RequestID == "" || len(req.RequestID) > 128 ||
 		!slices.Contains([]string{"phone", "auto", "computer"}, req.Target) {
 		return nil, &link.CallError{Code: "INVALID_PARAMS", Message: "Invalid mobile request."}
 	}
 	text := strings.TrimSpace(req.Text)
-	intent := parsePhoneIntent(text, req.Target)
-	if intent.target != "phone" {
-		return object{"target": intent.target}, nil
+
+	if req.Target == "computer" {
+		return object{"target": "computer"}, nil
+	}
+	if len(text) > 8192 && parsePhoneIntent(text, req.Target).target == "computer" {
+		return object{"target": "computer"}, nil
 	}
 	if len(text) == 0 || len(text) > 8192 {
 		return nil, &link.CallError{Code: "INVALID_PARAMS", Message: "Send a short phone command."}
@@ -58,6 +64,17 @@ func (r *Runtime) planPhone(peer link.Request, raw json.RawMessage) (any, error)
 			return
 		}
 		g := d.current()
+		var intent phoneIntent
+		if req.Agent {
+			recent := g != nil && g.bot == req.BotID && g.session == req.SessionID && len(g.recent) > 0
+			intent = agentPhoneIntent(text, req.Target, recent, req.AsGoal)
+		} else {
+			intent = parsePhoneIntent(text, req.Target)
+		}
+		if intent.target != "phone" {
+			response = object{"target": intent.target}
+			return
+		}
 		// A lost planning response must not mint two confirmations on retry.
 		if d.recentPlans == nil {
 			d.recentPlans = make(map[string]time.Time)
@@ -74,6 +91,9 @@ func (r *Runtime) planPhone(peer link.Request, raw json.RawMessage) (any, error)
 		d.recentPlans[req.RequestID] = now.Add(phonePlanTTL)
 		plan := &phonePlan{phoneIntent: intent, id: uuid.NewString(), bot: req.BotID, session: req.SessionID, original: req.RequestID, text: text, expires: time.Now().Add(phonePlanTTL)}
 		response = object{"target": "phone", "action": intent.action(), "query": intent.query, "write": intent.write, "mode": policy.Mode, "planId": plan.id, "ttlMs": phonePlanTTL.Milliseconds(), "active": g != nil, "paused": false}
+		if intent.followUp {
+			response["followUp"] = true
+		}
 		if g != nil {
 			if !g.matches(bot, peer.DeviceID) || g.bot != req.BotID {
 				response = nil
@@ -130,6 +150,7 @@ func (r *Runtime) routePhoneInput(ctx context.Context, body, fields object, sid,
 			return true, stale
 		}
 		plan = *p
+		fields["phoneTask"] = plan.action()
 		d.plan = nil
 	} else {
 		// Legacy phones still use the manual grant screen. Never infer a
@@ -147,6 +168,12 @@ func (r *Runtime) routePhoneInput(ctx context.Context, body, fields object, sid,
 			return true, nil
 		}
 		return true, stale
+	}
+	if plan.agent {
+		plan.pkg = str(body["phonePackage"])
+		if len(g.apps) != 1 || plan.pkg != g.apps[0] || !plan.write || g.mode != "control" {
+			return true, refused("Select one allowed app for this task.")
+		}
 	}
 	if plan.action() == "open" {
 		pkg := str(body["phonePackage"])

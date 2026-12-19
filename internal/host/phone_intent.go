@@ -5,8 +5,7 @@ import (
 	"strings"
 )
 
-// Mobile app operations have a small, deterministic grammar. Unknown phone
-// requests stop at help, including mixed instructions with an unsupported step.
+// The fixed-step path and legacy clients use a deterministic grammar.
 // Only the user can resolve a conflict between device targets.
 type phoneAction struct {
 	name   string
@@ -14,12 +13,15 @@ type phoneAction struct {
 	expect string
 }
 type phoneIntent struct {
-	target, query string
-	write         bool
-	steps         []phoneAction
+	target, query          string
+	write, agent, followUp bool
+	steps                  []phoneAction
 }
 
 func (i phoneIntent) action() string {
+	if i.agent {
+		return "agent"
+	}
 	if len(i.steps) == 0 {
 		return "help"
 	}

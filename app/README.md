@@ -72,6 +72,10 @@ Phone control is optional. Set a screen lock before granting access. In a **mobi
 2. Check the app’s name, icon and package. If there are several matches, choose one. Tap **Allow and continue** and unlock your phone. The chat sends the command once. An exact match within an active grant can open directly. This phone checks which app came to the foreground. If it cannot confirm the result, check the phone before repeating the request.
 3. Reading, tapping and swiping require the approved app in front. For a text read with one app selected, follow the floating bar and switch to that app within eight seconds. You can also combine up to six steps in one message, such as “Open Notes, then check screen for Ready, then type hello into Note, then tap Mark, then read screen”. If the requested text is missing the remaining steps stop. Take over for sign-in, verification codes, payments, publishing and deletion.
 
+With both ends updated and a compatible local Codex or Claude Code CLI, describe a goal such as “Open RedNote, browse a few AI posts and suggest comments.” Grant one app. The Agent reads its screen, chooses a search, tap, swipe or back action and checks the resulting page. Review comment drafts in chat and send them yourself. Screen text may reach the model provider.
+
+A follow-up such as “Find today's trends” can continue in the same chat and app while access is active. Choose **This phone** for an ambiguous task or **Execution computer** for a computer request. A task is limited to 16 navigation decisions and five minutes. Pause or stop from the floating bar. Pausing, disconnecting or switching chats clears the task context. Fixed steps remain available with other Agents, sandboxed accounts or older CLIs.
+
 For several apps, images, OCR or an older host without in-chat confirmation, use **Chat tools → Phone control**. Choose the apps and permissions, unlock to confirm, then send a new request. Web can display the same conversation. Grant phone access and send phone commands on Android.
 
 For **Bots in the existing desktop team**, the computer owner sets a ceiling first.

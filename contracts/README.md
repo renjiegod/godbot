@@ -141,6 +141,6 @@ Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群�
 
 ## Android 手机操控（GB-666）
 
-Go 宿主在团队手机的 `hello` 声明 `phone-control-v1`。本地浏览器所有者通过 `phone-control` 端点使用 `view`、`configure`、`stop`。Android 在校验能力后通过原有加密 link 使用 `control.info`、`control.start`、`control.next`、`control.check`、`control.result`、`control.pause`、`control.resume`、`control.stop`。具体字段见中继仓库的 `docs/protocol.md` 第 16 节。
+Go 宿主在团队手机的 `hello` 声明 `phone-control-v1`。本地浏览器所有者通过 `phone-control` 端点使用 `view`、`configure`、`stop`。Android 在校验能力后通过原有加密 link 使用 `control.info`、`control.start`、`control.next`、`control.check`、`control.result`、`control.pause`、`control.resume`、`control.stop`。手机工作台另通过 `phone-plan-v1` 提交一次性计划。双端协商 `phone-agent-v1` 后，单应用授权可用于逐步读屏决策。具体字段见中继仓库的 `docs/protocol.md` 第 16、17 节。
 
 共享传输层增加可选的等待函数，供 Android 在 JS 定时器暂停时保持分片节流。默认定时器、帧格式、Noise 握手和移动 API 版本保持不变。扩展由 Go 宿主处理，旧版宿主缺少该能力时 Android 提示升级。

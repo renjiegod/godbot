@@ -9,6 +9,7 @@ import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import * as ui from './adb.mjs'
+import { notebookGoal, notebookFollowUp, notebookAnswer, followUpAnswer } from './phone-agent-codex.mjs'
 import { mobileTarget } from '../src/team/mobile-workbench.ts'
 import { makeBoardViewLink } from '../src/team/work-board-link.ts'
 
@@ -33,6 +34,9 @@ const hosts = []
 const paired = new Map()
 const account = process.argv.includes('--account')
 const grant = process.argv.includes('--grant')
+const agentTest = process.argv.includes('--agent')
+assert.ok(!agentTest || grant, '--agent requires --grant on a disposable notebook emulator')
+const atlasMessage = agentTest ? new RegExp(followUpAnswer) : /GODBOT-WORKBENCH-TEST off Atlas/
 const legacy = process.argv.includes('--legacy')
 if (grant) {
   // This optional test uses a disposable AVD whose lock and accessibility
@@ -56,11 +60,15 @@ const start = async (binary, name) => {
   const host = await goHostDriver.createHost({ scratch, browser, reportDir: scratch, note })
   hosts.push(host)
   const fixture = pathToFileURL(resolve(src, 'test/external/fixtures/fake-' + binary + '.mjs')).href
+  const isolated = new URL('./phone-agent-codex.mjs', import.meta.url).href
   await writeFile(join(host.bin, binary), [
     '#!/usr/bin/env node',
     'process.env.GODBOT_E2E_GATE_DIR = ' + JSON.stringify(host.workspace),
     'if (process.argv.includes("--version")) console.log("1.0 fixture")',
     'else if (process.argv.includes("status")) console.log(JSON.stringify({loggedIn:true}))',
+    ...(agentTest && binary === 'codex' ? [
+      'else if (process.argv.includes("shell_tool") && process.argv.includes("hooks")) import(' + JSON.stringify(isolated) + ').then(m => m.serve())',
+    ] : []),
     'else import(' + JSON.stringify(fixture) + ')',
   ].join('\n'), { mode: 0o700 })
   await host.install(candidate)
@@ -98,9 +106,44 @@ async function loginPhone() {
   step('same-account Agent targets discovered without QR or desktop settings')
 }
 
+// A hierarchy dump would suspend accessibility and invalidate this grant.
+// Reuse the composer controls measured before authorizing Test Notebook.
+async function notebookAgent(db, composer, send) {
+  // Back on Android can keep the previous root activity alive. Make the
+  // heading change depend on the Agent's own tap, not the earlier script.
+  ui.shell('am force-stop test.godbot.notebook')
+  const replies = db.prepare("select line from session_events where type='assistant/message' and instr(line, ?) > 0")
+  for (const [goal, answer] of [[notebookGoal, notebookAnswer], [notebookFollowUp, followUpAnswer]]) {
+    assert.ok(ui.focusedWindow().includes(ui.PACKAGE))
+    await write(composer, goal)
+    ui.tap(send)
+    await until(() => ui.focusedWindow().includes('test.godbot.notebook'), 'Agent opened the approved notebook', 22000)
+    await until(() => replies.get(answer), 'Agent verified the notebook: ' + answer, 30000)
+    const results = replies.all(answer)
+    assert.equal(results.length, 1)
+    assert.match(results[0].line, /phone-result/)
+    await shot(goal === notebookGoal ? 'agent-notebook' : 'agent-followup')
+    back()
+    await ui.sleep(1200)
+  }
+  assert.ok(ui.focusedWindow().includes(ui.PACKAGE))
+  const route = db.prepare(`
+    select count(*) as inputs, count(distinct session_id) as sessions,
+           count(distinct json_extract(line, '$.data.source.principal.phoneScope')) as grants
+    from session_events where type='user/message'
+      and json_extract(line, '$.data.source.principal.phoneTask')='agent'
+      and json_extract(line, '$.data.content[0].text') in (?, ?)
+  `).get(notebookGoal, notebookFollowUp)
+  assert.deepEqual({ ...route }, { inputs: 2, sessions: 1, grants: 1 })
+  await shot('agent-chat')
+  step('isolated Codex fixture chose a tap, verified the changed page and continued in the same app from an automatic follow-up')
+}
+
 async function notebook(host, bot, home) {
   const prompt = 'Open Test Notebook, then read screen, then check screen for Ready, then type hello into Note, then tap Mark, then read screen'
-  await write(await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer'), prompt)
+  const composer = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer')
+  const send = agentTest && await wait('Send', '发送')
+  await write(composer, prompt)
   await tap('Send', '发送')
   const confirm = await wait('Allow and continue', '允许并继续')
   assert.ok(ui.find(ui.dumpUi().nodes, /Test Notebook/))
@@ -124,15 +167,16 @@ async function notebook(host, bot, home) {
     assert.equal(output.length, 1)
     assert.match(output[0].line, /Ready/)
     assert.match(output[0].line, /phone-result/)
-    assert.ok(!has('phonePlanId') && !has('grantId'))
     await shot('phone-notebook')
     back()
     await ui.sleep(1200)
     assert.ok(ui.focusedWindow().includes(ui.PACKAGE))
+    if (agentTest) await notebookAgent(db, composer, send)
+    assert.ok(!has('phonePlanId') && !has('grantId'))
     ui.tap(home)
     await ui.sleep(800)
     await tap(new RegExp(bot + '.*Atlas'))
-    await wait(/Marked hello/)
+    await wait(agentTest ? atlasMessage : /Marked hello/)
     await tap('Chat tools')
     await tap('Phone control')
     await wait(/Session ended\./)
@@ -262,7 +306,7 @@ async function checkDesktopSessions(host, sessions, first) {
   await shot('phone-sessions')
   ui.tap(original)
   await until(async () => (await sessions.bot()).sessionId === first, 'Android reopened the original session on Web')
-  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
+  await wait(atlasMessage)
   await write(await ui.waitFor(nodes => ui.field(nodes, /Beacon/), 'original session composer'), followUp)
   await tap('Send', '发送')
   await until(async () => answered(await sessions.chat(first), followUp), 'Android follow-up and CLI reply committed to the original session')
@@ -332,8 +376,8 @@ async function checkDesktopEdit(atlas, birch) {
   await wait(/Quartz.*Birch/)
   assert.ok(!ui.find(ui.dumpUi().nodes, /Orbit/))
   await tap(/Beacon.*Atlas/)
-  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
-  await wait(/Phone status only/)
+  await wait(atlasMessage)
+  await wait(agentTest ? new RegExp(notebookFollowUp) : /Phone status only/)
   await tap(/Beacon.*Atlas/)
   await wait('Run on', '运行电脑')
   const selected = await ui.scrollTo(nodes => ui.find(nodes, 'Read only', '仅可查看'), 'phone Bot permission')
@@ -348,7 +392,7 @@ async function checkDesktopEdit(atlas, birch) {
   assert.equal(await model.inputValue(), choice)
   assert.equal(await effort.inputValue(), 'medium')
   back()
-  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
+  await wait(atlasMessage)
   await form.getByRole('button', { name: /^(Cancel|取消)$/u }).click()
   await rows.filter({ hasText: 'Beacon' }).click()
   await checkDesktopSessions(atlas, sessions, first)
@@ -450,7 +494,7 @@ async function checkMobileWorkbench() {
   await wait(/not connected|offline|未连接|没有连上|离线/i)
   await shot('offline')
   await hosts[0].start()
-  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
+  await wait(atlasMessage)
   assert.ok(!ui.find(ui.dumpUi().nodes, /off Birch/))
   await tap('Mobile workbench', '手机工作台')
   await tap(/Quartz.*Birch/)

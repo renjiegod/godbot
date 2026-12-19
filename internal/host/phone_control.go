@@ -40,6 +40,7 @@ func phonePolicyOf(bot object) phonePolicy {
 }
 
 type phoneControl struct {
+	decide func(context.Context, string, string, string) (string, error)
 	// Lock order: team state before this mutex. Never wait for a phone while locked.
 	mu      sync.Mutex
 	devices map[string]*phoneDevice
@@ -54,6 +55,8 @@ type phoneDevice struct {
 type phoneGrant struct {
 	scope                  string
 	inputs                 map[string]phonePlan
+	recent                 []phoneExchange
+	cancelDecision         context.CancelFunc
 	turn                   int64
 	id, bot, session, mode string
 	apps                   []string
@@ -93,6 +96,11 @@ func (g *phoneGrant) finish(a phoneAnswer) {
 func (g *phoneGrant) pause() {
 	g.paused = true
 	g.inputs = nil
+	g.recent = nil
+	if g.cancelDecision != nil {
+		g.cancelDecision()
+		g.cancelDecision = nil
+	}
 	g.turn = 0
 	// Previously queued owner prompts cannot resume access after a handoff.
 	g.scope = uuid.NewString()
@@ -122,6 +130,10 @@ func (c *phoneControl) teamSaved(st *teamState) {
 func (d *phoneDevice) revoke() {
 	d.plan = nil
 	if g := d.grant; g != nil {
+		if g.cancelDecision != nil {
+			g.cancelDecision()
+			g.cancelDecision = nil
+		}
 		g.finish(phoneAnswer{err: refused("Phone control ended. Check the phone before repeating an action.")})
 		g.notify()
 		d.grant = nil

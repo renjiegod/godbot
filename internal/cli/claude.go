@@ -219,7 +219,8 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	if err != nil {
 		return err
 	}
-	if o.Instructions != "" && takesPromptFile(ctx, bin, args, env) {
+	phone := engine.Launch.phoneCwd != ""
+	if !phone && o.Instructions != "" && takesPromptFile(ctx, bin, args, env) {
 		if dir, err := os.MkdirTemp("", "godbot-claude-"); err == nil {
 			path := filepath.Join(dir, "instructions.md")
 			if os.WriteFile(path, []byte(o.Instructions), 0o600) == nil {
@@ -233,7 +234,13 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	// The stream-json formats exist only in print mode.
 	args = append(args, "--print", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
 		"--include-partial-messages", "--replay-user-messages")
-	if o.Review {
+	if phone {
+		// No installed hooks, plugins, skills, MCP, session replay or default
+		// tools. Unsupported flags fail startup, never fall back to chat.
+		args = append(args, "--restricted", "--safe-mode", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+			"--no-session-persistence", "--settings", `{"disableAllHooks":true}`, "--max-turns", "1",
+			"--system-prompt", o.Instructions, "--permission-mode", "dontAsk")
+	} else if o.Review {
 		args = append(args, "--tools", "", "--strict-mcp-config", "--no-session-persistence")
 	}
 	if fork := o.ClaudeFork; fork != nil {
@@ -244,10 +251,10 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	} else if o.ResumeID != "" {
 		args = append(args, "--resume", o.ResumeID)
 	}
-	if o.Instructions != "" && s.promptDir == "" {
+	if !phone && o.Instructions != "" && s.promptDir == "" {
 		args = append(args, "--append-system-prompt", o.Instructions)
 	}
-	if mode := NativeMode(KindClaude, o.Preset); mode != "" {
+	if mode := NativeMode(KindClaude, o.Preset); !phone && mode != "" {
 		args = append(args, "--permission-mode", mode)
 	}
 	if o.Model != "" && o.Model != "default" {
@@ -281,6 +288,25 @@ func (s *claudeSession) start(ctx context.Context, o OpenOptions) error {
 	go s.read()
 	// The CLI sends system/init only once the first message arrives: a started
 	// process counts as open.
+	return nil
+}
+
+// Confirm that CLI customizations and MCP integrations are absent before
+// passing screen text to a Claude process. --tools "" removes built-ins.
+func (s *claudeSession) verifyPhone(ctx context.Context) error {
+	raw, err := s.control(ctx, map[string]any{"subtype": "initialize"})
+	var init struct {
+		Mode     string `json:"current_permission_mode"`
+		Commands []json.RawMessage
+	}
+	if err != nil || json.Unmarshal(raw, &init) != nil || init.Mode != "dontAsk" || init.Commands == nil || len(init.Commands) > 0 {
+		return errPhoneDecision
+	}
+	raw, err = s.control(ctx, map[string]any{"subtype": "mcp_status"})
+	var status struct{ MCPServers []json.RawMessage }
+	if err != nil || json.Unmarshal(raw, &status) != nil || status.MCPServers == nil || len(status.MCPServers) > 0 {
+		return errPhoneDecision
+	}
 	return nil
 }
 

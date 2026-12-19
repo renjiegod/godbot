@@ -554,6 +554,7 @@ func (p *Phone) callTeam(ctx context.Context, params json.RawMessage, host Team,
 	if endpoint == "hello" {
 		if mobile {
 			result = team.WithHelloCapability(result, "phone-plan-v1")
+			result = team.WithHelloCapability(result, "phone-agent-v1")
 		}
 		if mobile || p.controlHandler() != nil {
 			result = team.WithHelloCapability(result, "phone-control-v1")

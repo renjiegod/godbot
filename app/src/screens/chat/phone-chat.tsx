@@ -62,7 +62,9 @@ function ConfirmPhone({ approval, chat, p }: { approval: Approval; chat: PhoneCh
           {t(view ? 'Read text for up to 10 minutes.' : 'Read text and operate this app for up to 10 minutes.')}
           {' '}{t('Screen text may reach the model and chat history. Pause or stop with the floating bar.')}
         </Text>}
-        {plan.action !== 'open' && <Text style={[fonts.small, { color: p.ink2 }]}>
+        {plan.action === 'agent' ? <Text style={[fonts.small, { color: p.ink2 }]}>
+          {t('The Agent reads each page to decide what to do next in this app. You send any comments yourself.')}
+        </Text> : plan.action !== 'open' && <Text style={[fonts.small, { color: p.ink2 }]}>
           {t('The selected app must be in front. You can ask to open it and read its screen together.')}
         </Text>}
         <View style={styles.buttons}>
@@ -132,7 +134,8 @@ export function usePhoneChat(chat: PhoneChat | undefined, p: Palette) {
     try {
       await submitChatPlan(target, extras, {
         current, now: Date.now,
-        plan: choice => planPhoneMessage(chat, text, choice),
+        plan: (choice, asGoal) => planPhoneMessage(chat, text, choice, asGoal),
+        agentText: linkManager.snapshot().hello?.capabilities.includes('phone-agent-v1') ? text : undefined,
         applications: async () => {
           if (GodbotNative?.phoneControlStatus().enabled) return GodbotNative.phoneApplications()
           Alert.alert(t('Phone control'), t('Enable Godbot phone control in Accessibility. Return to this chat and send again.') + '\n\n' + t('The paired Bot can read text and operate the apps you choose during a session. Screen content may reach its model provider and conversation history. Avoid sensitive apps. Pause or stop at any time with the floating bar.'), [
