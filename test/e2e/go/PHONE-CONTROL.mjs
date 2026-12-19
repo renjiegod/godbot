@@ -35,6 +35,7 @@ async function mobileWorkbench(host, client, other, note) {
     return reply.value
   } }
   const hello = await mobile.bot('hello', { api: [1] })
+  assert.ok(hello.capabilities.includes('phone-plan-v1'))
   assert.notEqual(hello.boot, (await host.bot('hello')).boot)
   assert.ok((await rpc(other, 'hello', { api: [1] })).ok)
   assert.deepEqual((await mobile.bot('state')).bots, [])
@@ -52,6 +53,14 @@ async function mobileWorkbench(host, client, other, note) {
   assert.deepEqual((await rpc(other, 'state', { deviceId: 'forged' })).value.bots, [])
   assert.ok(events.includes('mobile.revision'))
   assert.ok(!JSON.stringify(elsewhere).includes(bot.id))
+  const chat = async () => {
+    const page = await mobile.bot('chat', { botId: bot.id })
+    const error = page.items.find(row => row.kind === 'bot' && row.text?.startsWith('FIXTURE_ERROR'))
+    assert.equal(error?.text, undefined)
+    return page
+  }
+  await send(mobile, bot.id, 'GODBOT-WORKBENCH-TEST off Unregistered ' + randomUUID())
+  await until(async () => (await chat()).items.some(row => row.text === 'Phone status only'), 'status without control registration')
   const info = await client.rpc('mobile.control.info', { name: 'Android' })
   assert.equal(info.bots[0].botId, bot.id)
   assert.deepEqual((await client.rpc('control.info', { name: 'Android' })).bots, [])
@@ -59,23 +68,37 @@ async function mobileWorkbench(host, client, other, note) {
   await assert.rejects(client.rpc('control.start', options), { code: 'CONTROL_DENIED' })
   await other.rpc('mobile.control.info', { name: 'Android' })
   await assert.rejects(other.rpc('mobile.control.start', options), { code: 'CONTROL_DENIED' })
-  const chat = () => mobile.bot('chat', { botId: bot.id })
-  await send(mobile, bot.id, 'GODBOT-PHONE-TEST off ' + randomUUID())
-  await until(async () => (await chat()).items.some(row => row.text === 'Phone tools off 0'), 'no implicit grant at creation')
-  const { grantId } = await client.rpc('mobile.control.start', { ...options, visual: true })
+  await send(mobile, bot.id, 'GODBOT-WORKBENCH-TEST off Registered ' + randomUUID())
+  await until(async () => (await chat()).items.filter(row => row.text === 'Phone status only').length === 2, 'no implicit grant after registration')
+  const text = '打开小红书，然后查看手机当前页面'
+  const original = { botId: bot.id, sessionId: bot.id, target: 'auto', requestId: randomUUID(), text }
+  const plan = await client.rpc('mobile.control.plan', original)
+  assert.equal(plan.action, 'open')
+  assert.equal(plan.query, '小红书')
+  assert.equal(plan.active, false)
+  const { grantId } = await client.rpc('mobile.control.start', { ...options, planId: plan.planId })
   const marker = randomUUID()
-  await send(mobile, bot.id, 'GODBOT-PHONE-TEST active ' + marker)
-  const png = PNG.sync.write(new PNG({ width: 4, height: 4 })).toString('base64')
-  for (const action of ['screen', 'screenshot']) {
+  const confirmation = { phonePlanId: plan.planId, phonePackage: 'test.notes' }
+  await send(mobile, bot.id, text, confirmation)
+  for (const action of ['open', 'screen']) {
     const { command } = await client.rpc('mobile.control.next', { grantId })
     assert.equal(command?.action, action)
+    if (action === 'open') assert.equal(command.args.package, 'test.notes')
     const receipt = { grantId, id: command.id }
     await client.rpc('mobile.control.check', receipt)
-    await client.rpc('mobile.control.result', { ...receipt, ok: true, result: action === 'screen' ? { marker } : { png } })
+    const result = action === 'open' ? { opened: 'test.notes', foreground: true } : { nodes: [{ label: marker }] }
+    await client.rpc('mobile.control.result', { ...receipt, ok: true, result })
   }
-  await until(async () => (await chat()).items.some(row => row.text === 'Phone result ' + marker), 'mobile Bot used its own phone grant')
+  await until(async () => (await chat()).items.some(row => row.kind === 'bot' && row.text.includes(marker) && row.text.includes('小红书')), 'mobile Bot verified the foreground and read visible controls')
+  assert.equal((await rpc(client, 'send', { sessionId: bot.id, text, ...confirmation, requestId: randomUUID() })).ok, false)
+  await send(mobile, bot.id, 'GODBOT-WORKBENCH-TEST off Granted ' + randomUUID())
+  await until(async () => (await chat()).items.filter(row => row.text === 'Phone status only').length === 3, 'computer tasks cannot borrow the phone grant')
   await client.rpc('mobile.control.stop', { grantId })
   await assert.rejects(client.rpc('mobile.control.next', { grantId }), { code: 'CONTROL_ENDED' })
+  const claude = await member(mobile, 'Phone Claude', 'local-claude-code/default')
+  await greeted(mobile, claude)
+  await send(mobile, claude.id, 'GODBOT-WORKBENCH-TEST off Registered ' + randomUUID())
+  await until(async () => (await mobile.bot('chat', { botId: claude.id })).items.some(row => row.text === 'Phone status only'), 'Claude can check status without a grant')
   // Only the desktop owner can register commands. The phone picks a route
   // without receiving executable paths or arguments and opts into memory.
   const custom = await host.bot('local-agent-add', {

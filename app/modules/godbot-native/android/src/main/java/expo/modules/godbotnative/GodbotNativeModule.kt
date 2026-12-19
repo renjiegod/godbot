@@ -110,6 +110,7 @@ class GodbotNativeModule : Module() {
     Function("openPhoneAccessibility") { open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
 
     AsyncFunction("phoneApplications") { PhoneControlService.applications(context) }
+    AsyncFunction("phoneApplicationIcon") { pkg: String -> PhoneControlService.applicationIcon(context, pkg) }
 
     AsyncFunction("startPhoneControl") { id: String, bot: String, apps: List<String>, mode: String, visual: Boolean, promise: Promise ->
       val owner = appContext.currentActivity

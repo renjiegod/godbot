@@ -176,6 +176,7 @@ type Runtime struct {
 	computers        *computercontrol.Controller
 	phoneControl     phoneControl
 	mobile           mobileWorkbenches
+	mobileLinks      sync.Map // authenticated tunnel -> cancellation channel, mobile teams only
 	workbenches      *workbench.Controller
 	remoteBots       *remoteBotMail
 	relayAccount     *relayaccount.Manager

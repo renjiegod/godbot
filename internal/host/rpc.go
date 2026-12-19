@@ -218,6 +218,15 @@ func (r *Runtime) chatQueueUpdate(ctx context.Context, caller team.Caller, body 
 			}
 			content = append(content, llm.Text(text))
 		}
+		if r.cfg.mobileDevice != "" {
+			var text strings.Builder
+			for _, block := range content {
+				text.WriteString(block.Text)
+			}
+			if parsePhoneIntent(text.String(), "auto").target != "computer" {
+				return team.Failure("bot/refused", "Send a new phone command from the phone chat.")
+			}
+		}
 		if r.cfg.mobileDevice != "" && team.WorkbenchSession(ctx) {
 			// Queue edits preserve the input's original principal. End any
 			// phone grant before replacing its text from the computer.

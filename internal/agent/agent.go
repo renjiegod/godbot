@@ -113,15 +113,16 @@ type Routes interface {
 
 // Persona is what the system prompt says of a session's owner.
 type Persona struct {
-	Name         string
-	Role         string
-	Instructions string
-	Main         bool // a Main Bot (Team Lead)
-	InGroup      bool // member of at least one group
-	InRoom       bool // currently speaking in a group
-	ActiveWork   bool // current turn has a work item
-	Delegated    bool // responding to another Bot
-	LocalAgent   bool // runs on a local agent CLI
+	Name            string
+	Role            string
+	Instructions    string
+	Main            bool // a Main Bot (Team Lead)
+	InGroup         bool // member of at least one group
+	InRoom          bool // currently speaking in a group
+	ActiveWork      bool // current turn has a work item
+	Delegated       bool // responding to another Bot
+	LocalAgent      bool // runs on a local agent CLI
+	MobileWorkbench bool // Android owns this team, the Agent runs on a computer
 	// Relay marks a group's own session, which only relays.
 	Relay bool
 }

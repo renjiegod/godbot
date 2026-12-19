@@ -231,7 +231,7 @@ func TestPhoneWorkbenchQueueEditEndsPhoneControl(t *testing.T) {
 	f.rpc(t, "control.info", object{"name": "Phone"})
 	f.start(t, "control")
 	scope := func() string {
-		return child.phoneInputScope(team.WithPhoneDevice(ctx, peer.DeviceID), team.PhoneOwner, id)
+		return child.phoneInputScope(team.WithPhoneTunnel(team.WithPhoneDevice(ctx, peer.DeviceID), peer.TunnelID), team.PhoneOwner, id)
 	}
 	if scope() == "" {
 		t.Fatal("missing phone grant")

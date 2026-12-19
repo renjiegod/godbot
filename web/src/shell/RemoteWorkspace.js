@@ -24,7 +24,7 @@ import { ReadOnlyComposer, TextComposer } from './Composer.js'
 import { isRunning, WORKBENCH_CHAT_FILES } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
 import { PhoneBotsButton, PhoneBotsDialog, phoneLabel, workspaceName } from './PhoneBots.js'
-import { PhoneWorkbenchFooter, usePhoneWorkbench } from './phone-workbench.js'
+import { PhoneTargetStatus, PhoneWorkbenchFooter, usePhoneWorkbench } from './phone-workbench.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
 import { parseWorkbenchChat, workbenchChatHash, workbenchChatTarget, workbenchConversationOf } from './workbench-location.js'
 
@@ -240,7 +240,10 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
           selected: target && !showingBoard ? current : '', onSelect: choose, wide: showWideSidebar,
           onToggle: wide ? () => setCompact(value => !value) : () => setDrawer(value => !value),
           onSearch: () => setPanel('search'), disabledReason: phone ? phoneLabel('Manage Bots on your phone.', '请在手机上管理团队。') : targetOnly(),
-          status: phone && showWideSidebar && h('div', { className: 'gb-phone-workspace' }, peer.name),
+          status: phone && showWideSidebar && h('div', { className: 'gb-phone-workspace' }, peer.name,
+            !showingBoard && bot && sessionId && !target?.isArchivedPart && h(PhoneTargetStatus, {
+              key: peer.id + sessionId, call, sessionId, revision,
+            })),
           dock: phone ? h(WorkspaceActionDock, { wide: showWideSidebar, computerControls: true },
             h(PhoneBotsButton, { wide: showWideSidebar, onOpen: () => setPanel('phone-bots') }),
             h(WorkBoardShortcut, { active: showingBoard, onClick: toggleBoard }))

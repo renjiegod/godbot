@@ -178,7 +178,9 @@ try {
     console.log('✓ text-only tools, OCR denial, disconnect without restored consent')
   } else {
     await invoke('phone_open', { package: 'test.denied' }, /not allowed/)
-    await invoke('phone_open', { package: target }, /opened/)
+    const opened = await invoke('phone_open', { package: target }, /opened/)
+    assert.match(opened, /foreground[^a-z]*true/)
+    assert.match(opened, /test\.godbot\.notebook/)
     await until(() => ui.focusedWindow().includes(target), 'the fixture in front')
     await delay(800)
     await bar('pause')
@@ -198,7 +200,8 @@ try {
     if (visualAccess) {
       const ocr = await invoke('phone_screen', { ocr: true }, /PINE\s*729/i)
       assert.match(ocr.replace(/\s/g, ''), /台北车站/)
-      await delay(650)
+      // Keep the two independent frame requests apart on loaded emulators.
+      await delay(1500)
       const visual = await invoke('phone_screenshot', {}, /Approved phone window/)
       const png = visual.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)?.[0]
       assert.ok(png, 'the window PNG reached the model')
@@ -212,13 +215,13 @@ try {
     }
     await invoke('phone_tap', { target: 'Private form' }, /sent/)
     await delay(450)
-    const refused = await invoke('phone_screen', {}, /paused|private|sensitive/i)
+    const refused = await invoke('phone_screen', {}, /private|sensitive|hand control|takeover/i)
     assert.doesNotMatch(refused, /Password|Marked Hello/)
     await until(async () => (await status(botId)).paused, 'sensitive field handoff')
     ui.shell('am force-stop ' + target)
     await delay(650)
     await bar('resume')
-    await invoke('phone_open', { package: target }, /opened/)
+    await invoke('phone_open', { package: target }, /foreground[^a-z]*true/)
     await delay(700)
     await invoke('phone_swipe', { direction: 'up' }, /sent/)
     await delay(750)

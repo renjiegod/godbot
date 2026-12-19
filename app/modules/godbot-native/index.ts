@@ -9,7 +9,7 @@ export interface NativeAppUpdateDownload {
 
 export interface ControlEvent {
   grantId: string
-  operation: 'pause' | 'resume' | 'stop' | 'handoff'
+  operation: 'pause' | 'resume' | 'stop'
   reason: string
 }
 export interface PhoneDisplayResult {
@@ -27,6 +27,7 @@ export interface GodbotNativeModule {
   phoneControlStatus(): { enabled: boolean; name: string; visual: boolean; sdk: number }
   openPhoneAccessibility(): boolean
   phoneApplications(): Promise<Array<{ package: string; name: string }>>
+  phoneApplicationIcon(packageName: string): Promise<string | null>
   startPhoneControl(id: string, bot: string, apps: string[], mode: string, visual: boolean): Promise<string>
   changePhoneControl(id: string, op: 'stop' | 'pause' | 'resume' | 'beat'): Promise<boolean>
   executePhoneControl(id: string, command: string): Promise<{ ok: boolean; result?: Record<string, unknown>; error?: string }>

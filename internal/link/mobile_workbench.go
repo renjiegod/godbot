@@ -35,7 +35,7 @@ func (p *Phone) callMobile(ctx context.Context, peer Request, method string, par
 		(method != "mobile.bot" && !strings.HasPrefix(method, "mobile.control.")) {
 		return nil, &CallError{"METHOD_NOT_FOUND", "Mobile workbench unavailable."}
 	}
-	ctx = team.WithPhoneDevice(ctx, peer.DeviceID)
+	ctx = team.WithPhoneTunnel(team.WithPhoneDevice(ctx, peer.DeviceID), peer.TunnelID)
 	return open(ctx, peer, func(host Team, control PhoneControl) (any, error) {
 		if method == "mobile.bot" {
 			return p.callTeam(ctx, params, host, true)

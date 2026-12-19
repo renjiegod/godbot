@@ -16,4 +16,5 @@
   <string name="godbot_control_swipe">滑动</string>
   <string name="godbot_control_back">返回上一页</string>
   <string name="godbot_control_handoff">交给用户操作</string>
+  <string name="godbot_control_switch">请在 8 秒内切到所选应用</string>
 </resources>

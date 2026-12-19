@@ -76,6 +76,8 @@ Point `GODBOT_SRC` at an older checkout such as `v1.1.106` and run `npm run e2e:
 
 Pass `-- --grant` in English for the optional phone-only control check. Use a disposable AVD named `gb683` with an optional lowercase suffix, no personal data, the offline Test Notebook below and test screen lock PIN `1234`. Enable Godbot accessibility **after** the driver announces the app reset. The test grants access to that one app, verifies the foreground window and reads the result back from the isolated mobile workbench database.
 
+For the in-chat control path, use a dedicated Pixel 6 AVD named `gb683-*` with the test PIN below and the offline test notebook installed. Run `npm run e2e:mobile-workbench -- --grant` in English. This variant resets the app, enables the Godbot accessibility service on the test emulator, confirms in chat and checks Android foreground, screen text, an input, a tap and the updated screen against the isolated host database. Add `--account` to use account pairing. Keep personal devices and personal data out of this test.
+
 ## Test phone control
 
 Use an isolated English Pixel 6 emulator (1080 × 2400, API 32, 35 or 36). The test driver checks the emulator flag and expects the corresponding disposable AVD name `gb666-api32`, `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.

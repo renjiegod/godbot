@@ -53,6 +53,9 @@ func (c RunnerConfig) custom() []CustomAgent {
 
 // RunnerConfig configures a Runner.
 type RunnerConfig struct {
+	// WorkbenchContext is regenerated at each native dispatch. It is
+	// neither memory nor part of the stable instructions or replay log.
+	WorkbenchContext func(sessionID string, claimed []llm.Message, teamTools bool) string
 	// Context runs before session selection, including backup and strict ACP routes.
 	Context             func(sessionID, route string, kind Kind, messages []llm.Message) (TurnContext, error)
 	Clock               Clock         // SystemClock when nil
@@ -748,6 +751,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	if strict {
 		barrier = func(ctx context.Context) error { return turn.BeforeACPPrompt(ctx, record) }
 	}
+	blocks = r.withWorkbenchContext(turn.SessionID, turn.claimed, session, blocks)
 	named, err := session.startNamed(ctx, turn.TurnID, blocks, turn.Effort, barrier)
 	if err != nil {
 		r.rollback(lv)
@@ -1256,7 +1260,7 @@ func (r *Runner) Pending(sessionID string) []Request {
 // refusal (ErrSteerRefused) leaves the input undelivered: it belongs to a later
 // turn (SEM-INBOX-005). A user message never answers a pending request.
 func (r *Runner) Steer(ctx context.Context, sessionID string, input []Input) error {
-	return r.steer(ctx, sessionID, "", input)
+	return r.steer(ctx, sessionID, "", input, nil)
 }
 
 func (r *Runner) canSteerTurn(sessionID, turnID string) bool {
@@ -1271,7 +1275,16 @@ func (r *Runner) canSteerTurn(sessionID, turnID string) bool {
 	return ready && session != nil && session.canSteerTurn(turnID)
 }
 
-func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, input []Input) error {
+func (r *Runner) withWorkbenchContext(id string, claimed []llm.Message, session *Session, input []Input) []Input {
+	if len(input) != 0 && r.cfg.WorkbenchContext != nil {
+		if data := r.cfg.WorkbenchContext(id, claimed, session.Capabilities().TeamTools); data != "" {
+			return append([]Input{TextInput(data)}, input...)
+		}
+	}
+	return input
+}
+
+func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, input []Input, claimed []llm.Message) error {
 	lv := r.get(sessionID)
 	if lv == nil {
 		return ErrTurnEnded
@@ -1282,6 +1295,13 @@ func (r *Runner) steer(ctx context.Context, sessionID, expectedTurn string, inpu
 	lv.mu.Lock()
 	turnID, session := lv.turn, lv.session
 	if turnID == "" || session == nil || (expectedTurn != "" && turnID != expectedTurn) {
+		lv.mu.Unlock()
+		return ErrTurnEnded
+	}
+	lv.mu.Unlock()
+	input = r.withWorkbenchContext(sessionID, claimed, session, input)
+	lv.mu.Lock()
+	if lv.turn != turnID || lv.session != session {
 		lv.mu.Unlock()
 		return ErrTurnEnded
 	}

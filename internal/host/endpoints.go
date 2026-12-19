@@ -860,12 +860,27 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
 		principal = mustJSON(object{"userId": nativeWindowOwnerID})
 	}
-	if scope := r.phoneInputScope(ctx, caller, sessionID); scope != "" {
+	if scope := r.phoneInputScope(ctx, caller, sessionID); scope != "" || r.cfg.mobileDevice != "" {
 		fields := object{}
 		if len(principal) > 0 {
 			_ = json.Unmarshal(principal, &fields)
 		}
-		fields["phoneScope"] = scope
+		if scope != "" {
+			fields["phoneScope"] = scope
+		}
+		if r.cfg.mobileDevice != "" {
+			fields["workbenchInput"] = r.workbenchInput(ctx, caller)
+			restricted, err := r.routePhoneInput(ctx, body, fields, sessionID, text, requestID)
+			if err != nil {
+				return err
+			}
+			if restricted {
+				if len(content) != 1 || snapshot.Text != "" || len(imageIDs)+len(fileIDs) > 0 {
+					return invalid("Send phone commands separately from photos and references.")
+				}
+				mode = turns.ModeQueue
+			}
+		}
 		principal = mustJSON(fields)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)

@@ -70,11 +70,12 @@ func newLocalAgents(r *Runtime) *localAgents {
 		logins: map[string]*localLogin{}, kickoffs: map[string]object{}, releasing: map[string]bool{}}
 	l.exec = cli.NewExecutor(cli.ExecutorConfig{
 		Runner: cli.RunnerConfig{
-			Stall:     cli.ReplyStall,
-			LaunchFor: func(string, *cli.Account) cli.Launch { return l.launch() },
-			Secrets:   (hostSecrets{r}).Usable,
-			CustomFor: l.customAgents,
-			Context:   r.memory.render,
+			Stall:            cli.ReplyStall,
+			LaunchFor:        func(string, *cli.Account) cli.Launch { return l.launch() },
+			Secrets:          (hostSecrets{r}).Usable,
+			CustomFor:        l.customAgents,
+			Context:          r.memory.render,
+			WorkbenchContext: r.workbenchContext,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {
 				var ref session.ImageRef
 				if err := json.Unmarshal(attachment, &ref); err != nil {
@@ -102,7 +103,13 @@ func newLocalAgents(r *Runtime) *localAgents {
 		Tools:            r.tools,
 		// The team tools, and the connector tools a session may use, expanded for
 		// the CLI (connector-tools.js forStep).
+		PhoneStatus: r.canQueryPhone,
 		PhoneScope: func(id string) string {
+			// Mobile actions only run in the restricted executor, never
+			// in a native Agent with access to computer tools.
+			if r.cfg.mobileDevice != "" {
+				return ""
+			}
 			binding := r.phoneBinding(id)
 			if binding.grant == nil || binding.paused || binding.turn == 0 {
 				return ""

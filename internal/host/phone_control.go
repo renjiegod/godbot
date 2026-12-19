@@ -47,10 +47,13 @@ type phoneControl struct {
 }
 type phoneDevice struct {
 	name, tunnel string
+	plan         *phonePlan
 	grant        *phoneGrant
+	recentPlans  map[string]time.Time
 }
 type phoneGrant struct {
 	scope                  string
+	inputs                 map[string]phonePlan
 	turn                   int64
 	id, bot, session, mode string
 	apps                   []string
@@ -89,6 +92,7 @@ func (g *phoneGrant) finish(a phoneAnswer) {
 
 func (g *phoneGrant) pause() {
 	g.paused = true
+	g.inputs = nil
 	g.turn = 0
 	// Previously queued owner prompts cannot resume access after a handoff.
 	g.scope = uuid.NewString()
@@ -106,6 +110,9 @@ func (c *phoneControl) teamSaved(st *teamState) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	for id, d := range c.devices {
+		if p := d.plan; p != nil && currentPart(st.bot(p.bot)) != p.session {
+			d.plan = nil
+		}
 		if g := d.current(); g != nil && !g.matches(st.bot(g.bot), id) {
 			d.revoke()
 		}
@@ -113,6 +120,7 @@ func (c *phoneControl) teamSaved(st *teamState) {
 }
 
 func (d *phoneDevice) revoke() {
+	d.plan = nil
 	if g := d.grant; g != nil {
 		g.finish(phoneAnswer{err: refused("Phone control ended. Check the phone before repeating an action.")})
 		g.notify()
@@ -237,6 +245,7 @@ func sortedPhoneIDs(devices map[string]*phoneDevice) []string {
 }
 
 type phoneRequest struct {
+	PlanID string          `json:"planId"`
 	Name   string          `json:"name"`
 	BotID  string          `json:"botId"`
 	Mode   string          `json:"mode"`
@@ -257,6 +266,9 @@ func (r *Runtime) phoneRPC(ctx context.Context, peer link.Request, method string
 		return nil, &link.CallError{Code: "INVALID_PARAMS", Message: "Invalid phone control request."}
 	}
 	c := &r.phoneControl
+	if method == "control.plan" {
+		return r.planPhone(peer, raw)
+	}
 	if method == "control.info" || method == "control.start" {
 		return r.phoneRegister(ctx, peer, req, method == "control.start")
 	}
@@ -291,6 +303,7 @@ func (r *Runtime) phoneRPC(ctx context.Context, peer link.Request, method string
 	case "control.pause", "control.resume":
 		g.paused = method == "control.pause"
 		if g.paused {
+			d.plan = nil
 			g.pause()
 			g.finish(phoneAnswer{err: refused("The user paused phone control. Do not retry the action.")})
 		}
@@ -310,8 +323,16 @@ func (r *Runtime) phoneRPC(ctx context.Context, peer link.Request, method string
 		} else if len(req.Result) == 0 || req.Result[0] != '{' || (cmd.action != "screenshot" && len(req.Result) > 96<<10) {
 			a.err = refused("Invalid phone response.")
 		}
-		if cmd.action == "handoff" {
+		var outcome struct {
+			Paused bool `json:"paused"`
+		}
+		_ = json.Unmarshal(req.Result, &outcome)
+		if cmd.action == "handoff" || outcome.Paused {
 			g.pause()
+			d.plan = nil
+			if cmd.action != "handoff" {
+				a.err = refused("Phone control paused for user takeover. Do not retry the action.")
+			}
 		}
 		if a.err == nil {
 			g.last = cmd.action
@@ -392,6 +413,15 @@ func (r *Runtime) phoneRegister(ctx context.Context, peer link.Request, req phon
 		}
 		g := &phoneGrant{id: uuid.NewString(), scope: uuid.NewString(), bot: req.BotID, session: session, mode: req.Mode, apps: req.Apps, visual: req.Visual,
 			expires: time.Now().Add(phoneLifetime), lastPoll: time.Now(), wake: make(chan struct{})}
+		if req.PlanID != "" {
+			p := d.plan
+			if !p.valid(req.PlanID, session) || p.scope != "" || p.bot != req.BotID || len(req.Apps) != 1 || req.Visual || p.write && req.Mode != "control" || !p.write && req.Mode != "view" || p.action() == "help" || p.action() == "handoff" {
+				return
+			}
+			p.scope = g.scope
+		} else {
+			d.plan = nil
+		}
 		d.grant = g
 		response = object{"grantId": g.id, "ttlMs": phoneLifetime.Milliseconds()}
 	})

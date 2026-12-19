@@ -13,6 +13,8 @@ import { radius, shadow, type as typeScale, type Palette } from '../../ui/tokens
 import { addReference, chatDraft, keepChatDraft, type ConversationChoice, type MentionRange } from './conversation-references.ts'
 import { ReferenceChips, ReferenceEntry, ReferencePicker, type LoadReferences } from './reference-picker.tsx'
 import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
+import type { ChatRoute, PhoneChat } from '../../team/phone-plan.ts'
+import { usePhoneChat } from './phone-chat.tsx'
 import { composerSendMode, type ChatSendMode, type ChatSendTarget } from './send-mode.ts'
 
 // A photo ready to send: shown from `uri`, sent as base64 JPEG.
@@ -29,13 +31,15 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: out.uri, mediaType: 'image/jpeg', data: out.base64 ?? '' }
 }
 
-export function Composer({ draftKey, loadReferences, name, conversation, running, canStop, canAttach, bots, everyone, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
+export function Composer({ draftKey, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, everyone, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
   draftKey: string; loadReferences?: LoadReferences
   name: string; conversation: boolean; running: boolean; canStop: boolean; canAttach: boolean
   bots: Bot[]; everyone: boolean; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
   sendTarget?: ChatSendTarget
-  onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode) => Promise<void>; onStop: () => void; p: Palette
+  phoneChat?: PhoneChat
+  onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute) => Promise<void>; onStop: () => void; p: Palette
 }) {
+  const phone = usePhoneChat(phoneChat, p)
   const [draft, setDraft] = useState(() => chatDraft(draftKey))
   useEffect(() => { keepChatDraft(draftKey, draft) }, [draftKey, draft])
   const [picker, setPicker] = useState<MentionRange | null>(null)
@@ -76,17 +80,26 @@ export function Composer({ draftKey, loadReferences, name, conversation, running
   const insets = useSafeAreaInsets()
   const bottom = Math.max(insets.bottom, 10)
   const commandWithRefs = draft.references.length > 0 && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())
-  const ready = (text.trim() !== '' || photos.length > 0 || draft.references.length > 0) && !preparing && !commandWithRefs
+  const ready = (text.trim() !== '' || photos.length > 0 || draft.references.length > 0) && !preparing && !commandWithRefs && !phone.busy
   const delivery = composerSendMode(sendTarget, text, photos.length > 0)
   const showSendMode = ready && delivery !== undefined
   // The message shows in the chat at once; the composer is free for the next one.
   const send = (mode: ChatSendMode | undefined) => {
     if (!ready) return
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
-    const sending = photos
+    const message = mentionWireText(draft).trim()
     mentions.close()
-    setDraft({ text: '', selections: [], references: [] }); setPhotos([])
-    void onSend(mentionWireText(draft).trim(), sending, draft.references, mode)
+    const submit = async (route?: ChatRoute) => {
+      const result = onSend(message, photos, draft.references, mode, route)
+      // Keep the draft visible through confirmation. A cancelled plan must
+      // leave both the message and any references in this chat.
+      setDraft(current => current === draft ? { text: '', selections: [], references: [] } : current)
+      setPhotos(current => current === photos ? [] : current)
+      await result
+    }
+    if (phoneChat) {
+      void phone.send(message, !!(photos.length || draft.references.length), submit)
+    } else void submit()
   }
   const pick = async () => {
     setPickError(null)
@@ -103,13 +116,13 @@ export function Composer({ draftKey, loadReferences, name, conversation, running
   const multi = text.includes('\n') || text.length > 80 || photos.length > 0
   const label = t('Message {name}', { name })
   const input = (
-    <HighlightedBotInput {...mentions.inputProps} value={text} bots={bots} everyone={everyone} selected={draft.selections} p={p}
+    <HighlightedBotInput {...mentions.inputProps} value={text} editable={!phone.busy} bots={bots} everyone={everyone} selected={draft.selections} p={p}
       placeholder={label} placeholderTextColor={conversation ? p.ink2 : p.ink3}
       accessibilityLabel={label} multiline onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); mentions.close() }}
       style={[styles.input, conversation ? styles.conversationInput : { paddingLeft: canAttach ? 2 : 6 }, { color: p.ink }]} />
   )
   const attach = canAttach ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('Add photos')} onPress={() => void pick()} hitSlop={6}
+    <Pressable accessibilityRole="button" accessibilityLabel={t('Add photos')} disabled={phone.busy} onPress={() => void pick()} hitSlop={6}
       style={[styles.attach, conversation && [styles.conversationAttach, { backgroundColor: p.hover }]]}>
       <PlusIcon size={20} color={p.ink2} />
     </Pressable>
@@ -120,7 +133,7 @@ export function Composer({ draftKey, loadReferences, name, conversation, running
       <ClockIcon size={16} color={p.ink2} /><Text style={[typeScale.caption, { color: p.ink2 }]}>{t('Queue')}</Text>
     </Pressable>
   ) : null
-  const primary = running && canStop && !ready && !commandWithRefs
+  const primary = running && canStop && !ready && !commandWithRefs && !phone.busy
     ? <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} onPress={onStop} hitSlop={6}
         style={[styles.send, { backgroundColor: p.accent }]}>
         <StopIcon size={14} />
@@ -134,6 +147,7 @@ export function Composer({ draftKey, loadReferences, name, conversation, running
       </Pressable>
   return (
     <View style={[conversation && styles.conversationSeat, { marginBottom: bottom }]}>
+      {phone.controls}
       {pickError !== null ? <Text style={[typeScale.small, { color: p.danger, textAlign: 'center', marginBottom: 4 }]}>{pickError}</Text> : null}
       <View style={[conversation ? styles.conversationCard : [styles.card, { borderRadius: multi ? radius.composerLong : radius.composer }],
         { backgroundColor: p.card, borderColor: conversation && focused ? p.accent : p.line2 }]}>

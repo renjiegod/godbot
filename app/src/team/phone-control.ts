@@ -18,6 +18,7 @@ interface Next { paused: boolean; command?: ControlCommand }
 export type Operation = 'pause' | 'resume' | 'stop'
 export interface PhoneActivity { paused: boolean; action: string; count: number }
 interface PumpDeps {
+  supportsPausedResult?: boolean
   rpc: <T>(method: string, params: unknown) => Promise<T>
   execute: (command: ControlCommand) => Promise<ControlReply>
   local: (op: Operation | 'beat') => Promise<boolean>
@@ -74,6 +75,7 @@ export function phonePump(options: PhoneOptions, grantId: string, expires: numbe
     if (!valid()) { stop('expired'); return }
     const epoch = ++version
     paused = true
+    action = ''
     publish()
     changing = changing.then(async () => {
       if (stopped) return
@@ -116,11 +118,30 @@ export function phonePump(options: PhoneOptions, grantId: string, expires: numbe
         const ttlMs = Math.min(receipt.ttlMs, cmd.ttlMs) - elapsed
         if (!receipt.ok || !valid() || epoch !== version || paused || elapsed < 0 ||
             !Number.isSafeInteger(ttlMs) || ttlMs <= 0) return stop('interrupted')
-        const answer = await deps.execute({ ...cmd, ttlMs })
+        let answer = await deps.execute({ ...cmd, ttlMs })
         if (!valid()) break
         if (epoch !== version) continue
-        if (cmd.action === 'handoff' || answer.result?.paused === true) paused = true
-        await deps.rpc('control.result', { grantId, id: cmd.id, ok: answer.ok, error: answer.error, result: answer.result })
+        if (cmd.action === 'open' && answer.ok && (answer.result?.opened !== cmd.args.package || answer.result?.foreground !== true)) {
+          answer = { ok: false, error: 'Launch requested but foreground not confirmed. Do not retry automatically.' }
+        }
+        const report = { grantId, id: cmd.id, ok: answer.ok, error: answer.error, result: answer.result }
+        if (cmd.action === 'handoff' || answer.result?.paused === true) {
+          // Native has already paused. Keep a quick tap on Resume behind
+          // this receipt, including the separate pause required on old hosts.
+          paused = true
+          action = ''
+          changing = changing.then(async () => {
+            if (!valid()) return
+            await deps.rpc('control.result', report)
+            if (!deps.supportsPausedResult && cmd.action !== 'handoff' && valid()) {
+              await deps.rpc('control.pause', { grantId })
+            }
+          })
+          publish()
+          await changing
+        } else {
+          await deps.rpc('control.result', report)
+        }
         if (answer.ok) count++
         action = ''
         publish()
