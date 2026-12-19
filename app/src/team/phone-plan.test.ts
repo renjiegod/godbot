@@ -118,3 +118,46 @@ test('new screen requests grant view only, active screen and handoff requests re
   await submitChatPlan('auto', false, deps)
   assert.deepEqual(log, [{ phonePlanId: 'one' }, { phonePlanId: 'one' }])
 })
+
+test('an adaptive task and its follow-up stay in the one approved app', async () => {
+  const { log, deps, plan } = fixture({ action: 'agent', write: true })
+  const send = { phonePlanId: 'one', phonePackage: notes.package }
+  await submitChatPlan('auto', false, deps)
+  assert.deepEqual(log.splice(0), [['choose', [notes]], ['start', 'one', notes.package, 'control'], send])
+  plan.active = true
+  plan.apps = [notes.package]
+  plan.query = ''
+  plan.followUp = true
+  await submitChatPlan('auto', false, deps)
+  assert.deepEqual(log.splice(0), [send])
+  plan.query = other.name
+  await assert.rejects(submitChatPlan('phone', false, deps))
+  plan.apps.push(other.package)
+  await assert.rejects(submitChatPlan('phone', false, deps))
+  plan.apps = [other.package]
+  plan.mode = 'view'
+  await assert.rejects(submitChatPlan('phone', false, deps))
+  plan.mode = 'control'
+  plan.write = false
+  await assert.rejects(submitChatPlan('phone', false, deps))
+  assert.deepEqual(log, [])
+})
+
+test('a launcher name joined to a goal replaces only an unsubmitted plan', async () => {
+  const { log, deps, plan } = fixture({ query: '小红书挑几篇文章' })
+  deps.agentText = '打开小红书挑几篇文章'
+  deps.plan = async (_, asGoal) => asGoal ? { ...plan, planId: 'two', action: 'agent', write: true } : plan
+  await submitChatPlan('auto', false, deps)
+  assert.deepEqual(log, [['choose', [notes]], ['start', 'two', notes.package, 'control'], { phonePlanId: 'two', phonePackage: notes.package }])
+})
+
+test('a newly mentioned app cannot silently borrow the last app, ambiguous goals require a choice', async () => {
+  const { log, deps, plan } = fixture({ action: 'agent', query: '', followUp: true, active: true, write: true, apps: [other.package] })
+  deps.agentText = '在小红书搜 AI'
+  await assert.rejects(submitChatPlan('auto', false, deps))
+  assert.deepEqual(log, [])
+  deps.agentText = '看看这里的文章'
+  plan.followUp = false
+  await submitChatPlan('phone', false, deps)
+  assert.deepEqual(log, [['choose', [other]], { phonePlanId: 'one', phonePackage: other.package }])
+})

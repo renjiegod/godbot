@@ -14,8 +14,8 @@ import (
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
-// The phone executor owns the entire step. It does not start a CLI, use a
-// browser or let screen text choose further actions. Recovered input, edited
+// The phone executor owns the entire step. It cannot run the general
+// computer executor, even for follow-ups. Recovered input, edited
 // queues and mixed-origin batches cannot replay an old action.
 func (r *Runtime) phoneStep(ctx context.Context, step *turns.Step) (bool, error) {
 	if r.cfg.mobileDevice == "" {
@@ -60,6 +60,9 @@ func (r *Runtime) phoneStep(ctx context.Context, step *turns.Step) (bool, error)
 		}
 		return reply("请在关联的 Android 手机私聊里确认操作。电脑端不能使用手机授权。")
 	case task == "help":
+		if bareDevice.MatchString(text) {
+			return reply("目标是这部 Android 手机。请发完整任务，例如「打开小红书，找几篇 AI 相关笔记并拟评论」。不会自动重放之前的操作。")
+		}
 		return reply("请指定手机操作，例如「打开小红书」「打开记事本，然后读屏」「打开记事本，点击搜索」。最多六步。若要操作电脑，请明确指定电脑或网页。")
 	case task == "package":
 		return reply("当前手机端仅支持按已授权的包名打开应用。请更新 Android 客户端以按应用名称选择。")
@@ -77,6 +80,9 @@ func (r *Runtime) phoneStep(ctx context.Context, step *turns.Step) (bool, error)
 			return reply("手机已断开。请在手机工作台重新连接并确认操作。")
 		}
 		return reply("本条消息没有有效的手机授权。请在 Android 当前私聊确认，或打开「聊天工具 → 手机操控」，检查无障碍、选择应用并解锁，随后重新发送。")
+	}
+	if p.agent {
+		return reply(r.executePhoneAgent(ctx, step, b, p))
 	}
 	return reply(r.executePhonePlan(ctx, step, b, p))
 }
@@ -96,27 +102,16 @@ func (r *Runtime) executePhonePlan(ctx context.Context, step *turns.Step, b phon
 			case <-time.After(350 * time.Millisecond):
 			}
 		}
-		op := *phoneOp("phone_" + a.name)
-		call := agent.ToolCall{SessionID: step.SessionID, Turn: step.Turn, Step: step.Number, CallID: r.cfg.NewID(), Name: "phone_" + a.name, Arguments: mustJSON(a.args)}
-		result, err := r.set.RunPhoneStep(ctx, call, func(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-			return r.phoneTool(ctx, call, b, op)
-		})
-		if err != nil || result.IsError {
-			reason := agent.ResultText(result)
-			if err != nil {
-				reason = err.Error()
-			}
-			lines = append(lines, fmt.Sprintf("手机操作在第 %d 步停止。%s", i+1, phoneReason(reason)))
-			break
-		}
-		var data object
-		if json.Unmarshal([]byte(agent.ResultText(result)), &data) != nil {
-			lines = append(lines, "手机回执无法确认，已停止。")
+		data, problem := r.runPhoneAction(ctx, step, b, a)
+		if problem != "" {
+			lines = append(lines, fmt.Sprintf("手机操作在第 %d 步停止。%s", i+1, problem))
 			break
 		}
 		switch a.name {
 		case "open":
 			lines = append(lines, "已确认 "+p.query+" 在 Android 手机前台。")
+			redact := r.storedSecretRedactor()
+			r.phoneControl.rememberTask(b, redact(p.text), redact(lines[0]))
 		case "screen":
 			var labels []string
 			for _, node := range objects(data["nodes"]) {
@@ -168,4 +163,27 @@ func phoneReason(reason string) string {
 		return "未收到手机回执，请检查结果。没有自动重试。"
 	}
 	return reason
+}
+
+// All phone actions pass through the same policy, revocation and receipt checks.
+func (r *Runtime) runPhoneAction(ctx context.Context, step *turns.Step, b phoneBinding, a phoneAction) (object, string) {
+	op := phoneOp("phone_" + a.name)
+	if op == nil || ctx.Err() != nil {
+		return nil, "手机操作已停止。"
+	}
+	call := agent.ToolCall{SessionID: step.SessionID, Turn: step.Turn, Step: step.Number, CallID: r.cfg.NewID(), Name: "phone_" + a.name, Arguments: mustJSON(a.args)}
+	result, err := r.set.RunPhoneStep(ctx, call, func(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+		return r.phoneTool(ctx, call, b, *op)
+	})
+	if err != nil {
+		return nil, phoneReason(err.Error())
+	}
+	if result.IsError {
+		return nil, phoneReason(agent.ResultText(result))
+	}
+	var data object
+	if json.Unmarshal([]byte(agent.ResultText(result)), &data) != nil || data == nil {
+		return nil, "手机回执无法确认，已停止。"
+	}
+	return data, ""
 }

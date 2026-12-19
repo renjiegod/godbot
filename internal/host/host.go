@@ -359,6 +359,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	})
 	r.history = newExecHistory(r)
 	r.local = newLocalAgents(r)
+	r.phoneControl.decide = r.local.exec.PhoneDecision
 	r.terminals = newBotTerminals(r)
 	viaLocal.local = r.local
 	r.engine = turns.New(turns.Config{

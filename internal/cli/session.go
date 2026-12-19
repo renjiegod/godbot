@@ -40,10 +40,11 @@ type Launch struct {
 	Command string
 	Args    []string
 	// Env merges over the minimal environment.
-	Env     map[string]string
-	Account *Account
-	guest   *sandbox.Execution
-	grants  map[string]string // private to a single conversation; never serialized
+	Env      map[string]string
+	Account  *Account
+	guest    *sandbox.Execution
+	grants   map[string]string // private to a single conversation; never serialized
+	phoneCwd string            // set only for a fresh, tool-free phone decision engine
 }
 
 // OpenOptions opens one CLI conversation.

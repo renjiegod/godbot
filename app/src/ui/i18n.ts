@@ -85,6 +85,8 @@ const MOBILE_ZH: Record<string, string> = {
   'Read text for up to 10 minutes.': '允许读取应用文字，最长 10 分钟。',
   'Read text and operate this app for up to 10 minutes.': '允许读取文字并操作此应用，最长 10 分钟。',
   'Screen text may reach the model and chat history. Pause or stop with the floating bar.': '屏幕文字可能发给模型并进入聊天记录，可用悬浮条暂停或停止。',
+  'The Agent reads each page to decide what to do next in this app. You send any comments yourself.': 'Agent 会根据页面内容决定在这个应用里的下一步操作。评论由你亲自发送。',
+  'Stop phone control and choose one app for this task.': '请先停止手机操控，再为本次任务选择一个应用。',
   'The selected app must be in front. You can ask to open it and read its screen together.': '目标应用需在前台。也可以在一条消息中要求先打开应用，再读屏。',
   'Enable Godbot phone control in Accessibility. Return to this chat and send again.': '请在无障碍设置中启用 Godbot 手机操控，回到此对话后重新发送。',
   'Search apps': '搜索应用',

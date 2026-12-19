@@ -19,18 +19,28 @@ internal class PhonePage private constructor(
   val window: Int,
   val bounds: Rect,
   val key: String,
-  private val nodes: List<Item>
+  private val nodes: List<Item>,
+  private val group: Map<AccessibilityNodeInfo, List<AccessibilityNodeInfo>>
 ) {
-  private data class Item(val node: AccessibilityNodeInfo, val label: String, val rect: Rect, val clickable: AccessibilityNodeInfo?)
+  private data class Item(val node: AccessibilityNodeInfo, val label: String, val rect: Rect, val buttons: List<AccessibilityNodeInfo>) {
+    val clickable get() = buttons.lastOrNull()
+  }
 
   companion object {
     private val privateContent = Regex(
       "(?i)password|passcode|verification[ _-]?code|security[ _-]?code|one[ -]time (pin|code)|\\botp\\b|\\bpin\\b|\\bcvv\\b|credit card|card number|approve payment|sign[ _-]?in|log[ _-]?in|checkout|payment|bank transfer|密[码碼]|口令|驗證碼|验证码|動態碼|动态码|安全[码碼]|支付|付款|转账|轉帳|轉賬|銀行卡|银行卡|登入|登录|登錄|登陆|指[纹紋]|权限请求|要求權限"
     )
     private val privateNumber = Regex("([0-9]{4,8}|([0-9][ -]?){13,19})")
-    private val consequential = Regex(
-      "(?i)send|submit|confirm|authori[sz]e|approve|grant|allow|install|publish|delete|(?:^|[^a-z])(post|remove|erase|pay)(?:$|[^a-z])|purchase|buy now|place order|subscribe|sign up|sign out|發送|发送|提交|确认|確認|同意|允许|允許|授權|授权|安装|安裝|发布|發[布佈]|发表|發表|发帖|發帖|刪除|删除|移除|清空|购买|購買|下[单單]|订阅|訂閱|注册|註冊"
-    )
+
+    private fun labels(node: AccessibilityNodeInfo): List<String> {
+      val hint = if (Build.VERSION.SDK_INT >= 26) node.hintText else null
+      return listOfNotNull(node.text, node.contentDescription, hint).map { it.toString().trim() }.filter { it.isNotEmpty() }.distinct()
+    }
+
+    private fun controlText(node: AccessibilityNodeInfo): PhoneControlText {
+      val actions = node.actionList.filter { it.id == AccessibilityNodeInfo.ACTION_CLICK || it.id == AccessibilityNodeInfo.ACTION_SET_TEXT }
+      return PhoneControlText(labels(node), node.viewIdResourceName, actions.mapNotNull { it.label?.toString() })
+    }
 
     fun checkSensitive(text: String) {
       if (privateContent.containsMatchIn(text)) throw PhoneRefusal("Sensitive screen. Hand control to the user.", true)
@@ -74,30 +84,33 @@ internal class PhonePage private constructor(
       val bounds = Rect().also { w.getBoundsInScreen(it) }
       if (bounds.isEmpty) throw PhoneRefusal("The window has no visible area.")
       val list = mutableListOf<Item>()
+      val group = mutableMapOf<AccessibilityNodeInfo, MutableList<AccessibilityNodeInfo>>()
       val signature = MessageDigest.getInstance("SHA-256")
       signature.update((pkg + "/" + w.id + "/" + bounds.toShortString()).toByteArray())
       var inspected = 0
-      fun visit(n: AccessibilityNodeInfo, parent: AccessibilityNodeInfo?, depth: Int) {
+      fun visit(n: AccessibilityNodeInfo, parents: List<AccessibilityNodeInfo>, depth: Int) {
         if (++inspected > 450 || depth > 40) throw PhoneRefusal("This page is too complex to inspect safely. Hand off to the user.")
         if (Build.VERSION.SDK_INT < 33 && !n.refresh()) throw PhoneRefusal("The screen is updating. Read again.")
         if (n.windowId != w.id || n.packageName?.toString()?.let { it != pkg } == true) throw PhoneRefusal("Window changed.")
         if (protected(n)) throw PhoneRefusal("Private field. Hand control to the user.", true)
-        val hint = if (Build.VERSION.SDK_INT >= 26) n.hintText else null
-        val parts = listOfNotNull(n.text, n.contentDescription, hint).map { it.toString().trim() }.filter { it.isNotEmpty() }.distinct()
-        val content = parts.joinToString(" · ")
+        val content = labels(n).joinToString(" · ")
         checkSensitive(content + " " + (n.viewIdResourceName ?: ""))
         val rect = Rect().also { n.getBoundsInScreen(it) }
-        val clickable = if (n.isClickable && n.isEnabled && n.isVisibleToUser) n else parent
-        if (n.isVisibleToUser && rect.intersect(bounds) && (content.isNotEmpty() || n.isEditable || n.isClickable || n.isScrollable)) {
-          val label = content.take(160)
-          signature.update((n.className.toString() + ":" + n.viewIdResourceName + ":" + label + ":" + rect.toShortString() + ":" + n.isEnabled).toByteArray())
-          list.add(Item(n, label, rect, clickable))
+        val buttons = if (n.isClickable && n.isEnabled && n.isVisibleToUser) parents + n else parents
+        if (n.isVisibleToUser && rect.intersect(bounds)) {
+          // Unlabelled child icons may still identify an action by resource ID.
+          buttons.lastOrNull()?.let { group.getOrPut(it) { mutableListOf() }.add(n) }
+          if (content.isNotEmpty() || n.isEditable || n.isClickable || n.isScrollable) {
+            val label = content.take(160)
+            signature.update((n.className.toString() + ":" + n.viewIdResourceName + ":" + label + ":" + rect.toShortString() + ":" + n.isEnabled).toByteArray())
+            list.add(Item(n, label, rect, buttons))
+          }
         }
-        for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, clickable, depth + 1) }
+        for (i in 0 until n.childCount) n.getChild(i)?.let { visit(it, buttons, depth + 1) }
       }
-      visit(root, null, 0)
+      visit(root, emptyList(), 0)
       val key = signature.digest().take(8).joinToString("") { "%02x".format(it) }
-      return PhonePage(pkg, w.id, bounds, key, list)
+      return PhonePage(pkg, w.id, bounds, key, list, group)
     }
   }
 
@@ -135,11 +148,15 @@ internal class PhonePage private constructor(
       throw PhoneRefusal("Control unavailable. Read the window again.")
     }
     if (protected(node)) throw PhoneRefusal("Private field. Hand control to the user.", true)
-    val caption = nodes.filter { it.clickable == node || it.node == node }.joinToString(" ") { it.label }
-    val latest = listOfNotNull(node.text, node.contentDescription, node.viewIdResourceName).joinToString(" ")
-    checkSensitive(latest)
-    if (consequential.containsMatchIn(caption + " " + latest) ||
-        text == null && caption.isBlank()) {
+    // Re-check the untruncated labels and resource IDs on the resolved
+    // action, including its enclosing buttons and their non-clickable icons.
+    // Selecting a child by page ID must not bypass a parent button's policy.
+    val controls = (group[node].orEmpty() + node).distinct().map { controlText(it) }
+    val parents = item.buttons.filter { it != node }.map { controlText(it) }
+    for (control in controls + parents) {
+      checkSensitive((control.labels + control.actions + control.resource.orEmpty()).joinToString(" "))
+    }
+    if (PhoneActionGuard.requiresUser(controls, typing = text != null, parents = parents)) {
       throw PhoneRefusal("This action requires the user.", true)
     }
     val ok = if (text != null) {

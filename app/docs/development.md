@@ -78,6 +78,8 @@ Pass `-- --grant` in English for the optional phone-only control check. Use a di
 
 For the in-chat control path, use a dedicated Pixel 6 AVD named `gb683-*` with the test PIN below and the offline test notebook installed. Run `npm run e2e:mobile-workbench -- --grant` in English. This variant resets the app, enables the Godbot accessibility service on the test emulator, confirms in chat and checks Android foreground, screen text, an input, a tap and the updated screen against the isolated host database. Add `--account` to use account pairing. Keep personal devices and personal data out of this test.
 
+Add `--agent` to `--grant` to run a scripted Codex app-server with a real Android accessibility service. The isolated fixture checks the tool restrictions before receiving a page. It taps a visible notebook control, verifies the new heading and answers an automatic follow-up in the same grant. The regular chat fixture must never see the phone page.
+
 ## Test phone control
 
 Use an isolated English Pixel 6 emulator (1080 × 2400, API 32, 35 or 36). The test driver checks the emulator flag and expects the corresponding disposable AVD name `gb666-api32`, `gb666-api35` or `gb666-api36`. It types a fixed test PIN and can put the screen to sleep. Keep personal accounts and data off the AVD.

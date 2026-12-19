@@ -53,12 +53,14 @@ export async function phoneInfo(host: string): Promise<PhoneInfo> {
   return info
 }
 
-export async function planPhoneMessage({ host, botId, sessionId }: PhoneChat, text: string, target: ChatTarget) {
+export async function planPhoneMessage({ host, botId, sessionId }: PhoneChat, text: string, target: ChatTarget, asGoal = false) {
   const client = clientFor(host)
   const method = teamMethod(client, 'control.plan')
   if (method !== 'mobile.control.plan' || !canPlan(linkManager.snapshot().hello?.capabilities)) throw Error(t('Connection changed'))
   await phoneInfo(host)
-  const plan = await client.rpc<PlanResponse>(method, { botId, sessionId, text, target, requestId: randomUUID() })
+  const agent = linkManager.snapshot().hello?.capabilities.includes('phone-agent-v1')
+  const plan = await client.rpc<PlanResponse>(method, { botId, sessionId, text, target, requestId: randomUUID(), ...(agent ? { agent, asGoal } : {}) })
+  if (plan.target === 'phone' && plan.action === 'agent' && !agent) throw Error(t('Connection changed'))
   if (clientFor(host) !== client) throw Error(t('Connection changed'))
   if (plan.target === 'phone' && plan.action !== 'help' && plan.action !== 'handoff') {
     if (plan.active && (active?.host !== host || active.botId !== botId || Date.now() >= active.expires)) {

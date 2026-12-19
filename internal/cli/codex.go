@@ -86,7 +86,11 @@ func (c *codexProto) startPeer() (*peer, error) {
 	if err != nil {
 		return nil, err
 	}
-	proc, err := startProcess(procSpec{Path: bin, Args: args, Env: env, SignalFirst: true})
+	dir := c.engine.Launch.phoneCwd
+	if dir != "" {
+		args = phoneCodexArgs(args)
+	}
+	proc, err := startProcess(procSpec{Path: bin, Args: args, Env: env, Dir: dir, SignalFirst: true})
 	if err != nil {
 		return nil, coded(CodeExit, fmt.Sprintf("%s could not start: %v", name, err))
 	}
@@ -292,7 +296,7 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			// Godbot's own team server sends its calls through the team tools; only a
 			// transport failure that never reached it is the CLI's to show.
 			present := func(raw json.RawMessage) bool { return len(raw) > 0 && string(raw) != "null" }
-			if kind == "mcpToolCall" && decode[string](item["server"]) == codexMCPServer &&
+			if c.engine.Launch.phoneCwd == "" && kind == "mcpToolCall" && decode[string](item["server"]) == codexMCPServer &&
 				(started || !present(item["error"]) || present(item["result"])) {
 				break
 			}
@@ -516,6 +520,10 @@ type codexRequestParams struct {
 // Requests, surfaced in wire order and answered when the person does; an approval
 // for Godbot's own team server is given here.
 func (c *codexProto) onRequest(method string, raw json.RawMessage, respond func(any, error)) {
+	if c.engine.Launch.phoneCwd != "" {
+		respond(nil, errPhoneDecision)
+		return
+	}
 	params := decode[codexRequestParams](raw)
 	c.mu.Lock()
 	thread := c.threadOf(params.ThreadID)
@@ -880,7 +888,12 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 	for key, value := range params {
 		start[key] = value
 	}
-	if o.Instructions != "" {
+	if c.engine.Launch.phoneCwd != "" {
+		if err := preparePhoneCodex(ctx, p, start, o); err != nil {
+			c.drop(thread)
+			return nil, err
+		}
+	} else if o.Instructions != "" {
 		start["developerInstructions"] = withOwnInstructions(o.Instructions, c.ownInstructions(ctx, p, o.Cwd))
 	}
 	if o.Ephemeral {
@@ -903,6 +916,12 @@ func (c *codexProto) open(ctx context.Context, o OpenOptions, push func(rawEvent
 	if thread.threadID == "" {
 		c.drop(thread)
 		return nil, errors.New("codex did not name the new thread")
+	}
+	if c.engine.Launch.phoneCwd != "" {
+		if err := verifyPhoneCodex(ctx, p, thread.threadID, reply); err != nil {
+			c.drop(thread)
+			return nil, err
+		}
 	}
 	c.remember(thread, reply)
 	return thread, nil
@@ -1015,6 +1034,9 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 		return coded(CodeExit, t.proto.engine.Def.Name+" connection closed")
 	}
 	params := map[string]any{"threadId": t.nativeID(), "input": codexInput(input)}
+	if t.proto.engine.Launch.phoneCwd != "" {
+		params["environments"] = []any{}
+	}
 	// The app-server takes the level per turn and keeps it for the next ones.
 	if effort != "" {
 		params["effort"] = effort
