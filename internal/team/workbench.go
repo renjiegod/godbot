@@ -85,6 +85,33 @@ func WithHelloCapability(reply Reply, capability string) Reply {
 // ServeWorkbench bounds what even a modified controller can request. The device's
 // saved enrollment on this computer is the authority for reaching this path.
 func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Request) Reply, req Request) Reply {
+	return serveWorkbench(ctx, call, req, false)
+}
+
+// PhoneWorkbenchAction identifies the extra session operations available
+// exclusively to the local browser. Do not advertise these to remote peers.
+func PhoneWorkbenchAction(endpoint string) bool {
+	switch endpoint {
+	case "bot-fork-part", "resume", "bot-goal-command", "bot-goal-control", "conversation-references", "send-with-references",
+		"side-ask", "side-cancel":
+		return true
+	}
+	return false
+}
+
+// ServePhoneWorkbench uses the original team's validation for owner operations.
+// The scoped gateway handles the remaining requests without a phone identity.
+func (s *Service) ServePhoneWorkbench(ctx context.Context, req Request) Reply {
+	if !s.mobileWorkspace || PhoneDevice(ctx) != "" || WorkbenchSession(ctx) {
+		return Failure("bot/forbidden", "Open this phone workspace on the execution computer.")
+	}
+	if PhoneWorkbenchAction(req.Endpoint) {
+		return s.Call(ctx, BrowserOwner, req)
+	}
+	return serveWorkbench(ctx, s.Call, req, true)
+}
+
+func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Request) Reply, req Request, phoneWorkspace bool) Reply {
 	if WorkbenchCapability(req.Endpoint) == "" {
 		return Failure("bot/forbidden", "This operation is outside the workbench grant.")
 	}
@@ -202,6 +229,11 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		}
 		if fullControls {
 			addWorkbenchControls(view, state)
+			if phoneWorkspace {
+				for _, field := range []string{"sessionForks", "forkModes", "botGoals", "botGoalWaits", "sideChats"} {
+					view[field] = state[field]
+				}
+			}
 		}
 		if display {
 			view["capabilities"] = append(stringsOf(view["capabilities"]), workbenchSyncCapability, workbenchMarkdownImagesCapability)

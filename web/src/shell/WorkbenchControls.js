@@ -24,7 +24,7 @@ function Tool({ label, icon, action, disabledReason, className = 'bt-icon-btn' }
 }
 
 export function WorkbenchHeader({ bot, room, sessionId, roster, actions, useSessions, details, launchSessions, opening, title, board, canOperate, call, callMachine, peerName }) {
-  const computer = h(Tool, { label: m('Terminal & desktop'), icon: 'monitor', action: launchSessions, disabledReason: opening ? t('Connecting…') : undefined })
+  const computer = launchSessions && h(Tool, { label: m('Terminal & desktop'), icon: 'monitor', action: launchSessions, disabledReason: opening ? t('Connecting…') : undefined })
   if (board) return h('div', { className: 'gb-remote-board-tools' }, computer)
   const name = room?.name || bot?.name || title
   const currentTitle = conversationTitle(sessionId, { bot, room, roster, title: roster.partTitles?.[sessionId] })

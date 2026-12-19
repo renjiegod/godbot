@@ -21,7 +21,7 @@ var mobileHomeKey = regexp.MustCompile(`^[0-9a-f]{64}$`)
 // The desktop owner can manage the Bot on its execution computer. Do not
 // expose a child team, its chat, device grants or credentials to the desktop
 // roster (which is also visible to other phones and workbenches).
-func (r *Runtime) phoneBotSettings(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
+func (r *Runtime) phoneBots(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
 	if caller != team.BrowserOwner || r.cfg.AccountPhone == nil || team.PhoneDevice(ctx) != "" || team.WorkbenchSession(ctx) {
 		return team.Failure("bot/forbidden", "Manage mobile Bots in the local workbench.")
 	}
@@ -36,8 +36,15 @@ func (r *Runtime) phoneBotSettings(ctx context.Context, caller team.Caller, endp
 	if endpoint == "phone-bots" {
 		return listPhoneBots(ctx, root)
 	}
-	key, id, version := str(body["workspace"]), str(body["id"]), str(body["version"])
-	if !mobileHomeKey.MatchString(key) || id == "" || version == "" {
+	key := str(body["workspace"])
+	if !mobileHomeKey.MatchString(key) {
+		return reply(nil, invalid("Select a mobile workbench."))
+	}
+	if endpoint == "phone-workbench" {
+		return r.phoneWorkbench(ctx, key, body)
+	}
+	id, version := str(body["id"]), str(body["version"])
+	if id == "" || version == "" {
 		return reply(nil, invalid("Select a mobile Bot and refresh its settings."))
 	}
 	patch, err := phoneBotPatch(obj(body["changes"]))
@@ -230,4 +237,25 @@ func (r *Runtime) editPhoneBot(ctx context.Context, root, key, version string, p
 		return reply(nil, err)
 	}
 	return team.Success(phoneBotView(key, updated))
+}
+
+// phoneWorkbench never joins the desktop roster or its feed. Reuse the
+// conversation gateway for scoped reads, session checks and send receipts.
+// No browser request supplies a device ID or inherits a phone control grant.
+func (r *Runtime) phoneWorkbench(ctx context.Context, key string, body object) team.Reply {
+	endpoint := str(body["endpoint"])
+	payload := obj(body["payload"])
+	if body["payload"] != nil && payload == nil {
+		return reply(nil, invalid("Invalid mobile workbench parameters."))
+	}
+	// Reject unsupported requests before starting an offline workspace.
+	if !team.PhoneWorkbenchAction(endpoint) && team.WorkbenchCapability(endpoint) == "" {
+		return team.Failure("bot/forbidden", "This action is unavailable in the mobile workbench.")
+	}
+	entry, err := r.acquireMobileHome(ctx, key, nil)
+	if err != nil {
+		return team.Failure("bot/unavailable", "Could not open this mobile workbench.")
+	}
+	defer r.mobile.calls.Done()
+	return entry.Service.ServePhoneWorkbench(ctx, team.Request{Endpoint: endpoint, Payload: mustJSON(payload)})
 }

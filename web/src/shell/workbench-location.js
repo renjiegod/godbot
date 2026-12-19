@@ -2,6 +2,8 @@ import { parseWorkspaceHash, workspaceChatHash, workspaceHash } from '../../../s
 
 const locationEvent = 'godbot:location'
 const remotePrefix = workspaceHash + '/remote'
+const phonePrefix = workspaceHash + '/phone'
+const phonePattern = /^[a-f0-9]{64}$/
 const peerPattern = /^d-[A-Za-z0-9_-]{22}$/
 const panels = new Set(['workbenches', 'desktop', 'cluster', 'remote-session', 'inbox', 'transfer'])
 const localPanels = new Set(['inbox', 'transfer'])
@@ -11,7 +13,9 @@ export function parseWorkbenchLocation(href) {
   const url = new URL(href)
   const hash = url.hash || workspaceHash
   const isRemote = hash === remotePrefix || hash.startsWith(remotePrefix + '/')
-  const [peerId, ...segments] = isRemote ? hash.slice(remotePrefix.length + 1).split('/') : []
+  const isPhone = hash === phonePrefix || hash.startsWith(phonePrefix + '/')
+  const prefix = isRemote ? remotePrefix : isPhone ? phonePrefix : ''
+  const [key, ...segments] = prefix ? hash.slice(prefix.length + 1).split('/') : []
   const panel = url.searchParams.get('panel')
   const cluster = url.searchParams.get('cluster')
   const clusterCard = url.searchParams.get('clusterCard')
@@ -19,9 +23,12 @@ export function parseWorkbenchLocation(href) {
 
   return {
     isRemote,
-    peerId: peerPattern.test(peerId ?? '') ? peerId : '',
-    hash: isRemote ? workspaceHash + (segments.length ? '/' + segments.join('/') : '') : hash,
-    panel: panels.has(panel) && (isRemote ? !localPanels.has(panel) : panel !== 'remote-session') ? panel : '',
+    peerId: isRemote && peerPattern.test(key) ? key : '',
+    // An invalid phone link stays on the phone surface. Never interpret its
+    // inner Bot or conversation ID against the desktop roster.
+    ...(isPhone ? { isPhone, workspace: phonePattern.test(key) ? key : '' } : {}),
+    hash: prefix ? workspaceHash + (segments.length ? '/' + segments.join('/') : '') : hash,
+    panel: !isPhone && panels.has(panel) && (isRemote ? !localPanels.has(panel) : panel !== 'remote-session') ? panel : '',
     cluster: panel === 'cluster' && clusterTabs.has(cluster) ? cluster : 'workers',
     clusterCard: panel === 'cluster' && !isRemote && /^GB-[1-9]\d*$/.test(clusterCard ?? '') ? clusterCard : '',
     device: panel === 'desktop' && (device === 'local' || peerPattern.test(device ?? '')) ? device : '',
@@ -30,6 +37,11 @@ export function parseWorkbenchLocation(href) {
 
 export function remoteWorkbenchHash(peerId, hash = workspaceHash) {
   return remotePrefix + '/' + peerId + hash.slice(workspaceHash.length)
+}
+
+export function phoneWorkbenchHash(workspace, hash = workspaceHash) {
+  if (!phonePattern.test(workspace)) return phonePrefix
+  return phonePrefix + '/' + workspace + hash.slice(workspaceHash.length)
 }
 
 // A conversation ID follows its changing head. An explicit part URL stays on that part.

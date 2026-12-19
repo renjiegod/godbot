@@ -150,13 +150,18 @@ html, body, #root {
   color: var(--bt-ink);
 }
 [data-phone-bots] span { flex: 1; text-align: start; }
+.gb-phone-bot-entry { display: flex; align-items: center; gap: 8px; }
 .gb-phone-bot-row.bt-btn {
+  flex: 1;
+  min-width: 0;
   padding: 10px 12px;
   gap: 12px;
   text-align: start;
   white-space: normal;
 }
-.gb-phone-bot-row .bt-set-copy { flex: 1; }
+.gb-phone-bot-row .bt-set-copy { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gb-phone-workspace { color: var(--bt-ink-2); font-size: 12px; padding: 8px; }
+[data-phone-back] { display: inline-flex; gap: 8px; }
 .gb-phone-bot-heading, .gb-phone-toggle {
   display: flex;
   gap: 8px;

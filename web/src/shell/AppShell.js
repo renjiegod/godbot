@@ -27,11 +27,12 @@ import { ClusterButton } from './ClusterButton.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { createLocalNavigation } from './local-navigation.js'
-import { navigateWorkbench, parseWorkbenchLocation, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation } from './workbench-location.js'
+import { navigateWorkbench, parseWorkbenchLocation, phoneWorkbenchHash, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation, workbenchChatHash } from './workbench-location.js'
 
 export { applyColorScheme, readColorSchemePref }
 
 const LazyRemoteWorkspace = lazy(() => import('./RemoteWorkspace.js').then(mod => ({ default: mod.RemoteWorkspace })))
+const LazyPhoneWorkspace = lazy(() => import('./RemoteWorkspace.js').then(mod => ({ default: mod.PhoneWorkspace })))
 const LazyWorkspaceReview = lazy(() => import('./WorkspaceReview.js').then(mod => ({ default: mod.WorkspaceReview })))
 
 const WIDE_SLOT_PROPS = Object.freeze({ wide: true })
@@ -239,6 +240,18 @@ export function AppShell(props) {
   const navigateHash = useCallback((hash, options) => navigateWorkbench({ hash }, options), [])
   const navigateRemote = useCallback((hash, options) =>
     navigateHash(remoteWorkbenchHash(route.peerId, hash), options), [navigateHash, route.peerId])
+  const navigatePhone = useCallback((hash, options) => {
+    const current = parseWorkbenchLocation(readWorkbenchLocation())
+    if (current.isPhone && current.workspace === route.workspace) navigateHash(phoneWorkbenchHash(route.workspace, hash), options)
+  }, [navigateHash, route.workspace])
+  const openPhone = useCallback(bot => {
+    const current = parseWorkbenchLocation(readWorkbenchLocation())
+    if (current.isRemote) return
+    navigateWorkbench({
+      hash: phoneWorkbenchHash(bot.workspace, workbenchChatHash(bot.id)), panel: '',
+      localHash: current.isPhone ? undefined : current.hash,
+    })
+  }, [])
   const goLocal = () => {
     const previous = window.history.state?.godbotLocalHash
     const hash = typeof previous === 'string' && previous.startsWith('#') ? previous : '#/godbot'
@@ -254,16 +267,20 @@ export function AppShell(props) {
   }, [])
 
   useLayoutEffect(() => {
-    if (!route.isRemote) return
+    if (!route.isRemote && !route.isPhone) return
     const releaseSurface = installWorkbenchSurfaceStyles()
     const releaseControls = installTeamControlStyles()
     return () => { releaseControls(); releaseSurface() }
-  }, [route.isRemote])
+  }, [route.isRemote, route.isPhone])
 
   // Unmount the local workspace while switched, including its document-level
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
-    route.isRemote
+    route.isPhone ? h(Suspense, {
+      fallback: h(PageLoadingTransition, { variant: 'boot', title: 'Godbot', label: t('Loading…') }),
+    }, h(LazyPhoneWorkspace, {
+      key: route.workspace, workspace: route.workspace, route: route.hash, onNavigate: navigatePhone, onOpen: openPhone, local: goLocal,
+    })) : route.isRemote
       ? (remote ? h(Suspense, {
         fallback: h(PageLoadingTransition, { variant: 'boot', title: remote.name || t('Remote workbench'), label: t('Connecting…') }),
       }, h(LazyRemoteWorkspace, {
@@ -272,7 +289,7 @@ export function AppShell(props) {
         launchSessions: () => setComputerPage('remote-session'),
         route: route.hash, onNavigate: navigateRemote,
       })) : h(RemoteWorkbenchStatus, { route, selection, openPicker, goLocal }))
-      : h(LocalWorkspace, { ...props, client, openPicker, openInbox, openTransfer, hash: route.hash, navigateHash }),
+      : h(LocalWorkspace, { ...props, client, openPhone, openPicker, openInbox, openTransfer, hash: route.hash, navigateHash }),
     h(ComputerControls, { client, route, setPage: setComputerPage, selection, goLocal }))
 }
 
@@ -300,7 +317,7 @@ function RemoteWorkbenchStatus({ route, selection, openPicker, goLocal }) {
     }))
 }
 
-function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPicker, openInbox, openTransfer, hash, navigateHash }) {
+function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPhone, openPicker, openInbox, openTransfer, hash, navigateHash }) {
   const [mounted, setMounted] = useState(false)
   const [phoneBotsOpen, setPhoneBotsOpen] = useState(false)
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
@@ -418,7 +435,7 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
     label: t('Setting up your Main Bot…'),
   })),
   h(SlotOutlet, { slots: ctx.slots, name: 'shell.overlay', baseHooks }),
-  phoneBotsOpen && h(PhoneBotsDialog, { close: () => setPhoneBotsOpen(false) }),
+  phoneBotsOpen && h(PhoneBotsDialog, { close: () => setPhoneBotsOpen(false), onOpen: openPhone }),
   hasReview ? h(Suspense, { fallback: h(PageLoadingTransition, { variant: 'panel', overlay: true, label: t('Loading…') }) },
     h(LazyWorkspaceReview, { state: workspaceReviewState })) : null,
   rosterStore && !mounted ? h(TeamSessionSync, {

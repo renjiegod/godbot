@@ -9,7 +9,7 @@ const noWork = Object.freeze({})
 
 // The paired host has its own stores. An action from that workspace must never
 // fall through to a local team endpoint or change the local conversation's draft.
-export function useWorkbenchSession(peerId, roster, call, refresh) {
+export function useWorkbenchSession(peerId, roster, call, refresh, phoneWorkspace = false) {
   const stores = useMemo(() => {
     const reactionStore = sharedMap(`${STORAGE.reactions}:workbench:${peerId}`)
     const ui = createSource({ reactions: reactionStore.read(), quote: null })
@@ -58,6 +58,13 @@ export function useWorkbenchSession(peerId, roster, call, refresh) {
       partFor: id => id,
     })
     return {
+      ...(phoneWorkspace ? {
+        controlBotGoal: team.controlBotGoal,
+        composeBotGoal: team.composeBotGoal,
+        closeBotGoalCompose: team.closeBotGoalCompose,
+        askSide: team.askSide,
+        cancelSide: team.cancelSide,
+      } : {}),
       agentModels: team.agentModels,
       efforts: team.efforts,
       refreshModels: refresh,
@@ -89,7 +96,7 @@ export function useWorkbenchSession(peerId, roster, call, refresh) {
       reportError: team.reportError,
       dismissToast: team.dismissToast,
     }
-  }, [stores, call, after, refresh])
+  }, [stores, call, after, refresh, phoneWorkspace])
 
   return { actions, hooks: stores.hooks, rosterStore: stores.rosterStore, useUi: stores.useUi }
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
+import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, phoneWorkbenchHash, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
 
 const origin = 'http://127.0.0.1:3090'
 const peer = 'd-0123456789abcdefghijkl'
@@ -30,6 +30,26 @@ test('control panels keep the underlying chat or board URL', () => {
   assert.equal(location('/?panel=inbox' + remoteWorkbenchHash(peer)).panel, '')
   assert.equal(location('/?panel=desktop&device=local' + hash).device, 'local')
   assert.equal(location('/?panel=cluster&cluster=dispatch&clusterCard=GB-5#/godbot/work/GB-5').clusterCard, 'GB-5')
+})
+
+test('phone chat URLs scope a Bot and conversation to a workspace, never a desktop or peer', () => {
+  const hash = workbenchChatHash('same/id', 'first part')
+  const workspace = 'abcdef01'.repeat(8)
+  const route = location('/?panel=desktop' + phoneWorkbenchHash(workspace, hash))
+  assert.equal(route.isPhone, true)
+  assert.equal(route.isRemote, false)
+  assert.equal(route.peerId, '')
+  assert.equal(route.workspace, workspace)
+  assert.equal(route.panel, '')
+  assert.equal(route.hash, hash)
+  assert.deepEqual(parseWorkbenchChat(route.hash), { sessionId: 'same/id', partId: null, conversationId: 'first part' })
+  for (const invalid of ['', '..', peer, 'a'.repeat(65), 'abc%2Ffoo']) {
+    const bad = location('/#/godbot/phone/' + invalid + '/chat/same')
+    assert.equal(bad.isPhone, true)
+    assert.equal(bad.workspace, '')
+    assert.equal(bad.peerId, '')
+  }
+  assert.equal(location('/#/godbot/chat/phone').isPhone, undefined)
 })
 
 test('an opened panel can return through browser history and a direct link closes in place', () => {

@@ -213,9 +213,80 @@ async function checkOlderHost() {
   step('unsupported host shows an upgrade hint, keeps its desktop available and receives no fallback writes')
 }
 
+function phoneSessions(host, { id: botId, workspace }) {
+  const call = (endpoint, payload) => host.bot('phone-workbench', { workspace, endpoint, payload })
+  const bot = async () => {
+    const state = await call('state', { controls: true, liveStatus: true, display: true })
+    return state.bots.find(row => row.id === botId)
+  }
+  const chat = async threadHead => {
+    const page = await call('chat', { timeline: true, full: true, botId, threadHead })
+    assert.equal(page.sessionId, threadHead)
+    return page.items
+  }
+  return { bot, chat }
+}
+
+const firstPrompt = 'GODBOT-PHONE-TEST off Atlas'
+const desktopPrompt = 'GODBOT-PHONE-TEST off Desktop'
+const followUp = 'GODBOT-PHONE-TEST off Continue'
+const answered = (items, prompt) => {
+  const index = items.findIndex(item => item.kind === 'user' && item.text === prompt)
+  return index >= 0 && items.slice(index + 1).some(item => item.kind === 'bot' && !item.live && item.text === 'Phone tools off 0')
+}
+
+async function checkDesktopSessions(host, sessions, first) {
+  const { page } = host
+  const pane = page.locator('[data-godbot-phone-workbench]')
+  const session = id => pane.locator(`[data-session-id="${id}"]`)
+  const transcript = id => session(id).locator('[data-chat-flow]')
+  await transcript(first).getByText(firstPrompt, { exact: true }).waitFor()
+  await transcript(first).getByText('Phone tools off 0', { exact: true }).waitFor()
+  await host.capture('phone-original-session')
+  await pane.getByRole('button', { name: /^(New session|新会话)$/u }).click()
+  const fresh = await until(async () => {
+    const { sessionId } = await sessions.bot()
+    return sessionId && sessionId !== first && sessionId
+  }, 'Web opens a new session in the phone workspace')
+  const composer = session(fresh).locator('[data-composer-card]')
+  await composer.getByRole('textbox').fill(desktopPrompt)
+  await composer.getByRole('button', { name: /^(Send message|发送消息)$/u }).click()
+  await until(async () => answered(await sessions.chat(fresh), desktopPrompt), 'Web message and CLI reply committed to the new session')
+  await wait(/GODBOT-PHONE-TEST off Desktop/)
+  await wait(/Phone tools off 0/)
+  assert.ok(!ui.find(ui.dumpUi().nodes, /off Atlas/), 'the new Android session has no earlier messages')
+  const phoneButton = id => ui.waitFor(nodes => nodes.find(node => node.id.endsWith(id)), id)
+  ui.tap(await phoneButton('chat-sessions'))
+  await phoneButton('session-' + fresh)
+  const original = await phoneButton('session-' + first)
+  assert.match(ui.label(original), /off Atlas/)
+  await shot('phone-sessions')
+  ui.tap(original)
+  await until(async () => (await sessions.bot()).sessionId === first, 'Android reopened the original session on Web')
+  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  await write(await ui.waitFor(nodes => ui.field(nodes, /Beacon/), 'original session composer'), followUp)
+  await tap('Send', '发送')
+  await until(async () => answered(await sessions.chat(first), followUp), 'Android follow-up and CLI reply committed to the original session')
+  assert.ok(!(await sessions.chat(fresh)).some(item => item.text === followUp))
+  await pane.locator('.bt-smenu-btn').click()
+  const entries = page.locator('.bt-smenu-pop [role="menuitemradio"]')
+  await entries.filter({ hasText: desktopPrompt }).waitFor()
+  await host.capture('phone-session-menu')
+  await entries.filter({ hasText: firstPrompt }).click()
+  await transcript(first).getByText(followUp, { exact: true }).waitFor()
+  assert.equal(await transcript(first).getByText(desktopPrompt, { exact: true }).count(), 0)
+  await host.capture('phone-session-resumed')
+  await page.locator('[data-phone-back]').click()
+  await pane.waitFor({ state: 'hidden' })
+  note('phone-session-history', { first, fresh, resumed: (await sessions.bot()).sessionId })
+  step('Web opens the original phone chat and starts another, Android switches back and continues the original on both screens')
+}
+
 async function checkDesktopEdit(atlas, birch) {
   // Leave the phone on its cached home screen. A computer restart must not
   // require the phone to reopen this workspace before the owner can edit it.
+  // Restore the tunnel if adb reconnected during the cold-start checks.
+  ui.adb(['reverse', port, port])
   await atlas.restart()
   const desktop = async host => (await host.bot('state')).bots.map(bot => bot.id)
   const roster = await desktop(atlas)
@@ -227,7 +298,8 @@ async function checkDesktopEdit(atlas, birch) {
   await rows.filter({ hasText: 'Orbit' }).waitFor()
   assert.equal(await rows.count(), 1)
   await atlas.capture('phone-bots-list')
-  await rows.click()
+  const edit = page.locator('button[data-phone-bot-edit-id]')
+  await edit.click()
   const form = page.locator('form[data-phone-bot-edit]')
   const name = form.locator('input[name="name"]')
   const permission = form.locator('select[name="permission"]')
@@ -249,6 +321,10 @@ async function checkDesktopEdit(atlas, birch) {
   const { bots } = await atlas.bot('phone-bots')
   assert.deepEqual(bots.map(bot => [bot.id, bot.name, bot.permission, bot.model, bot.effort]),
     [[before.bots[0].id, 'Beacon', 'read-only', choice, 'medium']])
+  const sessions = phoneSessions(atlas, bots[0])
+  const first = (await sessions.bot()).sessionId
+  assert.equal(first, bots[0].id)
+  assert.ok(answered(await sessions.chat(first), firstPrompt), 'Web reads the original chat before Android reconnects')
   assert.deepEqual(await desktop(atlas), roster)
   assert.deepEqual((await birch.bot('phone-bots')).bots, other.bots)
   await tap('Refresh', '刷新')
@@ -267,11 +343,18 @@ async function checkDesktopEdit(atlas, birch) {
   ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Workspace', '工作区内修改'), 'restore workspace permission'))
   await until(async () => (await atlas.bot('phone-bots')).bots[0]?.permission === 'workspace-write', 'Web reads Android permission change')
   await page.locator('button[data-phone-bots-refresh]').click()
-  await rows.filter({ hasText: 'Beacon' }).click()
+  await rows.filter({ hasText: 'Beacon' }).waitFor()
+  await edit.click()
   assert.equal(await permission.inputValue(), 'workspace-write')
   assert.equal(await model.inputValue(), choice)
   assert.equal(await effort.inputValue(), 'medium')
   back()
+  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  await form.getByRole('button', { name: /^(Cancel|取消)$/u }).click()
+  await rows.filter({ hasText: 'Beacon' }).click()
+  await checkDesktopSessions(atlas, sessions, first)
+  assert.deepEqual(await desktop(atlas), roster)
+  assert.deepEqual((await birch.bot('phone-bots')).bots, other.bots)
   await tap('Mobile workbench', '手机工作台')
   await wait(/Beacon.*Atlas/)
   step('desktop edited the original mobile Bot after restart, Android retained history and both sides read back permissions')
@@ -304,7 +387,9 @@ try {
   await shot('failure').catch(() => {})
   throw error
 } finally {
-  if (port) ui.adb(['reverse', '--remove', port])
+  if (port) {
+    try { ui.adb(['reverse', '--remove', port]) } catch { console.warn('Test relay forwarding already disconnected') }
+  }
   await Promise.allSettled(hosts.map(host => host.close()))
   await Promise.allSettled([relay?.close(), browser.close()])
   await writeFile(join(scratch, 'results.json'), JSON.stringify(evidence, null, 2), { mode: 0o600 })

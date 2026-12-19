@@ -163,10 +163,11 @@ export function WorkbenchTools({ bot, room, roster, actions, sessionId, useSessi
     closeGroupSearch: close,
     godbot: {
       ...actions.godbot,
-      ...conversationToolBindings(null, {
+      // A local phone workspace is a team scope without a machine transport.
+      ...(callMachine === null ? {} : conversationToolBindings(null, {
         nativeDisabled, browserDisabled, computerDisabled: t('Available directly on the target computer.'),
         nativeTarget: projectedTarget, openBrowser: () => setMode('browser'),
-      }),
+      })),
       botAgentUsage: ({ botId }) => h(WorkbenchUsage, { call, botId, name }),
     },
   }
