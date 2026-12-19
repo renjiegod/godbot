@@ -29,7 +29,7 @@ func (i phoneIntent) action() string {
 var (
 	mixedTarget    = regexp.MustCompile(`(?i)(?:别|不要|不用|禁止|不使用|而非|不是).{0,5}(?:电脑|网页|浏览器|mac|web)|(?:打开|启动|launch|open).+(?:然后|接着|再打开|then|[，,；;])`)
 	phoneQuestion  = regexp.MustCompile(`(?i)运行在哪里|运行在哪|你在哪|在哪个目录|什么系统|设备状态|授权状态|工具列表|能操控手机吗|为什么.*不在线|手机.*权限|手机.*状态|phone_status|phone (?:tools|control status)|what (?:device|system)|where (?:do you run|are you running)`)
-	computerTarget = regexp.MustCompile("(?i)电脑版|電腦版|电脑|電腦|桌面版|网页|網頁|網站|网站|浏览器|瀏覽器|https?://|项目|项目目录|專案|文件|檔案|资料夹|資料夾|仓库|倉庫|路径|路徑|终端|終端|代码库|代码文件|工作目录|(?i:\\b(?:mac|macos|desktop|computer|web|website|browser|terminal|directory|repository|folder|project|file)\\b)")
+	computerTarget = regexp.MustCompile(`(?i)电脑版|電腦版|电脑|電腦|桌面版|网页|網頁|網站|网站|浏览器|瀏覽器|https?://|项目|專案|文件|檔案|资料夹|資料夾|仓库|倉庫|路径|路徑|终端|終端|代码库|工作目录|(?:\b(?:mac|macos|desktop|computer|web|website|browser|terminal|directory|repository|folder|project|file)\b)`)
 	mobileTarget   = regexp.MustCompile(`(?i)手机|手機|安卓|行動裝置|当前页面|当前屏幕|目前畫面|读屏|讀屏|触屏|\b(?:android|phone|mobile|smartphone)\b`)
 	appRequest     = regexp.MustCompile(`(?i)打开|打開|启动|啟動|开启|開啟|运行应用|点开|點開|拉起|切换到|进入|進入|小红书|小紅書|\b(?:launch|open|app)\b`)
 	phoneOpRequest = regexp.MustCompile(`(?i)点击|點擊|点按|點按|^返回$|^返回上一頁|^back$|^type .+ (?:in|into) |^(?:在|向).+输入|滑动|滑動|上滑|下滑|左滑|右滑|划屏|查看屏幕|查看页面|查看畫面|\b(?:tap|swipe|screen)\b`)
