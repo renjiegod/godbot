@@ -236,7 +236,8 @@ async function checkDesktopSessions(host, sessions, first) {
   const transcript = id => session(id).locator('[data-chat-flow]')
   await transcript(first).getByText(firstPrompt, { exact: true }).waitFor()
   await transcript(first).getByText('Phone status only', { exact: true }).waitFor()
-  const targetLabel = pane.locator('[data-phone-target] [role=status]')
+  // LeftColumn portals the sidebar to document.body, outside the chat pane.
+  const targetLabel = page.locator('[data-phone-target] [role=status]')
   await targetLabel.waitFor()
   await until(async () => /Android · (No grant|未授权)/u.test(await targetLabel.textContent()), 'Web shows the reconnected phone with no grant', 12000)
     .catch(async error => { throw new Error(error.message + ' (Web showed ' + await targetLabel.textContent() + ')') })
