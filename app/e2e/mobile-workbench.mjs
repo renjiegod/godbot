@@ -98,18 +98,13 @@ async function loginPhone() {
   step('same-account Agent targets discovered without QR or desktop settings')
 }
 
-async function notebook(host, bot, send, home) {
-  const toggle = label => nodes => nodes.find(node => node.cls.endsWith('Switch') && node.desc === label)
-  const control = await ui.scrollTo(toggle('Allow control'), 'control permission')
-  if (!control.checked) ui.tap(control)
-  await write(await ui.waitFor(nodes => ui.field(nodes, 'Search apps'), 'filter input'), 'Notebook')
-  ui.tap(await ui.scrollTo(toggle('Test Notebook'), 'offline test app'))
-  const { width, height } = ui.screenSize()
-  ui.shell('input swipe ' + Math.round(width / 2) + ' ' + Math.round(height * 0.3) + ' ' + Math.round(width / 2) + ' ' + Math.round(height * 0.82) + ' 260')
-  await ui.sleep(650)
-  ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Start phone control (1)'), 'start one session'))
-  const confirm = await wait(/Allow once/i)
-  await ui.sleep(900)
+async function notebook(host, bot, home) {
+  const prompt = 'Open Test Notebook, then read screen, then check screen for Ready, then type hello into Note, then tap Mark, then read screen'
+  await write(await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer'), prompt)
+  await tap('Send', '发送')
+  const confirm = await wait('Allow and continue', '允许并继续')
+  assert.ok(ui.find(ui.dumpUi().nodes, /Test Notebook/))
+  await shot('phone-confirmation')
   ui.tap(confirm)
   await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
   await ui.sleep(700)
@@ -117,17 +112,19 @@ async function notebook(host, bot, send, home) {
   ui.shell('input keyevent 66')
   await ui.sleep(1600)
   // UIAutomator suspends the accessibility service on every hierarchy
-  // dump. Use the pre-grant button bounds and verify actual host events.
+  // dump. Verify the foreground through the window manager and host events.
   await shot('phone-granted')
-  back()
-  await ui.sleep(950)
-  ui.tap(send)
   const parent = join(host.godbotHome, 'mobile-workbenches')
   const db = new DatabaseSync(join(parent, (await readdir(parent))[0], 'godbot.db'), { readOnly: true })
   try {
     const has = text => db.prepare('select 1 from session_events where instr(line, ?) > 0 limit 1').get(text)
     await until(() => ui.focusedWindow().includes('test.godbot.notebook'), 'opened selected foreground notebook', 22000)
-    await until(() => has('Mobile notebook ready'), 'verified notebook text and handed control back', 22000)
+    await until(() => has('Marked hello'), 'read, type, tap and verify the new page', 22000)
+    const output = db.prepare("select line from session_events where type='assistant/message' and instr(line, 'Marked hello') > 0").all()
+    assert.equal(output.length, 1)
+    assert.match(output[0].line, /Ready/)
+    assert.match(output[0].line, /phone-result/)
+    assert.ok(!has('phonePlanId') && !has('grantId'))
     await shot('phone-notebook')
     back()
     await ui.sleep(1200)
@@ -135,13 +132,13 @@ async function notebook(host, bot, send, home) {
     ui.tap(home)
     await ui.sleep(800)
     await tap(new RegExp(bot + '.*Atlas'))
-    await wait(/Mobile notebook ready/)
+    await wait(/Marked hello/)
     await tap('Chat tools')
     await tap('Phone control')
     await wait(/Session ended\./)
     await wait(/No access granted\./)
     assert.ok(!ui.find(ui.dumpUi().nodes, 'Stop phone control'), 'leaving the phone workbench revoked access')
-    step('phone-only grant, actual foreground notebook, handoff and revocation')
+    step('in-chat confirmation, foreground, read, type, tap, readback and revocation')
   } finally { db.close() }
 }
 
@@ -155,9 +152,9 @@ async function create(host, bot, computer, agent, model) {
   await shot(computer + '-create')
   ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Create', '创建'), 'Create'))
   const input = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'mobile Bot chat')
-  await write(input, 'GODBOT-PHONE-TEST off ' + computer)
+  await write(input, 'GODBOT-WORKBENCH-TEST off ' + computer)
   await tap('Send', '发送')
-  await wait(/Phone tools off 0/)
+  await wait(/Phone status only/)
   await shot(computer + '-chat')
   const desktop = await host.bot('state')
   assert.ok(!desktop.bots.some(row => row.name === bot), 'desktop roster unchanged')
@@ -172,23 +169,20 @@ async function create(host, bot, computer, agent, model) {
     assert.equal(JSON.parse(rows[0].data).model, model)
     assert.equal(JSON.parse(rows[0].data).permission, permission)
     const history = db.prepare('select line from session_events where session_id=? order by seq').all(rows[0].id)
-    assert.ok(history.some(row => row.line.includes('GODBOT-PHONE-TEST off ' + computer)))
-    assert.ok(history.some(row => row.line.includes('Phone tools off 0')))
+    assert.ok(history.some(row => row.line.includes('GODBOT-WORKBENCH-TEST off ' + computer)))
+    assert.ok(history.some(row => row.line.includes('Phone status only')))
     note('verified', { name: bot, computer, model, permission, session: rows[0].id, events: history.length })
   } finally { db.close() }
-  let send, home
   if (grant && computer === 'Atlas') {
-    await write(await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer'), 'GODBOT-PHONE-TEST notebook')
-    send = await wait('Send')
-    home = await wait('Mobile workbench')
+    await notebook(host, bot, await wait('Mobile workbench'))
+  } else {
+    await tap('Chat tools', '聊天工具')
+    await tap('Phone control', '手机操控')
+    await wait(/Accessibility settings|无障碍设置/)
+    const panel = ui.dumpUi().nodes.map(ui.label).join(' ')
+    assert.ok(panel.includes(bot) && !/Choose this phone in Web|请在网页/.test(panel), 'no Web ceiling needed')
+    await shot(computer + '-access')
   }
-  await tap('Chat tools', '聊天工具')
-  await tap('Phone control', '手机操控')
-  await wait(/Accessibility settings|无障碍设置/)
-  const panel = ui.dumpUi().nodes.map(ui.label).join(' ')
-  assert.ok(panel.includes(bot) && !/Choose this phone in Web|请在网页/.test(panel), 'no Web ceiling needed')
-  await shot(computer + '-access')
-  if (grant && computer === 'Atlas') await notebook(host, bot, send, home)
   back()
   await tap('Mobile workbench', '手机工作台')
   await wait(new RegExp(bot + '.*' + computer))
@@ -227,12 +221,12 @@ function phoneSessions(host, { id: botId, workspace }) {
   return { bot, chat }
 }
 
-const firstPrompt = 'GODBOT-PHONE-TEST off Atlas'
-const desktopPrompt = 'GODBOT-PHONE-TEST off Desktop'
-const followUp = 'GODBOT-PHONE-TEST off Continue'
+const firstPrompt = 'GODBOT-WORKBENCH-TEST off Atlas'
+const desktopPrompt = 'GODBOT-WORKBENCH-TEST off Desktop'
+const followUp = 'GODBOT-WORKBENCH-TEST off Continue'
 const answered = (items, prompt) => {
   const index = items.findIndex(item => item.kind === 'user' && item.text === prompt)
-  return index >= 0 && items.slice(index + 1).some(item => item.kind === 'bot' && !item.live && item.text === 'Phone tools off 0')
+  return index >= 0 && items.slice(index + 1).some(item => item.kind === 'bot' && !item.live && item.text === 'Phone status only')
 }
 
 async function checkDesktopSessions(host, sessions, first) {
@@ -241,7 +235,8 @@ async function checkDesktopSessions(host, sessions, first) {
   const session = id => pane.locator(`[data-session-id="${id}"]`)
   const transcript = id => session(id).locator('[data-chat-flow]')
   await transcript(first).getByText(firstPrompt, { exact: true }).waitFor()
-  await transcript(first).getByText('Phone tools off 0', { exact: true }).waitFor()
+  await transcript(first).getByText('Phone status only', { exact: true }).waitFor()
+  await pane.locator('[data-phone-target]').getByText(/Android · (No grant|未授权)/).waitFor()
   await host.capture('phone-original-session')
   await pane.getByRole('button', { name: /^(New session|新会话)$/u }).click()
   const fresh = await until(async () => {
@@ -252,8 +247,8 @@ async function checkDesktopSessions(host, sessions, first) {
   await composer.getByRole('textbox').fill(desktopPrompt)
   await composer.getByRole('button', { name: /^(Send message|发送消息)$/u }).click()
   await until(async () => answered(await sessions.chat(fresh), desktopPrompt), 'Web message and CLI reply committed to the new session')
-  await wait(/GODBOT-PHONE-TEST off Desktop/)
-  await wait(/Phone tools off 0/)
+  await wait(/GODBOT-WORKBENCH-TEST off Desktop/)
+  await wait(/Phone status only/)
   assert.ok(!ui.find(ui.dumpUi().nodes, /off Atlas/), 'the new Android session has no earlier messages')
   const phoneButton = id => ui.waitFor(nodes => nodes.find(node => node.id.endsWith(id)), id)
   ui.tap(await phoneButton('chat-sessions'))
@@ -263,7 +258,7 @@ async function checkDesktopSessions(host, sessions, first) {
   await shot('phone-sessions')
   ui.tap(original)
   await until(async () => (await sessions.bot()).sessionId === first, 'Android reopened the original session on Web')
-  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
   await write(await ui.waitFor(nodes => ui.field(nodes, /Beacon/), 'original session composer'), followUp)
   await tap('Send', '发送')
   await until(async () => answered(await sessions.chat(first), followUp), 'Android follow-up and CLI reply committed to the original session')
@@ -333,8 +328,8 @@ async function checkDesktopEdit(atlas, birch) {
   await wait(/Quartz.*Birch/)
   assert.ok(!ui.find(ui.dumpUi().nodes, /Orbit/))
   await tap(/Beacon.*Atlas/)
-  await wait(/GODBOT-PHONE-TEST off Atlas/)
-  await wait(/Phone tools off 0/)
+  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
+  await wait(/Phone status only/)
   await tap(/Beacon.*Atlas/)
   await wait('Run on', '运行电脑')
   const selected = await ui.scrollTo(nodes => ui.find(nodes, 'Read only', '仅可查看'), 'phone Bot permission')
@@ -349,7 +344,7 @@ async function checkDesktopEdit(atlas, birch) {
   assert.equal(await model.inputValue(), choice)
   assert.equal(await effort.inputValue(), 'medium')
   back()
-  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
   await form.getByRole('button', { name: /^(Cancel|取消)$/u }).click()
   await rows.filter({ hasText: 'Beacon' }).click()
   await checkDesktopSessions(atlas, sessions, first)
@@ -369,7 +364,9 @@ try {
   ui.shell('pm clear ' + ui.PACKAGE)
   ui.shell('pm grant ' + ui.PACKAGE + ' android.permission.POST_NOTIFICATIONS')
   if (grant) {
-    console.log('Enable Godbot accessibility on the disposable AVD after app reset')
+    // --grant is gated above to the named disposable AVD and fixture.
+    ui.shell('settings put secure enabled_accessibility_services ' + ui.PACKAGE + '/expo.modules.godbotnative.PhoneControlService')
+    ui.shell('settings put secure accessibility_enabled 1')
     await until(() => ui.shell('settings get secure enabled_accessibility_services').includes('expo.modules.godbotnative.PhoneControlService'),
       'test accessibility service', 90000)
     await ui.sleep(2000)
@@ -449,11 +446,11 @@ async function checkMobileWorkbench() {
   await wait(/not connected|offline|未连接|没有连上|离线/i)
   await shot('offline')
   await hosts[0].start()
-  await wait(/GODBOT-PHONE-TEST off Atlas/)
+  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
   assert.ok(!ui.find(ui.dumpUi().nodes, /off Birch/))
   await tap('Mobile workbench', '手机工作台')
   await tap(/Quartz.*Birch/)
-  await wait(/GODBOT-PHONE-TEST off Birch/)
+  await wait(/GODBOT-WORKBENCH-TEST off Birch/)
   assert.ok(!ui.find(ui.dumpUi().nodes, /off Atlas/))
   await tap('Mobile workbench', '手机工作台')
   await home()
@@ -494,7 +491,7 @@ async function checkMobileWorkbench() {
     step('revoking the phone hides the account roster')
   } else {
     await tap(/Quartz.*Birch/)
-    await wait(/GODBOT-PHONE-TEST off Birch/)
+    await wait(/GODBOT-WORKBENCH-TEST off Birch/)
     await tap(/Quartz.*Birch/)
     await wait('Run on', '运行电脑')
     ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Delete Bot', '删除 Bot'), 'Delete Bot'))

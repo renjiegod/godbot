@@ -149,7 +149,7 @@ func TestMobileWorkbenchScopeOnlyAdmitsDirectPhoneInput(t *testing.T) {
 	if f.r.phoneInputScope(team.WithPhoneDevice(context.Background(), "other"), team.PhoneOwner, f.sid) != "" {
 		t.Fatal("other phone input admitted")
 	}
-	if f.r.phoneInputScope(team.WithPhoneDevice(f.ctx, f.peer.DeviceID), team.PhoneOwner, f.sid) == "" {
+	if f.r.phoneInputScope(team.WithPhoneTunnel(team.WithPhoneDevice(f.ctx, f.peer.DeviceID), f.peer.TunnelID), team.PhoneOwner, f.sid) == "" {
 		t.Fatal("phone could not use its own grant")
 	}
 }

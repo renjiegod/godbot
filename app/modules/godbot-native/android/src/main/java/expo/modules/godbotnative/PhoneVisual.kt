@@ -23,13 +23,13 @@ internal class PhoneVisual(private val service: PhoneControlService) {
   private var last = 0L
 
   @RequiresApi(34)
-  fun capture(page: PhonePage, ocr: Boolean, allowed: () -> Boolean, done: (Map<String, Any>?, String?) -> Unit) {
+  fun capture(page: PhonePage, ocr: Boolean, allowed: () -> Boolean, done: (Map<String, Any>?, String?, Boolean) -> Unit) {
     val elapsed = SystemClock.elapsedRealtime() - last
-    if (elapsed < 600) return done(null, "Wait briefly before reading another frame.")
+    if (elapsed < 600) return done(null, "Wait briefly before reading another frame.", false)
     last = SystemClock.elapsedRealtime()
     service.takeScreenshotOfWindow(page.window, worker, object : AccessibilityService.TakeScreenshotCallback {
       override fun onFailure(errorCode: Int) {
-        main.post { done(null, "Window capture unavailable or protected.") }
+        main.post { done(null, "Window capture unavailable or protected.", false) }
       }
 
       override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
@@ -43,7 +43,7 @@ internal class PhoneVisual(private val service: PhoneControlService) {
           }
         }.getOrNull()
         if (frame == null) {
-          main.post { done(null, "No usable frame.") }
+          main.post { done(null, "No usable frame.", false) }
           return
         }
         try {
@@ -57,20 +57,20 @@ internal class PhoneVisual(private val service: PhoneControlService) {
             }
             frame.recycle()
             main.post {
+              val current = runCatching(allowed)
               when {
-                !allowed() -> done(null, "Screen changed or consent ended. Read it again.")
-                result.exceptionOrNull() is PhoneRefusal -> {
-                  service.sensitiveHandoff()
-                  done(null, "Private content. Hand control to the user.")
-                }
-                result.isFailure -> done(null, "The phone could not safely read this frame.")
-                else -> done(if (ocr) page.view() + result.getOrThrow() else result.getOrThrow(), null)
+                (current.exceptionOrNull() as? PhoneRefusal)?.handoff == true ||
+                  current.getOrDefault(false) && result.exceptionOrNull() is PhoneRefusal ->
+                    done(null, "Private content. Hand control to the user.", true)
+                !current.getOrDefault(false) -> done(null, "Screen changed or consent ended. Read it again.", false)
+                result.isFailure -> done(null, "The phone could not safely read this frame.", false)
+                else -> done(if (ocr) page.view() + result.getOrThrow() else result.getOrThrow(), null, false)
               }
             }
           }
         } catch (_: Exception) {
           frame.recycle()
-          main.post { done(null, "On-device recognition unavailable.") }
+          main.post { done(null, "On-device recognition unavailable.", false) }
         }
       }
     })

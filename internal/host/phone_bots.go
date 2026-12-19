@@ -249,7 +249,7 @@ func (r *Runtime) phoneWorkbench(ctx context.Context, key string, body object) t
 		return reply(nil, invalid("Invalid mobile workbench parameters."))
 	}
 	// Reject unsupported requests before starting an offline workspace.
-	if !team.PhoneWorkbenchAction(endpoint) && team.WorkbenchCapability(endpoint) == "" {
+	if endpoint != "phone-status" && !team.PhoneWorkbenchAction(endpoint) && team.WorkbenchCapability(endpoint) == "" {
 		return team.Failure("bot/forbidden", "This action is unavailable in the mobile workbench.")
 	}
 	entry, err := r.acquireMobileHome(ctx, key, nil)
@@ -257,5 +257,16 @@ func (r *Runtime) phoneWorkbench(ctx context.Context, key string, body object) t
 		return team.Failure("bot/unavailable", "Could not open this mobile workbench.")
 	}
 	defer r.mobile.calls.Done()
+	if endpoint == "phone-status" {
+		b := entry.runtime.phoneBinding(str(payload["sessionId"]))
+		if b.bot == "" {
+			return team.Failure("bot/not-found", "Open the current phone chat.")
+		}
+		state := object{"online": entry.runtime.mobileOnline(), "active": b.grant != nil, "paused": b.paused}
+		if b.grant != nil {
+			state["mode"] = b.mode
+		}
+		return team.Success(state)
+	}
 	return entry.Service.ServePhoneWorkbench(ctx, team.Request{Endpoint: endpoint, Payload: mustJSON(payload)})
 }

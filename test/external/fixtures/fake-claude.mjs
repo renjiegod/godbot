@@ -226,7 +226,7 @@ process.stdin.on('data', (chunk) => {
       })
       continue
     }
-    if (text.includes('GODBOT-PHONE-TEST') && process.env.GODBOT_E2E_GATE_DIR) {
+    if (/GODBOT-(?:PHONE|WORKBENCH)-TEST/u.test(text) && process.env.GODBOT_E2E_GATE_DIR) {
       const bridge = JSON.parse(process.argv[process.argv.indexOf('--mcp-config') + 1]).mcpServers.godbot
       void import('../../e2e/fixtures/phone-client.mjs').then(m => m.exercise(bridge, text))
         .catch(error => 'FIXTURE_ERROR ' + error.message).then(reply => {

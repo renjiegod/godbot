@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { acceptable, phonePump, type ControlCommand, type PhoneOptions } from './phone-control.ts'
+import { acceptable, phonePump, type ControlCommand, type ControlReply, type PhoneOptions } from './phone-control.ts'
 
 const options: PhoneOptions = { botId: 'bot', mode: 'control', apps: ['test.notes'], visual: false }
 const command: ControlCommand = { id: 'one', action: 'tap', args: { target: 'Note' }, ttlMs: 1200 }
@@ -21,11 +21,14 @@ test('local ceiling rejects writes, unselected apps, images, privileged and recu
   assert.equal(check('run'), false)
 })
 
-function fixture(replies: ControlCommand[], check: () => Promise<boolean> = async () => true, now = () => 1) {
+function fixture(replies: ControlCommand[], check: () => Promise<boolean> = async () => true, now = () => 1,
+  native?: { answer: ControlReply, supportsPausedResult?: boolean, onResult?: () => Promise<void> }) {
   let active = true
   const events: string[] = []
+  const results: ControlReply[] = []
   const pump = phonePump(options, 'grant', 600_000, {
     now,
+    supportsPausedResult: native?.supportsPausedResult,
     active: () => active,
     local: async op => { events.push('local.' + op); return true },
     state: (v, reason) => { if (!v) events.push('ended.' + reason) },
@@ -38,12 +41,67 @@ function fixture(replies: ControlCommand[], check: () => Promise<boolean> = asyn
         return { paused: false, command: cmd } as T
       }
       if (method === 'control.check') return { ok: await check(), ttlMs: 950 } as T
+      if (method === 'control.result') {
+        results.push(payload as ControlReply)
+        await native?.onResult?.()
+      }
       return { ok: true } as T
     },
-    execute: async cmd => { events.push('exec.' + cmd.id); return { ok: true, result: {} } },
+    execute: async cmd => { events.push('exec.' + cmd.id); return native?.answer ?? { ok: true, result: {} } },
   })
-  return { pump, events, disconnect() { active = false } }
+  return { pump, events, results, disconnect() { active = false } }
 }
+
+test('only the requested package verified in the foreground counts as opened', async () => {
+  const open = { ...command, action: 'open', args: { package: 'test.notes' } }
+  for (const result of [
+    { opened: 'test.notes' }, { opened: 'other.app', foreground: true },
+    { opened: 'test.notes', foreground: false }, { opened: 'test.notes', foreground: true },
+  ]) {
+    const { pump, events, results } = fixture([open, open], undefined, undefined, { answer: { ok: true, result } })
+    await pump.run()
+    assert.equal(events.filter(e => e === 'exec.one').length, 1)
+    assert.equal(results.length, 1)
+    assert.equal(results[0]!.ok, result.foreground === true && result.opened === 'test.notes')
+    if (!results[0]!.ok) assert.match(results[0]!.error!, /not confirmed/)
+  }
+})
+
+test('sensitive takeover delivers one refusal and serializes a quick resume after it', async () => {
+  for (const supportsPausedResult of [true, false]) {
+    const sent = Promise.withResolvers<void>()
+    const receipt = Promise.withResolvers<void>()
+    const { pump, events, results } = fixture([command], undefined, undefined, {
+      supportsPausedResult,
+      answer: { ok: false, error: 'Private field.', result: { paused: true } },
+      onResult: () => { sent.resolve(); return receipt.promise },
+    })
+    const done = pump.run()
+    await sent.promise
+    pump.change('resume', true)
+    await Promise.resolve()
+    assert.ok(!events.includes('control.resume'))
+    receipt.resolve()
+    await done
+    assert.equal(results.length, 1)
+    assert.equal(results[0]!.ok, false)
+    assert.deepEqual(results[0]!.result, { paused: true })
+    const expected = supportsPausedResult ? ['control.result', 'control.resume'] : ['control.result', 'control.pause', 'control.resume']
+    assert.deepEqual(events.filter(e => expected.includes(e) || e === 'control.pause'), expected)
+  }
+})
+
+test('loss of a takeover receipt stops control without replaying the action', async () => {
+  const { pump, events, results } = fixture([command, { ...command, id: 'two' }], undefined, undefined, {
+    answer: { ok: false, error: 'Sensitive screen.', result: { paused: true } },
+    onResult: async () => { throw Error('connection lost') },
+  })
+  await pump.run()
+  assert.equal(results.length, 1)
+  assert.ok(events.includes('ended.disconnected'))
+  assert.ok(!events.includes('exec.two'))
+  assert.ok(!events.includes('control.pause'))
+})
 
 test('command IDs are single-use, with no re-execution on duplicated delivery', async () => {
   const { pump, events } = fixture([command, command])

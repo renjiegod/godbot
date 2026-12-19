@@ -36,8 +36,9 @@ func (p prompts) Persona(sessionID string) (agent.Persona, bool) {
 		}
 		model := firstString(bot["model"], bot["appliedModel"])
 		persona = agent.Persona{
-			InRoom: owner.Kind == turns.GroupMember,
-			Name:   str(bot["name"]), Role: str(bot["role"]), Instructions: strings.TrimSpace(str(bot["instructions"])),
+			InRoom:          owner.Kind == turns.GroupMember,
+			MobileWorkbench: p.r.cfg.mobileDevice != "",
+			Name:            str(bot["name"]), Role: str(bot["role"]), Instructions: strings.TrimSpace(str(bot["instructions"])),
 			Main: st.isMain(owner.BotID), LocalAgent: strings.HasPrefix(model, "local-"),
 		}
 		for _, room := range st.all("rooms") {

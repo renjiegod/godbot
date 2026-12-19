@@ -66,7 +66,13 @@ Choose a project you trust. Open the same Bot chat you use on your computer and 
 
 ## Phone control
 
-Phone control is optional. To use it with a **mobile Bot**, set a screen lock, open **Chat tools → Phone control** in that Bot’s private chat and review the accessibility disclosure. Enable the service if you agree. Choose the apps, level of access and optional images or OCR for this session. Unlock to confirm and send a new instruction in the chat. No Web setup is required.
+Phone control is optional. Set a screen lock before granting access. In a **mobile Bot** chat, open **Chat tools → Phone control**, read the accessibility disclosure and enable the service if you agree.
+
+1. Leave **Automatic** selected and ask “Open Notes, then read screen”, using an app installed on your phone. To choose the target for one message, tap **This phone** or **Execution computer** above the composer. A request for the web version goes to the computer.
+2. Check the app’s name, icon and package. If there are several matches, choose one. Tap **Allow and continue** and unlock your phone. The chat sends the command once. An exact match within an active grant can open directly. This phone checks which app came to the foreground. If it cannot confirm the result, check the phone before repeating the request.
+3. Reading, tapping and swiping require the approved app in front. For a text read with one app selected, follow the floating bar and switch to that app within eight seconds. You can also combine up to six steps in one message, such as “Open Notes, then check screen for Ready, then type hello into Note, then tap Mark, then read screen”. If the requested text is missing the remaining steps stop. Take over for sign-in, verification codes, payments, publishing and deletion.
+
+For several apps, images, OCR or an older host without in-chat confirmation, use **Chat tools → Phone control**. Choose the apps and permissions, unlock to confirm, then send a new request. Web can display the same conversation. Grant phone access and send phone commands on Android.
 
 For **Bots in the existing desktop team**, the computer owner sets a ceiling first.
 

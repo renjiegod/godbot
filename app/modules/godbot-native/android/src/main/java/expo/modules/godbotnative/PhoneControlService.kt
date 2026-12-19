@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Path
 import android.graphics.PixelFormat
@@ -17,6 +19,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.util.Base64
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -26,6 +29,7 @@ import android.widget.TextView
 import androidx.core.content.ContextCompat
 import expo.modules.kotlin.Promise
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 
 // This service never polls a host or restores consent. The visible app starts
 // one grant. All state changes, including the overlay controls, run on main.
@@ -39,6 +43,26 @@ class PhoneControlService : AccessibilityService() {
     )
 
     internal fun systemOrSensitive(pkg: String) = excluded.containsMatchIn(pkg)
+
+    // Only render the local launcher's icon for the visible match. Keep icons
+    // out of the grant, chat history and phone control RPCs.
+    fun applicationIcon(context: Context, pkg: String): String? = runCatching {
+      if (systemOrSensitive(pkg) || pkg == context.packageName) return null
+      val pm = context.packageManager
+      val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(pkg)
+      val app = pm.queryIntentActivities(launcher, 0).firstOrNull {
+        it.activityInfo.exported && it.activityInfo.enabled && it.activityInfo.packageName == pkg
+      } ?: return null
+      val icon = app.loadIcon(pm)
+      val bitmap = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888)
+      try {
+        icon.setBounds(0, 0, bitmap.width, bitmap.height)
+        icon.draw(Canvas(bitmap))
+        val bytes = ByteArrayOutputStream()
+        if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, bytes)) return null
+        "data:image/png;base64," + Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP)
+      } finally { bitmap.recycle() }
+    }.getOrNull()
 
     fun applications(context: Context): List<Map<String, String>> {
       val pm = context.packageManager
@@ -149,12 +173,6 @@ class PhoneControlService : AccessibilityService() {
     return true
   }
 
-  fun sensitiveHandoff() {
-    val g = grant ?: return
-    change(g.id, "pause")
-    GodbotNativeModule.controlEvent(g.id, "handoff", "sensitive")
-  }
-
   fun stop(reason: String) {
     val g = grant ?: return
     grant = null
@@ -219,6 +237,7 @@ class PhoneControlService : AccessibilityService() {
       g.paused -> getString(R.string.godbot_control_paused)
       g.action.isEmpty() -> getString(R.string.godbot_control_waiting)
       else -> getString(when (g.action) {
+        "switch" -> R.string.godbot_control_switch
         "open" -> R.string.godbot_control_open
         "screen" -> R.string.godbot_control_screen
         "screenshot" -> R.string.godbot_control_screenshot
@@ -255,14 +274,18 @@ class PhoneControlService : AccessibilityService() {
       return
     }
     var answered = false
-    fun finish(value: Map<String, Any>?, error: String? = null) {
+    fun finish(value: Map<String, Any>?, error: String? = null, handoff: Boolean = false) {
       if (answered) return
       answered = true
       if (grant === g) {
         g.action = ""
         updateBar(g)
       }
-      if (value != null && grant === g) promise.resolve(mapOf("ok" to true, "result" to value))
+      // Pause locally before resolving the action. A separate event here can
+      // race the reply and cause the host to discard the reason for takeover.
+      if (handoff && grant === g && change(g.id, "pause")) {
+        promise.resolve(mapOf("ok" to false, "error" to error, "result" to mapOf("paused" to true)))
+      } else if (value != null && grant === g) promise.resolve(mapOf("ok" to true, "result" to value))
       else promise.resolve(mapOf("ok" to false, "error" to (error ?: "Phone action unavailable.")))
     }
     try {
@@ -286,10 +309,56 @@ class PhoneControlService : AccessibilityService() {
       if (action == "open") {
         val pkg = args.getString("package")
         if (pkg !in g.apps) return finish(null, "App not allowed.")
-        val intent = packageManager.getLaunchIntentForPackage(pkg)
-        if (intent?.component?.packageName != pkg || !onTime()) return finish(null, "App unavailable.")
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        return finish(mapOf("opened" to pkg))
+        val opened = mapOf("opened" to pkg, "foreground" to true)
+        if (PhonePage.inFront(this, pkg)) return finish(opened)
+        try {
+          val intent = packageManager.getLaunchIntentForPackage(pkg)
+          if (intent?.component?.packageName != pkg) return finish(null, "App unavailable.")
+          if (!onTime() || !valid(g)) return finish(null, "Phone action expired.")
+          startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+          return finish(null, "Android refused to open the app.")
+        }
+        // Android can silently suppress a launch. Check just the active
+        // window, never read its controls or start the activity again.
+        val until = SystemClock.elapsedRealtime() + 4_000L
+        fun confirm() {
+          if (!valid(g) || g.action != "open") return finish(null, "Session paused or ended.")
+          if (!onTime() || SystemClock.elapsedRealtime() >= until) {
+            return finish(null, "Launch requested but foreground not confirmed. Do not retry automatically.")
+          }
+          if (PhonePage.inFront(this, pkg)) return finish(opened)
+          handler.postDelayed({ confirm() }, 125)
+        }
+        handler.postDelayed({ confirm() }, 125)
+        return
+      }
+      // When a text-only screen request comes from the chat itself, let
+      // the owner return to the selected app. Never launch an app for a
+      // view grant, inspect the task switcher or defer a gesture.
+      if (action == "screen" && !args.optBoolean("ocr") && g.apps.size == 1 && PhonePage.inFront(this, packageName)) {
+        g.action = "switch"
+        updateBar(g)
+        val until = SystemClock.elapsedRealtime() + 8_000L
+        fun awaitWindow() {
+          if (!valid(g) || g.action != "switch") return finish(null, "Session paused or ended.")
+          if (!onTime() || SystemClock.elapsedRealtime() >= until) return finish(null, "Open an allowed app first.")
+          if (!PhonePage.inFront(this, g.apps.single())) {
+            handler.postDelayed({ awaitWindow() }, 180)
+            return
+          }
+          try {
+            val selected = PhonePage.read(this, g.apps)
+            if (!onTime() || !valid(g)) return finish(null, "Phone action expired.")
+            finish(selected.view())
+          } catch (e: PhoneRefusal) {
+            finish(null, e.message, e.handoff)
+          } catch (_: Exception) {
+            finish(null, "The window changed or the device refused this operation.")
+          }
+        }
+        handler.postDelayed({ awaitWindow() }, 180)
+        return
       }
       val page = PhonePage.read(this, g.apps)
       if (!onTime() || !valid(g)) return finish(null, "Phone action expired.")
@@ -299,8 +368,8 @@ class PhoneControlService : AccessibilityService() {
           if (action == "screen" && !ocr) return finish(page.view())
           if (!g.visual || Build.VERSION.SDK_INT < 34) return finish(null, "Allow visual access on Android 14 or later.")
           visual.capture(page, ocr, {
-            valid(g) && onTime() && runCatching { PhonePage.read(this, g.apps).key == page.key }.getOrDefault(false)
-          }) { value, message -> finish(value, message) }
+            valid(g) && g.action == action && onTime() && PhonePage.read(this, g.apps).key == page.key
+          }) { value, message, handoff -> finish(value, message, handoff) }
         }
         "tap" -> finish(page.press(args.getString("target"), null))
         "type" -> finish(page.press(args.getString("target"), args.getString("text")))
@@ -330,8 +399,7 @@ class PhoneControlService : AccessibilityService() {
         else -> finish(null, "Unknown phone operation.")
       }
     } catch (e: PhoneRefusal) {
-      if (e.handoff) sensitiveHandoff()
-      finish(null, e.message)
+      finish(null, e.message, e.handoff)
     } catch (_: Exception) {
       finish(null, "The window changed or the device refused this operation.")
     }

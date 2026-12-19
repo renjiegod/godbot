@@ -16,4 +16,5 @@
   <string name="godbot_control_swipe">Swipe</string>
   <string name="godbot_control_back">Go back</string>
   <string name="godbot_control_handoff">User takeover</string>
+  <string name="godbot_control_switch">Switch to selected app (8s)</string>
 </resources>

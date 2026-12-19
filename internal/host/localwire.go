@@ -49,6 +49,9 @@ func (x routedExecutor) Step(ctx context.Context, step *turns.Step) (turns.StepE
 	if roomID := x.r.roomOf(step.SessionID); roomID != "" {
 		return x.r.rounds.Step(ctx, step, roomID)
 	}
+	if handled, err := x.r.phoneStep(ctx, step); handled {
+		return turns.StepCompleted, err
+	}
 	if end, err, routed := x.r.runAgentRoute(ctx, step); routed {
 		return end, err
 	}

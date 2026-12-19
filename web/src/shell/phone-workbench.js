@@ -60,3 +60,27 @@ export function PhoneWorkbenchFooter({ wide, local, refresh }) {
     }, h(Icon, { name: 'refresh', size: 17 })),
   })
 }
+
+// The local browser can see the current ceiling in use but cannot grant
+// control or borrow an active session from Android.
+export function phoneTargetText(status) {
+  if (!status) return phoneLabel('Status unavailable', '状态不可用')
+  if (!status.online) return phoneLabel('Disconnected', '未连接')
+  if (status.paused) return phoneLabel('Paused', '已暂停')
+  if (!status.active) return phoneLabel('No grant', '未授权')
+  return status.mode === 'control' ? phoneLabel('Control active', '允许操控') : phoneLabel('View only', '仅可查看')
+}
+
+export function PhoneTargetStatus({ call, sessionId, revision }) {
+  const [status, setStatus] = useState(null)
+  useEffect(() => {
+    const cancel = new AbortController()
+    call('phone-status', { sessionId }, cancel.signal).then(value => {
+      if (!cancel.signal.aborted) setStatus(value)
+    }, () => { if (!cancel.signal.aborted) setStatus(null) })
+    return () => cancel.abort()
+  }, [call, sessionId, revision])
+  return h('div', { 'data-phone-target': '' },
+    h('div', { role: 'status' }, 'Android · ', phoneTargetText(status)),
+    phoneLabel('Confirm app actions on your phone.', '操作应用请在手机上确认。'))
+}

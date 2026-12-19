@@ -67,6 +67,12 @@ func (r *Runtime) serveMobile(ctx context.Context, peer link.Request, call func(
 		return nil, err
 	}
 	defer r.mobile.calls.Done()
+	// A device can be linked for chat without ever registering a control
+	// executor. Link handlers use the authenticated tunnel's lifetime.
+	links := &entry.runtime.mobileLinks
+	if _, loaded := links.LoadOrStore(peer.TunnelID, ctx.Done()); !loaded {
+		context.AfterFunc(ctx, func() { links.CompareAndDelete(peer.TunnelID, ctx.Done()) })
+	}
 	return call(entry, entry.runtime.phoneRPC)
 }
 

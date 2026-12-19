@@ -507,7 +507,7 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	}
 	switch method {
 	case "bot":
-		return p.callBot(team.WithPhoneDevice(ctx, request.DeviceID), params)
+		return p.callBot(team.WithPhoneTunnel(team.WithPhoneDevice(ctx, request.DeviceID), request.TunnelID), params)
 	case linkproto.PushKeyMethod:
 		if request.AccountKind == "" {
 			return p.setPushKey(request.DeviceID, params)
@@ -552,6 +552,9 @@ func (p *Phone) callTeam(ctx context.Context, params json.RawMessage, host Team,
 		result = p.advertiseWorkbenchMachine(endpoint, result)
 	}
 	if endpoint == "hello" {
+		if mobile {
+			result = team.WithHelloCapability(result, "phone-plan-v1")
+		}
 		if mobile || p.controlHandler() != nil {
 			result = team.WithHelloCapability(result, "phone-control-v1")
 		}

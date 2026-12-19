@@ -93,7 +93,7 @@ func TestPhoneBotsBrowserOwnerOnly(t *testing.T) {
 	f.rpc(t, "control.info", object{"name": "Phone"})
 	f.start(t, "control")
 	scope := func() string {
-		return entry.runtime.phoneInputScope(team.WithPhoneDevice(ctx, peer.DeviceID), team.PhoneOwner, f.sid)
+		return entry.runtime.phoneInputScope(team.WithPhoneTunnel(team.WithPhoneDevice(ctx, peer.DeviceID), peer.TunnelID), team.PhoneOwner, f.sid)
 	}
 	for _, bad := range []object{
 		{}, {"id": "other"}, {"permission": "auto"}, {"model": ""}, {"model": "remote/default"},

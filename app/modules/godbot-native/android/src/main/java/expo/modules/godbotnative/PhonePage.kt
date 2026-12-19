@@ -25,11 +25,11 @@ internal class PhonePage private constructor(
 
   companion object {
     private val privateContent = Regex(
-      "(?i)password|passcode|verification code|security code|one[ -]time (pin|code)|\\botp\\b|\\bpin\\b|\\bcvv\\b|credit card|card number|approve payment|sign in|log in|checkout|payment|bank transfer|密[码碼]|口令|驗證碼|验证码|動態碼|动态码|安全[码碼]|支付|付款|转账|轉帳|轉賬|銀行卡|银行卡|登入|登录|指[纹紋]|权限请求|要求權限"
+      "(?i)password|passcode|verification[ _-]?code|security[ _-]?code|one[ -]time (pin|code)|\\botp\\b|\\bpin\\b|\\bcvv\\b|credit card|card number|approve payment|sign[ _-]?in|log[ _-]?in|checkout|payment|bank transfer|密[码碼]|口令|驗證碼|验证码|動態碼|动态码|安全[码碼]|支付|付款|转账|轉帳|轉賬|銀行卡|银行卡|登入|登录|登錄|登陆|指[纹紋]|权限请求|要求權限"
     )
     private val privateNumber = Regex("([0-9]{4,8}|([0-9][ -]?){13,19})")
     private val consequential = Regex(
-      "(?i)send|submit|confirm|authori[sz]e|approve|grant|allow|install|publish|delete|purchase|buy now|place order|subscribe|sign up|sign out|發送|发送|提交|确认|確認|同意|允许|允許|授權|授权|安装|安裝|发布|發佈|刪除|删除|购买|購買|下[单單]|订阅|訂閱|注册|註冊"
+      "(?i)send|submit|confirm|authori[sz]e|approve|grant|allow|install|publish|delete|(?:^|[^a-z])(post|remove|erase|pay)(?:$|[^a-z])|purchase|buy now|place order|subscribe|sign up|sign out|發送|发送|提交|确认|確認|同意|允许|允許|授權|授权|安装|安裝|发布|發[布佈]|发表|發表|发帖|發帖|刪除|删除|移除|清空|购买|購買|下[单單]|订阅|訂閱|注册|註冊"
     )
 
     fun checkSensitive(text: String) {
@@ -45,6 +45,21 @@ internal class PhonePage private constructor(
           InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)
     }
 
+    private fun activeApplication(window: AccessibilityWindowInfo) =
+      window.isActive && window.type == AccessibilityWindowInfo.TYPE_APPLICATION &&
+        (Build.VERSION.SDK_INT < 30 || window.displayId == Display.DEFAULT_DISPLAY)
+
+    // Foreground verification only needs the current window's owner. It must
+    // not inspect labels or require visual access even on a private screen.
+    fun inFront(service: AccessibilityService, pkg: String): Boolean = runCatching {
+      if (Build.VERSION.SDK_INT >= 33) service.clearCache()
+      val root = service.rootInActiveWindow ?: return false
+      if (Build.VERSION.SDK_INT < 33 && !root.refresh()) return false
+      val w = root.window ?: return false
+      root.packageName?.toString() == pkg && root.windowId == w.id && activeApplication(w) &&
+        w.isFocused && !Rect().also { w.getBoundsInScreen(it) }.isEmpty
+    }.getOrDefault(false)
+
     fun read(service: AccessibilityService, allowed: Set<String>): PhonePage {
       // Reacquire the hierarchy after edits and taps. A window can keep
       // the same ID for a full navigation and Android caches its descendants.
@@ -53,8 +68,7 @@ internal class PhonePage private constructor(
       val pkg = root.packageName?.toString() ?: throw PhoneRefusal("Unknown app.")
       if (pkg !in allowed || pkg == service.packageName) throw PhoneRefusal("Only the selected apps are available.", PhoneControlService.systemOrSensitive(pkg))
       val w = root.window
-      if (w == null || !w.isActive || w.type != AccessibilityWindowInfo.TYPE_APPLICATION ||
-          (Build.VERSION.SDK_INT >= 30 && w.displayId != Display.DEFAULT_DISPLAY)) {
+      if (w == null || !activeApplication(w)) {
         throw PhoneRefusal("Only the active application window is available.")
       }
       val bounds = Rect().also { w.getBoundsInScreen(it) }
@@ -117,11 +131,14 @@ internal class PhonePage private constructor(
     }
     val item = matching.singleOrNull() ?: throw PhoneRefusal("Target missing, ambiguous or stale. Read the window again.")
     val node = if (text == null) item.clickable ?: throw PhoneRefusal("The control is not clickable.") else item.node
-    if (!node.refresh() || !node.isEnabled || !node.isVisibleToUser || node.windowId != window || node.packageName != pkg || protected(node)) {
+    if (!node.refresh() || !node.isEnabled || !node.isVisibleToUser || node.windowId != window || node.packageName != pkg) {
       throw PhoneRefusal("Control unavailable. Read the window again.")
     }
+    if (protected(node)) throw PhoneRefusal("Private field. Hand control to the user.", true)
     val caption = nodes.filter { it.clickable == node || it.node == node }.joinToString(" ") { it.label }
-    if (consequential.containsMatchIn(caption + " " + node.viewIdResourceName) ||
+    val latest = listOfNotNull(node.text, node.contentDescription, node.viewIdResourceName).joinToString(" ")
+    checkSensitive(latest)
+    if (consequential.containsMatchIn(caption + " " + latest) ||
         text == null && caption.isBlank()) {
       throw PhoneRefusal("This action requires the user.", true)
     }

@@ -294,12 +294,12 @@ func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, acti
 	if chatOnly && action != QueueSteer && target != NextTurn {
 		return queueItemNotFound(itemID)
 	}
-	if action == QueueSteer && (target != NextTurn || !a.running || (chatOnly && e.queuesSteering(a.id))) {
+	if action == QueueSteer && (isPhoneTask(item) || target != NextTurn || !a.running || (chatOnly && e.queuesSteering(a.id))) {
 		return remoteError(CodeSteerUnavailable, "current turn no longer accepts steering", map[string]string{"itemId": itemID})
 	}
 	switch action {
 	case QueueEdit:
-		if (chatOnly && !IsChatQueueEditable(item)) || hasConversationContext(item) {
+		if (chatOnly && !IsChatQueueEditable(item)) || hasConversationContext(item) || isPhoneTask(item) {
 			return queueItemNotEditable()
 		}
 		item.Content = slices.Clone(content)
@@ -357,9 +357,19 @@ func hasConversationContext(item Message) bool {
 	return slices.ContainsFunc(item.Content, func(block llm.Block) bool { return block.ConversationContext != "" })
 }
 
+// A confirmed phone operation must run in its own owner turn. Editing or
+// steering it into a live local CLI would invalidate the confirmation.
+func isPhoneTask(item Message) bool {
+	var p struct {
+		Task string `json:"phoneTask"`
+	}
+	src := sourceOf(item)
+	return src.Kind == KindUser && len(src.Principal) > 0 && json.Unmarshal(src.Principal, &p) == nil && p.Task != ""
+}
+
 // IsChatQueueEditable matches the Web dock's text-only edit control.
 func IsChatQueueEditable(message Message) bool {
-	return !hasConversationContext(message) && sourceOf(message).Kind != KindQuestionReply && len(message.Content) != 0 &&
+	return !isPhoneTask(message) && !hasConversationContext(message) && sourceOf(message).Kind != KindQuestionReply && len(message.Content) != 0 &&
 		!slices.ContainsFunc(message.Content, func(block llm.Block) bool { return block.Type != llm.BlockText })
 }
 

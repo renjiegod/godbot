@@ -227,6 +227,9 @@ func TestPhoneModelUsesBoundedStepsAndPrivateVision(t *testing.T) {
 	for _, action := range []string{"open", "screen", "screenshot"} {
 		id := f.next(t, grant, action)
 		result := object{"name": "seen-marker"}
+		if action == "open" {
+			result = object{"opened": "test.notes", "foreground": true}
+		}
 		if action == "screenshot" {
 			result = object{"png": data}
 		}
@@ -256,7 +259,7 @@ func TestPhoneCannotBorrowPriorConsentOrOtherSources(t *testing.T) {
 	}
 	if f.r.phoneInputScope(team.WithPhoneDevice(f.ctx, "other"), team.PhoneOwner, f.sid) != "" ||
 		f.r.phoneInputScope(f.ctx, team.RemotePeer, f.sid) != "" ||
-		f.r.phoneInputScope(team.WithPhoneDevice(f.ctx, f.peer.DeviceID), team.PhoneOwner, f.sid) != scope {
+		f.r.phoneInputScope(team.WithPhoneTunnel(team.WithPhoneDevice(f.ctx, f.peer.DeviceID), f.peer.TunnelID), team.PhoneOwner, f.sid) != scope {
 		t.Fatal("input from wrong caller")
 	}
 	source := turns.Source{Kind: turns.KindUser, OwnerInput: true, Principal: mustJSON(object{"phoneScope": scope})}

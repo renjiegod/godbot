@@ -80,6 +80,9 @@ type ExecutorConfig struct {
 	// Tools are the session's tools; the team server offers those TeamTool names.
 	Tools    agent.Toolset
 	TeamTool func(name string) bool
+	// PhoneStatus admits a direct owner prompt to a status-only endpoint
+	// when no grant has been bound to the turn.
+	PhoneStatus func(sessionID string, claimed []llm.Message) bool
 	// PhoneScope rotates the loopback tool server for each direct phone grant.
 	PhoneScope func(sessionID string) string
 	// Bridge is the schema the team server lists a tool with (a connector tool's
@@ -173,6 +176,7 @@ type liveTurn struct {
 	steerWake    bool
 	carry        []Input // input a refused steer left for a turn of its own
 	messages     []llm.Message
+	claimed      []llm.Message
 	binding      Binding
 	desktopTools []llm.ToolSchema
 	abort        sync.Once
@@ -243,11 +247,18 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 	return x.StepBound(ctx, step, b)
 }
 
+// A separate endpoint keeps status-only clients from acquiring action
+// tools if an owner grants control during or after their turn.
+const phoneStatusScope = "status"
+
 // StepBound runs a step using the binding selected by host admission.
 func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (turns.StepEnd, error) {
 	claimed := step.Messages
 	if x.cfg.PhoneScope != nil && b.Sandbox == nil && !isBackground(claimed) {
 		b.phoneScope = x.cfg.PhoneScope(step.SessionID)
+		if b.phoneScope == "" && x.cfg.PhoneStatus != nil && x.cfg.PhoneStatus(step.SessionID, claimed) {
+			b.phoneScope = phoneStatusScope
+		}
 	}
 	var desktopTools, localTools []agent.Tool
 	for _, tool := range x.desktopToolsForStep(step, b) {
@@ -382,7 +393,7 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 			lt.mu.Lock()
 			id := lt.id
 			lt.mu.Unlock()
-			if err := x.runner.steer(ctx, sessionID, id, input); err != nil {
+			if err := x.runner.steer(ctx, sessionID, id, input, claimed); err != nil {
 				if DeliveryUnknown(err) && slices.ContainsFunc(claimed, turns.IsChatSteer) {
 					return nil, coded(CodeError, "The native Agent did not confirm receiving the follow-up.")
 				}
@@ -391,6 +402,7 @@ func (x *Executor) open(ctx context.Context, sessionID string, turn int64, first
 				lt.mu.Lock()
 				lt.carry = append(lt.carry, input...)
 				lt.messages, lt.binding = messages, b
+				lt.claimed = append(lt.claimed, claimed...)
 				lt.mu.Unlock()
 			}
 		}
@@ -481,11 +493,28 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	return &turnStream{x: x, lt: lt, ctx: ctx}, nil
 }
 
-// conversationOf is the conversation a CLI reads: no system or developer messages.
+// The phone executor owns these requests and responses. A later replay or
+// steer to a CLI with computer access must never issue them again.
+func phoneOnlyMessage(m llm.Message) bool {
+	var source struct {
+		Kind      string `json:"kind"`
+		Principal struct {
+			Task string `json:"phoneTask"`
+		} `json:"principal"`
+	}
+	if len(m.Source) == 0 {
+		return false
+	}
+	_ = json.Unmarshal(m.Source, &source)
+	return (m.Role == llm.RoleUser && source.Principal.Task != "") ||
+		(m.Role == llm.RoleAssistant && source.Kind == "phone-result")
+}
+
+// conversationOf excludes system, developer and phone-only messages.
 func conversationOf(messages []llm.Message) []llm.Message {
 	out := make([]llm.Message, 0, len(messages))
 	for _, m := range messages {
-		if m.Role == llm.RoleSystem || m.Role == "developer" {
+		if m.Role == llm.RoleSystem || m.Role == "developer" || phoneOnlyMessage(m) {
 			continue
 		}
 		out = append(out, m)
@@ -514,7 +543,7 @@ func (x *Executor) inputOf(ctx context.Context, sessionID string, claimed []turn
 	}
 	var out []Input
 	for _, m := range claimed {
-		if isBackground([]turns.Message{m}) {
+		if isBackground([]turns.Message{m}) || phoneOnlyMessage(m) {
 			continue
 		}
 		out = append(out, blocksOfMessage(ctx, m, -1, resolve)...)
@@ -819,7 +848,8 @@ func (x *Executor) teamTools(sessionID, scope string) []llm.ToolSchema {
 	}
 	for _, tool := range tools {
 		schema := tool.Definition()
-		if strings.HasPrefix(schema.Name, "phone_") && !phoneOK {
+		if strings.HasPrefix(schema.Name, "phone_") && !phoneOK &&
+			!(schema.Name == "phone_status" && strings.HasSuffix(scope, "\x00phone:"+phoneStatusScope)) {
 			continue
 		}
 		if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
@@ -883,7 +913,9 @@ func (x *Executor) InboxTarget(sessionID string) (binding json.RawMessage, send 
 	x.mu.Lock()
 	lt := x.turns[sessionID]
 	x.mu.Unlock()
-	if lt == nil || lt.background || lt.isEnded() {
+	// A delegated message must take a separate turn and pass admission.
+	// Native inbox steering would bypass the host's phone grant checks.
+	if lt == nil || lt.background || lt.isEnded() || strings.Contains(lt.toolScope, "\x00phone:") {
 		return nil, nil, false
 	}
 	lt.mu.Lock()
@@ -1144,13 +1176,14 @@ func (s *turnStream) read(it item) {
 		lt.mu.Lock()
 		carry := lt.carry
 		lt.carry = nil
-		messages, binding := lt.messages, lt.binding
+		messages, binding, claimed := lt.messages, lt.binding, lt.claimed
+		lt.claimed = nil
 		lt.mu.Unlock()
 		completed := e.End == nil || e.End.Kind == turns.EndCompleted
 		if completed && len(carry) > 0 && !lt.background {
 			// A steer the CLI refused as its turn ended starts the next one, in the
 			// same Godbot step.
-			next := Turn{SessionID: lt.sessionID, TurnID: x.cfg.NewID(), Route: binding.Route, Model: binding.Model, Effort: binding.Effort,
+			next := Turn{claimed: claimed, SessionID: lt.sessionID, TurnID: x.cfg.NewID(), Route: binding.Route, Model: binding.Model, Effort: binding.Effort,
 				Preset: binding.Preset, Cwd: binding.Cwd, Account: binding.Account, Instructions: binding.Instructions,
 				Messages: conversationOf(messages), Record: binding.Record, Options: binding.Options}
 			if server, err := x.serverForBinding(lt.sessionID, binding); err == nil {

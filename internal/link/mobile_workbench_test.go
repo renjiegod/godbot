@@ -25,7 +25,7 @@ func TestMobileMethodsRequireAuthenticatedTeamPhone(t *testing.T) {
 	opens := 0
 	p.SetMobileWorkbench(func(ctx context.Context, peer Request, call func(Team, PhoneControl) (any, error)) (any, error) {
 		opens++
-		if team.PhoneDevice(ctx) != peer.DeviceID {
+		if team.PhoneDevice(ctx) != peer.DeviceID || team.PhoneTunnel(ctx) != peer.TunnelID {
 			t.Fatal("missing verified identity")
 		}
 		return call(mobile, func(ctx context.Context, req Request, method string, args json.RawMessage) (any, error) {

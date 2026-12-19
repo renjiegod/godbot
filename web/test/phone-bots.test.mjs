@@ -5,7 +5,7 @@ import { renderToStaticMarkup as render } from 'react-dom/server'
 import { createLocaleService } from '../src/shell/cordis-shim.js'
 import { installLocale } from '../../src/client/team-ui/i18n.js'
 import { PhoneBotEditor, PhoneBotList, PhoneBotsButton, phoneAgents, phoneBotDraft, phoneBotUpdate } from '../src/shell/PhoneBots.js'
-import { PhoneWorkbenchFooter, phoneWorkbenchCall } from '../src/shell/phone-workbench.js'
+import { phoneTargetText, PhoneWorkbenchFooter, phoneWorkbenchCall } from '../src/shell/phone-workbench.js'
 import { WorkbenchHeader } from '../src/shell/WorkbenchControls.js'
 
 const bot = {
@@ -118,4 +118,13 @@ test('only local, non-sandbox Agents are selectable and changing Agent requires 
   })
   const sameAgent = { model: 'local-codex-cli/alternate', effort: 'high' }
   assert.deepEqual(phoneBotUpdate(bot, { ...phoneBotDraft(bot), ...sameAgent }, false).changes, sameAgent)
+})
+
+test('phone target distinguishes connection, grant and pause without granting browser access', () => {
+  assert.equal(phoneTargetText(null), 'Status unavailable')
+  assert.equal(phoneTargetText({ online: false, active: true }), 'Disconnected')
+  assert.equal(phoneTargetText({ online: true, active: false }), 'No grant')
+  assert.equal(phoneTargetText({ online: true, active: true, mode: 'view' }), 'View only')
+  assert.equal(phoneTargetText({ online: true, active: true, mode: 'control' }), 'Control active')
+  assert.equal(phoneTargetText({ online: true, active: true, paused: true }), 'Paused')
 })

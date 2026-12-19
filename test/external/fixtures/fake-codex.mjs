@@ -153,7 +153,7 @@ function runTurn(thread, turnId, text, effort, images = []) {
       rpc(bridge, 'tools/call', { name: 'read_bot_skill', arguments: { name: 'fixture' } })).then(retrying)
     return
   }
-  if (text.includes('GODBOT-PHONE-TEST') && process.env.GODBOT_E2E_GATE_DIR) {
+  if (/GODBOT-(?:PHONE|WORKBENCH)-TEST/u.test(text) && process.env.GODBOT_E2E_GATE_DIR) {
     const bridge = thread.params.config.mcp_servers.godbot
     void import('../../e2e/fixtures/phone-client.mjs').then(m => m.exercise(bridge, text))
       .catch(error => 'FIXTURE_ERROR ' + error.message).then(text => {
