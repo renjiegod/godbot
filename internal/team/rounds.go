@@ -64,6 +64,7 @@ func init() {
 type RoundRoom struct {
 	ID, Name, Admin, Mode, Notice string
 	Members, MainBotIDs           []string
+	Remote                        map[string]RemoteRoomMember
 	// Session is the group's own session.
 	Session string
 	Goal    map[string]any
@@ -112,10 +113,11 @@ type RoundEngine interface {
 
 // RoundsConfig wires Rounds.
 type RoundsConfig struct {
-	Store  RoomStore
-	Engine RoundEngine
-	Now    func() time.Time
-	NewID  func() string
+	DeliverRemote func(ctx context.Context, roomID, target, membershipID, grant, text string) (string, error)
+	Store         RoomStore
+	Engine        RoundEngine
+	Now           func() time.Time
+	NewID         func() string
 	// AfterFunc schedules the waits; time.AfterFunc by default.
 	AfterFunc func(time.Duration, func()) turns.Timer
 	Warn      func(format string, args ...any)
@@ -157,6 +159,8 @@ func (p Post) event() bool {
 func (p Post) userPost() bool { return p.BotID == "" && !p.Kickoff && !p.event() }
 
 type slot struct {
+	membershipID               string
+	cancelRemote               context.CancelFunc
 	parents                    []int64
 	answer                     string
 	id, name, status, note, by string
@@ -309,7 +313,9 @@ func fitsAt(text string, at int, word string) bool {
 	if at+len(word) > len(text) || !strings.EqualFold(text[at:at+len(word)], word) {
 		return false
 	}
-	return !nameGoesOn.MatchString(text[at+len(word):])
+	// A stale device-qualified mention must never call a shorter local namesake.
+	remaining := text[at+len(word):]
+	return !strings.HasPrefix(remaining, " · ") && !nameGoesOn.MatchString(remaining)
 }
 
 // mentions are the members "@Name" calls in text, in order, and whether "@all"
@@ -360,7 +366,7 @@ func mentions(text string, members []RoundMember) (bool, []RoundMember) {
 func (r *Rounds) members(room RoundRoom) []RoundMember {
 	var out []RoundMember
 	for _, id := range room.Members {
-		if m, ok := r.cfg.Store.Member(id); ok {
+		if m, ok := room.Member(r.cfg.Store, id); ok {
 			out = append(out, m)
 		}
 	}
@@ -1050,10 +1056,18 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 			r.receipt(room.ID, p, s.id, s.status)
 		}
 	}()
-	member, ok := r.cfg.Store.Member(s.id)
 	current, roomOK := r.cfg.Store.Room(room.ID)
+	member, ok := current.Member(r.cfg.Store, s.id)
 	if !ok || !roomOK || !current.has(s.id) {
 		r.setStatus(s, "left")
+		return
+	}
+	if remote, exists := current.Remote[s.id]; exists {
+		if room.Remote[s.id] != remote {
+			r.setStatus(s, "left")
+			return
+		}
+		r.remoteMemberTurn(current, member, remote, rd, s)
 		return
 	}
 	room = current
@@ -1106,7 +1120,11 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		s.status = "left"
 		return
 	}
-	room, member = current, sender
+	r.finishMemberTurn(current, sender, rd, s, startedAt, res, work, len(said) > 0, called)
+}
+
+// finishMemberTurn records the visible result and any follow-up calls while holding r.mu.
+func (r *Rounds) finishMemberTurn(room RoundRoom, member RoundMember, rd *round, s *slot, startedAt int64, res reply, work map[string]any, spoke bool, called map[string]bool) {
 	switch {
 	case res.failure != nil:
 		s.status = "failed"
@@ -1122,14 +1140,21 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		s.status = "posted"
 		final := *res.text
 		s.answer = final
-		r.cfg.Store.Say(room.ID, withWork(Line{"parent": s.parent(), "who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work))
+		line := withWork(Line{"parent": s.parent(), "who": member.Name, "botId": member.ID, "text": final, "duration": r.now() - startedAt}, work)
+		if s.membershipID != "" {
+			line["remoteMembership"] = s.membershipID
+		}
+		if r.cfg.Store.Say(room.ID, line) == 0 && s.membershipID != "" {
+			s.status, s.answer = "left", ""
+			return
+		}
 		r.callFrom(room, rd, member, final, called, s.parent())
 	case res.text != nil && r.hasWorkspaceReview(work):
 		// A member can write files and finish without a final answer. Its completion
 		// line opens the change review and wakes an offline phone.
 		s.status = "posted"
 		r.cfg.Store.Say(room.ID, withWork(Line{"who": member.Name, "botId": member.ID, "kind": "done", "text": ""}, work))
-	case res.text != nil && len(said) > 0:
+	case res.text != nil && spoke:
 		s.status = "posted"
 	default:
 		switch {
@@ -1198,6 +1223,10 @@ func (r *Rounds) roomTurn(room RoundRoom, member RoundMember, sessionID string, 
 	}
 	r.mu.Lock()
 	initiator := rd.initiator
+	if _, remote := room.Remote[s.by]; remote {
+		initiator = initiator.Delegate(s.by)
+		initiator.RemoteBot = true
+	}
 	rd.started = append(rd.started, startedTurn{botID: member.ID, sessionID: sessionID, exchangeID: exchangeID})
 	r.waiters[exchangeID] = w
 	r.touch(w)

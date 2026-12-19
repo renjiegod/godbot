@@ -227,6 +227,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     avatarLibrary: (options = {}) => call('avatar-library', options),
     importAvatars: items => call('avatar-import', { items }),
     deleteAvatar: id => call('avatar-delete', { id }),
+    groupBotDirectory: standaloneHost ? signal => call('bot-directory', { group: true }, signal, { quiet: true }) : undefined,
     createRoom: (members, options = {}) => after(call('create-room', { members, ...options })),
     afterSandboxBinding: after,
     updateBot: (id, patch) => after(call('update-bot', { id, ...patch })),

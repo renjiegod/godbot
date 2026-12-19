@@ -7,7 +7,7 @@ import { GodbotModal } from '../modal.js'
 import { hasRelayAccountUI, RelayAccountPanel, useGitHubAccountAvatar } from '../relay-account.js'
 import { WorkspaceMark } from './workspace-mark.js'
 import { inkFill } from './inks.js'
-import { isMainOf } from './sources.js'
+import { isMainOf, roomMember } from './sources.js'
 import { currentPart, previewOf, relativeShort } from './text.js'
 import { backgroundRunning, lastActivity } from './bot-sessions.js'
 import { AccountIcon, PlusIcon, SearchIcon, SidebarIcon, GearIcon, PinMarkIcon, PlugIcon, SwitchIcon, CloudDownloadIcon, ChevronRightIcon, CloseIcon, DotsIcon, FolderIcon, MemoryIcon } from './icons.js'
@@ -163,7 +163,7 @@ const RoomRow = memo(function RoomRow({ room, roster, actions, useSessions, useS
   useMarkedUnread(id, active, marked, actions)
   const approval = useApproval(useWork, entry => entry.roomId === id)
   const members = useGroupWork(useWork, rooms => (rooms[id] ?? []).filter(entry => entry.botId !== undefined).map(entry => ({ id: entry.botId, ...doingOf(entry) })))
-  const first = roster.byId[members[0]?.id]
+  const first = roomMember(roster, room, members[0]?.id)
   const workingLine = first ? workLine(first.name, members[0], members.length - 1) : null
   if (room.hidden && !active) return null
   const pinned = room.pinned === true
@@ -1022,7 +1022,7 @@ export function RemoteTeamSidebar({ state, selected, onSelect, dock, footer, sta
   const renderEntry = ({ kind, item, key }) => {
     if (kind === 'bot') return botEntry(item)
     const activeMembers = work?.rooms?.[item.id] ?? []
-    const first = roster.byId[activeMembers[0]?.botId]
+    const first = roomMember(roster, item, activeMembers[0]?.botId)
     return h(SidebarConversationRow, {
       key, kind, id: item.id, name: item.name, wide, active: selected === key, pinned: item.pinned === true,
       label: [item.name, item.pinned ? t('Pinned') : '', activeMembers.length > 0 ? t('Working') : ''].filter(Boolean).join(', '),

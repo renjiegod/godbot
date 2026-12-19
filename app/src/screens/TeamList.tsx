@@ -67,7 +67,7 @@ export function TeamList({ onOpen, onOptions, onSection, onToggleSection, query,
     const attention = pending.some(item => item.kind === 'approval' && item.roomId === room.id)
     const groupWork = workRooms[room.id] ?? []
     const first = groupWork[0]
-    const title = bots.find(bot => bot.id === first?.botId)?.name
+    const title = first && (room.remoteMembers?.[first.botId]?.name ?? bots.find(bot => bot.id === first.botId)?.name)
     const work = first && title ? `${title} · ${workPhrase(first)}…${groupWork.length > 1 ? ` +${groupWork.length - 1}` : ''}` : undefined
     return { attention, running: first !== undefined, preview: attention ? t('Waiting for your approval') : work ?? cleanPreview(room.preview) }
   }

@@ -1,4 +1,5 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
+import { roomMembers } from './sources.js'
 import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { memo } from './react-compat.js'
 import { fnv1a, lookOf, shapeId, shapeOf, MASK_ID, nextMarkSerial, characterMarkup } from './characters.js'
@@ -176,7 +177,7 @@ function clusterSeats(count, frame) {
 }
 
 export const RoomAvatar = memo(function RoomAvatar({ room, roster, size = 36 }) {
-  const members = room.members.map(id => roster.byId[id]).filter(Boolean)
+  const members = roomMembers(roster, room)
   // A group with one Bot left shows the user beside it.
   const people = members.length === 1 ? [members[0], null] : members
   const seat = (bot, seatSize, key) => (bot

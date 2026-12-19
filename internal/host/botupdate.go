@@ -245,6 +245,11 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 				return refused("Name " + name + " is not available")
 			}
 			if name != str(live["name"]) {
+				for _, room := range st.all("rooms") {
+					if slices.Contains(strs(room["members"]), id) && remoteAliasTaken(room, name) {
+						return refused("A remote member already uses this name in the group.")
+					}
+				}
 				if problem := nameProblem(name); problem != "" {
 					return refused(problem)
 				}

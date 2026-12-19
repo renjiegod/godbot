@@ -32,7 +32,7 @@ func boardAccessOf(ws *workspace) boardAccess {
 	for _, room := range ws.all("rooms") {
 		visible := !yes(room["private"])
 		for _, member := range stringsOf(room["members"]) {
-			visible = visible && a.byBot[member] != nil
+			visible = visible && (a.byBot[member] != nil || obj(room["remoteMembers"])[member] != nil)
 		}
 		if visible {
 			a.rooms = append(a.rooms, selectKeys(room, "id", "name", "sectionId"))

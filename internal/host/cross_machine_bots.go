@@ -200,6 +200,10 @@ func (p *remoteBotMail) machineDirectory(ctx context.Context, machine workbench.
 }
 
 func (p *remoteBotMail) directory(ctx context.Context) botDirectory {
+	return p.selectedDirectory(ctx, nil)
+}
+
+func (p *remoteBotMail) selectedDirectory(ctx context.Context, wanted map[string]bool) botDirectory {
 	dir := botDirectory{MachineName: machineName(), Machines: []machineBots{}}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
@@ -209,7 +213,24 @@ func (p *remoteBotMail) directory(ctx context.Context) botDirectory {
 	}
 	seen := map[string]bool{}
 	for _, m := range machines {
-		if !seen[m.ID] {
+		if !seen[m.ID] && (wanted == nil || wanted[m.ID]) {
+			// Use the same device qualifier as the picker, even if we fetch
+			// only one of two namesakes when confirming an invitation.
+			if wanted != nil && m.Name != "" && botMachineID.MatchString(m.ID) {
+				suffix := m.ID[len(m.ID)-6:]
+				qualify := m.Name == dir.MachineName
+				for _, other := range machines {
+					if other.ID != m.ID && other.Name == m.Name {
+						qualify = true
+						if strings.HasSuffix(other.ID, suffix) {
+							suffix = m.ID
+						}
+					}
+				}
+				if qualify {
+					m.Name += " · " + suffix
+				}
+			}
 			seen[m.ID] = true
 			dir.Machines = append(dir.Machines, machineBots{BotMachine: m})
 		}

@@ -1,5 +1,5 @@
 import { commentAddress } from '../../godbot/shared/work-board-discussion-format.js'
-import type { Bot, TeamState } from '../connection.ts'
+import type { Bot, Room, TeamState } from '../connection.ts'
 
 interface Named { id: string; name: string }
 export interface MentionBot extends Named {
@@ -10,7 +10,7 @@ export interface MentionBot extends Named {
 }
 interface DirectoryBot extends Named { sectionId?: string; sectionName?: string; target: string }
 interface DirectoryMachine extends Named { bots: DirectoryBot[]; error?: string }
-export interface BotDirectory { machineName: string; machines: DirectoryMachine[] }
+export interface BotDirectory { machineName: string; machines: DirectoryMachine[]; error?: string }
 
 export function missingBotDirectory(failure: unknown): boolean {
   if (!failure || typeof failure !== 'object' || !('code' in failure)) return false
@@ -32,15 +32,20 @@ export function readBotDirectory(value: unknown): BotDirectory {
     })
     machines.push({ id: machine.id, name: machine.name, bots, ...(typeof machine.error === 'string' && machine.error ? { error: machine.error } : {}) })
   }
-  return { machineName: 'machineName' in value && typeof value.machineName === 'string' ? value.machineName : '', machines }
+  return { machineName: 'machineName' in value && typeof value.machineName === 'string' ? value.machineName : '', machines,
+    ...('error' in value && typeof value.error === 'string' && value.error ? { error: value.error } : {}) }
 }
 
-export function mentionBots(local: Bot[], sections: TeamState['sections'], localName: string, ungrouped: string, directory?: BotDirectory): MentionBot[] {
+export function mentionBots(local: Bot[], sections: TeamState['sections'], localName: string, ungrouped: string, directory?: BotDirectory, remoteMembers?: Room['remoteMembers']): MentionBot[] {
   const sectionNames = new Map(sections?.map(section => [section.id, section.name]))
   const here = { id: '', name: directory?.machineName || localName }
-  const options: MentionBot[] = local.map(bot => ({ ...bot, machine: here,
-    section: { id: bot.sectionId ?? '', name: sectionNames.get(bot.sectionId ?? '') || ungrouped },
-  }))
+  const options: MentionBot[] = local.map(bot => {
+    // The host assigns each group member a unique @name. Only private chats
+    // insert a Markdown target into the outgoing message.
+    const peer = remoteMembers?.[bot.id]
+    if (peer) return { id: bot.id, name: peer.name, machine: { id: peer.machineId, name: peer.machineName || peer.machineId } }
+    return { ...bot, machine: here, section: { id: bot.sectionId ?? '', name: sectionNames.get(bot.sectionId ?? '') || ungrouped } }
+  })
   const machines = directory?.machines ?? []
   for (const peer of machines) {
     if (peer.error) continue

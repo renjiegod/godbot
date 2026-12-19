@@ -32,8 +32,9 @@ type feedState struct {
 	stopped bool
 	// attempts are the model requests (or CLI turns) under way, by session: what
 	// they said so far, which a chat read shows before the step is saved.
-	attempts map[string]*liveAttempt
-	replies  map[string]*replyWait
+	attempts         map[string]*liveAttempt
+	replies          map[string]*replyWait
+	remoteGroupTurns map[string]remoteGroupTurn
 }
 
 // liveAttempt is an attempt's text and reasoning blocks so far.
@@ -633,6 +634,11 @@ func (r *Runtime) Live() map[string]any {
 			bots[p.botID] = doing
 		}
 	}
+	r.feed.mu.Lock()
+	for _, turn := range r.feed.remoteGroupTurns {
+		rooms[turn.roomID] = append(rooms[turn.roomID], object{"botId": turn.target, "since": turn.since})
+	}
+	r.feed.mu.Unlock()
 	state := map[string]any{
 		"partsRunning":       partsRunning,
 		"nativeTerminals":    r.terminals.activeChats(),

@@ -81,7 +81,15 @@ func roundRoom(room object) team.RoundRoom {
 	if stored := obj(room["goal"]); stored != nil {
 		goal = cloneObject(stored)
 	}
-	return team.RoundRoom{ID: str(room["id"]), Name: str(room["name"]), Admin: str(room["admin"]), Mode: str(room["mode"]),
+	var remote map[string]team.RemoteRoomMember
+	for target, raw := range obj(room["remoteMembers"]) {
+		binding := obj(obj(room["remoteBindings"])[target])
+		if remote == nil {
+			remote = map[string]team.RemoteRoomMember{}
+		}
+		remote[target] = team.RemoteRoomMember{Name: str(obj(raw)["name"]), MembershipID: str(binding["id"]), Grant: str(binding["grant"])}
+	}
+	return team.RoundRoom{Remote: remote, ID: str(room["id"]), Name: str(room["name"]), Admin: str(room["admin"]), Mode: str(room["mode"]),
 		Notice: str(room["notice"]), Members: strs(room["members"]), Session: roomPart(room), Goal: goal}
 }
 
@@ -194,6 +202,9 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		if room == nil {
 			return nil
 		}
+		if join := str(line["remoteMembership"]); join != "" && join != str(obj(obj(room["remoteBindings"])[str(line["botId"])])["id"]) {
+			return nil
+		}
 		title = str(room["name"])
 		last, ok := integer(room["seq"])
 		if !ok {
@@ -205,6 +216,7 @@ func (s roomStore) Say(roomID string, line team.Line) int64 {
 		for k, v := range line {
 			record[k] = v
 		}
+		delete(record, "remoteMembership")
 		if changes := r.changes.groupLine(obj(record["work"])); changes != nil {
 			record["changes"] = changes
 		}
@@ -296,7 +308,9 @@ func (s roomStore) SetSeen(roomID, botID, sessionID string, seq int64) {
 		// A folder change may move the session to an earlier part before
 		// delivery returns. Removing the member detaches every such part.
 		owner, known := st.idx.owners[sessionID]
-		if !known || room == nil || owner.RoomID != roomID || owner.BotID != botID {
+		local := known && owner.RoomID == roomID && owner.BotID == botID
+		remote := sessionID != "" && str(obj(obj(room["remoteBindings"])[botID])["id"]) == sessionID
+		if room == nil || (!local && !remote) {
 			return nil
 		}
 		seen := obj(room["seen"])
@@ -385,10 +399,10 @@ func (r *Runtime) GroupRoundStatus(roomID string) team.GroupRoundStatus {
 	return r.rounds.Status(roomID)
 }
 
-func (r *Runtime) autoRoomName(st *teamState, members []string) string {
+func (r *Runtime) autoRoomName(st *teamState, room object, members []string) string {
 	names := []string{"You"}
 	for _, id := range members {
-		if bot := st.bot(id); bot != nil {
+		if bot := groupBot(st, room, id); bot != nil {
 			names = append(names, str(bot["name"]))
 		}
 	}
@@ -446,12 +460,16 @@ func (r *Runtime) createRoom(ctx context.Context, body object) (object, error) {
 	if utf16Length(notice) > roomNoticeMax {
 		return nil, refused("A group's notice can hold at most 2000 characters")
 	}
+	invites, err := r.groupInvites(ctx, "", body)
+	if err != nil {
+		return nil, err
+	}
 	id := "session-" + r.cfg.NewID()
 	var room object
-	err := r.change(ctx, func(st *teamState) error {
+	err = r.change(ctx, func(st *teamState) error {
 		var live []string
 		for _, member := range members {
-			if st.bot(member) != nil {
+			if st.bot(member) != nil || invites[member].member != nil {
 				live = append(live, member)
 			}
 		}
@@ -472,14 +490,21 @@ func (r *Runtime) createRoom(ctx context.Context, body object) (object, error) {
 				}
 			}
 		}
+		if admin != "" && invites[admin].member != nil {
+			return refused("Only a local Bot can be the group admin")
+		}
 		if admin != "" && !slices.Contains(live, admin) {
 			return refused("The admin must be a member of the group")
 		}
+		room = object{"id": id, "members": anyList(live), "mode": mode, "notice": notice, "createdAt": r.now(), "createdBy": nil}
+		if err := r.bindGroupInvites(st, room, live, invites); err != nil {
+			return err
+		}
 		name := custom
 		if name == "" {
-			name = r.autoRoomName(st, live)
+			name = r.autoRoomName(st, room, live)
 		}
-		room = object{"id": id, "name": name, "members": anyList(live), "mode": mode, "notice": notice, "createdAt": r.now(), "createdBy": nil}
+		room["name"] = name
 		if custom != "" {
 			room["named"] = true
 		}
@@ -501,9 +526,7 @@ func (r *Runtime) createRoom(ctx context.Context, body object) (object, error) {
 	if yes(body["greet"]) {
 		r.rounds.Greet(id)
 	}
-	var out object
-	r.read(func(st *teamState) { out = cloneObject(st.room(id)) })
-	return out, nil
+	return r.publicRoom(id), nil
 }
 
 func cloneObject(value object) object {
@@ -519,7 +542,7 @@ func detachRoomMember(st *teamState, room object, member string) []string {
 	if id := str(obj(room["sessions"])[member]); id != "" {
 		parts = append(parts, id)
 	}
-	for _, field := range []string{"sessions", "segments", "seen", "memberDirs"} {
+	for _, field := range []string{"sessions", "segments", "seen", "memberDirs", "remoteMembers", "remoteBindings"} {
 		delete(obj(room[field]), member)
 	}
 	switching := obj(st.fields["switching"])
@@ -541,6 +564,11 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 	id := str(body["id"])
 	var changes []string
 	var retired []string
+	var detached []string
+	invites, err := r.groupInvites(ctx, id, body)
+	if err != nil {
+		return nil, err
+	}
 	var movedRoom string
 	var permissionWrites map[string]string
 	var permission, fallback string
@@ -559,7 +587,7 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 			}
 		}
 	}
-	err := r.changeChecked(ctx, func(st *teamState) error {
+	err = r.changeChecked(ctx, func(st *teamState) error {
 		if resolve == nil {
 			return nil
 		}
@@ -597,16 +625,18 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 			}
 		}
 		members := strs(room["members"])
-		if list, ok := body["members"].([]any); ok {
+		switch body["members"].(type) {
+		case []any, []string:
+			list := strs(body["members"])
 			members = nil
-			for _, value := range list {
-				if s, ok := value.(string); ok && !slices.Contains(members, s) && st.bot(s) != nil {
+			for _, s := range list {
+				if !slices.Contains(members, s) && (groupBot(st, room, s) != nil || strings.HasPrefix(s, botAddressPrefix)) {
 					members = append(members, s)
 				}
 			}
 		}
 		for _, add := range strs(body["add"]) {
-			if st.bot(add) == nil {
+			if groupBot(st, room, add) == nil && invites[add].member == nil {
 				return refused("Unknown Bot to add to the group")
 			}
 			if !slices.Contains(members, add) {
@@ -625,13 +655,24 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 			// session binding from its previous membership.
 			for _, member := range slices.Concat(previous, members) {
 				if slices.Contains(previous, member) != slices.Contains(members, member) {
+					if join := str(obj(obj(room["remoteBindings"])[member])["id"]); join != "" {
+						detached = append(detached, join)
+					}
 					retired = append(retired, detachRoomMember(st, room, member)...)
+				}
+			}
+			if err := r.bindGroupInvites(st, room, members, invites); err != nil {
+				return err
+			}
+			for _, field := range []string{"remoteBindings", "remoteMembers"} {
+				if len(obj(room[field])) == 0 {
+					delete(room, field)
 				}
 			}
 			room["members"] = anyList(members)
 			changes = append(changes, "members")
 			if !yes(room["named"]) {
-				room["name"] = r.autoRoomName(st, members)
+				room["name"] = r.autoRoomName(st, room, members)
 			}
 		}
 		if name, ok := body["name"].(string); ok {
@@ -640,7 +681,7 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 				return err
 			}
 			if clean == "" {
-				clean = r.autoRoomName(st, members)
+				clean = r.autoRoomName(st, room, members)
 				delete(room, "named")
 			} else {
 				room["named"] = true
@@ -672,6 +713,9 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 				return invalid("Expected a member ID or null for admin")
 			}
 			value := str(admin)
+			if obj(room["remoteMembers"])[value] != nil {
+				return refused("Only a local Bot can be the group admin")
+			}
 			if value != "" && !slices.Contains(members, value) {
 				return refused("The admin must be a member of the group")
 			}
@@ -719,6 +763,9 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 	if err != nil {
 		return nil, err
 	}
+	for _, join := range detached {
+		r.rounds.DetachRemote(id, join)
+	}
 	for _, part := range retired {
 		if err := r.stopRemovedSession(context.WithoutCancel(ctx), part); err != nil {
 			r.warn("could not finish stopping archived group session %s: %v", part, err)
@@ -727,8 +774,7 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 	if movedRoom != "" {
 		r.loop.FollowFolder(r.ctx, movedRoom)
 	}
-	var out object
-	r.read(func(st *teamState) { out = cloneObject(st.room(id)) })
+	out := r.publicRoom(id)
 	if changes == nil {
 		changes = []string{}
 	}
@@ -795,8 +841,15 @@ func (r *Runtime) stopRoomWork(ctx context.Context, roomID string) (bool, error)
 }
 
 func (r *Runtime) stopMemberWork(ctx context.Context, roomID, botID string) bool {
-	var sessionID string
-	r.read(func(st *teamState) { sessionID = str(obj(st.room(roomID)["sessions"])[botID]) })
+	var sessionID, join string
+	r.read(func(st *teamState) {
+		room := st.room(roomID)
+		sessionID = str(obj(room["sessions"])[botID])
+		join = str(obj(obj(room["remoteBindings"])[botID])["id"])
+	})
+	if join != "" {
+		return r.rounds.DetachRemote(roomID, join)
+	}
 	return r.rounds.StopMemberWork(ctx, roomID, botID, sessionID)
 }
 

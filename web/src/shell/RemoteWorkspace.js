@@ -1,4 +1,5 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { roomMember } from '../../../src/client/team-ui/sources.js'
 import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
 import { workbenchSyncCapability } from '../../../src/client/workbench-sync.js'
 import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-board-routes.js'
@@ -44,7 +45,7 @@ function remoteActivity(state, roster, target, room) {
   const category = bot && sessionId === target.activePartId ? state.activity?.[bot.id] : undefined
   const label = background ? t('Working in the background') : t(activityLabels[category] ?? 'Running')
   const count = work?.background?.[sessionId]
-  const names = group.map(member => roster.byId[member.botId]?.name).filter(Boolean)
+  const names = group.map(member => roomMember(roster, room, member.botId)?.name).filter(Boolean)
   const detail = count > 0 ? t('{count} background tasks', { count }) : names.join(', ')
   const starts = group.map(member => member.since).filter(at => at > 0)
   return h(ActivityRow, {

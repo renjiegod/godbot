@@ -3,6 +3,7 @@ import { SvgXml } from 'react-native-svg'
 import { characterMarkup, lookOf, MAIN_LOOK, MASK_ID, shapeOf } from '../../godbot/client/team-ui/characters.js'
 import { INKS } from '../../godbot/client/team-ui/inks.js'
 import type { Bot, Room } from '../connection.ts'
+import { groupMembers } from '../team/group-members.ts'
 import { isGodbotBadge } from '../team/lead-look.ts'
 import { MainStarIcon } from './icons.tsx'
 
@@ -122,8 +123,7 @@ function clusterSeats(count: number, frame: number): [number, number, number][] 
 }
 
 export function RoomAvatar({ room, bots, dark, size = 44, ring }: { room: Room; bots: Bot[]; dark: boolean; size?: number; ring: string }) {
-  const byId = new Map(bots.map(bot => [bot.id, bot]))
-  const members = (room.members ?? []).map(id => byId.get(id)).filter((bot): bot is Bot => bot !== undefined)
+  const members = groupMembers(room, bots)
   if (members.length === 0) {
     return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: ring }} />
   }

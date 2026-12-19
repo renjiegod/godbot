@@ -1,6 +1,7 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 // -------------------------------------------------------------------------
 // Text helpers
+import { remoteMember } from './sources.js'
 import { dateLocale, t } from './i18n.js'
 import { mentionSpans } from '../../team/mentions.js'
 
@@ -14,7 +15,7 @@ export function linkMentions(text, bots, selfId) {
   let out = ''
   let cursor = 0
   for (const span of mentionSpans(text, bots)) {
-    if (!span.bot || span.bot.id === selfId) continue
+    if (!span.bot || span.bot.id === selfId || remoteMember(span.bot.id)) continue
     out += `${text.slice(cursor, span.start)}[${text.slice(span.start + 1, span.end).replace(/[[\]\\]/g, '\\$&')}](${MENTION_ORIGIN}${span.bot.id})`
     cursor = span.end
   }

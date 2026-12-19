@@ -1,4 +1,5 @@
 import { createElement as h, Fragment, useMemo, useState } from 'react'
+import { roomMembers } from '../../../src/client/team-ui/sources.js'
 import { AutomationSetupPage } from '../../../src/client/automation-setup.js'
 import { Icon } from '../../../src/client/chat-ui.js'
 import { m } from '../../../src/client/machine-copy.js'
@@ -63,7 +64,7 @@ export function WorkbenchDialog({ panel, close, bot, room, roster, selection, re
   const peer = selection.selectedPeer
   return h(GodbotModal, { title: details ? (bot?.name || room?.name || t('Conversation')) : t('Settings'), close, closeLabel: t('Close') },
     details && h('p', { className: 'bt-set-hint' }, bot ? [bot.role, bot.modelName, bot.effortName].filter(Boolean).join(' · ')
-      : room?.members.map(id => roster.byId[id]?.name).filter(Boolean).join(', ')),
+      : room ? roomMembers(roster, room).map(member => member.name).join(', ') : null),
     details && bot && canOperate && h(WorkbenchModelMenu, { bot, roster, actions }),
     h('div', { className: 'bt-set-row' }, h('span', null, t('Remote workbench')), h('strong', null, peer.name || peer.id)),
     !details && colorSchemeControl,

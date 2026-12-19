@@ -21,6 +21,12 @@ export const EMPTY_ROSTER = { revision: -1, mainBotId: null, mainBotIds: [], bot
 // Any Main Bot holds the Main Bot powers; `mainBotId`, the first one, is the sidebar tile.
 export const isMainOf = (roster, id) => id !== undefined && (roster.mainBotIds ?? []).includes(id)
 
+// Group-scoped identities must never enter byId, which also resolves local
+// chats, models, permissions and session navigation.
+export const roomMember = (roster, room, id) => room?.remoteMembers?.[id] ?? roster.byId[id]
+export const roomMembers = (roster, room) => room.members.map(id => roomMember(roster, room, id)).filter(Boolean)
+export const remoteMember = id => typeof id === 'string' && id.startsWith('godbot://bot/')
+
 // A Bot's chat is a chain of Sessions ("parts"): the Bot id is its first part's id
 // and `sessionId` its current one. Every part id finds the Bot; Session state
 // (running, unread, turns) is read from the current part, team state from the Bot id.

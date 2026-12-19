@@ -297,12 +297,19 @@ func workbenchState(state object, liveStatus, fullControls bool) object {
 					addWorkbenchBotDisplay(row, entity, partActivity)
 				} else {
 					members := []string{}
+					remote := object{}
 					for _, id := range stringsOf(entity["members"]) {
 						if id != "" && botIDs[id] {
 							members = append(members, id)
+						} else if m := obj(obj(entity["remoteMembers"])[id]); strings.HasPrefix(id, "godbot://bot/") && str(m["id"]) == id {
+							members = append(members, id)
+							remote[id] = selectKeys(m, "id", "name", "botName", "machineName", "machineId")
 						}
 					}
 					row["members"] = members
+					if len(remote) > 0 {
+						row["remoteMembers"] = remote
+					}
 					row["sortAt"] = max(number(entity["lastAt"]), number(entity["createdAt"]))
 				}
 			}

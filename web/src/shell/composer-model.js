@@ -161,10 +161,11 @@ export function mentionGroups(roster, sessionId, query = '', directory) {
   const localMachine = { id: '', name: directory?.machineName ? `${directory.machineName} · ${t('This device')}` : t('This device') }
   const sections = new Map((roster.sections ?? []).map(section => [section.id, section.name]))
   for (const row of local) {
-    const section = sections.get(row.bot?.sectionId) || (row.room ? row.room.name : t('Ungrouped'))
-    if (!matches(localMachine.name, section, row.bot?.name, row.bot?.role) &&
+    const machine = row.bot?.machineId ? { id: row.bot.machineId, name: row.bot.machineName || row.bot.machineId } : localMachine
+    const section = row.bot?.machineId ? '' : sections.get(row.bot?.sectionId) || (row.room ? row.room.name : t('Ungrouped'))
+    if (!matches(machine.name, section, row.bot?.name, row.bot?.role) &&
         !(row.room && mentionRows(roster, sessionId, needle)?.some(candidate => candidate.room))) continue
-    addBotOption(groups, localMachine, row.room ? `room:${row.room.id}` : row.bot?.sectionId ?? '', section, {
+    addBotOption(groups, machine, row.room ? `room:${row.room.id}` : row.bot?.sectionId ?? '', section, {
       key: row.bot ? `bot:${row.bot.id}` : 'everyone',
       label: row.bot ? row.bot.name : t('Everyone'),
       description: row.bot?.role || (row.room ? t('{count} members', { count: row.room.members.length }) : ''),

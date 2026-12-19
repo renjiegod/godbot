@@ -4,6 +4,7 @@
 // "@Name", and the chats that "+ → Reference a chat" opens in the same menu.
 // Both are sources of the shell's trigger menu; the shell's own file and session
 // rows stay beside them, because a source cannot be hidden for one Session.
+import { roomMembers } from './sources.js'
 import { t } from './i18n.js'
 import { currentPart, relativeShort } from './text.js'
 
@@ -23,7 +24,7 @@ const conversationOf = (roster, sessionId) => {
 
 function botsFor(roster, here) {
   return here.room
-    ? here.room.members.map(id => roster.byId[id]).filter(Boolean)
+    ? roomMembers(roster, here.room)
     : roster.bots.filter(bot => bot.id !== here.self.id)
 }
 

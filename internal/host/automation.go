@@ -230,7 +230,7 @@ func (t schedTeam) Targets() []map[string]any {
 		for _, room := range st.all("rooms") {
 			visible := !yes(room["private"])
 			for _, member := range strs(room["members"]) {
-				visible = visible && public[member]
+				visible = visible && (public[member] || obj(room["remoteMembers"])[member] != nil)
 			}
 			if visible {
 				out = append(out, map[string]any{"id": "room/" + str(room["id"]), "name": room["name"]})
@@ -1457,7 +1457,7 @@ func (r *Runtime) botTaskWorkspace(ctx context.Context) (object, error) {
 		for _, room := range st.all("rooms") {
 			visible := !yes(room["private"])
 			for _, member := range strs(room["members"]) {
-				visible = visible && public[member]
+				visible = visible && (public[member] || obj(room["remoteMembers"])[member] != nil)
 			}
 			if visible {
 				rooms = append(rooms, object{"id": room["id"], "name": room["name"], "members": room["members"]})
