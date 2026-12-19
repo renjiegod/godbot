@@ -13,7 +13,9 @@ import { ComposerPlus, quoteLine } from '../../../src/client/team-ui/composer.js
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
 import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
-import { submitSide } from '../../../src/client/team-ui/side-model.js'
+import { GodbotModal } from '../../../src/client/modal.js'
+import { SideChatView } from '../../../src/client/team-ui/side-chat.js'
+import { sideChatsOf, submitSide } from '../../../src/client/team-ui/side-model.js'
 import { ConversationPicker, DraftReferences, MentionModes, referenceCommandNote } from './ConversationReferences.js'
 import {
   acceptsImage,
@@ -453,7 +455,17 @@ function MenuRow({ id, row, active, onPick, onHover }) {
 
 export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, canAttachFiles = true, disabled = false, connectionError, trackDelivery = false }) {
   const sessionId = target.sessionId
-  const localCommands = call === callTeam
+  const phoneWorkspace = actions.godbot?.phoneWorkspace
+  const localCommands = call === callTeam || phoneWorkspace
+  const [sideId, setSideId] = useState(null)
+  const [schedulePanel, setSchedulePanel] = useState(null)
+  // Both the slash command and “+” open the same mounted schedule panel.
+  const plusActions = useMemo(() => !schedulePanel ? actions : ({
+    ...actions,
+    godbot: { ...actions.godbot, conversationSchedules: props => actions.godbot.conversationSchedules({
+      ...props, panel: schedulePanel, close: () => { setSchedulePanel(null); props.close() },
+    }) },
+  }), [actions, schedulePanel])
   const boxRef = useRef(null)
   const fileRef = useRef(null)
   const composingRef = useRef(false)
@@ -621,7 +633,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     } else if (row.run) {
       replaceAll(box, '')
       drafts.set(draftId, { text: '' })
-      row.run()
+      if (phoneWorkspace && row.key === 'scheduled-task') setSchedulePanel({ sessionId, create: false })
+      else row.run()
     } else if (row.insert) {
       replaceAll(box, row.insert)
     }
@@ -682,6 +695,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     try {
       const goal = await call('bot-goal-command', { botId: target.botId, sessionId, input, requestId: newRequestId() })
       setNote(goalNote(input, goal))
+      if (phoneWorkspace) onSent?.()
     } catch (error) {
       if (draftEmpty(drafts.get(draftId))) {
         drafts.set(draftId, current)
@@ -765,7 +779,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       try {
         await submitSide({
           call, roster: rosterStore.getSnapshot(), sessionId, args: plan.args, attachments: plan.attachments,
-          open: chatId => actions.openSideChat?.(sessionId, chatId),
+          open: chatId => {
+            if (phoneWorkspace) {
+              setSideId(chatId)
+              onSent?.()
+            } else actions.openSideChat?.(sessionId, chatId)
+          },
         })
         drafts.clear(draftId)
         writeBox(boxRef.current, '')
@@ -901,11 +920,14 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const sendDisabled = disabled || empty || busy || preparing > 0 || browsing
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
-  const inChat = pendingSubmissions.filter(entry => entry.placement === 'transcript')
+  // Once input is in the transcript its turn status distinguishes a stop
+  // from a failure. Do not show a second, conflicting receipt below it.
+  const pending = phoneWorkspace ? pendingSubmissions.filter(entry => !entry.inTranscript || entry.delivery !== 'failed') : pendingSubmissions
+  const inChat = pending.filter(entry => entry.placement === 'transcript')
   const waitingForTurn = running && (queue?.['next-turn'] ?? []).some(row => row?.source?.kind === 'user' &&
     !inChat.some(entry => entry.requestId === row.source.rpcId))
   const steerReady = empty && waitingForTurn
-  const delivery = pendingSubmissions.findLast(entry => entry.trackDelivery && entry.delivery)
+  const delivery = pending.findLast(entry => entry.trackDelivery && entry.delivery)
   const deliveryStatus = delivery && (connectionError ? 'reconnecting' : delivery.delivery)
   const steerWaiting = deliveryStatus
     ? deliveryStatus === 'accepted' && delivery.mode === 'steer' && !delivery.inTranscript
@@ -929,7 +951,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   return h('div', { className: 'gb-cmp-stack' },
     !disabled && h(ApprovalDock, { approvals, roster, actions }),
     !disabled && h(QuestionDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
-    !disabled && localCommands && target.kind === 'bot' && h(SecretDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    phoneWorkspace && sideId && h(GodbotModal, {
+      title: t('Side chat'), close: () => setSideId(null), closeLabel: t('Close'),
+    }, h(SideChatView, { subject: sessionId, chat: sideChatsOf(roster, target.botId).find(item => item.id === sideId), roster, actions })),
+    !disabled && call === callTeam && target.kind === 'bot' && h(SecretDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(LearningDock, { sessionId, useRoster, actions }),
     !disabled && h(QueueDock, {
@@ -1021,7 +1046,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       h('div', { className: 'gb-cmp-left' },
         // The team's "+" (files, a goal, this chat's scheduled tasks) and the chip
         // that opens the conversation's schedules, as in the DSH shell's composer.
-        !disabled && actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions }) : null,
+        !disabled && actions.godbot?.conversationSchedules ? h(ComposerPlus, { sessionId, useRoster, actions: plusActions }) : null,
         localCommands && target.kind === 'bot' && useUi ? h(BotGoalChip, { sessionId, useRoster, useUi, actions }) : null,
         h('button', {
           type: 'button', className: 'gb-cmp-icon', 'aria-label': t('Add files'), title: t('Add files'),

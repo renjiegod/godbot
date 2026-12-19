@@ -82,8 +82,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
 	}
 	switch endpoint {
-	case "phone-bots", "phone-bot-update":
-		return r.phoneBotSettings(ctx, caller, endpoint, body), true
+	case "phone-bots", "phone-bot-update", "phone-workbench":
+		return r.phoneBots(ctx, caller, endpoint, body), true
 	case "browser-frame", "browser-takeover", "browser-give-back", "browser-stop":
 		return r.legacyBrowserEndpoint(ctx, caller, endpoint, body), true
 	case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file", "board-action", "board-comment":
@@ -390,9 +390,33 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if _, changesPermission := body["permission"]; changesPermission && !caller.IsOwner() {
 			return team.Failure("bot/refused", "Only the user can set a Bot's permissions."), true
 		}
+		// A browser's in-chat model menu has already been restricted to
+		// model, effort and options by the workbench gateway. Engine changes
+		// still require the versioned phone Bot editor and confirmation.
+		if r.cfg.mobileDevice != "" && team.WorkbenchSession(ctx) {
+			if model, supplied := body["model"]; supplied {
+				if err := r.local.mobileModel(ctx, str(model), false, ""); err != nil {
+					return reply(nil, err), true
+				}
+			}
+			bot, err := r.updateBotChecked(ctx, body, botUpdateOptions{phoneSettings: true})
+			return reply(bot, err), true
+		}
 		bot, err := r.updateBot(ctx, body)
 		return reply(bot, err), true
 	case "resume":
+		if r.cfg.mobileDevice != "" && caller == team.BrowserOwner {
+			id, part := str(body["botId"]), str(body["sessionId"])
+			if id == "" || part == "" {
+				return reply(nil, invalid("Choose a conversation to retry.")), true
+			}
+			err := r.engine.ResumeConversation(id, part)
+			var failure turns.ErrRefused
+			if errors.As(err, &failure) {
+				err = refused(failure.Error())
+			}
+			return reply(true, err), true
+		}
 		return reply(true, r.resumeBot(str(body["botId"]))), true
 	case "efforts":
 		if ref := str(body["ref"]); isLocalRef(ref) {
@@ -744,7 +768,10 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		requestID = r.cfg.NewID()
 	}
 	var sessionID string
-	if team.WorkbenchSession(ctx) {
+	// On a mobile team the other screen may have switched sessions while
+	// the user was typing. The first session ID is also the Bot ID: never
+	// resolve it as an alias for an unrelated, newly selected conversation.
+	if team.WorkbenchSession(ctx) || r.cfg.mobileDevice != "" {
 		r.workbenchSendMu.Lock()
 		defer r.workbenchSendMu.Unlock()
 		scope := r.workbenchInputScope(ref)

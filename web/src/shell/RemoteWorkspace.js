@@ -14,7 +14,7 @@ import { readPreferences } from '../../../src/client/team-ui/storage.js'
 import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, usesConversationLayout, widthOf } from '../../../src/client/team-ui/themes.js'
 import { PageLoadingTransition } from '../../../src/client/team-ui/loading-transition.js'
 import { RemoteWorkBoard } from '../../../src/client/work-board-remote.js'
-import { WorkspaceActions } from '../../../src/client/workspace-actions.js'
+import { WorkBoardShortcut, WorkspaceActionDock, WorkspaceActions } from '../../../src/client/workspace-actions.js'
 import { workbenchChatFile, workbenchMarkdownImages } from '../workbench-images.js'
 import { ComputerControlsButton } from './ComputerControls.js'
 import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, WorkbenchDialog, WorkbenchFooter, WorkbenchHeader } from './WorkbenchControls.js'
@@ -23,6 +23,8 @@ import { useWorkbenchSession } from './workbench-session.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
 import { isRunning, WORKBENCH_CHAT_FILES } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
+import { PhoneBotsButton, PhoneBotsDialog, phoneLabel, workspaceName } from './PhoneBots.js'
+import { PhoneWorkbenchFooter, usePhoneWorkbench } from './phone-workbench.js'
 import { WorkspaceFrame } from './WorkspaceFrame.js'
 import { parseWorkbenchChat, workbenchChatHash, workbenchChatTarget, workbenchConversationOf } from './workbench-location.js'
 
@@ -52,9 +54,21 @@ function remoteActivity(state, roster, target, room) {
   })
 }
 
-export function RemoteWorkspace({ selection, manage, local, launchSessions, colorSchemeControl, route = workspaceHash, onNavigate }) {
+export function RemoteWorkspace(props) {
+  const source = useRemoteWorkbench(props.selection.selectedPeer.id, true)
+  return h(WorkbenchSurface, { ...props, ...source })
+}
+
+export function PhoneWorkspace({ workspace, onOpen, ...props }) {
+  const source = usePhoneWorkbench(workspace)
+  const peer = { id: 'phone-' + workspace, name: workspaceName({ workspace }) }
+  const phone = useMemo(() => ({ workspace, onOpen }), [workspace, onOpen])
+  return h(WorkbenchSurface, { ...props, ...source, selection: { selectedPeer: peer }, phone })
+}
+
+function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchemeControl, route = workspaceHash, onNavigate,
+  call, result, revision, refresh, phone }) {
   const peer = selection.selectedPeer
-  const { call, result, revision, refresh } = useRemoteWorkbench(peer.id, true)
   const board = remoteBoardRoute(route)
   const showingBoard = !!board
   const chat = parseWorkbenchChat(route)
@@ -80,7 +94,7 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const [savedPrefs] = useState(readPreferences)
   const prefs = state?.prefs ?? savedPrefs
   const roster = useWorkbenchRoster(state, prefs, call, revision)
-  const session = useWorkbenchSession(peer.id, roster, call, refresh)
+  const session = useWorkbenchSession(peer.id, roster, call, refresh, Boolean(phone))
   const composerRpc = useMemo(() => workbenchComposerRpc(call), [call])
   const conversationSchedules = useMemo(() => workbenchConversationSchedules(call), [call])
   const receipts = state?.capabilities?.includes('workbench-chat-input-status-v1') === true
@@ -151,6 +165,13 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
     const started = await session.actions.newPart(botId)
     if (started && viewRef.current === viewIdentity) onNavigate(workspaceChatHash(botId))
   }, [session.actions, viewIdentity, onNavigate])
+  const forkPart = useCallback(async (botId, sessionId, mode) => {
+    const fork = await call('bot-fork-part', { botId, sessionId, mode })
+    refresh()
+    if (viewRef.current === viewIdentity && fork?.sourceSessionId === sessionId && fork.sessionId) {
+      onNavigate(workbenchChatHash(botId, fork.sessionId))
+    }
+  }, [call, refresh, viewIdentity, onNavigate])
   const openPart = useCallback(async (id, partId) => {
     const bot = bots.find(item => item.id === id)
     const conversation = workbenchConversationOf(bot, partId)
@@ -170,13 +191,23 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   }, [chat?.partId, entity?.id, target?.conversationId, target?.isArchivedPart, onNavigate])
   const actions = useMemo(() => ({
     ...(full ? { ...session.actions, newPart } : {}),
+    ...(phone && canOperate ? {
+      forkPart,
+      showDetails: () => setPanel('details'),
+      resume: async botId => {
+        await call('resume', { botId, sessionId })
+        refresh()
+      },
+      reopenPart: (id, part) => openPart(id, part).catch(error => session.actions.reportError(error, 'open-session')),
+    } : {}),
     openSession, openWorkBoard: navigateBoard, godbot: {
+      ...(phone ? { phoneWorkspace: true } : {}),
       ...(full ? { conversationSchedules } : {}),
     },
     openPart,
-    openSettings: () => setPanel('settings'),
+    openSettings: phone ? undefined : () => setPanel('settings'),
     closePalette: () => setPanel(current => current === 'search' ? null : current),
-  }), [full, session.actions, newPart, conversationSchedules, openSession, navigateBoard, openPart])
+  }), [full, session.actions, newPart, conversationSchedules, openSession, navigateBoard, openPart, phone, canOperate, forkPart, sessionId, call, refresh])
   const sessionRows = useMemo(() => ({
     byId: Object.fromEntries(Object.entries(roster.partActivity ?? {}).map(([id, at]) => [id, { updatedAt: at }])),
   }), [roster.partActivity])
@@ -193,8 +224,12 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
   const showWideSidebar = docked || (drawer && !wide)
   const title = target?.title || t('Remote workbench')
   const activity = result.error ? null : remoteActivity(state, roster, target, room)
+  const toggleBoard = () => {
+    onNavigate(showingBoard ? lastConversation.current : remoteBoardHash())
+    setDrawer(false)
+  }
   return h(WorkspaceFrame, {
-    'data-godbot-remote-workbench': '',
+    ...(phone ? { 'data-godbot-phone-workbench': phone.workspace } : { 'data-godbot-remote-workbench': '' }),
     'data-sidebar-collapsed': undefined,
     style: { gridTemplateColumns: `${docked ? width : RAIL_WIDTH}px minmax(0, 1fr)` },
     sidebar: h(Fragment, null,
@@ -204,23 +239,30 @@ export function RemoteWorkspace({ selection, manage, local, launchSessions, colo
           state: result.error ? { ...roster, partsRunning: undefined, work: undefined, activity: undefined } : roster,
           selected: target && !showingBoard ? current : '', onSelect: choose, wide: showWideSidebar,
           onToggle: wide ? () => setCompact(value => !value) : () => setDrawer(value => !value),
-          onSearch: () => setPanel('search'), disabledReason: targetOnly(),
-          dock: h(WorkspaceActions, { wide: showWideSidebar, disabledReason: targetOnly(),
-            computerButton: () => h(ComputerControlsButton, { onOpen: manage }), boardActive: showingBoard,
-            onWorkBoard: () => {
-              onNavigate(showingBoard ? lastConversation.current : remoteBoardHash())
-              setDrawer(false)
-            } }),
-          footer: h(WorkbenchFooter, { selection, result, wide: showWideSidebar, refresh, local, manage,
-            settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
+          onSearch: () => setPanel('search'), disabledReason: phone ? phoneLabel('Manage Bots on your phone.', '请在手机上管理团队。') : targetOnly(),
+          status: phone && showWideSidebar && h('div', { className: 'gb-phone-workspace' }, peer.name),
+          dock: phone ? h(WorkspaceActionDock, { wide: showWideSidebar, computerControls: true },
+            h(PhoneBotsButton, { wide: showWideSidebar, onOpen: () => setPanel('phone-bots') }),
+            h(WorkBoardShortcut, { active: showingBoard, onClick: toggleBoard }))
+            : h(WorkspaceActions, { wide: showWideSidebar, disabledReason: targetOnly(),
+              computerButton: () => h(ComputerControlsButton, { onOpen: manage }), boardActive: showingBoard,
+              onWorkBoard: toggleBoard }),
+          footer: phone ? h(PhoneWorkbenchFooter, { wide: showWideSidebar, local, refresh })
+            : h(WorkbenchFooter, { selection, result, wide: showWideSidebar, refresh, local, manage,
+              settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
         }))),
     header: h(Fragment, null, h('style', null, theme), (target || showingBoard) && h(WorkbenchHeader, {
-      board: showingBoard, canOperate, call, callMachine: selection.callMachine, peerName: peer.name || peer.id,
+      board: showingBoard, canOperate, call, callMachine: phone ? null : selection.callMachine, peerName: peer.name || peer.id,
       bot, room, sessionId, roster, actions, useSessions, title, details: () => setPanel('details'), launchSessions, opening: selection.opening,
     })),
   },
     panel === 'search' && h(CommandPalette, { roster, actions, useSessions, placeholder: t('Search Bots and chats') }),
-    (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
+    phone && (panel === 'phone-bots' || panel === 'details') && h(PhoneBotsDialog, {
+      target: panel === 'details' && bot ? { workspace: phone.workspace, id: bot.id } : undefined,
+      onSaved: refresh, close: () => setPanel(null),
+      onOpen: next => { setPanel(null); setDrawer(false); phone.onOpen(next) },
+    }),
+    !phone && (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
       panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl, canOperate, actions,
     }),
     full && h(ErrorToast, { useUi: session.useUi, actions }),

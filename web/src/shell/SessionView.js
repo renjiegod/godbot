@@ -29,6 +29,7 @@ import { ComposerSeat, ReadOnlyComposer, WritableComposer } from './Composer.js'
 import { composerMode, composerTarget, createDraftStore, isRunning } from './composer-model.js'
 import { awaitingInputStatus, createLiveSession } from './live-session.js'
 import { renderRoomRows } from './room-rows.js'
+import { phoneLabel } from './PhoneBots.js'
 import { joinWorkbenchText } from './workbench-timeline.js'
 
 export { paginateRequestFor, resolveSessionTarget, splitRenderSegments }
@@ -166,7 +167,7 @@ const TranscriptSegments = memo(function TranscriptSegments({
       // A failed turn of a Bot's chat shows what the user can do about it (the
       // repair card the DSH shell draws, turn-error.js): sign a local agent in,
       // set a key, retry.
-      if (it.status === 'failed' && it.code && target.kind === 'bot' && useRoster && !composerCall) {
+      if (it.status === 'failed' && it.code && target.kind === 'bot' && useRoster && (!composerCall || actions.godbot?.phoneWorkspace)) {
         return h('div', { key: `ts-${anchorKey}`, className: 'gb-sv-turnfailure', 'data-status': it.status },
           h(FailureCell, { node: { data: { ...it, turn: it.turn } }, sessionId: target.sessionId, useRoster,
             useTurnClock: turnClock, actions }))
@@ -717,8 +718,13 @@ export function SessionView({
 
   return h('div', { className: 'gb-sv-root', 'data-session-id': target.sessionId, 'data-session-kind': target.kind },
     target.isArchivedPart ? h('div', { className: 'gb-sv-archive-banner', role: 'status' },
-      h('span', null, `正在只读查看历史会话片段 (${target.sessionId})`),
-      h('button', { type: 'button', className: 'gb-soft gb-soft-sm', onClick: () => onResetPart?.(target.activePartId) }, '返回当前会话')) : null,
+      h('span', null, phoneLabel('Viewing read-only history', '正在只读查看历史会话片段') + ' (' + target.sessionId + ')'),
+      target.threadHead === target.sessionId && actions.reopenPart && h('button', {
+        type: 'button', className: 'gb-soft gb-soft-sm', disabled: composerDisabled,
+        onClick: () => actions.reopenPart(target.botId, target.sessionId),
+      }, phoneLabel('Continue this conversation', '继续此会话')),
+      h('button', { type: 'button', className: 'gb-soft gb-soft-sm', onClick: () => onResetPart?.(target.activePartId) },
+        phoneLabel('Back to current session', '返回当前会话'))) : null,
     h('div', {
       ref: scrollerRef,
       className: 'gb_scroll gb-sv-scroll',
@@ -744,7 +750,7 @@ export function SessionView({
         !loadingInitial && !error && !hasActivity && !running && !liveStatuses.length && !cursor && partStart?.sessionId !== target.sessionId && displayItemsCount === 0
           ? h(EmptyConversation, {
             target, roster, canWrite: !!writeTarget && !composerDisabled && !composerConnectionError,
-            commands: !composerCall || composerCall === callTeam,
+            commands: !composerCall || composerCall === callTeam || actions.godbot?.phoneWorkspace,
           })
           : null,
         h(TranscriptSegments, {

@@ -143,7 +143,7 @@ These examples reflect the projects’ own READMEs. Follow the project links for
 
 In **Mobile workbench → Create new Bot**, choose a computer and one of its local Agents. Bots using different computers appear together. Each computer stores chats and files separately for each phone, outside its existing team. To grant phone access, open **Chat tools → Phone control** in the mobile Bot’s chat, choose apps and unlock to confirm.
 
-To edit a Bot created on your phone, open the Web workbench on the computer that runs it. Select **Phone Bots** in the sidebar and choose the Bot. You can change its name, instructions, local Agent, model, memory and computer permissions. Tap **Refresh** on your phone to check the changes. Your chat history stays in the mobile workbench.
+On the computer running the Agent, open **Phone Bots** in the Web sidebar and select the Bot to continue its original chat. Use **Switch session** or **New session** in the header. Both screens share the same conversations. Select **Edit** in the list or click the Bot’s name above the chat to change its name, instructions, local Agent, model, memory or computer permissions. Select **Back to computer** to return to your desktop team.
 
 Choose an existing team under **Computer workbenches**. Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](app/README.md#remote-access)
 

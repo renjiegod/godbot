@@ -124,6 +124,14 @@ func (r *Runtime) openSideChat(ctx context.Context, ask bool, body object) team.
 	botID, part := "", ""
 	r.read(func(st *teamState) {
 		owner := st.idx.owners[ref]
+		if r.cfg.mobileDevice != "" {
+			// A second screen may have opened a different conversation.
+			// Read only the exact foreground or background chat selected.
+			if owner.Kind == turns.PrivateChat {
+				botID, part = owner.BotID, ref
+			}
+			return
+		}
 		if st.bot(ref) != nil {
 			owner = turns.Owner{Kind: turns.PrivateChat, BotID: ref}
 		}

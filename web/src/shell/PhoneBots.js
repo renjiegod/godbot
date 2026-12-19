@@ -1,7 +1,7 @@
 import { createElement as h, Fragment, useEffect, useState } from 'react'
 import { GodbotModal } from '../../../src/client/modal.js'
 import { routeOf } from '../../../src/client/team-ui/agent-routes.js'
-import { ChevronRightIcon, PhoneControlIcon } from '../../../src/client/team-ui/icons.js'
+import { ChatsIcon, ChevronRightIcon, PhoneControlIcon } from '../../../src/client/team-ui/icons.js'
 import { hostText, language, t } from '../../../src/client/team-ui/i18n.js'
 import { agentName } from '../../../src/client/team-ui/local-sign-in-model.js'
 import { toTraditional } from '../../../src/client/team-ui/locales/zh-tw.js'
@@ -11,15 +11,16 @@ import { presetDanger, presetName } from '../../../src/client/team-ui/permission
 import { callTeam } from '../transport/http-client.js'
 
 const label = (en, zh) => language() === 'zh-TW' ? toTraditional(zh) : language().startsWith('zh') ? zh : en
+export { label as phoneLabel }
 const title = () => label('Phone Bots', '手机 Bot')
-const workspaceName = bot => label('Phone workspace', '手机工作台') + ' · ' + bot.workspace.slice(0, 8)
+export const workspaceName = bot => label('Phone workspace', '手机工作台') + ' · ' + bot.workspace.slice(0, 8)
 const field = (caption, control) => h('label', { className: 'bt-field' }, h('span', { className: 'bt-field-label' }, caption), control)
 const option = (value, text, disabled = false) => h('option', { key: value, value, disabled }, text)
 const permissions = ['read-only', 'workspace-write', 'danger-full-access']
 const modelName = id => id === 'default' ? t('CLI default') : id
 const modelId = (ref = '') => ref.slice(ref.indexOf('/') + 1)
 
-function phoneError(error) {
+export function phoneError(error) {
   if (error.code === 'bot/conflict') {
     return label('This Bot changed elsewhere. Refresh to discard this draft and load the latest settings.', '此 Bot 已在其他地方修改。刷新会放弃当前草稿并读取最新配置。')
   }
@@ -46,9 +47,8 @@ export function PhoneBotsButton({ wide, onOpen }) {
   }, h(PhoneControlIcon), wide && h(Fragment, null, h('span', null, title()), h(ChevronRightIcon)))
 }
 
-// Never add these Bots to the desktop roster. A Bot ID is local to its phone
-// workspace, and clicking a row must never navigate to a desktop conversation.
-export function PhoneBotList({ bots, unavailable, onEdit }) {
+// A Bot ID is only unique within a phone workspace. Pass both to the shell.
+export function PhoneBotList({ bots, unavailable, onEdit, onOpen }) {
   return h(Fragment, null,
     unavailable > 0 && h('p', { role: 'alert' },
       label('Some phone workspaces could not be read. Refresh to retry.', '部分手机工作台暂时无法读取，请刷新重试。')),
@@ -56,19 +56,25 @@ export function PhoneBotList({ bots, unavailable, onEdit }) {
       label('No phone Bots here yet. When creating a Bot on your phone, choose an Agent on this computer.',
         '这台电脑上还没有手机 Bot。在手机工作台创建 Bot 时，选择这台电脑上的 Agent 即可。')),
     bots.length > 0 && h('p', { className: 'bt-set-hint' },
-      label('These Bots use this computer. Settings sync with the phone. Chats stay in the phone workspace.',
-        '这些 Bot 在本机运行。配置会同步到手机，聊天仍在手机工作台。')),
+      label('Choose a Bot to open its chats. Messages and settings sync with your phone.',
+        '选择 Bot 打开会话。消息和配置都会同步到手机。')),
     bots.map(bot => {
       const route = routeOf(bot.model)
-      return h('button', {
-        key: bot.workspace + '/' + bot.id, 'data-phone-bot-id': bot.id,
-        className: 'gb-phone-bot-row bt-btn', type: 'button', onClick: () => onEdit(bot),
-      }, h(BotMark, { bot, size: 36 }),
-      h('span', { className: 'bt-set-copy' },
-        h('strong', null, bot.name),
-        h('span', { className: 'bt-set-hint' }, [agentName(route) || route, modelName(modelId(bot.model)), presetName(bot.permission)].filter(Boolean).join(' · ')),
-        h('span', { className: 'bt-set-hint' }, workspaceName(bot))),
-      h(ChevronRightIcon))
+      const name = bot.name + ' · ' + workspaceName(bot)
+      return h('div', { key: bot.workspace + '/' + bot.id, className: 'gb-phone-bot-entry', 'data-phone-workspace': bot.workspace },
+        h('button', {
+          'data-phone-bot-id': bot.id, 'aria-label': label('Open chats', '打开会话') + ' · ' + name,
+          className: 'gb-phone-bot-row bt-btn', type: 'button', onClick: () => onOpen(bot),
+        }, h(BotMark, { bot, size: 36 }),
+        h('span', { className: 'bt-set-copy' },
+          h('strong', null, bot.name),
+          h('span', { className: 'bt-set-hint' }, [agentName(route) || route, modelName(modelId(bot.model)), presetName(bot.permission)].filter(Boolean).join(' · ')),
+          h('span', { className: 'bt-set-hint' }, workspaceName(bot))),
+        h(ChatsIcon, { size: 18 })),
+        h('button', {
+          type: 'button', className: 'bt-soft bt-soft-sm', 'data-phone-bot-edit-id': bot.id,
+          'aria-label': t('Edit Bot') + ' · ' + name, onClick: () => onEdit(bot),
+        }, t('Edit')))
     }))
 }
 
@@ -88,30 +94,37 @@ function usePhoneRead(endpoint, route, refresh = 0) {
   return { loading: !!endpoint }
 }
 
-export function PhoneBotsDialog({ close }) {
+export function PhoneBotsDialog({ close, onOpen, target, onSaved }) {
   const [refresh, setRefresh] = useState(0)
   const [editing, setEditing] = useState(null)
   const [saved, setSaved] = useState('')
   const [saving, setSaving] = useState(false)
   const { data, error, loading } = usePhoneRead('phone-bots', null, refresh)
+  const selected = target ? data?.bots.find(bot => bot.workspace === target.workspace && bot.id === target.id) : editing
   const reload = () => {
     setEditing(null)
     setRefresh(value => value + 1)
   }
   return h(GodbotModal, {
-    title: editing ? t('Edit Bot') : title(), close: () => { if (!saving) close() }, closeLabel: t('Close'),
-    headerAside: !editing && h('button', {
+    title: target || editing ? t('Edit Bot') : title(), close: () => { if (!saving) close() }, closeLabel: t('Close'),
+    headerAside: !selected && h('button', {
       type: 'button', className: 'bt-soft bt-soft-sm', 'data-phone-bots-refresh': '',
       disabled: loading, onClick: () => { setSaved(''); reload() },
     }, t('Refresh')),
-  }, editing ? h(PhoneBotEditor, {
-    bot: editing, saving, setSaving, cancel: () => setEditing(null), reload,
-    onSaved: bot => { setSaved(bot.name); reload() },
+  }, selected ? h(PhoneBotEditor, {
+    bot: selected, saving, setSaving, cancel: target ? close : () => setEditing(null), reload,
+    onSaved: bot => {
+      onSaved?.()
+      if (target) close()
+      else { setSaved(bot.name); reload() }
+    },
   }) : h(Fragment, null,
     saved && h('p', { role: 'status' }, t('Saved {name}', { name: saved })),
     loading && h('p', { role: 'status' }, t('Loading…')),
     error && h('p', { role: 'alert' }, phoneError(error)),
-    data && h(PhoneBotList, { ...data, onEdit: bot => { setSaved(''); setEditing(bot) } })))
+    data && (target
+      ? h('p', { role: 'alert' }, label('This phone Bot is unavailable.', '这个手机 Bot 暂不可用。'))
+      : h(PhoneBotList, { ...data, onOpen, onEdit: bot => { setSaved(''); setEditing(bot) } }))))
 }
 
 export function phoneAgents(view) {

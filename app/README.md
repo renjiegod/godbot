@@ -42,7 +42,7 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 
 - Each computer keeps a separate roster, working folder and history for each authenticated phone. The phone caches a summary of the roster. Changing accounts or pairing identities can open a different workspace. If a computer goes offline, the list is still available and the chat reconnects to the original computer when it returns.
 - Connect a team by QR code or use a workbench signed in to your relay account. Pairing just a remote desktop or terminal does not grant Agent access. Upgrade older hosts to use this feature. Some Agents require a choice about native memory before creation.
-- On the computer running the Bot, select **Phone Bots** in the Web sidebar to edit its settings. On Android, tap **Refresh** and open the original chat to check Bot details. Saving on the computer ends any active phone control for that Bot. Grant access again on the phone if needed.
+- On the computer running the Bot, open **Phone Bots** in the Web sidebar. Select the Bot to switch, start or continue conversations. Click **Edit** to change settings and tap **Refresh** on Android to check them. Saving settings or editing queued input on the computer ends active phone control for this Bot. Grant access again on the phone if needed.
 - To open the existing team, select a computer under **Computer workbenches**. Tap **Mobile workbench** in the team drawer to return. The app remembers the last workspace. Mobile Bots stay separate from the desktop team.
 
 ## Follow a test run from your phone

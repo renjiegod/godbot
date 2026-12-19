@@ -218,6 +218,11 @@ func (r *Runtime) chatQueueUpdate(ctx context.Context, caller team.Caller, body 
 			}
 			content = append(content, llm.Text(text))
 		}
+		if r.cfg.mobileDevice != "" && team.WorkbenchSession(ctx) {
+			// Queue edits preserve the input's original principal. End any
+			// phone grant before replacing its text from the computer.
+			r.phoneControl.revokeBot((teamView{r}).Owner(sessionID).BotID)
+		}
 		return r.updateQueuedInput(ctx, sessionID, itemID, kind, content, true)
 	case turns.QueueRemove:
 		return r.updateQueuedInput(ctx, sessionID, itemID, kind, nil, true)

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/link"
@@ -32,6 +33,7 @@ type mobileTeam struct {
 	owner   *Runtime
 	runtime *Runtime
 	root    *os.Root
+	peer    atomic.Pointer[link.Request] // nil until this phone authenticates after a desktop-first open
 }
 
 func (m *mobileWorkbenches) close() {
@@ -82,6 +84,13 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	key := hex.EncodeToString(sum[:])
 	r.updateDrain.RLock()
 	defer r.updateDrain.RUnlock()
+	return r.acquireMobileHome(r.ctx, key, &peer)
+}
+
+// Both callers hold the owner's update drain. Only an authenticated phone can
+// create a workspace or bind a link to its events. An owner opening a chat
+// after restart must find an existing home, without making up a link peer.
+func (r *Runtime) acquireMobileHome(ctx context.Context, key string, peer *link.Request) (*mobileTeam, error) {
 	m := &r.mobile
 	defer m.lockHome(key)()
 	m.mu.Lock()
@@ -91,8 +100,25 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 	}
 	entry := m.teams[key]
 	if entry == nil {
+		path := filepath.Join(r.home.Dir, mobileHomes, key)
+		var device string
+		if peer != nil {
+			device = peer.DeviceID
+		} else {
+			bots, err := readPhoneBots(ctx, path)
+			if err != nil || len(bots) == 0 {
+				return nil, store.ErrNotFound
+			}
+			for _, bot := range bots {
+				id := phonePolicyOf(bot).DeviceID
+				if id == "" || (device != "" && id != device) {
+					return nil, store.ErrNotFound
+				}
+				device = id
+			}
+		}
 		var err error
-		entry, err = r.openMobile(peer, filepath.Join(r.home.Dir, mobileHomes, key))
+		entry, err = r.openMobile(device, peer, path)
 		if err != nil {
 			r.warn("godbot: could not open mobile workbench: %s", err)
 			return nil, &link.CallError{Code: "HOST_ERROR", Message: "Could not open the mobile workbench."}
@@ -101,6 +127,11 @@ func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
 			m.teams = make(map[string]*mobileTeam)
 		}
 		m.teams[key] = entry
+	} else if peer != nil {
+		if peer.DeviceID != entry.runtime.cfg.mobileDevice {
+			return nil, &link.CallError{Code: "DEVICE_REVOKED", Message: "This mobile workbench is unavailable."}
+		}
+		entry.peer.CompareAndSwap(nil, peer)
 	}
 	m.calls.Add(1)
 	return entry, nil
@@ -114,7 +145,7 @@ func (r *Runtime) mobileRuntime(home *store.Home, device string, publish func(st
 	})
 }
 
-func (r *Runtime) openMobile(peer link.Request, path string) (*mobileTeam, error) {
+func (r *Runtime) openMobile(device string, peer *link.Request, path string) (*mobileTeam, error) {
 	home, err := store.OpenHome(r.ctx, path)
 	if err != nil {
 		return nil, err
@@ -124,10 +155,15 @@ func (r *Runtime) openMobile(peer link.Request, path string) (*mobileTeam, error
 		home.Close()
 		return nil, err
 	}
+	entry := &mobileTeam{owner: r, root: root}
+	entry.peer.Store(peer)
 	publish := func(event string, value any) error {
-		return r.cfg.AccountPhone.PublishMobile(peer, event, value)
+		if target := entry.peer.Load(); target != nil {
+			return r.cfg.AccountPhone.PublishMobile(*target, event, value)
+		}
+		return nil
 	}
-	child, err := r.mobileRuntime(home, peer.DeviceID, publish)
+	child, err := r.mobileRuntime(home, device, publish)
 	if err != nil {
 		root.Close()
 		home.Close()
@@ -137,7 +173,7 @@ func (r *Runtime) openMobile(peer link.Request, path string) (*mobileTeam, error
 		Context: child.ctx, Writer: child, Changes: child.Changes(), Publish: publish, Now: child.cfg.Now,
 	})
 	child.SetTeam(service)
-	entry := &mobileTeam{Service: service, owner: r, runtime: child, root: root}
+	entry.Service, entry.runtime = service, child
 	if err = child.Start(r.ctx); err != nil {
 		entry.close()
 		return nil, err

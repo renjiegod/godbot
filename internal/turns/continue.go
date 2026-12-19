@@ -81,7 +81,7 @@ func (e *Engine) UnblockBots(fix Fix) {
 			continue
 		}
 		if goesOn {
-			if err := e.goOn(l.id, l.block.Code); err != nil {
+			if err := e.goOn(l.id, l.block.Code, ""); err != nil {
 				e.warn("godbot: %s did not go on after the fix: %s", l.id, err)
 			}
 		}
@@ -91,7 +91,7 @@ func (e *Engine) UnblockBots(fix Fix) {
 // goOn asks a Bot to answer the user's last message, which is not sent again. A
 // greeting on its way, a turn under way in its chat or a go-on not yet ended
 // answers already.
-func (e *Engine) goOn(botID, code string) error {
+func (e *Engine) goOn(botID, code, sessionID string) error {
 	if e.continue_.goingOn[botID] || e.hooks.GreetingOut(botID) {
 		return nil
 	}
@@ -104,7 +104,7 @@ func (e *Engine) goOn(botID, code string) error {
 		text += " (" + code + ")"
 	}
 	text += " and the user has fixed it. Answer the user's last unanswered message."
-	if _, err := e.deliverLocked(context.Background(), Delivery{To: botID, Role: "continue", Text: text}); err != nil {
+	if _, err := e.deliverLocked(context.Background(), Delivery{To: botID, SessionID: sessionID, Role: "continue", Text: text}); err != nil {
 		delete(e.continue_.goingOn, botID)
 		return err
 	}
@@ -118,9 +118,19 @@ var ErrBackupActive = ErrRefused{"A backup Bot is still handling this task."}
 // otherwise the Bot goes on with the user's last message, unless the host went on
 // after the fix.
 func (e *Engine) ResumeBot(botID string) error {
+	return e.ResumeConversation(botID, "")
+}
+
+// ResumeConversation pins a repair to the conversation on the requesting
+// screen. An empty session keeps the original Bot-wide retry behavior.
+func (e *Engine) ResumeConversation(botID, sessionID string) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.handoffActive(e.chatOf(botID)) {
+	current := e.chatOf(botID)
+	if sessionID != "" && current != sessionID {
+		return ErrRefused{"This conversation moved or closed. Reopen it and try again."}
+	}
+	if e.handoffActive(current) {
 		return ErrBackupActive
 	}
 	if e.hooks.ReleaseKickoff(botID) || e.continue_.wentOn[botID] {
@@ -130,5 +140,5 @@ func (e *Engine) ResumeBot(botID string) error {
 	if blocked := e.botState(botID).Blocked; blocked != nil {
 		code = blocked.Code
 	}
-	return e.goOn(botID, code)
+	return e.goOn(botID, code, sessionID)
 }
