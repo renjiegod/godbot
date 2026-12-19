@@ -1900,6 +1900,13 @@
       "behavior": "The Go CLI fixtures exercise status before and after registration. Mobile app tasks stay in the phone executor and verify foreground before reading a window. Desktop phone grants keep their existing scope.",
       "dataFormat": "The control plan and selected package stay in memory. The queued user source records the input surface and task kind. No relay frame or DSH storage changes.",
       "goTask": "GB-714 tests status-only native tools, command isolation, Android confirmation, replay refusal, foreground verification and handoff in PHONE-CONTROL and mobile workbench tests."
+    },
+    {
+      "delta": "dde86dcd5b80b65062657d5b332f5c2e415e6357acef99a007195bdfe78fcee1",
+      "contract": "The Go workbench accepts group discovery through bot-directory and qualified remote Bot addresses in create-room and update-room. Web and Android use the same room snapshot and mention names.",
+      "behavior": "An invited remote member receives recent group text since admission on its own device. Replies and failures appear in the originating group. Local members retain admin and workspace controls. The legacy DSH picker stays local.",
+      "dataFormat": "Room members keep string IDs. Optional remoteMembers holds display data and remoteBindings stores host-only enrollment and thread identity. Cross-device calls reuse the existing workbench Bot protocol.",
+      "goTask": "GB-731 verifies paired and same-account discovery, duplicate names, isolated group replies, cancellation, removal, restart and Web and Android roster updates."
     }
   ]
 }
