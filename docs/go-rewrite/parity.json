@@ -1893,6 +1893,13 @@
       "behavior": "REMOTE-COMPUTERS checks the Phone Bots entry on the owner page and its absence in the paired workbench.",
       "dataFormat": "Verification only. Existing stored data and wire formats are unchanged.",
       "goTask": "GB-702 checks the owner-only Phone Bots action from GB-700 in the strict Go release suite."
+    },
+    {
+      "delta": "e84fba060e56b104640a7ac489de307ead973801314e374c1d2935cee0acb285",
+      "contract": "The Go mobile workbench negotiates phone-plan-v1 and uses mobile.control.plan for a short-lived, single-use Android confirmation.",
+      "behavior": "The Go CLI fixtures exercise status before and after registration. Mobile app tasks stay in the phone executor and verify foreground before reading a window. Desktop phone grants keep their existing scope.",
+      "dataFormat": "The control plan and selected package stay in memory. The queued user source records the input surface and task kind. No relay frame or DSH storage changes.",
+      "goTask": "GB-714 tests status-only native tools, command isolation, Android confirmation, replay refusal, foreground verification and handoff in PHONE-CONTROL and mobile workbench tests."
     }
   ]
 }

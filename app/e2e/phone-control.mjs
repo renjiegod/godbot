@@ -200,7 +200,8 @@ try {
     if (visualAccess) {
       const ocr = await invoke('phone_screen', { ocr: true }, /PINE\s*729/i)
       assert.match(ocr.replace(/\s/g, ''), /台北车站/)
-      await delay(650)
+      // Keep the two independent frame requests apart on loaded emulators.
+      await delay(1500)
       const visual = await invoke('phone_screenshot', {}, /Approved phone window/)
       const png = visual.match(/iVBORw0KGgo[A-Za-z0-9+/=]+/)?.[0]
       assert.ok(png, 'the window PNG reached the model')

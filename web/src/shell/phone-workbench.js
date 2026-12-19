@@ -74,11 +74,16 @@ export function phoneTargetText(status) {
 export function PhoneTargetStatus({ call, sessionId, revision }) {
   const [status, setStatus] = useState(null)
   useEffect(() => {
-    const cancel = new AbortController()
-    call('phone-status', { sessionId }, cancel.signal).then(value => {
-      if (!cancel.signal.aborted) setStatus(value)
-    }, () => { if (!cancel.signal.aborted) setStatus(null) })
-    return () => cancel.abort()
+    // Consent can expire without changing the team's revision.
+    const watch = observeWorkbench(async signal => {
+      try {
+        const value = await call('phone-status', { sessionId }, signal)
+        if (!signal.aborted) setStatus(value)
+      } catch {
+        if (!signal.aborted) setStatus(null)
+      }
+    }, () => 2000)
+    return () => watch.close()
   }, [call, sessionId, revision])
   return h('div', { 'data-phone-target': '' },
     h('div', { role: 'status' }, 'Android · ', phoneTargetText(status)),
