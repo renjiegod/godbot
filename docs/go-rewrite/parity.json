@@ -1921,6 +1921,13 @@
       "behavior": "An Agent that cannot disable native memory needs consent before registration and its first greeting. Changing Agents clears that choice. Other Bots keep the isolated default.",
       "dataFormat": "Uses the existing Bot memoryMode field. No migration, relay changes or changes to the DSH memory policy.",
       "goTask": "GB-747 covers the first greeting, declined and stale copies, local and sandbox pickers, and Android creation against a paired Go host."
+    },
+    {
+      "delta": "5733e499d6c06ef0c59db5b83eeaae6811a9f4b7d0f42c5a3b7df5c6b25f58c1",
+      "contract": "The Go host returns fixed bot/refused messages for secret-set vault failures. Web and Android show recovery guidance on the pending card.",
+      "behavior": "Missing macOS key files prompt explicit recovery. After recovery the owner can retry the same request with the intended scope.",
+      "dataFormat": "Vault files, request IDs, scope encoding and the DSH storage format are unchanged.",
+      "goTask": "GB-752 checks macOS key recovery, Android error handling and the PRIVATE-SECRETS retry for all Bots."
     }
   ]
 }
