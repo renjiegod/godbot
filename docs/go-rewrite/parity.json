@@ -1914,6 +1914,13 @@
       "behavior": "Phone Bots can join as members and reply to group text. Group messages cannot authorize phone control. The desktop roster and private chats stay separate.",
       "dataFormat": "The group directory adds phoneGroups and optional phone flags on machine records. Room remoteMembers can include a phone flag. Memberships still use string IDs and host-only remoteBindings.",
       "goTask": "GB-731 covers phone workspace visibility, mixed membership, duplicate names, group mentions and the upgrade hint on older hosts."
+    },
+    {
+      "delta": "572ad0543ff2949e056c4b535bab9430beda7a24fc1ad3a1abd97b5bd70a3c90",
+      "contract": "The Go local-agents catalog reports requiresNativeMemory. Web and Android pass memoryMode on create-bot or duplicate-bot after confirmation. Copies include the expected source model.",
+      "behavior": "An Agent that cannot disable native memory needs consent before registration and its first greeting. Changing Agents clears that choice. Other Bots keep the isolated default.",
+      "dataFormat": "Uses the existing Bot memoryMode field. No migration, relay changes or changes to the DSH memory policy.",
+      "goTask": "GB-747 covers the first greeting, declined and stale copies, local and sandbox pickers, and Android creation against a paired Go host."
     }
   ]
 }

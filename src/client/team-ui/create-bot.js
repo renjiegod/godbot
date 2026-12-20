@@ -1,7 +1,8 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { BotMark } from './mark.js'
-import { CharacterGrid } from './bot-settings.js'
+import { CharacterGrid, SwitchRow } from './bot-settings.js'
+import { requiresNativeMemory } from '../provider-agents-model.js'
 import { AvatarLibraryPanel, avatarImage } from './avatar-library.js'
 import { DEFAULT_SHAPES, DEFAULT_COLORS } from './characters.js'
 import { ChevronLeftIcon, CloseIcon } from './icons.js'
@@ -32,6 +33,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const [mode, setMode] = useState('model')
   const [model, setModel] = useState(() => startModel(roster))
   const [agentModel, setAgentModel] = useState('')
+  const [allowMemory, setAllowMemory] = useState(false)
   const [ownLook, setOwnLook] = useState(false)
   const { traits, reset: resetTraits, onPickEffort, onPickOption } = useDraftModelTraits()
   const [busy, setBusy] = useState(false)
@@ -51,7 +53,9 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
   const clash = roster.bots.some(bot => bot.name.toLowerCase() === finalName.toLowerCase())
   const problem = nameProblem(finalName)
   const chosenAgent = local && localAgents.agents.find(agent => agent.route === routeOf(chosen))
+  const needsMemory = standaloneHost && requiresNativeMemory(chosenAgent)
   const blocked = busy || clash || Boolean(problem) || (local && (!chosenAgent || chosenAgent.disabled || localAgents.scanning))
+    || (needsMemory && !allowMemory)
   const inlineProviders = standaloneHost && !local && actions.providers !== undefined
   const providerActions = useMemo(() => ({ ...actions, openModels: () => setProviderSetup(true) }), [actions])
   const modelActions = inlineProviders ? providerActions : actions
@@ -65,10 +69,11 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     try {
       const payload = createPayload({ name: finalName, look, image, model: chosen, ...traits, brief, ownLook, sectionId: start?.sectionId })
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd
+      if (needsMemory && allowMemory) payload.memoryMode = 'auto'
       const bot = await actions.createBot(payload)
       onCreated(bot)
     } catch (failure) {
-      setError(failure?.message ?? String(failure))
+      setError(hostText(failure?.message ?? String(failure)))
       setBusy(false)
     }
   }
@@ -82,6 +87,7 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
     setMode(next)
   }
   const pickAgent = (agent) => {
+    if (agent.route !== chosenAgent?.route) setAllowMemory(false)
     if (agent.route === BUILTIN_AGENT.route) {
       changeMode('model')
       return
@@ -149,6 +155,11 @@ export function CreateBot({ roster, actions, start, brief = '', onBack, canGoBac
           ? t('Pick a model here, or the Bot asks for one in its chat.')
           : standaloneHost ? null : t('Add a provider and a model in DeepSeek Harness first, or pick one in the Bot\'s chat later.'))) : null,
     inlineProviders && providerSetup ? h(ProvidersPage, { actions, run: saveProvider, roster }) : null,
+    needsMemory ? h('div', { className: 'bt-set-card' }, h(SwitchRow, {
+      label: t('Use automatic memory selection'),
+      hint: t('This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.'),
+      on: allowMemory, onChange: setAllowMemory, disabled: busy,
+    })) : null,
     error ? h('div', { className: 'bt-error', role: 'alert', style: { padding: 0 } }, error) : null,
     h('div', { className: 'bt-create-foot' },
       h('button', { type: 'button', className: 'bt-soft', onClick: onBack }, canGoBack ? t('Back') : t('Cancel')),

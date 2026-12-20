@@ -37,7 +37,9 @@ func (l *localAgents) lookup(route string) (cli.Definition, bool) {
 func (l *localAgents) customView() []any {
 	out := []any{}
 	for _, agent := range l.customAgents() {
-		out = append(out, customAgentEntry(agent))
+		row := customAgentEntry(agent)
+		row["requiresNativeMemory"] = !canDisableNativeMemory(cli.KindACP)
+		out = append(out, row)
 	}
 	return out
 }

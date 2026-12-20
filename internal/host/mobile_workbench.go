@@ -237,16 +237,15 @@ func (l *localAgents) mobileCatalog() object {
 	for _, row := range l.detected() {
 		item := obj(row)
 		if !yes(item["sandbox"]) {
-			def, ok := cli.Lookup(str(item["route"]), nil)
-			if ok {
+			if _, ok := cli.Lookup(str(item["route"]), nil); ok {
 				detected = append(detected, object{"route": item["route"], "name": item["name"], "signedIn": item["signedIn"], "version": item["version"],
-					"requiresNativeMemory": def.Kind != cli.KindCodex && def.Kind != cli.KindClaude})
+					"requiresNativeMemory": item["requiresNativeMemory"]})
 			}
 		}
 	}
 	for _, agent := range l.customAgents() {
 		if cli.FindExecutable(agent.Command) != "" {
-			custom = append(custom, object{"route": cli.CustomPrefix + agent.ID, "name": agent.Name, "requiresNativeMemory": true})
+			custom = append(custom, object{"route": cli.CustomPrefix + agent.ID, "name": agent.Name, "requiresNativeMemory": !canDisableNativeMemory(cli.KindACP)})
 		}
 	}
 	return object{"available": true, "detected": detected, "custom": custom}

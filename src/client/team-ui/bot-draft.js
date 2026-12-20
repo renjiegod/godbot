@@ -1,5 +1,7 @@
 // Plain helpers for the Create Bot form and the Runs on card, kept free of React so tests can load them.
 import { agentAvatar, isLocalRoute, modelsFor, routeOf } from './agent-routes.js'
+import { requiresNativeMemory } from '../provider-agents-model.js'
+import { standaloneHost } from '#godbot-client-platform'
 import { t } from './i18n.js'
 
 export function freshBotName(roster, base = 'New Bot') {
@@ -28,6 +30,19 @@ export function createPayload({ name, look, image, model, effort, modelOptions, 
   if (brief) payload.brief = brief
   if (sectionId) payload.sectionId = sectionId
   return payload
+}
+
+// A copy starts a fresh Bot. Bind the opt-in to the model the user confirmed.
+export async function duplicateAndOpen(bot, actions) {
+  const payload = { id: bot.id }
+  if (standaloneHost && requiresNativeMemory({ route: routeOf(bot.model) })) {
+    const hint = t('This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.')
+    if (!window.confirm(hint + '\n\n' + t('Use automatic memory selection for the copy of {name}?', { name: bot.name }))) return
+    payload.model = bot.model
+    payload.memoryMode = 'auto'
+  }
+  const copy = await actions.duplicateBot(payload)
+  actions.openSession(copy.id)
 }
 
 // A Bot that wears its old CLI's logo changes it along; a picture of its own stays.

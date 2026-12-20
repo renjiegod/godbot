@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
+import { ActivityIndicator, BackHandler, Keyboard, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 import { lookOf } from '../../godbot/client/team-ui/characters.js'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Bot, TeamState } from '../connection.ts'
@@ -7,6 +7,7 @@ import type { ComputerActions } from '../nav/computers.ts'
 import type { PhoneIdentity, SavedComputer } from '../store.ts'
 import { TeamProvider, useTeam } from '../team/context.tsx'
 import { errorText } from '../team/link.ts'
+import { creationMemory } from '../team/local-agents.ts'
 import type { BoardLink } from '../team/work-board-link.ts'
 import { loadDirectory, offlineSources, saveDirectory, saveSources, type OfflineSource } from '../team/mobile-directory.ts'
 import { mobileAgents, mobileRoster, verifiedCreation, type MobileBot, type MobileTarget } from '../team/mobile-workbench.ts'
@@ -16,7 +17,7 @@ import { t } from '../ui/i18n.ts'
 import { Avatar } from '../ui/marks.tsx'
 import { type as font, useTheme } from '../ui/tokens.ts'
 import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
-import { BackRow, PermissionPicker, Row, Screen, Section } from './manage.tsx'
+import { BackRow, CreationMemoryChoice, PermissionPicker, Row, Screen, Section } from './manage.tsx'
 import { ModelPicker, useModelDraft } from './model-menu.tsx'
 
 export type MobilePage =
@@ -240,7 +241,7 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
   const { agents, available, error: discoveryError, loading, reload } = useDiscoveredAgents(!!active)
   const [model, pick] = useState('')
   const { draft, reset } = useModelDraft()
-  const [allowMemory, setAllowMemory] = useState(false)
+  const [acceptedRoute, setAcceptedRoute] = useState<string>()
   const [permission, setPermission] = useState('workspace-write')
   const permissions = team?.permissions?.options ?? []
   const [failure, setFailure] = useState('')
@@ -250,11 +251,12 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const options = mobileAgents(agents)
   const selected = options.find(agent => model.startsWith(agent.route + '/') && agent.signedIn !== false)
+  const memory = creationMemory(selected?.route ?? '', options, acceptedRoute)
   const name = page.name.trim()
   const look = lookOf({ id: name || 'mobile' })
   const clash = team?.bots?.some(bot => bot.name.toLowerCase() === name.toLowerCase())
   const valid = !!name && !/[@\n\t\r]/.test(name)
-  const canCreate = active && online && team && !team.readOnly && selected && permissions.some(item => item.value === permission) && valid && !clash && !busy && !discoveryError && (!selected.requiresNativeMemory || allowMemory)
+  const canCreate = active && online && team && !team.readOnly && selected && permissions.some(item => item.value === permission) && valid && !clash && !busy && !discoveryError && !!memory.payload
   const create = async () => {
     if (!active || !canCreate || request.current) return
     request.current = true
@@ -262,7 +264,7 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
     setFailure(''); setBusy(true)
     try {
       const created = await call('create-bot', {
-        ...(selected?.requiresNativeMemory && allowMemory ? { memoryMode: 'auto' } : {}),
+        ...memory.payload,
         name, model, permission, avatar: { shape: look.shape }, color: look.color,
         ...(draft.effort ? { effort: draft.effort } : {}),
         ...(Object.keys(draft.modelOptions ?? {}).length ? { modelOptions: draft.modelOptions } : {}),
@@ -311,7 +313,7 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
             options.map(agent => <Choice key={agent.route} label={agent.name}
               hint={[agent.version, cliStatus(agent)].filter(Boolean).join(' · ')}
               selected={selected === agent} disabled={busy || agent.signedIn === false}
-              onPress={() => { Keyboard.dismiss(); reset(); setPermission('workspace-write'); setAllowMemory(false); setFailure(''); pick(agent.route + '/default') }} />)}
+              onPress={() => { Keyboard.dismiss(); reset(); setPermission('workspace-write'); setAcceptedRoute(undefined); setFailure(''); pick(agent.route + '/default') }} />)}
         </Section>
         {online && options.some(agent => agent.signedIn === false) && <Row label={t('Sign in on the computer, then refresh.')}
           value={t('Refresh')} onPress={reload} />}
@@ -326,12 +328,8 @@ function Create({ page, navigate, sources, active, actions, remember }: Pick<Pro
             {t('Full access lets this Agent change files outside the workspace without asking.')}
           </Text>}
         </View> : null}
-        {selected?.requiresNativeMemory && <Section label={t('Memory')}>
-          <Row label={t('Allow native memory in private chat')}
-            hint={t('This Agent cannot turn off its own memory. Choose automatic selection to continue, or select a different Agent.')}
-            end={<Switch accessibilityLabel={t('Allow native memory in private chat')} value={allowMemory} disabled={busy}
-              onValueChange={setAllowMemory} trackColor={{ true: p.accent, false: p.line2 }} thumbColor={p.knob} />} />
-        </Section>}
+        {selected && memory.required && <CreationMemoryChoice busy={busy} on={!!memory.payload}
+          onChange={on => setAcceptedRoute(on ? selected.route : undefined)} />}
         {failure || team?.readOnly ? <Text accessibilityRole="alert" style={[styles.note, { color: p.danger }]}>{failure || team?.readOnly}</Text> : null}
         <Text style={[styles.note, { color: p.ink2 }]}>{t('Chat history and files stay on the selected computer, separate from its team. Phone control requires your permission each time.')}</Text>
         <ActionButton label={t(busy ? 'Creating…' : 'Create')} variant="primary" style={{ margin: 16, minHeight: 48 }}

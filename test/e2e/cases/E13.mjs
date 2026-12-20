@@ -215,8 +215,13 @@ export default async function run({ makeHost, candidate, note, scratch }) {
   assert.equal(await agyPick.count(),1,'new Bot picker groups all Antigravity accounts under one provider')
   assert.ok((await agyPick.innerText()).includes('Sandbox beta'),'new Bot picker identifies the default sandbox account')
   await agyPick.click()
+  if (candidate.kind === 'go') {
+    assert.ok(await form.locator('button.bt-create-go').isDisabled())
+    await form.getByRole('switch', { name: /自动选择|automatic memory selection/i }).click()
+  }
   await form.locator('button.bt-create-go').click()
   const created = await until(async () => (await host.bot('state')).bots.find(b => b.name === newName), 'new Bot saved by its settings form')
+  if (candidate.kind === 'go') assert.equal((await host.bot('memory-view', { botId: created.id })).context.mode, 'auto')
   const selected = await preservedBot(host,created.id)
   assert.equal(selected.account,'test-beta')
   assert.equal(selected.kind,'antigravity')

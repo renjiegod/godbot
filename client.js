@@ -15378,6 +15378,10 @@ var init_i18n = __esm({
       "Restored and protected": "已恢复并保护",
       "Native memory is off by default. Agents without this control cannot start in this mode.": "默认关闭 Agent 原生记忆。不支持关闭的 Agent 需要先切换模式。",
       "Automatic selection": "自动选择",
+      "Use automatic memory selection": "使用「自动选择」记忆模式",
+      "Use automatic memory selection for the copy of {name}?": "复制「{name}」并为副本使用「自动选择」记忆模式？",
+      "Use automatic selection and duplicate": "「自动选择」并复制",
+      "This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.": "这个 Agent 无法关闭原生记忆，共享任务也可能使用本机记忆。",
       "Godbot only": "仅 Godbot",
       "Inherit local memory": "沿用本机记忆",
       "Use Godbot memory": "使用 Godbot 记忆",
@@ -16231,6 +16235,9 @@ var init_i18n = __esm({
       [/^Deliveries waiting for review: (\d+)$/, "$1 项交付等待验收"]
     ];
     HOST_ZH = {
+      "The Bot's model changed. Refresh and try again.": "Bot 的模型已更改，请刷新后重试。",
+      "Allow native memory for this Agent before creating the Bot, or choose Codex or Claude Code.": "请先允许这个 Agent 使用原生记忆，再创建 Bot，也可以改用 Codex 或 Claude Code。",
+      "This Agent cannot disable native memory. In Bot details → Memory, explicitly choose Automatic selection or Inherit local memory, or switch to Codex or Claude Code.": "这个 Agent 无法关闭原生记忆。请在「Bot 详情 → 记忆」中选择「自动选择」或「沿用本机记忆」，也可以改用 Codex 或 Claude Code。",
       "A new session is starting; try again in a moment": "新会话正在打开，请稍后再试",
       "Another session became current meanwhile; open this one again": "期间已切换到另一个会话，请重新打开这个会话",
       "The Bot is working; wait for it to finish or stop it first": "Bot 正在工作，请等它结束或先停止它",
@@ -17168,6 +17175,10 @@ function displayCli(route) {
   if (!match) return route.slice("local-".length);
   return { opencode: "opencode", antigravity: "antigravity", claude: "claude-code", codex: "codex-cli" }[match[1]];
 }
+function requiresNativeMemory(agent) {
+  const cli = displayCli(agent?.route);
+  return cli !== void 0 && (agent.requiresNativeMemory ?? (cli !== "codex-cli" && cli !== "claude-code"));
+}
 function providerChoices(view, catalog) {
   const detected = view?.detected ?? [];
   const rows2 = detected.filter((row2) => !row2.sandbox && !row2.accountProfileId && !row2.route.startsWith("local-sandbox-"));
@@ -17188,6 +17199,7 @@ function providerChoices(view, catalog) {
         kind,
         accountId: saved.id,
         cwd: saved.workspaces[0].hostPath,
+        requiresNativeMemory: slot.requiresNativeMemory,
         accountLabel: saved.name,
         signedIn: saved.identity?.status === "signed-in" ? true : saved.identity?.status === "signed-out" ? false : null
       };
@@ -24109,6 +24121,17 @@ function createPayload({ name, look, image, model, effort, modelOptions, brief, 
   if (sectionId) payload.sectionId = sectionId;
   return payload;
 }
+async function duplicateAndOpen(bot, actions) {
+  const payload = { id: bot.id };
+  if (standaloneHost && requiresNativeMemory({ route: routeOf(bot.model) })) {
+    const hint = t("This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.");
+    if (!window.confirm(hint + "\n\n" + t("Use automatic memory selection for the copy of {name}?", { name: bot.name }))) return;
+    payload.model = bot.model;
+    payload.memoryMode = "auto";
+  }
+  const copy2 = await actions.duplicateBot(payload);
+  actions.openSession(copy2.id);
+}
 function avatarAfter(bot, target) {
   const worn = bot.engine === void 0 ? void 0 : agentAvatar(bot.engine)?.image;
   if (worn === void 0 || bot.avatar?.image !== worn) return {};
@@ -24130,6 +24153,8 @@ function runModeNotes({ bot, roster, target, agent }) {
 var init_bot_draft = __esm({
   "src/client/team-ui/bot-draft.js"() {
     init_agent_routes();
+    init_provider_agents_model();
+    init_dsh_platform();
     init_i18n();
   }
 });
@@ -39322,7 +39347,7 @@ function BotManagementSettings({ bot, roster, actions, run: run2, onDeleted }) {
   const privateHint = t("Other Bots cannot read its folder, memory or chats, and you approve what it shares with them.");
   const privacyHint = bot.private === true ? privateHint : isMainBot ? t("A Main Bot cannot be private.") : inGroup ? t("Leave its group chats before making it private.") : !bot.workDir ? t("Choose a working folder of its own first.") : privateHint;
   const readOnly = roster.readOnly;
-  const duplicate = () => run2(actions.duplicateBot(bot.id).then((copy2) => actions.openSession(copy2.id)));
+  const duplicate = () => run2(duplicateAndOpen(bot, actions));
   const remove = async () => {
     if (!confirming) {
       setConfirming(true);
@@ -39413,6 +39438,7 @@ var init_bot_settings = __esm({
     init_icons2();
     init_mark();
     init_agent_cards();
+    init_bot_draft();
     init_bot_failover();
     init_agent_routing();
     init_capability_settings();
@@ -42127,6 +42153,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const [mode, setMode] = (0, import_react58.useState)("model");
   const [model, setModel] = (0, import_react58.useState)(() => startModel(roster));
   const [agentModel, setAgentModel] = (0, import_react58.useState)("");
+  const [allowMemory, setAllowMemory] = (0, import_react58.useState)(false);
   const [ownLook, setOwnLook] = (0, import_react58.useState)(false);
   const { traits, reset: resetTraits, onPickEffort, onPickOption } = useDraftModelTraits();
   const [busy, setBusy] = (0, import_react58.useState)(false);
@@ -42147,7 +42174,8 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
   const clash = roster.bots.some((bot) => bot.name.toLowerCase() === finalName.toLowerCase());
   const problem2 = nameProblem(finalName);
   const chosenAgent = local && localAgents.agents.find((agent) => agent.route === routeOf(chosen));
-  const blocked = busy || clash || Boolean(problem2) || local && (!chosenAgent || chosenAgent.disabled || localAgents.scanning);
+  const needsMemory = standaloneHost && requiresNativeMemory(chosenAgent);
+  const blocked = busy || clash || Boolean(problem2) || local && (!chosenAgent || chosenAgent.disabled || localAgents.scanning) || needsMemory && !allowMemory;
   const inlineProviders = standaloneHost && !local && actions.providers !== void 0;
   const providerActions = (0, import_react58.useMemo)(() => ({ ...actions, openModels: () => setProviderSetup(true) }), [actions]);
   const modelActions = inlineProviders ? providerActions : actions;
@@ -42165,10 +42193,11 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
     try {
       const payload = createPayload({ name: finalName, look, image, model: chosen, ...traits, brief, ownLook, sectionId: start?.sectionId });
       if (chosenAgent?.cwd) payload.workDir = chosenAgent.cwd;
+      if (needsMemory && allowMemory) payload.memoryMode = "auto";
       const bot = await actions.createBot(payload);
       onCreated(bot);
     } catch (failure) {
-      setError(failure?.message ?? String(failure));
+      setError(hostText(failure?.message ?? String(failure)));
       setBusy(false);
     }
   };
@@ -42182,6 +42211,7 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
     setMode(next);
   };
   const pickAgent = (agent) => {
+    if (agent.route !== chosenAgent?.route) setAllowMemory(false);
     if (agent.route === BUILTIN_AGENT.route) {
       changeMode("model");
       return;
@@ -42303,6 +42333,13 @@ function CreateBot({ roster, actions, start, brief = "", onBack, canGoBack, onCr
       (0, import_react58.createElement)("span", { className: "bt-note" }, chosen ? t("The Bot runs on this model. You can change it later in its details.") : modelsFor(roster.models).length > 0 ? t("Pick a model here, or the Bot asks for one in its chat.") : standaloneHost ? null : t("Add a provider and a model in DeepSeek Harness first, or pick one in the Bot's chat later."))
     ) : null,
     inlineProviders && providerSetup ? (0, import_react58.createElement)(ProvidersPage, { actions, run: saveProvider, roster }) : null,
+    needsMemory ? (0, import_react58.createElement)("div", { className: "bt-set-card" }, (0, import_react58.createElement)(SwitchRow, {
+      label: t("Use automatic memory selection"),
+      hint: t("This Agent cannot turn off its own memory. Local memory may also be used in shared tasks."),
+      on: allowMemory,
+      onChange: setAllowMemory,
+      disabled: busy
+    })) : null,
     error ? (0, import_react58.createElement)("div", { className: "bt-error", role: "alert", style: { padding: 0 } }, error) : null,
     (0, import_react58.createElement)(
       "div",
@@ -42331,6 +42368,7 @@ var init_create_bot = __esm({
     import_react58 = require("react");
     init_mark();
     init_bot_settings();
+    init_provider_agents_model();
     init_avatar_library();
     init_characters();
     init_icons2();
@@ -54235,7 +54273,7 @@ function teamActions({ call: call3, after, partFor, roster, ui: ui3, live, cards
     setTeamWorkspace: (path2) => after(call3("team-workspace", { path: path2 })),
     deleteBot: (id) => after(call3("delete-bot", { id })),
     releasePrivate: (id) => after(call3("private-release", { id })),
-    duplicateBot: (id) => after(call3("duplicate-bot", { id })),
+    duplicateBot: (payload) => after(call3("duplicate-bot", payload)),
     setPrefs: (prefs2) => after(call3("set-prefs", prefs2)),
     setMain: (id, main = true, options2 = {}) => after(call3("set-main", { id, main, ...options2 })),
     updateRoom: (id, patch) => after(call3("update-room", { id, ...patch })),
@@ -67109,6 +67147,7 @@ init_inks();
 init_sources();
 init_text();
 init_icons2();
+init_bot_draft();
 init_mark();
 init_overlay_hooks();
 init_motion();
@@ -67185,10 +67224,7 @@ function ContextMenu({ menu, roster, actions, useWork, leaving = false }) {
       bot ? [t("Details"), GearIcon, () => actions.openBotDetails(bot.id)] : null,
       room2 ? [t("Group settings"), GearIcon, () => actions.openSettings("groups", room2.id)] : null,
       room2 ? [t("Rename group"), PencilIcon, () => actions.renameBot(room2.id)] : null,
-      bot ? [t("Duplicate"), DuplicateIcon, async () => {
-        const copy2 = await actions.duplicateBot(bot.id);
-        actions.openSession(copy2.id);
-      }] : null,
+      bot ? [t("Duplicate"), DuplicateIcon, () => duplicateAndOpen(bot, actions)] : null,
       bot && !isMainBot ? [t("Make Main Bot"), StarLineIcon, () => actions.setMain(bot.id, true)] : null,
       bot && isMainBot && mainCount > 1 ? [t("Remove Main Bot role"), StarLineIcon, () => actions.setMain(bot.id, false)] : null
     ],

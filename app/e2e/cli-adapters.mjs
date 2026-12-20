@@ -9,7 +9,7 @@ import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { adb, field, find, install, openUrl, PACKAGE, scrollTo, shell, tap, waitFor } from './adb.mjs'
+import { adb, field, find, hideKeyboard, install, openUrl, PACKAGE, scrollTo, shell, tap, typeText, waitFor } from './adb.mjs'
 
 const app = fileURLToPath(new URL('../', import.meta.url))
 const apk = process.env.GODBOT_E2E_APK ?? join(app, 'android/app/build/outputs/apk/release/app-release.apk')
@@ -66,16 +66,7 @@ else { process.argv.push(...${JSON.stringify(args)}); import(${JSON.stringify(fi
   await host.install(candidate)
   await host.start()
   const main = await openFullTeam(host)
-  const bot = await host.bot('create-bot', { name: 'Branch fixture', model: 'local-opencode/default' })
-  await host.bot('update-bot', { id: bot.id, memoryMode: 'inherit' })
-  const chat = () => host.bot('chat', { botId: bot.id })
   const state = () => host.bot('state')
-  const row = async () => (await state()).bots.find(b => b.id === bot.id)
-  const current = async () => (await row()).sessionId || bot.id
-  const original = await current()
-  await until(async () => (await chat()).items.some(item => item.kind === 'bot'), 'the test Bot greeting')
-  await openBotChat(host, bot)
-  note('fixture', { main, bot: bot.id, original })
   relay = await startRelay(scratch, note)
   await host.bot('phone-set', { server: relay.url, on: true })
   await until(async () => (await host.bot('phone-set')).status === 'online', 'the isolated host connects to the relay')
@@ -89,7 +80,36 @@ else { process.argv.push(...${JSON.stringify(args)}); import(${JSON.stringify(fi
   openUrl(pairing.uri)
   await tapOnPhone('pair the test APK', nodes => find(nodes, 'Pair', '配对'))
   await tapOnPhone('open the paired team', nodes => find(nodes, 'Open team list', '打开团队列表'))
-  await tapOnPhone('select the test Bot on Android', nodes => nodes.find(node => node.clickable && (node.desc === bot.name || node.text === bot.name)))
+
+  // Create through the Android form so the first greeting and the transition
+  // from the busy switch to the chat both run on the installed APK.
+  const name = 'BranchFixture'
+  await tapOnPhone('new conversation', nodes => find(nodes, 'New', '新建'))
+  await tapOnPhone('new Bot', nodes => find(nodes, 'Create new Bot', '新建 Bot', '创建新 Bot'))
+  await tapOnPhone('Bot name', nodes => field(nodes, 'New Bot', '新 Bot'))
+  typeText(name)
+  await hideKeyboard()
+  tap(await scrollTo(nodes => nodes.find(n => n.clickable && /^OpenCode/.test(n.desc)), 'OpenCode'))
+  const consent = nodes => nodes.find(n => n.clickable && /automatic memory selection|自动选择/i.test(n.desc))
+  const toggle = await scrollTo(consent, 'native memory opt-in')
+  assert.equal(toggle.checked, false)
+  await tapOnPhone('disabled Create', nodes => find(nodes, 'Create', '创建'))
+  assert.ok(!(await state()).bots.some(b => b.name === name))
+  await tapOnPhone('allow native memory', consent)
+  await waitOnPhone('memory opt-in selected', nodes => consent(nodes)?.checked)
+  await shot('android-memory')
+  await tapOnPhone('create the Bot', nodes => find(nodes, 'Create', '创建'))
+  const bot = await until(async () => (await state()).bots.find(b => b.name === name), 'Android Bot on Web')
+  assert.equal(bot.model, 'local-opencode/default')
+  const chat = () => host.bot('chat', { botId: bot.id })
+  const row = async () => (await state()).bots.find(b => b.id === bot.id)
+  const current = async () => (await row()).sessionId || bot.id
+  const original = await current()
+  await until(async () => (await chat()).items.some(item => item.kind === 'bot'), 'the test Bot greeting')
+  assert.equal((await host.bot('memory-view', { botId: bot.id })).context.mode, 'auto')
+  assert.doesNotMatch(JSON.stringify((await chat()).items), /cannot disable native memory/i)
+  await openBotChat(host, bot)
+  note('fixture', { main, bot: bot.id, original, memoryMode: 'auto' })
   const phoneComposer = nodes => field(nodes, `Message ${bot.name}`, `发消息给 ${bot.name}`)
   await waitOnPhone('the test Bot chat', phoneComposer)
 

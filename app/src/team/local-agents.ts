@@ -1,3 +1,4 @@
+import { requiresNativeMemory } from '../../godbot/client/provider-agents-model.js'
 import { agentForModel, GODBOT_BUILTIN } from './bot-details.ts'
 import { agentNameOf } from './local-sign-in.ts'
 
@@ -15,6 +16,14 @@ export interface LocalAgentsView {
   available?: boolean
   detected?: DiscoveredAgent[]
   custom?: DiscoveredAgent[]
+}
+
+// A missing payload blocks creation until the owner opts in for this Agent.
+// Never send an override for a route that can use the host's isolated default.
+export function creationMemory(route: string, agents: DiscoveredAgent[] = [], acceptedRoute?: string) {
+  const agent = agents.find(item => item.route === route) ?? { route }
+  if (!requiresNativeMemory(agent)) return { required: false, payload: {} }
+  return { required: true, payload: route === acceptedRoute ? { memoryMode: 'auto' } : null }
 }
 
 // Older hosts may list a CLI in the model catalog before agent discovery is available.

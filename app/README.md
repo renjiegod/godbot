@@ -103,7 +103,7 @@ Go to **Bot details → Work history** to find past results by item ID, title or
 
 ## Memory
 
-Open **Bot details → Memory** on a paired computer with memory upkeep support. The host defaults to **Godbot only** unless a mode was explicitly saved. For Agents that cannot disable native memory, choose **Automatic selection** or **Inherit local memory** to run them. **Memory upkeep** checks personal notes on save and daily when idle. Model checks can consume tokens. Use **Tidy now** to run a review and **Change history** to see a correction or undo a change on the computer.
+Open **Bot details → Memory** on a paired computer with memory upkeep support. The host defaults to **Godbot only** unless a mode was explicitly saved. When you create or duplicate a Bot with an Agent that cannot disable native memory, confirm **Automatic selection** to continue. That Agent may use local memory during shared work. For an existing Bot, choose **Automatic selection** or **Inherit local memory** in its settings. **Memory upkeep** checks personal notes on save and daily when idle. Model checks can consume tokens. Use **Tidy now** to run a review and **Change history** to see a correction or undo a change on the computer.
 
 ## Connection and updates
 
