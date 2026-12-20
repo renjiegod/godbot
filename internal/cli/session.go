@@ -25,8 +25,9 @@ import (
 // MCP is Godbot's loopback team tool server a CLI session is given: an
 // authenticated HTTP endpoint on 127.0.0.1.
 type MCP struct {
-	URL   string
-	Token string
+	searchCapability func(*bool)
+	URL              string
+	Token            string
 	// StdioCommand starts the stdio bridge for an ACP agent without HTTP MCP; empty
 	// leaves that agent without the bridge.
 	StdioCommand []string

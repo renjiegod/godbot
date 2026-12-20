@@ -1862,6 +1862,11 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 						out[key] = value
 					}
 				}
+				if row.kind == "task" {
+					task := t.get("tasks", row.source)
+					out["criteria"], out["description"] = task["criteria"], task["boardDescription"]
+					out["requirementsRevision"], out["evidenceRevision"] = num(task["boardRequirementsRevision"]), num(task["evidenceRevision"])
+				}
 				result = out
 				return
 			}
@@ -1905,14 +1910,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		}
 		if op == "submit" {
 			text := l.safe(args["summary"], 8000)
-			var refs []string
-			if list, ok := args["evidence_refs"].([]any); ok {
-				for _, value := range list[:min(10, len(list))] {
-					if ref := l.safe(value, 500); ref != "" && !slices.Contains(refs, ref) {
-						refs = append(refs, ref)
-					}
-				}
-			}
+			refs := l.submissionRefs(args)
 			proof := cloneValue(obj(work["execution"]))
 			if proof == nil {
 				proof = object{}
@@ -1967,14 +1965,34 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 	return result, err
 }
 
+func (l *lifecycle) submissionRefs(args object) []string {
+	var refs []string
+	if list, ok := args["evidence_refs"].([]any); ok {
+		for _, value := range list[:min(10, len(list))] {
+			if ref := l.safe(value, 500); ref != "" && !slices.Contains(refs, ref) {
+				refs = append(refs, ref)
+			}
+		}
+	}
+
+	return refs
+}
+
 // submitTask is work_submit on an assigned task: the evidence the delivery's
 // reply reports.
 func (l *lifecycle) submitTask(t *btx, env *boardEnv, sessionID, botID string, row *cardRow, item *binding, args object) object {
 	stale := refusal{"bot/stale", "This work item or its evidence has changed. Refresh and try again."}
 	task := t.get("tasks", row.source)
 	delivery := t.get("botTaskDeliveries", str(task["assignmentId"]))
+	revision := args["requirements_revision"]
+	if revision == nil {
+		// Older callers submit against the assignment they received. Never
+		// silently attach that proof to a later revision.
+		assignment := t.require("messages", str(task["assignmentId"]))
+		revision = float64(num(assignment["boardRequirementsRevision"]))
+	}
 	if delivery == nil || str(delivery["sessionId"]) != sessionID || str(task["ownerId"]) != botID || item.attempt != num(task["attempt"]) ||
-		(args["requirements_revision"] != nil && !sameNumber(args["requirements_revision"], float64(num(task["boardRequirementsRevision"])))) {
+		!sameNumber(revision, float64(num(task["boardRequirementsRevision"]))) {
 		throw(stale)
 	}
 	evidence := l.safe(args["summary"], 8000)
@@ -1986,7 +2004,8 @@ func (l *lifecycle) submitTask(t *btx, env *boardEnv, sessionID, botID string, r
 		throw(stale)
 	}
 	t.update("botTaskDeliveries", str(delivery["id"]), object{"boardSubmission": object{"evidence": evidence,
-		"requirements": num(task["boardRequirementsRevision"]), "turn": live.turn}})
+		"requirements": num(task["boardRequirementsRevision"]), "turn": live.turn,
+		"evidenceRefs": anyStrings(l.submissionRefs(args)), "ownerReviewReason": nilIfEmpty(l.safe(args["owner_review_reason"], 500))}})
 	out := reference(item)
 	out["submitted"] = true
 	return out

@@ -497,6 +497,9 @@ func (e *Engine) StopBot(ctx context.Context, req StopBotRequest) (string, error
 	if target.ID == sender.ID {
 		return "", ErrRefused{"You cannot stop yourself."}
 	}
+	if target.Private {
+		return "", ErrRefused{"Only the user can stop a private Bot."}
+	}
 	var running []string
 	for _, id := range e.cfg.Team.SessionsOf(target.ID) {
 		if entry := e.live[id]; entry != nil && entry.hasTurn && !slices.Contains(running, id) {

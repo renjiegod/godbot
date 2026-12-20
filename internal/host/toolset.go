@@ -19,9 +19,7 @@ import (
 // session is (Sessions), the team tools (Team), the approval cards (Approvals),
 // the jobs' notices and the steers that move a shell to the background (the turn
 // engine), the images read_image keeps (the session attachments) and the GODBOT_TEST
-// approval-policy file. Host services Godbot runs later (web search, schedules,
-// goals, skills, plugins) stay listed, so the tool names match the JS host's, and
-// fail when called with TOOL_CONTEXT_UNAVAILABLE.
+// approval-policy file. Local agents receive their own filtered MCP list.
 
 // newToolSet builds the Set; the agent loop and the engine are bound lazily, as
 // both are built after it.
@@ -53,6 +51,7 @@ func (r *Runtime) newToolSet() *tools.Set {
 		Subagent:   subagentTool{r},
 		Inbox:      engineHooks{r},
 		Images:     r.files,
+		Search:     tools.ServiceFunc(r.searchWeb),
 		Skills:     tools.ServiceFunc(r.loadSkill),
 		TestPolicy: tools.TestPolicyPath(r.home.Dir),
 		SpillDir:   filepath.Join(r.home.Dir, "tool-output"),
@@ -130,7 +129,11 @@ func (s toolSessions) Session(ctx context.Context, sessionID string) (tools.Sess
 			return info, nil
 		}
 		info.Kind, info.BotID = tools.Bot, owner.BotID
-		s.r.read(func(st *teamState) { info.MemoryOff = yes(st.bot(owner.BotID)["memoryOff"]) })
+		s.r.read(func(st *teamState) {
+			bot := st.bot(owner.BotID)
+			info.MemoryOff = yes(bot["memoryOff"])
+			info.SearchOff = bot["webSearchMode"] == "off"
+		})
 		if owner.Kind == turns.GroupMember {
 			info.RoomID = owner.RoomID
 		}
@@ -166,11 +169,7 @@ func (r *Runtime) botOfSession(sessionID string) string { return teamView{r}.Own
 
 // --- team tools ------------------------------------------------------------------
 
-// teamTools runs the team and Bot browser tools (tools.Team). G2 runs the ones a
-// Bot's own chat needs: ask_user, list_bots and the memory tools. The others
-// (Bot-to-Bot messages, groups, work board, automation, components, capabilities,
-// connectors, skills, the Bot browser) belong to the team runtime of a
-// later step and fail when called. message_bot runs from P4.1.
+// teamTools dispatches Bot and browser tools. Group relays run in rounds.Step.
 type teamTools struct{ r *Runtime }
 
 func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
@@ -179,12 +178,17 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.secretTool(ctx, call)
 	case "ask_user":
 		return t.r.AskUserTool().Execute(ctx, call)
-	case "browser_status", "browser_open", "browser_snapshot", "browser_press":
+	case "browser_status", "browser_open", "browser_snapshot", "browser_press", "browser_click", "browser_type",
+		"browser_select", "browser_tabs", "browser_back", "browser_upload", "browser_screenshot", "browser_handoff", "browser_resume":
 		return t.r.browserTool(ctx, call)
 	case "list_components", "show_component":
 		return t.r.componentTool(ctx, call)
 	case "show_view":
 		return t.r.showViewTool(ctx, call)
+	case "read_own_chat":
+		return t.r.readOwnChat(ctx, call)
+	case "create_bot", "update_bot", "list_bot_models", "stop_bot":
+		return t.r.botManagementTool(ctx, call)
 	case "list_bots":
 		return t.r.listBotsWithMachines(ctx, call)
 	case "read_group_chat", "post_to_group":
@@ -225,7 +229,7 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.workTool(ctx, call, call.Name[len("work_"):])
 	}
 	return agent.ToolResult{}, &agent.ToolError{Name: "ToolContextUnavailableError", Code: tools.CodeUnavailable,
-		Message: call.Name + " runs on a later Godbot host; this one runs a Bot's own chat."}
+		Message: call.Name + " is not available in this conversation."}
 }
 
 // listBots is core/tools.js list_bots for the team this host runs: every Bot

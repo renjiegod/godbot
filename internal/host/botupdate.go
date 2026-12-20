@@ -39,6 +39,7 @@ func (r *Runtime) updateBot(ctx context.Context, body map[string]any) (object, e
 }
 
 type botUpdateOptions struct {
+	toolEdit      *botToolEdit
 	beforeCommit  func(object) error
 	phoneSettings bool // A desktop edit cannot start a turn or inherit phone access.
 }
@@ -56,6 +57,9 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 	})
 	if bot == nil {
 		return nil, refused("Unknown Bot")
+	}
+	if v, ok := body["webSearchMode"]; ok && v != "auto" && v != "on" && v != "off" {
+		return nil, invalid("Unknown web search mode")
 	}
 	if v, ok := body["memoryMode"]; ok && v != "auto" && v != "godbot" && v != "inherit" {
 		return nil, invalid("Unknown memory mode")
@@ -207,6 +211,11 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 		if live == nil {
 			return refused("Unknown Bot")
 		}
+		if opts.toolEdit != nil {
+			if err := opts.toolEdit.check(st); err != nil {
+				return err
+			}
+		}
 		if opts.beforeCommit != nil {
 			if err := opts.beforeCommit(live); err != nil {
 				return err
@@ -271,6 +280,11 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 				return refused(err.Error())
 			}
 		}
+		if raw, set := body["browserGrants"]; set {
+			if err := setBrowserGrants(live, raw); err != nil {
+				return err
+			}
+		}
 		if privacySet {
 			if yes(private) {
 				live["private"] = true
@@ -284,6 +298,9 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 		}
 		if value, ok := body["role"]; ok {
 			live["role"] = clip(strings.TrimSpace(fmt.Sprint(value)), 24)
+		}
+		if value, ok := body["webSearchMode"]; ok {
+			live["webSearchMode"] = value
 		}
 		if value, ok := body["memoryMode"]; ok {
 			live["memoryMode"] = value
@@ -388,6 +405,11 @@ func (r *Runtime) updateBotChecked(ctx context.Context, body object, opts botUpd
 				live["appliedEffort"] = level
 			} else {
 				delete(live, "appliedEffort")
+			}
+		}
+		if opts.toolEdit != nil {
+			if err := opts.toolEdit.apply(r, st, live); err != nil {
+				return err
 			}
 		}
 		st.touchEntity("bots", id)

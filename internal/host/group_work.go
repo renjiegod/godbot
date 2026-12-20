@@ -86,7 +86,12 @@ func (r *Runtime) groupAdminTool(ctx context.Context, call agent.ToolCall) (agen
 		}
 		return agent.TextResult("Group deleted."), nil
 	}
-	room, err := r.createRoom(ctx, object{"name": args["name"], "members": members, "admin": id, "notice": args["notice"], "mode": args["mode"]})
+	if section, supplied := args["section"]; supplied {
+		if _, ok := section.(string); !ok {
+			return botMessageError(invalid("Expected a section name."))
+		}
+	}
+	room, err := r.createRoomFor(ctx, object{"name": args["name"], "members": members, "admin": id, "notice": args["notice"], "mode": args["mode"], "section": args["section"]}, call.SessionID)
 	if err != nil {
 		return botMessageError(err)
 	}
@@ -302,6 +307,9 @@ func (r *Runtime) activateStage(room object) {
 	stage := currentGoalStage(g)
 	stage["status"] = "active"
 	for _, item := range objects(stage["tasks"]) {
+		if str(item["id"]) != "" {
+			continue
+		}
 		task := r.newRoomTask(room, str(item["botId"]), str(item["task"]))
 		task["goalId"], task["stageId"] = g["id"], stage["id"]
 		item["id"] = task["id"]
@@ -341,8 +349,33 @@ func (r *Runtime) advanceGroupGoal(st *teamState, room, args object) (string, er
 		if action == "revise" && g["status"] != "active" && g["status"] != "paused" {
 			return "", refused("No current goal to revise.")
 		}
+		// Revision is a patch. Only an explicit replacement of the remaining
+		// stages may retire assignments, and resume is a separate action.
+		paused := g["status"] == "paused"
+		for _, key := range []string{"objective", "acceptance"} {
+			value, provided := args[key]
+			if !provided && action == "revise" {
+				continue
+			}
+			if strings.TrimSpace(str(value)) == "" {
+				return "", invalid("Supply a non-empty " + key + ".")
+			}
+			g[key] = value
+		}
+		if raw, provided := args["constraints"]; provided {
+			rules, ok := raw.([]any)
+			if !ok || len(strs(rules)) != len(rules) {
+				return "", invalid("Supply constraints as an array of text.")
+			}
+			g["constraints"] = anyList(strs(rules))
+		}
+		g["title"] = utf16Head(firstString(args["title"], g["title"], g["objective"]), 80)
+		if _, provided := args["stages"]; action == "revise" && !provided {
+			touchRoomGoal(g, action, reason, now)
+			return "", nil
+		}
 		stages := objects(args["stages"])
-		if len(stages) == 0 || len(stages) > 32 || strings.TrimSpace(str(args["objective"])) == "" || strings.TrimSpace(str(args["acceptance"])) == "" {
+		if len(stages) == 0 || len(stages) > 32 || len(stages) != len(listOf(args["stages"])) {
 			return "", invalid("Supply objective, acceptance and 1–32 stages.")
 		}
 		plan := []object{}
@@ -352,9 +385,11 @@ func (r *Runtime) advanceGroupGoal(st *teamState, room, args object) (string, er
 					plan = append(plan, old)
 				}
 			}
-			cancelGoalTasks(room, reason, now)
 		}
 		start := len(plan)
+		if start+len(stages) > 32 {
+			return "", invalid("Use at most 32 stages including those already passed.")
+		}
 		for _, s := range stages {
 			title, check := strings.TrimSpace(str(s["title"])), strings.TrimSpace(str(s["acceptance"]))
 			if title == "" || check == "" || len(objects(s["tasks"])) == 0 {
@@ -374,10 +409,39 @@ func (r *Runtime) advanceGroupGoal(st *teamState, room, args object) (string, er
 			}
 			plan = append(plan, object{"id": r.cfg.NewID(), "title": title, "acceptance": check, "tasks": items, "status": "pending"})
 		}
-		g["status"], g["current"], g["stages"], g["objective"], g["acceptance"], g["constraints"] = "active", start, plan, args["objective"], args["acceptance"], anyList(strs(args["constraints"]))
-		g["title"] = utf16Head(firstString(args["title"], g["title"], args["objective"]), 80)
+		if action == "revise" {
+			// Keep the board record and report for unchanged work. Moving its
+			// stage ID prevents the old stage from accepting fresh reports.
+			old := currentGoalStage(g)
+			if old["status"] == "active" {
+				for _, next := range objects(plan[start]["tasks"]) {
+					for _, prior := range objects(old["tasks"]) {
+						if next["botId"] != prior["botId"] || next["task"] != prior["task"] {
+							continue
+						}
+						task := obj(obj(room["tasks"])[str(prior["id"])])
+						if task == nil || task["status"] == "cancelled" || task["goalId"] != g["id"] {
+							continue
+						}
+						task["stageId"] = plan[start]["id"]
+						next["id"], next["status"], next["note"] = prior["id"], prior["status"], prior["note"]
+					}
+				}
+			}
+			for _, raw := range obj(room["tasks"]) {
+				t := obj(raw)
+				if t["goalId"] == g["id"] && t["stageId"] != plan[start]["id"] && t["status"] != "done" && t["status"] != "cancelled" {
+					t["status"], t["reason"], t["updatedAt"] = "cancelled", reason, now
+				}
+			}
+		}
+		g["current"], g["stages"] = start, plan
 		r.activateStage(room)
 		touchRoomGoal(g, action, reason, now)
+		if paused {
+			return "", nil
+		}
+		g["status"] = "active"
 		return "stage", nil
 	}
 	stage := currentGoalStage(g)

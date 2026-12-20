@@ -1928,6 +1928,13 @@
       "behavior": "Missing macOS key files prompt explicit recovery. After recovery the owner can retry the same request with the intended scope.",
       "dataFormat": "Vault files, request IDs, scope encoding and the DSH storage format are unchanged.",
       "goTask": "GB-752 checks macOS key recovery, Android error handling and the PRIVATE-SECRETS retry for all Bots."
+    },
+    {
+      "delta": "a883cc0073e06535760c21f951007b066986856f140fa9aa7f2621564cd347a5",
+      "contract": "Expose per-Bot webSearchMode to Web and Android. Omit DSH plugin management and the internal relay from Bot tool lists. Allow chat lookups to name an owned session.",
+      "behavior": "Connect private chat, Bot management and browser tools. Restore group edits, memory controls, assigned task evidence, mailbox actions and explicit Gmail write consent. Prefer native Agent search.",
+      "dataFormat": "Optional auto/on/off setting, browser grants, mail approval attachment metadata, reply context and task evidence references. Older clients can omit these fields.",
+      "goTask": "GB-755 covers scoped history, Bot authority, browser actions, Agent search negotiation, group and board state, memory edits and approved mail. Verify settings through BOT-MANAGEMENT and Android parity."
     }
   ]
 }

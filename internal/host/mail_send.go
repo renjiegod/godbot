@@ -52,7 +52,10 @@ func (h *connectorHub) answerMailSend(ctx context.Context, caller team.Caller, b
 		return false, err
 	}
 	state, message := mailbox.DeliveryFailed, "The mailbox credential is unavailable. Nothing was sent."
-	if credentialOK {
+	if account.Auth == "google" {
+		state = h.submitGmail(account, mail)
+		message = "Gmail did not accept this message."
+	} else if credentialOK {
 		state, _ = mail.Submit(h.r.ctx, account.SMTP, password)
 		message = "The SMTP server did not accept this message."
 	}
@@ -78,13 +81,17 @@ func (h *connectorHub) answerMailSend(ctx context.Context, caller team.Caller, b
 	return err == nil, err
 }
 
-func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) (mailAccount, []mailAccount, mailbox.ApprovedMessage, uuid.UUID, error) {
+func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) (mailAccount, []mailAccount, preparedMail, uuid.UUID, error) {
 	attempt := uuid.New()
-	redact := h.r.storedSecretRedactor()
+	redact := h.mailRedactor()
 	var account mailAccount
 	var accounts []mailAccount
-	var prepared mailbox.ApprovedMessage
-	err := h.updateMailSendCard(ctx, id, func(tx *store.WriteTx, botID string, card object) error {
+	var prepared preparedMail
+	files, err := h.approvedFiles(ctx, id, redact)
+	if err != nil {
+		return account, nil, prepared, attempt, err
+	}
+	err = h.updateMailSendCard(ctx, id, func(tx *store.WriteTx, botID string, card object) error {
 		if str(card["status"]) != "pending" {
 			return refused("This mail card was already answered.")
 		}
@@ -109,10 +116,14 @@ func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) 
 		accounts = configuredMail(saved)
 		accountID := str(card["account"])
 		at := slices.IndexFunc(accounts, func(account mailAccount) bool { return account.ID == accountID })
-		if at < 0 || accounts[at].Auth != "password" || !accounts[at].SMTP.Valid() || !accounts[at].IMAP.Valid() {
+		if at < 0 || !(accounts[at].Auth == "password" && accounts[at].SMTP.Valid() && accounts[at].IMAP.Valid() || accounts[at].Auth == "google" && accounts[at].GoogleWrite && accounts[at].GoogleRevision != "") {
 			return refused("The mailbox for this card is unavailable.")
 		}
 		account = accounts[at]
+		proof, err := files.verify(tx, botID, card, account, redact)
+		if err != nil {
+			return err
+		}
 		draft, err := mailSendDraft(card, edits, account.Address)
 		if err != nil {
 			return err
@@ -120,7 +131,8 @@ func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) 
 		if mailDraftHasSecret(draft, redact) {
 			return refused("Remove stored credentials from the message before sending.")
 		}
-		prepared, err = mailbox.PrepareApprovedMessage(account.Address, draft, attempt)
+		prepared.threadID = proof.ThreadID
+		prepared.ApprovedMessage, err = mailbox.PrepareWithExtras(account.Address, draft, attempt, mailbox.Extras{Files: files.files, ParentID: proof.MessageID}, account.Auth == "google")
 		if err != nil {
 			return invalid("Enter complete and valid recipients, subject, and message fields.")
 		}
@@ -128,6 +140,9 @@ func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) 
 		card["status"] = string(mailbox.DeliveryUnknown)
 		card["settledAt"], card["approvedAt"] = now, now
 		card["error"] = unknownMailDelivery
+		if account.Auth == "google" {
+			card["error"] = "Gmail acceptance is unconfirmed. Check the provider using the Message-ID before approving another message."
+		}
 		card["deliveryMessageId"] = mailbox.DeliveryMessageID(attempt)
 		return nil
 	})
@@ -135,17 +150,6 @@ func (h *connectorHub) claimMailSend(ctx context.Context, id string, edits any) 
 }
 
 func mailSendDraft(card object, edits any, from string) (mailbox.Draft, error) {
-	for _, field := range []string{"attachments", "attachmentDetails"} {
-		if value := card[field]; value != nil {
-			list, ok := value.([]any)
-			if !ok || len(list) != 0 {
-				return mailbox.Draft{}, refused("Attachments on this mail card must be reviewed in the source mailbox.")
-			}
-		}
-	}
-	if value := card["replyTo"]; value != nil && value != "" {
-		return mailbox.Draft{}, refused("This host cannot send a migrated reply card.")
-	}
 	if edits != nil {
 		changes := obj(edits)
 		if changes == nil {

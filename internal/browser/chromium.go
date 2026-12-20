@@ -30,12 +30,14 @@ type fields = map[string]any
 // Chromium speaks CDP over the launched process's pipe or a dedicated container
 // transport. Each instance belongs to a single Bot.
 type Chromium struct {
-	input   *os.File
-	output  *os.File
-	wire    *bufio.Reader
-	socket  *websocket.Conn
-	nextID  int
-	session string
+	input    *os.File
+	output   *os.File
+	wire     *bufio.Reader
+	socket   *websocket.Conn
+	nextID   int
+	session  string
+	targetID string
+	tabOrder []string
 
 	proc   *os.Process
 	exited chan struct{}
@@ -155,6 +157,10 @@ func (c *Chromium) attach(ctx context.Context) error {
 		}
 		id = created.TargetID
 	}
+	return c.attachTab(ctx, id)
+}
+
+func (c *Chromium) attachTab(ctx context.Context, id string) error {
 	var attached struct{ SessionID string }
 	if err := c.command(ctx, "", "Target.attachToTarget", fields{"targetId": id, "flatten": true}, &attached); err != nil {
 		return err
@@ -162,7 +168,7 @@ func (c *Chromium) attach(ctx context.Context) error {
 	if attached.SessionID == "" {
 		return ErrDisconnected
 	}
-	c.session = attached.SessionID
+	c.session, c.targetID = attached.SessionID, id
 	// Disable downloads to the machine. A separate download API must admit files
 	// into the Bot's workspace before enabling them.
 	if err := c.command(ctx, "", "Browser.setDownloadBehavior", fields{"behavior": "deny"}, nil); err != nil {

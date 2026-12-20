@@ -89,16 +89,27 @@ func (m *memoryStore) classify(ctx context.Context, t reviewTarget, notes []memo
 		return nil, false
 	}
 	prompt := string(mustJSON(object{"notes": chosen, "new": fresh}))
+	answer, err := m.modelText(ctx, t, reviewPrompt, prompt)
+	if err != nil || ctx.Err() != nil || m.target(t.bot) != t {
+		return nil, false
+	}
+	return parseDecisions(answer, visible, fresh != "")
+}
+
+// modelText makes a tool-free request on the selected route only.
+func (m *memoryStore) modelText(ctx context.Context, t reviewTarget, system, prompt string) (string, error) {
+	r := m.r
+	failed := refused("The memory model did not return a complete answer.")
 	var answer string
 	var err error
 	if isLocalRef(t.model) {
-		answer, err = r.local.exec.Review(ctx, t.session, t.model, reviewPrompt, prompt)
+		answer, err = r.local.exec.Review(ctx, t.session, t.model, system, prompt)
 	} else {
 		provider, model := splitRef(t.model)
-		stream, e := r.models.Stream(ctx, llm.Request{Provider: provider, Model: model, System: reviewPrompt, Purpose: "memory", SessionID: t.session, MaxTokens: 1400,
+		stream, e := r.models.Stream(ctx, llm.Request{Provider: provider, Model: model, System: system, Purpose: "memory", SessionID: t.session, MaxTokens: 1400,
 			Messages: []llm.Message{{Role: llm.RoleUser, Content: []llm.Block{llm.Text(prompt)}}}})
 		if e != nil {
-			return nil, false
+			return "", failed
 		}
 		defer stream.Close()
 		var buf strings.Builder
@@ -109,7 +120,7 @@ func (m *memoryStore) classify(ctx context.Context, t reviewTarget, notes []memo
 				break
 			}
 			if e != nil || buf.Len()+len(chunk.Text) > 16384 {
-				return nil, false
+				return "", failed
 			}
 			switch chunk.Type {
 			case llm.ChunkTextDelta:
@@ -119,14 +130,15 @@ func (m *memoryStore) classify(ctx context.Context, t reviewTarget, notes []memo
 			}
 		}
 		if !stopped {
-			return nil, false
+			return "", failed
 		}
 		answer = buf.String()
 	}
-	if err != nil || ctx.Err() != nil || m.target(t.bot) != t {
-		return nil, false
+
+	if err != nil || ctx.Err() != nil {
+		return "", failed
 	}
-	return parseDecisions(answer, visible, fresh != "")
+	return answer, nil
 }
 
 func parseDecisions(answer string, visible map[string]bool, writing bool) ([]memory.Decision, bool) {
@@ -322,8 +334,7 @@ func (m *memoryStore) daily(ctx context.Context) {
 }
 
 func (m *memoryStore) start() {
-	ctx, cancel := context.WithCancel(m.r.ctx)
-	m.stopReview = cancel
+	ctx := m.workerCtx
 	m.worker.Add(1)
 	go func() {
 		defer m.worker.Done()

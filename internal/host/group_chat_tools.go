@@ -99,7 +99,7 @@ func (r *Runtime) readGroupChat(room team.RoundRoom, seq *int64, query string) s
 		}
 	}
 	var out []string
-	needle := strings.ToLower(query)
+	words := strings.Fields(strings.ToLower(query))
 	for _, line := range slices.Backward(lines) {
 		n, ok := integer(line["seq"])
 		if !ok || !memberLine(line) || line["event"] != nil {
@@ -113,8 +113,11 @@ func (r *Runtime) readGroupChat(room team.RoundRoom, seq *int64, query string) s
 			}
 			continue
 		}
-		if needle != "" && !strings.Contains(strings.ToLower(text), needle) {
-			continue
+		if len(words) > 0 {
+			lower := strings.ToLower(text)
+			if slices.ContainsFunc(words, func(word string) bool { return !strings.Contains(lower, word) }) {
+				continue
+			}
 		}
 		short := cutLine(line)
 		if short["length"] != nil {

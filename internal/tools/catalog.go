@@ -66,11 +66,16 @@ func ToolNames(kind Kind, local, withSubagent bool) []string {
 	case Bot:
 		var out []string
 		for _, s := range c.Dsh {
-			if !HiddenFromBots(s.Name) {
+			if s.Name != "plugin_manager" && !HiddenFromBots(s.Name) {
 				out = append(out, s.Name)
 			}
 		}
-		out = append(out, names(c.Team)...)
+		// The relay is invoked exclusively by the room scheduler.
+		for _, tool := range c.Team {
+			if tool.Name != RelayTool {
+				out = append(out, tool.Name)
+			}
+		}
 		out = append(out, names(c.Browser)...)
 		if local {
 			out = append(out, names(c.LocalAgent)...)
@@ -79,7 +84,7 @@ func ToolNames(kind Kind, local, withSubagent bool) []string {
 	}
 	var out []string
 	for _, s := range c.Dsh {
-		if slices.Contains(Unimplemented, s.Name) || (s.Name == "subagent" && !withSubagent) {
+		if s.Name == "plugin_manager" || slices.Contains(Unimplemented, s.Name) || (s.Name == "subagent" && !withSubagent) {
 			continue
 		}
 		out = append(out, s.Name)

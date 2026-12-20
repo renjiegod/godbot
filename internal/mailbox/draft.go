@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
-	"mime/quotedprintable"
+
 	"net/mail"
 	"slices"
 	"strings"
@@ -70,13 +70,13 @@ func SaveDraft(ctx context.Context, address, password string, server Server, dra
 }
 
 func draftMessage(address string, draft Draft) ([]byte, error) {
-	message, _, err := textMessage(address, draft, "")
+	message, _, err := buildMessage(address, draft, "", Extras{}, false)
 	return message, err
 }
 
 // An SMTP message keeps BCC recipients in its envelope only. An IMAP draft
 // retains the BCC header for the user to see and edit.
-func textMessage(address string, draft Draft, messageID string) ([]byte, []string, error) {
+func buildMessage(address string, draft Draft, messageID string, extras Extras, gmail bool) ([]byte, []string, error) {
 	if strings.TrimSpace(draft.To) == "" || strings.TrimSpace(draft.Subject) == "" || len(draft.Body) > 128<<10 {
 		return nil, nil, ErrInvalidDraft
 	}
@@ -112,7 +112,7 @@ func textMessage(address string, draft Draft, messageID string) ([]byte, []strin
 		if len(line) > 900 {
 			return nil, nil, ErrInvalidDraft
 		}
-		if field.header != "Bcc" || messageID == "" {
+		if field.header != "Bcc" || messageID == "" || gmail {
 			fmt.Fprintf(&message, "%s: %s\r\n", field.header, line)
 		}
 	}
@@ -127,10 +127,7 @@ func textMessage(address string, draft Draft, messageID string) ([]byte, []strin
 	if messageID != "" {
 		fmt.Fprintf(&message, "Message-ID: <%s>\r\n", messageID)
 	}
-	message.WriteString("MIME-Version: 1.0\r\nContent-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n")
-	text := quotedprintable.NewWriter(&message)
-	_, err = text.Write([]byte(draft.Body))
-	if err := errors.Join(err, text.Close()); err != nil {
+	if err := writeBody(&message, draft.Body, extras); err != nil {
 		return nil, nil, err
 	}
 	return message.Bytes(), envelope, nil

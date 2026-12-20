@@ -16,8 +16,28 @@ func (r *Runtime) canInviteRemote(sessionID string) bool {
 	return !origin.ReadOnly && !origin.RemoteBot && (teamView{r}).Owner(sessionID).Kind == turns.PrivateChat
 }
 
-// Only translate the tool's named fields. The owner API also accepts permissions,
-// folders and a replacement roster, none of which a member may supply here.
+// resolveToolSection runs inside the same write as the new or moved item.
+// A failed edit must never leave a new, empty section behind.
+func (r *Runtime) resolveToolSection(st *teamState, name string) (string, error) {
+	if strings.TrimSpace(name) == "" {
+		return "", nil
+	}
+	name = runesPrefix(spaces.ReplaceAllString(unquote(name), " "), sectionNameMax)
+	if name == "" {
+		return "", refused("Enter a section name")
+	}
+	for _, section := range objects(st.fields["sections"]) {
+		if normalize(str(section["name"])) == normalize(name) {
+			return str(section["id"]), nil
+		}
+	}
+	id := "sec-" + r.cfg.NewID()[:8]
+	st.fields["sections"] = append(listOf(st.fields["sections"]), object{"id": id, "name": name})
+	st.touch("sections")
+	return id, nil
+}
+
+// Only translate the tool's named fields. Never forward arbitrary owner API fields.
 func (r *Runtime) updateGroupTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	var args object
 	if err := json.Unmarshal(call.Arguments, &args); err != nil || str(args["group"]) == "" {
@@ -25,14 +45,27 @@ func (r *Runtime) updateGroupTool(ctx context.Context, call agent.ToolCall) (age
 	}
 	resolve := func(st *teamState) (object, error) { return groupToolPatch(st, call.SessionID, args) }
 	var initial object
-	if len(remoteGroupTargets(object{"add": args["add_members"]})) > 0 {
-		if !r.canInviteRemote(call.SessionID) {
+	remote := len(remoteGroupTargets(object{"add": args["add_members"]})) > 0
+	_, moving := args["work_dir"]
+	var approved string
+	if moving || remote {
+		if remote && !r.canInviteRemote(call.SessionID) {
 			return agent.TextResult("Invite remote group members from your own local conversation."), nil
 		}
 		// Authorize before looking up any remote address, then check again
 		// under the write lock after the network call.
 		var err error
-		r.read(func(st *teamState) { initial, err = resolve(st) })
+		r.read(func(st *teamState) {
+			initial, err = resolve(st)
+			if err == nil && moving {
+				approved, err = r.cleanWorkFolder(st, str(initial["workDir"]), "")
+			}
+		})
+		if err == nil && moving {
+			if err = r.approveToolFolder(ctx, call, approved); err != nil {
+				return agent.ToolResult{}, err
+			}
+		}
 		if err != nil {
 			return agent.TextResult("Could not update the group: " + err.Error()), nil
 		}
@@ -41,6 +74,16 @@ func (r *Runtime) updateGroupTool(ctx context.Context, call agent.ToolCall) (age
 		patch, err := resolve(st)
 		if err == nil && initial != nil && patch["id"] != initial["id"] {
 			return nil, refused("The group changed. Choose it again.")
+		}
+		if err == nil && moving {
+			dir, e := r.cleanWorkFolder(st, str(patch["workDir"]), "")
+			if e != nil {
+				return nil, e
+			}
+			if dir != approved {
+				return nil, refused("The working folder changed. Choose it again.")
+			}
+			patch["workDir"] = approved
 		}
 		return patch, err
 	})
@@ -91,6 +134,18 @@ func groupToolPatch(st *teamState, sessionID string, args object) (object, error
 	for key, raw := range args {
 		switch key {
 		case "group":
+		case "work_dir", "section":
+			if !main {
+				return nil, refused("Only a Main Bot can change the group folder or section.")
+			}
+			if _, ok := raw.(string); !ok {
+				return nil, invalid("Expected text for " + key)
+			}
+			if key == "work_dir" {
+				patch["workDir"] = raw
+			} else {
+				patch[key] = raw
+			}
 		case "name", "notice", "mode":
 			if _, ok := raw.(string); !ok {
 				return nil, invalid("Expected text for " + key)

@@ -7,7 +7,7 @@
 
 ## 1. 工具名与参数形状
 
-golden 只录工具名（`test/e2e/golden.mjs:144`），所以 Go 给模型的工具名集合必须与 JS 宿主一致。名字和参数 schema 不手抄：
+golden 只录工具名（`test/e2e/golden.mjs:144`），Go 的测试以该清单为基线，逐项核对下面列出的差异。名字和参数 schema 不手抄：
 
 - `internal/tools/schemas.json` 由 `internal/tools/testdata/gen-schemas.mjs` 生成。脚本把 dsh 安装里的工具插件（dsh-base 组合加 standard 预设的
   `tool-*`，`plugin_manager` 取 `dsh-plugin-manager/tools`）和 Godbot 的团队工具模块（`core/tools.js`、`memory.js`、`groups.js`、`goals.js`、
@@ -19,7 +19,7 @@ golden 只录工具名（`test/e2e/golden.mjs:144`），所以 Go 给模型的�
   有 Node、dsh 安装和 `node_modules` 时重新生成并逐项比较，缺一样就跳过。
 - 目录：dsh 内置 32 个，团队工具 41 个，Bot 浏览器 13 个，本机 CLI 1 个，MCP 资源 3 个。
 
-每个会话拿哪些工具（`ToolNames`，对应 `core/tools.js` 的 `shareBotTools` 与 `HIDDEN_TOOL_GROUPS`）：
+冻结版本每个会话拿哪些工具（`ToolNames`，对应 `core/tools.js` 的 `shareBotTools` 与 `HIDDEN_TOOL_GROUPS`）：
 
 | 会话 | 工具 | 个数 |
 |---|---|---|
@@ -33,6 +33,25 @@ golden 只录工具名（`test/e2e/golden.mjs:144`），所以 Go 给模型的�
 三种之一（模型路由 71 个，匹配 33 个场景；本机 CLI 72 个；带 tickets 连接器 76 个，匹配 E1、E4、E4-FULL）。其余集合只有两类：E12 里
 0.1.0 旧宿主的列表，E1/E2 里本机 CLI 自己的原生列表（只有 `mcp__…`），测试核对它们不出现在别处。`TestDshNames` 核对 dsh 名字和顺序，
 `TestToolSetsBySession` 核对群会话和团队外会话。
+
+### 现行 Go 工作台
+
+独立宿主移除了 DSH 的 `plugin_manager`。群聊的 `group_relay` 只由调度器调用。
+Bot 另有 `attach_bot_reply` 用于回复远程请求。普通直连模型的基础工具共 70 个，关闭记忆、搜索等设置会进一步缩减清单。
+运行时的 MCP 列表按当前会话和授权生成，调用时再次核验。
+
+- `read_own_chat` 默认搜索本 Bot 的私聊，包括后台会话和归档分段。可按 `conversation` 指定一个会话中的任一分段 ID。
+  `around` 使用完整消息锚点，`part` 单独使用时读取当前线程交接摘要。涉及其他 Bot、其他沙箱账号的内容不会返回。群内回查会留下查询记录，记录不展示搜索词。
+- `create_bot` 和 `stop_bot` 只允许主 Bot 调用。`update_bot` 允许修改自身设置。更换执行引擎、变更执行权限和浏览器授权仍由用户操作。
+  `list_bot_models` 读取工作台模型目录。
+- Web 和 Android 的 Bot 详情共用 `webSearchMode`。自动模式 `auto` 对直连模型提供宿主搜索。外部 CLI 优先使用自身搜索，
+  ACP v1 适配器可在初始化响应的 `agentCapabilities._meta.webSearch` 显式报告布尔值，只有明确报告 false 才补充宿主搜索。
+  未上报时保留 Agent 的工具集。选择 `on` 可在允许的 CLI 上额外使用宿主搜索，`off` 只关闭宿主搜索。
+  不把搜索工具带入手机操作授权、受保护沙箱和 AG-UI 请求。切换设置或 Agent 后在新回合重新协商。
+- 宿主的 `web_search` 将查询词发送给 DuckDuckGo，未得到有效结果时尝试 Bing。仅处理搜索结果页，不自动打开结果链接。
+  每次最多十条查询，合计二十个去重来源。返回的网页片段按不可信内容处理。可设置 `GODBOT_TEST_LIVE_SEARCH=1` 运行公开搜索冒烟测试。
+- 浏览器控件引用在导航、接管或目标变化后失效。上传限工作目录内最多十个文件，共 32 MiB。邮箱保留独立的写入授权和逐次发件审批，
+  单次最多二十个附件，共 8 MiB。Gmail 默认只读，修改和发件需要用户选择读写授权。
 
 Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`send_message`、`interrupt_agent`、`workflow`（P2.3 只做了 `subagent`）。
 它们都是对 Bot 隐藏的委派工具，所以 Bot 的列表完整。被隐藏的工具 JS 还会在调用时拒绝；Go 根本不提供，调用得到 `TOOL_NOT_FOUND`。
@@ -49,8 +68,7 @@ Go 不实现的 dsh 内置：`subagent_fork`、`list_agents`、`wait_agent`、`s
 3. 结果的每个字段（内容、`meta`、错误信息、附加上下文）去掉已存密钥的值。
 
 宿主负责的效果经接口交出去：团队工具与浏览器工具经 `Team.RunTeamTool(ctx, agent.ToolCall)`；`web_search`、`ask_user_question`、
-`schedule_*`、目标工具、`skill`、`plugin_manager`、`present` 经 `Service`；MCP 连接器经 `Connectors`（宿主实现见 [connectors.md](connectors.md)）。没接上的照样出现在工具列表里
-（名字要与 golden 一致），调用时以 `TOOL_CONTEXT_UNAVAILABLE` 失败。
+`schedule_*`、目标工具、`skill`、`present` 经 `Service`；MCP 连接器经 `Connectors`（宿主实现见 [connectors.md](connectors.md)）。未接入的搜索服务不列给模型。
 
 ## 3. 审批
 

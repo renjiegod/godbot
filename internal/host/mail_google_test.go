@@ -37,6 +37,7 @@ type googleMailFixture struct {
 	rejectGrant     atomic.Bool
 	blockExchange   atomic.Bool
 	legacyGrant     atomic.Bool
+	modifyGrant     atomic.Bool
 	legacyAccess    atomic.Bool
 	profileMismatch atomic.Bool
 	profiles        atomic.Int64
@@ -90,8 +91,12 @@ func startGoogleMailFixture(t *testing.T) *googleMailFixture {
 					http.Error(w, "invalid code fixture", 400)
 					return
 				}
+				scope := gmailReadScope
+				if f.modifyGrant.Load() {
+					scope = gmailModifyScope
+				}
 				_ = json.NewEncoder(w).Encode(connectors.Tokens{AccessToken: googleFixtureAccess, RefreshToken: googleFixtureRefresh,
-					TokenType: "Bearer", Scope: gmailReadScope})
+					TokenType: "Bearer", Scope: scope})
 			case "refresh_token":
 				f.refreshes.Add(1)
 				if req.PostForm.Has("scope") {
@@ -320,7 +325,7 @@ func TestMailGoogleOwnerSignInSearchReadAndRefresh(t *testing.T) {
 	for _, tool := range set.Tools {
 		names[tool.Definition().Name] = true
 	}
-	if !names[mailSearchName] || !names[mailReadName] || names[mailDraftName] || names[mailSendName] {
+	if !names[mailSearchName] || !names[mailReadName] || names[mailDraftName] || names[mailSendName] || names[mailUpdateName] {
 		t.Fatalf("unexpected Gmail-only capabilities: %v", names)
 	}
 	checkedSearch, err := r.connectors.mailSearch(t.Context(), agent.ToolCall{SessionID: sessionID, Arguments: mustJSON(object{})})

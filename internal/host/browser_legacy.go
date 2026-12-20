@@ -6,7 +6,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/renjiegod/godbot/internal/agent"
+	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/team"
+	"github.com/renjiegod/godbot/internal/turns"
 )
 
 const legacyBrowserNote = "The user is controlling this browser."
@@ -43,9 +46,6 @@ func (r *Runtime) legacyBrowserEndpoint(ctx context.Context, caller team.Caller,
 		if value, present := body["outcome"]; present && !slices.Contains([]string{"done", "skip", "returned"}, str(value)) {
 			return team.Failure("bot/invalid", "Nothing to send")
 		}
-		if _, present := body["callId"]; present {
-			return team.Failure("bot/stale", "This handoff is no longer open")
-		}
 	}
 	if !r.BrowserViewerAvailable() {
 		if endpoint == "browser-stop" {
@@ -57,14 +57,14 @@ func (r *Runtime) legacyBrowserEndpoint(ctx context.Context, caller team.Caller,
 	if err != nil {
 		return reply(nil, err)
 	}
-	result := r.browsers.legacyOperation(ctx, entry, endpoint, holder, botID, partID)
+	result := r.browsers.legacyOperation(ctx, entry, endpoint, holder, botID, partID, body)
 	if !result.OK || endpoint != "browser-stop" {
 		return result
 	}
 	return reply(true, r.stopBrowserWork(ctx, botID, partID))
 }
 
-func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, endpoint, holder, botID, partID string) team.Reply {
+func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, endpoint, holder, botID, partID string, body object) team.Reply {
 	entry.mu.Lock()
 	defer entry.mu.Unlock()
 	if (teamView{v.r}).ChatOf(botID) != partID {
@@ -72,6 +72,10 @@ func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, 
 	}
 	if err := v.bindSession(ctx, entry, botID, partID); err != nil {
 		return reply(nil, err)
+	}
+	prompt := entry.handoff.Load()
+	if value, has := body["callId"]; endpoint == "browser-give-back" && has && (prompt == nil || prompt.callID != str(value)) {
+		return team.Failure("bot/stale", "This handoff is no longer open")
 	}
 	if !entry.isOpen() {
 		if endpoint == "browser-stop" {
@@ -92,8 +96,13 @@ func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, 
 		return team.Success(object{"mime": "image/jpeg", "data": frame["data"], "url": frame["url"], "title": frame["title"]})
 	}
 	if endpoint == "browser-give-back" {
-		if !mine {
+		if !mine && (entry.lease != "" || prompt == nil || prompt.callID != str(body["callId"])) {
 			return team.Failure("bot/forbidden", "This browser is not held by this client")
+		}
+		if prompt != nil {
+			if err := v.answerHandoff(ctx, entry, prompt, str(body["outcome"])); err != nil {
+				return reply(nil, err)
+			}
 		}
 		entry.lease = ""
 		entry.legacyHold.Store(nil)
@@ -103,8 +112,10 @@ func (v *browserViews) legacyOperation(ctx context.Context, entry *browserView, 
 	if entry.lease != "" && !mine {
 		return team.Failure("bot/forbidden", "Another client is controlling this browser")
 	}
+	entry.resetActions()
 	reason := "takeover"
 	if endpoint == "browser-stop" {
+		entry.handoff.Store(nil)
 		reason = "stopped"
 	}
 	if entry.lease == "" {
@@ -128,13 +139,23 @@ func (v *browserViews) legacyHolds() object {
 	now := time.Now()
 	for botID, entry := range v.byBot {
 		hold := entry.legacyHold.Load()
-		if hold == nil || !now.Before(hold.expires) {
+		held := hold != nil && now.Before(hold.expires)
+		prompt := entry.handoff.Load()
+		if !held && prompt == nil {
 			continue
 		}
 		if out == nil {
 			out = object{}
 		}
-		out[botID] = object{"by": "user", "reason": hold.reason, "note": legacyBrowserNote}
+		if prompt != nil {
+			by := "bot"
+			if held {
+				by = "user"
+			}
+			out[botID] = object{"by": by, "reason": prompt.reason, "note": prompt.note, "callId": prompt.callID, "sessionId": prompt.session}
+		} else {
+			out[botID] = object{"by": "user", "reason": hold.reason, "note": legacyBrowserNote}
+		}
 	}
 	return out
 }
@@ -156,5 +177,51 @@ func (r *Runtime) stopBrowserWork(ctx context.Context, botID, partID string) err
 	for _, roomID := range roomIDs {
 		r.stopMemberWork(ctx, roomID, botID)
 	}
+	return nil
+}
+
+type browserHandoff struct{ session, callID, reason, note string }
+
+func (r *Runtime) browserHandoff(e *browserView, call agent.ToolCall, args browserToolArgs) (agent.ToolResult, error) {
+	switch args.Reason {
+	case "login", "payment", "captcha", "other":
+	default:
+		return agent.ToolResult{}, invalid("Choose a browser handoff reason.")
+	}
+	e.resetActions()
+	hold := &browserHandoff{call.SessionID, firstString(call.CallID, r.cfg.NewID()), args.Reason, clip(r.redactStored(args.Note), 300)}
+	e.handoff.Store(hold)
+	r.liveChanged()
+	result := agent.TextResult("Waiting for the user (" + hold.reason + "). " + hold.note + " Use browser_resume after they give it back.")
+	result.ConcludesTurn = true
+	return result, nil
+}
+
+// The caller holds entry.mu. An owner answer is sent only to the session
+// that created the card. Failed delivery leaves the card answerable.
+func (v *browserViews) answerHandoff(ctx context.Context, entry *browserView, hold *browserHandoff, outcome string) error {
+	if entry.session != hold.session || !entry.handoff.CompareAndSwap(hold, nil) {
+		return refusal{"bot/stale", "This handoff is no longer open"}
+	}
+	entry.resetActions()
+	var text string
+	switch outcome {
+	case "done":
+		text = "The user finished this step and gave the browser back. Take a browser_snapshot before continuing."
+	case "skip":
+		outcome = "skipped"
+		text = "The user skipped this step and gave the browser back. Do not retry this step."
+	default:
+		outcome = "returned"
+		text = "The user gave the browser back. Do not assume the step is finished. Take a browser_snapshot."
+	}
+	reply := object{"kind": "answer_to_pending_handoff", "tool": "browser_handoff", "callId": hold.callID, "reason": hold.reason, "note": hold.note, "outcome": outcome, "message": text}
+	source := turns.Source{Kind: turns.KindQuestionReply, CallID: hold.callID, Outcome: "answered"}
+	msg := turns.Message{ID: v.r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(jsStringify(reply))}, Source: mustJSON(source)}
+	if err := v.r.engine.Followup(ctx, hold.session, msg); err != nil {
+		entry.handoff.Store(hold)
+		return err
+	}
+	v.r.liveChanged()
 	return nil
 }

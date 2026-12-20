@@ -256,10 +256,11 @@ func compareTo(t *testing.T, scenario string, got []modelRequest) {
 	if g, w := comparable(got), comparable(want); g != w {
 		t.Fatalf("%s: the Go host's model requests differ from the golden trace:\n--- Go\n%s\n--- golden\n%s", scenario, g, w)
 	}
-	// Match the frozen JS tool names plus Go's remote Bot reply attachment tool.
+	// Go adds remote reply attachments, omits DSH plugins and runs group relays internally.
 	for i := range got {
 		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
 		if slices.Contains(jsNames, "message_bot") {
+			jsNames = slices.DeleteFunc(jsNames, func(name string) bool { return name == "plugin_manager" || name == "group_relay" })
 			jsNames = append(jsNames, "attach_bot_reply")
 			slices.Sort(jsNames)
 		}

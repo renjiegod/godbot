@@ -57,6 +57,7 @@ func (r *Runtime) uiLanguage() string {
 
 // botOptions are create-bot's fields.
 type botOptions struct {
+	toolEdit                                                       *botToolEdit
 	name, role, instructions, brief, model, effort, color, workDir string
 	copyName, sectionID, memoryMode, permission                    string
 	main                                                           bool
@@ -143,6 +144,9 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 			return nil, err
 		}
 		selection = selected
+		if selected != nil && o.toolEdit != nil {
+			return nil, refused("Select a sandbox account in the workbench.")
+		}
 		if selected != nil {
 			model = selected.ref
 			o.workDir = selected.binding.HostCwd
@@ -171,7 +175,7 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 	effort := ""
 	if model != "" && o.effort != "" {
 		provider, id := splitRef(model)
-		if isLocalRef(model) {
+		if o.toolEdit != nil || isLocalRef(model) {
 			resolved, err := r.resolveEffort(ctx, model, o.effort)
 			if err != nil {
 				return nil, err
@@ -284,6 +288,13 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 			bot["name"] = name
 		} else if botNameTaken(st, name) {
 			return refused("A Bot named " + name + " already exists")
+		}
+		if o.toolEdit != nil {
+			if err := o.toolEdit.apply(r, st, bot); err != nil {
+				return err
+			}
+			bot["createdBy"] = o.toolEdit.caller
+			bot["permission"] = firstString(o.permission, string(tools.WorkspaceWrite))
 		}
 		if o.sectionID != "" && slices.ContainsFunc(objects(st.fields["sections"]), func(section object) bool {
 			return str(section["id"]) == o.sectionID

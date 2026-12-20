@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,7 @@ type mailGoogle struct {
 type mailGoogleAttempt struct {
 	pendingSignIn
 	expectedAddress string
+	write           bool
 	expiresAt       time.Time
 	claimed         bool
 }
@@ -117,7 +119,12 @@ func (h *connectorHub) beginMailGoogle(body object) (object, error) {
 	}
 	redirect := "http://" + listener.Addr().String() + "/callback"
 	state := randomState()
-	signInURL, verifier, err := connectors.BeginBrowser(g.discovery, g.client, redirect, state)
+	discovery := g.discovery
+	write := yes(body["googleWrite"])
+	if write {
+		discovery.Scope = strings.Replace(discovery.Scope, gmailReadScope, gmailModifyScope, 1)
+	}
+	signInURL, verifier, err := connectors.BeginBrowser(discovery, g.client, redirect, state)
 	if err != nil {
 		_ = listener.Close()
 		return nil, refused("Could not start Google sign-in.")
@@ -137,7 +144,7 @@ func (h *connectorHub) beginMailGoogle(body object) (object, error) {
 
 	p := &mailGoogleAttempt{
 		pendingSignIn:   pendingSignIn{listener: listener, redirect: redirect, verifier: verifier, state: state},
-		expectedAddress: expected, expiresAt: time.Now().Add(connectorSignInTimeout),
+		expectedAddress: expected, write: write, expiresAt: time.Now().Add(connectorSignInTimeout),
 	}
 	p.server = &http.Server{ReadHeaderTimeout: 5 * time.Second, WriteTimeout: 50 * time.Second, MaxHeaderBytes: 16 << 10,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
@@ -265,9 +272,13 @@ func (h *connectorHub) completeMailGoogle(p *mailGoogleAttempt, code, issuer str
 
 	ctx, cancel := context.WithTimeout(h.r.ctx, 40*time.Second)
 	defer cancel()
+	required := gmailReadScope
+	if p.write {
+		required = gmailModifyScope
+	}
 	tokens, err := g.oauth.Exchange(ctx, g.discovery, g.client, code, p.verifier, p.redirect, issuer)
 	if err != nil || !validGoogleToken(tokens.AccessToken) || !validGoogleToken(tokens.RefreshToken) ||
-		!strings.EqualFold(tokens.TokenType, "bearer") || !strings.Contains(" "+tokens.Scope+" ", " "+gmailReadScope+" ") {
+		!strings.EqualFold(tokens.TokenType, "bearer") || !slices.Contains(strings.Fields(tokens.Scope), required) {
 		return refused("Google did not grant offline mailbox access. Start sign-in again.")
 	}
 	var profile struct {
@@ -289,7 +300,7 @@ func (h *connectorHub) completeMailGoogle(p *mailGoogleAttempt, code, issuer str
 	if g.closed || g.pending != p {
 		return refused("No Google sign-in is waiting.")
 	}
-	return h.saveMailGoogle(ctx, address, tokens)
+	return h.saveMailGoogle(ctx, address, tokens, p.write)
 }
 
 func (g *mailGoogle) verifyMailGoogleProfile(ctx context.Context, address, access string) error {
@@ -311,9 +322,22 @@ func validGoogleToken(token string) bool {
 
 // get limits every response and omits returned provider bodies and URLs from errors.
 func (g *mailGoogle) get(ctx context.Context, address, token string, into any) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	return g.request(ctx, address, token, nil, into)
+}
+
+func (g *mailGoogle) request(ctx context.Context, address, token string, body, into any) error {
+	var input io.Reader
+	method := http.MethodGet
+	if body != nil {
+		method = http.MethodPost
+		input = bytes.NewReader(mustJSON(body))
+	}
+	req, err := http.NewRequestWithContext(ctx, method, address, input)
 	if err != nil {
 		return errors.New("invalid Google mailbox request")
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -325,8 +349,11 @@ func (g *mailGoogle) get(ctx context.Context, address, token string, into any) e
 	if resp.StatusCode != http.StatusOK {
 		return googleMailHTTPError(resp.StatusCode)
 	}
-	const limit = 4 << 20
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	limit := 4 << 20
+	if _, ok := into.(*gmailAttachment); ok {
+		limit = 12 << 20
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
 	if err != nil || len(raw) > limit {
 		return errors.New("invalid Google mailbox response")
 	}
@@ -353,13 +380,13 @@ func mailGoogleSecretNames(account mailAccount) (string, string) {
 	return prefix + ":access", prefix + ":refresh"
 }
 
-func (h *connectorHub) saveMailGoogle(ctx context.Context, address string, tokens connectors.Tokens) error {
+func (h *connectorHub) saveMailGoogle(ctx context.Context, address string, tokens connectors.Tokens, write bool) error {
 	h.mailMu.Lock()
 	defer h.mailMu.Unlock()
 	saved := h.saved()
 	accounts := configuredMail(saved)
 	account := mailAccount{ID: "g" + uuid.NewString(), Address: address, Provider: "gmail",
-		Auth: "google", CreatedAt: h.r.now(), GoogleRevision: newMailRevision()}
+		Auth: "google", GoogleWrite: write, CreatedAt: h.r.now(), GoogleRevision: newMailRevision()}
 	var previous *mailAccount
 	for _, entry := range accounts {
 		if !strings.EqualFold(entry.Address, address) {
@@ -475,7 +502,7 @@ func (h *connectorHub) refreshMailGoogle(ctx context.Context, account mailAccoun
 		}
 		return "", errors.New("the Google mailbox token refresh failed")
 	}
-	if !validMailGoogleRefresh(tokens) {
+	if !validMailGoogleRefresh(tokens) || current.GoogleWrite && tokens.Scope != "" && !slices.Contains(strings.Fields(tokens.Scope), gmailModifyScope) {
 		return "", errors.New("the Google mailbox token refresh was invalid")
 	}
 	if err := g.verifyMailGoogleProfile(ctx, current.Address, tokens.AccessToken); err != nil {

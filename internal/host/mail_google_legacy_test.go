@@ -173,7 +173,7 @@ func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T
 			if len(saved) != 1 || saved[0].ID != migratedGoogleID || saved[0].GoogleRevision != revision {
 				t.Fatal("same snapshot or restart reverted the promoted account")
 			}
-			result, err := r.connectors.readGmail(t.Context(), saved[0], "18deadbeef", "INBOX")
+			result, err := r.connectors.readGmail(t.Context(), saved[0], "18deadbeef", "INBOX", false, "", "")
 			if err != nil || !strings.Contains(string(mustJSON(result)), "synthetic body") {
 				t.Fatalf("original grant did not refresh with its saved scope: %v %v", result, err)
 			}

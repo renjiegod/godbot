@@ -189,7 +189,7 @@ func (b *board) summarizeSource(t *btx, env *boardEnv, row *cardRow, meta object
 	}
 	base["version"] = strings.Join([]string{textNum(task["revision"]), textNum(task["evidenceRevision"]), textNum(task["attempt"]),
 		str(base["version"]), str(state["mark"])}, ":")
-	base["hint"] = clipHint(firstString(obj(task["failure"])["reason"], task["evidence"], progress["text"], task["rework"], task["criteria"]))
+	base["hint"] = clipHint(firstString(obj(task["failure"])["reason"], task["ownerReviewReason"], task["evidence"], progress["text"], task["rework"], task["criteria"]))
 	base["updated"] = float64(max(num(base["updated"]), millisOf(firstNonNil(task["updatedAt"], task["createdAt"])),
 		millisOf(last["at"]), millisOf(progress["at"])))
 	return base

@@ -3,8 +3,6 @@ package host
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -27,8 +25,8 @@ const (
 func (h *connectorHub) mailSendTool() agent.Tool {
 	return agent.ToolFunc{Schema: llm.ToolSchema{
 		Name:        mailSendName,
-		Description: "Show the owner a plain-text email approval in your private chat and end your turn. The user must press Send to submit it.",
-		Parameters:  json.RawMessage(`{"type":"object","required":["to","subject","body"],"properties":{"account":{"type":"string","description":"Address or ID of the connected mailbox"},"to":{"type":"string"},"cc":{"type":"string"},"bcc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string"}}}`),
+		Description: "Show a mail approval in private chat and end your turn. For replies use the original UID. The owner reviews the message and any workspace attachments before pressing Send.",
+		Parameters:  json.RawMessage(`{"type":"object","required":["to","subject","body"],"properties":{"account":{"type":"string","description":"Address or ID of the connected mailbox"},"to":{"type":"string"},"cc":{"type":"string"},"bcc":{"type":"string"},"subject":{"type":"string"},"body":{"type":"string"},"attachments":{"type":"array","maxItems":20,"items":{"type":"string"},"description":"Workspace-relative files, 8 MiB total, reviewed by the owner"},"reply_to":{"type":"string","description":"UID of original message from mail_search"},"folder":{"type":"string","description":"Source folder for the reply UID (default INBOX)"}}}`),
 	}, Run: h.requestMailSend}
 }
 
@@ -41,21 +39,24 @@ func (h *connectorHub) requestMailSend(ctx context.Context, call agent.ToolCall)
 		return agent.TextResult("This mail call cannot be linked to an approval."), nil
 	}
 	var args struct {
-		Account string
-		Body    *string
+		Account     string
+		Body        *string
+		Attachments []string
+		ReplyTo     string `json:"reply_to"`
+		Folder      string
 		mailbox.Draft
 	}
 	dec := json.NewDecoder(bytes.NewReader(call.Arguments))
 	dec.DisallowUnknownFields()
 	if !json.Valid(call.Arguments) || dec.Decode(&args) != nil || args.Body == nil {
-		return agent.TextResult("Enter plain-text recipients, subject, and body. Attachments and mail replies are unavailable."), nil
+		return agent.TextResult("Enter valid mail fields, optional attachment names and a reply UID."), nil
 	}
 	args.Draft.Body = *args.Body
-	if mailDraftHasSecret(args.Draft, h.r.storedSecretRedactor()) {
+	redact := h.mailRedactor()
+	if mailDraftHasSecret(args.Draft, redact) {
 		return agent.TextResult("Remove stored credentials from the message before requesting approval."), nil
 	}
-	h.mailMu.Lock()
-	defer h.mailMu.Unlock()
+
 	saved := h.saved()
 	if slices.Contains(offFor(saved, "mail"), owner.BotID) {
 		return agent.ToolResult{}, &agent.ToolError{Name: "PolicyError", Code: tools.CodePolicyDenied, Message: "The mailbox is turned off for this Bot."}
@@ -65,13 +66,41 @@ func (h *connectorHub) requestMailSend(ctx context.Context, call agent.ToolCall)
 	if !ok {
 		return agent.TextResult("Name a connected mailbox account."), nil
 	}
-	if _, ok := h.mailPassword(account, accounts); !ok {
+	if account.Auth == "google" && !account.GoogleWrite {
+		return agent.TextResult(gmailReadOnly), nil
+	}
+	if !h.mailAccountReady(account, accounts) {
 		return agent.TextResult("Reconnect this mailbox in Settings before requesting approval."), nil
 	}
-	if _, err := mailbox.PrepareApprovedMessage(account.Address, args.Draft, uuid.New()); err != nil {
+	proof := mailApproval{AccountHash: mailHash(account)}
+	var extras mailbox.Extras
+	if len(args.Attachments) > 0 {
+		dir, err := h.mailWorkspace(ctx, call.SessionID)
+		if err != nil {
+			return agent.TextResult("Attachments require a writable conversation workspace."), nil
+		}
+		extras.Files, proof.Files, err = readMailFiles(dir, args.Attachments, redact)
+		if err != nil {
+			return agent.TextResult("Check the attachment names, permissions, sizes and stored credentials."), nil
+		}
+		proof.DirectoryHash = mailHash(dir)
+	}
+	if args.ReplyTo != "" {
+		if err := h.mailParent(ctx, account, accounts, args.ReplyTo, args.Folder, &proof); err != nil || redact(proof.MessageID) != proof.MessageID || redact(proof.ReplyUID) != proof.ReplyUID {
+			return agent.TextResult("Could not verify the original message and Message-ID. Check the mailbox, UID and source folder."), nil
+		}
+		proof.Subject = redact(proof.Subject)
+		extras.ParentID = proof.MessageID
+	}
+	if _, err := mailbox.PrepareWithExtras(account.Address, args.Draft, uuid.New(), extras, account.Auth == "google"); err != nil {
 		return agent.TextResult("Enter complete and valid recipients, subject, and message fields."), nil
 	}
-	replayed, err := h.createMailSendCard(ctx, call, owner, account.ID, args.Draft)
+	h.mailMu.Lock()
+	defer h.mailMu.Unlock()
+	if current, ok := selectMail(configuredMail(h.saved()), account.ID); !ok || current != account {
+		return agent.TextResult("The mailbox changed. Request a new approval."), nil
+	}
+	replayed, err := h.createMailSendCard(ctx, call, owner, account.ID, args.Draft, proof)
 	if err != nil {
 		return agent.ToolResult{}, err
 	}
@@ -93,12 +122,11 @@ func mailDraftHasSecret(draft mailbox.Draft, redact func(string) string) bool {
 	return false
 }
 
-func (h *connectorHub) createMailSendCard(ctx context.Context, call agent.ToolCall, owner turns.Owner, accountID string, draft mailbox.Draft) (bool, error) {
+func (h *connectorHub) createMailSendCard(ctx context.Context, call agent.ToolCall, owner turns.Owner, accountID string, draft mailbox.Draft, proof mailApproval) (bool, error) {
 	replayed := false
 	// Tool call IDs identify requests within the calling session. Keep a small
 	// receipt after the corresponding answered card ages out of the view.
-	sum := sha256.Sum256(mustJSON([]string{owner.BotID, call.SessionID, call.CallID}))
-	key := hex.EncodeToString(sum[:])
+	key := mailHash([]string{owner.BotID, call.SessionID, call.CallID})
 	err := h.changeMailSendCards(ctx, func(tx *store.WriteTx, state mailSendState) (string, error) {
 		current := h.r.st.idx.owners[call.SessionID]
 		if current.Kind != turns.PrivateChat || current.BotID != owner.BotID || current.RoomID != "" ||
@@ -128,6 +156,11 @@ func (h *connectorHub) createMailSendCard(ctx context.Context, call agent.ToolCa
 			"to": strings.TrimSpace(draft.To), "cc": strings.TrimSpace(draft.CC), "bcc": strings.TrimSpace(draft.BCC),
 			"subject": strings.TrimSpace(draft.Subject), "body": draft.Body,
 			"status": "pending", "askedAt": now, "attachments": []any{}, "attachmentDetails": []any{}}
+		proof.ID = id
+		card["attachments"], card["attachmentDetails"] = proof.displayFiles()
+		if proof.ReplyUID != "" {
+			card["replyTo"], card["replySubject"] = proof.ReplyUID, proof.Subject
+		}
 		rows = append(rows, card)
 		for len(rows) > maxMailRequests {
 			index := slices.IndexFunc(rows, func(raw any) bool {
@@ -140,7 +173,7 @@ func (h *connectorHub) createMailSendCard(ctx context.Context, call agent.ToolCa
 			rows = slices.Delete(rows, index, index+1)
 		}
 		state.cards[owner.BotID] = rows
-		return owner.BotID, tx.PutRecord(mailApprovalCalls, key, mustJSON(object{"id": id}))
+		return owner.BotID, tx.PutRecord(mailApprovalCalls, key, mustJSON(proof))
 	})
 	return replayed, err
 }

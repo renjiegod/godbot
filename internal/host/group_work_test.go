@@ -84,3 +84,47 @@ func TestDeferredGroupAddressSurvivesReopen(t *testing.T) {
 		}
 	})
 }
+
+func TestGroupGoalPartialRevisionPreservesPauseAndWork(t *testing.T) {
+	r, id, bob := settingsRoom(t)
+	ctx := t.Context()
+	store := roomStore{r}
+	room, _ := store.Room(id)
+	admin := room.Members[0]
+	if _, err := r.updateRoom(ctx, object{"id": id, "admin": admin}); err != nil {
+		t.Fatal(err)
+	}
+	a, _, err := store.MemberSession(ctx, id, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _, err := store.MemberSession(ctx, id, bob)
+	if err != nil {
+		t.Fatal(err)
+	}
+	call := func(body object) object {
+		t.Helper()
+		if _, err := chatTool(t, r, a, "group_goal", body); err != nil {
+			t.Fatal(err)
+		}
+		g, _ := store.Room(id)
+		return g.Goal
+	}
+	stages := []object{{"title": "Check", "acceptance": "Pass", "tasks": []object{{"bot": "Bob", "task": "Run checks"}}}}
+	g := call(object{"action": "start", "objective": "Deliver", "acceptance": "Report", "stages": stages, "constraints": []string{"Stay local"}})
+	first := objects(currentGoalStage(g)["tasks"])[0]["id"]
+	if _, err = chatTool(t, r, b, "group_task", object{"action": "complete", "id": first, "result": "Passed"}); err != nil {
+		t.Fatal(err)
+	}
+	call(object{"action": "pause"})
+	g = call(object{"action": "revise", "title": "Check release", "reason": "Clarify"})
+	if g["status"] != "paused" || g["objective"] != "Deliver" || g["title"] != "Check release" || len(strs(g["constraints"])) != 1 || objects(currentGoalStage(g)["tasks"])[0]["id"] != first {
+		t.Fatalf("partial revision: %v", g)
+	}
+	g = call(object{"action": "revise", "stages": stages, "reason": "Replace plan", "constraints": []string{}})
+	if g["status"] != "paused" || objects(currentGoalStage(g)["tasks"])[0]["id"] != first || len(strs(g["constraints"])) != 0 {
+		t.Fatalf("plan revision: %v", g)
+	}
+	call(object{"action": "resume"})
+	call(object{"action": "pass", "evidence": "Report verified"})
+}

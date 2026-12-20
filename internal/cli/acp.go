@@ -93,6 +93,7 @@ type acpProto struct {
 }
 
 type acpCaps struct {
+	nativeSearch                                *bool
 	mcp                                         string // http, stdio, none, or "" when the agent did not say
 	close                                       bool
 	image                                       bool
@@ -237,14 +238,20 @@ func (a *acpProto) startPeer(ctx context.Context) (*peer, error) {
 				Image, Audio, EmbeddedContext bool
 			} `json:"promptCapabilities"`
 			Meta struct {
+				WebSearch   *bool `json:"webSearch"`
 				Antigravity struct {
 					SystemPrompt struct{ Append bool }
 				}
 			} `json:"_meta"`
 		} `json:"agentCapabilities"`
 	}
-	_ = json.Unmarshal(reply, &init)
+	initErr := json.Unmarshal(reply, &init)
 	caps := acpCaps{load: init.AgentCapabilities.LoadSession, version: init.ProtocolVersion}
+	// A malformed JSON value can leave a non-nil pointer to a zero bool.
+	// Only a valid, explicit capability can turn on the fallback.
+	if initErr == nil && init.ProtocolVersion == 1 {
+		caps.nativeSearch = init.AgentCapabilities.Meta.WebSearch
+	}
 	caps.agentVersion = init.AgentInfo.Version
 	if a.engine.Def.Route() == antigravityRoute && init.ProtocolVersion == 1 {
 		caps.steer = agyAtLeast(caps.agentVersion, 1, 5, 0)
@@ -794,6 +801,12 @@ func (a *acpProto) open(ctx context.Context, o OpenOptions, push func(rawEvent))
 	p, err := a.attach(ctx, s, o)
 	if err != nil {
 		return nil, err
+	}
+	if o.MCP != nil && o.MCP.searchCapability != nil {
+		a.mu.Lock()
+		native := a.caps.nativeSearch
+		a.mu.Unlock()
+		o.MCP.searchCapability(native)
 	}
 	var reply json.RawMessage
 	if o.ResumeID != "" {

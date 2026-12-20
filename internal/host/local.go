@@ -116,8 +116,9 @@ func newLocalAgents(r *Runtime) *localAgents {
 			}
 			return binding.scope
 		},
-		TeamTool: func(name string) bool { return teamToolName(name) || isPhoneTool(name) || r.connectors.isTool(name) },
-		Bridge:   r.connectors.bridge,
+		SearchMode: r.searchMode,
+		TeamTool:   func(name string) bool { return teamToolName(name) || isPhoneTool(name) || r.connectors.isTool(name) },
+		Bridge:     r.connectors.bridge,
 		Listed: func(sessionID string, names []string) {
 			if route, ok := l.routeOf(sessionID); ok {
 				r.connectors.listed(sessionID, route, names)

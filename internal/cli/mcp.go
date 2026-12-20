@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -34,8 +35,9 @@ var mcpKeepalive = 20 * time.Second
 // conversation's team tools; every call goes to onCall, which answers once
 // Godbot has run it (the turn's tool batch, approvals included).
 type TeamServer struct {
-	URL   string
-	Token string
+	needsSearch atomic.Bool
+	URL         string
+	Token       string
 
 	tools    func() []llm.ToolSchema
 	onCall   func(ctx context.Context, call TeamCall) TeamResult
@@ -86,7 +88,9 @@ func StartTeamServer(tools func() []llm.ToolSchema, onCall func(ctx context.Cont
 }
 
 // MCP is the server as a CLI session's configuration names it.
-func (s *TeamServer) MCP() *MCP { return &MCP{URL: s.URL, Token: s.Token} }
+func (s *TeamServer) MCP() *MCP {
+	return &MCP{URL: s.URL, Token: s.Token, searchCapability: func(native *bool) { s.needsSearch.Store(native != nil && !*native) }}
+}
 
 // Close fails the calls that still wait and stops listening.
 func (s *TeamServer) Close() {

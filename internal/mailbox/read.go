@@ -9,6 +9,7 @@ import (
 	"mime/quotedprintable"
 	"net"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -32,6 +33,9 @@ var ErrMessageNotFound = errors.New("no mail with this UID")
 
 type ReadMessage struct {
 	From, To, Cc, Subject, Date string
+	MessageID                   string
+	InReplyTo                   []string
+	UID                         string
 	Text                        string
 	TextAvailable, Truncated    bool
 	Attachments                 []Attachment
@@ -41,6 +45,9 @@ type ReadMessage struct {
 type Attachment struct {
 	Filename string
 	WireSize uint32
+	Data     []byte
+	part     []int
+	encoding string
 }
 
 // Read examines a folder and fetches the specified UID without changing flags.
@@ -63,9 +70,15 @@ func Read(ctx context.Context, address, password string, server Server, folder s
 		return result, err
 	}
 
+	return readOne(client, uid)
+}
+
+func readOne(client *imapclient.Client, uid imap.UID) (ReadMessage, error) {
+	var result ReadMessage
+	result.UID = strconv.FormatUint(uint64(uid), 10)
 	var envelope *imap.Envelope
 	var structure imap.BodyStructure
-	err = readUID(client, uid, &imap.FetchOptions{
+	err := readUID(client, uid, &imap.FetchOptions{
 		Envelope: true, BodyStructure: &imap.FetchItemBodyStructure{Extended: true},
 	}, func(item imapclient.FetchItemData) error {
 		switch item := item.(type) {
@@ -82,6 +95,7 @@ func Read(ctx context.Context, address, password string, server Server, folder s
 	if envelope == nil || structure == nil {
 		return result, errors.New("message metadata is missing")
 	}
+	result.MessageID, result.InReplyTo = envelope.MessageID, envelope.InReplyTo
 	result.From = mailLabel(addresses(envelope.From), headerLimit)
 	result.To = mailLabel(addresses(envelope.To), headerLimit)
 	result.Cc = mailLabel(addresses(envelope.Cc), headerLimit)
@@ -156,12 +170,12 @@ func (result *ReadMessage) inspectBody(structure imap.BodyStructure) ([]int, *im
 			// A multipart attachment is listed as one item. Its parts
 			// cannot supply a candidate for the message's visible body.
 			if attached {
-				result.addAttachment(disposition.Params["filename"], 0)
+				result.addAttachment(disposition.Params["filename"], 0, partPath, "")
 			}
 			return !attached
 		}
 		if filename := single.Filename(); attached || filename != "" {
-			result.addAttachment(filename, single.Size)
+			result.addAttachment(filename, single.Size, partPath, single.Encoding)
 		} else if textPart == nil && single.MediaType() == "text/plain" && supportedTextPart(single) {
 			path, textPart = slices.Clone(partPath), single
 		}
@@ -170,12 +184,12 @@ func (result *ReadMessage) inspectBody(structure imap.BodyStructure) ([]int, *im
 	return path, textPart
 }
 
-func (result *ReadMessage) addAttachment(filename string, size uint32) {
+func (result *ReadMessage) addAttachment(filename string, size uint32, part []int, encoding string) {
 	if len(result.Attachments) == maxAttachments {
 		result.MoreAttachments = true
 		return
 	}
-	result.Attachments = append(result.Attachments, Attachment{mailLabel(filename, filenameLimit), size})
+	result.Attachments = append(result.Attachments, Attachment{Filename: mailLabel(filename, filenameLimit), WireSize: size, part: slices.Clone(part), encoding: encoding})
 }
 
 func supportedTextPart(part *imap.BodyStructureSinglePart) bool {

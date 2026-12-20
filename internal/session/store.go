@@ -521,3 +521,23 @@ func (d *DB) LastTurn(ctx context.Context, sessionID string) (TurnState, error) 
 	}
 	return State(tail)
 }
+
+// ChatEvents reads only the events used by agent.PartLines. In particular, a
+// history search does not need to load model headers, files or tool output.
+func (d *DB) ChatEvents(ctx context.Context, id string, earliest int64) ([]Event, error) {
+	// When the result window is full, avoid scanning older completed
+	// sessions. Keep complete input/answer pairs in any part we do read.
+	if earliest > 0 {
+		var at int64
+		err := d.db.QueryRowContext(ctx, "SELECT time FROM session_events WHERE session_id=? ORDER BY seq DESC LIMIT 1", id).Scan(&at)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		if err != nil || at < earliest {
+			return nil, err
+		}
+	}
+	return queryEvents(ctx, d.db, id, `SELECT seq,line FROM session_events WHERE session_id=? AND
+		(type IN ('user/message','assistant/message') OR
+		 (type='tool/call' AND json_extract(line,'$.data.name')='ask_user')) ORDER BY seq`, id)
+}

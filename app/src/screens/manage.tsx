@@ -266,6 +266,7 @@ function MobileBotDetails({ bot, navigation }: { bot: Bot; navigation: any }) {
       </Section>
       <DetailTitle text={t('Model')} />
       <ModelMenu bot={bot} readOnly={!writable} onManage={home} />
+      <BotWebSearch key={bot.id} bot={bot} writable={writable} save={save} />
       {permissions?.options?.length ? <>
         <DetailTitle text={t('Permissions')} />
         <PermissionPicker options={permissions.options} saved={bot.permission ?? permissions.defaultPreset} repick={bot.permission === undefined}
@@ -368,6 +369,7 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
           <DetailStats stats={stats} />
           <DetailTitle text={t('Model')} />
           <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
+          <BotWebSearch bot={bot} writable={writable} save={save} />
           {permissions?.options && permissions.options.length > 0 ? (
             <>
               <DetailTitle text={t('Permissions')} />
@@ -785,6 +787,38 @@ function AutomationSummary({ bot, onOpen }: { bot: Bot; onOpen: () => void }) {
       <Text style={[typeScale.small, { color: p.ink2 }]}>{t('View automations for this Bot')}</Text>
     </Pressable>
   </>
+}
+
+const WEB_SEARCH = [
+  ['auto', 'Automatic', 'Use the Agent’s search first. Godbot provides search when the Agent has none.'],
+  ['on', 'Always on', 'Offer Godbot search even when the Agent has its own search.'],
+  ['off', 'Off', 'Turn off Godbot search. The Agent can still use its own search.'],
+] as const
+
+function BotWebSearch({ bot, writable, save }: {
+  bot: Bot; writable: boolean; save: (patch: Record<string, unknown>) => Promise<boolean>
+}) {
+  const { p } = useTheme()
+  const [saving, setSaving] = useState(false)
+  const inFlight = useRef(false)
+  if (!WEB_SEARCH.some(([mode]) => mode === bot.webSearchMode)) return null
+  const change = async (webSearchMode: NonNullable<Bot['webSearchMode']>) => {
+    if (!writable || inFlight.current || webSearchMode === bot.webSearchMode) return
+    inFlight.current = true
+    setSaving(true)
+    try { await save({ webSearchMode }) }
+    finally { inFlight.current = false; setSaving(false) }
+  }
+  return <Section inset={0} label={t('Godbot web search')}>
+    {WEB_SEARCH.map(([mode, label, hint]) => {
+      const checked = bot.webSearchMode === mode
+      return <Pressable key={mode} accessibilityRole="radio" accessibilityState={{ checked, disabled: !writable || saving }}
+        disabled={!writable || saving} onPress={() => void change(mode)}
+        style={({ pressed }) => ({ backgroundColor: pressed ? p.hover : undefined, opacity: !writable || saving ? 0.6 : 1 })}>
+        <Row label={t(label)} hint={t(hint)} end={checked ? <CheckIcon size={18} color={p.accent} /> : undefined} />
+      </Pressable>
+    })}
+  </Section>
 }
 
 type PersonalSkill = { name: string; description: string }

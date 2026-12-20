@@ -363,16 +363,18 @@ func (w *botTasks) verifyReporter(t *btx, task object, actor string, req object)
 	return original
 }
 
-func (w *botTasks) recordReport(t *btx, env *boardEnv, task, original object, evidence, reporter string) object {
+func (w *botTasks) recordReport(t *btx, env *boardEnv, task, original object, evidence, reporter string, proof object) object {
 	w.cancelQueuedAssignment(t, task)
 	evidenceRevision := num(task["evidenceRevision"]) + 1
 	recipient := str(task["requesterId"])
 	report := w.deliver(t, env, object{"teamId": task["teamId"], "from": reporter, "ownerId": task["ownerId"], "to": []any{recipient},
 		"kind": "report", "taskId": task["id"], "attempt": task["attempt"], "evidenceRevision": evidenceRevision, "evidence": evidence,
 		"replyTo": original["id"], "exchangeId": original["exchangeId"],
+		"evidenceRefs": proof["evidenceRefs"], "ownerReviewReason": proof["ownerReviewReason"],
 		"text": "Result for " + str(task["title"]) + " (" + str(task["id"]) + "):\n" + evidence}, recipient != str(task["ownerId"]))
 	return w.change(t, task, object{"status": "reported", "evidence": evidence, "evidenceRevision": evidenceRevision,
 		"reportMessageId": report["id"], "reportAssignmentId": original["id"],
+		"evidenceRefs": proof["evidenceRefs"], "ownerReviewReason": proof["ownerReviewReason"],
 		"reportRequirementsRevision": num(original["boardRequirementsRevision"]), "reportedBy": reporter, "activeTaskTurnId": nil})
 }
 
@@ -389,7 +391,7 @@ func (w *botTasks) report(t *btx, env *boardEnv, req object) object {
 	if str(task["status"]) == "reported" && req["expectedRevision"] == nil && req["expectedEvidenceRevision"] == nil {
 		throwRefused("Changing a report requires its current revision")
 	}
-	return w.recordReport(t, env, task, original, evidence, "user")
+	return w.recordReport(t, env, task, original, evidence, "user", nil)
 }
 
 func (w *botTasks) review(t *btx, env *boardEnv, req object) object {
@@ -425,6 +427,7 @@ func (w *botTasks) review(t *btx, env *boardEnv, req object) object {
 		patch["status"], patch["rework"] = "completed", nil
 	} else {
 		patch["status"], patch["rework"], patch["evidence"], patch["reportMessageId"], patch["reportAssignmentId"] = "waiting", review, "", nil, nil
+		patch["evidenceRefs"], patch["ownerReviewReason"] = nil, nil
 	}
 	result := w.change(t, task, patch)
 	if approve {
@@ -462,7 +465,7 @@ func (w *botTasks) markFailed(t *btx, env *boardEnv, task object, kind, reason s
 func (w *botTasks) redispatch(t *btx, env *boardEnv, task object, ownerID string) object {
 	w.cancelQueuedAssignment(t, task)
 	waiting := w.change(t, task, object{"ownerId": ownerID, "status": "waiting", "failure": nil, "blockedBy": []any{},
-		"pendingOwnerId": nil, "activeTaskTurnId": nil, "reportMessageId": nil, "reportAssignmentId": nil, "evidence": "",
+		"pendingOwnerId": nil, "activeTaskTurnId": nil, "reportMessageId": nil, "reportAssignmentId": nil, "evidence": "", "evidenceRefs": nil, "ownerReviewReason": nil,
 		"rework": nonNilAny(task["rework"])})
 	w.wake(t, env, waiting)
 	w.wakeDependents(t, env, waiting)
@@ -832,11 +835,13 @@ func (w *botTasks) replied(id, text string, answeredIn int64) {
 		var submitted object
 		if str(original["kind"]) == "assignment" && str(task["assignmentId"]) == id && activeTasks[str(task["status"])] {
 			updated := original
+			var proof object
 			if receipt != nil && str(receipt["evidence"]) == text && num(receipt["turn"]) == turn {
 				updated = cloneValue(original)
 				updated["boardRequirementsRevision"] = receipt["requirements"]
+				proof = receipt
 			}
-			submitted = w.recordReport(t, env, task, updated, strings.TrimSpace(text), botID)
+			submitted = w.recordReport(t, env, task, updated, strings.TrimSpace(text), botID, proof)
 		} else if str(original["kind"]) == "message" {
 			w.deliver(t, env, object{"teamId": botWorkspaceID, "from": botID, "to": []any{original["from"]}, "kind": "ack",
 				"replyTo": original["id"], "text": text, "exchangeId": original["exchangeId"]}, false)

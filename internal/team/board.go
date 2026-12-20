@@ -498,6 +498,12 @@ func (b boardRead) detail(row boardRow, body object) object {
 				item[key] = val
 			}
 			item["taskId"], item["evidence"], item["review"] = task["id"], str(task["evidence"]), str(task["review"])
+			if task["evidenceRefs"] != nil {
+				item["evidenceRefs"] = task["evidenceRefs"]
+			}
+			if reason := str(task["ownerReviewReason"]); reason != "" {
+				item["ownerReviewReason"] = reason
+			}
 			delivery := b.record("botTaskDeliveries", str(task["assignmentId"]))
 			execution = boardExecution(delivery, b.workspace())
 			item["execution"] = execution
@@ -509,7 +515,7 @@ func (b boardRead) detail(row boardRow, body object) object {
 			}
 			item["dependencies"] = deps
 			item["events"], item["eventNext"] = b.boardEvents("messages", "taskId", row.source, before, func(msg object) object {
-				entry := selectKeys(msg, "kind", "text", "attempt")
+				entry := selectKeys(msg, "kind", "text", "attempt", "evidenceRefs", "ownerReviewReason")
 				entry["at"] = msg["createdAt"]
 				if actor := str(msg["from"]); actor != "" {
 					entry["actor"] = actor

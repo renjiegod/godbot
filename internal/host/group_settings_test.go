@@ -265,3 +265,55 @@ func TestGroupChangesShareOwnerAndToolState(t *testing.T) {
 		t.Fatalf("lost member edits: %+v", room)
 	}
 }
+
+func TestGroupToolMainOnlySectionAndFolder(t *testing.T) {
+	r, roomID, bob := settingsRoom(t)
+	ctx := t.Context()
+	room, _ := (roomStore{r}).Room(roomID)
+	main := room.Members[0]
+	if err := r.setMain(ctx, main, true, true, nil); err != nil {
+		t.Fatal(err)
+	}
+	part := (teamView{r}).ChatOf(main)
+	res, err := chatTool(t, r, part, "create_group", object{"name": "Design", "members": []string{"Bob"}, "section": "Launch"})
+	if err != nil || !strings.Contains(res, "Created") {
+		t.Fatalf("create: %v %s", err, res)
+	}
+	if _, err = r.updateRoom(ctx, object{"id": roomID, "admin": bob}); err != nil {
+		t.Fatal(err)
+	}
+	other := (teamView{r}).ChatOf(bob)
+	for _, key := range []string{"work_dir", "section"} {
+		got, err := chatTool(t, r, other, "update_group", object{"group": roomID, key: ""})
+		if err != nil || !strings.Contains(got, "Only a Main Bot") {
+			t.Fatalf("admin %s: %s %v", key, got, err)
+		}
+	}
+	if err = r.ensureSession(ctx, part); err != nil {
+		t.Fatal(err)
+	}
+	path := resolvedFolder(t.TempDir())
+	res, err = chatTool(t, r, part, "update_group", object{"group": roomID, "section": "launch", "work_dir": path})
+	if err != nil || !strings.Contains(res, "Updated") {
+		t.Fatalf("edit: %v %s", err, res)
+	}
+	st, err := loadState(ctx, r.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	newRoom, err := visibleToolRoom(st, "Design", main)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if str(newRoom["sectionId"]) == "" || newRoom["sectionId"] != st.room(roomID)["sectionId"] || str(st.room(roomID)["workDir"]) != path || len(objects(st.fields["sections"])) != 1 {
+		t.Fatalf("unexpected group settings: %+v, %+v", newRoom, st.room(roomID))
+	}
+	if _, err = chatTool(t, r, part, "update_group", object{"group": roomID, "section": ""}); err != nil {
+		t.Fatal(err)
+	}
+	r.read(func(st *teamState) {
+		if st.room(roomID)["sectionId"] != nil {
+			t.Error("group still in section")
+		}
+	})
+}
