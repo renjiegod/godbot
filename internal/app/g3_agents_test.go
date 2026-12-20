@@ -38,6 +38,7 @@ func TestG3CustomLocalAgents(t *testing.T) {
 	type custom struct {
 		ID, Name, Command, Route string
 		Args                     []string
+		RequiresNativeMemory     bool
 	}
 	var added custom
 	h.call("local-agent-add", map[string]any{"name": "Synthetic ACP", "command": command, "args": []string{"acp"}}, &added)
@@ -46,7 +47,7 @@ func TestG3CustomLocalAgents(t *testing.T) {
 	}
 	var view struct{ Custom []custom }
 	h.call("local-agents", nil, &view)
-	if len(view.Custom) != 1 || view.Custom[0].Route != added.Route || view.Custom[0].Command != command {
+	if len(view.Custom) != 1 || view.Custom[0].Route != added.Route || view.Custom[0].Command != command || !view.Custom[0].RequiresNativeMemory {
 		t.Fatalf("listed: %+v", view.Custom)
 	}
 	var renamed custom

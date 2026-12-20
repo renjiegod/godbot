@@ -253,7 +253,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if endpoint == "delete-bot" {
 			return reply(true, r.deleteBot(ctx, id)), true
 		}
-		bot, err := r.duplicateBot(ctx, id)
+		bot, err := r.duplicateBot(ctx, id, str(body["model"]), str(body["memoryMode"]))
 		return reply(bot, err), true
 	case "private-release":
 		if !caller.IsOwner() {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { displayCli, providerChoices, providerRows } from '../../src/client/provider-agents-model.js'
+import { displayCli, providerChoices, providerRows, requiresNativeMemory } from '../../src/client/provider-agents-model.js'
 import { badgeOf, isLocalRoute, modelsFor } from '../../src/client/team-ui/agent-routes.js'
 
 const builtins = [
@@ -41,7 +41,7 @@ test('a host-configured CLI is usable without a donor discovery row and an ordin
 
 test('local-agent pickers group accounts under the CLI and select the exact preferred route and directory', () => {
   const host = { route:'local-antigravity', name:'Antigravity', signedIn:false, signIn:'agy acp --login' }
-  const sandbox = id => ({ route:'local-sandbox-antigravity-' + id, kind:'antigravity', accountProfileId:id, sandbox:true })
+  const sandbox = id => ({ route:'local-sandbox-antigravity-' + id, kind:'antigravity', accountProfileId:id, sandbox:true, requiresNativeMemory:true })
   const custom = { route:'local-acp-private',name:'My ACP',args:['--acp'] }
   const view = { detected:[sandbox('a'),host,sandbox('b')],custom:[custom] }
   const account = { id:'b', inUse:true, available:true,name:'B',workspaces:[{hostPath:'/mapped/b'}],identity:{status:'signed-in'} }
@@ -50,6 +50,7 @@ test('local-agent pickers group accounts under the CLI and select the exact pref
   assert.deepEqual(providerChoices(view,catalog).map(a => a.route),[sandbox('b').route,custom.route])
   const chosen = providerChoices(view,catalog)[0]
   assert.equal(chosen.accountId,'b')
+  assert.equal(chosen.requiresNativeMemory, true)
   assert.equal(chosen.cwd,'/mapped/b')
   assert.equal(chosen.name,'Antigravity')
   assert.equal(chosen.signIn,undefined)
@@ -59,6 +60,19 @@ test('local-agent pickers group accounts under the CLI and select the exact pref
   assert.equal(providerChoices({detected:[sandbox('a')]},{providers:[]})[0].disabled,true)
   assert.equal(providerChoices(view,{providers:[{ ...provider,defaultAccountId:'gone' }]})[0].disabled,true)
   assert.equal(view.detected[1],host)
+})
+
+test('native memory consent follows the host capability and recognizes older local and sandbox routes', () => {
+  assert.equal(requiresNativeMemory({ route: 'local-opencode', requiresNativeMemory: false }), false)
+  assert.equal(requiresNativeMemory({ route: 'local-codex-cli', requiresNativeMemory: true }), true)
+  assert.equal(requiresNativeMemory(undefined), false)
+  for (const route of ['cloud', 'godbot-builtin', 'local-codex-cli', 'local-claude-code',
+    'local-sandbox-claude-guest', 'local-sandbox-codex-guest_w_0123456789abcdef']) {
+    assert.equal(requiresNativeMemory({ route }), false, route)
+  }
+  for (const route of ['local-opencode', 'local-sandbox-antigravity-alpha', 'local-acp-custom', 'local-future']) {
+    assert.equal(requiresNativeMemory({ route }), true, route)
+  }
 })
 
 test('account and alternate-workspace routes share builtin artwork without changing a stored route or a custom logo', () => {

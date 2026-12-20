@@ -157,7 +157,8 @@ func (l *localAgents) sandboxRoutes() []any {
 			}
 			rows = append(rows, object{
 				"route": sandbox.Route(entry.kind, account.ID), "name": account.Name + " · " + def.Name, "kind": entry.kind,
-				"accountProfileId": account.ID, "sandbox": true, "signedIn": nil, "signInMethods": []any{},
+				"requiresNativeMemory": !canDisableNativeMemory(def.Kind),
+				"accountProfileId":     account.ID, "sandbox": true, "signedIn": nil, "signInMethods": []any{},
 			})
 		}
 	}

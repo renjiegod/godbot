@@ -10,8 +10,6 @@ const ZH = DICTIONARY.zh as Record<string, string>
 const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown', 'Remove'])
 
 const MOBILE_ZH: Record<string, string> = {
-  'Allow native memory in private chat': '允许在私聊中使用本地记忆',
-  'This Agent cannot turn off its own memory. Choose automatic selection to continue, or select a different Agent.': '这个 Agent 无法关闭自身记忆。可开启「自动选择」后继续，或改用其他 Agent。',
   'Bot details': 'Bot 详情',
   'Computer permissions': '电脑执行权限',
   'This computer did not report its permissions.': '这台电脑未返回可用的执行权限。',

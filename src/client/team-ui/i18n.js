@@ -2036,6 +2036,10 @@ const ZH = {
   'Restored and protected': '已恢复并保护',
   'Native memory is off by default. Agents without this control cannot start in this mode.': '默认关闭 Agent 原生记忆。不支持关闭的 Agent 需要先切换模式。',
   'Automatic selection': '自动选择',
+  'Use automatic memory selection': '使用「自动选择」记忆模式',
+  'Use automatic memory selection for the copy of {name}?': '复制「{name}」并为副本使用「自动选择」记忆模式？',
+  'Use automatic selection and duplicate': '「自动选择」并复制',
+  'This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.': '这个 Agent 无法关闭原生记忆，共享任务也可能使用本机记忆。',
   'Godbot only': '仅 Godbot',
   'Inherit local memory': '沿用本机记忆',
   'Use Godbot memory': '使用 Godbot 记忆',
@@ -2896,6 +2900,9 @@ const HOST_ERRORS = [
   [/^Deliveries waiting for review: (\d+)$/, '$1 项交付等待验收'],
 ]
 const HOST_ZH = {
+  "The Bot's model changed. Refresh and try again.": 'Bot 的模型已更改，请刷新后重试。',
+  'Allow native memory for this Agent before creating the Bot, or choose Codex or Claude Code.': '请先允许这个 Agent 使用原生记忆，再创建 Bot，也可以改用 Codex 或 Claude Code。',
+  'This Agent cannot disable native memory. In Bot details → Memory, explicitly choose Automatic selection or Inherit local memory, or switch to Codex or Claude Code.': '这个 Agent 无法关闭原生记忆。请在「Bot 详情 → 记忆」中选择「自动选择」或「沿用本机记忆」，也可以改用 Codex 或 Claude Code。',
   "A new session is starting; try again in a moment": "新会话正在打开，请稍后再试",
   "Another session became current meanwhile; open this one again": "期间已切换到另一个会话，请重新打开这个会话",
   "The Bot is working; wait for it to finish or stop it first": "Bot 正在工作，请等它结束或先停止它",

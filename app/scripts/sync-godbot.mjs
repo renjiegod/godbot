@@ -12,6 +12,7 @@ const TARGET = 'godbot'
 
 // [source path relative to the checkout, target path relative to godbot/]
 export const CLIENT_FILES = [
+  ['src/client/provider-agents-model.js', 'client/provider-agents-model.js'],
   ['src/client/theme.js', 'client/theme.js'],
   ['src/client/team-ui/themes.js', 'client/team-ui/themes.js'],
   ['src/client/team-ui/inks.js', 'client/team-ui/inks.js'],

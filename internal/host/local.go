@@ -511,7 +511,8 @@ func (l *localAgents) detected() []any {
 			signedIn = *entry.signedIn
 		}
 		out = append(out, object{"route": route, "name": entry.def.Name, "path": entry.path, "version": version,
-			"signIn": entry.def.SignIn, "signedIn": signedIn, "signInMethods": methods})
+			"requiresNativeMemory": !canDisableNativeMemory(entry.def.Kind),
+			"signIn":               entry.def.SignIn, "signedIn": signedIn, "signInMethods": methods})
 	}
 	return append(out, guestRoutes...)
 }

@@ -16,6 +16,12 @@ import (
 )
 
 const nativeMemoryUnsupported = "This Agent cannot disable native memory. In Bot details → Memory, explicitly choose Automatic selection or Inherit local memory, or switch to Codex or Claude Code."
+const nativeMemoryConsentRequired = "Allow native memory for this Agent before creating the Bot, or choose Codex or Claude Code."
+
+// Discovery and the first turn must agree on which adapters can opt out.
+func canDisableNativeMemory(kind cli.Kind) bool {
+	return kind == cli.KindCodex || kind == cli.KindClaude
+}
 
 // Resolve policy from the host's owner and origin, never from model text.
 func memoryMode(bot object) string {
@@ -173,11 +179,10 @@ func (m *memoryStore) render(id, route string, kind cli.Kind, msgs []llm.Message
 	if kind != "" {
 		report.Native = "inherit"
 		if p.disableNative() {
-			switch kind {
-			case cli.KindCodex, cli.KindClaude:
+			if canDisableNativeMemory(kind) {
 				result.DisableNativeMemory = true
 				report.Native = "disabled"
-			default:
+			} else {
 				report.Native = "unknown"
 				if p.mode == "godbot" {
 					return result, m.refuseNative(id)

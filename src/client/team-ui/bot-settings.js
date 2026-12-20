@@ -6,6 +6,7 @@ import { isMainOf } from './sources.js'
 import { PencilIcon, ChevronRightIcon } from './icons.js'
 import { lookOf, BotMark } from './mark.js'
 import { RunModeCard } from './agent-cards.js'
+import { duplicateAndOpen } from './bot-draft.js'
 import { BotFailoverSettings } from './bot-failover.js'
 import { BotRoutingSettings } from './agent-routing.js'
 import { BotCapabilitiesCard } from './capability-settings.js'
@@ -248,7 +249,7 @@ export function BotManagementSettings({ bot, roster, actions, run, onDeleted }) 
   const privateHint = t('Other Bots cannot read its folder, memory or chats, and you approve what it shares with them.')
   const privacyHint = bot.private === true ? privateHint : isMainBot ? t('A Main Bot cannot be private.') : inGroup ? t('Leave its group chats before making it private.') : !bot.workDir ? t('Choose a working folder of its own first.') : privateHint
   const readOnly = roster.readOnly
-  const duplicate = () => run(actions.duplicateBot(bot.id).then(copy => actions.openSession(copy.id)))
+  const duplicate = () => run(duplicateAndOpen(bot, actions))
   const remove = async () => {
     if (!confirming) { setConfirming(true); return }
     if (await run(actions.deleteBot(bot.id))) onDeleted()

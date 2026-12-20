@@ -48,6 +48,13 @@ export function displayCli(route) {
   return { opencode:'opencode',antigravity:'antigravity',claude:'claude-code',codex:'codex-cli' }[match[1]]
 }
 
+// Older Go hosts omitted the capability. Treat unknown local CLIs as
+// unable to disable their native memory unless the host says otherwise.
+export function requiresNativeMemory(agent) {
+  const cli = displayCli(agent?.route)
+  return cli !== undefined && (agent.requiresNativeMemory ?? (cli !== 'codex-cli' && cli !== 'claude-code'))
+}
+
 export function providerChoices(view, catalog) {
   const detected = view?.detected ?? []
   const rows = detected.filter(row => !row.sandbox && !row.accountProfileId && !row.route.startsWith('local-sandbox-'))
@@ -63,6 +70,7 @@ export function providerChoices(view, catalog) {
     let choice
     if (slot && saved.workspaces?.[0]?.hostPath) {
       choice = { route:slot.route, name:names[kind], kind, accountId:saved.id, cwd:saved.workspaces[0].hostPath,
+        requiresNativeMemory:slot.requiresNativeMemory,
         accountLabel:saved.name, signedIn:saved.identity?.status === 'signed-in' ? true : saved.identity?.status === 'signed-out' ? false : null }
     } else if (!provider || preferred || index < 0) {
       const reason = !provider ? '无法读取运行账号' : preferred ? '默认账号不可用' : '请先选择默认运行账号'

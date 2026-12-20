@@ -13,7 +13,7 @@ import { ComputersCtx, type AccountDeviceDirectory } from '../nav/computers.ts'
 import * as ImagePicker from 'expo-image-picker'
 import { DEMO, useTeam } from '../team/context.tsx'
 import { legacyAutomationView, type AutomationView } from '../team/automation.ts'
-import { agentChoices, type DiscoveredAgent } from '../team/local-agents.ts'
+import { agentChoices, creationMemory, type DiscoveredAgent } from '../team/local-agents.ts'
 import { groupDirectoryUnsupported, groupMembers, groupSelection, remoteGroupChoices } from '../team/group-members.ts'
 import { readBotDirectory, type BotDirectory } from '../team/mention-directory.ts'
 import { memorySummaryText } from '../team/memory.ts'
@@ -24,7 +24,7 @@ import { connectorRows } from '../team/connectors.ts'
 import { AgentRoutingEditor } from './agent-routing.tsx'
 import { BotFailoverEditor, FailoverActivity } from './bot-failover.tsx'
 import { folderPlan, type FolderPlan, type FoldersView } from '../team/folders.ts'
-import { t } from '../ui/i18n.ts'
+import { hostText, t } from '../ui/i18n.ts'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, GearIcon } from '../ui/icons.tsx'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, COLOR_PAINT, RoomAvatar } from '../ui/marks.tsx'
@@ -146,8 +146,9 @@ function Field({ label, value, placeholder, multiline, maxLength, editable = tru
 
 function SwitchRow({ label, hint, on, disabled, onChange }: { label: string; hint?: string; on: boolean; disabled?: boolean; onChange: (next: boolean) => void }) {
   const { p } = useTheme()
+  // Keep the same native parent when disabled opacity changes during a sheet dismissal.
   return (
-    <View style={[styles.row, disabled ? { opacity: 0.45 } : null]}>
+    <View collapsable={false} style={[styles.row, disabled ? { opacity: 0.45 } : null]}>
       <View style={{ flex: 1 }}>
         <Text style={[typeScale.settingsRow, { color: p.ink }]}>{label}</Text>
         {hint ? <Text style={[typeScale.small, { color: p.ink3, marginTop: 2 }]}>{hint}</Text> : null}
@@ -196,7 +197,7 @@ function useWrite(navigation: any) {
     try { const value = await call(name, body); setError(null); done?.(value); return true }
     catch (failure) {
       const code = (failure as { code?: string })?.code
-      if (code !== 'unlock/canceled') setError((failure as Error)?.message ?? String(failure))
+      if (code !== 'unlock/canceled') setError(hostText((failure as Error)?.message ?? String(failure)))
       return false
     }
   }
@@ -326,6 +327,15 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
   const primary = team?.mainBotId === bot.id
   const privacyBlock = botPrivacyBlock(bot, team)
   const locked = Boolean(bot.accountProfileId || (bot.model ?? bot.appliedModel)?.startsWith('ag-ui-'))
+  const duplicate = () => {
+    const copy = (settings: Record<string, unknown>) => void run('duplicate-bot', { id: bot.id, ...settings },
+      value => open({ kind: 'bot', id: (value as Bot).id }))
+    if (!creationMemory(modelRoute(bot.model)).required) return copy({})
+    Alert.alert(t('Use automatic memory selection for the copy of {name}?', { name: bot.name }), t(memoryHint), [
+      { text: t('Cancel'), style: 'cancel' },
+      { text: t('Use automatic selection and duplicate'), onPress: () => copy({ model: bot.model, memoryMode: 'auto' }) },
+    ])
+  }
   const avatar = <Avatar bot={bot} dark={dark} size={64} ring={p.main} />
   return (
     <Screen title={bot.name}>
@@ -402,7 +412,7 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
               onChange={hidden => void run('set-flags', { id: bot.id, hidden })} />}
           </Section>}
           {writable && (bot.private !== true || !main) ? <Section inset={0} label={t('Manage')}>
-            {bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')} onPress={() => void run('duplicate-bot', { id: bot.id }, value => open({ kind: 'bot', id: (value as Bot).id }))} />}
+            {bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')} onPress={duplicate} />}
             {main ? null : <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })} onConfirm={() => void run('delete-bot', { id: bot.id }, () => openChat(navigation))} />}
           </Section> : null}
         </ScrollView>
@@ -968,6 +978,14 @@ function BotRunMode({ bot, team, writable, save, configureGodbot }: {
 
 // ------------------------------------------------------------ Create Bot
 
+const memoryHint = 'This Agent cannot turn off its own memory. Local memory may also be used in shared tasks.'
+
+export function CreationMemoryChoice({ on, busy, onChange }: { on: boolean; busy: boolean; onChange: (next: boolean) => void }) {
+  return <Section label={t('Memory')}>
+    <SwitchRow label={t('Use automatic memory selection')} hint={t(memoryHint)} on={on} disabled={busy} onChange={onChange} />
+  </Section>
+}
+
 // Square choices in even columns that fill the card's width.
 function PickGrid({ columns, ids, picked, onPick, draw }: { columns: number; ids: string[]; picked: string; onPick: (id: string) => void; draw: (id: string, size: number) => React.ReactNode }) {
   const { p } = useTheme()
@@ -1000,8 +1018,11 @@ export function NewBot({ navigation }: any) {
   const { draft, reset } = useModelDraft()
   const selectedAgent = agentForModel(model)
   const agentOptions = agentChoices(agents, models)
+  const [acceptedRoute, setAcceptedRoute] = useState<string>()
+  const memory = creationMemory(selectedAgent, agents, acceptedRoute)
   const pickModel = (ref?: string) => {
     if (ref !== model) reset()
+    if (agentForModel(ref) !== selectedAgent) setAcceptedRoute(undefined)
     setModel(ref)
   }
   const chooseAgent = (route: string) => {
@@ -1013,9 +1034,10 @@ export function NewBot({ navigation }: any) {
   const finalName = name.trim() || t('New Bot')
   const clash = (team?.bots ?? []).some(bot => bot.name.toLowerCase() === finalName.toLowerCase())
   const create = async () => {
-    if (busy || clash) return
+    if (busy || clash || !memory.payload) return
     setBusy(true)
     await run('create-bot', {
+      ...memory.payload,
       name: finalName, color, avatar: { shape }, ...(model !== undefined ? { model } : {}),
       ...(draft.effort ? { effort: draft.effort } : {}),
       ...(Object.keys(draft.modelOptions ?? {}).length ? { modelOptions: draft.modelOptions } : {}),
@@ -1026,7 +1048,7 @@ export function NewBot({ navigation }: any) {
   return (
     <Sheet>
       <SheetHeader title={t('Create new Bot')} left={{ label: t('Cancel'), onPress: () => navigation.goBack() }}
-        right={{ label: t('Create'), onPress: () => void create(), disabled: busy || clash, strong: true }} />
+        right={{ label: t('Create'), onPress: () => void create(), disabled: busy || clash || !memory.payload, strong: true }} />
       <ScrollView contentContainerStyle={{ paddingBottom: 64 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets keyboardDismissMode="interactive">
         {error ? <Text style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 10 }]}>{error}</Text> : null}
         {/* The Bot as it will look, over its name, as the picks change. */}
@@ -1053,6 +1075,8 @@ export function NewBot({ navigation }: any) {
             hint={agent.route === GODBOT_BUILTIN ? t('Built-in agent · model providers') : cliStatus(agent)}
             value={agent.route === selectedAgent ? t('Selected') : undefined} onPress={() => chooseAgent(agent.route)} />)}
         </Section>
+        {memory.required && <CreationMemoryChoice busy={busy} on={!!memory.payload}
+          onChange={on => setAcceptedRoute(on ? selectedAgent : undefined)} />}
         <View style={{ marginHorizontal: 14, marginTop: 18 }}>
           <Text style={[typeScale.caption, { color: p.ink3, marginBottom: 6, marginLeft: 4 }]}>{t('Model')}</Text>
           <ModelPicker key={selectedAgent} agentRoute={selectedAgent} current={model} onPick={pickModel} draft={draft} />

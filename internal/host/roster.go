@@ -230,6 +230,17 @@ func (r *Runtime) createBot(ctx context.Context, o botOptions) (object, error) {
 		}
 		bot["memoryMode"] = o.memoryMode
 	}
+	// Check the resolved adapter before registering the Bot. Otherwise the
+	// first greeting fails after a successful create, leaving a broken chat.
+	if isLocalRef(model) && memoryMode(bot) == "godbot" {
+		route, _ := splitRef(model)
+		if selection != nil {
+			route = sandbox.BaseRoute(selection.kind)
+		}
+		if def, ok := r.local.lookup(route); !ok || !canDisableNativeMemory(def.Kind) {
+			return nil, refused(nativeMemoryConsentRequired)
+		}
+	}
 	if o.color != "" {
 		bot["color"] = o.color
 	}
@@ -318,7 +329,7 @@ func botNameTaken(st *teamState, name string) bool {
 	})
 }
 
-func (r *Runtime) duplicateBot(ctx context.Context, id string) (object, error) {
+func (r *Runtime) duplicateBot(ctx context.Context, id, expectedModel, mode string) (object, error) {
 	var bot object
 	r.read(func(st *teamState) { bot = cloneObject(st.bot(id)) })
 	if bot == nil {
@@ -339,6 +350,14 @@ func (r *Runtime) duplicateBot(ctx context.Context, id string) (object, error) {
 		if _, err := r.resolveModel(ctx, model); err == nil {
 			opts.model, opts.effort, opts.modelOptions = model, str(bot["effort"]), cloneObject(obj(bot["modelOptions"]))
 		}
+	}
+	// A copy has its own memory policy. Bind fresh consent to the model the
+	// owner saw, even if another client changed the source Bot meanwhile.
+	if mode != "" {
+		if expectedModel == "" || expectedModel != opts.model {
+			return nil, refused("The Bot's model changed. Refresh and try again.")
+		}
+		opts.memoryMode = mode
 	}
 	return r.createBot(ctx, opts)
 }
