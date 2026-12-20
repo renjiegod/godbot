@@ -7,7 +7,7 @@ import { standaloneHost } from '#godbot-client-platform'
 import { CheckIcon, CloseIcon, PlusIcon, TrashIcon } from './icons.js'
 import { BotAvatar, BotMark } from './mark.js'
 import { contentText, currentPart } from './text.js'
-import { dateLocale, t } from './i18n.js'
+import { dateLocale, hostText, t } from './i18n.js'
 import { SPRING_POP, SPRING_SHAPE, spring } from './motion.js'
 import { useDockHold } from './card-hold.js'
 import { heldCardKey } from './sources.js'
@@ -99,7 +99,7 @@ export function SecretCard({ sessionId, bot, request, roster, actions, inline = 
     busyRef.current = true
     setBusy(true)
     setError('')
-    return Promise.resolve().then(make).then(() => setValue(''), failure => setError(failure?.message ?? String(failure))).finally(() => {
+    return Promise.resolve().then(make).then(() => setValue(''), failure => setError(hostText(failure?.message ?? String(failure)))).finally(() => {
       busyRef.current = false
       setBusy(false)
     })

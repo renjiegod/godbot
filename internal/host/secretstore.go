@@ -217,6 +217,21 @@ func errorKind(err error) string {
 	return "unreadable"
 }
 
+// Only expose known recovery instructions. Storage errors can contain
+// private paths, keychain account identifiers or tool output.
+func vaultSaveError(err error) error {
+	switch {
+	case errors.Is(err, secrets.ErrLocalKeyMissing):
+		return refused("The local vault key is missing. For an older macOS vault, stop Godbot on that Mac, run godbot migrate vault-key, then start Godbot and retry.")
+	case errors.Is(err, secrets.ErrLocked):
+		return refused("The vault is locked. Unlock it on the host and retry.")
+	case errors.Is(err, secrets.ErrDamaged):
+		return refused("The vault could not be read. Check the vault and its key on the host before retrying.")
+	default:
+		return refused("Could not save the key in the vault")
+	}
+}
+
 // storedSecrets lists every stored secret with its value and entry.
 func (r *Runtime) storedSecrets() ([]secrets.Entry, map[string]string) {
 	c := &r.secretStore
@@ -313,7 +328,7 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 			}
 			item := firstString(entry.VaultItem, secretVaultItem(name))
 			if err := r.cfg.Vault.Put(item, value); err != nil {
-				return nil, err
+				return nil, vaultSaveError(err)
 			}
 			entry.Value, entry.VaultItem = "", item
 		}

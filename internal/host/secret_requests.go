@@ -177,7 +177,7 @@ func (r *Runtime) commitSecretRequest(ctx context.Context, id, value string, all
 				}
 				staged = secretVaultItem(name) + ":" + uuid.NewString()
 				if err := r.cfg.Vault.Put(staged, value); err != nil {
-					return refused("Could not save the key in the vault")
+					return vaultSaveError(err)
 				}
 				obsolete = entry.VaultItem
 				entry.Value, entry.VaultItem = "", staged

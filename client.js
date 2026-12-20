@@ -16269,6 +16269,10 @@ var init_i18n = __esm({
       "Unknown theme": "未知主题",
       "Accent must be a #rrggbb color": "强调色必须是 #rrggbb 格式",
       "Type the key first": "请先输入密钥",
+      "The local vault key is missing. For an older macOS vault, stop Godbot on that Mac, run godbot migrate vault-key, then start Godbot and retry.": "这台 Mac 缺少密钥库的本地主密钥。如果沿用旧版密钥库，请在该 Mac 上停止 Godbot，在终端执行 godbot migrate vault-key，再启动 Godbot 重试。",
+      "The vault is locked. Unlock it on the host and retry.": "密钥库已锁定。请在宿主电脑上解锁后重试。",
+      "The vault could not be read. Check the vault and its key on the host before retrying.": "无法读取密钥库。请检查宿主电脑上的密钥库和主密钥后重试。",
+      "Could not save the key in the vault": "密钥未能保存。请检查宿主电脑上的密钥库后重试。",
       "Choose every Bot or a list of Bots": "请选择所有 Bot 或指定的 Bot",
       "This request is gone": "这个请求已经不存在了",
       "This request was already answered": "这个请求已经处理过了",
@@ -23593,7 +23597,7 @@ function SecretCard({ sessionId, bot, request: request4, roster, actions, inline
     busyRef.current = true;
     setBusy(true);
     setError("");
-    return Promise.resolve().then(make).then(() => setValue(""), (failure) => setError(failure?.message ?? String(failure))).finally(() => {
+    return Promise.resolve().then(make).then(() => setValue(""), (failure) => setError(hostText(failure?.message ?? String(failure)))).finally(() => {
       busyRef.current = false;
       setBusy(false);
     });

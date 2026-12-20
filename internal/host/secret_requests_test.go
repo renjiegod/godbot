@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/url"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -220,6 +222,81 @@ func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
 	entry, notes, err = r.commitSecretRequest(ctx, second, "", false)
 	if err != nil || !entry.CanUse(owner) || !entry.CanUse(other) || len(notes) != 1 || notes[0].part != other {
 		t.Fatal("approval lost its original recipient")
+	}
+}
+
+func TestAllBotsSecretRetryAfterLocalKeyRecovery(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS runtime vault")
+	}
+	r, dir := openConnectorRuntime(t)
+	ctx := t.Context()
+	t.Setenv("GODBOT_TEST", "0")
+	t.Setenv(secrets.VaultFileEnv, "")
+	vault := secrets.RuntimeVault(dir)
+	r.cfg.Vault = vault
+	if err := vault.Put("unrelated", "original-fixture"); err != nil {
+		t.Fatal(err)
+	}
+	keys := vault.LocalKeyDirectory()
+	if err := os.Rename(keys, keys+".offline"); err != nil {
+		t.Fatal(err)
+	}
+	requests := object{}
+	for _, name := range []string{"Requester", "Observer"} {
+		bot, err := r.createBot(ctx, botOptions{name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		requests[str(bot["id"])] = []object{{"id": name, "kind": "fill", "name": "SHARED_FIXTURE", "status": "pending"}}
+	}
+	if err := r.change(ctx, func(st *teamState) error {
+		st.fields["secretRequests"] = requests
+		st.touch("secretRequests")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	cards := func() []secretCard {
+		t.Helper()
+		st, err := loadState(ctx, r.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return secretCards(st.fields["secretRequests"])
+	}
+	const value = "retry-fixture-value"
+	const id = "Requester"
+	for _, scope := range []string{"all", "bot"} {
+		got, ok := r.Write(ctx, team.BrowserOwner, "secret-set", object{"requestId": id, "scope": scope, "value": value})
+		if !ok || got.Error == nil || got.Error.Code != "bot/refused" || !strings.Contains(got.Error.Message, "godbot migrate vault-key") ||
+			strings.Contains(got.Error.Message, dir) || bytes.Contains(mustJSON(got), []byte(value)) {
+			t.Fatal("expected safe migration instructions for scope", scope)
+		}
+	}
+	for _, card := range cards() {
+		if card.row["status"] != "pending" || card.row["scope"] != nil {
+			t.Fatal("failed save changed a request")
+		}
+	}
+	if err := os.Rename(keys+".offline", keys); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := r.Write(ctx, team.BrowserOwner, "secret-set", object{"requestId": id, "scope": "all", "value": value})
+	if !ok || !got.OK || bytes.Contains(mustJSON(got), []byte(value)) {
+		t.Fatal("could not retry the original request")
+	}
+	saved := cards()
+	if len(saved) != 2 {
+		t.Fatal("expected both requests")
+	}
+	for _, card := range saved {
+		if card.row["status"] != "saved" || card.row["scope"] != "all" {
+			t.Fatal("all Bots scope was not persisted")
+		}
+	}
+	if old, ok, err := vault.Get("unrelated"); err != nil || !ok || old != "original-fixture" {
+		t.Fatal("lost the original vault item")
 	}
 }
 

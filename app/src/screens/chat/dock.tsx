@@ -1,7 +1,9 @@
+// Modified for Godbot. See NOTICE.
 import { useState } from 'react'
 import * as Haptics from 'expo-haptics'
 import { ChevronRightIcon } from '../../ui/icons.tsx'
 import { ViewCard } from './view.tsx'
+import { secretRequestError } from './secret-request.ts'
 import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
 import { Linking, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Pressable } from 'react-native'
 import Animated, { useReducedMotion, useAnimatedStyle, withRepeat, withTiming, withSpring, useSharedValue, withSequence } from 'react-native-reanimated'
@@ -209,15 +211,14 @@ export function CardOriginLine({ origin, onOpen, p }: { origin: CardOrigin; onOp
 export function SecretCard({ secret, call, p , bare = false }: { secret: SecretRequest; call: Call; p: Palette; bare?: boolean }) {
   const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [error, setError] = useState('')
   const allow = secret.kind === 'allow'
   const send = async (endpoint: string, payload: Record<string, unknown>) => {
     if (busy) return
     setBusy(true)
+    setError('')
     try { await call(endpoint, { requestId: secret.id, ...payload }) } catch (failure) {
-      if ((failure as { code?: string })?.code === 'unlock/canceled') { /* stay open */ }
-      else if ((failure as { code?: string })?.code === 'unlock/unavailable') setFailed(true)
-      else setFailed(true)
+      setError(secretRequestError(failure))
     } finally { setBusy(false) }
   }
   return (
@@ -244,7 +245,7 @@ export function SecretCard({ secret, call, p , bare = false }: { secret: SecretR
           </Pressable>
         )}
       </View>
-      {failed ? <Text style={[type.small, { color: p.danger, marginTop: 8 }]}>{t('This approval is no longer open.')}</Text> : null}
+      {error ? <Text accessibilityLiveRegion="polite" style={[type.small, { color: p.danger, marginTop: 8 }]}>{error}</Text> : null}
     </View>
   )
 }

@@ -52,7 +52,7 @@ func TestImportKeychainKeepsCiphertextAndLegacyKeyIntact(t *testing.T) {
 	before := readVaultTestFile(t, legacy.Path)
 	keys := vaultKeyFiles{directory: legacy.Path + ".keys"}
 	local := &Vault{Path: legacy.Path, Keyring: keys}
-	if _, _, err := local.Get(item); !errors.Is(err, ErrLocked) {
+	if _, _, err := local.Get(item); !errors.Is(err, ErrLocalKeyMissing) || !errors.Is(err, ErrLocked) {
 		t.Fatalf("legacy vault without the local master key: %v", err)
 	}
 	reads := 0

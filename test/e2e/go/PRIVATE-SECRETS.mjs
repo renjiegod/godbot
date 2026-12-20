@@ -73,8 +73,31 @@ else await import(${JSON.stringify(fixture.href)})
   await ask(b)
   await page.locator('.bt-secret[data-kind=allow] .bt-q-x').click()
   await replied(host, b, 'Canceled key')
+  await idle(host, b.sessionId ?? b.id)
+  await host.bot('secret-delete', { name: 'FIXTURE_ACCESS' })
+  await ask(a)
+  await card.locator('[role=radio]').first().click()
+  await input.fill(marker)
+  // The fixture host has no keyring. Keep the same request open across
+  // a failed vault write and a retry with the original encrypted file.
+  const vault = join(host.godbotHome, 'vault.json')
+  const original = await readFile(vault)
+  try {
+    await writeFile(vault, JSON.stringify({ ...JSON.parse(original), key: 'keyring' }))
+    await card.locator('.bt-q-submit').click()
+    assert.match(await card.locator('[role=alert]').innerText(), /vault is locked|密钥库已锁定/)
+    assert.equal(await card.locator('[role=radio]').first().getAttribute('aria-checked'), 'true')
+    assert.equal((await host.bot('state')).secretRequests[a.id].at(-1).status, 'pending')
+  } finally {
+    await writeFile(vault, original)
+  }
+  await card.locator('.bt-q-submit').click()
+  await card.waitFor({ state: 'hidden' })
+  await idle(host, a.sessionId ?? a.id)
+  await check(b, 'reuse', 'Reused key')
   const state = await host.bot('state')
-  assert.deepEqual(state.secretRequests[a.id].map(r => r.status), ['saved'])
+  assert.deepEqual(state.secretRequests[a.id].map(r => r.status), ['saved', 'saved'])
+  assert.equal(state.secretRequests[a.id].at(-1).scope, 'all')
   assert.deepEqual(state.secretRequests[b.id].map(r => r.status), ['canceled'])
   for (const bot of [a, b]) {
     const chat = await host.bot('chat', { botId: bot.id })
@@ -85,5 +108,5 @@ else await import(${JSON.stringify(fixture.href)})
   for (const entry of await readdir(host.root, { recursive: true, withFileTypes: true })) {
     if (entry.isFile()) assert.ok(clean((await readFile(join(entry.parentPath, entry.name))).toString('latin1')), 'credential persisted in ' + entry.name)
   }
-  note('private-secrets', { save: true, nativePair: true, rotation: true, revocation: true, reuseAfterRestart: true, denied: true, canceled: true, plaintextMatches: 0 })
+  note('private-secrets', { save: true, allBotsAfterRetry: true, nativePair: true, rotation: true, revocation: true, reuseAfterRestart: true, denied: true, canceled: true, plaintextMatches: 0 })
 }
