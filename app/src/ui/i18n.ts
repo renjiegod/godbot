@@ -765,6 +765,8 @@ const MOBILE_ZH: Record<string, string> = {
   'Set up your mailbox on the computer.': '请在电脑上设置邮箱。',
   'This question is no longer open.': '这个问题已经关闭了。',
   'This approval is no longer open.': '这项批准已经关闭了。',
+  'Could not confirm the result. Refresh and retry if the request is still open.': '未能确认操作结果。请刷新，如果密钥请求仍在等待处理，请重试。',
+  'A key must have 4 to 16384 characters without NUL.': '密钥须为 4 至 16384 个字符，且不能包含空字符。',
   'Submit': '提交',
   'Stop': '停止',
   'Search the team': '搜索团队',

@@ -34,11 +34,25 @@ command packages team data separately from profile credentials.
 For a Go profile whose vault was created with the macOS login Keychain, use
 the new CLI and stop the host for that profile first. In a terminal under the
 same macOS account, run `godbot migrate vault-key`, then start the host again.
-For an installed service, run:
+For an installed service, let active tasks finish, then run:
 
 ```sh
-godbot stop && godbot migrate vault-key && godbot start
+godbot stop && (
+  trap 'godbot start' EXIT
+  godbot migrate vault-key
+)
 ```
+
+The service starts again even if the import fails. If the host is still
+shutting down when the importer checks its lock, wait for shutdown to finish
+before retrying the import. Check `godbot status` and run `godbot start` if
+the service is stopped.
+
+Both **All Bots** and **Only this Bot** use the same vault. A failed vault
+write leaves the request open and grants no access. After recovering the
+key, reopen the original card, check the scope, and submit again. If this
+profile already used local key files, restore the matching private key
+directory from backup. Keep the original vault file intact.
 
 The command opens Keychain for this one-time import and checks that the key
 decrypts the existing vault before storing a private local copy. If Keychain

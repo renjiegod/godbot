@@ -63,6 +63,9 @@ var (
 	// ErrLocked means the vault's key is not available: the keychain item is
 	// missing or no passphrase was given for a passphrase vault.
 	ErrLocked = errors.New("the secret vault is locked")
+	// ErrLocalKeyMissing identifies macOS vaults that may need a one-time
+	// Keychain import. Other locked vaults have different recovery paths.
+	ErrLocalKeyMissing = fmt.Errorf("%w: the local vault key is missing. For an older macOS vault, run godbot migrate vault-key", ErrLocked)
 	// ErrDamaged means the vault file is not readable as a vault.
 	ErrDamaged = errors.New("the secret vault file is damaged or not a vault")
 )
@@ -160,7 +163,7 @@ func (v *Vault) load() (*state, error) {
 	case KeySourceKeyring:
 		encoded, err := v.Keyring.Get(v.service(), keyAccount(file.KeyID))
 		if _, local := v.Keyring.(vaultKeyFiles); local && errors.Is(err, ErrNotFound) {
-			return nil, fmt.Errorf("%w: the local vault key is missing. For an older macOS vault, run godbot migrate vault-key", ErrLocked)
+			return nil, ErrLocalKeyMissing
 		}
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrUnavailable) {
 			return nil, ErrLocked
