@@ -1,6 +1,6 @@
 import { createElement as h, useEffect, useState } from 'react'
 import { isMainOf, roomMembers, remoteMember } from './sources.js'
-import { GroupDirectoryNote, newGroup, useGroupDirectory } from './group-directory.js'
+import { groupAccessHint, GroupDirectoryNote, newGroup, useGroupDirectory } from './group-directory.js'
 import { PlusIcon, ChevronRightIcon } from './icons.js'
 import { AdminStar, BotAvatar, BotMark, RoomAvatar } from './mark.js'
 import { Card, Row, InlineText, SwitchRow } from './bot-settings.js'
@@ -31,7 +31,7 @@ function GroupPermission({ room, catalog, update }) {
   return h(Card, { title: t('Permissions') },
     h(SwitchRow, {
       label: remote ? t('Same for local members') : t('Same for every member'),
-      hint: remote ? t('Remote Bots receive group text on their own devices and use their own permissions.') : t("Replaces each member's own permissions in this group."),
+      hint: remote ? t('Phone and remote Bots use their own permissions.') : t("Replaces each member's own permissions in this group."),
       on: shared,
       onChange: on => update({ permission: on ? catalog.defaultPreset ?? catalog.options[0].value : null }),
     }),
@@ -120,8 +120,8 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
         : (outside.length > 0 || actions.groupBotDirectory) && members.length < 12
           ? h('button', { type: 'button', className: 'bt-set-row bt-bs-row bt-gs-add', onClick: () => setAdding(true) }, h(PlusIcon), t('Add member'))
           : null,
-      !adding && !roster.permissions?.options?.length && room.members.some(remoteMember)
-        ? h('div', { className: 'bt-set-hint bt-gs-directory' }, t('Remote Bots receive group text on their own devices and use their own permissions.')) : null,
+      !adding && room.members.some(remoteMember)
+        ? h('div', { className: 'bt-set-hint bt-gs-directory' }, groupAccessHint(members.filter(bot => remoteMember(bot.id)))) : null,
       h('div', { className: 'bt-set-row bt-gs-note' }, h('span', { className: 'bt-set-hint' },
         members.length < 2 ? t('Add a Bot first: a group chat needs at least two.')
           : admin ? t('{name} leads this group: it can call members with @Name, change the group, and post here.', { name: admin.name })
@@ -183,7 +183,7 @@ export function NewGroupForm({ roster, actions, run, onCreated, onCancel }) {
   return h('div', { className: 'bt-set-card bt-ng' },
     h('div', { className: 'bt-set-row bt-bs-row bt-bs-stack' },
       h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label bt-ng-label' }, h(AdminStar), t('Choose the group admin'))),
-      actions.groupBotDirectory ? h('span', { className: 'bt-set-hint' }, t('Choose a local admin or select No admin, then add Bots from other devices.')) : null,
+      actions.groupBotDirectory ? h('span', { className: 'bt-set-hint' }, t('Choose a local admin or select No admin, then add phone Bots or Bots from other computers.')) : null,
       h('div', { className: 'bt-ng-picks', role: 'radiogroup', 'aria-label': t('Group admin') },
         eligible.map(bot => chip(bot, admin === bot.id, () => pickAdmin(bot.id), 'radio')),
         actions.groupBotDirectory ? h('button', { type: 'button', role: 'radio', className: 'bt-ng-chip', 'aria-checked': admin === '',

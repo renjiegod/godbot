@@ -1261,6 +1261,8 @@ export function GroupDetails({ route, navigation }: any) {
   )
 }
 
+const phoneGroupNotice = 'Phone Bots only receive group text and cannot control the phone from a group chat.'
+
 function useGroupDirectory(active: boolean) {
   const { call, online, computer, hello } = useTeam()
   const [reload, setReload] = useState(0)
@@ -1273,7 +1275,7 @@ function useGroupDirectory(active: boolean) {
       if (current) setResult({ directory })
     }).catch(error => {
       if (current) setResult({ error: groupDirectoryUnsupported(error)
-        ? 'Update the host to add Bots from other devices.' : 'Could not load Bots on other computers.' })
+        ? 'Update the host to add Bots from other devices.' : 'Could not load Bots from other workbenches.' })
     })
     return () => { current = false }
   }, [active, online, call, computer?.hostDeviceId, hello?.boot, reload])
@@ -1282,10 +1284,14 @@ function useGroupDirectory(active: boolean) {
   const bots = directory ? remoteGroupChoices(directory, computer?.name || t('This workbench'), t('Ungrouped')) : []
   const pending = online && !DEMO && !result
   const notes: string[] = []
-  if (pending) notes.push(t('Finding Bots on other computers…'))
+  if (pending) notes.push(t('Finding Bots from other workbenches…'))
   else if (!online) notes.push(t('Offline'))
-  else if (result?.error || directory?.error) notes.push(t(result?.error || 'Could not load Bots on other computers.'))
-  else if (!directory?.machines.length) notes.push(t('No remote workbenches yet.'))
+  else if (result?.error || directory?.error) notes.push(t(result?.error || 'Could not load Bots from other workbenches.'))
+  else if (directory && !directory.phoneGroups) notes.push(t('Update the host to add phone Bots to group chats.'))
+  else if (!directory?.machines.length) notes.push(t('No phone Bots or remote workbenches yet.'))
+  if (directory?.phoneGroups && !directory.machines.some(machine => machine.phone)) {
+    notes.push(t('Phone Bots must be created on this phone and run on {name}.', { name: computer?.name || t('This workbench') }))
+  }
   for (const machine of directory?.machines ?? []) {
     if (machine.error || !machine.bots.length) notes.push([machine.name || machine.id, machine.error ? t('Bots unavailable') : t('No Bots on this machine')].join(' · '))
   }
@@ -1298,9 +1304,10 @@ function RemoteGroupBots({ directory, members, render }: {
   const { p } = useTheme()
   const options = directory.bots.filter(bot => !members?.has(bot.id))
   const notes = [...directory.notes]
-  if (options.length) notes.unshift(t('Remote Bots receive group text on their own devices and use their own permissions.'))
-  else if (directory.bots.length) notes.push(t('All available remote Bots are already members.'))
-  return <Section label={t('Bots on other devices')}>
+  if (options.some(bot => !bot.phone)) notes.unshift(t('Remote Bots receive group text on their own devices and use their own permissions.'))
+  if (options.some(bot => bot.phone)) notes.unshift(t(phoneGroupNotice))
+  if (!options.length && directory.bots.length) notes.push(t('All available Bots from other workbenches are already members.'))
+  return <Section label={t('Phone Bots and remote Bots')}>
     <View style={styles.row}>
       <Text accessibilityLiveRegion="polite" style={[typeScale.small, { flex: 1, color: p.ink2 }]}>{notes.join('\n')}</Text>
       {directory.pending && <ActivityIndicator color={p.accent} />}
@@ -1362,6 +1369,8 @@ export function GroupSettings({ route, navigation }: any) {
               </View>
             )
           })}
+          {!adding && current.some(bot => room.remoteMembers?.[bot.id]?.phone) &&
+            <Text style={[typeScale.small, { color: p.ink2, paddingHorizontal: 16, paddingVertical: 12 }]}>{t(phoneGroupNotice)}</Text>}
           {joining ? <ActivityIndicator color={p.accent} style={{ padding: 12 }} /> : members.size < 12 && (
             <>
               <Row label={adding ? t('Cancel') : t('Add member')} onPress={() => setAdding(!adding)} />

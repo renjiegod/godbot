@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
+import { createLocaleService } from '../src/shell/cordis-shim.js'
+import { installLocale, hostText } from '../../src/client/team-ui/i18n.js'
 import { groupDirectory, newGroup, GroupDirectoryNote } from '../../src/client/team-ui/group-directory.js'
 import { GroupSettingsForm, NewGroupForm } from '../../src/client/team-ui/group-settings.js'
 import { teamActions } from '../../src/client/team-ui/team-actions.js'
@@ -33,6 +35,50 @@ test('group discovery separates duplicate devices, ignores mismatched targets an
   assert.match(note, /receive group text/)
   assert.ok(groupDirectory({ machines: [] }).notes.length)
   assert.ok(groupDirectory(null).notes.length)
+})
+
+test('phone workspaces keep distinct group addresses and @names without exposing private chats', () => {
+  const phones = ['123456', '789abc'].map(code => {
+    const id = 'phone-' + code.padStart(32, '0')
+    const opaqueId = code.padStart(64, 'f')
+    return { id, name: 'Phone · ' + code, phone: true, bots: [{ id: opaqueId, name: bot.name, target: 'godbot://bot/' + id + '/' + opaqueId }] }
+  })
+  const directory = groupDirectory({ phoneGroups: true, machines: [
+    ...phones, { id: remote.machineId, name: 'Lab', bots: [{ ...bot, target }] },
+  ] })
+  const [first, second] = directory.bots
+  assert.deepEqual(directory.bots.map(b => b.name), ['Scout · Phone · 123456', 'Scout · Phone · 789abc', 'Scout · Lab'])
+  assert.deepEqual(newGroup('', [first.id, second.id]).ids, phones.map(m => m.bots[0].target))
+  assert.deepEqual(newGroup('owner', [first.id, target]).ids, ['owner', first.id, target])
+  assert.equal(newGroup(first.id, [target]), null)
+  const note = members => render(h(GroupDirectoryNote, { directory, members }))
+  assert.match(note(), /Phone Bots only receive group text/)
+  assert.match(note(), /Remote Bots receive group text/)
+  assert.doesNotMatch(note([target]), /Remote Bots receive group text/)
+  assert.match(note(directory.bots.map(b => b.id)), /already members/)
+
+  const saved = { ...room, members: [...room.members, first.id], remoteMembers: { ...room.remoteMembers, [first.id]: first } }
+  const team = indexRoster({ bots: roster.bots, rooms: [saved], prefs: {} })
+  assert.equal(team.byId[first.id], undefined)
+  assert.deepEqual(mentionMenu(team, saved.id, '123456').map(row => row.insert), ['@Scout · Phone · 123456 '])
+  assert.equal(mentionMenu(team, 'owner', '123456').length, 0)
+  const html = render(h(GroupSettingsForm, { room: saved, roster: team, actions: {} }))
+  assert.match(html, /cannot control the phone/)
+  assert.match(html, /Remove Scout · Phone · 123456 from the group/)
+  assert.doesNotMatch(html, /Make admin · Scout · Phone|Open Scout · Phone/)
+})
+
+test('a missing phone directory distinguishes an old host from no phone Bots on this computer', () => {
+  const locale = createLocaleService()
+  locale.setLanguage('zh')
+  const dispose = installLocale(locale)
+  try {
+    assert.match(groupDirectory({ machines: [] }).notes.join(' '), /更新宿主/)
+    const empty = groupDirectory({ phoneGroups: true, machines: [] }).notes.join(' ')
+    assert.match(empty, /选择这台电脑/)
+    assert.doesNotMatch(empty, /更新宿主/)
+    assert.match(hostText('This phone Bot is unavailable. Check the mobile workbench on this computer.'), /手机工作台/)
+  } finally { dispose() }
 })
 
 test('group writes submit the full address and only allow local admins', async () => {

@@ -9,8 +9,8 @@ export interface MentionBot extends Named {
   label?: string
 }
 interface DirectoryBot extends Named { sectionId?: string; sectionName?: string; target: string }
-interface DirectoryMachine extends Named { bots: DirectoryBot[]; error?: string }
-export interface BotDirectory { machineName: string; machines: DirectoryMachine[]; error?: string }
+interface DirectoryMachine extends Named { bots: DirectoryBot[]; error?: string; phone?: boolean }
+export interface BotDirectory { machineName: string; machines: DirectoryMachine[]; error?: string; phoneGroups?: boolean }
 
 export function missingBotDirectory(failure: unknown): boolean {
   if (!failure || typeof failure !== 'object' || !('code' in failure)) return false
@@ -30,9 +30,11 @@ export function readBotDirectory(value: unknown): BotDirectory {
       try { return !!match && decodeURIComponent(match[1]) === machine.id && decodeURIComponent(match[2]) === bot.id }
       catch { return false }
     })
-    machines.push({ id: machine.id, name: machine.name, bots, ...(typeof machine.error === 'string' && machine.error ? { error: machine.error } : {}) })
+    machines.push({ id: machine.id, name: machine.name, bots, ...(machine.phone === true ? { phone: true } : {}),
+      ...(typeof machine.error === 'string' && machine.error ? { error: machine.error } : {}) })
   }
   return { machineName: 'machineName' in value && typeof value.machineName === 'string' ? value.machineName : '', machines,
+    ...('phoneGroups' in value && value.phoneGroups === true ? { phoneGroups: true } : {}),
     ...('error' in value && typeof value.error === 'string' && value.error ? { error: value.error } : {}) }
 }
 

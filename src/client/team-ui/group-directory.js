@@ -16,7 +16,11 @@ export function groupDirectory(data) {
   const bots = []
   const notes = []
   if (data?.error || !Array.isArray(data?.machines)) notes.push(t('Remote Bots unavailable'))
-  else if (!machines.length) notes.push(t('No remote workbenches yet.'))
+  else if (data.phoneGroups !== true) notes.push(t('Update the host to add phone Bots to group chats.'))
+  else if (!machines.some(machine => machine.phone === true)) {
+    if (!machines.length) notes.push(t('No phone Bots or remote workbenches yet.'))
+    notes.push(t('To add a phone Bot, choose this computer when creating it on your phone.'))
+  }
   const seen = new Set()
   for (const machine of machines) {
     const same = machines.filter(other => other.id !== machine.id && other.name === machine.name)
@@ -34,7 +38,7 @@ export function groupDirectory(data) {
       seen.add(bot.target)
       const duplicate = entries.some(other => other.id !== bot.id && other.name === bot.name)
       const name = [bot.name, ...(duplicate ? [bot.sectionName || t('Ungrouped')] : []), label].join(' · ')
-      bots.push({ id: bot.target, name, machineId: machine.id, machineName: label, botName: bot.name })
+      bots.push({ id: bot.target, name, machineId: machine.id, machineName: label, botName: bot.name, phone: machine.phone === true })
     }
   }
   return { bots, notes }
@@ -61,12 +65,18 @@ export function useGroupDirectory(read, active) {
   return result ?? { bots: [], notes: [t('Searching…')] }
 }
 
+export function groupAccessHint(bots) {
+  const hints = []
+  if (bots.some(bot => bot.phone)) hints.push(t('Phone Bots only receive group text and cannot control the phone from a group chat.'))
+  if (bots.some(bot => !bot.phone)) hints.push(t('Remote Bots receive group text on their own devices and use their own permissions.'))
+  return hints.join(' ')
+}
+
 export function GroupDirectoryNote({ directory, members }) {
   const notes = directory.notes.slice()
   if (directory.bots.length) {
-    const joined = members && directory.bots.every(bot => members.includes(bot.id))
-    notes.unshift(joined ? t('All available remote Bots are already members.')
-      : t('Remote Bots receive group text on their own devices and use their own permissions.'))
+    const options = directory.bots.filter(bot => !members?.includes(bot.id))
+    notes.unshift(options.length ? groupAccessHint(options) : t('All available Bots from other workbenches are already members.'))
   }
   return notes.length ? h('div', { role: 'status', className: 'bt-set-hint bt-gs-directory' }, notes.join(' · ')) : null
 }

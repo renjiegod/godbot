@@ -106,18 +106,32 @@ func readPhoneBots(ctx context.Context, path string) ([]object, error) {
 	return bots, err
 }
 
-func listPhoneBots(ctx context.Context, root string) team.Reply {
+func phoneHomeKeys(root string) ([]string, error) {
+	info, err := os.Lstat(root)
+	if err != nil || !info.IsDir() {
+		return nil, store.ErrNotFound
+	}
 	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	var keys []string
+	for _, dir := range entries {
+		if dir.IsDir() && mobileHomeKey.MatchString(dir.Name()) {
+			keys = append(keys, dir.Name())
+		}
+	}
+	return keys, nil
+}
+
+func listPhoneBots(ctx context.Context, root string) team.Reply {
+	keys, err := phoneHomeKeys(root)
 	if err != nil {
 		return team.Failure("bot/unavailable", "Could not list mobile workbenches.")
 	}
 	bots := []object{}
 	unavailable := 0
-	for _, dir := range entries {
-		key := dir.Name()
-		if !dir.IsDir() || !mobileHomeKey.MatchString(key) {
-			continue
-		}
+	for _, key := range keys {
 		rows, err := readPhoneBots(ctx, filepath.Join(root, key))
 		if err != nil {
 			unavailable++

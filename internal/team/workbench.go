@@ -303,7 +303,7 @@ func workbenchState(state object, liveStatus, fullControls bool) object {
 							members = append(members, id)
 						} else if m := obj(obj(entity["remoteMembers"])[id]); strings.HasPrefix(id, "godbot://bot/") && str(m["id"]) == id {
 							members = append(members, id)
-							remote[id] = selectKeys(m, "id", "name", "botName", "machineName", "machineId")
+							remote[id] = selectKeys(m, "id", "name", "botName", "machineName", "machineId", "phone")
 						}
 					}
 					row["members"] = members

@@ -24,7 +24,10 @@ func (r *Runtime) groupDirectory(ctx context.Context, caller team.Caller) team.R
 	if r.remoteBots == nil {
 		return team.Failure("bot/unavailable", "The remote Bot directory is unavailable.")
 	}
-	return team.Success(r.remoteBots.directory(ctx))
+	dir := r.remoteBots.directory(ctx)
+	dir.PhoneGroups = true
+	dir.Machines = append(dir.Machines, r.phoneGroupDirectory(ctx, caller, nil)...)
+	return team.Success(dir)
 }
 
 func remoteGroupTargets(body object) []string {
@@ -66,9 +69,13 @@ func (r *Runtime) groupInvites(ctx context.Context, roomID string, body object) 
 	if len(targets) == 0 {
 		return nil, nil
 	}
-	wanted := map[string]bool{}
+	wanted, phones := map[string]bool{}, map[string]bool{}
 	for _, id := range targets {
-		machine, bot, _ := remoteAddress(id)
+		machine, bot := groupAddress(id)
+		if phoneGroupID.MatchString(machine) {
+			phones[machine] = true
+			continue
+		}
 		if machine == "" || id != botAddress(machine, bot) {
 			return nil, refused("Invalid remote group member address")
 		}
@@ -79,7 +86,13 @@ func (r *Runtime) groupInvites(ctx context.Context, roomID string, body object) 
 	}
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
-	dir := r.remoteBots.selectedDirectory(ctx, wanted)
+	var dir botDirectory
+	if len(phones) > 0 {
+		dir.Machines = r.phoneGroupDirectory(ctx, team.RPCCaller(ctx), phones)
+	}
+	if len(wanted) > 0 {
+		dir.Machines = append(dir.Machines, r.remoteBots.selectedDirectory(ctx, wanted).Machines...)
+	}
 	invites := map[string]groupInvite{}
 	for _, machine := range dir.Machines {
 		grant := remoteGroupGrant(machine.BotMachine)
@@ -95,10 +108,19 @@ func (r *Runtime) groupInvites(ctx context.Context, roomID string, body object) 
 			if botName == "" {
 				continue
 			}
-			invites[bot.Target] = groupInvite{member: object{"id": bot.Target, "botName": botName, "machineId": machine.ID, "machineName": device}, grant: grant}
+			member := object{"id": bot.Target, "botName": botName, "machineId": machine.ID, "machineName": device}
+			if machine.Phone {
+				member["phone"] = true
+			}
+			invites[bot.Target] = groupInvite{member: member, grant: grant}
 		}
 	}
 	if len(invites) != len(targets) {
+		for _, target := range targets {
+			if machine, _ := groupAddress(target); phones[machine] && invites[target].member == nil {
+				return nil, refused(phoneGroupUnavailable)
+			}
+		}
 		return nil, refused("A remote Bot is unavailable. Check the device connection and Bot visibility, then try again.")
 	}
 	return invites, nil

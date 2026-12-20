@@ -2,8 +2,6 @@ package host
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -84,10 +82,10 @@ func (m *mobileWorkbenches) lockHome(key string) func() {
 }
 
 func (r *Runtime) acquireMobile(peer link.Request) (*mobileTeam, error) {
-	// The home key includes both the authenticated account and the phone's
-	// link identity. Names, request payloads and rotating tunnel IDs play no role.
-	sum := sha256.Sum256([]byte(peer.BotSenderID() + "\x00" + peer.DeviceID))
-	key := hex.EncodeToString(sum[:])
+	key := peer.MobileHomeKey()
+	if key == "" {
+		return nil, &link.CallError{Code: "DEVICE_REVOKED", Message: "This mobile workbench is unavailable."}
+	}
 	r.updateDrain.RLock()
 	defer r.updateDrain.RUnlock()
 	return r.acquireMobileHome(r.ctx, key, &peer)

@@ -11,10 +11,13 @@ export function groupMembers(room: Room, bots: Bot[]): Bot[] {
   }).filter((bot): bot is Bot => bot !== undefined)
 }
 
-export function remoteGroupChoices(directory: BotDirectory, localName: string, ungrouped: string): Bot[] {
-  const result = new Map<string, Bot>()
+type GroupChoice = Bot & { phone: boolean }
+
+export function remoteGroupChoices(directory: BotDirectory, localName: string, ungrouped: string): GroupChoice[] {
+  const phones = new Set(directory.machines.filter(machine => machine.phone).map(machine => machine.id))
+  const result = new Map<string, GroupChoice>()
   for (const bot of mentionBots([], [], localName, ungrouped, directory)) {
-    if (bot.target) result.set(bot.target, { id: bot.target, name: bot.label ?? bot.name })
+    if (bot.target && bot.machine) result.set(bot.target, { id: bot.target, name: bot.label ?? bot.name, phone: phones.has(bot.machine.id) })
   }
   return [...result.values()]
 }

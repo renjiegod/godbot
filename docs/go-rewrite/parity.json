@@ -1907,6 +1907,13 @@
       "behavior": "An invited remote member receives recent group text since admission on its own device. Replies and failures appear in the originating group. Local members retain admin and workspace controls. The legacy DSH picker stays local.",
       "dataFormat": "Room members keep string IDs. Optional remoteMembers holds display data and remoteBindings stores host-only enrollment and thread identity. Cross-device calls reuse the existing workbench Bot protocol.",
       "goTask": "GB-731 verifies paired and same-account discovery, duplicate names, isolated group replies, cancellation, removal, restart and Web and Android roster updates."
+    },
+    {
+      "delta": "db1f1661af298ea50f762bb7683ea0d5be028378cb1f2557e866ca488e1074e5",
+      "contract": "Group discovery on the Go host includes eligible phone Bots running on this computer. Web and Android submit their full addresses and use the room's assigned mention names.",
+      "behavior": "Phone Bots can join as members and reply to group text. Group messages cannot authorize phone control. The desktop roster and private chats stay separate.",
+      "dataFormat": "The group directory adds phoneGroups and optional phone flags on machine records. Room remoteMembers can include a phone flag. Memberships still use string IDs and host-only remoteBindings.",
+      "goTask": "GB-731 covers phone workspace visibility, mixed membership, duplicate names, group mentions and the upgrade hint on older hosts."
     }
   ]
 }
