@@ -43,12 +43,14 @@ type directoryBot struct {
 }
 
 type machineBots struct {
+	Phone bool `json:"phone,omitempty"`
 	workbench.BotMachine
 	Bots  []directoryBot `json:"bots"`
 	Error string         `json:"error,omitempty"`
 }
 
 type botDirectory struct {
+	PhoneGroups bool          `json:"phoneGroups,omitempty"`
 	MachineName string        `json:"machineName"`
 	Machines    []machineBots `json:"machines"`
 	Error       string        `json:"error,omitempty"`

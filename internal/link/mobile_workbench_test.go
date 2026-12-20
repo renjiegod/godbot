@@ -71,3 +71,37 @@ func TestMobileMethodsRequireAuthenticatedTeamPhone(t *testing.T) {
 		t.Fatal("revocation did not stop access")
 	}
 }
+
+type groupIdentityTeam struct {
+	fakeTeam
+	home string
+}
+
+func (s *groupIdentityTeam) Call(ctx context.Context, caller team.Caller, req team.Request) team.Reply {
+	s.home = PhoneHome(ctx)
+	return s.fakeTeam.Call(ctx, caller, req)
+}
+
+func TestGroupDirectoryUsesAuthenticatedPhoneHome(t *testing.T) {
+	p := NewPhone(PhoneOptions{})
+	p.registry = NewRegistry([]PairedDevice{{DeviceID: "device", IdentityKey: "paired"}}, nil, nil)
+	desktop := &groupIdentityTeam{}
+	p.team = desktop
+	pair := Request{DeviceID: "device", TunnelID: "pair"}
+	account := Request{DeviceID: "device", TunnelID: "login", AccountKind: relayaccount.TeamClient, AccountDeviceID: "id", AccountRealm: "realm"}
+	body := json.RawMessage(`{"endpoint":"bot-directory","payload":{"group":true,"workspace":"spoof","deviceId":"other"}}`)
+	for _, peer := range []Request{pair, account} {
+		initial := peer.MobileHomeKey()
+		peer.TunnelID = "next"
+		if _, err := p.handle(t.Context(), "bot", body, peer); err != nil || initial == "" || desktop.home != initial {
+			t.Fatal("lost authenticated home", err)
+		}
+	}
+	if account.MobileHomeKey() == pair.MobileHomeKey() {
+		t.Fatal("paired and account workspaces mixed")
+	}
+	account.AccountRealm = ""
+	if account.MobileHomeKey() != "" {
+		t.Fatal("incomplete account resolved to a valid home")
+	}
+}

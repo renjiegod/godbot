@@ -273,7 +273,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		if !groupDirectoryOwner(ctx, caller) && len(remoteGroupTargets(body)) > 0 {
 			return team.Failure("bot/forbidden", "Only a workbench owner can invite remote Bots."), true
 		}
-		room, err := r.createRoom(ctx, body)
+		room, err := r.createRoom(team.WithRPCCaller(ctx, caller), body)
 		return reply(room, err), true
 	case "update-room":
 		if !groupDirectoryOwner(ctx, caller) && len(remoteGroupTargets(body)) > 0 {
@@ -292,7 +292,7 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 				}
 			}
 		}
-		updated, err := r.updateRoom(ctx, body)
+		updated, err := r.updateRoom(team.WithRPCCaller(ctx, caller), body)
 		return reply(updated, err), true
 	case "room-todo":
 		value, err := r.roomTodoEndpoint(ctx, body)

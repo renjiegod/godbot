@@ -507,7 +507,7 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	}
 	switch method {
 	case "bot":
-		return p.callBot(team.WithPhoneTunnel(team.WithPhoneDevice(ctx, request.DeviceID), request.TunnelID), params)
+		return p.callBot(request.WithPhoneIdentity(ctx), params)
 	case linkproto.PushKeyMethod:
 		if request.AccountKind == "" {
 			return p.setPushKey(request.DeviceID, params)

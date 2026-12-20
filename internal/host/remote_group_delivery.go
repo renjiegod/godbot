@@ -82,19 +82,12 @@ func (r *Runtime) deliverRemoteGroup(ctx context.Context, roomID, target, member
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	machineID, botID, remote := remoteAddress(target)
-	if !remote || machineID == "" || target != botAddress(machineID, botID) || roomID == "" || membershipID == "" ||
+	machineID, botID := groupAddress(target)
+	if machineID == "" || target != botAddress(machineID, botID) || roomID == "" || membershipID == "" ||
 		strings.TrimSpace(text) == "" || r.remoteBots == nil || r.remoteBots.links == nil {
 		return "", turns.ErrRemoteBotUnavailable
 	}
 	defer r.beginRemoteGroupTurn(roomID, target, membershipID)()
-	machine, err := r.remoteBots.groupMachine(ctx, machineID, botID, grant)
-	if ctx.Err() != nil {
-		return "", ctx.Err()
-	}
-	if err != nil {
-		return "", err
-	}
 	// The receiver routes by peer, sender, recipient and thread. Rejoining a
 	// group starts a new conversation, separate from all private messages.
 	sender := "group-" + digestHex([]byte(roomID))
@@ -107,12 +100,36 @@ func (r *Runtime) deliverRemoteGroup(ctx context.Context, roomID, target, member
 	}
 	req := turns.RemoteBotRequest{ID: uuid.NewString(), BotID: botID, FromBotID: sender,
 		FromName: "Group chat", FromMachine: machineName(), Thread: thread, Title: "Group chat", Message: text}
+	if phoneGroupID.MatchString(machineID) {
+		return r.deliverPhoneGroup(ctx, machineID, grant, req)
+	}
+	machine, err := r.remoteBots.groupMachine(ctx, machineID, botID, grant)
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	if err != nil {
+		return "", err
+	}
 	return r.remoteBots.groupReply(ctx, machine, req)
 }
 
 func (p *remoteBotMail) groupReply(ctx context.Context, machine workbench.BotMachine, req turns.RemoteBotRequest) (string, error) {
-	action, body := "deliver", mustJSON(req)
-	status := mustJSON(map[string]string{"id": req.ID})
+	return p.waitGroupReply(ctx, req.ID, func(ctx context.Context, first bool) (turns.RemoteBotReceipt, error) {
+		action, body := "status", mustJSON(map[string]string{"id": req.ID})
+		if first {
+			action, body = "deliver", mustJSON(req)
+		}
+		raw, err := p.links.CallBots(ctx, machine, action, body)
+		var receipt turns.RemoteBotReceipt
+		if err == nil && json.Unmarshal(raw, &receipt) != nil {
+			return turns.RemoteBotReceipt{}, refused("Invalid group reply receipt from the remote workbench.")
+		}
+		return receipt, err
+	})
+}
+
+func (p *remoteBotMail) waitGroupReply(ctx context.Context, requestID string, read func(context.Context, bool) (turns.RemoteBotReceipt, error)) (string, error) {
+	first := true
 	var conversation string
 	delay := 500 * time.Millisecond
 	failures := 0
@@ -121,15 +138,18 @@ func (p *remoteBotMail) groupReply(ctx context.Context, machine workbench.BotMac
 			return "", err
 		}
 		timed, cancel := context.WithTimeout(ctx, 9*time.Second)
-		raw, err := p.links.CallBots(timed, machine, action, body)
+		receipt, err := read(timed, first)
 		cancel()
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
 		// Even if acceptance was lost, only ask about this ID. Never send a
 		// second copy of the transcript or change the original grant.
-		action, body = "status", status
+		first = false
 		if err != nil {
+			if _, denied := err.(refusal); denied {
+				return "", err
+			}
 			if permanentRemoteError(err) {
 				return "", errors.New("the remote workbench refused or no longer has this group message")
 			}
@@ -139,8 +159,7 @@ func (p *remoteBotMail) groupReply(ctx context.Context, machine workbench.BotMac
 			}
 		} else {
 			failures = 0
-			var receipt turns.RemoteBotReceipt
-			if json.Unmarshal(raw, &receipt) != nil || receipt.ID != req.ID || receipt.Conversation == "" ||
+			if receipt.ID != requestID || receipt.Conversation == "" ||
 				conversation != "" && receipt.Conversation != conversation || len(receipt.AttachmentIDs) != 0 {
 				return "", errors.New("invalid group reply receipt from the remote workbench")
 			}

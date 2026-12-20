@@ -13448,6 +13448,14 @@ var init_i18n = __esm({
       "Remote Bots receive group text on their own devices and use their own permissions.": "远端 Bot 会在所在设备上收到群聊文本，沿用该设备上的权限。",
       "Update the host to add Bots from other devices.": "请更新宿主以添加其他设备上的 Bot。",
       "All available remote Bots are already members.": "所有可用的远端 Bot 都已加入群聊。",
+      "Phone Bots only receive group text and cannot control the phone from a group chat.": "手机 Bot 只接收群聊文字，无法在群里操控手机。",
+      "No phone Bots or remote workbenches yet.": "暂无手机 Bot 或远程工作台。",
+      "All available Bots from other workbenches are already members.": "其他工作台上可用的 Bot 都已加入群聊。",
+      "Phone and remote Bots use their own permissions.": "手机 Bot 和远端 Bot 沿用各自的权限。",
+      "Update the host to add phone Bots to group chats.": "请更新宿主以将手机 Bot 加入群聊。",
+      "This phone Bot is unavailable. Check the mobile workbench on this computer.": "此手机 Bot 暂不可用，请检查这台电脑上的手机工作台。",
+      "Phone Bots": "手机 Bot",
+      "To add a phone Bot, choose this computer when creating it on your phone.": "如需添加手机 Bot，请在手机工作台创建 Bot 时选择这台电脑。",
       "Same for local members": "本机成员统一",
       "No reply from {name} · {reason}": "未收到 {name} 的回复 · {reason}",
       "remove and re-add this member because the remote workbench authorization changed": "远程工作台授权已变更，请移除并重新添加该成员",
@@ -13461,7 +13469,7 @@ var init_i18n = __esm({
       "the remote bot is blocked. Check its conversation on the remote workbench": "远端 Bot 受阻，请前往对应工作台查看会话",
       "the remote bot stopped before replying": "远端 Bot 在回复前已停止",
       "unknown group message state from the remote workbench": "远程工作台返回了未知的群消息状态",
-      "Choose a local admin or select No admin, then add Bots from other devices.": "先选择本机管理员或「无管理员」，再添加其他设备的 Bot。",
+      "Choose a local admin or select No admin, then add phone Bots or Bots from other computers.": "先选择本机管理员或「无管理员」，再添加手机 Bot 或其他电脑上的 Bot。",
       "Remote Bots unavailable": "无法读取远程 Bot",
       "Use an existing account": "使用已有账号",
       Offline: "离线",
@@ -40899,7 +40907,11 @@ function groupDirectory(data) {
   const bots = [];
   const notes = [];
   if (data?.error || !Array.isArray(data?.machines)) notes.push(t("Remote Bots unavailable"));
-  else if (!machines.length) notes.push(t("No remote workbenches yet."));
+  else if (data.phoneGroups !== true) notes.push(t("Update the host to add phone Bots to group chats."));
+  else if (!machines.some((machine) => machine.phone === true)) {
+    if (!machines.length) notes.push(t("No phone Bots or remote workbenches yet."));
+    notes.push(t("To add a phone Bot, choose this computer when creating it on your phone."));
+  }
   const seen = /* @__PURE__ */ new Set();
   for (const machine of machines) {
     const same = machines.filter((other) => other.id !== machine.id && other.name === machine.name);
@@ -40916,7 +40928,7 @@ function groupDirectory(data) {
       seen.add(bot.target);
       const duplicate = entries2.some((other) => other.id !== bot.id && other.name === bot.name);
       const name = [bot.name, ...duplicate ? [bot.sectionName || t("Ungrouped")] : [], label2].join(" · ");
-      bots.push({ id: bot.target, name, machineId: machine.id, machineName: label2, botName: bot.name });
+      bots.push({ id: bot.target, name, machineId: machine.id, machineName: label2, botName: bot.name, phone: machine.phone === true });
     }
   }
   return { bots, notes };
@@ -40941,11 +40953,17 @@ function useGroupDirectory(read, active2) {
   if (!read || !active2) return { bots: [], notes: [] };
   return result ?? { bots: [], notes: [t("Searching…")] };
 }
+function groupAccessHint(bots) {
+  const hints = [];
+  if (bots.some((bot) => bot.phone)) hints.push(t("Phone Bots only receive group text and cannot control the phone from a group chat."));
+  if (bots.some((bot) => !bot.phone)) hints.push(t("Remote Bots receive group text on their own devices and use their own permissions."));
+  return hints.join(" ");
+}
 function GroupDirectoryNote({ directory, members }) {
   const notes = directory.notes.slice();
   if (directory.bots.length) {
-    const joined = members && directory.bots.every((bot) => members.includes(bot.id));
-    notes.unshift(joined ? t("All available remote Bots are already members.") : t("Remote Bots receive group text on their own devices and use their own permissions."));
+    const options2 = directory.bots.filter((bot) => !members?.includes(bot.id));
+    notes.unshift(options2.length ? groupAccessHint(options2) : t("All available Bots from other workbenches are already members."));
   }
   return notes.length ? (0, import_react53.createElement)("div", { role: "status", className: "bt-set-hint bt-gs-directory" }, notes.join(" · ")) : null;
 }
@@ -41198,7 +41216,7 @@ function GroupPermission({ room: room2, catalog, update }) {
     { title: t("Permissions") },
     (0, import_react56.createElement)(SwitchRow, {
       label: remote ? t("Same for local members") : t("Same for every member"),
-      hint: remote ? t("Remote Bots receive group text on their own devices and use their own permissions.") : t("Replaces each member's own permissions in this group."),
+      hint: remote ? t("Phone and remote Bots use their own permissions.") : t("Replaces each member's own permissions in this group."),
       on: shared,
       onChange: (on2) => update({ permission: on2 ? catalog.defaultPreset ?? catalog.options[0].value : null })
     }),
@@ -41330,7 +41348,7 @@ function GroupSettingsForm({ room: room2, roster, actions, run: run2, onDeleted 
         )),
         (0, import_react56.createElement)("button", { key: "cancel", type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(false) }, t("Cancel"))
       ] : (outside.length > 0 || actions.groupBotDirectory) && members.length < 12 ? (0, import_react56.createElement)("button", { type: "button", className: "bt-set-row bt-bs-row bt-gs-add", onClick: () => setAdding(true) }, (0, import_react56.createElement)(PlusIcon), t("Add member")) : null,
-      !adding && !roster.permissions?.options?.length && room2.members.some(remoteMember) ? (0, import_react56.createElement)("div", { className: "bt-set-hint bt-gs-directory" }, t("Remote Bots receive group text on their own devices and use their own permissions.")) : null,
+      !adding && room2.members.some(remoteMember) ? (0, import_react56.createElement)("div", { className: "bt-set-hint bt-gs-directory" }, groupAccessHint(members.filter((bot) => remoteMember(bot.id)))) : null,
       (0, import_react56.createElement)("div", { className: "bt-set-row bt-gs-note" }, (0, import_react56.createElement)(
         "span",
         { className: "bt-set-hint" },
@@ -41445,7 +41463,7 @@ function NewGroupForm({ roster, actions, run: run2, onCreated, onCancel }) {
       "div",
       { className: "bt-set-row bt-bs-row bt-bs-stack" },
       (0, import_react56.createElement)("span", { className: "bt-set-copy" }, (0, import_react56.createElement)("span", { className: "bt-bs-label bt-ng-label" }, (0, import_react56.createElement)(AdminStar), t("Choose the group admin"))),
-      actions.groupBotDirectory ? (0, import_react56.createElement)("span", { className: "bt-set-hint" }, t("Choose a local admin or select No admin, then add Bots from other devices.")) : null,
+      actions.groupBotDirectory ? (0, import_react56.createElement)("span", { className: "bt-set-hint" }, t("Choose a local admin or select No admin, then add phone Bots or Bots from other computers.")) : null,
       (0, import_react56.createElement)(
         "div",
         { className: "bt-ng-picks", role: "radiogroup", "aria-label": t("Group admin") },
@@ -65613,7 +65631,7 @@ function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const choosingAdmin = group && admin === null;
   const directory = useGroupDirectory(actions.groupBotDirectory, group && (!choosingAdmin || picked.length > 0));
   const candidates = choosingAdmin ? roster.bots : [...roster.bots, ...directory.bots];
-  const matches2 = candidates.filter((bot) => (!group || !bot.private) && !picked.includes(bot.id) && bot.id !== admin && (wanted === "" || bot.name.toLowerCase().includes(wanted) || (bot.role ?? "").toLowerCase().includes(wanted)));
+  const matches2 = candidates.filter((bot) => (!group || !bot.private) && !picked.includes(bot.id) && bot.id !== admin && (wanted === "" || bot.name.toLowerCase().includes(wanted) || (bot.role ?? "").toLowerCase().includes(wanted) || bot.phone === true && t("Phone Bots").toLowerCase().includes(wanted)));
   const exact = candidates.some((bot) => bot.name.toLowerCase() === wanted);
   const pickedBots = picked.map((id) => roster.byId[id] ?? directory.bots.find((bot) => bot.id === id)).filter(Boolean);
   const ready = newGroup(admin, picked, !draftText().trim());
@@ -65819,7 +65837,7 @@ ${listed}`, { axis: "y", ...QUICK_EDGES });
       (0, import_react80.createElement)(
         "div",
         { ref: drop, className: "bt-drop" },
-        choosingAdmin && actions.groupBotDirectory ? (0, import_react80.createElement)("div", { className: "bt-set-hint bt-gs-directory" }, t("Choose a local admin or select No admin, then add Bots from other devices.")) : (0, import_react80.createElement)(GroupDirectoryNote, { directory }),
+        choosingAdmin && actions.groupBotDirectory ? (0, import_react80.createElement)("div", { className: "bt-set-hint bt-gs-directory" }, t("Choose a local admin or select No admin, then add phone Bots or Bots from other computers.")) : (0, import_react80.createElement)(GroupDirectoryNote, { directory }),
         (0, import_react80.createElement)(
           "div",
           { ref: glide2.box, role: "listbox", "aria-label": t("Recipients"), className: "bt-drop-list" },

@@ -34,7 +34,9 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const choosingAdmin = group && admin === null
   const directory = useGroupDirectory(actions.groupBotDirectory, group && (!choosingAdmin || picked.length > 0))
   const candidates = choosingAdmin ? roster.bots : [...roster.bots, ...directory.bots]
-  const matches = candidates.filter(bot => (!group || !bot.private) && !picked.includes(bot.id) && bot.id !== admin && (wanted === '' || bot.name.toLowerCase().includes(wanted) || (bot.role ?? '').toLowerCase().includes(wanted)))
+  const matches = candidates.filter(bot => (!group || !bot.private) && !picked.includes(bot.id) && bot.id !== admin &&
+    (wanted === '' || bot.name.toLowerCase().includes(wanted) || (bot.role ?? '').toLowerCase().includes(wanted) ||
+      (bot.phone === true && t('Phone Bots').toLowerCase().includes(wanted))))
   const exact = candidates.some(bot => bot.name.toLowerCase() === wanted)
   const pickedBots = picked.map(id => roster.byId[id] ?? directory.bots.find(bot => bot.id === id)).filter(Boolean)
   const ready = newGroup(admin, picked, !draftText().trim())
@@ -175,7 +177,7 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
         h('button', { type: 'button', className: 'bt-x', 'aria-label': t('Close new chat'), onClick: close }, '×')),
       h('div', { ref: drop, className: 'bt-drop' },
         choosingAdmin && actions.groupBotDirectory
-          ? h('div', { className: 'bt-set-hint bt-gs-directory' }, t('Choose a local admin or select No admin, then add Bots from other devices.'))
+          ? h('div', { className: 'bt-set-hint bt-gs-directory' }, t('Choose a local admin or select No admin, then add phone Bots or Bots from other computers.'))
           : h(GroupDirectoryNote, { directory }),
         h('div', { ref: glide.box, role: 'listbox', 'aria-label': t('Recipients'), className: 'bt-drop-list' },
         h('span', { ref: glide.thumb, className: 'bt-thumb', 'aria-hidden': true }),

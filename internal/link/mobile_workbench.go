@@ -2,12 +2,40 @@ package link
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/team"
 )
+
+// MobileHomeKey binds both a paired device and its authenticated account,
+// independently of display names, request bodies and rotating tunnel IDs.
+func (peer Request) MobileHomeKey() string {
+	if peer.DeviceID == "" || peer.TunnelID == "" ||
+		(peer.AccountKind != "" && (peer.AccountKind != relayaccount.TeamClient || peer.AccountRealm == "" || peer.AccountDeviceID == "")) {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(peer.BotSenderID() + "\x00" + peer.DeviceID))
+	return hex.EncodeToString(sum[:])
+}
+
+type mobileHomeContext struct{}
+
+// WithPhoneIdentity records the verified team phone for this tunnel. The
+// device alone does not distinguish a pairing from an account enrollment.
+func (peer Request) WithPhoneIdentity(ctx context.Context) context.Context {
+	ctx = team.WithPhoneTunnel(team.WithPhoneDevice(ctx, peer.DeviceID), peer.TunnelID)
+	return context.WithValue(ctx, mobileHomeContext{}, peer.MobileHomeKey())
+}
+
+// PhoneHome identifies the workspace of a verified team phone.
+func PhoneHome(ctx context.Context) string {
+	key, _ := ctx.Value(mobileHomeContext{}).(string)
+	return key
+}
 
 const MobileCapability = "mobile-workbench-v1"
 
@@ -35,7 +63,7 @@ func (p *Phone) callMobile(ctx context.Context, peer Request, method string, par
 		(method != "mobile.bot" && !strings.HasPrefix(method, "mobile.control.")) {
 		return nil, &CallError{"METHOD_NOT_FOUND", "Mobile workbench unavailable."}
 	}
-	ctx = team.WithPhoneTunnel(team.WithPhoneDevice(ctx, peer.DeviceID), peer.TunnelID)
+	ctx = peer.WithPhoneIdentity(ctx)
 	return open(ctx, peer, func(host Team, control PhoneControl) (any, error) {
 		if method == "mobile.bot" {
 			return p.callTeam(ctx, params, host, true)
