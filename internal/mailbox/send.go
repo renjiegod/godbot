@@ -27,14 +27,7 @@ type ApprovedMessage struct {
 }
 
 func PrepareApprovedMessage(from string, draft Draft, attempt uuid.UUID) (ApprovedMessage, error) {
-	if attempt == uuid.Nil || !smtpAddress(from) {
-		return ApprovedMessage{}, ErrInvalidDraft
-	}
-	raw, recipients, err := textMessage(from, draft, DeliveryMessageID(attempt))
-	if err != nil {
-		return ApprovedMessage{}, err
-	}
-	return ApprovedMessage{from: from, recipients: recipients, raw: raw}, nil
+	return PrepareWithExtras(from, draft, attempt, Extras{}, false)
 }
 
 func DeliveryMessageID(attempt uuid.UUID) string { return attempt.String() + "@godbot.invalid" }

@@ -58,6 +58,7 @@ type Binding struct {
 	ACPProfileKey string
 	desktopTools  []llm.ToolSchema
 	phoneScope    string
+	searchMode    string
 }
 
 // ExecutorConfig wires an Executor.
@@ -78,8 +79,9 @@ type ExecutorConfig struct {
 	// BeforeACPPrompt durably arms one strict ACP attempt and saves its binding.
 	BeforeACPPrompt func(ctx context.Context, sessionID string, turn int64, record Record) error
 	// Tools are the session's tools; the team server offers those TeamTool names.
-	Tools    agent.Toolset
-	TeamTool func(name string) bool
+	Tools      agent.Toolset
+	TeamTool   func(name string) bool
+	SearchMode func(sessionID string) string
 	// PhoneStatus admits a direct owner prompt to a status-only endpoint
 	// when no grant has been bound to the turn.
 	PhoneStatus func(sessionID string, claimed []llm.Message) bool
@@ -260,6 +262,7 @@ func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (
 			b.phoneScope = phoneStatusScope
 		}
 	}
+	b.searchMode = x.searchForBinding(step.SessionID, b)
 	var desktopTools, localTools []agent.Tool
 	for _, tool := range x.desktopToolsForStep(step, b) {
 		if tool.Definition().Name == agent.DesktopWindowToolName {
@@ -271,7 +274,7 @@ func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (
 	}
 	end, err := x.cfg.Loop.ExternalStep(ctx, step, agent.External{
 		Provider: b.Route, Model: b.Model, Effort: b.Effort,
-		DesktopTools: desktopTools, LocalTools: localTools,
+		DesktopTools: desktopTools, LocalTools: localTools, WebSearch: b.searchMode,
 		Open: func(ctx context.Context, messages []llm.Message) (llm.Stream, error) {
 			return x.open(ctx, step.SessionID, step.Turn, step.Number == 1, claimed, b, messages)
 		},
@@ -832,6 +835,41 @@ func (x *Executor) mcpOf(server *TeamServer) *MCP {
 	return m
 }
 
+// Ordinary mobile chats have a status-only phone endpoint. Only an active
+// phone action grant or sandbox excludes search. Native Codex and Claude
+// own search by default. ACP may explicitly report its absence on initialize.
+func (x *Executor) searchForBinding(sid string, b Binding) string {
+	if x.cfg.SearchMode == nil || b.Sandbox != nil || (b.phoneScope != "" && b.phoneScope != phoneStatusScope) {
+		return ""
+	}
+	mode := x.cfg.SearchMode(sid)
+	switch mode {
+	case "on":
+		return mode
+	case "auto":
+		if def, known := Lookup(b.Route, x.cfg.Runner.custom()); known && def.Kind == KindACP {
+			return mode
+		}
+	}
+	return ""
+}
+
+// Check both discovery and actual calls against the current setting and
+// admitted endpoint. A cached tool list is never a grant.
+func (x *Executor) offersWebSearch(sid, scope string) bool {
+	if x.cfg.SearchMode == nil || scope == "" {
+		return false
+	}
+	mode := x.cfg.SearchMode(sid)
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	active := x.scopedServers[sid]
+	if active.server == nil || active.key != scope || active.searchMode != mode {
+		return false
+	}
+	return mode == "on" || mode == "auto" && active.server.needsSearch.Load()
+}
+
 func (x *Executor) teamTools(sessionID, scope string) []llm.ToolSchema {
 	out := x.desktopToolSchemas(sessionID, scope)
 	if x.cfg.Tools == nil {
@@ -852,7 +890,11 @@ func (x *Executor) teamTools(sessionID, scope string) []llm.ToolSchema {
 			!(schema.Name == "phone_status" && strings.HasSuffix(scope, "\x00phone:"+phoneStatusScope)) {
 			continue
 		}
-		if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
+		if schema.Name == "web_search" {
+			if !x.offersWebSearch(sessionID, scope) {
+				continue
+			}
+		} else if x.cfg.TeamTool != nil && !x.cfg.TeamTool(schema.Name) {
 			continue
 		}
 		if x.cfg.Bridge != nil {

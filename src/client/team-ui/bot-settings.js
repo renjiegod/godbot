@@ -221,6 +221,31 @@ function BotSkillsCard({ bot, readOnly, actions, run }) {
     }, h('span', { className: 'bt-bs-label' }, t('Refresh skills'))))
 }
 
+const WEB_SEARCH = {
+  auto: ['Automatic', 'Use the Agent’s search first. Godbot provides search when the Agent has none.'],
+  on: ['Always on', 'Offer Godbot search even when the Agent has its own search.'],
+  off: ['Off', 'Turn off Godbot search. The Agent can still use its own search.'],
+}
+
+function BotWebSearch({ bot, readOnly, actions, run }) {
+  const [saving, setSaving] = useState(false)
+  const inFlight = useRef(false)
+  const mode = bot.webSearchMode
+  const change = async webSearchMode => {
+    if (readOnly || inFlight.current || mode === webSearchMode || !Object.hasOwn(WEB_SEARCH, webSearchMode)) return
+    inFlight.current = true
+    setSaving(true)
+    try { await run(actions.updateBot(bot.id, { webSearchMode })) }
+    finally { inFlight.current = false; setSaving(false) }
+  }
+  return h(Card, null,
+    h(Row, { label: t('Godbot web search'), hint: t(WEB_SEARCH[mode][1]) },
+      h('select', {
+        className: 'bt-select', value: mode, disabled: Boolean(readOnly || saving),
+        'aria-label': t('Godbot web search'), onChange: event => change(event.target.value),
+      }, Object.entries(WEB_SEARCH).map(([value, [label]]) => h('option', { key: value, value }, t(label))))))
+}
+
 export function BotRuntimeSettings({ bot, roster, actions, run }) {
   return [
     actions.godbot.sandboxBinding(bot, roster, actions),
@@ -228,6 +253,8 @@ export function BotRuntimeSettings({ bot, roster, actions, run }) {
     roster.agentRoutingAvailable
       ? h(BotRoutingSettings, { key: 'agent-routing', bot, roster, actions, Card, Row })
       : h(BotFailoverSettings, { key: 'failover', bot, roster, actions, Card, Row }),
+    Object.hasOwn(WEB_SEARCH, bot.webSearchMode)
+      ? h(BotWebSearch, { key: 'web-search-' + bot.id, bot, readOnly: roster.readOnly, actions, run }) : null,
     Array.isArray(bot.disabledSkills)
       ? h(BotSkillsCard, { key: 'skills-' + bot.id, bot, readOnly: roster.readOnly, actions, run }) : null,
     h(BotCapabilitiesCard, { key: 'capabilities', bot, roster, actions, run, Card, SwitchRow }),

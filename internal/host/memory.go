@@ -42,11 +42,15 @@ const (
 
 // memoryStore is the host's side of the memory library.
 type memoryStore struct {
-	r          *Runtime
-	lib        *memory.Store
-	reviewing  sync.Map
-	stopReview context.CancelFunc
-	worker     sync.WaitGroup
+	r           *Runtime
+	lib         *memory.Store
+	reviewing   sync.Map
+	stopReview  context.CancelFunc
+	worker      sync.WaitGroup
+	workerCtx   context.Context
+	summariesMu sync.Mutex
+	summaries   map[string]summaryJob
+	complete    func(context.Context, reviewTarget, string, string) (string, error)
 
 	mu      sync.Mutex
 	reports map[string]memoryReport
@@ -56,6 +60,9 @@ type memoryStore struct {
 
 func newMemoryStore(r *Runtime) *memoryStore {
 	m := &memoryStore{r: r, news: map[string]map[string]any{}, reports: map[string]memoryReport{}}
+	m.workerCtx, m.stopReview = context.WithCancel(r.ctx)
+	m.summaries = map[string]summaryJob{}
+	m.complete = m.modelText
 	m.lib = memory.New(memory.Config{
 		Root:  filepath.Join(r.home.Dir, "memory"),
 		Now:   r.cfg.Now,
@@ -1006,7 +1013,8 @@ func (m *memoryStore) view(body map[string]any) (map[string]any, error) {
 		limits[tag] = m.lib.MainLimit(p.scopes[tag])
 		keys[tag] = p.scopes[tag].Key()
 	}
-	input := []any{m.r.uiLanguage()}
+	language := m.r.uiLanguage()
+	input := []any{language}
 	for _, tag := range p.tags {
 		input = append(input, linesFor(loaded[tag]))
 	}
@@ -1039,8 +1047,9 @@ func (m *memoryStore) view(body map[string]any) (map[string]any, error) {
 	if places == nil {
 		places = []any{}
 	}
-	out["limits"], out["summary"], out["fresh"], out["summarizing"] = limits, summary, fresh, false
-	out["tidy"], out["keys"], out["places"], out["error"] = m.tidyView(p), keys, places, nil
+	out["limits"], out["summary"], out["fresh"] = limits, summary, fresh
+	out["tidy"], out["keys"], out["places"] = m.tidyView(p), keys, places
+	out["summarizing"], out["error"] = m.summaryState(p, loaded, language, hash, body["regenerate"] == true, body["summarize"] == true && !fresh, len(entries) > 0)
 	return out, nil
 }
 
@@ -1138,6 +1147,9 @@ func (m *memoryStore) endpoint(ctx context.Context, endpoint string, body map[st
 		if p.kind == "section" {
 			return nil, refused("This operation is unavailable for section memory")
 		}
+		if endpoint == "memory-ask" {
+			return m.askPanel(ctx, p, str(body["text"]))
+		}
 		if err := m.panelChange(p, endpoint, body); err != nil {
 			return nil, err
 		}
@@ -1180,9 +1192,11 @@ func (m *memoryStore) panelChange(p memoryPanel, endpoint string, body map[strin
 		return m.lib.Restore(scopes, str(body["id"]), func(scope memory.Scope) string { return m.labelOf(scope, "") }, m.entryProblem,
 			func(scope memory.Scope) error { return m.writable(scope, user)() })
 	case "memory-tidy-undo":
-		return refused("There is no tidy to undo.")
-	case "memory-ask":
-		return refused("Asking the memory runs on a later Godbot host; edit the entries directly.")
+		scope, ok := p.scopes[str(body["scope"])]
+		if !ok {
+			return refused("Unknown memory scope")
+		}
+		return m.lib.UndoTidy(scope, str(body["batch"]), m.writable(scope, user))
 	}
 	return refused("Unknown memory operation.")
 }

@@ -24,6 +24,7 @@ type Ego struct {
 	executable string
 	name       string
 	space      int
+	label      string
 	closed     bool
 }
 
@@ -44,7 +45,7 @@ func LaunchEgo(ctx context.Context, executable string) (*Ego, error) {
 	if executable == "" {
 		return nil, errors.New("请先安装 Ego Browser")
 	}
-	e := &Ego{executable: executable, name: "Godbot " + uuid.NewString()}
+	e := &Ego{executable: executable, name: "Godbot " + uuid.NewString(), label: "p1"}
 	err := e.run(ctx, "open", nil, &e.space)
 	if err != nil || e.space <= 0 {
 		// Cancellation can land after task creation but before the receipt.
@@ -129,7 +130,7 @@ func (e *Ego) run(ctx context.Context, operation string, args, target any) error
 	if e.closed {
 		return ErrDisconnected
 	}
-	request, err := json.Marshal(fields{"operation": operation, "name": e.name, "space": e.space, "args": args})
+	request, err := json.Marshal(fields{"operation": operation, "name": e.name, "space": e.space, "args": args, "label": e.label})
 	if err != nil {
 		return err
 	}
@@ -221,7 +222,30 @@ async function run() {
     await task.finish({ keep: [] });
     return {};
   }
-  const page = (await task.pages()).find((item) => item.label === "p1");
+  const pages = await task.pages();
+  if (operation === "tabs") {
+    const tabs = [];
+    for (const item of pages) {
+      const url = await item.url();
+      if (!item.label || !webPage(url)) continue;
+      const title = await item.evaluate(() => document.title.slice(0,300));
+      tabs.push({targetId:item.label,title,url,current:item.label===request.label});
+    }
+    return {result:tabs};
+  }
+  if (operation === "tab") {
+    const tab = pages.find(item => item.label === args.label);
+    if (!tab || !webPage(await tab.url())) return {error:"switch"};
+    if (args.close) {
+      if (pages.length < 2) return {error:"switch"};
+      if (typeof tab.close === "function") await tab.close();
+      else await tab.cdp("Page.close");
+    } else {
+      await tab.cdp("Page.bringToFront");
+    }
+    return {};
+  }
+  const page = pages.find((item) => item.label === request.label);
   if (!page) {
     await task.finish({ keep: [] });
     return { error: "missing" };
@@ -232,6 +256,8 @@ async function run() {
   }
   if (!webPage(await page.url())) return { error: "address" };
   switch (operation) {
+    case "cdp":
+      return {result:await page.cdp(args.method, args.params || {})};
     case "page": {
       const { frameTree: { frame } } = await page.cdp("Page.getFrameTree");
       const content = await page.evaluate((withText) => ({

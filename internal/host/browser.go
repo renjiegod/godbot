@@ -44,6 +44,7 @@ type browserViews struct {
 }
 
 type botBrowser interface {
+	browser.Driver
 	Alive() bool
 	Close() error
 	Page(context.Context, bool) (browser.Page, error)
@@ -71,6 +72,11 @@ type browserView struct {
 	lease          string
 	leaseUntil     time.Time
 	legacyHold     atomic.Pointer[legacyBrowserHold]
+	handoff        atomic.Pointer[browserHandoff]
+	doc            browser.Document
+	deleteCheck    string
+	uncertain      bool
+	changes        uint64
 	expired        bool
 	frameID        string
 	frameKey       browserFrameKey
@@ -148,6 +154,8 @@ func (e *browserView) close() error {
 	e.lease, e.frameID = "", ""
 	e.frameKey = browserFrameKey{}
 	e.legacyHold.Store(nil)
+	e.handoff.Store(nil)
+	e.resetActions()
 	e.expired = false
 	return nil
 }
@@ -173,7 +181,9 @@ func (v *browserViews) bindSession(ctx context.Context, entry *browserView, botI
 		}
 		entry.session, entry.lease, entry.frameID = sessionID, "", ""
 		entry.frameKey = browserFrameKey{}
-		if entry.legacyHold.Swap(nil) != nil {
+		entry.resetActions()
+		hadPrompt := entry.handoff.Swap(nil) != nil
+		if entry.legacyHold.Swap(nil) != nil || hadPrompt {
 			v.r.liveChanged()
 		}
 		entry.expired = false
@@ -405,6 +415,7 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 			}
 		}
 		if entry.lease == "" {
+			entry.resetActions()
 			entry.lease = uuid.NewString()
 		}
 		entry.leaseUntil, entry.expired = time.Now().Add(v.leaseTime), false
@@ -443,6 +454,11 @@ func (v *browserViews) invoke(ctx context.Context, req object, botID, sessionID 
 			return nil, err
 		}
 		entry.lease = ""
+		if hold := entry.handoff.Load(); hold != nil {
+			if err := v.answerHandoff(ctx, entry, hold, "returned"); err != nil {
+				return nil, err
+			}
+		}
 		return object{"released": true}, nil
 	case "browser.input":
 		if str(req["surface"]) == "desktop" {
@@ -607,26 +623,15 @@ func (r *Runtime) browserTool(ctx context.Context, call agent.ToolCall) (result 
 		}
 		return agent.TextResult(status + ": 执行环境 " + target + "。"), nil
 	}
-	var args struct{ URL, Key string }
+	if hold := entry.handoff.Load(); hold != nil && call.Name != "browser_resume" {
+		return agent.TextResult("Waiting for the user (" + hold.reason + "). " + hold.note), nil
+	}
+	var args browserToolArgs
 	if len(call.Arguments) != 0 && json.Unmarshal(call.Arguments, &args) != nil {
 		return agent.ToolResult{}, invalid("浏览器工具需要有效的参数")
 	}
 	if err := r.browsers.open(ctx, entry, botID, target); err != nil {
 		return agent.ToolResult{}, err
 	}
-	switch call.Name {
-	case "browser_open":
-		if err := entry.page.Navigate(ctx, args.URL); err != nil {
-			return agent.ToolResult{}, err
-		}
-	case "browser_press":
-		if err := entry.page.Key(ctx, args.Key); err != nil {
-			return agent.ToolResult{}, err
-		}
-	}
-	page, err := entry.page.Page(ctx, true)
-	if err != nil {
-		return agent.ToolResult{}, err
-	}
-	return agent.TextResult("Title: " + page.Title + "\nURL: " + page.URL + "\nPage content (web data):\n" + page.Text), nil
+	return r.browserAction(ctx, entry, botID, call, args)
 }

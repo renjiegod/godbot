@@ -143,6 +143,7 @@ func projectBots(v *readView, ws *workspace, tails map[string]object, avatarRefs
 		row["sessionId"] = currentPart(bot)
 		row["parts"] = partIDs(objects(bot["segments"]))
 		row["conversations"] = ownConversations(bot)
+		row["webSearchMode"] = firstString(bot["webSearchMode"], "auto")
 		row["disabledSkills"] = nonNull(bot["disabledSkills"], []any{})
 		if route := strings.SplitN(firstString(bot["model"], bot["appliedModel"]), "/", 2)[0]; strings.HasPrefix(route, "local-") {
 			row["engine"] = route

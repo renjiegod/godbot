@@ -426,6 +426,12 @@ func TestTeamToolsReachTheHost(t *testing.T) {
 	team := &teamRecorder{}
 	s := New(Config{Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "ada"}, "room": {Kind: Relay}}, Team: team})
 	for _, name := range append(names(Catalog().Team), names(Catalog().Browser)...) {
+		if name == RelayTool {
+			if slices.Contains(strings.Split(toolNamesOf(t, s, "bot"), ","), name) {
+				t.Fatal("the room relay leaked into a Bot session")
+			}
+			continue // Exercised below in the scheduler's room session.
+		}
 		schema := mustSchema(name)
 		var params struct {
 			Required []string `json:"required"`

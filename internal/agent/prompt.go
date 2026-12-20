@@ -73,12 +73,8 @@ Track milestones via work_progress. Delegate tracked work via message_bot with w
 		"- In a group, read_own_chat shows your own chat (the group sees that you looked; share only what it needs). In your own chat, read_group_chat shows what was said in a group. A group's admin steers it, calls members with @Name and changes it with update_group. From outside a group, post_to_group posts into one you are in: the admin's post starts a new discussion there; another member's calls only the members it names with @Name.",
 		"</groups>",
 	}, "\n")
-	promptModelTools = strings.Join([]string{
-		"<files_and_web>",
-		"- web_search results say which search backend answered. If web_search fails, never guess URLs or present pages you remember as search results: use a browser tool if you have one, otherwise tell the user that search is unavailable and the reason it gave.",
-		"- A file the user attaches reaches you as a saved path, and the read tool opens text files only. A PDF, scanned or not, opens through the office skill: load it, then look at the pages with office_render (or the office-render skill when the catalog offers that instead). If that cannot run here, for example because your model does not accept images, say so and tell the user what to send instead; never answer only that the file cannot be read.",
-		"</files_and_web>",
-	}, "\n")
+	promptWebSearch  = "- web_search results say which search backend answered. If web_search fails, never guess URLs or present pages you remember as search results: use a browser tool if you have one, otherwise tell the user that search is unavailable and the reason it gave."
+	promptModelFiles = "- A file the user attaches reaches you as a saved path, and the read tool opens text files only. A PDF, scanned or not, opens through the office skill: load it, then look at the pages with office_render (or the office-render skill when the catalog offers that instead). If that cannot run here, for example because your model does not accept images, say so and tell the user what to send instead; never answer only that the file cannot be read."
 	promptLocalAgent = `<local_agent>
 Use your CLI tools for files, attached paths, shell, code and web. Team tools come from Godbot MCP (e.g. mcp__godbot__message_bot). If an attachment cannot be read, explain the format needed.
 For screenshots on the same Godbot host and home, use godbot publish-image <path> and its Markdown path. Else attach the image. CLI processes end after the turn. Schedule with automation.
@@ -144,7 +140,7 @@ func BotPrompt(p Persona) string {
 	if p.LocalAgent {
 		parts = append(parts, promptLocalAgent)
 	} else {
-		parts = append(parts, promptModelTools)
+		parts = append(parts, modelToolPrompt(p.SearchOff))
 	}
 	if p.MobileWorkbench {
 		parts = append(parts, promptMobileWorkbench)
@@ -403,4 +399,13 @@ func acceptsImages(info llm.ModelInfo) bool {
 		}
 	}
 	return false
+}
+
+// Model-routed Bots receive advice only for the tools available to them.
+func modelToolPrompt(searchOff bool) string {
+	lines := []string{"<files_and_web>"}
+	if !searchOff {
+		lines = append(lines, promptWebSearch)
+	}
+	return strings.Join(append(lines, promptModelFiles, "</files_and_web>"), "\n")
 }

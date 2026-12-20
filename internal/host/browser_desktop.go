@@ -104,7 +104,7 @@ func (r *Runtime) desktopTool(ctx context.Context, call agent.ToolCall) (agent.T
 		if err := r.browsers.bindSession(ctx, entry, botID, call.SessionID); err != nil {
 			return err
 		}
-		if entry.lease != "" {
+		if entry.lease != "" || entry.handoff.Load() != nil {
 			return refused(browserTaken)
 		}
 		return nil

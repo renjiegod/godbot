@@ -213,6 +213,11 @@ async function main() {
   install(APK)
   shell(`pm clear ${PACKAGE}`)
   shell(`pm grant ${PACKAGE} android.permission.POST_NOTIFICATIONS`)
+  // This driver matches English labels. Set only the disposable app's locale
+  // after clearing it, before the pairing link launches it for the first time.
+  if (Number(shell('getprop ro.build.version.sdk')) >= 33) {
+    shell(`cmd locale set-app-locales ${PACKAGE} --locales en-US`)
+  }
   adb(['reverse', `tcp:${port}`, `tcp:${port}`])
   const { uri } = await control('/pair', {})
   openUrl(uri)
@@ -270,7 +275,8 @@ async function main() {
     const bot = await channel('create-bot', { name, sectionId: section.id })
     const chat = () => channel('chat', { botId: bot.id })
     const activeBot = async () => (await state()).bots.find(entry => entry.id === bot.id)
-    const first = (await activeBot()).sessionId
+    const initial = await activeBot()
+    const first = initial.sessionId
     const firstMessage = `First session ${TAG}`
     const secondMessage = `Second session ${TAG}`
     const waitIdle = sessionId => until(state, team => team.partsRunning?.[sessionId] !== true && team.newSessions?.[bot.id] !== 'opening', 'the session done opening and running')
@@ -309,6 +315,29 @@ async function main() {
       tap(await waitFor(byId('bot-session-copy'), 'the conversation ID copy button'))
       await waitFor(nodes => byId('bot-session-copy')(nodes)?.desc === 'Session ID copied', 'the conversation ID copied')
       r.read += ', conversation ID shown and copied'
+      // The host sends the effective mode even for a newly created Bot.
+      // Older hosts omit the field and the app hides the control.
+      if (initial.webSearchMode !== undefined) {
+        if (initial.webSearchMode !== 'auto') throw new Error('A new Bot must default to automatic Godbot web search')
+        const option = pattern => nodes => nodes.find(node =>
+          (node.clickable || node.cls.endsWith('RadioButton')) && pattern.test(node.desc || node.text))
+        const on = option(/^(?:Always on|始终开启)(?:$|[\s,，])/i)
+        const off = option(/^(?:Off|关)(?:$|[\s,，]+(?:Turn off Godbot search|关闭 Godbot 搜索))/i)
+        tap(await scrollTo(on, 'Godbot web search Always on'))
+        await until(activeBot, value => value?.webSearchMode === 'on', 'Android enabled Godbot web search on Web')
+        await waitFor(nodes => on(nodes)?.checked, 'Android shows Always on selected')
+        shot('parity-search-on')
+        r.write += ', Android web search Always on confirmed through Web'
+        const before = await scrollTo(off, 'Godbot web search Off')
+        if (before.checked) throw new Error('Android showed Off while the host had search enabled')
+        await channel('update-bot', { id: bot.id, webSearchMode: 'off' })
+        await until(activeBot, value => value?.webSearchMode === 'off', 'Web disabled Godbot web search')
+        await waitFor(nodes => off(nodes)?.checked, 'Android reflects the Web change to Off')
+        shot('parity-search-off')
+        r.read += ', Web search Off reflected on Android'
+      } else {
+        r.read += ', host has no web search setting'
+      }
       tap(await scrollTo(nodes => find(nodes, 'Read only'), 'the host Read only permission'))
       await until(activeBot, value => value?.permission === 'read-only', 'the Android permission change on Web')
       r.write += ', Android permission change confirmed through Web'

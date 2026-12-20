@@ -30,6 +30,16 @@ async function checkBotCapabilities(host, worker) {
     await card.getByRole('heading', { name: '能力', exact: true }).waitFor()
   }
   await openBot(worker.name)
+  const currentWorker = async () => (await state()).bots.find(bot => bot.id === worker.id)
+  if ((await currentWorker()).webSearchMode !== undefined) {
+    const search = details.getByRole('combobox', { name: 'Godbot 联网搜索' })
+    assert.equal(await search.inputValue(), 'auto')
+    for (const mode of ['off', 'on', 'auto']) {
+      await search.selectOption(mode)
+      await until(async () => (await currentWorker()).webSearchMode === mode, 'host saved Godbot search mode ' + mode)
+      assert.equal((await state()).bots.find(bot => bot.id === peer.id).webSearchMode, 'auto')
+    }
+  }
   await details.getByRole('button', { name: '编辑 Bot 形象', exact: true }).click()
   const avatar = details.getByRole('dialog').filter({ has: page.getByRole('button', { name: '黄', exact: true }) })
   await avatar.getByRole('button', { name: '黄', exact: true }).click()

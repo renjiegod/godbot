@@ -113,6 +113,7 @@ type Routes interface {
 
 // Persona is what the system prompt says of a session's owner.
 type Persona struct {
+	SearchOff       bool
 	Name            string
 	Role            string
 	Instructions    string

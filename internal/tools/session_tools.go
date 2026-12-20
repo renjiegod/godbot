@@ -1,7 +1,7 @@
 package tools
 
-// The small dsh built-ins: todo_write, present, working_directory,
-// plugin_manager and the MCP resource tools.
+// The small dsh built-ins: todo_write, present, working_directory
+// and the MCP resource tools.
 
 import (
 	"context"
@@ -129,27 +129,6 @@ func (s *Set) workingDirectory(ctx context.Context, call agent.ToolCall) (agent.
 		cwd = target
 	}
 	return agent.ToolResult{Content: textBlocks(cwd), Meta: mustJSON(map[string]string{"cwd": cwd})}, nil
-}
-
-// pluginManager is plugin_manager: every action needs danger-full-access for
-// the call, then the host's plugin service.
-func (s *Set) pluginManager(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
-	if err := decode(mustSchema("plugin_manager"), call, nil); err != nil {
-		return agent.ToolResult{}, err
-	}
-	if s.cfg.Plugins == nil {
-		return agent.ToolResult{}, toolError("ToolContextUnavailableError", CodeUnavailable, "plugin management is not available in this host")
-	}
-	mode, _, err := s.presets.Effective(ctx, call.SessionID)
-	if err != nil {
-		return agent.ToolResult{}, err
-	}
-	approve := func(ctx context.Context, reason string) (Outcome, error) { return s.ask(ctx, call, reason) }
-	justification := "plugin_manager " + string(call.Arguments) + ". Profile changes persist across sessions; installed Host code runs outside the workspace sandbox."
-	if _, err := Escalate(ctx, DangerFullAccess, mode, justification, "plugin management operation", approve); err != nil {
-		return agent.ToolResult{}, err
-	}
-	return s.cfg.Plugins.Run(ctx, call)
 }
 
 // resourceTool is list_mcp_resources, list_mcp_resource_templates and

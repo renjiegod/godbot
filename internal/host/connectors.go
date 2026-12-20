@@ -693,7 +693,7 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 			out.Tools = append(out.Tools, h.mailSearchTool(), h.mailReadTool())
 		}
 		if write {
-			out.Tools = append(out.Tools, h.mailDraftTool())
+			out.Tools = append(out.Tools, h.mailDraftTool(), h.mailUpdateTool())
 			if !info.Local && (teamView{h.r}).Owner(sessionID).Kind == turns.PrivateChat {
 				out.Tools = append(out.Tools, h.mailSendTool())
 			}
@@ -734,7 +734,7 @@ func (h *connectorHub) Connector(ctx context.Context, sessionID string) (tools.C
 
 // isTool reports a name of a mounted connector's tool.
 func (h *connectorHub) isTool(name string) bool {
-	if name == mailSearchName || name == mailReadName || name == mailDraftName || name == mailSendName {
+	if name == mailUpdateName || name == mailSearchName || name == mailReadName || name == mailDraftName || name == mailSendName {
 		return true
 	}
 	h.mu.Lock()

@@ -22,8 +22,9 @@ func acpPreparationFailure(err error, signIn string) error {
 }
 
 type scopedTeamServer struct {
-	key    string
-	server *TeamServer
+	key        string
+	searchMode string
+	server     *TeamServer
 }
 
 func (x *Executor) serverForBinding(sessionID string, b Binding) (*TeamServer, error) {
@@ -48,7 +49,7 @@ func (x *Executor) serverForBinding(sessionID string, b Binding) (*TeamServer, e
 	}
 	server, err := x.startTeamServer(sessionID, key)
 	if err == nil {
-		x.scopedServers[sessionID] = scopedTeamServer{key: key, server: server}
+		x.scopedServers[sessionID] = scopedTeamServer{key: key, server: server, searchMode: b.searchMode}
 	}
 	x.mu.Unlock()
 	if err == nil && prior.server != nil {

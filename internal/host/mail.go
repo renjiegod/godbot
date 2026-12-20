@@ -31,6 +31,7 @@ type mailAccount struct {
 	SMTP             mailbox.Server `json:"smtp"`
 	CreatedAt        int64          `json:"createdAt"`
 	PasswordRevision string         `json:"passwordRevision,omitempty"`
+	GoogleWrite      bool           `json:"googleWrite,omitempty"`
 	GoogleRevision   string         `json:"googleRevision,omitempty"`
 	Error            string         `json:"error,omitempty"`
 }
@@ -146,12 +147,14 @@ func (h *connectorHub) mailCapabilities(saved object) (read, write bool) {
 	accounts := configuredMail(saved)
 	for _, account := range accounts {
 		if account.Auth == "google" {
-			read = read || h.mailAccountReady(account, accounts)
+			ready := h.mailAccountReady(account, accounts)
+			read = read || ready
+			write = write || (ready && account.GoogleWrite && account.GoogleRevision != "")
 		} else if _, ok := h.mailPassword(account, accounts); ok {
 			return true, true
 		}
 	}
-	return read, false
+	return read, write
 }
 
 func (h *connectorHub) mailAccountReady(account mailAccount, accounts []mailAccount) bool {
@@ -173,6 +176,9 @@ func (h *connectorHub) mailView(saved object) object {
 	rows := make([]any, 0, len(accounts))
 	for _, account := range accounts {
 		row := object{"id": account.ID, "address": account.Address, "provider": account.Provider, "auth": account.Auth, "state": "off"}
+		if account.Auth == "google" {
+			row["googleWrite"] = account.GoogleWrite
+		}
 		if account.Error != "" {
 			row["state"], row["error"] = "error", account.Error
 		} else if h.mailAccountReady(account, accounts) {
@@ -180,7 +186,7 @@ func (h *connectorHub) mailView(saved object) object {
 		}
 		rows = append(rows, row)
 	}
-	return object{"accounts": rows, "google": h.googleMailEnabled(), "offFor": anyList(strs(mail["offFor"])),
+	return object{"accounts": rows, "google": h.googleMailEnabled(), "googleWriteAvailable": h.googleMailEnabled(), "offFor": anyList(strs(mail["offFor"])),
 		"rulesAvailable": false, "allowedRecipients": anyList(strs(mail["allowedRecipients"])), "noDraftFor": anyList(strs(mail["noDraftFor"]))}
 }
 
@@ -539,8 +545,24 @@ func (h *connectorHub) mailDraft(ctx context.Context, call agent.ToolCall) (agen
 	if !ok {
 		return agent.TextResult("Name a connected mailbox account."), nil
 	}
+	if !h.mailWritable(ctx, call.SessionID) {
+		return agent.TextResult("This conversation is read-only."), nil
+	}
+	if mailDraftHasSecret(args.Draft, h.mailRedactor()) {
+		return agent.TextResult("Remove stored credentials from the message."), nil
+	}
 	if account.Auth == "google" {
-		return agent.TextResult("This Google mailbox supports search and read. Save drafts in Gmail."), nil
+		if !account.GoogleWrite {
+			return agent.TextResult(gmailReadOnly), nil
+		}
+		raw, err := mailbox.GmailDraft(account.Address, args.Draft)
+		if err != nil {
+			return agent.TextResult("Invalid draft fields."), nil
+		}
+		if err := h.gmailPost(ctx, account, "/drafts", object{"message": object{"raw": raw}}); err != nil {
+			return agent.TextResult("Could not confirm the draft was saved. Check the Drafts folder before trying again."), nil
+		}
+		return agent.TextResult("Draft saved in Gmail. It was not sent."), nil
 	}
 	password, ok := h.mailPassword(account, accounts)
 	if !ok {

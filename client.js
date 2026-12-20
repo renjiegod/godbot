@@ -15951,6 +15951,17 @@ var init_i18n = __esm({
       "GitHub sign-in expired. Try again.": "GitHub 登录已过期，请重试。",
       "Could not start signing in with GitHub.": "无法开始 GitHub 登录。",
       "Could not finish signing in with GitHub.": "无法完成 GitHub 登录。",
+      "Godbot web search": "Godbot 联网搜索",
+      "Automatic": "自动",
+      "Always on": "始终开启",
+      "Use the Agent’s search first. Godbot provides search when the Agent has none.": "优先使用 Agent 自带搜索。直连模型或 Agent 明确没有搜索能力时，由 Godbot 提供搜索。",
+      "Offer Godbot search even when the Agent has its own search.": "即使 Agent 有自带搜索，也提供 Godbot 搜索。",
+      "Turn off Godbot search. The Agent can still use its own search.": "关闭 Godbot 搜索。Agent 仍可使用自带搜索。",
+      "Allow Gmail changes": "允许修改 Gmail 邮件",
+      "Allow Bots to save drafts, mark and move mail. Each send still needs your approval.": "允许 Bot 保存草稿、标记和移动邮件。每次发信仍需你批准。",
+      "Connected · Read only": "已连接 · 只读",
+      "Connected · Read and write": "已连接 · 可读写",
+      "Reply to {subject} (UID {uid})": "回复「{subject}」（UID {uid}）",
       "Sign in with Google": "使用 Google 登录",
       "Add account": "添加账户",
       "Add an account": "添加账户",
@@ -39327,11 +39338,43 @@ function BotSkillsCard({ bot, readOnly, actions, run: run2 }) {
     }, (0, import_react38.createElement)("span", { className: "bt-bs-label" }, t("Refresh skills")))
   );
 }
+function BotWebSearch({ bot, readOnly, actions, run: run2 }) {
+  const [saving, setSaving] = (0, import_react38.useState)(false);
+  const inFlight = (0, import_react38.useRef)(false);
+  const mode = bot.webSearchMode;
+  const change = async (webSearchMode) => {
+    if (readOnly || inFlight.current || mode === webSearchMode || !Object.hasOwn(WEB_SEARCH, webSearchMode)) return;
+    inFlight.current = true;
+    setSaving(true);
+    try {
+      await run2(actions.updateBot(bot.id, { webSearchMode }));
+    } finally {
+      inFlight.current = false;
+      setSaving(false);
+    }
+  };
+  return (0, import_react38.createElement)(
+    Card2,
+    null,
+    (0, import_react38.createElement)(
+      Row,
+      { label: t("Godbot web search"), hint: t(WEB_SEARCH[mode][1]) },
+      (0, import_react38.createElement)("select", {
+        className: "bt-select",
+        value: mode,
+        disabled: Boolean(readOnly || saving),
+        "aria-label": t("Godbot web search"),
+        onChange: (event) => change(event.target.value)
+      }, Object.entries(WEB_SEARCH).map(([value, [label2]]) => (0, import_react38.createElement)("option", { key: value, value }, t(label2))))
+    )
+  );
+}
 function BotRuntimeSettings({ bot, roster, actions, run: run2 }) {
   return [
     actions.godbot.sandboxBinding(bot, roster, actions),
     bot.agentRouting?.mode !== "auto" ? (0, import_react38.createElement)(RunModeCard, { key: "run-mode", bot, roster, actions, run: run2, Card: Card2 }) : null,
     roster.agentRoutingAvailable ? (0, import_react38.createElement)(BotRoutingSettings, { key: "agent-routing", bot, roster, actions, Card: Card2, Row }) : (0, import_react38.createElement)(BotFailoverSettings, { key: "failover", bot, roster, actions, Card: Card2, Row }),
+    Object.hasOwn(WEB_SEARCH, bot.webSearchMode) ? (0, import_react38.createElement)(BotWebSearch, { key: "web-search-" + bot.id, bot, readOnly: roster.readOnly, actions, run: run2 }) : null,
     Array.isArray(bot.disabledSkills) ? (0, import_react38.createElement)(BotSkillsCard, { key: "skills-" + bot.id, bot, readOnly: roster.readOnly, actions, run: run2 }) : null,
     (0, import_react38.createElement)(BotCapabilitiesCard, { key: "capabilities", bot, roster, actions, run: run2, Card: Card2, SwitchRow })
   ];
@@ -39432,7 +39475,7 @@ function BotManagementSettings({ bot, roster, actions, run: run2, onDeleted }) {
     )
   ];
 }
-var import_react38, capitalize, BOT_SETTINGS_CSS;
+var import_react38, capitalize, WEB_SEARCH, BOT_SETTINGS_CSS;
 var init_bot_settings = __esm({
   "src/client/team-ui/bot-settings.js"() {
     import_react38 = require("react");
@@ -39450,6 +39493,11 @@ var init_bot_settings = __esm({
     init_motion();
     init_i18n();
     capitalize = (word2) => word2[0].toUpperCase() + word2.slice(1);
+    WEB_SEARCH = {
+      auto: ["Automatic", "Use the Agent’s search first. Godbot provides search when the Agent has none."],
+      on: ["Always on", "Offer Godbot search even when the Agent has its own search."],
+      off: ["Off", "Turn off Godbot search. The Agent can still use its own search."]
+    };
     BOT_SETTINGS_CSS = `
 .bt-bs-row{min-height:48px}
 label.bt-bs-row{cursor:text}
@@ -39670,6 +39718,7 @@ function MailAccount({ account, actions, run: run2 }) {
   };
   const markId = `mail-${account.provider}`;
   const state = account.error ? "error" : account.state ?? "ready";
+  const connected = account.auth === "google" && typeof account.googleWrite === "boolean" ? account.googleWrite ? t("Connected · Read and write") : t("Connected · Read only") : t("Connected");
   return (0, import_react39.createElement)(
     "div",
     { className: "bt-connector", "data-state": state },
@@ -39681,7 +39730,7 @@ function MailAccount({ account, actions, run: run2 }) {
         "span",
         { className: "bt-connector-text" },
         (0, import_react39.createElement)("span", { className: "bt-connector-name" }, account.address),
-        (0, import_react39.createElement)("span", { className: "bt-connector-status" }, account.error ? hostText(account.error) : t(state === "off" ? "Not connected" : "Connected"))
+        (0, import_react39.createElement)("span", { className: "bt-connector-status" }, account.error ? hostText(account.error) : state === "off" ? t("Not connected") : connected)
       ),
       (0, import_react39.createElement)(
         "span",
@@ -39745,6 +39794,8 @@ function MailForm({ mail, actions, onClose }) {
   const chosen = fields.provider || guessProvider(fields.address) || "qq";
   const guide = MAIL_GUIDES[chosen];
   const google = chosen === "gmail" && mail?.google === true;
+  const canRequestWrite = google && mail.googleWriteAvailable === true;
+  const [googleWrite, setGoogleWrite] = (0, import_react39.useState)(false);
   const go2 = (task, done) => {
     if (busyRef.current) return;
     busyRef.current = true;
@@ -39760,7 +39811,7 @@ function MailForm({ mail, actions, onClose }) {
   const add = () => go2(() => actions.mailAccountAdd({ address: fields.address.trim(), password: fields.password, provider: chosen, imapHost: fields.imapHost.trim(), smtpHost: fields.smtpHost.trim() }), onClose);
   const signInWithGoogle = () => {
     const win = reserveWindow();
-    go2(() => actions.mailAccountAdd({ address: fields.address.trim(), google: true }).catch((failure) => {
+    go2(() => actions.mailAccountAdd({ address: fields.address.trim(), google: true, ...canRequestWrite && googleWrite ? { googleWrite: true } : {} }).catch((failure) => {
       win.close();
       throw failure;
     }), (view) => {
@@ -39777,7 +39828,10 @@ function MailForm({ mail, actions, onClose }) {
     (0, import_react39.createElement)(
       Segmented,
       { label: t("Provider"), value: chosen, className: "bt-mail-seg" },
-      PROVIDERS.map(([id, label2]) => (0, import_react39.createElement)("button", { key: id, type: "button", "aria-pressed": chosen === id, disabled: busy, onClick: () => set("provider", id) }, id === "other" ? t(label2) : label2))
+      PROVIDERS.map(([id, label2]) => (0, import_react39.createElement)("button", { key: id, type: "button", "aria-pressed": chosen === id, disabled: busy, onClick: () => {
+        setGoogleWrite(false);
+        set("provider", id);
+      } }, id === "other" ? t(label2) : label2))
     ),
     guide ? (0, import_react39.createElement)(
       "div",
@@ -39790,7 +39844,17 @@ function MailForm({ mail, actions, onClose }) {
         (0, import_react39.createElement)("button", { type: "button", className: "bt-connector-link", onClick: () => openPage(guide.help) }, t("Official help"))
       )
     ) : null,
-    input4("address", t("Email address"), { type: "email" }),
+    input4("address", t("Email address"), { type: "email", onChange: (e) => {
+      setGoogleWrite(false);
+      set("address", e.target.value);
+    } }),
+    canRequestWrite ? (0, import_react39.createElement)(SwitchRow, {
+      label: t("Allow Gmail changes"),
+      hint: t("Allow Bots to save drafts, mark and move mail. Each send still needs your approval."),
+      on: googleWrite,
+      disabled: busy,
+      onChange: setGoogleWrite
+    }) : null,
     (0, import_react39.createElement)("label", { className: "bt-q-field bt-secret-field" }, (0, import_react39.createElement)(MaskedInput, { value: fields.password, onChange: (value) => set("password", value), onEnter: add, label: t(guide?.label ?? "Password or app password"), disabled: busy })),
     chosen === "other" ? (0, import_react39.createElement)("div", { className: "bt-provider-pair" }, input4("imapHost", t("IMAP host")), input4("smtpHost", t("SMTP host"))) : null,
     error ? (0, import_react39.createElement)("div", { className: "bt-mail-error", role: "alert" }, hostText(error)) : null,
@@ -40059,6 +40123,7 @@ function mailFrom(request4, roster) {
 }
 function mailView(request4, roster, settled = false) {
   const from = mailFrom(request4, roster);
+  const reply = request4.replyTo ? t("Reply to {subject} (UID {uid})", { subject: request4.replySubject || "—", uid: request4.replyTo }) : "";
   const attachments = request4.attachmentDetails?.length ? t("Attachments: {names}", { names: request4.attachmentDetails.map((a3) => a3.size !== void 0 ? `${a3.name} (${humanSize(a3.size)})` : a3.name).join(", ") }) : "";
   const deliveryUnconfirmed = request4.status === "delivery-unknown";
   const done = deliveryUnconfirmed ? t("Delivery unconfirmed") : request4.status === "sent" ? t("Sent") : request4.status === "failed" ? t("Failed") : t("Send");
@@ -40081,6 +40146,7 @@ function mailView(request4, roster, settled = false) {
         cancelLabel: settled ? t("Discarded") : t("Discard"),
         fields
       },
+      reply ? { type: "text", tone: "muted", text: literal(reply) } : null,
       attachments ? { type: "text", tone: "muted", text: literal(attachments) } : null,
       deliveryNote ? { type: "text", tone: "muted", text: literal(deliveryNote) } : null
     ].filter(Boolean)

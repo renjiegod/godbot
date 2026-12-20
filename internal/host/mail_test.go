@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -60,13 +61,13 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 	listening := loopbackMailListener(t)
 	memory := imapmemserver.New()
 	user := imapmemserver.NewUser(testMailAddress, testMailPassword)
-	for _, folder := range []string{"INBOX", "Receipts", "Drafts"} {
+	for _, folder := range []string{"INBOX", "Receipts", "Drafts", "Trash"} {
 		if err := user.Create(folder, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
 	memory.AddUser(user)
-	s := imapserver.New(&imapserver.Options{InsecureAuth: true, NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+	s := imapserver.New(&imapserver.Options{InsecureAuth: true, Caps: imap.CapSet{imap.CapIMAP4rev1: {}, imap.CapMove: {}}, NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 		return memory.NewSession(), nil, nil
 	}})
 	go func() { _ = s.Serve(listening) }()
@@ -90,7 +91,7 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 	}
 	receipt := strings.Join([]string{
 		"From: colleague@example.test", "To: " + testMailAddress, "Cc: witness@example.test",
-		"Subject: Fixture receipt", "Date: Tue, 01 Dec 2026 01:02:03 +0000",
+		"Subject: Fixture receipt", "Message-ID: <receipt@example.test>", "Date: Tue, 01 Dec 2026 01:02:03 +0000",
 		"MIME-Version: 1.0", `Content-Type: multipart/mixed; boundary="fixture"`, "",
 		"--fixture", `Content-Type: text/plain; charset="UTF-8"`, "Content-Transfer-Encoding: base64", "",
 		base64.StdEncoding.EncodeToString([]byte("Synthetic café receipt.")),
@@ -99,6 +100,7 @@ func beginFixtureIMAP(t *testing.T) (*mailListener, imap.UID) {
 		base64.StdEncoding.EncodeToString([]byte("SYNTHETIC-ATTACHMENT-CONTENT")), "--fixture--", "",
 	}, "\r\n")
 	appendFixtureMail(t, client, "Receipts", strings.NewReader(receipt), nil)
+	appendFixtureMail(t, client, "Receipts", strings.NewReader("From: colleague@example.test\r\nTo: "+testMailAddress+"\r\nMessage-ID: <child@example.test>\r\nIn-Reply-To: <receipt@example.test>\r\nSubject: Re: Fixture receipt\r\n\r\nThread follow-up.\r\n"), nil)
 	if err := client.Logout().Wait(); err != nil {
 		t.Fatal(err)
 	}
@@ -377,26 +379,66 @@ func TestMailboxOwnerSetupAndBotSearch(t *testing.T) {
 		`{"uid":"1","folder":"Receipts","save_attachments":true}`,
 	} {
 		result, err = stale[mailReadName].Execute(ctx, agent.ToolCall{SessionID: allowedSession, Name: mailReadName, Arguments: json.RawMessage(args)})
-		if err != nil || !strings.Contains(string(mustJSON(result.Content)), "one message at a time") || imapListener.accepted.Load() != before+3 {
-			t.Fatal("mail_read attempted to request a thread or save attachments")
+		content := string(mustJSON(result.Content))
+		if err != nil || strings.Contains(content, "SYNTHETIC-ATTACHMENT-CONTENT") || !strings.Contains(content, "Fixture receipt") {
+			t.Fatalf("read with options failed: %s %v", content, err)
+		}
+		if strings.Contains(args, "thread") && !strings.Contains(content, "Thread follow-up.") {
+			t.Fatalf("thread omitted child %s", content)
+		}
+		if strings.Contains(args, "save_attachments") {
+			files, _ := filepath.Glob(filepath.Join(r.cwdFor(allowedSession), "mail-attachments-*", "01-receipt.txt"))
+			if len(files) != 1 {
+				t.Fatalf("no saved files %s", content)
+			}
+			data, err := os.ReadFile(files[0])
+			if err != nil || string(data) != "SYNTHETIC-ATTACHMENT-CONTENT" {
+				t.Fatalf("incorrect data %d %v", len(data), err)
+			}
 		}
 	}
+	if stale[mailUpdateName] == nil {
+		t.Fatal("missing mail_update")
+	}
+	update := agent.ToolCall{Name: mailUpdateName, SessionID: otherSession, Arguments: mustJSON(object{"uid": "1", "folder": "Receipts", "seen": true, "flagged": true})}
+	if _, err = stale[mailUpdateName].Execute(ctx, update); err == nil {
+		t.Fatal("stale mail update ignored changed grants")
+	}
+	update.SessionID = allowedSession
+	result, err = stale[mailUpdateName].Execute(ctx, update)
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Mail updated") {
+		t.Fatalf("update failed: %s %v", mustJSON(result.Content), err)
+	}
+	matches, err := mailbox.Search(ctx, testMailAddress, testMailPassword, accounts[0].IMAP, mailbox.Query{Folder: "Receipts", Limit: 2})
+	if err != nil || !slices.ContainsFunc(matches, func(m mailbox.Message) bool { return m.UID == 1 && m.Seen && m.Flagged }) {
+		t.Fatalf("flags not updated %v", err)
+	}
+	update.Arguments = mustJSON(object{"uid": "2", "folder": "Receipts", "move": "trash"})
+	result, err = stale[mailUpdateName].Execute(ctx, update)
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Mail updated") {
+		t.Fatalf("trash failed: %s %v", mustJSON(result.Content), err)
+	}
+	matches, err = mailbox.Search(ctx, testMailAddress, testMailPassword, accounts[0].IMAP, mailbox.Query{Folder: "Trash", Limit: 2})
+	if err != nil || len(matches) != 1 || matches[0].Subject != "Re: Fixture receipt" {
+		t.Fatalf("move failed: %v %v", matches, err)
+	}
+	before = imapListener.accepted.Load()
 	draft := agent.ToolCall{SessionID: otherSession, Name: mailDraftName,
 		Arguments: json.RawMessage(`{"to":"Receiver <receiver@example.test>","cc":"witness@example.test","bcc":"archive@example.test","subject":"Café draft","body":"First line\nCafé body."}`)}
-	if _, err := stale[mailDraftName].Execute(ctx, draft); err == nil || imapListener.accepted.Load() != before+3 {
+	if _, err := stale[mailDraftName].Execute(ctx, draft); err == nil || imapListener.accepted.Load() != before {
 		t.Fatal("previously offered mail_draft ignored the later Bot permission")
 	}
 	draft.SessionID = allowedSession
 	badDraft := draft
 	badDraft.Arguments = json.RawMessage(`{"to":"receiver@example.test","subject":"Malformed\r\nBcc: other@example.test","body":"test"}`)
 	result, err = stale[mailDraftName].Execute(ctx, badDraft)
-	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Invalid draft fields") || imapListener.accepted.Load() != before+3 {
+	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Invalid draft fields") || imapListener.accepted.Load() != before {
 		t.Fatal("mail_draft did not reject malformed headers before connecting")
 	}
 	smtpBefore := smtp.accepted.Load()
 	result, err = stale[mailDraftName].Execute(ctx, draft)
 	if err != nil || !strings.Contains(string(mustJSON(result.Content)), "Draft saved") ||
-		imapListener.accepted.Load() != before+4 || smtp.accepted.Load() != smtpBefore {
+		imapListener.accepted.Load() != before+1 || smtp.accepted.Load() != smtpBefore {
 		t.Fatalf("mail_draft did not use IMAP alone: %s %v", mustJSON(result.Content), err)
 	}
 	draftResult, err := mailbox.Read(ctx, testMailAddress, testMailPassword, accounts[0].IMAP, "Drafts", 1)

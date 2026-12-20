@@ -28,6 +28,8 @@ type Change struct {
 	Label                 string
 	Moving                bool
 	Reason, Kept, Version string
+	// ExpectedLine binds a panel edit to the exact record shown to the model.
+	ExpectedLine string
 	// TopicOnly refuses to replace an entry of MEMORY.md (a team entry that every
 	// conversation reads, without always).
 	TopicOnly bool
@@ -426,6 +428,9 @@ func (s *Store) Replace(c Change) (Result, error) {
 		if err != nil {
 			return Result{}, err
 		}
+		if c.ExpectedLine != "" && old.File.Lines[old.Line] != c.ExpectedLine {
+			return Result{}, fail(CodeNoMatch, "The entry changed. Ask again.")
+		}
 		if c.TopicOnly && old.File.Topic == "" {
 			return Result{}, fail(CodeDenied, "Changing a team entry that every conversation reads requires always: true.")
 		}
@@ -464,6 +469,9 @@ func (s *Store) Remove(c Change) (Result, error) {
 		old, err := findOne(files, c.Topic, c.Match, c.Label)
 		if err != nil {
 			return Result{}, err
+		}
+		if c.ExpectedLine != "" && old.File.Lines[old.Line] != c.ExpectedLine {
+			return Result{}, fail(CodeNoMatch, "The entry changed. Ask again.")
 		}
 		return s.removeNow(c, files, old)
 	})

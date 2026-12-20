@@ -386,6 +386,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		value, err := r.setAgentRoute(ctx, body)
 		return reply(value, err), true
 	case "update-bot":
+		if _, set := body["webSearchMode"]; set && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the owner may set web search."), true
+		}
+		if _, changesGrants := body["browserGrants"]; changesGrants && !caller.IsOwner() {
+			return team.Failure("bot/refused", "Only the user can grant browser access."), true
+		}
 		if !caller.IsOwner() {
 			for _, k := range []string{"memoryMode", "memoryOff", "memoryUpkeepOff"} {
 				if _, ok := body[k]; ok {
@@ -561,6 +567,9 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return reply(panelReply(value, err)), true
 	case "memory-view", "memory-add", "memory-edit", "memory-forget", "memory-pin", "memory-layer", "memory-move",
 		"memory-restore", "memory-ask", "memory-tidy-undo":
+		if !caller.IsOwner() {
+			return reply(nil, refused("Memory settings require the profile owner.")), true
+		}
 		value, err := r.memory.endpoint(ctx, endpoint, body)
 		return reply(panelReply(value, err)), true
 	case "chat":

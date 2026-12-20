@@ -440,6 +440,10 @@ func (r *Runtime) cleanRoomName(st *teamState, text, self string) (string, error
 // createRoom makes a group (roster.js createRoom): its own session first, then the
 // room that owns it.
 func (r *Runtime) createRoom(ctx context.Context, body object) (object, error) {
+	return r.createRoomFor(ctx, body, "")
+}
+
+func (r *Runtime) createRoomFor(ctx context.Context, body object, creatorSession string) (object, error) {
 	if err := r.bootstrap(ctx); err != nil {
 		return nil, err
 	}
@@ -497,6 +501,18 @@ func (r *Runtime) createRoom(ctx context.Context, body object) (object, error) {
 			return refused("The admin must be a member of the group")
 		}
 		room = object{"id": id, "members": anyList(live), "mode": mode, "notice": notice, "createdAt": r.now(), "createdBy": nil}
+		if creatorSession != "" {
+			creator := st.idx.owners[creatorSession]
+			if (creator.Kind != turns.PrivateChat && creator.Kind != turns.GroupMember) || !st.isMain(creator.BotID) || !slices.Contains(live, creator.BotID) {
+				return refused("Only a Main Bot can create groups.")
+			}
+			room["createdBy"] = creator.BotID
+			if section, err := r.resolveToolSection(st, str(body["section"])); err != nil {
+				return err
+			} else if section != "" {
+				room["sectionId"] = section
+			}
+		}
 		if err := r.bindGroupInvites(st, room, live, invites); err != nil {
 			return err
 		}
@@ -612,6 +628,9 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 			if err != nil {
 				return err
 			}
+			if resolve != nil && dir != input {
+				return refused("The working folder changed. Choose it again.")
+			}
 			if dir != str(room["workDir"]) {
 				if dir == "" {
 					delete(room, "workDir")
@@ -622,6 +641,20 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 				delete(room, "folderNotice")
 				changes = append(changes, "workDir")
 				movedRoom = roomPart(room)
+			}
+		}
+		if name, ok := body["section"].(string); resolve != nil && ok {
+			section, err := r.resolveToolSection(st, name)
+			if err != nil {
+				return err
+			}
+			if str(room["sectionId"]) != section {
+				if section == "" {
+					delete(room, "sectionId")
+				} else {
+					room["sectionId"] = section
+				}
+				changes = append(changes, "section")
 			}
 		}
 		members := strs(room["members"])

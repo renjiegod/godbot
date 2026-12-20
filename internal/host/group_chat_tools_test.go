@@ -82,7 +82,7 @@ func TestGroupChatPostFromOwnConversation(t *testing.T) {
 			t.Fatalf("room-chat %v: %+v", caller, *reply.Value)
 		}
 	}
-	for _, args := range []object{{}, {"query": "第二行"}, {"seq": 1}} {
+	for _, args := range []object{{}, {"query": "第二行"}, {"query": "第二行   简报"}, {"seq": 1}} {
 		args["group"] = room.Name
 		res, err = chatTool(t, r, part, "read_group_chat", args)
 		if err != nil || !strings.Contains(res, "Bob: "+text) {

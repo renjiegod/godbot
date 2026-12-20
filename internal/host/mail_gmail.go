@@ -20,9 +20,10 @@ import (
 var gmailMessageID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
 
 type gmailMessage struct {
-	ID      string    `json:"id"`
-	Labels  []string  `json:"labelIds"`
-	Payload gmailPart `json:"payload"`
+	ID       string    `json:"id"`
+	ThreadID string    `json:"threadId"`
+	Labels   []string  `json:"labelIds"`
+	Payload  gmailPart `json:"payload"`
 }
 
 type gmailPart struct {
@@ -32,8 +33,9 @@ type gmailPart struct {
 		Name, Value string
 	} `json:"headers"`
 	Body struct {
-		Data string `json:"data"`
-		Size uint32 `json:"size"`
+		AttachmentID string `json:"attachmentId"`
+		Data         string `json:"data"`
+		Size         uint32 `json:"size"`
 	} `json:"body"`
 	Parts []gmailPart `json:"parts"`
 }
@@ -146,8 +148,8 @@ func (h *connectorHub) searchGmail(ctx context.Context, account mailAccount, que
 	return agent.TextResult(strings.Join(lines, "\n")), nil
 }
 
-func (h *connectorHub) readGmail(ctx context.Context, account mailAccount, uid, folder string) (agent.ToolResult, error) {
-	if !gmailMessageID.MatchString(uid) || (folder != "INBOX" && folder != "gmail" && folder != "") {
+func (h *connectorHub) readGmail(ctx context.Context, account mailAccount, uid, folder string, thread bool, dir, sid string) (agent.ToolResult, error) {
+	if !gmailMessageID.MatchString(uid) || len(folder) > 512 || strings.ContainsAny(folder, "\x00\r\n") {
 		return agent.TextResult("Provide a valid Gmail message ID and mailbox folder."), nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
@@ -164,16 +166,85 @@ func (h *connectorHub) readGmail(ctx context.Context, account mailAccount, uid, 
 	if err != nil || full.ID != uid {
 		return agent.TextResult("Could not read the message. Check the account settings and folder."), nil
 	}
-	if folder == "INBOX" && !slices.Contains(full.Labels, "INBOX") {
-		return agent.TextResult("No mail with this UID in the selected folder."), nil
+	if folder != "" && folder != "gmail" {
+		label, err := gmailLabel(get, folder)
+		if err != nil || !slices.Contains(full.Labels, label) {
+			return agent.TextResult("No mail with this UID in the selected folder."), nil
+		}
 	}
-	message := mailbox.ReadMessage{
-		From: full.header("From"), To: full.header("To"), Cc: full.header("Cc"),
-		Subject: full.header("Subject"), Date: full.header("Date"),
+	all := []gmailMessage{full}
+	if thread && full.ThreadID != "" {
+		var group struct {
+			ID       string
+			Messages []gmailMessage
+		}
+		if !gmailMessageID.MatchString(full.ThreadID) || get("/threads/"+full.ThreadID+"?format=full", &group) != nil || group.ID != full.ThreadID || len(group.Messages) > mailbox.MaxThreadMessages || !slices.ContainsFunc(group.Messages, func(m gmailMessage) bool { return m.ID == uid }) {
+			return agent.TextResult("Could not load the Gmail thread within the mailbox limits."), nil
+		}
+		all = group.Messages
 	}
-	full.Payload.readContent(&message, 0)
-	return agent.TextResult(formatReadMail(message)), nil
+	var messages []mailbox.ReadMessage
+	budget, count := mailbox.MaxAttachmentBytes, 0
+	for _, m := range all {
+		if !gmailMessageID.MatchString(m.ID) || m.ThreadID != full.ThreadID {
+			return agent.TextResult("Invalid Gmail message in thread."), nil
+		}
+		message := mailbox.ReadMessage{UID: m.ID, From: m.header("From"), To: m.header("To"), Cc: m.header("Cc"), Subject: m.header("Subject"), Date: m.header("Date")}
+		m.Payload.readContent(&message, 0)
+		if dir != "" {
+			count += len(message.Attachments)
+			if count > mailbox.MaxFiles || message.MoreAttachments {
+				return agent.TextResult("Too many mail attachments."), nil
+			}
+			files := message.Attachments
+			if err := m.Payload.fetchFiles(get, m.ID, &files, &budget, 0); err != nil || len(files) != 0 {
+				return agent.TextResult("Could not load Gmail attachments within the mailbox limits."), nil
+			}
+		}
+		messages = append(messages, message)
+	}
+	return h.formatMailConversation(ctx, sid, messages, dir)
 }
+
+type gmailAttachment struct {
+	Data string
+	Size uint32
+}
+
+func (p gmailPart) fetchFiles(get func(string, any) error, id string, files *[]mailbox.Attachment, budget *int, depth int) error {
+	if depth > 32 {
+		return mailbox.ErrLimit
+	}
+	if p.Filename == "" {
+		for _, child := range p.Parts {
+			if err := child.fetchFiles(get, id, files, budget, depth+1); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if len(*files) == 0 || int64(p.Body.Size) > int64(*budget) {
+		return mailbox.ErrLimit
+	}
+	data := p.Body.Data
+	if key := p.Body.AttachmentID; key != "" {
+		var body gmailAttachment
+		if len(key) > 2048 || !gmailAttachmentID.MatchString(key) || get("/messages/"+id+"/attachments/"+key, &body) != nil {
+			return errors.New("attachment request failed")
+		}
+		data = body.Data
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(data, "="))
+	if err != nil || len(raw) > *budget || len(raw) != int(p.Body.Size) {
+		return mailbox.ErrLimit
+	}
+	(*files)[0].Data = raw
+	*files = (*files)[1:]
+	*budget -= len(raw)
+	return nil
+}
+
+var gmailAttachmentID = regexp.MustCompile(`^[a-zA-Z0-9_-]+$`)
 
 func (p gmailPart) readContent(m *mailbox.ReadMessage, depth int) {
 	if depth > 32 {

@@ -96,6 +96,7 @@ export interface Bot {
   sandboxKind?: string
   capabilities?: string[]
   disabledSkills?: string[]
+  webSearchMode?: 'auto' | 'on' | 'off'
   browser?: boolean
   effort?: string
   // Picks for the model's other options by option id (speed and the like); unset ones

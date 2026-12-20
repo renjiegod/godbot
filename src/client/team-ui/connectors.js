@@ -236,12 +236,15 @@ export function MailAccount({ account, actions, run }) {
   }
   const markId = `mail-${account.provider}`
   const state = account.error ? 'error' : account.state ?? 'ready'
+  const connected = account.auth === 'google' && typeof account.googleWrite === 'boolean'
+    ? (account.googleWrite ? t('Connected · Read and write') : t('Connected · Read only'))
+    : t('Connected')
   return h('div', { className: 'bt-connector', 'data-state': state },
     h('div', { className: 'bt-connector-head' },
       h('span', { className: 'bt-connector-mark' }, h(ConnectorMark, { connector: { id: markId, name: account.address } })),
       h('span', { className: 'bt-connector-text' },
         h('span', { className: 'bt-connector-name' }, account.address),
-        h('span', { className: 'bt-connector-status' }, account.error ? hostText(account.error) : t(state === 'off' ? 'Not connected' : 'Connected'))),
+        h('span', { className: 'bt-connector-status' }, account.error ? hostText(account.error) : state === 'off' ? t('Not connected') : connected)),
       h('span', { className: 'bt-connector-actions' },
         h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: busy, onClick: remove }, t('Remove')))))
 }
@@ -296,6 +299,8 @@ function MailForm({ mail, actions, onClose }) {
   const chosen = fields.provider || guessProvider(fields.address) || 'qq'
   const guide = MAIL_GUIDES[chosen]
   const google = chosen === 'gmail' && mail?.google === true
+  const canRequestWrite = google && mail.googleWriteAvailable === true
+  const [googleWrite, setGoogleWrite] = useState(false)
   const go = (task, done) => {
     if (busyRef.current) return
     busyRef.current = true
@@ -306,7 +311,7 @@ function MailForm({ mail, actions, onClose }) {
   const add = () => go(() => actions.mailAccountAdd({ address: fields.address.trim(), password: fields.password, provider: chosen, imapHost: fields.imapHost.trim(), smtpHost: fields.smtpHost.trim() }), onClose)
   const signInWithGoogle = () => {
     const win = reserveWindow()
-    go(() => actions.mailAccountAdd({ address: fields.address.trim(), google: true }).catch((failure) => { win.close(); throw failure }), (view) => {
+    go(() => actions.mailAccountAdd({ address: fields.address.trim(), google: true, ...(canRequestWrite && googleWrite ? { googleWrite: true } : {}) }).catch((failure) => { win.close(); throw failure }), (view) => {
       const url = view?.mail?.pending?.at(-1)?.url ?? view?.pending?.at(-1)?.url
       if (url) win.go(url)
       else win.close()
@@ -316,13 +321,18 @@ function MailForm({ mail, actions, onClose }) {
   const input = (key, label, extra = {}) => h('input', { className: 'bt-input', 'aria-label': label, placeholder: label, value: fields[key], autoComplete: 'off', spellCheck: false, disabled: busy, onChange: e => set(key, e.target.value), ...extra })
   return h('div', { className: 'bt-connector-form bt-mail-form' },
     h(Segmented, { label: t('Provider'), value: chosen, className: 'bt-mail-seg' },
-      PROVIDERS.map(([id, label]) => h('button', { key: id, type: 'button', 'aria-pressed': chosen === id, disabled: busy, onClick: () => set('provider', id) }, id === 'other' ? t(label) : label))),
+      PROVIDERS.map(([id, label]) => h('button', { key: id, type: 'button', 'aria-pressed': chosen === id, disabled: busy, onClick: () => { setGoogleWrite(false); set('provider', id) } }, id === 'other' ? t(label) : label))),
     guide ? h('div', { className: 'bt-mail-guide' },
       h('ol', null, guide.steps.map(step => h('li', { key: step }, t(step, { host: guide.host })))),
       h('div', { className: 'bt-mail-links' },
         h('button', { type: 'button', className: 'bt-connector-link', onClick: () => openPage(guide.open) }, t('Open {host}', { host: guide.host })),
         h('button', { type: 'button', className: 'bt-connector-link', onClick: () => openPage(guide.help) }, t('Official help')))) : null,
-    input('address', t('Email address'), { type: 'email' }),
+    input('address', t('Email address'), { type: 'email', onChange: e => { setGoogleWrite(false); set('address', e.target.value) } }),
+    canRequestWrite ? h(SwitchRow, {
+      label: t('Allow Gmail changes'),
+      hint: t('Allow Bots to save drafts, mark and move mail. Each send still needs your approval.'),
+      on: googleWrite, disabled: busy, onChange: setGoogleWrite,
+    }) : null,
     h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value: fields.password, onChange: value => set('password', value), onEnter: add, label: t(guide?.label ?? 'Password or app password'), disabled: busy })),
     chosen === 'other' ? h('div', { className: 'bt-provider-pair' }, input('imapHost', t('IMAP host')), input('smtpHost', t('SMTP host'))) : null,
     error ? h('div', { className: 'bt-mail-error', role: 'alert' }, hostText(error)) : null,
@@ -550,6 +560,9 @@ function mailFrom(request, roster) {
 // recipients, CC, and body right in the card before pressing Send, or discard it.
 function mailView(request, roster, settled = false) {
   const from = mailFrom(request, roster)
+  const reply = request.replyTo
+    ? t('Reply to {subject} (UID {uid})', { subject: request.replySubject || '—', uid: request.replyTo })
+    : ''
   const attachments = request.attachmentDetails?.length
     ? t('Attachments: {names}', { names: request.attachmentDetails.map(a => a.size !== undefined ? `${a.name} (${humanSize(a.size)})` : a.name).join(', ') })
     : ''
@@ -576,6 +589,7 @@ function mailView(request, roster, settled = false) {
         cancelLabel: settled ? t('Discarded') : t('Discard'),
         fields,
       },
+      reply ? { type: 'text', tone: 'muted', text: literal(reply) } : null,
       attachments ? { type: 'text', tone: 'muted', text: literal(attachments) } : null,
       deliveryNote ? { type: 'text', tone: 'muted', text: literal(deliveryNote) } : null,
     ].filter(Boolean),

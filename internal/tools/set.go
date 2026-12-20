@@ -33,6 +33,7 @@ import (
 // SessionInfo is what a session is to the tools.
 type SessionInfo struct {
 	MemoryOff bool
+	SearchOff bool
 	Kind      Kind
 	// BotID is the Bot a team session (or a subagent working under one) belongs
 	// to; empty outside the team.
@@ -55,7 +56,7 @@ type Sessions interface {
 }
 
 // Service runs the calls of a tool family whose effects belong to the host
-// (web search, questions, schedules, goals, skills, plugins, presented files).
+// (web search, questions, schedules, goals, skills, presented files).
 type Service interface {
 	Run(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error)
 }
@@ -138,7 +139,6 @@ type Config struct {
 	Schedules Service // schedule_*
 	Goals     Service // get_goal, create_goal, update_goal
 	Skills    Service // skill
-	Plugins   Service // plugin_manager
 	Present   Service // present, after its files are checked
 
 	// TestPolicy is the GODBOT_TEST=1 approval-policy file (TestPolicyPath).
@@ -222,6 +222,9 @@ func (s *Set) Tools(ctx context.Context, sessionID string) ([]agent.Tool, error)
 	}
 	var out []agent.Tool
 	for _, name := range ToolNames(info.Kind, info.Local, s.cfg.Subagent != nil) {
+		if name == "web_search" && (s.cfg.Search == nil || info.SearchOff) {
+			continue
+		}
 		if info.MemoryOff && (name == "remember" || name == "recall" || name == "forget") {
 			continue
 		}
@@ -301,8 +304,6 @@ func (s *Set) bodyOf(name string) body {
 		return s.service(name, s.cfg.Skills)
 	case "working_directory":
 		return s.workingDirectory
-	case "plugin_manager":
-		return s.pluginManager
 	case "job_output":
 		return s.jobOutput
 	case "job_list":

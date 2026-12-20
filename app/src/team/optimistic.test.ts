@@ -277,3 +277,13 @@ test('member edits replay without overwriting another client or reviving a remov
   const unset = optimistic(shared, 'update-room', { id: 'r1', admin: null })
   assert.equal(unset?.rooms![0].admin, undefined)
 })
+
+test('a web search change stays on its Bot and follows the host after a failed save', () => {
+  const before: TeamState = { ...team, bots: [{ ...team.bots[0], webSearchMode: 'auto' }, team.bots[1]] }
+  for (const webSearchMode of ['on', 'off', 'auto'] as const) {
+    const pending = withWrites(before, [{ endpoint: 'update-bot', payload: { id: 'b1', webSearchMode } }])
+    assert.equal(pending.bots[0].webSearchMode, webSearchMode)
+    assert.equal(pending.bots[1].webSearchMode, undefined)
+    assert.equal(withWrites(before, []).bots[0].webSearchMode, 'auto')
+  }
+})

@@ -61,6 +61,7 @@ func (r *Runtime) phoneBots(ctx context.Context, caller team.Caller, endpoint st
 func phoneBotView(key string, bot object) object {
 	view := pickFields(bot, "id", "name", "role", "instructions", "color", "avatar", "permission",
 		"model", "effort", "memoryMode", "memoryOff", "memoryUpkeepOff")
+	view["webSearchMode"] = firstString(bot["webSearchMode"], "auto")
 	view["workspace"] = key
 	view["model"] = firstString(bot["model"], bot["appliedModel"])
 	// Switching Agents clears model options, even though the editor does
@@ -152,7 +153,7 @@ func phoneBotPatch(changes object) (object, error) {
 	patch := object{}
 	for k, v := range changes {
 		switch k {
-		case "role", "name", "instructions", "model", "memoryMode", "effort":
+		case "role", "name", "instructions", "model", "memoryMode", "effort", "webSearchMode":
 			if _, ok := v.(string); !ok && !(v == nil && k == "effort") {
 				return nil, bad
 			}

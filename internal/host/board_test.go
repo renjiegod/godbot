@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 func TestCompileWorkflowOrdersJoinsAndRefusesCycles(t *testing.T) {
@@ -109,5 +111,56 @@ func TestNormalizeTemplateChecksReferences(t *testing.T) {
 	template["rooms"] = []any{object{"ref": "bot-0", "name": "R", "members": []any{"bot-0"}}}
 	if err := catch(func() { normalizeTemplate(template) }); err == nil || !strings.Contains(err.Error(), "冲突") {
 		t.Fatalf("duplicate ref: %v", err)
+	}
+}
+
+func TestAssignedTaskReportKeepsProofUntilRework(t *testing.T) {
+	r, _, bot := settingsRoom(t)
+	service := team.NewService(team.NewRepository(r.home, nil), team.Config{Writer: r})
+	r.SetTeam(service)
+	b := r.board
+	var id, taskID string
+	b.mu.Lock()
+	env := b.env()
+	err := b.transact(func(tx *btx) {
+		task := b.tasks.assign(tx, env, object{"title": "Check receipt", "ownerId": bot, "criteria": "Read both versions."}, "", nil)
+		original := tx.require("messages", str(task["assignmentId"]))
+		refs := b.life.submissionRefs(object{"evidence_refs": []any{" report.txt ", "report.txt", "detail.md", ""}})
+		proof := object{"evidenceRefs": anyStrings(refs), "ownerReviewReason": "Choose the version to retain."}
+		reported := b.tasks.recordReport(tx, env, task, original, "Checked both versions.", bot, proof)
+		for _, record := range []object{reported, tx.require("messages", str(reported["reportMessageId"]))} {
+			if !slices.Equal(strs(record["evidenceRefs"]), []string{"report.txt", "detail.md"}) || record["ownerReviewReason"] != proof["ownerReviewReason"] {
+				t.Errorf("lost proof: %v", record)
+			}
+		}
+		taskID = str(task["id"])
+		row := b.ensure(tx, "task", "", taskID)
+		b.project(tx, env, row)
+		id = cardID(row.number)
+	})
+	b.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, caller := range []team.Caller{team.BrowserOwner, team.PhoneOwner} {
+		reply := service.Call(t.Context(), caller, team.Request{Endpoint: "board-item", Payload: mustJSON(object{"id": id})})
+		if !reply.OK || reply.Value == nil {
+			t.Fatalf("board-item %v", reply.Error)
+		}
+		detail := parseObject(string(mustJSON(*reply.Value)))
+		if !slices.Equal(strs(detail["evidenceRefs"]), []string{"report.txt", "detail.md"}) || detail["ownerReviewReason"] != "Choose the version to retain." || detail["hint"] != detail["ownerReviewReason"] {
+			t.Fatal(detail)
+		}
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	err = b.transact(func(tx *btx) {
+		next := b.tasks.review(tx, env, object{"taskId": taskID, "approve": false, "evidence": "Please recheck."})
+		if next["ownerReviewReason"] != nil || next["evidenceRefs"] != nil {
+			t.Errorf("stale proof: %v", next)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

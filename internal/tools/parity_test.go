@@ -131,7 +131,9 @@ func TestToolNamesMatchTheGoldens(t *testing.T) {
 		switch {
 		case slices.Contains(names, "automation"):
 			// Go also permits result attachments to the active remote Bot exchange.
-			want := append(slices.Clone(names), "attach_bot_reply")
+			// The old DSH manager and the unconfigured search service are not callable.
+			want := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "plugin_manager" || n == "web_search" || n == RelayTool })
+			want = append(want, "attach_bot_reply")
 			sort.Strings(want)
 			what, ok := built[strings.Join(want, ",")]
 			if !ok {
@@ -197,7 +199,7 @@ func TestToolSetsBySession(t *testing.T) {
 	}
 	var want []string
 	for _, schema := range Catalog().Dsh {
-		if !slices.Contains(Unimplemented, schema.Name) {
+		if !slices.Contains(Unimplemented, schema.Name) && schema.Name != "plugin_manager" && schema.Name != "web_search" {
 			want = append(want, schema.Name)
 		}
 	}

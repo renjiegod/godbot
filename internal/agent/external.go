@@ -22,6 +22,7 @@ import (
 
 // External describes one external step.
 type External struct {
+	WebSearch string // The CLI bridge supplies this capability only for an admitted binding.
 	// Provider, Model and Effort name the route in the request header and the
 	// message source (a local agent route such as local-codex-cli).
 	Provider, Model, Effort string
@@ -56,6 +57,13 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	byName := map[string]Tool{}
 	for _, tool := range tools {
 		schema := tool.Definition()
+		if schema.Name == "web_search" && ext.WebSearch != "on" {
+			// The MCP bridge admits the tool after capability negotiation.
+			if ext.WebSearch == "auto" {
+				byName[schema.Name] = tool
+			}
+			continue
+		}
 		schemas = append(schemas, schema)
 		byName[schema.Name] = tool
 	}

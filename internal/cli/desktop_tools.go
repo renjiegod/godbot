@@ -14,8 +14,14 @@ import (
 
 func (b Binding) teamToolScope() string {
 	base := b.localToolScope()
+	if b.searchMode != "" || b.phoneScope != "" {
+		base += "\x00" + engineKey(b.Route, b.Account) + "\x00" + b.Cwd
+	}
+	if b.searchMode != "" {
+		base += "\x00search:" + b.searchMode
+	}
 	if b.phoneScope != "" {
-		return base + "\x00" + engineKey(b.Route, b.Account) + "\x00" + b.Cwd + "\x00phone:" + b.phoneScope
+		return base + "\x00phone:" + b.phoneScope
 	}
 	return base
 }
