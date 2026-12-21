@@ -1,7 +1,7 @@
 // A computer whose Godbot is too old for the app (`hello` answers `api: null`): the app
 // shows the upgrade hint and asks again with a growing delay (2 s, 4 s, 8 s, …).
 //
-//   GODBOT_RELAY_BIN   the godbot-relay binary (default ../godbot-server/bin/godbot-relay)
+//   GODBOT_RELAY_BIN   the godbot-relay binary (default ../relay/bin/godbot-relay)
 //   GODBOT_E2E_APK     the APK (default: the release build)
 //   ANDROID_SERIAL     the emulator
 import { spawn } from 'node:child_process'
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { adb, find, install, openUrl, PACKAGE, saveUi, screenshot, shell, tap, waitFor } from './adb.mjs'
 
 const APP = dirname(dirname(fileURLToPath(import.meta.url)))
-const relayBin = process.env.GODBOT_RELAY_BIN ?? join(APP, '../godbot-server/bin/godbot-relay')
+const relayBin = process.env.GODBOT_RELAY_BIN ?? join(APP, '../relay/bin/godbot-relay')
 const apk = process.env.GODBOT_E2E_APK ?? join(APP, 'android/app/build/outputs/apk/release/app-release.apk')
 for (const [what, path] of [['relay', relayBin], ['APK', apk]]) {
   if (!existsSync(path)) { console.error(`No ${what} at ${path}`); process.exit(2) }

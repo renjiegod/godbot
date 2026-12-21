@@ -2,11 +2,11 @@
 
 [中文](#中文) · [Desktop](README.md) · [Android](app/README.md) · [Issues](https://github.com/renjiegod/godbot/issues)
 
-One checkout contains the Go host (`cmd/`, `internal/`), Web workbench (`web/`), Android client (`app/`), and shared TypeScript and JavaScript (`src/`). Open issues and pull requests here for either platform. For a change to a shared feature, include both clients, their tests, and any contract changes in the same pull request. Never attach credentials, pairing links, personal data or signing files.
+One checkout contains the Go host (`cmd/`, `internal/`), Web workbench (`web/`), Android client (`app/`), the standalone [relay](relay/README.md) (`relay/`), and shared TypeScript and JavaScript (`src/`). Open issues and pull requests here for any component. Keep all affected components, their tests and any shared contract changes in the same pull request. Never attach credentials, pairing links, personal data or signing files.
 
 ## From a clean checkout
 
-Use the Go version in [go.mod](go.mod) and Node.js 24. Each npm project owns its lockfile and dependencies. Run the blocks you need from the repository root.
+Use the Go version in [go.mod](go.mod) and Node.js 24. Each npm project owns its lockfile and dependencies. The relay has its own Go module. Run its checks separately from the root package tests. Run the blocks you need from the repository root.
 
 ```sh
 git clone https://github.com/renjiegod/godbot.git
@@ -22,11 +22,28 @@ Open the sign-in link from this temporary host. Stop it with Ctrl+C before conti
 | Area | Checks from the root |
 | --- | --- |
 | Desktop | `go vet ./...` and `go test -race ./...` |
+| Relay | `cd relay`, then `go vet ./...`, `go test -race ./...` and `staticcheck ./...` |
 | Web | `npm --prefix web ci`, `npm --prefix web run build` and `npm --prefix web test` |
 | Shared and legacy JS | `npm run build`, `npm run typecheck`, `npm test` and `npm run contracts:check` |
 | Android | `npm --prefix app ci`, `npm --prefix app run check:godbot`, `npm --prefix app run typecheck` and `npm --prefix app test` |
 
 The Android install generates `app/godbot/` for Metro. Edit the original files under `src/`. After editing shared files run `npm --prefix app run sync:godbot` and check both clients. Keep generated Android inputs, native build output and keystores out of Git. Commit the tracked Web and JS build outputs when they change. See [contracts](contracts/README.md) and the [Android development guide](app/docs/development.md).
+
+### Test the relay
+
+Update the [protocol](relay/docs/protocol.md) before changing a shared contract. Keep the workbench, phone, relay and interoperability checks in the same change. From the root after `npm ci`, run the following with Node 24.
+
+```sh
+npm --prefix relay/test/interop ci
+npm --prefix relay/test/interop test
+export GODBOT_RELAY_BIN="$PWD/relay/bin/godbot-relay"
+(cd relay/test/interop && GODBOT_LINK_BUNDLE="$PWD/../../../src/link/index.ts" node --test --test-concurrency=1 "godbot/*.test.js")
+npm run demo:cross-machine
+```
+
+The first suite builds the relay and runs the upstream and frozen Godbot clients. The second uses the current checkout. Override `GODBOT_RELAY_BIN` for compatibility tests. Run `node relay/test/interop/deploy/compose.mjs` with Docker Compose 2.24.4 or newer for HTTPS, WebSocket, storage and route isolation. To load-test the local binary, run `(cd relay && go run ./test/load)`.
+
+### Android on a test device
 
 To run Android locally, use JDK 17 and Android SDK 36, set `ANDROID_HOME` and run `npm --prefix app run android`. For integration tests use an isolated emulator, a test relay, and the release-mode test APK built with the guide. The tests can reset the app on the selected emulator.
 
@@ -50,8 +67,9 @@ Keep the existing Android application ID, signing certificate and increasing ver
 
 ## 中文
 
-从 [Godbot](README.zh-CN.md) 仓库克隆一次，就能开发电脑端和 [Android](app/README.zh-CN.md)。在同一仓库提 Issue 和 PR，跨端功能放在同一个 PR 内。上面的命令均从仓库根目录执行。各目录独立安装依赖，开发宿主使用临时 `GODBOT_HOME` 和空闲端口。
+从 [Godbot](README.zh-CN.md) 仓库克隆一次，就能开发电脑端、[Android](app/README.zh-CN.md) 和[中继](relay/README.zh-CN.md)。在同一仓库提 Issue 和 PR，跨端功能放在同一个 PR 内。上面的命令均从仓库根目录执行。各目录独立安装依赖，开发宿主使用临时 `GODBOT_HOME` 和空闲端口。
 
+- 中继在独立的 `relay/` Go 模块中。先修改[协议](relay/docs/protocol.md)，再同步修改各端实现和互通测试。根目录的 Go 测试不包含该模块，按上方命令分别验证。
 - 电脑端代码位于 `cmd/` 和 `internal/`，Web 界面在 `web/`。修改共享模块请改 `src/` 原文件，更新已纳入版本控制的构建产物，并运行 `npm run contracts:check`。
 - 在根目录运行 `npm --prefix app ci` 会从同一份源码生成 `app/godbot/`。更新源码或切换提交后运行 `npm --prefix app run sync:godbot` 和 `npm --prefix app run check:godbot`。生成目录、密钥、配对链接和本地数据都不提交。
 - 本地 Android 开发使用 Node.js 24、JDK 17 和 Android SDK 36。设置 `ANDROID_HOME`，在根目录执行 `npm --prefix app run android`。跨端测试使用独立模拟器、测试中继和临时宿主。脚本可能清空所选模拟器的 App 数据。
