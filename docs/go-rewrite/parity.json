@@ -1935,6 +1935,13 @@
       "behavior": "Connect private chat, Bot management and browser tools. Restore group edits, memory controls, assigned task evidence, mailbox actions and explicit Gmail write consent. Prefer native Agent search.",
       "dataFormat": "Optional auto/on/off setting, browser grants, mail approval attachment metadata, reply context and task evidence references. Older clients can omit these fields.",
       "goTask": "GB-755 covers scoped history, Bot authority, browser actions, Agent search negotiation, group and board state, memory edits and approved mail. Verify settings through BOT-MANAGEMENT and Android parity."
+    },
+    {
+      "delta": "bde7d25e64c0bd483b8529aa20344d2eacd029acc16112d268ee4bef2e5917a3",
+      "contract": "The demo:cross-machine npm script runs the Go workbench and relay from this checkout. It adds no JS host endpoint or client API.",
+      "behavior": "The demo starts two disposable workbenches, a local relay and scripted model endpoints. It exercises remote Bot discovery, replies and file transfers. The packaged JS changes only reflect the updated script list and generated build ID.",
+      "dataFormat": "The script uses the existing relay protocol and workbench storage format without schema changes.",
+      "goTask": "GB-781 verifies the Go host against the in-tree relay with the cross-machine smoke test, the Web picker and the Android phone suite."
     }
   ]
 }
