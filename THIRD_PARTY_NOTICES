@@ -5,6 +5,9 @@ Source revision: 5e9b7da8882da3b68d8a0624342708c2150a9156 (0.3.8)
 License: Apache License, Version 2.0 (licenses/DS-Bot-Apache-2.0.txt)
 Original notices: licenses/DS-Bot-NOTICE.txt
 
+For the standalone relay and its interoperability fixtures, see relay/NOTICE
+and the license texts in relay/licenses/.
+
 The following parts of Godbot incorporate and adapt that work:
 
 - src/client/team-ui/ originates in ds-bot/src/client/ and its shared

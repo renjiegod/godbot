@@ -1,0 +1,85 @@
+name: Verify Godbot relay
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'relay/**'
+      - 'internal/**'
+      - 'src/link/**'
+      - 'app/e2e/**'
+      - 'test/e2e/**'
+      - 'scripts/go-rewrite/*cross-machine*'
+      - 'examples/cross-machine/**'
+      - 'go.*'
+      - 'package*.json'
+      - '.github/workflows/relay.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  module:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: relay/go.mod
+          cache-dependency-path: relay/go.sum
+      - run: go mod verify
+      - run: go vet ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./...
+      - run: go test -race ./...
+
+  interoperability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            relay/go.sum
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            relay/test/interop/package-lock.json
+      - run: npm ci
+      - run: npm --prefix relay/test/interop ci
+      - name: Test upstream and frozen clients
+        run: npm --prefix relay/test/interop test
+      - name: Test the current client from this checkout
+        working-directory: relay/test/interop
+        run: GODBOT_LINK_BUNDLE="$GITHUB_WORKSPACE/src/link/index.ts" node --test --test-concurrency=1 "godbot/*.test.js"
+      - name: Verify group delivery, grants and cross-machine requests with the built relay
+        shell: bash
+        run: |
+          export GODBOT_RELAY_BIN="$GITHUB_WORKSPACE/relay/bin/godbot-relay"
+          test -x "$GODBOT_RELAY_BIN"
+          go test -race -count=1 -v ./internal/app ./internal/host ./internal/link \
+            -run 'Test(HostedClusterBotOverRelay|WorkbenchRelay|RemoteGroup|CrossMachine|ReciprocalScopedWorkbenches|MobileMethodsRequireAuthenticatedTeamPhone)' | tee "$RUNNER_TEMP/relay-tests"
+          grep -q '^--- PASS: TestWorkbenchRelayRemoteGroupMember' "$RUNNER_TEMP/relay-tests"
+          if grep -q -- '--- SKIP:' "$RUNNER_TEMP/relay-tests"; then exit 1; fi
+      - run: npm run demo:cross-machine
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm --prefix relay/test/interop ci
+      - name: Check local and Caddy deployments with isolated volumes
+        run: node relay/test/interop/deploy/compose.mjs

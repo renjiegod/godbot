@@ -170,7 +170,7 @@ format: relay hello and matching, Noise IK (`flynn/noise`, prologue
 to 4 MiB, relay counters per direction, the RPC envelope, reconnect with backoff
 (1 s to 60 s, jittered), a 75 s silence watchdog and the relay's send pacing (512 frames
 and 8 MiB a second per socket). It follows `src/link/host.ts` and
-`core/phone.js`; godbot-server `docs/protocol.md` is the specification.
+`core/phone.js`. See [the relay protocol](../../relay/docs/protocol.md) for the wire format.
 
 - **Identity.** The link reads the `phone` row of `godbot.db`'s `settings` table, which
   `godbot migrate` copies verbatim from `phone.json`. The identity key, relay token,
@@ -205,9 +205,10 @@ Checks:
 ```sh
 go test -race ./pkg/linkproto ./internal/link      # protocol.md §3 vectors, TypeScript transcripts, fake relay
 node scripts/go-rewrite/link-vectors.mjs --check    # check the vectors against the canonical src/link sources
-# godbot-server: "Go host vs TS phone" over the real relay binary
-cd ../godbot-server/test/interop && GODBOT_GO_SRC=/path/to/godbot npm test
+# Exercise the upstream and Godbot fixtures against the relay from this checkout.
+npm --prefix relay/test/interop ci
+npm --prefix relay/test/interop test
 # A phone paired with the JS host reaches the migrated Go host (isolated copy, local relay)
-node scripts/go-rewrite/link-migrated-phone.mjs --binary ./godbot --relay ../godbot-server/bin/godbot-relay \
+node scripts/go-rewrite/link-migrated-phone.mjs --binary ./godbot --relay relay/bin/godbot-relay \
   --source-dsh MIGRATION/source/dsh --phone-json COPY_OF/phone.json --out EVIDENCE_DIR
 ```

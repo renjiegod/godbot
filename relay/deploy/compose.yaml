@@ -1,0 +1,27 @@
+# Set GODBOT_DOMAIN to a public DNS name pointing at this server.
+name: godbot-relay
+services:
+  relay:
+    extends:
+      file: relay.yaml
+      service: relay
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      GODBOT_DOMAIN: ${GODBOT_DOMAIN:?Set GODBOT_DOMAIN to your relay hostname}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      relay:
+        condition: service_healthy
+
+volumes:
+  relay-data:
+  caddy-data:
+  caddy-config:

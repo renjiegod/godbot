@@ -1,0 +1,6 @@
+{
+  "name": "godbot-cross-machine-example",
+  "private": true,
+  "scripts": { "test": "node --test inventory.mjs" },
+  "engines": { "node": ">=22" }
+}

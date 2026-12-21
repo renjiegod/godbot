@@ -1,0 +1,14 @@
+**
+!go.mod
+!go.sum
+!cmd/**/*.go
+!internal/**/*.go
+!internal/admin/ui/index.html
+!internal/admin/ui/assets/app.js
+!internal/admin/ui/assets/app.css
+!internal/admin/ui/assets/icon.png
+!internal/admin/ui/assets/icon.svg
+!NOTICE
+!LICENSE
+!licenses/*.txt
+**/*_test.go

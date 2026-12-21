@@ -1,0 +1,12 @@
+# Run behind your own reverse proxy on this host. No Caddy or domain required.
+name: godbot-relay
+services:
+  relay:
+    extends:
+      file: relay.yaml
+      service: relay
+    ports:
+      - "127.0.0.1:8787:8787"
+
+volumes:
+  relay-data:

@@ -13,8 +13,7 @@
 //
 //   node e2e/keepalive.mjs <apk>
 //
-//   GODBOT_RELAY_BIN   the godbot-relay binary (default: bin/godbot-relay of a godbot-server
-//                      checkout next to this one, or next to a folder above it for a worktree)
+//   GODBOT_RELAY_BIN   the godbot-relay binary (default: ../relay/bin/godbot-relay)
 //   ANDROID_SERIAL     the emulator, when several devices are attached
 //
 // Needs an emulator image without Google Play: step 3 kills the app's process as root.
@@ -33,18 +32,9 @@ if (!apk || !existsSync(apk)) {
   console.error('Usage: node e2e/keepalive.mjs <apk>')
   process.exit(2)
 }
-// A godbot-server checkout next to this one, or next to a folder above it (a worktree kept
-// in its own folder tree).
-function siblingRelay() {
-  for (let dir = APP; dirname(dir) !== dir; dir = dirname(dir)) {
-    const candidate = join(dirname(dir), 'godbot-server', 'bin', 'godbot-relay')
-    if (existsSync(candidate)) return candidate
-  }
-  return undefined
-}
-const relayBin = process.env.GODBOT_RELAY_BIN ?? siblingRelay()
-if (!relayBin || !existsSync(relayBin)) {
-  console.error('Set GODBOT_RELAY_BIN to a godbot-relay binary (cd godbot-server && go build -o bin/godbot-relay ./cmd/godbot-relay)')
+const relayBin = process.env.GODBOT_RELAY_BIN ?? join(APP, '../relay/bin/godbot-relay')
+if (!existsSync(relayBin)) {
+  console.error('Set GODBOT_RELAY_BIN or build the relay from the repository root: (cd relay && go build -o bin/godbot-relay ./cmd/godbot-relay)')
   process.exit(2)
 }
 

@@ -21,6 +21,15 @@ npm run android
 
 The root [contract checker](../../contracts/README.md) reads the same source list without requiring an APK or generated files. Shared changes should include both clients and their tests in one PR.
 
+### Build the test relay
+
+From the repository root, build the independent [relay](../../relay/README.md) and export its path before starting phone tests. An explicit `GODBOT_RELAY_BIN` can point at an older binary for compatibility checks.
+
+```sh
+(cd relay && go build -o bin/godbot-relay ./cmd/godbot-relay)
+export GODBOT_RELAY_BIN="$PWD/relay/bin/godbot-relay"
+```
+
 ### Build a release APK
 
 ```sh

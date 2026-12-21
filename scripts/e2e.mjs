@@ -369,7 +369,7 @@ if (values.help) {
       const { id } = row
       const scenarioFile = goHost ? (values['go-frozen'] ? goCases[id].frozen : goCases[id].file) : connectorCases.includes(id) ? 'live-connectors.mjs' : (routineFiles[id] ?? 'cases/' + id + '.mjs')
       const file = new URL('../test/e2e/' + scenarioFile, import.meta.url)
-      // PHONE needs a godbot-server relay binary (renjiegod/godbot-server, go build ./cmd/godbot-relay).
+      // PHONE needs the relay binary (cd relay && go build -o bin/godbot-relay ./cmd/godbot-relay).
       const skip = goBundledComputer && id === bundledComputerId && companionBlocker ? { status: 'not-run', reason: companionBlocker }
         : goBundledComputer && id === bundledComputerId && companionFailure !== undefined ? { status: 'environment-failure', reason: 'Could not verify the macOS companion: ' + companionFailure }
         : goHost && goCases[id].reason ? { status: 'not-run', reason: goCases[id].reason }

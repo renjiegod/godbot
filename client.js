@@ -17040,6 +17040,7 @@ var init_package = __esm({
         build: "node scripts/build-link.mjs && node scripts/build-client.mjs",
         prepack: "node scripts/stage-bundled-host.mjs",
         test: "node --test test/**/*.test.js",
+        "demo:cross-machine": "node scripts/go-rewrite/demo-cross-machine.mjs",
         "test:e2e": "node scripts/e2e.mjs",
         typecheck: "tsc -p src/link",
         "contracts:check": "node scripts/contracts/check.mjs",
