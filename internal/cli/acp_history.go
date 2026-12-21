@@ -243,7 +243,7 @@ func readOpenCodeHistory(ctx context.Context, path, id, cwd string) ([]HistoryTu
 }
 
 func historyTool(name string) bool {
-	return name != "" && !secretTool.MatchString(name) && !isDesktopToolName(name)
+	return name != "" && !secretTool.MatchString(name) && !hostRecordsTool(name)
 }
 func (t *HistoryTurn) addHistory(event HistoryEvent) {
 	if event.Tool == nil && strings.TrimSpace(event.Text) == "" {

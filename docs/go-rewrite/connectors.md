@@ -11,8 +11,8 @@ MCP 连接器在可写 Go 宿主上的实现，行为参照冻结 JS 0.2.71 的 
 | `internal/connectors/client.go` | JSON-RPC 会话：`initialize`（请求 2025-06-18，接受 2024-10-07 至 2025-11-25）、`notifications/initialized`、分页 `tools/list`、`tools/call`、任意请求（资源）、服务器的 `ping`、`notifications/tools/list_changed`；ctx 结束时发 `notifications/cancelled`，超时文案 `MCP error -32001: Request timed out`；JSON-RPC 错误照 SDK 写成 `MCP error <code>: <message>` |
 | `internal/connectors/stdio.go` | 子进程按行收发 JSON-RPC；环境是宿主环境去掉凭据形名字（`KEY|PASSWORD|SECRET|TOKEN`，同 dsh-subprocess）、`DSH_*` 与 `GODBOT_*`，再加连接器自己的变量；独立进程组，关闭时先关 stdin，再 SIGTERM、SIGKILL |
 | `internal/connectors/http.go` | Streamable HTTP：POST，答复是 JSON 或事件流；`Mcp-Session-Id`、`Mcp-Protocol-Version`；初始化后开独立 GET 流收通知（405 即没有）；关闭时 DELETE；会话 404 视为连接断开 |
-| `internal/connectors/schema.go` | `BridgeSchema`（`connectorSchema`）：给本机 CLI 的输入 schema 展开本地 `$ref`、`const` 变单值 `enum`，联合类型、外部或递归引用等拒绝（中文原文）；`PublicToolName`（`mcp__<服务器>__<工具>`，非法字符替换、超 64 字符截断并加 12 位 SHA-256） |
-| `internal/connectors/content.go` | 工具结果给模型的文字（`extractText`）与资源结果（`MCP server: <名>` 加 JSON，二进制只写长度） |
+| `internal/connectors/schema.go` | `BridgeSchema` 为本机 CLI 展开本地 `$ref`，将 `const` 转成单值 `enum`，保留由一个具体类型和 `null` 组成的 `anyOf`。其他组合约束、外部引用和递归引用仍会被拒绝。`PublicToolName` 生成 `mcp__<服务器>__<工具>`，替换非法字符，超长时截断并加 12 位摘要 |
+| `internal/connectors/content.go` | `ResultContent` 生成文字回执并按顺序交付图片，`ResultText` 用于纯文本和错误回执。资源结果中的二进制只写长度 |
 | `internal/connectors/catalog.go`、`catalog.json` | 服务目录全文，由 `scripts/go-rewrite/generate-connector-catalog.mjs` 从 `catalog.js` 生成；GitHub 的 OAuth 应用在运行时读 `GODBOT_GITHUB_OAUTH_CLIENT_ID`；密钥名与自定义连接器 id 的规则 |
 | `internal/connectors/oauth.go` | OAuth：未认证探测的 `WWW-Authenticate` → 受保护资源元数据（含 well-known 回退）→ 授权服务器元数据（RFC 8414 与 OIDC，按路径）；客户端依次取目录、上次保存、客户端元数据文档（`GODBOT_OAUTH_CLIENT_METADATA_URL`）、动态注册，都不行时行显示 needs-client；PKCE S256、`resource`、`state`、RFC 9207 `iss` 校验；换取与刷新令牌（客户端认证方式照 SDK 选择）；GitHub 设备码 |
 | `internal/host/connectors.go` | 挂载与对账（`sync`，`force` 全部重挂）、连接断开后的重连（500 ms 起翻倍、上限 30 s、10 次后清空工具）、每个会话能用的工具（`tools.Connectors`）、工具执行、资源、系统提示词的 MCP 段、设置页的行 |
@@ -37,14 +37,23 @@ MCP 连接器在可写 Go 宿主上的实现，行为参照冻结 JS 0.2.71 的 
 - **行**：`connectors` 字段（`state` 与 `connector-*` 的回答）每行 `state` 为 off、connecting、ready、error、needs-sign-in、needs-client，
   外加 `pending`（浏览器地址或设备码）、`readOnly`、`offFor`、`account`、`custom`。`tools` 恒为 0：JS 网关没有 `toolCount`，Go 保持一致。
 - **系统提示词**：MCP 段（dsh 顺序 MCP_SERVERS，在 Bot 段与记忆之后）列出资源工具可用的服务器名和各服务器自己的说明。
-- **差异**：启动一次连接加首个工具目录最多 60 s（JS 不限时，挂住的服务器会让 `connector-add` 一直等）；图片结果写成文字占位，不存附件；
-  断线重连期间行仍显示 ready（与 JS 相同，dsh 的内部状态不进行）。
+- **连接超时**。启动一次连接加首个工具目录最多 60 s。断线重连期间行仍显示 ready。
+
+### MCP 工具返回的图片
+
+成功的 `tools/call` 可同时返回文字和多个 `image` 块。单次调用最多接收 8 张，解码后合计不超过 8 MiB。宿主在解码前限制 Base64 长度，沿用附件的格式、媒体类型和尺寸校验，支持 PNG、JPEG、GIF 和 WebP。无效或超限的图片保留不可用提示，其他内容仍可读。错误回执只传文字。
+
+Godbot 将图片序号和文字写入工具回执，图片字节仅在内存中交付，发送前复查会话归属、Bot 授权和挂载版本。
+
+- 直接调用模型时，只有同一回合、同一模型的紧邻视觉请求能取图。该请求只开放来源连接器的工具。来自多个来源的图片不能驱动其他连接器、桌面或手机。纯文本模型只收到文字回执。
+- 本机 CLI 通过本次调用的回环 MCP 响应接收图片。Godbot 跳过原生事件和历史中的重复连接器回执。CLI 自己的会话记录和模型请求遵循对应 CLI 的留存规则。
 
 ## 3. 测试
 
 ```sh
 go test -race -count=1 ./internal/connectors                       # stdio、Streamable HTTP（JSON 与事件流）、401 刷新、超时取消、schema、OAuth、设备码
 go test -race -count=1 -run TestConnector ./internal/host          # 经宿主的 OAuth 浏览器登录、令牌不落库、刷新、撤销后要求重新登录、GitHub 设备码
+go test -race -count=1 -run 'Test(ConnectorImages|ConnectorReceipt|HTTPMCPCapability)' ./internal/agent ./internal/cli ./internal/host
 go test -race -count=1 -run TestP6Connectors ./internal/app        # 可写宿主：connector-add、模型 Bot 读写、审批、只读、offFor、重启、导入的密钥头、移除
 node scripts/e2e.mjs --host go --case E1 --report-dir <目录>       # 冻结 E1：三种后端读连接器、抽屉、终端按钮，停在 message_bot 委派
 ```

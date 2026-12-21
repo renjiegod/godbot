@@ -1,9 +1,13 @@
 package host
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"image"
+	"image/jpeg"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +37,7 @@ type oauthService struct {
 	issued  int
 	polls   int
 	calls   []string
+	picture string
 }
 
 func startOAuthService(t *testing.T) *oauthService {
@@ -75,8 +80,13 @@ func startOAuthService(t *testing.T) *oauthService {
 		case "tools/call":
 			s.mu.Lock()
 			s.calls = append(s.calls, msg.Params.Name)
+			picture := s.picture
 			s.mu.Unlock()
-			result = map[string]any{"content": []any{map[string]any{"type": "text", "text": "read ok"}}}
+			content := []any{object{"type": "text", "text": "read ok"}}
+			if picture != "" {
+				content = append(content, object{"type": "image", "mimeType": "image/jpeg", "data": picture})
+			}
+			result = object{"content": content}
 		case "resources/list":
 			result = map[string]any{"resources": []any{map[string]any{"uri": "ticket://1", "name": "one"}}}
 		default:
@@ -212,6 +222,42 @@ func TestStdioConnectorStillResolvesExplicitSecretReferences(t *testing.T) {
 	}
 }
 
+func connectorJPEG(t *testing.T) string {
+	t.Helper()
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, image.NewGray(image.Rect(0, 0, 3, 2)), nil); err != nil {
+		t.Fatal(err)
+	}
+	return base64.StdEncoding.EncodeToString(b.Bytes())
+}
+
+func TestConnectorImagesBoundedAndSeparateFromReceipt(t *testing.T) {
+	picture := connectorJPEG(t)
+	block := func(media, data string) json.RawMessage {
+		return mustJSON(object{"type": "image", "mimeType": media, "data": data})
+	}
+	good := block("image/jpeg", picture)
+	content := []json.RawMessage{good, json.RawMessage(`{"type":"text","text":"second frame"}`), good,
+		block("image/png", picture), block("image/jpeg", "invalid-base64"), block("image/jpeg", "AAAA")}
+	result := connectorResult(content, "observe", []mcpTool{{public: "mcp__frames__read"}}, func() bool { return true })
+	if result.ConnectorImages == nil || len(result.ConnectorImages.Images) != 2 {
+		t.Fatal("expected only two valid frames")
+	}
+	for _, frame := range result.ConnectorImages.Images {
+		if frame.Width != 3 || frame.Height != 2 || frame.MediaType != "image/jpeg" || base64.StdEncoding.EncodeToString(frame.Data) != picture {
+			t.Fatal("image changed")
+		}
+	}
+	text := agent.ResultText(result)
+	if !strings.Contains(text, "second frame") || strings.Count(text, "image unavailable") != 3 || strings.Contains(string(agent.MarshalToolResult(result)), picture) {
+		t.Fatal("missing metadata or pixels in receipt")
+	}
+	tooLarge := strings.Repeat("A", base64.StdEncoding.EncodedLen(agent.MaxDesktopImageBytes)+1)
+	if r := connectorResult([]json.RawMessage{block("image/jpeg", tooLarge)}, "observe", nil, nil); r.ConnectorImages != nil || len(agent.ResultText(r)) > 256 {
+		t.Fatal("oversize image admitted or echoed")
+	}
+}
+
 func TestHTTPMCPCapabilityIsScopedToAttachedBot(t *testing.T) {
 	service := startOAuthService(t)
 	service.access = "test-capability-token"
@@ -255,8 +301,19 @@ func TestHTTPMCPCapabilityIsScopedToAttachedBot(t *testing.T) {
 	if result, err := visible.Tools[0].Execute(ctx, call); err != nil || len(result.Content) != 1 || result.Content[0].Text != "read ok" {
 		t.Fatalf("scoped tool round trip failed: %v", err)
 	}
+	picture := connectorJPEG(t)
+	service.mu.Lock()
+	service.picture = picture
+	service.mu.Unlock()
+	result, err := visible.Tools[0].Execute(ctx, call)
+	if err != nil || result.ConnectorImages == nil || len(result.ConnectorImages.Images) != 1 || !result.ConnectorImages.Images[0].Allowed() {
+		t.Fatalf("attached capability could not deliver its image: %v", err)
+	}
 	if _, err := r.attachCapability(ctx, allowedID, "scoped", false); err != nil {
 		t.Fatal(err)
+	}
+	if result.ConnectorImages.Images[0].Allowed() {
+		t.Fatal("an in-flight image stayed usable after revocation")
 	}
 	if _, err := visible.Tools[0].Execute(ctx, call); !errors.Is(err, errGrantChanged) {
 		t.Fatalf("a detached capability accepted a stale tool: %v", err)

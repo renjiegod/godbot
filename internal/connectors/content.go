@@ -1,6 +1,7 @@
 package connectors
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -11,19 +12,25 @@ type contentBlock struct {
 	Type     string  `json:"type"`
 	Text     *string `json:"text"`
 	MimeType string  `json:"mimeType"`
+	Data     string  `json:"data"`
 	Name     *string `json:"name"`
 	URI      *string `json:"uri"`
 }
 
-// ResultText is dsh-mcp-client extractText: a result's content as the model reads
-// it. Text blocks join with newlines; a resource link names itself; images,
-// audio and embedded resources become placeholders (their raw data stays with
-// programmatic callers); no visible content says so.
+// ResultText is the text-only projection, also used for MCP errors.
 func ResultText(content []json.RawMessage, tool string) string {
+	return ResultContent(content, tool, nil)
+}
+
+// ResultContent keeps binary data out of the receipt. A caller can admit
+// images for immediate delivery, in the order indicated by the numbered
+// markers in the text. Unsupported blocks still have a text fallback.
+func ResultContent(content []json.RawMessage, tool string, admit func(mediaType, data string) bool) string {
 	var lines []string
+	images := 0
 	for _, raw := range content {
 		var block contentBlock
-		if err := json.Unmarshal(raw, &block); err != nil || !strings.HasPrefix(strings.TrimSpace(string(raw)), "{") {
+		if err := json.Unmarshal(raw, &block); err != nil || !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
 			lines = append(lines, "[unsupported MCP content block: expected an object]")
 			continue
 		}
@@ -33,6 +40,11 @@ func ResultText(content []json.RawMessage, tool string) string {
 				lines = append(lines, *block.Text)
 			}
 		case "image":
+			if admit != nil && admit(block.MimeType, block.Data) {
+				images++
+				lines = append(lines, fmt.Sprintf("[MCP image %d (%s), omitted from Godbot history]", images, block.MimeType))
+				continue
+			}
 			media := block.MimeType
 			if media == "" {
 				media = "unknown media type"

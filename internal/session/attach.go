@@ -136,27 +136,35 @@ func (a *Attachments) FilePath(ref FileRef) (string, error) {
 	return filepath.Join(a.dir, "files", match[1][:2], match[1], ref.Name), nil
 }
 
-// SaveImage validates an image (type matching its bytes, size and pixel limits)
-// and stores it. dsh additionally normalizes images through sharp before storing
-// them (orientation, metadata, downscaling, re-encoding); Godbot stores the
-// validated bytes as they are, and the request assembly sizes images per model.
-func (a *Attachments) SaveImage(ctx context.Context, data []byte, mediaType, name string) (ImageRef, error) {
+// ValidateImage applies the same type, byte and pixel limits to stored and
+// transient images without writing anything to the attachment store.
+func ValidateImage(data []byte, mediaType string) (Dimensions, error) {
 	if len(data) == 0 {
-		return ImageRef{}, attachmentError("image is empty")
+		return Dimensions{}, attachmentError("image is empty")
 	}
 	if len(data) > MaxImageBytes {
-		return ImageRef{}, attachmentError("image exceeds the configured byte limit")
+		return Dimensions{}, attachmentError("image exceeds the configured byte limit")
 	}
 	detected, size, err := DetectImage(data)
 	if err != nil {
-		return ImageRef{}, err
+		return Dimensions{}, err
 	}
 	if detected != mediaType {
-		return ImageRef{}, attachmentError("declared image type does not match its bytes")
+		return Dimensions{}, attachmentError("declared image type does not match its bytes")
 	}
 	if size.Width <= 0 || size.Height <= 0 || size.Width > MaxImageDimension || size.Height > MaxImageDimension ||
 		int64(size.Width)*int64(size.Height) > MaxImagePixels {
-		return ImageRef{}, attachmentError("image dimensions exceed the configured limits")
+		return Dimensions{}, attachmentError("image dimensions exceed the configured limits")
+	}
+	return size, nil
+}
+
+// SaveImage stores validated bytes as they are. The request assembly sizes
+// images per model.
+func (a *Attachments) SaveImage(ctx context.Context, data []byte, mediaType, name string) (ImageRef, error) {
+	size, err := ValidateImage(data, mediaType)
+	if err != nil {
+		return ImageRef{}, err
 	}
 	length := int64(len(data))
 	temp, sum, err := a.stage(ctx, bytes.NewReader(data), length)

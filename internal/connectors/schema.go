@@ -10,13 +10,10 @@ import (
 	"strings"
 )
 
-// BridgeSchema is connector-tools.js connectorSchema: the input schema a local
-// agent CLI sees for a connector tool over the loopback team server. Local
-// references (#/...) are expanded in place and const becomes a one-value enum;
-// what the shared CLI transport cannot express (unions, recursive or outside
-// references, a reference with constraints of its own) is refused, so a CLI is
-// never offered a different set of arguments than the server accepts. The
-// errors are the JS host's own words.
+// BridgeSchema prepares a connector's input schema for the loopback team server.
+// Expand local references and turn const into a one-value enum. Keep both
+// branches of a nullable anyOf verbatim after expansion. General unions and
+// references that cannot be expanded losslessly remain unavailable.
 func BridgeSchema(input json.RawMessage) (json.RawMessage, error) {
 	var root any
 	decoder := json.NewDecoder(bytes.NewReader(input))
@@ -45,7 +42,7 @@ var (
 	mapKeys        = map[string]bool{"properties": true, "patternProperties": true, "dependentSchemas": true}
 	singleKeys     = map[string]bool{"items": true, "additionalProperties": true, "contains": true, "propertyNames": true,
 		"not": true, "if": true, "then": true, "else": true, "unevaluatedProperties": true, "unevaluatedItems": true, "additionalItems": true}
-	unionKeys = map[string]bool{"oneOf": true, "anyOf": true, "allOf": true, "$dynamicRef": true, "$recursiveRef": true, "$id": true}
+	unionKeys = map[string]bool{"oneOf": true, "allOf": true, "$dynamicRef": true, "$recursiveRef": true, "$id": true}
 	refKeys   = map[string]bool{"$ref": true, "description": true, "title": true, "$defs": true, "definitions": true}
 )
 
@@ -114,6 +111,12 @@ func (e *expander) expand(schema any, ancestors map[string]bool) (any, error) {
 		switch {
 		case definitionKeys[key]:
 			continue
+		case key == "anyOf":
+			branches, err := e.nullable(value, ancestors)
+			if err != nil {
+				return nil, err
+			}
+			out[key] = branches
 		case unionKeys[key]:
 			return nil, errors.New("当前 CLI 桥无法完整表示参数约束 " + key)
 		case mapKeys[key]:
@@ -168,6 +171,37 @@ func (e *expander) expand(schema any, ancestors map[string]bool) (any, error) {
 			return nil, errors.New("无法完整表示同时使用 const 和 enum 的参数")
 		}
 		out["enum"] = []any{value}
+	}
+	return out, nil
+}
+
+// FastMCP uses anyOf for T | None. Dropping null or hoisting the constraints
+// out of T (especially enum) changes which arguments the CLI can send.
+func (e *expander) nullable(value any, ancestors map[string]bool) ([]any, error) {
+	unsupported := errors.New("当前 CLI 桥无法完整表示参数约束 anyOf")
+	branches, _ := value.([]any)
+	if len(branches) != 2 {
+		return nil, unsupported
+	}
+	out := make([]any, 2)
+	nulls := 0
+	for i, branch := range branches {
+		expanded, err := e.expand(branch, ancestors)
+		if err != nil {
+			return nil, err
+		}
+		node, _ := expanded.(map[string]any)
+		switch node["type"] {
+		case "null":
+			nulls++
+		case "string", "integer", "number", "boolean", "array", "object":
+		default:
+			return nil, unsupported
+		}
+		out[i] = expanded
+	}
+	if nulls != 1 {
+		return nil, unsupported
 	}
 	return out, nil
 }

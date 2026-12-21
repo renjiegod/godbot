@@ -363,6 +363,47 @@ func TestBridgeSchema(t *testing.T) {
 	}
 }
 
+func TestBridgeSchemaNullableArguments(t *testing.T) {
+	const input = `{
+		"type":"object","required":["text"],
+		"$defs":{"decision":{"type":"object","properties":{
+			"options":{"anyOf":[{"type":"null"},{"type":"array","items":{"type":"string"}}]},
+			"levels":{"anyOf":[{"type":"integer","minimum":2,"maximum":10},{"type":"null"}],"default":null}
+		}}},
+		"properties":{
+			"text":{"type":"string"},
+			"mode":{"anyOf":[{"type":"string","enum":["dry-run","guide"]},{"type":"null"}],"default":null},
+			"questions":{"type":"array","items":{"$ref":"#/$defs/decision"}}
+		}
+	}`
+	raw, err := BridgeSchema(json.RawMessage(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got, want map[string]any
+	if json.Unmarshal(raw, &got) != nil || json.Unmarshal([]byte(input), &want) != nil {
+		t.Fatal("invalid JSON")
+	}
+	want["properties"].(map[string]any)["questions"].(map[string]any)["items"] = want["$defs"].(map[string]any)["decision"]
+	delete(want, "$defs")
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("nullable schema lost constraints: %s", raw)
+	}
+	for _, union := range []string{
+		`"anyOf":[{"type":"string"},{"type":"integer"}]`,
+		`"anyOf":[{"type":"string"},{"type":"null"},{"type":"boolean"}]`,
+		`"anyOf":[{"type":"null"},{"type":"null"}]`,
+		`"anyOf":[true,{"type":"null"}]`,
+		`"anyOf":[{"type":"null"},{"$ref":"https://example.invalid/schema"}]`,
+		`"anyOf":[{"type":"null"},{"type":"array","items":{"$ref":"#/properties/a"}}]`,
+		`"oneOf":[{"type":"null"},{"type":"string"}]`,
+	} {
+		if _, err := BridgeSchema(json.RawMessage(`{"type":"object","properties":{"a":{` + union + `}}}`)); err == nil {
+			t.Errorf("accepted unsupported union %s", union)
+		}
+	}
+}
+
 func TestPublicToolName(t *testing.T) {
 	if got := PublicToolName("tickets", "read"); got != "mcp__tickets__read" {
 		t.Fatal(got)

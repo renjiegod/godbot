@@ -411,7 +411,7 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 		if background {
 			break
 		}
-		if acpDesktopToolCall(call) {
+		if acpHostRecordedTool(call) {
 			break
 		}
 		exitCode := acpExitCode(call)
@@ -1628,10 +1628,10 @@ func ownToolCall(call map[string]json.RawMessage) bool {
 		(name == "call_mcp_tool" && (is(input["ServerName"]) || is(args["ServerName"])))
 }
 
-func acpDesktopToolCall(call map[string]json.RawMessage) bool {
+func acpHostRecordedTool(call map[string]json.RawMessage) bool {
 	for _, fields := range []map[string]json.RawMessage{call, acpInput(call), decode[map[string]json.RawMessage](call["args"]), decode[map[string]json.RawMessage](call["_meta"])} {
 		for _, key := range []string{"name", "toolName", "ToolName", "title", "cognition.ai/permissionRule"} {
-			if isDesktopToolName(decode[string](fields[key])) {
+			if hostRecordsTool(decode[string](fields[key])) {
 				return true
 			}
 		}

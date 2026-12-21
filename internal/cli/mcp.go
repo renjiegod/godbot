@@ -60,12 +60,12 @@ type TeamCall struct {
 type TeamResult struct {
 	Text    string
 	IsError bool
-	image   *agent.ToolImage
+	images  []*agent.ToolImage
 }
 
-func (result TeamResult) discardImage() {
-	if result.image != nil {
-		clear(result.image.Data)
+func (result TeamResult) discardImages() {
+	for _, image := range result.images {
+		clear(image.Data)
 	}
 }
 
@@ -201,15 +201,14 @@ func (s *TeamServer) answer(m mcpMessage) any {
 		tools := []map[string]any{}
 		for _, schema := range s.tools() {
 			var parameters any = map[string]any{"type": "object", "properties": map[string]any{}}
-			if len(schema.Parameters) > 0 {
+			if strings.HasPrefix(schema.Name, "mcp__") && json.Valid(schema.Parameters) {
+				// The host already expanded this schema. Keep its nullable
+				// branches and exact numbers intact through tools/list.
+				parameters = schema.Parameters
+			} else if len(schema.Parameters) > 0 {
 				var decoded any
 				if json.Unmarshal(schema.Parameters, &decoded) == nil {
-					parameters = decoded
-					// A connector tool's schema comes already expanded for the CLI
-					// (connectors.BridgeSchema); flattening would drop what it keeps.
-					if !strings.HasPrefix(schema.Name, "mcp__") {
-						parameters = FlattenSchema(decoded)
-					}
+					parameters = FlattenSchema(decoded)
 				}
 			}
 			tools = append(tools, map[string]any{"name": schema.Name, "description": schema.Description, "inputSchema": parameters})
@@ -269,10 +268,12 @@ func (s *TeamServer) serveCall(w http.ResponseWriter, r *http.Request, m mcpMess
 		}
 	}
 	sendResult := func(result TeamResult) {
-		defer result.discardImage()
+		defer result.discardImages()
 		content := []map[string]any{{"type": "text", "text": result.Text}}
-		if image := result.image; image != nil && ctx.Err() == nil && image.Allowed() {
-			content = append(content, map[string]any{"type": "image", "mimeType": image.MediaType, "data": image.Data})
+		for _, image := range result.images {
+			if !result.IsError && ctx.Err() == nil && image.Allowed() {
+				content = append(content, map[string]any{"type": "image", "mimeType": image.MediaType, "data": image.Data})
+			}
 		}
 		send(rpcReply(m.ID, map[string]any{"content": content, "isError": result.IsError}))
 	}
@@ -282,7 +283,7 @@ func (s *TeamServer) serveCall(w http.ResponseWriter, r *http.Request, m mcpMess
 		select {
 		case done <- result:
 		case <-ctx.Done():
-			result.discardImage()
+			result.discardImages()
 		}
 	}()
 	ticker := time.NewTicker(mcpKeepalive)
