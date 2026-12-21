@@ -98,6 +98,12 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return reply(page, err), true
 		}
 		return r.board.endpoint(ctx, endpoint, body)
+	case "group-route-preview":
+		if !caller.IsOwner() {
+			return reply(nil, refused("Group routing requires the profile owner.")), true
+		}
+		route, err := r.planGroupRoute(ctx, str(body["roomId"]), str(body["text"]), nil, yes(body["decide"]))
+		return reply(route, err), true
 	case "send":
 		return reply(true, r.send(team.WithRPCCaller(ctx, caller), body)), true
 	case "chat-queue-steer":
@@ -814,7 +820,15 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 			return err
 		}
 	}
-	if snapshot.Text != "" && (sessionID != ref || (teamView{r}).Owner(sessionID).Kind != turns.PrivateChat) {
+	owner := (teamView{r}).Owner(sessionID)
+	if owner.Kind == turns.GroupRoom {
+		release, err := r.beginGroupInput(ctx, owner.RoomID, sessionID, requestID)
+		if err != nil || release == nil {
+			return err
+		}
+		defer release()
+	}
+	if snapshot.Text != "" && (sessionID != ref || owner.Kind != turns.PrivateChat) {
 		return refusal{"bot/not-found", "The selected conversation is no longer active."}
 	}
 	r.mu.Lock()
@@ -867,11 +881,18 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		}
 		content = append(content, llm.Block{Type: llm.BlockFile, Attachment: mustJSON(saved)})
 	}
-	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom {
-		if err := r.checkRoomText(owner.RoomID, text); err != nil {
+	var route *turns.GroupRoute
+	if owner.Kind == turns.GroupRoom {
+		if _, selected := body["groupRecipients"]; selected && !team.RPCCaller(ctx).IsOwner() {
+			return refused("Only the owner can change recipients.")
+		}
+		var err error
+		route, err = r.planGroupRoute(ctx, owner.RoomID, text, body, true)
+		if err != nil {
 			return err
 		}
-		content = r.routeRoomMessage(ctx, owner.RoomID, content)
+	} else if _, selected := body["groupRecipients"]; selected {
+		return invalid("Recipients require a group chat.")
 	}
 	var principal json.RawMessage
 	caller := team.RPCCaller(ctx)
@@ -909,7 +930,7 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		mode = turns.ModeQueue
 	}
 	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: mode, ExpectedTurn: expectedTurn,
-		Content: content, Principal: principal, OwnerInput: caller.IsOwner()}); err != nil {
+		Content: content, GroupRoute: route, Principal: principal, OwnerInput: caller.IsOwner()}); err != nil {
 		return err
 	}
 	r.mu.Lock()

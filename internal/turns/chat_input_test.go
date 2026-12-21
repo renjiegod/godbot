@@ -75,3 +75,45 @@ func TestChatInputFollowsRequestAcrossParts(t *testing.T) {
 	}
 	check(restarted, "request-two", "failed")
 }
+
+func TestGroupQueueEditReplansWithoutChangingManualChoices(t *testing.T) {
+	h := newHarness(t)
+	part := h.bot("one", "One")
+	h.team.setOwner(part, Owner{Kind: GroupRoom, RoomID: "g"})
+	h.start()
+	entered, release := make(chan struct{}, 1), make(chan struct{})
+	defer close(release)
+	h.exec.script(part, hold(entered, release))
+	h.prompt(part, "wait")
+	h.wait(entered)
+	ctx := t.Context()
+	for _, why := range []string{"smart", "manual"} {
+		if err := h.e.Prompt(ctx, PromptRequest{SessionID: part, RequestID: why, Mode: ModeQueue, Content: []llm.Block{llm.Text("old")}, GroupRoute: &GroupRoute{IDs: []string{"A"}, Reason: why}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, queue, err := h.e.Pending(ctx, part)
+	if err != nil || len(queue) != 2 {
+		t.Fatalf("waiting: %v %v", queue, err)
+	}
+	planned := 0
+	for _, msg := range queue {
+		err = h.e.EditGroupInput(ctx, part, msg.ID, []llm.Block{llm.Text("edited")}, func() (*GroupRoute, error) {
+			planned++
+			return &GroupRoute{IDs: []string{"B"}, Reason: "smart"}, nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, queue, err = h.e.Pending(ctx, part)
+	if err != nil || len(queue) != 2 || planned != 1 {
+		t.Fatalf("edited: %v %v plans=%d", queue, err, planned)
+	}
+	for i, want := range []string{"B", "A"} {
+		source := sourceOf(queue[i])
+		if source.GroupRoute == nil || len(source.GroupRoute.IDs) != 1 || source.GroupRoute.IDs[0] != want || source.RPCID != source.GroupRoute.Reason || queue[i].Content[0].Text != "edited" {
+			t.Fatalf("wrong edit %+v", queue[i])
+		}
+	}
+}

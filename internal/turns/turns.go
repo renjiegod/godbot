@@ -107,6 +107,7 @@ type EndReason struct {
 // PromptRequest is sessionController.prompt (turns.md §3.2). RequestID is the
 // idempotency key within the session (SEM-TURN-013).
 type PromptRequest struct {
+	GroupRoute     *GroupRoute
 	RequestID      string
 	SessionID      string
 	Mode           Mode

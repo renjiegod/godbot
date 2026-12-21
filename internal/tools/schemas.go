@@ -9,6 +9,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/renjiegod/godbot/internal/llm"
@@ -77,10 +78,15 @@ func Catalog() *Schemas {
 			case "list_bots":
 				tool.Description += " In a bot's own chat, remote bots on authorized machines are shown with their group and full messaging address."
 			case "create_group", "update_group":
+				tool.Parameters = groupParameters(tool.Parameters, false)
 				tool.Description += " In your own chat, use full godbot://bot/ addresses from list_bots to invite remote members when requested. Only a local Bot may be admin. Remote members receive group text and run on their own device."
 				tool.Parameters = bytes.ReplaceAll(tool.Parameters, []byte("Exact names of the other Bots to add"), []byte("Exact local names or remote Bot addresses to add"))
 				tool.Parameters = bytes.ReplaceAll(tool.Parameters, []byte("Exact names of Bots to add"), []byte("Exact local names or remote Bot addresses to add"))
+			case "post_to_group":
+				tool.Description = "Post from your own conversation into a group you belong to (Main Bots may post to any group). Set recipients to explicitly request answers. Without recipients, only an admin or Main Bot starts a discussion. Names in the message never select recipients. In a group use message_bot."
+				tool.Parameters = groupParameters(tool.Parameters, true)
 			case "message_bot":
+				tool.Description = strings.Replace(tool.Description, "as writing \"@Name\" does.", "and returns its result there. Text mentions alone do not delegate.", 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat."), []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat. For a remote Bot, use this field only to continue a conversation identified by a delivery receipt for that Bot. The final segment of a godbot://bot/ address is a Bot ID, even when it starts with session-."), 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte(`"work_intent":`), []byte(`"attachments": {
@@ -193,4 +199,24 @@ func names(group []Schema) []string {
 		out[i] = s.Name
 	}
 	return out
+}
+
+// Extend the Go host's catalog without changing the frozen DSH reference.
+func groupParameters(raw json.RawMessage, post bool) json.RawMessage {
+	var schema map[string]any
+	if err := json.Unmarshal(raw, &schema); err != nil {
+		panic(err)
+	}
+	fields := schema["properties"].(map[string]any)
+	if post {
+		fields["message"] = map[string]any{"type": "string", "description": "Text for the group. Mentions are for display only."}
+		fields["recipients"] = map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "maxItems": 12, "description": "Exact member names to invite in parallel. Empty means a note with no replies."}
+	} else {
+		fields["mode"] = map[string]any{"type": "string", "enum": []string{"admin", "everyone", "smart", "mentions"}, "description": "admin (default) sends plain text to the admin. everyone invites members in order. smart uses replies, task context and a classifier, falling back to the admin. mentions requires explicit recipients. User mentions take priority."}
+	}
+	result, err := json.Marshal(schema)
+	if err != nil {
+		panic(err)
+	}
+	return result
 }

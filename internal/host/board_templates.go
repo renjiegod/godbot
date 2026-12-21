@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/renjiegod/godbot/internal/team"
 )
 
 // Team templates (src/host/team-templates.js): a portable file of Bots, groups,
@@ -94,8 +96,8 @@ func normalizeTemplate(input any) object {
 			throwRefused("模板群组关联无效。")
 		}
 		mode := "admin"
-		if str(r["mode"]) == "everyone" {
-			mode = "everyone"
+		if team.ValidRoomMode(str(r["mode"])) {
+			mode = str(r["mode"])
 		}
 		rooms = append(rooms, object{"ref": ref(r["ref"]), "name": templateText(r["name"], 60, false), "members": anyStrings(roster),
 			"admin": nilIfEmpty(admin), "mode": mode})
@@ -197,7 +199,7 @@ func (b *board) exportTemplate(roomID string) (object, error) {
 		for _, m := range strs(room["members"]) {
 			members = append(members, ids[m])
 		}
-		row := object{"ref": ids[str(room["id"])], "name": room["name"], "members": members, "mode": room["mode"]}
+		row := object{"ref": ids[str(room["id"])], "name": room["name"], "members": members, "mode": team.RoomMode(room)}
 		if admin := ids[str(room["admin"])]; admin != "" {
 			row["admin"] = admin
 		}

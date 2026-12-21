@@ -175,6 +175,13 @@ func (e *Engine) attachLong(text, name string) (LongText, bool) {
 	return e.hooks.AttachLong(text, name)
 }
 
+// RoomFollowup is a group assignment made after the originating round ended.
+// The caller holds the engine lock and admits it like any other queued input.
+type RoomFollowup struct {
+	SessionID string
+	Message   Message
+}
+
 // MessageBot runs message_bot for the session that calls it. A refusal is an
 // ErrRefused (the tool failed); any other answer is the tool's result.
 func (e *Engine) MessageBot(ctx context.Context, sessionID string, args MessageBotArgs) (string, error) {
@@ -200,6 +207,15 @@ func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageB
 		return "Only Bots on the team can use message_bot.", nil
 	}
 	target, ok := e.cfg.Team.FindBot(args.To)
+	if current := e.owner(sessionID); current.Kind == GroupMember {
+		if roster, yes := e.cfg.Team.(interface {
+			RoomTarget(string, string) (Bot, bool)
+		}); yes {
+			if member, found := roster.RoomTarget(current.RoomID, args.To); found {
+				target, ok = member, true
+			}
+		}
+	}
 	if !ok {
 		var names []string
 		for _, bot := range e.cfg.Team.Bots() {
@@ -301,17 +317,32 @@ func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageB
 			}
 		}
 		send := func() (string, error) {
-			call := "@" + target.Name
-			line := strings.TrimSpace(text)
-			if !strings.HasPrefix(line, call) {
-				line = call + " " + line
+			delegate, ok := e.hooks.(interface {
+				DelegateRoom(string, Source, string, string) (*RoomFollowup, error)
+			})
+			if !ok {
+				return "", refuse("Group delegation is unavailable.")
 			}
 			info := Source{}
 			if entry := e.live[sessionID]; entry != nil && entry.info != nil {
 				info = *entry.info
 			}
-			e.hooks.RoomStepText(sessionID, info, line, false)
-			return "Called " + target.Name + ` in "` + owner.RoomName + `" with your message, as writing "` + call + `" there does: it works on it in the group, and you answer its result there. Nothing went to its own chat.`, nil
+			post, err := delegate.DelegateRoom(sessionID, info, target.ID, strings.TrimSpace(text))
+			if err == nil && post != nil {
+				a, openErr := e.agentLocked(ctx, post.SessionID)
+				if openErr != nil {
+					err = openErr
+				} else {
+					err = e.sendLocked(a, post.Message, NextTurn, true)
+				}
+			}
+			if err != nil {
+				if request != nil {
+					request.Unsent = true
+				}
+				return "", refuse(err.Error())
+			}
+			return "Delegated to " + target.Name + " in " + owner.RoomName + ". Results stay in that group. Do not send again.", nil
 		}
 		if request == nil {
 			return send()

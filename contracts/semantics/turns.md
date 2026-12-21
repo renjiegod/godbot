@@ -275,7 +275,7 @@ Godbot 替换 `prompt` 只为附加拒绝原因（`core/turns.js:1648-1687`）�
 12. 失败：清 `wentOn`；`watched` 时记到 `bot.failures[sid]`（每 Bot 最多 6 条，`core/turns.js:883-895`）；阻塞码（`BLOCKING_CODES`，`core/turns.js:21`）→ `bot.blocked`，若是 kickoff 则重新挂起问候（`core/turns.js:1483-1486`、`937-951`）。completed：清本会话失败记录、解除阻塞、`answering` 时 `userAnswered`（`core/turns.js:1487-1491`）。
 13. **Godbot 重试判定**（`core/turns.js:1492-1513`）：
     - `wroteCall` = 无失败、completed、最后一条助手消息没有真正的工具调用、但文本里写了工具调用标签（`writesToolCall`，`core/turns.js:125-137`）。
-    - `promisedOnly` = 非 wroteCall、completed、本回合 0 个工具、最后无调用、触发源 role=room、文本只是“开始干活”的承诺（`promisesWork`，≤240 字，`core/turns.js:198-199`）、且没有 @ 群成员。
+    - `promisedOnly` = 非 wroteCall、completed、本回合 0 个工具、最后无调用、触发源 role=room、文本只是“开始干活”的承诺（`promisesWork`，≤240 字，`core/turns.js:198-199`）、且没有 @ 群成员。独立 Go 宿主按 [GB-804](../README.md#群聊分发与派工gb-804) 处理，正文提及不产生派工，也不免除仅承诺时的重试。
     - `retry = (wroteCall || promisedOnly) && !info.retried && 未被停止的群轮次`。MUST 每个触发源最多重试一次（`retried` 标志）。
     - promisedOnly：把承诺文本先发到群（记 `promisedOpenings`），刷新等待者计时，投递 `RETRY_PROMISE_TEXT`；wroteCall：投递 `RETRY_TEXT`。投递走 `retryTurn`：保持原 role、exchangeId、roomId、audience、askedBy、发送方（群召唤或要回复的请求），否则 role=`retry`（`core/turns.js:230-250`）。
 14. `replyText`：wroteCall 时剥离工具标签，剥完为空用固定句；截断时附截断标注（`cutOffText`，`core/turns.js:178-182`、`1514-1519`）。

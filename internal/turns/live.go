@@ -741,11 +741,6 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 	// A group call answered with only a promise to start (SEM-ROUTE-011).
 	promisedOnly := !wroteCall && failure == nil && reason.Kind == EndCompleted && toolCount == 0 && !lastCalled && info != nil &&
 		info.Role == "room" && PromisesWork(lastText)
-	if promisedOnly {
-		if rooms, ok := e.hooks.(RoomHooks); ok && rooms.CallsRoomMember(id, *info, lastText) {
-			promisedOnly = false
-		}
-	}
 	retry := (wroteCall || promisedOnly) && !e.promptMayHaveRun(id, turn) && !(info != nil && info.Retried) && !(info != nil && info.Role == "room" && e.subs.stoppedRoomTurns[info.ExchangeID])
 	if retry {
 		if promisedOnly {
@@ -1120,7 +1115,7 @@ func mustJSON(v any) json.RawMessage {
 }
 
 // A reply that only promises to start investigating, checking or running tools now
-// without calling a tool or handing off with @Name (core/turns.js PROMISED_WORK,
+// without calling a tool (core/turns.js PROMISED_WORK,
 // #469). A verb followed by 过了, 完了, 完毕 or 好了 reports work that is done.
 var (
 	promiseAck     = regexp.MustCompile(`^(?:收到|好的|明白|好|行|没问题|了解)[，,、。.!！：\s]*`)

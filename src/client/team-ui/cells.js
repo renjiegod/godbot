@@ -524,7 +524,7 @@ export function claimLines(claims) {
   return lines
 }
 
-export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [text], room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
+export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [text], groupSeq, room, sessionId, roster, actions, msgKey, useUi, whole, time, duration, claims, changes, work }) {
   const ref = useRef(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -543,6 +543,9 @@ export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [tex
   // The Reply tool quotes into the composer of the chat on screen: a group that has split
   // its public chat keeps going in a new Session, while its room id stays the same.
   const quoteSession = sessionId ?? room?.sessionId ?? room?.id
+  const replyActions = useMemo(() => Number.isSafeInteger(groupSeq) && actions?.quote
+    ? { ...actions, quote: (id, value) => actions.quote(id, value, groupSeq) }
+    : actions, [actions, groupSeq])
   return h('div', { ref, className: 'bt-group-msg', 'data-bot-id': bot.id },
     h('span', { className: 'bt-group-name', style: flat ? undefined : { color: inkText(colorOf(bot)) } }, flat ? lead : null, bot.name,
       room?.admin === bot.id ? h('span', { className: 'bt-group-role' }, t('Admin')) : null,
@@ -553,7 +556,7 @@ export const GroupMessage = memo(function GroupMessage({ bot, text, texts = [tex
         ? h('button', { type: 'button', className: 'bt-group-work', title: t('View process'), onClick: () => actions.showMemberWork(room.id, bot.id, work) },
           t('{count} tool calls', { count: work.tools }))
         : null),
-    h(Bubbles, { texts, roster, selfId: bot.id, actions, sessionId: quoteSession, msgKey, useUi, lead: flat ? null : lead, whole, textInteractionSource: true }),
+    h(Bubbles, { texts, roster, selfId: bot.id, actions: replyActions, sessionId: quoteSession, msgKey, useUi, lead: flat ? null : lead, whole, textInteractionSource: true }),
     changes === undefined ? null : h(ChangesCard, { changes, actions }),
     claimLines(claims).map(line => h('div', { key: line.kind + line.text, className: `bt-claim bt-claim-${line.kind}`, role: 'status', title: line.detail ?? undefined }, line.text)))
 })
@@ -827,7 +830,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       // A member's message in a group's earlier part, as the live row shows it.
       const poster = roomMember(roster, roster.roomsById[sessionId], row.botId) ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
       return h(GroupMessage, {
-        key, bot: poster, text: row.file ? stripLongNote(row.text) : row.text, texts: row.texts, room: roster.roomsById[sessionId], sessionId, roster, actions,
+        key, bot: poster, groupSeq: row.groupSeq, text: row.file ? stripLongNote(row.text) : row.text, texts: row.texts, room: roster.roomsById[sessionId], sessionId, roster, actions,
         msgKey: `${sessionId}:post:${row.seq ?? row.time}`, useUi, time: row.time, duration: row.duration, claims: row.claims, changes: row.changes, work: row.work,
         whole: row.file ? { length: row.length, load: () => actions.fileText(row.file) } : undefined,
       })

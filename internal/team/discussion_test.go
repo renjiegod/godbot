@@ -4,25 +4,39 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/renjiegod/godbot/internal/turns"
 )
 
 func TestGroupDiscussionLimitsAndExplicitRestart(t *testing.T) {
 	h := newRoundsHarness(t, "admin", "A", "B")
 	h.r.Relay("g", []Post{{Text: "discuss"}})
-	for i := 1; i <= 7; i++ {
-		d := h.delivered(i)[i-1]
-		other := "@BotB"
-		if d.To == "B" {
-			other = "@BotA"
+	first := h.delivered(1)[0]
+	for i := 0; i < 7; i++ {
+		_, err := h.r.DelegateRoom(first.SessionID, turns.Source{GroupParent: 1}, "B", "review")
+		if (err != nil) != (i == 6) {
+			t.Fatalf("assignment %d: %v", i, err)
 		}
-		h.answer(d.ExchangeID, other+" comment")
+		if i < 6 {
+			d := h.delivered(2 + i)[1+i]
+			if d.To != "B" || d.AskedBy != "A" {
+				t.Fatal(d)
+			}
+			h.answer(d.ExchangeID, "@BotA comment")
+		}
 	}
+	h.answer(first.ExchangeID, "sent")
+	summary := h.delivered(8)[7]
+	if summary.To != "A" {
+		t.Fatal("results must return once to the caller")
+	}
+	h.answer(summary.ExchangeID, "all done")
 	h.idle()
-	if len(h.engine.deliveries()) != 7 {
+	if len(h.engine.deliveries()) != 8 {
 		t.Fatal("unbounded loop")
 	}
 	h.r.Relay("g", []Post{{Text: "@BotB continue"}})
-	d := h.delivered(8)[7]
+	d := h.delivered(9)[8]
 	h.answer(d.ExchangeID, "ok")
 	h.idle()
 }
@@ -30,7 +44,7 @@ func TestGroupDiscussionLimitsAndExplicitRestart(t *testing.T) {
 func TestGroupReportReturnsToOriginalPart(t *testing.T) {
 	h := newRoundsHarness(t, "admin", "A", "B")
 	h.store.owners["part"] = [2]string{"A", ""}
-	h.r.Relay("g", []Post{{Text: "@BotB review", BotID: "A", ReportTo: "part", ReportID: "report-1"}})
+	h.r.Relay("g", []Post{{Text: "@BotB review", Route: &turns.GroupRoute{IDs: []string{"B"}, Reason: "invite"}, BotID: "A", ReportTo: "part", ReportID: "report-1"}})
 	d := h.delivered(1)[0]
 	h.answer(d.ExchangeID, "answer")
 	h.idle()

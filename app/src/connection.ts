@@ -129,6 +129,7 @@ export interface Bot {
 }
 
 export interface Room {
+  routingVersion?: number
   id: string
   name: string
   preview?: string

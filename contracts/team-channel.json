@@ -1465,7 +1465,8 @@
       ],
       "callers": [
         "web",
-        "app-shared"
+        "app-shared",
+        "e2e"
       ]
     },
     {

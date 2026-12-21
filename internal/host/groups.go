@@ -89,7 +89,7 @@ func roundRoom(room object) team.RoundRoom {
 		}
 		remote[target] = team.RemoteRoomMember{Name: str(obj(raw)["name"]), MembershipID: str(binding["id"]), Grant: str(binding["grant"])}
 	}
-	return team.RoundRoom{Remote: remote, ID: str(room["id"]), Name: str(room["name"]), Admin: str(room["admin"]), Mode: str(room["mode"]),
+	return team.RoundRoom{Remote: remote, ID: str(room["id"]), Name: str(room["name"]), Admin: str(room["admin"]), Mode: team.RoomMode(room),
 		Notice: str(room["notice"]), Members: strs(room["members"]), Session: roomPart(room), Goal: goal}
 }
 
@@ -454,8 +454,8 @@ func (r *Runtime) createRoomFor(ctx context.Context, body object, creatorSession
 		}
 	}
 	mode := str(body["mode"])
-	if mode != "" && mode != "admin" && mode != "everyone" {
-		return nil, refused("Reply mode must be one of everyone, admin")
+	if mode != "" && !team.ValidRoomMode(mode) {
+		return nil, refused("Reply mode must be one of smart, admin, everyone, mentions")
 	}
 	if mode == "" {
 		mode = "admin"
@@ -499,6 +499,9 @@ func (r *Runtime) createRoomFor(ctx context.Context, body object, creatorSession
 		}
 		if admin != "" && !slices.Contains(live, admin) {
 			return refused("The admin must be a member of the group")
+		}
+		if mode == "smart" && admin == "" {
+			return refused("Select a group admin before enabling smart routing.")
 		}
 		room = object{"id": id, "members": anyList(live), "mode": mode, "notice": notice, "createdAt": r.now(), "createdBy": nil}
 		if creatorSession != "" {
@@ -734,11 +737,12 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 				changes = append(changes, "notice")
 			}
 		}
-		if mode, ok := body["mode"].(string); ok && mode != str(room["mode"]) {
-			if mode != "admin" && mode != "everyone" {
-				return refused("Reply mode must be one of everyone, admin")
+		if mode, ok := body["mode"].(string); ok && (mode != team.RoomMode(room) || yes(room["godbotAutoRoute"])) {
+			if !team.ValidRoomMode(mode) {
+				return refused("Reply mode must be one of smart, admin, everyone, mentions")
 			}
 			room["mode"] = mode
+			delete(room, "godbotAutoRoute")
 			changes = append(changes, "mode")
 		}
 		if admin, ok := body["admin"]; ok {
@@ -763,6 +767,14 @@ func (r *Runtime) applyRoomUpdate(ctx context.Context, body object, resolve func
 		} else if admin := str(room["admin"]); admin != "" && !slices.Contains(members, admin) {
 			room["admin"] = nil
 			changes = append(changes, "admin")
+		}
+		if str(room["admin"]) == "" && team.RoomMode(room) == "smart" {
+			if str(body["mode"]) == "smart" {
+				return refused("Select a group admin before enabling smart routing.")
+			}
+			room["mode"] = "mentions"
+			delete(room, "godbotAutoRoute")
+			changes = append(changes, "mode")
 		}
 		if changesPermission && permission != str(room["permission"]) {
 			if permission == "" {
@@ -897,6 +909,27 @@ func (h hooks) LateRoomReply(sessionID string, info turns.Source, text string, s
 func (h hooks) LateRoomFailure(sessionID string, info turns.Source, failure turns.Failure) {
 	h.r.rounds.LateRoomFailure(sessionID, info, failure)
 }
+func (h hooks) DelegateRoom(sessionID string, info turns.Source, id, text string) (*turns.RoomFollowup, error) {
+	return h.r.rounds.DelegateRoom(sessionID, info, id, text)
+}
+
+// Resolve remote names only in this group's roster. A group tool must not
+// fall through to a private cross-machine message.
+func (t teamView) RoomTarget(roomID, name string) (turns.Bot, bool) {
+	var target turns.Bot
+	t.r.read(func(st *teamState) {
+		room := st.room(roomID)
+		for _, id := range strs(room["members"]) {
+			bot := groupBot(st, room, id)
+			if bot != nil && (name == id || normalize(str(bot["name"])) == normalize(name)) {
+				target = turns.Bot{ID: id, Name: str(bot["name"])}
+				return
+			}
+		}
+	})
+	return target, target.ID != ""
+}
+
 func (h hooks) RoomStepText(sessionID string, info turns.Source, text string, first bool) {
 	h.r.rounds.RoomStepText(sessionID, info, text, first)
 }
@@ -905,9 +938,6 @@ func (h hooks) WorkRoomTurn(sessionID, tool string)          { h.r.rounds.WorkRo
 func (h hooks) TouchRoomWaiter(exchangeID string)            { h.r.rounds.TouchRoomWaiter(exchangeID) }
 func (h hooks) RoomResumed(roomID, botID string)             { h.r.rounds.RoomResumed(roomID, botID) }
 func (h hooks) FailRoomTurn(id string, f turns.Failure) bool { return h.r.rounds.FailRoomTurn(id, f) }
-func (h hooks) CallsRoomMember(sessionID string, info turns.Source, text string) bool {
-	return h.r.rounds.CallsRoomMember(sessionID, info, text)
-}
 func (h hooks) HelperFailed(sessionID, child, stopReason, helper, closing string) {
 	h.r.rounds.HelperFailed(sessionID, child, stopReason, helper, closing)
 }
@@ -965,7 +995,7 @@ func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.To
 	}
 	redact := r.storedSecretRedactor()
 	args.Message, args.Title, args.Acceptance = redact(args.Message), redact(args.Title), redact(args.Acceptance)
-	if machine, bot, remote := remoteAddress(args.To); remote {
+	if machine, bot, remote := remoteAddress(args.To); remote && (teamView{r}).Owner(call.SessionID).Kind != turns.GroupMember {
 		if r.remoteBots == nil {
 			//lint:ignore ST1005 This sentence is shown in the Bot tool result.
 			return botMessageError(errors.New("Cross-machine bot messaging is unavailable on this host."))

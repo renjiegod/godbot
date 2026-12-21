@@ -116,7 +116,7 @@ func TestGroupPrivateReportRoundTrip(t *testing.T) {
 		var reply any = "queued"
 		if strings.Contains(s, "please-ask") {
 			once.Do(func() {
-				reply = []map[string]any{fakemessages.ToolUse("", "post_to_group", map[string]any{"group": "Studio", "message": "@Worker review-marker", "report_back": true})}
+				reply = []map[string]any{fakemessages.ToolUse("", "post_to_group", map[string]any{"group": "Studio", "message": "@Lead review-marker", "recipients": []string{"Worker"}, "report_back": true})}
 			})
 		}
 		return reply

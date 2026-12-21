@@ -11,6 +11,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/cli"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -263,7 +264,7 @@ func (r *Runtime) listBots(call agent.ToolCall) (agent.ToolResult, error) {
 		}
 		for _, room := range st.all("rooms") {
 			if st.isMain(self) || containsID(strs(room["members"]), self) {
-				rooms = append(rooms, cloneObject(pick(room, []string{"id", "name", "sectionId", "mode", "admin", "notice", "members", "remoteMembers", "workDir", "permission"})))
+				rooms = append(rooms, cloneObject(pick(room, []string{"id", "name", "sectionId", "mode", "godbotAutoRoute", "admin", "notice", "members", "remoteMembers", "workDir", "permission"})))
 			}
 		}
 	})
@@ -413,7 +414,11 @@ func roomLine(room object, self string, names, sections map[string]string) strin
 	if section := sections[str(room["sectionId"])]; section != "" {
 		parts = append(parts, "section: "+section)
 	}
-	if str(room["mode"]) == "admin" && str(room["admin"]) != "" {
+	if team.RoomMode(room) == "smart" {
+		parts = append(parts, "smart routing selects respondents")
+	} else if team.RoomMode(room) == "mentions" {
+		parts = append(parts, "only explicitly addressed members reply")
+	} else if str(room["mode"]) == "admin" && str(room["admin"]) != "" {
 		parts = append(parts, "plain messages go to the admin first")
 	} else {
 		parts = append(parts, "every member replies in turn")

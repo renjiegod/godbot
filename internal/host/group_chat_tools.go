@@ -15,6 +15,7 @@ import (
 func (r *Runtime) groupChatTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	var args struct {
 		Group, Message, Query string
+		Recipients            []string
 		Seq                   *int64
 		ReportBack            bool `json:"report_back"`
 	}
@@ -55,18 +56,31 @@ func (r *Runtime) groupChatTool(ctx context.Context, call agent.ToolCall) (agent
 	if text == "" {
 		return botMessageError(refused("Write a message to post."))
 	}
-	if err := r.checkRoomText(room.ID, text); err != nil {
-		return botMessageError(err)
-	}
+
 	origin := r.engine.CurrentOrigin(call.SessionID)
 	post := team.Post{Text: text, Member: member, Initiator: origin.Delegate(sender.ID)}
+	if args.Recipients != nil {
+		post.Route = routeTo("invite")
+		for _, name := range args.Recipients {
+			m, exists := (teamView{r}).RoomTarget(room.ID, name)
+			if !exists || m.ID == sender.ID || slices.Contains(post.Route.IDs, m.ID) {
+				return botMessageError(refused("Choose distinct other members of this group."))
+			}
+			post.Route.IDs = append(post.Route.IDs, m.ID)
+		}
+	}
 	if args.ReportBack {
-		if member && !r.rounds.CallsPeer(room, sender.ID, text) {
-			return botMessageError(refused("Name another group member with @ to request a reply."))
+		adminPostsToSelf := room.Mode == "smart" && room.Admin == sender.ID
+		if (post.Route == nil && (member || room.Mode == "mentions" || adminPostsToSelf)) || (post.Route != nil && len(post.Route.IDs) == 0) {
+			return botMessageError(refused("Set recipients to request a reply."))
 		}
 		post.ReportTo, post.ReportID = call.SessionID, r.cfg.NewID()
 		if call.CallID != "" {
-			post.ReportID = "report-" + digestHex(mustJSON([]string{call.SessionID, call.CallID, room.ID, text}))
+			identity := []string{call.SessionID, call.CallID, room.ID, text}
+			if args.Recipients != nil {
+				identity = append(identity, jsStringify(args.Recipients))
+			}
+			post.ReportID = "report-" + digestHex(mustJSON(identity))
 			fresh, e := r.markGroupReport(ctx, room.ID, post.ReportID, true)
 			if e != nil {
 				return botMessageError(e)

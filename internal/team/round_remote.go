@@ -46,7 +46,7 @@ func (r *Rounds) remotePrompt(room RoundRoom, member RoundMember, rd *round, s *
 		}
 	}
 	parts := []string{"You are " + member.Name + " in the group chat " + room.Name + ". Your final answer will be posted to this group. Reply directly without a name prefix, or [PASS] to stay silent.",
-		"Other members include the user and " + strings.Join(peers, ", ") + ". Use @Name in your final answer to call a member. Do not use private messages to reply."}
+		"Other members include the user and " + strings.Join(peers, ", ") + ". Mentions are display only. Report the result directly. Do not use private messages to reply."}
 	if room.Notice != "" {
 		parts = append(parts, "Group notice:\n"+room.Notice)
 	}
@@ -112,5 +112,5 @@ func (r *Rounds) remoteMemberTurn(room RoundRoom, member RoundMember, remote Rem
 		s.status = "cancelled"
 		return
 	}
-	r.finishMemberTurn(current, member, rd, s, started, res, nil, false, map[string]bool{})
+	r.finishMemberTurn(current, member, rd, s, started, res, nil, false)
 }

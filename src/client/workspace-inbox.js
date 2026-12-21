@@ -55,9 +55,9 @@ export function Inbox({ client, close, onWork }) {
     state?.rooms.length > 0 && h('details', { className: 'gb-inbox-section' },
       h('summary', null, '群聊自动分派'),
       h('div', { className: 'gb-inbox-section-body' },
-        h('p', { className: 'gb-muted' }, '使用团队的 DSH 模型为普通消息选择一名成员。点名优先，判断不明确时交给管理员。'),
+        h('p', { className: 'gb-muted' }, '开启智能分发后，优先按点名、回复和已有任务选择成员。其余消息由模型判断，无法确定时交给管理员。其他模式请在群设置中切换。'),
         state.rooms.map(room => h('label', { key: room.id, className: 'gb-inbox-routing' },
-          h('input', { type: 'checkbox', checked: room.enabled, disabled: busy, onChange: e => submit({ action: 'team-workspace.routing', roomId: room.id, enabled: e.target.checked }) }), room.name)))))
+          h('input', { type: 'checkbox', checked: room.enabled, disabled: busy || room.available === false, onChange: e => submit({ action: 'team-workspace.routing', roomId: room.id, enabled: e.target.checked }) }), room.name)))))
 }
 
 export function WorkspaceInbox({ client, onWork, onOpen, disabledReason }) {

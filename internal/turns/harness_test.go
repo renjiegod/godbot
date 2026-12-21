@@ -284,9 +284,9 @@ type fakeHooks struct {
 	calls []string
 	// P4: long messages go as files; room waiters that still wait; members a
 	// reply calls; a failing reply preparation.
-	long      bool
-	waiters   map[string]bool
-	callsPeer bool
+	long    bool
+	waiters map[string]bool
+
 	finishErr error
 	inboxHas  map[string]bool
 	stopped   bool

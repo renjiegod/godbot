@@ -35,6 +35,17 @@ func UnknownAddress(text string, members []RoundMember) string {
 
 // Keep the target of a deferred explicit call stable across roster changes.
 func (r *Rounds) pin(room RoundRoom, p Post) Post {
+	if p.Route != nil {
+		p.Targets = nil
+		for _, id := range p.Route.IDs {
+			m, ok := room.Member(r.cfg.Store, id)
+			if !ok || !room.has(id) {
+				m = RoundMember{ID: id}
+			}
+			p.Targets = append(p.Targets, m)
+		}
+		return p
+	}
 	if p.BotID != "" || p.GoalCue != "" || p.Kickoff || p.Targets != nil {
 		return p
 	}
@@ -66,7 +77,7 @@ func splitPosts(posts []Post) int {
 		if i > 0 && (p.ReportTo != "" || p.Kickoff || p.GoalCue != "" || p.BotID != "" || len(p.Images)+len(p.Files) > 0) {
 			return i
 		}
-		if len(p.Targets) > 0 || CallsEveryone(p.Text) || p.ReportTo != "" || p.Kickoff || p.BotID != "" || p.GoalCue != "" || !p.media() {
+		if p.Route != nil || len(p.Targets) > 0 || CallsEveryone(p.Text) || p.ReportTo != "" || p.Kickoff || p.BotID != "" || p.GoalCue != "" || !p.media() {
 			return i + 1
 		}
 	}
@@ -92,10 +103,10 @@ func (r *Rounds) receipt(room string, parent int64, bot, state string) {
 	r.cfg.Store.Record(room, Line{"event": "delivery", "parent": parent, "botId": bot, "state": state, "time": r.now()})
 }
 
-func (r *Rounds) track(rd *round, parent int64, targets []RoundMember) {
+func (r *Rounds) track(rd *round, parent int64, targets []RoundMember, caller string) {
 	for _, m := range targets {
 		for _, s := range rd.slots {
-			if s.status == "waiting" && s.id == m.ID && !slices.Contains(s.parents, parent) {
+			if s.status == "waiting" && s.by == caller && s.id == m.ID && !slices.Contains(s.parents, parent) {
 				s.parents = append(s.parents, parent)
 				r.receipt(rd.roomID, parent, m.ID, "waiting")
 				break
@@ -211,7 +222,7 @@ func discussion(book []object, body object) Reply {
 			root = seq
 		}
 		roots[seq] = root
-		line := selectKeys(entry, "seq", "who", "time", "botId", "parent")
+		line := selectKeys(entry, "seq", "who", "time", "botId", "parent", "groupRoute")
 		line["topic"], line["delivery"] = root, object{}
 		line["text"] = headOf(str(entry["text"]), 1200)
 		if line["text"] == "" {
@@ -249,8 +260,3 @@ func (r *Rounds) Restore(id string, posts []Post) {
 }
 
 func CallsEveryone(text string) bool { all, _ := mentions(text, nil); return all }
-
-func (r *Rounds) CallsPeer(room RoundRoom, self, text string) bool {
-	_, named := mentions(text, r.members(room))
-	return slices.ContainsFunc(named, func(m RoundMember) bool { return m.ID != self })
-}

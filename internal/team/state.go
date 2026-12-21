@@ -251,6 +251,8 @@ func projectRooms(v *readView, ws *workspace) []object {
 			delete(view, key)
 		}
 		view["sessionId"] = roomPart(room)
+		view["mode"] = RoomMode(room)
+		view["routingVersion"] = 1
 		own := partIDs(objects(room["parts"]))
 		view["ownParts"] = own
 		var parts []string

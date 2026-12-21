@@ -218,7 +218,11 @@ In a direct chat, reference up to three conversations with other Bots on the sam
 
 You can also choose **Work board → New work item → Assign to Bot** to set an owner and acceptance criteria, or mention a group member with `@` to ask for a review. [Work board guide (中文)][board]
 
-On the Web or Android, select the group name and open **Manage members** to add or remove Bots, assign an admin, or clear the role. In **Admin leads** mode, the admin answers plain messages. Without an admin, members answer in turn. Use `@Name` to call a member or `@all` to call everyone.
+On Web or Android, open the group name and go to **Manage members → Who answers**. **Admin leads** sends ordinary messages to the admin. Without an admin, members take turns. Choose **Everyone** for a round of replies or **Mentions only** to keep unaddressed messages in the group without starting a Bot. Use `@Name` to call one or more members and `@all` to call everyone.
+
+Groups with a local admin can enable **Smart routing**. Replies go to the author. Clear follow-ups return to the group’s task owner or previous recipients. For other messages a model can select one or more members to work in parallel, ask the admin to coordinate, or leave a message unanswered. The admin handles uncertain decisions and routing failures.
+
+Open **Recipients** to override mentions for one message or choose **Record only**. Selecting **Preview recipients** may send the draft, member roles and recent group messages to the routing model. Typing alone does not call it. Everyone in the group can read the message. When a Bot writes `@Name`, the name is just text. Bots use `message_bot` to assign work and receive results in the group.
 
 When creating a group or adding members, choose public Bots from paired workbenches or workbenches on the same account. Use `@` to select a member by device, such as `@Reviewer · Linux`. When called, it receives the group notice and recent group text since it joined. Attachments stay on the group host. Remote members use their own device’s folder and permissions. Only a local Bot can be admin. Stopping the wait or removing a member prevents its pending reply from appearing in the group. Work already started on the other device may continue.
 

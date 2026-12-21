@@ -301,11 +301,14 @@ func groupRow(ws *workspace, row object) object {
 	bot := ws.entity("bots", id)
 	kind := str(row["kind"])
 	if kind == "" && row["botId"] == nil {
-		out := selectKeys(row, "text", "time", "via")
+		out := selectKeys(row, "text", "time", "via", "groupRoute")
 		out["kind"] = "user"
 		return out
 	}
 	out := selectKeys(row, "time")
+	if kind == "" && row["seq"] != nil {
+		out["groupSeq"] = row["seq"]
+	}
 	if id != "" {
 		out["botId"] = id
 	}

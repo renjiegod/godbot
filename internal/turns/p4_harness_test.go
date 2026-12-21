@@ -227,11 +227,6 @@ func (h *fakeHooks) RoomResumed(roomID, botID string)  { h.record("RoomResumed %
 func (h *fakeHooks) HelperFailed(id, child, reason, helper, closing string) {
 	h.record("HelperFailed %s %s %s", id, child, reason)
 }
-func (h *fakeHooks) CallsRoomMember(string, Source, string) bool {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.callsPeer
-}
 
 func (h *fakeHooks) FinishRecoveredInbox(string, string) error {
 	h.mu.Lock()

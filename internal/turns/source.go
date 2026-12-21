@@ -45,10 +45,19 @@ type Joined struct {
 	Text string `json:"text,omitempty"`
 }
 
+// GroupRoute holds the admitted recipients, including the deliberate empty set.
+// Store IDs on the input so retry and replay neither rerun a model nor rewrite the message.
+type GroupRoute struct {
+	IDs     []string `json:"ids"`
+	Reason  string   `json:"reason"`
+	Ordered bool     `json:"ordered,omitempty"`
+}
+
 // Source is a message source as the engine reads it: the relay fields of
 // core/delivery.js relayMessage in their order, then the fields other kinds carry.
 // A message keeps its source verbatim; Source is a decoding of it.
 type Source struct {
+	GroupRoute      *GroupRoute     `json:"groupRoute,omitempty"`
 	GroupParent     int64           `json:"groupParent,omitempty"`
 	Kind            string          `json:"kind,omitempty"`
 	Form            string          `json:"form,omitempty"`
