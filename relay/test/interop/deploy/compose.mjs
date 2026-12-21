@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 
 const cwd = new URL('../../../deploy/', import.meta.url)
@@ -51,7 +52,18 @@ try {
 `)
   tls('up', '--wait', '--wait-timeout', '120', '--no-build')
   for (const path of ['/admin/', '/metrics']) assert.equal((await http(tls, path)).status, 200, path)
-  tls('cp', 'caddy:/data/caddy/pki/authorities/local/root.crt', caFile)
+  // Compose can report a running container before Caddy's local CA is ready.
+  const rootCert = '/data/caddy/pki/authorities/local/root.crt'
+  for (let tries = 0; ; tries++) {
+    try {
+      tls('exec', '-T', 'caddy', 'test', '-s', rootCert)
+      break
+    } catch (error) {
+      if (tries >= 30) throw error
+      await sleep(500)
+    }
+  }
+  tls('cp', 'caddy:' + rootCert, caFile)
   const ca = readFileSync(caFile)
   const port = Number(tls('port', 'caddy', '443').split(':').at(-1))
   function query(path, data) {
@@ -86,6 +98,13 @@ try {
   } finally { socket.terminate() }
   console.log('PASS trusted HTTPS, account registration, WSS hello and private operations routes')
   tls('up', '--wait', '--wait-timeout', '120', '--no-build', '--force-recreate', 'relay')
+  // A recreated backend may have a new container address. Retry only the
+  // read-only readiness check, never the device registration or login.
+  for (let tries = 0; ; tries++) {
+    if ((await query('/healthz').catch(() => null))?.status === 200) break
+    if (tries >= 30) throw new Error('Caddy could not reach the recreated relay')
+    await sleep(500)
+  }
   const device = await query('/v1/account/login', { ...login, name: 'Phone' })
   assert.equal(device.status, 200)
   assert.equal(JSON.parse(device.body).accountId, JSON.parse(registered.body).accountId)

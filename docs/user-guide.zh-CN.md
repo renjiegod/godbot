@@ -61,7 +61,7 @@
 - **从工作中学习。** 团队空闲时（最多每 12 小时一次），Godbot 回顾 Bot 最近较长的工作，觉得值得时在它的私聊里以卡片提议一个技能，或修改项目文件夹的 AGENTS.md，由你批准或拒绝。批准的技能存进 设置 → 能力 的共享能力并挂到该 Bot 上，不会写成文件；Bot 自己也知道卡片的内容和结果。用本地或远程 Agent 的 Bot 读不到团队技能，不会收到技能提议。两类提议都可以在 设置 → 通用 → 记忆 里关掉；管理员也可以在 `cordis.patch.yml` 的 `teamWorkspace` 里设 `learning: false`（全部关闭）或 `agentsMd: false`（只关 AGENTS.md 提议）。
 - **定时任务与集成。** 设置中可管理计划、共享 MCP、技能、连接器和通讯渠道。计划使用当前 dsh 的调度服务，真实账号连接沿用各服务的授权流程。设备能力以宿主为准：浏览器接管依赖桌面桥，电脑操控需要可用的执行器和系统授权。
 - **Bot 电脑操控。** 私密 Bot 默认可申请前台操作。「Bot 详情 → 电脑」可为当前 Bot 选择关闭、仅查看、后台或前台，也可检查宿主和系统权限。签名版 Godbot.app 可以在运行 macOS 14.2 或更新版本的 Apple 芯片 Mac 上操控本机窗口。每次操作由所有者在聊天和 Mac 上分别批准。
-- **手机配对。** 在团队设置的「手机」页面填入 WebSocket 中继地址（godbot-server，例如 `wss://relay.example.org/v1/link`），开启访问后，用 Godbot Android App 扫描一次性配对码。管理员也可以通过 `teamWorkspace.phoneRelay` 为新 profile 指定中继，已有配对继续使用之前的中继。中继支持推送时，「推送通知」开着的情况下，手机没连接时也会收到需要你处理的审批、提问和 Bot 回复；通知内容在电脑上加密，中继和 FCM 看不到。同一页面有从中继下载 App 的二维码。
+- **手机配对。** 在团队设置的「手机」页面填入 WebSocket 中继地址（支持[自建中继](../relay/README.zh-CN.md)，例如 `wss://relay.example.org/v1/link`），开启访问后，用 Godbot Android App 扫描一次性配对码。管理员也可以通过 `teamWorkspace.phoneRelay` 为新 profile 指定中继，已有配对继续使用之前的中继。中继支持推送时，「推送通知」开着的情况下，手机没连接时也会收到需要你处理的审批、提问和 Bot 回复；通知内容在电脑上加密，中继和 FCM 看不到。同一页面有从中继下载 App 的二维码。
 
 每个 DSH profile 使用自己的 Bot 名单和任务板。首次运行这个版本会清理该 profile 原独立团队的成员、任务、工作流和关联历史；已有的 Bot、群聊、私聊历史和账号配置继续由 Bot 工作区保存。
 
@@ -519,7 +519,7 @@ npm pack --dry-run
 | `npm run test:e2e -- --case UPGRADE-PREVIOUS --previous <tgz>` | 从上一公开版升级：先装指定的旧版安装包，建 Bot、会话和看板任务，再升级到当前构建，检查 Bot、会话和任务都保留，升级后能接新任务，重启后仍在。发版工具传入最新的已发布安装包；未传 `--previous` 时记为 `skipped` |
 | `npm run test:e2e -- --case E12` | 0.1.0 迁移测试：用仓库里的 0.1.0 基线提交构建旧版并升级，两套名册切换为一套后只保留 Bot 的数据。仓库中没有该提交时记为 `skipped` |
 | `npm run test:e2e -- --case UPDATE` | 自动更新：从本机模拟的发布列表下载、校验新版本，经 DSH 插件管理器安装，重启后运行新版本 |
-| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --case PHONE` | 手机链路：经 godbot-server 中继配对、调用团队接口、交换推送密钥，离线时经（模拟的）FCM 收到加密推送，移除后无法再连。未设置 `GODBOT_RELAY_BIN` 时记为 `skipped` |
+| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --case PHONE` | 手机链路：经同仓的 `relay/` 中继配对、调用团队接口、交换推送密钥，离线时经（模拟的）FCM 收到加密推送，移除后无法再连。未设置 `GODBOT_RELAY_BIN` 时记为 `skipped` |
 | `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --case PHONE-PAGES` | 手机 App 的每个页面经加密链路各做一次读和一次写（Bot、群、记忆、日程、工作文件夹、用量、Bot 浏览器、密钥、模型服务商、连接器、能力、更新、诊断、侧聊），写入都在电脑上核对 |
 | `GODBOT_RELAY_BIN=<godbot-relay> node test/e2e/phone-host.mjs` | 常驻的测试宿主：隔离的 Godbot、中继和一个本地控制接口，给手机 App 的 UI 测试用（打印配对链接） |
 | `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE-ANDROID` | 真机流程：模拟器上的 Godbot Android App 扫码配对、加载团队、给主 Bot 发消息并显示回复。需要已构建的 App 和一台运行中的模拟器 |

@@ -36,7 +36,7 @@
 ## 可选服务
 
 - 默认关闭管理台。在受控终端运行 `godbot-relay admin-token`，把生成的口令放入密码管理器，仅将摘要配置到 `GODBOT_RELAY_ADMIN_TOKEN_SHA256`。管理台另设有访问控制的 HTTPS 入口。环境文件、账号数据、私钥和口令都应留在版本库外。
-- GitHub 登录需同时设置 `GODBOT_RELAY_GITHUB_CLIENT_ID`、`GODBOT_RELAY_GITHUB_CLIENT_SECRET` 和 `GODBOT_RELAY_GITHUB_CALLBACK_URL`。在 GitHub 登记本中继的 HTTPS 回调路径 `/v1/account/github/callback`。启用推送时私密挂载服务账号文件，并用 `GODBOT_RELAY_FCM_CREDENTIALS` 指定路径。TURN 需独立服务及 `GODBOT_RELAY_TURN_CONFIG`，见[协议](protocol.md)。
+- GitHub 登录需同时设置 `GODBOT_RELAY_GITHUB_CLIENT_ID`、`GODBOT_RELAY_GITHUB_CLIENT_SECRET` 和 `GODBOT_RELAY_GITHUB_CALLBACK_URL`。在 GitHub 登记本中继的 HTTPS 回调路径 `/v1/account/github/callback`。启用推送时私密挂载服务账号文件，并用 `GODBOT_RELAY_FCM_CREDENTIALS` 指定路径。TURN 需独立服务，用 `GODBOT_RELAY_TURN_CONFIG` 指向权限为 0600 的 JSON 文件。文件包含 `urls` 地址数组、与 TURN 服务共享的 `secret` 和从主机标识映射到登记令牌 SHA-256 十六进制摘要的 `hosts`。凭据接口见[协议](protocol.md)。
 - 新中继默认不提供 APK，未配置时下载和更新清单接口返回 404。用户可从[发行列表](https://github.com/renjiegod/godbot/releases)安装。自行分发时只读挂载专用目录并配置 `GODBOT_RELAY_APP_DIR`，其中仅存放可公开的文件。在发布机查看 `godbot-relay app publish --help`，核对 APK 签名和清单。启用 Android App Links 还需配置 `GODBOT_RELAY_APP_PACKAGE` 和 `GODBOT_RELAY_APP_CERT_SHA256`。
 
 ## 排障与升级

@@ -170,7 +170,7 @@ format: relay hello and matching, Noise IK (`flynn/noise`, prologue
 to 4 MiB, relay counters per direction, the RPC envelope, reconnect with backoff
 (1 s to 60 s, jittered), a 75 s silence watchdog and the relay's send pacing (512 frames
 and 8 MiB a second per socket). It follows `src/link/host.ts` and
-`core/phone.js`; [the relay protocol](../../relay/docs/protocol.md) is the specification.
+`core/phone.js`. See [the relay protocol](../../relay/docs/protocol.md) for the wire format.
 
 - **Identity.** The link reads the `phone` row of `godbot.db`'s `settings` table, which
   `godbot migrate` copies verbatim from `phone.json`. The identity key, relay token,
