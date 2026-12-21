@@ -305,17 +305,23 @@ func (e *Engine) remotePart(ctx context.Context, peer string, req RemoteBotReque
 	if title == "" {
 		title = "Message from " + remoteLabel(req.FromName)
 	}
+	return e.ensureInboxConversation(ctx, req.BotID, id, title)
+}
+
+// Reuse a stable part on retry even when a crash or a rejected admission
+// separated part creation from the inbox transaction.
+func (e *Engine) ensureInboxConversation(ctx context.Context, botID, id, title string) (string, bool, error) {
 	if creator, ok := e.cfg.Team.(interface {
 		EnsureRemoteConversation(context.Context, string, string, string) (string, error)
 	}); ok {
 		// If the host stops after it created the part but before it admitted
 		// the inbox row, the next delivery reuses this exact same part.
 		partID := "session-" + uuid.NewHash(sha256.New(), uuid.NameSpaceOID, []byte(id), 8).String()
-		part, err := creator.EnsureRemoteConversation(ctx, req.BotID, partID, title)
+		part, err := creator.EnsureRemoteConversation(ctx, botID, partID, title)
 		return part, true, err
 	}
 	if conv, ok := e.cfg.Team.(Conversations); ok {
-		part, err := conv.NewBackgroundConversation(ctx, req.BotID, title)
+		part, err := conv.NewBackgroundConversation(ctx, botID, title)
 		return part, true, err
 	}
 	return "", false, ErrRefused{Text: "background bot conversations are unavailable"}

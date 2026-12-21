@@ -597,6 +597,20 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const inRoom = room !== undefined
   const admin = room?.admin
   const openBoardItem = useCallback((workItemId: string) => navigation.navigate('WorkBoard', { id: workItemId }), [navigation])
+  const openRoute = useCallback(async (target: string) => {
+    if (team?.readOnly || sessionReadOnly) {
+      navigation.push('Chat', { kind: 'bot', id, boardPart: target, boardReference: true })
+      return
+    }
+    try {
+      await call('bot-open-part', { botId: id, sessionId: target })
+      if (boardPart && chatKey === latestKey.current) navigation.push('Chat', { kind: 'bot', id })
+    } catch (failure) {
+      if (chatKey === latestKey.current) setLoadError(failure instanceof Error ? failure.message : String(failure))
+    } finally {
+      refreshTeam?.()
+    }
+  }, [navigation, id, team?.readOnly, sessionReadOnly, call, boardPart, chatKey, refreshTeam])
 
   const renderRow = useCallback<ListRenderItem<ChatRow>>(({ item: row }) => {
     if ('tools' in row) return <ToolGroupCard tools={row.tools} p={p} conversation={conversation} open={toolGroupOpen(row, openSteps)}
@@ -608,10 +622,10 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
           item={item} p={p} layout={layout} maxWidth={item.kind === 'bot' || item.kind === 'post' ? botMax : userMax} inRoom={inRoom} sessionId={sessionId}
           onLongPress={text=>{setMenuItem(item);setMenuText(text)}} onOpenFile={openFile} onSaveFile={saveFile} onRetry={retry} open={openSteps[row.key]} onToggle={toggleOf(row.key)}
           onOpenWork={memberWork ? openWork : undefined} showWork={workRows.has(row.key)} onOpenBoardItem={openBoardItem}
-          onOpenDelegatedTools={canReadDelegated ? openDelegatedTools : undefined} />
+          onOpenRoute={inRoom ? undefined : openRoute} onOpenDelegatedTools={canReadDelegated ? openDelegatedTools : undefined} />
       </ErrorBoundary>
     )
-  }, [inRoom, botsById, admin, p, layout, conversation, botMax, userMax, sessionId, openFile, saveFile, retry, openSteps, memberWork, openWork, workRows, openBoardItem, canReadDelegated, openDelegatedTools])
+  }, [inRoom, botsById, admin, p, layout, conversation, botMax, userMax, sessionId, openFile, saveFile, retry, openSteps, memberWork, openWork, workRows, openBoardItem, openRoute, canReadDelegated, openDelegatedTools])
 
   const empty = page !== null && rows.length === 0
   const failover = bot?.failoverHistory?.find(row => row.sessionId === sessionId)

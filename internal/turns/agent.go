@@ -485,6 +485,12 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 		e.mu.Unlock()
 		end, err := e.cfg.Executor.Step(a.ctx, step)
 		e.mu.Lock()
+		// The route tool has already committed the new owner's inbox entry.
+		// Do not run another model step for the old work.
+		transferred := e.transferred(a.id, turn)
+		if transferred {
+			end = StepCompleted
+		}
 		if _, appendErr := e.appendLocked(background, a.id, draft(session.TypeStepEnd, stepData{Turn: turn, Step: number})); appendErr != nil && err == nil {
 			err = appendErr
 		}
@@ -506,7 +512,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 			failed = context.Cause(a.ctx)
 			break
 		}
-		if ends != nil && (display || len(a.nextStep) == 0) {
+		if ends != nil && (transferred || display || len(a.nextStep) == 0) {
 			if stopper, ok := e.cfg.Executor.(TurnStopper); ok {
 				e.mu.Unlock()
 				err := stopper.TurnStopping(a.ctx, a.id, turn)
@@ -520,7 +526,7 @@ func (e *Engine) runTurnLocked(a *agent) bool {
 				}
 			}
 		}
-		if ends != nil && (display || len(a.nextStep) == 0) {
+		if ends != nil && (transferred || display || len(a.nextStep) == 0) {
 			break
 		}
 		target = NextStep
@@ -598,6 +604,15 @@ type Step struct {
 	e       *Engine
 	input   bool
 	history *session.Projection
+}
+
+// TransferCause lets an external driver settle its MCP response and stop the
+// native source turn before the receiving session is woken.
+func (s *Step) TransferCause() error {
+	if s.e != nil && s.e.Transferred(s.SessionID, s.Turn) {
+		return abortError{Cause{Kind: CauseHook, Reason: "godbot/session-transferred"}}
+	}
+	return nil
 }
 
 // History refreshes the projection shared by the turn's serial PreStep and Step hooks.

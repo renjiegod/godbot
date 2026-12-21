@@ -29,6 +29,7 @@ func (r *Runtime) newToolSet() *tools.Set {
 		vaultKeyDirectory = r.cfg.Vault.LocalKeyDirectory()
 	}
 	return tools.New(tools.Config{
+		Transferred:       func(id string, turn int64) bool { return r.engine != nil && r.engine.Transferred(id, turn) },
 		Sessions:          toolSessions{r},
 		Log:               r.db,
 		Presets:           tools.NewPresets(r.db, tools.PresetOptions{Default: r.defaultPreset()}),
@@ -187,6 +188,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.showViewTool(ctx, call)
 	case "read_own_chat":
 		return t.r.readOwnChat(ctx, call)
+	case "route_to_session", "list_sessions", "list_pending_tasks":
+		return t.r.sessionRoutingTool(ctx, call)
 	case "create_bot", "update_bot", "list_bot_models", "stop_bot":
 		return t.r.botManagementTool(ctx, call)
 	case "list_bots":

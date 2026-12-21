@@ -279,6 +279,9 @@ func (e *Engine) messageBot(ctx context.Context, sessionID string, args MessageB
 			}
 			return "", refuse("Not sent: " + shown + " is not one of " + target.Name + "'s conversations. Check the session ID, or leave conversation out to let Godbot choose.")
 		}
+		// The sender may still have the receipt issued before the recipient
+		// routed the work. Only follow that sender's own outstanding request.
+		namedPart = e.followTransfer(sender.ID, target.ID, sessionID, namedPart)
 	}
 	if room != "" {
 		if members, ok := e.cfg.Team.(interface {

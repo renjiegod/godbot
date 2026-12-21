@@ -635,6 +635,7 @@ const ZH = {
   'Older runs expired.': '更早的记录已超出保留期限或数量上限。',
   'The host has no older delivery records.': '宿主未保存更早的投递记录。',
   'Open conversation': '打开会话',
+  'Transferred to {name}': '已转交至「{name}」',
   'Open task board': '打开任务板',
   'Open task': '查看任务',
   'Open workflow run': '查看工作流运行',

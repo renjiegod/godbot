@@ -161,6 +161,9 @@ func workbenchChatRow(item object, part string, full bool, publicText func(strin
 		if tools := obj(item["delegatedTools"]); tools != nil {
 			row["delegatedTools"] = selectKeys(tools, "botId", "sessionId", "turn")
 		}
+		if item["role"] == "routed" && full {
+			row["targetSessionId"] = item["targetSessionId"]
+		}
 		if full {
 			for _, key := range []string{"requestId", "via", "duration", "length", "restart"} {
 				copyWorkbenchValue(row, item, key, publicText)

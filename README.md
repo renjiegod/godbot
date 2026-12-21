@@ -204,6 +204,16 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
 
 </details>
 
+### Run related requests one at a time
+
+Put the routing rule in the receiving Bot's instructions or personal skill. For example, a release Bot could use this rule.
+
+> Desktop and Android share a release process. Before making any changes for a release, call `route_to_session` on its own with `{"key":"godbot-release","title":"Releases"}`. Stop this turn on `transferred`. In the destination session, execute the request under the existing release lease and verification rules. Handle status questions and failure analysis in the original chat.
+
+Use a stable key for the shared resource. Leave out version numbers and task IDs. Each Bot processes requests for one key in transfer order. Other keys can run concurrently. Open **Transferred to** in the original chat to follow the work. A transfer keeps the work card and reply destination. The result goes back when the work finishes. Use `list_sessions` to see sessions and queue counts, or `list_pending_tasks` to see waiting requests for this session or a specified key. Reading the queue does not claim or combine requests.
+
+This supports local private Bot requests and plain text messages from the workspace owner. Group conversations, cross-machine requests, schedules and user messages with attachments stay in their original context. The Bot chooses which requests to route. Keep external locks for shared resources. Upgrade older hosts to use these tools.
+
 ### Find earlier results
 
 In **Bot details → Work history**, search by title, item ID or words in a result. Open a match to see the current card. Results come from the work board, including items in review. The host records each new submission or closure with its attempt so later revisions can be distinguished. Older cards contribute their current result. No model is needed to search.

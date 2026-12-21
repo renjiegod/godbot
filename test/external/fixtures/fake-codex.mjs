@@ -112,6 +112,33 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  if (process.env.GODBOT_E2E_ROUTE && text.includes('GODBOT-ROUTE-PACKAGE')) {
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
+      const invoke = async (name, args) => {
+        const result = await rpc(bridge, 'tools/call', { name, arguments: args })
+        if (result.isError) throw new Error(result.content[0].text)
+        return JSON.parse(result.content[0].text)
+      }
+      if (!text.includes('[Already routed to godbot-release.')) {
+        const receipt = await invoke('route_to_session', { key: 'godbot-release', title: 'Release queue' })
+        if (receipt.status !== 'transferred') throw new Error('Unexpected transfer receipt')
+        // Leave the source turn open. The host must stop the original CLI
+        // after delivering its receipt, even if the CLI would continue.
+        return
+      }
+      const { sessions } = await invoke('list_sessions', {})
+      const { tasks } = await invoke('list_pending_tasks', { key: 'godbot-release' })
+      if (!sessions.some(s => s.here && s.key === 'godbot-release') || tasks.length) throw new Error('Wrong destination')
+      return 'Native release fixture complete'
+    }).catch(error => 'FIXTURE_ERROR ' + error.message).then(answer => {
+      if (!answer) return
+      notice('item/completed', { threadId: thread.id, turnId, item: { id: 'route', type: 'agentMessage', text: answer } })
+      thread.turn = undefined
+      notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    })
+    return
+  }
   const credentials = [...text.matchAll(/GODBOT-SECRET (ask|reuse|deny|pair|rotate|revoke)|\[Secret card\]/gu)].at(-1)
   if (credentials && process.env.GODBOT_E2E_SECRET) {
     const bridge = thread.params.config.mcp_servers.godbot

@@ -394,6 +394,18 @@ type match struct {
 // choose picks a conversation by the work or the topic it shares.
 func (e *Engine) choose(ctx context.Context, botID string, m routeMessage) *match {
 	conversations := e.conversations(botID)
+	// A named execution session is opt-in. A loose topic match (for example a
+	// status inquiry) must not take it over. Explicit targets and follow-ups
+	// to outstanding requests are resolved before choose.
+	if len(e.durable.routes) > 0 {
+		dedicated := map[string]bool{}
+		for _, route := range e.durable.routes {
+			if route.BotID == botID {
+				dedicated[route.Conversation] = true
+			}
+		}
+		conversations = slices.DeleteFunc(slices.Clone(conversations), func(c Conversation) bool { return dedicated[c.ID] })
+	}
 	if m.work != "" && m.steer {
 		var same []Conversation
 		for _, c := range conversations {

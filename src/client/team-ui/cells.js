@@ -840,6 +840,13 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
       return h(RelayEvent, { key, reply, bot: speaker, sessionId, actions })
     }
     case 'event': {
+      if (row.role === 'routed') {
+        const label = t('Transferred to {name}', { name: row.name || t('Open conversation') })
+        return h('div', { key, className: 'bt-event' }, actions?.openPart && row.botId && row.targetSessionId
+          ? h('button', { className: 'bt-event-whole', type: 'button', title: t('Open conversation'),
+            onClick: () => actions.openPart(row.botId, row.targetSessionId) }, label, ' ↗')
+          : label)
+      }
       if (row.role === 'background') return h('div', { key, className: 'bt-event' }, t('A background task reported back'))
       if (row.role === 'report') return h(GroupEvent, { key, prefix: t('Replies from'), room: roster.roomsById[row.roomId], name: t('a group chat'), roster, actions })
       const other = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }

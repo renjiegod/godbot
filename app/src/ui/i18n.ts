@@ -659,6 +659,7 @@ const MOBILE_ZH: Record<string, string> = {
   'Save changes': '保存修改', 'Error': '出错',
   'Pending': '等待中', 'Interrupted': '已中断', 'Changes': '变更', 'No tool details recorded': '暂无工具详情',
   'Turn stopped': '回合已停止', 'Turn interrupted': '回合已中断', 'Turn failed': '回合执行失败',
+  'Transferred to {name}': '已转交至「{name}」',
   'Continued with the new message': '已接续新消息', 'Reached the output limit': '达到输出上限',
   'Exit code {code}': '退出码 {code}',
   'Ready': '就绪', 'Needs approval': '需要批准', 'Unknown': '未知', 'Pack': '套件', 'No items': '没有项目',

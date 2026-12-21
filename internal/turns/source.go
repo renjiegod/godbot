@@ -74,6 +74,7 @@ type Source struct {
 	SenderRoomID    string          `json:"senderRoomId,omitempty"`
 	Abandoned       bool            `json:"abandoned,omitempty"`
 	Title           string          `json:"title,omitempty"`
+	RoutedUser      bool            `json:"routedUser,omitempty"`
 	GodbotInitiator *Origin         `json:"godbotInitiator,omitempty"`
 
 	// user
@@ -224,6 +225,7 @@ type Delivery struct {
 	WorkIntent        string            `json:"workIntent,omitempty"`
 	InboxAttempt      json.RawMessage   `json:"inboxAttempt,omitempty"`
 	RestartOfTurn     *int64            `json:"restartOfTurn,omitempty"`
+	RoutedUser        bool              `json:"-"`
 }
 
 // headerFor is the bracketed first line of a relay message (core/delivery.js).
@@ -310,6 +312,7 @@ func (e *Engine) relayMessage(d Delivery) (Message, error) {
 	}
 	if d.Audience == "user" {
 		source.Audience = "user"
+		source.RoutedUser = d.RoutedUser
 	}
 	if d.Role == "request" {
 		source.Title = strings.TrimSpace(d.Title)

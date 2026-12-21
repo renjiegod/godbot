@@ -77,6 +77,7 @@ export interface ChatItem {
   // A group line's member turn (mobile.js `workOf`): it opens the member's work sheet.
   work?: LineWork
   delegatedTools?: DelegatedToolsRef
+  targetSessionId?: string
 }
 
 // Row keys that stay the same when older pages load above or new rows arrive below,
@@ -103,7 +104,7 @@ const dataUri = (value: unknown) => `data:${(value as { mime?: string })?.mime ?
 // One displayItems row (parts.js). Conversation and Flat draw Bot replies on the chat surface.
 // `onOpenWork` opens a group member's work sheet on a turn; `showWork` puts the way into
 // this reply's turn on the row (once per run of one turn's replies, member-work.ts).
-export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sessionId, open, onToggle, onLongPress, onOpenFile, onSaveFile, onRetry, onOpenWork, onOpenBoardItem, onOpenDelegatedTools, showWork, stamp, author, admin }: { item: ChatItem; p: Palette; layout: ChatLayout; maxWidth: number; inRoom: boolean; sessionId?: string; open?: boolean; onToggle?: () => void; stamp?: string; author?: Bot; admin?: boolean; onLongPress?: (text: string) => void; onOpenFile?: (file: FileRef) => void; onSaveFile?: (file: FileRef) => void; onRetry?: (localId: string, discard?: boolean) => void; onOpenWork?: (botId: string, at: Partial<LineWork>) => void; onOpenBoardItem?: (id: string) => void; onOpenDelegatedTools?: (ref: DelegatedToolsRef) => void; showWork?: boolean }) {
+export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sessionId, open, onToggle, onLongPress, onOpenFile, onSaveFile, onRetry, onOpenWork, onOpenBoardItem, onOpenDelegatedTools, onOpenRoute, showWork, stamp, author, admin }: { item: ChatItem; p: Palette; layout: ChatLayout; maxWidth: number; inRoom: boolean; sessionId?: string; open?: boolean; onToggle?: () => void; stamp?: string; author?: Bot; admin?: boolean; onLongPress?: (text: string) => void; onOpenFile?: (file: FileRef) => void; onSaveFile?: (file: FileRef) => void; onRetry?: (localId: string, discard?: boolean) => void; onOpenWork?: (botId: string, at: Partial<LineWork>) => void; onOpenBoardItem?: (id: string) => void; onOpenDelegatedTools?: (ref: DelegatedToolsRef) => void; onOpenRoute?: (target: string) => void; showWork?: boolean }) {
   const { dark } = useTheme()
   const conversation = layout === 'conversation'
   const userFill = conversation ? p.conversationUser : p.user
@@ -176,6 +177,15 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
     return line ? <Text style={[type.caption, { color: p.ink3, alignSelf: 'center', marginVertical: 4, paddingHorizontal: 12, textAlign: 'center' }]}>{line}</Text> : null
   }
   if (item.kind === 'event') {
+    if (item.role === 'routed') {
+      const label = t('Transferred to {name}', { name: item.name ?? '' })
+      const target = item.targetSessionId
+      if (!target || !onOpenRoute) return <Text style={[type.caption, { color: p.ink3, textAlign: 'center' }]}>{label}</Text>
+      return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={() => onOpenRoute(target)}
+        style={({ pressed }) => ({ alignSelf: 'center', justifyContent: 'center', minHeight: 44, paddingHorizontal: 12, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={[type.small, { color: p.accent, textAlign: 'center' }]}>{label} ↗</Text>
+      </Pressable>
+    }
     if (item.role === 'paused') return <Text style={[type.caption, { color: p.ink3, alignSelf: 'center', marginVertical: 4, paddingHorizontal: 12, textAlign: 'center' }]}>{t('Paused after {count} Bot relays. Waiting: {names}', { count: item.ms ?? 0, names: item.text ?? '' })}</Text>
     if (item.role === 'schedule') return <Text style={[type.caption, { color: p.ink3, alignSelf: 'center', marginVertical: 4, paddingHorizontal: 12, textAlign: 'center' }]}>{item.text ? t('Scheduled task: {text}', { text: item.text }) : t('Routine started')}</Text>
     const name = item.name ?? t('a Bot')

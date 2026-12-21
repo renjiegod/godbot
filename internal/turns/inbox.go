@@ -28,25 +28,26 @@ import (
 
 // InboxRow is one row of state.botInbox (inbox.md §1).
 type InboxRow struct {
-	ID           string         `json:"id"`
-	Conversation string         `json:"conversation"`
-	Sequence     int64          `json:"sequence"`
-	At           int64          `json:"at"`
-	Args         Delivery       `json:"args"`
-	State        string         `json:"state"`
-	Reason       string         `json:"reason,omitempty"`
-	RetryAt      int64          `json:"retryAt,omitempty"`
-	Failures     int            `json:"failures,omitempty"`
-	Check        int64          `json:"check,omitempty"`
-	Attempt      *InboxAttempt  `json:"attempt,omitempty"`
-	AcceptedAt   int64          `json:"acceptedAt,omitempty"`
-	RepliedAt    int64          `json:"repliedAt,omitempty"`
-	Resume       *InboxResume   `json:"resume,omitempty"`
-	Done         bool           `json:"done,omitempty"`
-	FullText     string         `json:"fullText,omitempty"`
-	Progress     *InboxProgress `json:"progress,omitempty"`
-	LegacyInput  bool           `json:"legacyInput,omitempty"`
-	Remote       *remoteInbox   `json:"remote,omitempty"`
+	ID           string           `json:"id"`
+	Conversation string           `json:"conversation"`
+	Sequence     int64            `json:"sequence"`
+	At           int64            `json:"at"`
+	Args         Delivery         `json:"args"`
+	State        string           `json:"state"`
+	Reason       string           `json:"reason,omitempty"`
+	RetryAt      int64            `json:"retryAt,omitempty"`
+	Failures     int              `json:"failures,omitempty"`
+	Check        int64            `json:"check,omitempty"`
+	Attempt      *InboxAttempt    `json:"attempt,omitempty"`
+	AcceptedAt   int64            `json:"acceptedAt,omitempty"`
+	RepliedAt    int64            `json:"repliedAt,omitempty"`
+	Resume       *InboxResume     `json:"resume,omitempty"`
+	Done         bool             `json:"done,omitempty"`
+	FullText     string           `json:"fullText,omitempty"`
+	Progress     *InboxProgress   `json:"progress,omitempty"`
+	LegacyInput  bool             `json:"legacyInput,omitempty"`
+	Remote       *remoteInbox     `json:"remote,omitempty"`
+	Route        *SessionTransfer `json:"route,omitempty"`
 }
 
 // InboxAttempt is one delivery attempt of a row.
@@ -466,7 +467,7 @@ func (e *Engine) unread(sessionID string, m unreadMatch) *InboxRow {
 	key := e.keyOf(m.To, sessionID)
 	for _, row := range e.inbox.list() {
 		args := row.Args
-		if row.Conversation != key || args.Role != "request" || !e.available(row) || row.AcceptedAt != 0 || row.Resume != nil {
+		if row.Conversation != key || args.Role != "request" || !e.available(row) || row.AcceptedAt != 0 || row.Resume != nil || row.Route != nil {
 			continue
 		}
 		if args.From != m.From || args.FromPart != m.FromPart || (args.Audience == "user") != m.ToUser || (args.Steer && !m.Steer) {
@@ -525,15 +526,35 @@ func (e *Engine) offer(row *InboxRow) {
 	args := row.Args
 	bot, ok := e.botOf(args.To)
 	_, fromOK := e.botOf(args.From)
-	if !ok || row.Remote != nil && row.Remote.Peer != "" && bot.Private || row.Remote == nil && !fromOK {
+	if !ok || row.Remote != nil && row.Remote.Peer != "" && bot.Private || row.Remote == nil && !fromOK && !(row.Route != nil && row.Route.Direct) {
 		e.stopRow(row)
 		e.later2save()
 		e.inboxNow()
 		return
 	}
 	sessionID := args.SessionID
+	if row.Route != nil {
+		// Let the source finish its tool receipt before the destination starts.
+		if e.transferred(row.Route.Source, row.Route.Turn) {
+			return
+		}
+		if e.conversationHead(bot.ID, row.Conversation) == "" {
+			e.blocked(row, "SESSION_UNAVAILABLE", false, false)
+			return
+		}
+	}
 	if c := e.conversationOf(bot.ID, row.Conversation); c != nil {
 		sessionID = c.SessionID
+	}
+	if row.Route != nil {
+		if !e.canRouteBetween(bot.ID, row.Route.Source, sessionID) {
+			e.blocked(row, "SESSION_UNAVAILABLE", false, false)
+			return
+		}
+		if e.routeWaiting(sessionID) {
+			e.inboxSchedule(e.now() + inboxCheck.Milliseconds())
+			return
+		}
 	}
 	owner := e.owner(sessionID)
 	if !owner.botSession() || row.Remote != nil && (owner.Kind != PrivateChat || owner.BotID != bot.ID) {
@@ -589,6 +610,11 @@ func (e *Engine) offer(row *InboxRow) {
 	token := e.cfg.NewID()
 	d := args
 	d.InboxAttempt = mustJSON(token)
+	if row.Route != nil {
+		d.Title = row.Route.Title
+		d.RoutedUser = row.Route.Direct && row.Resume == nil
+		d.Text = "[Already routed to " + row.Route.Key + ". Execute this request here. Do not route it again.]\n" + d.Text
+	}
 	if r := row.Resume; r != nil {
 		d.Resumed, d.ResumeOf = true, r.ID
 		t := r.Turn
@@ -715,6 +741,15 @@ func (e *Engine) inboxPump() {
 	reconciling := map[string]bool{}
 	now := e.now()
 	var due []*InboxRow
+	// While a serial request waits on sub-work, its reply must be able to
+	// pass the later requests. Otherwise the next request can start too soon,
+	// or the reply that releases the queue can be trapped behind it.
+	held := map[string]bool{}
+	for _, row := range in.rows {
+		if row.Route != nil && row.State == RowAccepted && e.waitsWork(row.ID) {
+			held[row.Conversation] = true
+		}
+	}
 	for _, row := range in.list() {
 		if in.startupChecks[row.ID] && row.Check != 0 && !terminalState(row.State) {
 			reconciling[row.Conversation] = true
@@ -726,7 +761,7 @@ func (e *Engine) inboxPump() {
 				e.inboxSchedule(row.Check)
 			}
 		}
-		if !awaiting(row) {
+		if !awaiting(row) || held[row.Conversation] && row.Args.Role == "request" && row.Args.WorkIntent != "follow-up" {
 			continue
 		}
 		if before := first[row.Conversation]; before == nil || row.Sequence < before.Sequence {
@@ -1403,7 +1438,8 @@ func (e *Engine) inboxSteered(id string, turn int64, acceptedOnly bool) []Source
 
 func (e *Engine) inboxOwnsTurn(id string, turn int64) bool {
 	return slices.ContainsFunc(e.inbox.list(), func(row *InboxRow) bool {
-		return e.rowActive(row, id, turn) || (row.Resume != nil && row.Resume.SessionID == id && row.Resume.Turn == turn)
+		return e.rowActive(row, id, turn) || (row.Resume != nil && row.Resume.SessionID == id && row.Resume.Turn == turn) ||
+			(row.Route != nil && row.Route.Source == id && row.Route.Turn == turn)
 	})
 }
 

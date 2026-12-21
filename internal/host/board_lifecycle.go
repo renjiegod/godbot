@@ -25,7 +25,7 @@ import (
 var workEdges = map[string]map[string]string{
 	"planned":   {"queue": "queued", "wait": "waiting", "cancel": "cancelled"},
 	"queued":    {"start": "running", "wait": "waiting", "block": "blocked", "cancel": "cancelled"},
-	"running":   {"wait": "waiting", "block": "blocked", "report": "review", "cancel": "cancelled"},
+	"running":   {"route": "queued", "wait": "waiting", "block": "blocked", "report": "review", "cancel": "cancelled"},
 	"waiting":   {"start": "running", "wait": "waiting", "queue": "queued", "block": "blocked", "report": "review", "cancel": "cancelled"},
 	"blocked":   {"start": "running", "queue": "queued", "wait": "waiting", "block": "blocked", "cancel": "cancelled"},
 	"review":    {"approve": "done", "queue": "queued", "wait": "waiting", "cancel": "cancelled"},
@@ -405,6 +405,51 @@ func (l *lifecycle) recordTurn(t *btx, bound *binding, sessionID string, turn in
 	t.exec(`INSERT INTO board_work_turns(session_id,turn_id,number,attempt,bot_id,kind,status,at,updated)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(session_id,turn_id,number) DO UPDATE SET status=excluded.status,updated=excluded.updated`,
 		sessionID, turn, bound.number, bound.attempt, nilIfEmpty(botID), "turn", state, now, now)
+}
+
+// transfer preserves the card and attempt. Detach the source's execution so
+// its end event cannot submit "queued" as evidence or block the new owner.
+func (l *lifecycle) transfer(t *btx, env *boardEnv, r *turns.SessionTransfer) {
+	run := l.active[r.Source]
+	if run == nil || run.turn != r.Turn || len(run.bindings) > 1 {
+		throwRefused("Route one active request at a time.")
+	}
+	bot := env.ownerOf(r.Source)
+	if bot == "" || bot != env.ownerOf(r.Target) || env.roomOf(r.Source) != "" || env.roomOf(r.Target) != "" {
+		throwRefused("The destination must belong to this Bot.")
+	}
+	alias := sourceKey("exchange", r.MessageID)
+	if len(run.bindings) == 0 {
+		if l.fromAlias(t, alias) != nil {
+			throwRefused("The work item has changed.")
+		}
+		return
+	}
+	for _, bound := range run.bindings {
+		row := t.card(bound.number)
+		meta := l.state(row)
+		work := workOfMeta(meta)
+		exec := obj(work["execution"])
+		if bound.auxiliary || meta == nil || str(meta["owner"]) != bot || num(work["attempt"]) != bound.attempt ||
+			str(exec["sessionId"]) != r.Source || num(exec["turnId"]) != r.Turn || work["state"] != "running" ||
+			len(obj(work["waits"])) > 0 || work["proof"] != nil || yes(work["root"]) || str(work["source"]) == "goal" {
+			throwRefused("Only a single active work item without dependencies or evidence can move.")
+		}
+		if existing := l.fromAlias(t, alias); existing != nil && (existing.number != bound.number || existing.attempt != bound.attempt) {
+			throwRefused("The request is bound to different work.")
+		}
+		l.bind(t, alias, bound.number, bound.attempt)
+		l.recordTurn(t, bound, r.Source, r.Turn, bot, "completed")
+		delete(work, "execution")
+		work["sessionId"] = r.Target
+		if !l.move(t, env, bound.number, meta, "route", object{"actor": bot, "execution": object{"botId": bot, "sessionId": r.Target}, "text": r.Title}) {
+			throwRefused("The work item cannot be queued.")
+		}
+		// Even a stop racing the source's final tool receipt must leave
+		// settlement to the destination after the transaction commits.
+		t.then(func() { delete(run.bindings, bound.number) })
+		l.refreshParent(t, env, meta)
+	}
 }
 
 // start marks a work item running in a turn.
