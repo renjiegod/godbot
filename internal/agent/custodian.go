@@ -2,7 +2,8 @@ package agent
 
 // The context custodian: Godbot's parts.js on the built-in loop
 // (contracts/semantics/compaction.md §2–§7). A Bot's conversation is a chain of
-// parts. When a turn ends past the check line, or before a step past the hard
+// parts. Native CLIs make room for themselves. For a direct model call,
+// when a turn ends past the check line, or before a step past the hard
 // line, the context steward decides: still under way, condense the older messages
 // in place into a checkpoint; at a stopping point, move on to a fresh part that
 // opens with a handoff package. An overflow, a request that kept failing on its
@@ -327,12 +328,22 @@ func (c *custodian) sizeOf(ctx context.Context, id string, read func() ([]sessio
 	return tokens, lines, log, ok
 }
 
-func (c *custodian) measureHistory(ctx context.Context, id string, log []session.Event, surfaceOf func() ([]session.Node, error)) (int, Lines, bool) {
+// A CLI owns its context even when it has not reported any usage yet.
+func (c *custodian) localContext(id string) (LocalContext, bool) {
 	if local := c.x.cfg.LocalContext; local != nil {
-		if state, ok := local(id); ok && state.Used > 0 {
-			return state.Used, LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), true
-		}
+		return local(id)
 	}
+	return LocalContext{}, false
+}
+
+func (c *custodian) measureHistory(ctx context.Context, id string, log []session.Event, surfaceOf func() ([]session.Node, error)) (int, Lines, bool) {
+	if state, ok := c.localContext(id); ok && state.Used > 0 {
+		return state.Used, LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens), true
+	}
+	return c.measureModelHistory(ctx, log, surfaceOf)
+}
+
+func (c *custodian) measureModelHistory(ctx context.Context, log []session.Event, surfaceOf func() ([]session.Node, error)) (int, Lines, bool) {
 	surface, err := surfaceOf()
 	if err != nil {
 		return 0, Lines{}, false
@@ -598,7 +609,12 @@ func (c *custodian) preStep(ctx context.Context, step *turns.Step) (turns.PreSte
 		}
 		return c.holdStep(ctx, step), nil
 	}
-	tokens, lines, ok := c.measureHistory(ctx, id, history.Events(), history.Surface)
+	// Keep input forwarding and explicit folder/engine moves above. Native
+	// context pressure, including between tool steps, belongs to the CLI.
+	if _, local := c.localContext(id); local {
+		return turns.PreStepDecision{}, nil
+	}
+	tokens, lines, ok := c.measureModelHistory(ctx, history.Events(), history.Surface)
 	if !ok || tokens < lines.Hard || !c.grown(id, tokens, lines) {
 		return turns.PreStepDecision{}, nil
 	}
@@ -674,6 +690,23 @@ func (c *custodian) holdStep(ctx context.Context, step *turns.Step) turns.PreSte
 
 // --- request errors ----------------------------------------------------------------
 
+// nativeOverflow gives a failed CLI request one fresh context. The opening
+// turn of an overflow handoff is that retry, even if it spans several steps
+// and the new CLI still reports high usage.
+func (c *custodian) nativeOverflow(ctx context.Context, step *turns.Step) {
+	id := step.SessionID
+	if _, local := c.localContext(id); !local || !c.botSession(id) {
+		return
+	}
+	if step.Turn == 1 {
+		earlier, _ := c.parts().Thread(id)
+		if n := len(earlier); n > 0 && earlier[n-1].Fallback == "overflow" {
+			return
+		}
+	}
+	c.overflow(ctx, step)
+}
+
 // overflow moves a Bot session whose request overflowed the window on to a
 // fresh part, without a note (parts.js request-error, CONTEXT_WINDOW_EXCEEDED).
 func (c *custodian) overflow(ctx context.Context, step *turns.Step) bool {
@@ -748,8 +781,14 @@ func (c *custodian) idle(ctx context.Context, id string) {
 		prefix = append(prefix, tail...)
 		return prefix, nil
 	}
-	if log, err := read(); err == nil {
-		if end, ok := lastTurnEnd(log); ok && end.Kind != turns.EndError {
+	// Native idle notifications need no transcript. Only a rescued part
+	// needs its previous outcome checked before the normal context check.
+	c.mu.Lock()
+	_, rescued := c.rescued[id]
+	c.mu.Unlock()
+	if rescued {
+		log, err := read()
+		if end, ok := lastTurnEnd(log); err == nil && ok && end.Kind != turns.EndError {
 			c.mu.Lock()
 			delete(c.rescued, id)
 			c.mu.Unlock()
@@ -771,21 +810,9 @@ func (c *custodian) checkContext(ctx context.Context, id string, read func() ([]
 	}
 	cutOffs := c.cutOffs[id]
 	c.mu.Unlock()
-	if local := c.x.cfg.LocalContext; local != nil {
-		if state, ok := local(id); ok {
-			log, err := read()
-			if err != nil {
-				return
-			}
-			if end, found := lastTurnEnd(log); found && end.Kind == turns.EndError {
-				return
-			}
-			place, _ := c.place(id)
-			if !c.offEngineFrom(id, place, nil, read) {
-				c.checkLocal(ctx, id, state)
-			}
-			return
-		}
+	if state, local := c.localContext(id); local {
+		c.observeLocalCompaction(id, state)
+		return
 	}
 	tokens, lines, log, ok := c.sizeOf(ctx, id, read)
 	if end, found := lastTurnEnd(log); found && end.Kind == turns.EndError {
@@ -839,56 +866,20 @@ func (c *custodian) checkContext(ctx context.Context, id string, read func() ([]
 	c.startSwitch(ctx, id, &job{hard: now >= lines.Hard})
 }
 
-// checkLocal is the end-of-turn check of a part on a local agent CLI (parts.js
-// checkLocal). The CLI holds the working context and condenses it on its own near
-// its window: a part it left below the check line stays. A part past the line
-// asks the steward; an unusable answer past the hard line moves it on.
-func (c *custodian) checkLocal(ctx context.Context, id string, state LocalContext) {
-	lines := LinesFor(state.Size, 0, c.x.cfg.CheckRatio, c.x.cfg.CheckTokens)
+// Observe native compactions for diagnostics only. A large remaining context
+// does not imply that the CLI needs help.
+func (c *custodian) observeLocalCompaction(id string, state LocalContext) {
 	c.mu.Lock()
 	condensed := state.Compactions > c.cliCompactions[id]
-	c.cliCompactions[id] = state.Compactions
-	until := c.stewards[id].until
-	c.mu.Unlock()
-	if state.Used < lines.Check || !c.grown(id, state.Used, lines) {
-		if condensed {
-			c.setBase(id, state.Used)
-			c.noteContext(id, "The agent CLI condensed the conversation on its own; it goes on in the same part", lineFields(state.Used, lines))
-		}
-		return
-	}
-	hard := state.Used >= lines.Hard
-	if !hard && c.now() < until {
-		return
-	}
-	c.mu.Lock()
-	if c.checking[id] || c.switches[id] != nil {
-		c.mu.Unlock()
-		return
-	}
-	c.checking[id] = true
-	c.mu.Unlock()
-	defer func() {
-		c.mu.Lock()
-		delete(c.checking, id)
-		c.mu.Unlock()
-	}()
-	switch c.decide(ctx, id, false, hard, state.Used, lines) {
-	case "wait":
-		return
-	case "compact":
-		// Until the CLI's compaction command is available, let it make room
-		// itself and reconsider only after the context grows again.
-		c.setBase(id, state.Used)
-		return
-	}
-	if c.switching(id) {
-		return
-	}
-	if c.canMakeRoom(ctx, id, nil) {
-		c.startSwitch(ctx, id, &job{hard: hard})
+	if state.Compactions > 0 {
+		c.cliCompactions[id] = state.Compactions
 	} else {
-		c.setBase(id, state.Used)
+		delete(c.cliCompactions, id)
+	}
+	c.mu.Unlock()
+	if condensed {
+		c.noteContext(id, "The agent CLI condensed the conversation on its own; it goes on in the same part",
+			map[string]any{"used": state.Used, "window": state.Size})
 	}
 }
 
@@ -944,22 +935,6 @@ func (c *custodian) askSteward(ctx context.Context, id string, midTurn bool) (*D
 	}
 	callCtx, cancel := context.WithTimeout(ctx, stewardTimeout)
 	defer cancel()
-	if local := c.x.cfg.LocalContext; local != nil {
-		if state, ok := local(id); ok {
-			ask := c.x.cfg.LocalAsk
-			if ask == nil {
-				return nil, nil
-			}
-			text, err := ask(callCtx, id, StewardSystem, StewardRequest(lines, midTurn, state.Compactions, group))
-			if err != nil {
-				return nil, err
-			}
-			if decision, valid := ReadDecision(text); valid {
-				return &decision, nil
-			}
-			return nil, nil
-		}
-	}
 	route, _, ok := c.x.sessionRoute(ctx, log)
 	if !ok {
 		return nil, nil
@@ -1264,10 +1239,8 @@ func (c *custodian) canMakeRoom(ctx context.Context, id string, carry []turns.Me
 		pending += llm.EstimateMessage(m)
 	}
 	replacement := llm.EstimateMessage(llm.Message{Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}}) + pending
-	if local := c.x.cfg.LocalContext; local != nil {
-		if state, ok := local(id); ok && state.Used > 0 {
-			return replacement < state.Used
-		}
+	if state, local := c.localContext(id); local && state.Used > 0 {
+		return replacement < state.Used
 	}
 	tokens := measure(log, surface)
 	return replacement < history+pending && (!routed || tokens-history+replacement <= lines.Usable)

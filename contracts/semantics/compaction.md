@@ -115,6 +115,8 @@
 
 ### 4.4 本机 CLI 分段（`checkLocal`，`core/parts.js:1736-1772`）
 
+独立 Go 宿主的行为见 [CLI 会话管理](../../docs/go-rewrite/cli.md#5-会话)。原生 CLI 自主管理上下文，宿主在步前和回合结束时都跳过基于用量的压缩和换段。以下为历史 DSH 基线。
+
 CLI 自己持有上下文并在窗口附近自压缩。CLI 压缩后仍在检查线以上（且之前未测量）→ 换段。未过线：若 CLI 自己压缩过则更新 `partBase` 并记诊断。过线：同 §4.1 第 3–5 步，压缩用 `runMaintenance` 中的 `localAgentCompact`，CLI 不支持时视为未决（`core/parts.js:833-861`）。
 
 ## 5. 请求错误触发的换段（`core/parts.js:1664-1688`）

@@ -12,10 +12,11 @@
 // in model order) and recovers from request errors with dsh-llm-retry's
 // recorded retries. Subagents run as child sessions of the same engine.
 //
-// The context custodian (custodian.go) keeps a Bot's long conversation within its
-// model's window the way Godbot's parts.js does: at a turn's end past the check
+// The context custodian (custodian.go) keeps a direct model conversation within
+// its context window. At a turn's end past the check
 // line, or before a step past the hard line, the context steward decides between
 // a checkpoint in place and a move to a fresh part with a handoff package.
+// A native CLI owns its own context and can report a terminal overflow.
 //
 // The rules are contracts/semantics/turns.md §2, subagents.md and compaction.md;
 // the cases are the internal/agent rows of internal/semspec.
@@ -204,7 +205,7 @@ type Config struct {
 	// AgentOwnsContext keeps host compaction and automatic part switching out
 	// of a conversation whose context is owned by an external routed session.
 	AgentOwnsContext func(sessionID string) bool
-	// LocalAsk runs a steward or note request in a separate read-only CLI session.
+	// LocalAsk writes a handoff note for a folder change in a read-only CLI session.
 	LocalAsk func(ctx context.Context, sessionID, system, prompt string) (string, error)
 
 	Now    func() time.Time

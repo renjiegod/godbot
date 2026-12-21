@@ -1000,6 +1000,7 @@ SEM-FAIL-008 至 013 把 `failoverReason` 逐类展开（turns.md §8.3）。每
 **SEM-CMP-018 本机 CLI 自己压缩**
 - 前置：CLI 在回合内自压缩，结束时低于检查线。
 - 预期：不换段，更新 `partBase`，诊断 “The agent CLI condensed the conversation on its own…”。
+- 独立 Go 宿主在任意用量下都保留原生会话，记录 CLI 自压缩事件。固定路由仅在原生调用明确报告上下文溢出且能腾出空间时尝试换段续跑一次。用户变更工作目录和引擎仍按原规则交接。
 - 出处：`core/parts.js:1736-1772`。
 - 覆盖：覆盖：`e2e:NEW-SESSION-HANDOFF`（a conversation the CLI condensed below the check line stays in its part）。
 

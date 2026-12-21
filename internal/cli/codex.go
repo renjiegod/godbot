@@ -173,7 +173,8 @@ type codexParams struct {
 		Status string          `json:"status"`
 		Items  json.RawMessage `json:"items"`
 		Error  *struct {
-			Message string `json:"message"`
+			Message        string          `json:"message"`
+			CodexErrorInfo json.RawMessage `json:"codexErrorInfo"`
 		} `json:"error"`
 	} `json:"turn"`
 	Item       map[string]json.RawMessage `json:"item"`
@@ -363,7 +364,11 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 			if turn.Error != nil && turn.Error.Message != "" {
 				message = turn.Error.Message
 			}
-			push(rawEvent{Event: Event{Type: EventDone}, turn: turn.ID, err: errors.New(message)})
+			err := errors.New(message)
+			if turn.Error != nil && decode[string](turn.Error.CodexErrorInfo) == "contextWindowExceeded" {
+				err = &llm.Failure{Code: llm.CodeContextWindowExceeded, Message: message}
+			}
+			push(rawEvent{Event: Event{Type: EventDone}, turn: turn.ID, err: err})
 		case "interrupted", "completed":
 			push(rawEvent{Event: Event{Type: EventDone}, turn: turn.ID, reason: turn.Status})
 		default:

@@ -16,8 +16,9 @@ else {
   import(${JSON.stringify(fixture.href)}).catch(error => { console.error(error); process.exitCode = 1; });
 }
 `, { mode: 0o700 })
-  const nativeTurns = async () => (await readFile(codexLog, 'utf8')).trim().split('\n')
-    .map(line => JSON.parse(line)).filter(row => row.method === 'turn/start').length
+  const starts = async () => (await readFile(codexLog, 'utf8')).trim().split('\n')
+    .map(line => JSON.parse(line)).filter(row => row.method === 'turn/start').map(row => row.params)
+  const nativeTurns = async () => (await starts()).length
   await host.install(candidate)
   await host.start()
   await openFullTeam(host)
@@ -37,12 +38,25 @@ else {
   await host.bot('send', { sessionId: first, text: 'Keep going on the fixture task self-compact' })
   await until(async () => await replies() > answered && (await state()).partsRunning?.[first] !== true, 'Codex answered after condensing on its own')
   await until(async () => (await log()).includes('The agent CLI condensed the conversation on its own'), 'the CLI compaction is in the diagnostics log')
-  await new Promise(resolve => setTimeout(resolve, 1_500))
   assert.equal((await chat()).sessionId, first, 'a conversation the CLI condensed below the check line stays in its part')
   assert.ok(!(await log()).includes('The conversation moved on to a fresh part'))
 
-  // The fixture reports a context size past the hard limit after this turn.
-  const prompt = 'Finish the Codex fixture task grow:430000'
+  const growth = 'Finish the Codex fixture task grow:430000'
+  const prompt = candidate.kind === 'go' ? 'Please finish GODBOT-NATIVE-OVERFLOW' : growth
+  if (candidate.kind === 'go') {
+    // High native usage must survive both the idle check and the next input.
+    const before = await starts()
+    for (const text of [growth, 'Continue on the same thread', 'self-compact grow:430000', 'Still here']) {
+      const count = await replies()
+      await host.bot('send', { sessionId: first, text })
+      await until(async () => await replies() > count && !(await state()).partsRunning?.[first], text)
+      assert.equal((await chat()).sessionId, first)
+    }
+    const turns = (await starts()).slice(before.length)
+    assert.equal(turns.length, 4, 'no auxiliary decisions or handoff notes')
+    assert.ok(turns.every(turn => turn.threadId === before.at(-1).threadId), 'Codex kept its native thread')
+    assert.doesNotMatch(await log(), /The context steward decided|The conversation moved on to a fresh part/u)
+  }
   await host.bot('send', { sessionId: first, text: prompt })
   // The fresh part takes its handoff note in a turn of its own, which starts a moment
   // after the chat shows the part: not running alone is also true before that turn, and
@@ -50,6 +64,7 @@ else {
   const continued = await until(async () => {
     const current = await chat()
     if (current.sessionId === first || !current.items.some(item => item.kind === 'divider')) return
+    if (candidate.kind === 'go' && !current.items.some(item => item.kind === 'bot' && item.text === 'Resumed the overflowed task.')) return
     const stats = await host.bot('run-stats', { botId: bot.id })
     if (!(stats?.sessionStats?.turns >= 1)) return
     const team = await state()
@@ -65,6 +80,12 @@ else {
   assert.ok((await chat(continued.cursor)).items.some(item => item.kind === 'user' && item.text === prompt))
   assert.notEqual((await state()).newSessions?.[bot.id], 'empty', 'the host counts messages before the handoff')
   assert.ok((await log()).includes('The conversation moved on to a fresh part'), 'the move and its reason are in the diagnostics log')
+  if (candidate.kind === 'go') {
+    const resumes = (await starts()).filter(turn => turn.input.some(i => i.text?.includes("previous part overflowed the model's window")))
+    assert.equal(resumes.length, 1, 'one overflow recovery reached the CLI')
+    assert.ok(resumes[0].input.some(i => i.text?.includes(prompt)), 'the pending request survived the move')
+    note('native-context', { sameThreadAboveHardLine: true, resumed: resumes.length })
+  }
   const conversationOf = async part => (await state()).bots.find(item => item.id === bot.id).conversations.find(item => item.parts.includes(part))
   assert.deepEqual(await conversationOf(continued.sessionId), { id: first, head: continued.sessionId, parts: [first, continued.sessionId], current: true },
     'the handoff keeps one conversation with the first part\'s ID')
@@ -90,6 +111,24 @@ else {
     await page.locator('.bt-part-fresh').waitFor()
     assert.ok(!(await state()).partsRunning?.[fresh.sessionId], 'the fresh conversation is idle')
     assert.equal(await nativeTurns(), beforeOpen, 'creating a fresh conversation sends no Codex turn')
+
+    // The retry itself overflows with high reported usage. A subsequent
+    // request must still work, and the host must not create a third part.
+    await host.bot('send', { sessionId: fresh.sessionId, text: 'GODBOT-REPEATED-OVERFLOW' })
+    const retried = await until(async () => {
+      const current = await chat()
+      if (current.sessionId === fresh.sessionId || await nativeTurns() < beforeOpen + 2) return
+      return !(await state()).partsRunning?.[current.sessionId] && current.sessionId
+    }, 'the failed overflow retry ended')
+    await host.bot('send', { sessionId: retried, text: 'Ping 798' })
+    await until(async () => (await chat()).items.some(item => item.kind === 'bot' && item.text?.includes('Ping 798')),
+      'the next request succeeds in the same Godbot conversation')
+    assert.deepEqual((await conversationOf(fresh.sessionId)).parts, [fresh.sessionId, retried])
+    const attempts = (await starts()).slice(beforeOpen)
+    assert.equal(attempts.length, 3, 'the failed request ran twice and the next request once')
+    assert.ok(attempts.slice(0, 2).every(turn => turn.input.some(i => i.text?.includes('GODBOT-REPEATED-OVERFLOW'))))
+    assert.ok(attempts[2].input.some(i => i.text?.endsWith('Ping 798')))
+    note('bounded-native-overflow', { attempts: 2, nextRequest: true })
   }
 
   // Opening the conversation by its ID opens it whole, at the part it went on in.

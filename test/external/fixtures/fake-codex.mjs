@@ -112,6 +112,20 @@ async function delegate({ rpc }, bridge, [, agent, requestId, to]) {
 }
 
 function runTurn(thread, turnId, text, effort, images = []) {
+  if (text.endsWith('GODBOT-NATIVE-OVERFLOW') || text.includes('GODBOT-REPEATED-OVERFLOW')) {
+    // A terminal error, distinct from a compaction or a retriable error.
+    usage(thread, turnId, { ...ZERO, totalTokens: 475_000 })
+    thread.turn = undefined
+    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'failed',
+      error: { codexErrorInfo: 'contextWindowExceeded', message: 'No space left in this thread.' } } })
+    return
+  }
+  if (text.includes('[Handoff · part') && text.includes('GODBOT-NATIVE-OVERFLOW')) {
+    notice('item/completed', { threadId: thread.id, turnId, item: { id: 'resume', type: 'agentMessage', text: 'Resumed the overflowed task.' } })
+    thread.turn = undefined
+    notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+    return
+  }
   if (process.env.GODBOT_E2E_ROUTE && text.includes('GODBOT-ROUTE-PACKAGE')) {
     const bridge = thread.params.config.mcp_servers.godbot
     void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
@@ -216,6 +230,18 @@ function runTurn(thread, turnId, text, effort, images = []) {
     return
   }
   const dir = process.env.GODBOT_E2E_GATE_DIR
+  if (dir && text.endsWith('GODBOT-PAIRED-ROLLOVER-PREPARE')) {
+    const bridge = thread.params.config.mcp_servers.godbot
+    void import('../../e2e/fixtures/ticket-client.mjs')
+      .then(({ rpc }) => rpc(bridge, 'tools/call', { name: 'list_bots', arguments: {} }))
+      .then(result => result.isError ? 'Roster failed' : 'Read the team roster.')
+      .catch(error => 'FIXTURE_ERROR ' + error.message).then(text => {
+        notice('item/completed', { threadId: thread.id, turnId, item: { id: 'roster', type: 'agentMessage', text } })
+        thread.turn = undefined
+        notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+      })
+    return
+  }
   if (dir && text.includes('GODBOT-PAIRED-STREAM')) {
     const emit = (method, payload) => notice(method, { threadId: thread.id, turnId, ...payload })
     const itemId = 'paired-answer'
@@ -460,8 +486,7 @@ function runTurn(thread, turnId, text, effort, images = []) {
   const suffix = images.length > 0 ? ` images=${JSON.stringify(images)}` : ''
   const paired = dir && /(?:^|\n)(?:User: )?(Paired (?:queued input [a-f0-9-]{36}|rollover check after replay))$/u.exec(text)?.[1]
   notice('item/completed', { threadId: thread.id, turnId, item: { id: 'i2', type: 'agentMessage', text: `ok: ${paired || text.slice(0, 60)} effort=${effort ?? 'none'}${suffix}` } })
-  const pairedGrowth = dir && /(?:^|\n)(?:User: )?GODBOT-PAIRED-ROLLOVER-GROW$/u.test(text) ? 430_000 : 0
-  thread.used = (thread.used ?? 25_000) + 800 + pairedGrowth + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
+  thread.used = (thread.used ?? 25_000) + 800 + Number(text.match(/grow:(\d+)/)?.[1] ?? 0)
   usage(thread, turnId, { totalTokens: thread.used, inputTokens: thread.used - 6, cachedInputTokens: 12_288, cacheWriteInputTokens: 0, outputTokens: 6, reasoningOutputTokens: 0 })
   thread.turn = undefined
   notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
