@@ -8,7 +8,7 @@
 
 <p>市面上大多数 Agent / Bot 工具停留在单机本地管理；Godbot 将独立 Go 宿主、可私有化部署的 Go 中继（<code>relay/</code>）、Worker 集群、Web 工作台与 Android 客户端统一在同一代码库。你可以在一台电脑上 1 分钟跑通，也可以把云服务器、Linux 构建机、Mac 工作站和手机编织成端到端加密的生产级 AI 协作集群。</p>
 
-<p><strong><a href="#why-godbot">为什么选 Godbot</a></strong> · <strong><a href="#快速开始">快速开始</a></strong> · <a href="#云端集群与私有化部署">云端集群部署</a> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
+<p><strong><a href="#why-godbot">为什么选 Godbot</a></strong> · <a href="#compare">项目对比</a> · <strong><a href="#快速开始">快速开始</a></strong> · <a href="#云端集群与私有化部署">云端集群部署</a> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
 
 <p><strong>开源全栈一体</strong> · <a href="relay/README.zh-CN.md">Docker 自建云端中继</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker 集群与无头节点</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
 
@@ -34,6 +34,24 @@
 
 - **如果你是个人开发者**：从下方[快速开始](#快速开始)执行一条命令，1 分钟在本机接入 Codex、Claude Code、OpenCode、Antigravity、Cursor CLI、DeepSeek Harness 或模型 API，不强制部署 Docker 或中继；日后加第二台电脑或手机时零重构接入。
 - **如果你在做团队或生产级云端集群部署**：直接看[云端集群与私有化部署](#云端集群与私有化部署)，部署自有中继并将云服务器、内网构建/测试节点和团队工作站编成统一 AIOS 集群。
+
+<a id="compare"></a>
+
+### 与主流开源多 Agent 项目的对比
+
+目前社区里的多 Agent / Bot 工具大多聚焦在**单机控制面、桌面 IDE、独立虚拟机或中心化看板**；Godbot 的独特优势在于**以完全宽松的 OSI 开源协议（MIT + Apache 2.0）同仓提供「个人单机宿主 + 私有化 Go 中继 + 云端多节点 Worker 集群 + 跨机 Bot 协作与全端远程控制」**：
+
+| 项目 | 核心定位 | 开源许可 | 云端自托管与多节点组网 | 集群派单与无头执行 | 跨机协作、看板与生产治理 |
+| --- | --- | --- | --- | --- | --- |
+| **Godbot** | **分布式 AIOS 平台（个人单机 ↔ 云端生产集群）** | **MIT**（宿主/Web/中继）+ **Apache 2.0**（Android） | **同仓独立 Go 中继（`relay/`）**，Docker+Caddy 一键私有化；纯出站 WSS + Noise IK 端到端加密 | **内置 Worker 集群**（`godbot cluster` 按能力派单、断网回放回执）+ 无头 Linux/云主机（无需 systemd） | 跨机 `@` 远程 Bot、跨机群聊、256 MiB 互传、工作看板验收闭环、Web/Android 终端与桌面、按 Bot 密钥/沙箱/串行队列隔离 |
+| **[T3 Code](https://github.com/pingdotgg/t3code)** | 编码 Agent 轻量控制面（线程 + Git worktree） | MIT（源码） | 面向单服务实例；远程依赖局域网、Tailscale 或 T3 Connect | 单机/远程服务跑编码线程，无能力化 Worker 集群调度 | 桌面/Web/移动端审批线程与 Git diff，无跨机 Bot 互聊、群聊或工作看板闭环 |
+| **[Orca](https://github.com/stablyai/orca)** | Agent IDE（Git worktree + Slack/Linear/GitHub Bots） | MIT | 支持 Remote Orca Server、SSH 主机与云 VM，偏向 IDE 工作区连接而非独立私有加密中继网络 | 主 Agent 可拆分子 worker，偏向 IDE 内代码任务而非独立能力注册集群 | IDE 聊天/终端切换与移动端审批，侧重单项目 PR 交付而非跨机多 Bot 群聊与全栈工作台 |
+| **[Multica](https://github.com/multica-ai/multica)** | 团队共享 Issue 看板与编码 Agent 工作区 | Source-available（非 OSI 宽松开源） | 支持 Docker Compose / Helm 私有部署中心服务端并接入多机 CLI | 按 Issue 分配多机 Agent 后台执行，主打工单流转 | 强在共享 Issue 看板与 Git 集成；缺少跨机 Bot 直接 `@`/群聊、端到端加密中继与远程桌面/手机控制 |
+| **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** | 本地优先聊天桌面端 + Bot 虚拟机/云电脑 | Apache 2.0（`enterprise/` 另行授权） | 以 Electron 桌面为主；跨机通过 Tailscale 伴侣连接，托管与移动端连通仍在建设中 | 支持 Headless CLI 与外部 VM（如 Boat），无内置能力化 Worker 集群调度 | 强在聊天形态与每 Bot 独立 VM；缺少自托管 E2E 中继集群与工作看板验收体系 |
+| **[OpenBot](https://github.com/openbot-hub/openbot)** | 本地优先桌面多 Agent 工作区 | PolyForm Noncommercial 1.0.0（**非商业许可**） | 支持自建 Signal/coturn 与加密中继，账号 API 默认栈依赖 Cloudflare Workers / D1 | 主打桌面频道与本地 Agent 队列，无独立 Linux 无头 Worker 集群派单 | 支持桌面频道协作、远程 MCP 与移动端；受非商业许可限制，不适合企业商业生产部署 |
+| **[DS Bot](https://github.com/Fei-Craft/DS-Bot)** | 基于 DeepSeek Harness 的长期 Bot 团队与群聊 | Apache 2.0 | 桌面端 / DSH 插件 / Docker；云端与手机连通依托 DS Bot Cloud，无同仓独立开源中继 | 支持定时任务与单宿主团队，无多节点能力化 Worker 集群派单 | 强在主 Bot 编排与长期记忆群聊；缺少跨电脑 `@` 远程 Bot、跨机入群与云端多节点集群架构 |
+
+> 以上对比基于各项目公开 GitHub README 与 LICENSE 整理（2026-12）；点击项目名可查看各自最新支持范围。
 
 ## 快速开始
 
@@ -205,20 +223,6 @@ EOF
 建群或添加成员时，可以选择已配对或同账号工作台上的公开 Bot。用 `@` 选择带设备名的成员，例如 `@审查员 · Linux`。轮到它回复时，群主机会发送群公告和入群后的近期群聊文字。附件留在群主机上。远端成员使用所在设备的工作目录和权限，不能担任管理员。停止等待或移出成员后，群里不会再显示这次回复，已经在远端启动的任务可能仍在执行。
 
 手机工作台创建的 Bot 也能加入运行电脑上的群聊。Web 可邀请这台电脑上的手机 Bot，Android 可邀请当前手机身份在这台电脑上创建的 Bot。选择带有 `Phone · 短码` 的成员即可区分同名 Bot。手机 Bot 在独立会话中处理群聊文字，使用自己的电脑权限。它不能担任管理员、接收群附件或通过群消息操控手机。
-
-<details>
-<summary><strong>怎么选多 Agent 工具？</strong></summary>
-
-| 你想先了解 | 可以看看 | 在 Godbot 里试试 |
-| --- | --- | --- |
-| 长期协作的 Bot 团队 | [DS Bot](https://github.com/Fei-Craft/DS-Bot) 的主 Bot 与群聊 | 在群里 `@` 成员分工，在单聊里引用另一位 Bot 的单聊记录 |
-| 多种本机编程工具 | [OpenBot](https://github.com/nightly-labs/openbot) 的本地桌面工作区 | 接手已有的 Codex 或 Claude Code 原生会话，处理完交还聊天 |
-| Bot 操作电脑 | [OpenMausBot](https://github.com/milind-soni/OpenMausBot) 的虚拟机 | 指定私密 Bot，在获批后操作 Mac 上的应用窗口 |
-| 多人共享任务 | [Multica](https://github.com/multica-ai/multica) 的团队看板 | 从手机打开电脑上的工作卡，回看证据和执行会话 |
-
-这里按各项目 README 介绍的使用场景选例。点击项目名可查看各自最新的支持范围。
-
-</details>
 
 ## Android 与远程工作台
 
