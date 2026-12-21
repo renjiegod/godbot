@@ -4,13 +4,13 @@
 
 <h1>Godbot</h1>
 
-<p><strong>Code on your Mac, have a Bot run tests on Linux, and check the logs from your phone.</strong></p>
+<p><strong>An open-source distributed AIOS platform — one command for solo developers, built to scale into self-hosted cloud and multi-node agent clusters.</strong></p>
 
-<p>Godbot connects Codex, Claude Code, and other coding agents across your computers.<br>Mention a remote Bot with <code>@</code> and get results in the same chat. From your browser or Android, open a remote terminal or control a Mac desktop.</p>
+<p>Most agent and Bot managers stop at a single laptop. Godbot unifies a standalone Go host, a self-hosted Go relay (<code>relay/</code>), worker clusters, a Web workbench, and an Android app in one repository — start on one computer in a minute, or link cloud VMs, Linux build servers, Mac workstations, and phones into an end-to-end encrypted production cluster.</p>
 
-<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p><strong><a href="#why-godbot">Why Godbot</a></strong> · <strong><a href="#quick-start">Quick start</a></strong> · <a href="#cloud-cluster-and-self-hosting">Cloud cluster</a> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<p><strong>Run your own relay</strong> · <a href="relay/README.md">Deploy with Docker</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
+<p><strong>Full-stack open source</strong> · <a href="relay/README.md">Deploy cloud relay with Docker</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker clusters & headless hosts</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
 
 <a href="docs/demo/cross-machine-en.mp4?raw=1"><img src="docs/demo/cross-machine-en.gif" width="880" alt="Select a Linux Bot from a Mac, reproduce a filename mismatch, retest a Git fix and open the same conversation on Android."></a>
 
@@ -18,9 +18,26 @@
 
 </div>
 
+<a id="why-godbot"></a>
+
+## Why a Distributed AIOS, Not Another Local Bot Manager
+
+Most Bot and coding-agent managers assume every agent, repo, and terminal lives on one laptop. That works for solo experiments, but breaks down when you need multi-OS test fleets, always-on cloud hosts, team delegation, or strict isolation in production. Godbot is architected from the ground up as a **distributed AIOS platform** while staying effortless for a single developer:
+
+| Dimension | Typical local-only Bot managers | Godbot (Distributed AIOS Platform) |
+| --- | --- | --- |
+| **Scale & topology** | Bound to one local machine; hard to span servers or teams | **One architecture from solo laptop to production cluster**: one-command local install, then scale smoothly across cloud VMs, internal Linux hosts, and phones |
+| **Cloud self-hosting & networking** | Local-only processes or closed SaaS control planes | Standalone open-source Go relay (`relay/`) deploys via Docker + Caddy or your existing HTTPS proxy; **outbound-only connections with zero inbound ports** on nodes, Noise IK end-to-end encrypted |
+| **Cluster dispatch & headless nodes** | Interactive local triggers only; no worker scheduling or unattended cloud runs | Built-in **worker cluster** (`godbot cluster`) with capability-based dispatch and offline receipt replay, plus headless Linux/cloud hosts (`godbot computer serve --headless`, no systemd or GUI required) |
+| **Cross-machine collaboration** | Siloed machines; switching hosts, reading logs, or moving artifacts means manual SSH | `@` remote Bots in direct chats, invite remote Bots into shared groups, transfer up to 256 MiB of workspace files each way, and manage workbenches, terminals, or desktops from Web and Android |
+| **Production governance & isolation** | Shared host environment and secrets; little auditability or concurrency control | Work board evidence and review loop, per-Bot secret scoping with `[REDACTED]` output masking, CLI sandbox/alternate-account isolation, serial queue routing (`route_to_session`), and configurable memory isolation |
+
+- **For individual developers**: run one command in [Quick start](#quick-start) to connect Codex, Claude Code, OpenCode, Antigravity, Cursor CLI, DeepSeek Harness, or model APIs on your machine in a minute — no Docker or relay setup required. Add another computer or Android phone later with zero rewrite.
+- **For teams and production deployments**: jump to [Cloud cluster and self-hosting](#cloud-cluster-and-self-hosting) to run your own relay and connect cloud servers, on-prem Linux build/test nodes, and developer workstations into one unified AIOS cluster.
+
 ## Quick start
 
-Run this in a **macOS or Linux** terminal on arm64 or amd64. The installer verifies the publisher signature and SHA-256 checksum and starts Godbot under your user account. Linux works without systemd.
+Run this in a **macOS or Linux** terminal on arm64 or amd64 — whether on a personal laptop or a cloud Linux node. The installer verifies the publisher signature and SHA-256 checksum and starts Godbot under your user account. Linux works without systemd.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
@@ -48,9 +65,60 @@ The standalone host exports each authorized credential under its saved name. For
 - Grant access only to trusted Bots. Their programs and children can read all granted values. Local CLIs may filter variables, keep their own logs or send raw command output to a model. Godbot masks known values and common encodings as `[REDACTED]` in text it handles. Keep values out of arguments, files and messages. Avoid environment dumps and debug traces.
 - Sandbox and alternate accounts, sign-in, model discovery and manual terminal takeover do not receive team keys. Runtime variables such as `PATH` and `HOME` are reserved.
 
+## Cloud Cluster and Self-Hosting
+
+With the standalone Go relay (`relay/`) unified into this repository, Godbot open-sources the **control plane, host runtime, relay layer, and mobile client** together. Every node connects outbound over WebSockets to the relay while keeping its own repositories, model credentials, and execution permissions local. The relay forwards encrypted traffic without reading plaintext, fitting cleanly into cloud VPCs, private networks, and hybrid multi-region fleets.
+
+```text
+  Mac / Web Workbench ──┐                                    ┌── Cloud VMs / Linux Workbenches
+  Android Client      ──┼──▶  Self-Hosted Go Relay (relay/) ◀┼── Worker Cluster (godbot cluster)
+  Team Workstations   ──┘    Outbound WSS · E2E Encrypted    └── Headless Hosts (computer serve)
+```
+
+### 1. Deploy your own cloud relay
+
+Bring a server with Docker and Compose v2 and point a DNS name at it. From the repository root, launch the relay with automatic HTTPS via Caddy — or use `compose.local.yaml` behind your existing Nginx/Caddy/load balancer, with optional GitHub OAuth, admin console, Prometheus metrics, and TURN credentials. [Relay deployment guide](relay/README.md) · [Operator & backup guide](relay/docs/self-hosting.md)
+
+```sh
+cd relay/deploy
+export GODBOT_DOMAIN=relay.example.com
+docker compose up -d --build --wait
+curl -fsS "https://$GODBOT_DOMAIN/healthz"
+```
+
+### 2. Connect cloud hosts, worker clusters, and headless nodes
+
+Once the relay is up, attach cloud VMs or on-prem servers by role:
+
+- **Full workbench nodes**: install Godbot on any macOS or Linux host, enter your relay URL (`wss://relay.example.com/v1/link`) under **Account → Relay account**, and sign in to the same account to `@` remote Bots, form cross-machine groups, or open remote workbenches.
+- **Worker cluster nodes**: scale repeatable builds, test suites, reports, or local Bot profiles across Linux and cloud hosts. Create a worker invitation under **Remote Access → Worker cluster** on the board host, join from the worker, and declare local capability profiles (supports targeting a specific worker or letting **Any eligible worker** claim jobs, completing work across transient relay outages with receipt replay, and SHA-256 artifact digests):
+
+```sh
+# Join a cloud VM or Linux build host to the cluster and serve declared capabilities
+godbot cluster join --name build-linux
+godbot cluster run --profiles /path/to/profiles.json
+```
+
+You can also run a worker inside a writable workbench host via `godbot serve --writable --cluster-worker-profiles /path/to/profiles.json` to expose local Bot profiles to cluster dispatch. [Worker cluster setup][workers]
+
+- **Headless cloud hosts**: for Linux/WSL servers that only need controlled terminal and remote execution access, run a standalone headless Computer Host:
+
+```sh
+godbot computer serve --headless --home "${GODBOT_HOME:-$HOME/.godbot}/computer-host" --relay wss://relay.example.com/v1/link
+```
+
+### 3. Verify the distributed loop on one machine (no API keys)
+
+On a single computer with Go and Node 24, run the repository’s local relay + two-workbench smoke demo to verify cross-machine delivery, retry deduplication, follow-ups, and bidirectional file transfers without model keys. [Reproduce a test that passes on Mac and fails on Linux](examples/cross-machine/README.md)
+
+```sh
+npm ci
+npm run demo:cross-machine
+```
+
 ## Cross-machine messaging
 
-Open Godbot on both computers. In the Web sidebar, select **Account → Relay account** and use the same relay account on both machines. Some relays support GitHub sign-in. Both computers make outbound connections to the relay. Messages between workbenches are end-to-end encrypted, and you don’t need to open inbound ports.
+Open Godbot on your computers or cloud hosts. In the Web sidebar, select **Account → Relay account** and sign in to the same relay account (using either the hosted relay or your self-hosted relay above; some relays support GitHub sign-in). Both endpoints make outbound connections to the relay. Messages between workbenches are end-to-end encrypted, and you don’t need to open inbound ports.
 
 Suppose a test passes on your Mac but fails on Linux. In a direct chat with Codex, type `@` and select the Linux test Bot by computer and group. Ask it to reproduce the failure.
 
@@ -59,19 +127,8 @@ Suppose a test passes on your Mac but fails on Linux. In a direct chat with Code
 The Bot uses the code and tools on the Linux machine. By default, its reply comes back to the same chat on your Mac. Ask Codex to check whether the commits match and investigate the failure. **You can message a remote Bot without setting up a worker.**
 
 - **Ask for the test report.** Bots on the same relay account can attach workspace files to messages and replies, up to eight files totaling 256 MiB each way. Both workbenches must support attachments and both Bots must run outside sandboxes.
-- **Delegate routine tests.** Invite the Linux machine under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
+- **Delegate routine tests.** Invite the Linux machine or cloud host under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
 - **Invite remote Bots to a group.** Bring Bots from different computers into one conversation. Remote members receive announcements and recent text since joining. Group attachments stay on the group host. Messaging does not sync source code.
-
-### Run your own relay or try it on one machine
-
-Have a domain and Docker? [Deploy the relay](relay/README.md) with the optional Caddy proxy or your existing HTTPS endpoint. Enter the same relay URL on both workbenches and use an account registered on that relay.
-
-On one computer with Go and Node 24, run these commands from the repository root. Two temporary workbenches use scripted models and a local relay to verify delivery, retries, a follow-up and file transfers in both directions. No model keys required. [Reproduce a test that passes on Mac and fails on Linux](examples/cross-machine/README.md)
-
-```sh
-npm ci
-npm run demo:cross-machine
-```
 
 ## Remote control
 
@@ -257,7 +314,7 @@ Run `godbot upgrade` to verify and install a release. It restarts the service if
 
 ## Build from source
 
-One clone includes the desktop host, Web workbench and [Android app](app/README.md). Use the Go toolchain in `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
+One clone includes the desktop/server Go host, Web workbench, [cloud relay](relay/README.md), and [Android app](app/README.md). Use the Go toolchain in `go.mod`. This example starts a temporary workspace on a free port. Press Ctrl+C to stop it.
 
 ```sh
 git clone https://github.com/renjiegod/godbot.git
