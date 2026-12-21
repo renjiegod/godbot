@@ -3,7 +3,7 @@
 // `--knows-prompt-file`, the way an older CLI would not. It appends one JSON line
 // per record to the file after `--record`: first its argv and the instructions it
 // read at start, then the text of each user message. "COMPACT" condenses the
-// context the way the CLI reports it; every message gets the reply "ok".
+// context the way the CLI reports it. "grow:<n>" reports a larger context.
 import { randomUUID } from 'node:crypto'
 import { appendFileSync, readFileSync } from 'node:fs'
 
@@ -40,12 +40,17 @@ process.stdin.on('data', (chunk) => {
     if (message.type !== 'user') continue
     const text = (message.message?.content ?? []).filter(block => block.type === 'text').map(block => block.text).join('\n')
     record({ user: text })
+    if (text.endsWith('GODBOT-NATIVE-OVERFLOW')) {
+      send({ type: 'result', subtype: 'error_during_execution', session_id: sessionId, is_error: true, result: 'Prompt is too long' })
+      continue
+    }
     if (text.trim().endsWith('COMPACT')) {
       send({ type: 'system', subtype: 'status', status: 'compacting', session_id: sessionId })
       send({ type: 'system', subtype: 'compact_boundary', session_id: sessionId })
     }
-    send({ type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 10, output_tokens: 1 } } })
-    send({ type: 'result', subtype: 'success', session_id: sessionId, result: 'ok', usage: { input_tokens: 10, output_tokens: 1 } })
+    const usage = { input_tokens: 10 + Number(text.match(/grow:(\d+)/)?.[1] ?? 0), output_tokens: 1 }
+    send({ type: 'assistant', message: { content: [{ type: 'text', text: 'ok' }], usage } })
+    send({ type: 'result', subtype: 'success', session_id: sessionId, result: 'ok', usage })
   }
 })
 process.stdin.on('end', () => process.exit(0))

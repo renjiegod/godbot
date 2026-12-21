@@ -280,10 +280,7 @@ func (c *custodian) moveOn(ctx context.Context, id string, j *job) error {
 	}
 	var written *noteResult
 	var failure error
-	local := false
-	if readContext := x.cfg.LocalContext; readContext != nil {
-		_, local = readContext(id)
-	}
+	_, local := c.localContext(id)
 	if !j.engine && !j.overflow && !j.cutoff && j.failed == "" && !j.manual && !whole && place.BotID != "" {
 		written, failure = c.handoffNote(ctx, id, j, log)
 	}
@@ -489,10 +486,8 @@ func (c *custodian) handoffSource(j *job, resume bool) map[string]any {
 // note, or one without every section, is asked for again once.
 func (c *custodian) writeNote(ctx context.Context, id string, log []session.Event, folder bool) (*noteResult, error) {
 	x := c.x
-	if local := x.cfg.LocalContext; local != nil {
-		if _, ok := local(id); ok {
-			return c.writeLocalNote(ctx, id, log, folder)
-		}
+	if _, local := c.localContext(id); local {
+		return c.writeLocalNote(ctx, id, log, folder)
 	}
 	route, tools, ok := x.sessionRoute(ctx, log)
 	if !ok {

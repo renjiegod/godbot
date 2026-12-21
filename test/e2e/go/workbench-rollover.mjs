@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { access, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { workspaceChatHash } from '../../../src/team/workspace-routes.js'
 import { parseWorkbenchLocation, remoteWorkbenchHash } from '../../../web/src/shell/workbench-location.js'
 import { until } from '../host.mjs'
-import { greeted, idle, send } from './g2.mjs'
+import { greeted, idle, replied, send } from './g2.mjs'
 
 export async function verifyPairedRollover({ owner, controller, remote, relay, codexLog, note }) {
   const { page } = controller
@@ -27,9 +27,17 @@ export async function verifyPairedRollover({ owner, controller, remote, relay, c
   await page.goto(historicalURL.href)
   await oldChat.waitFor()
 
-  const growth = 'GODBOT-PAIRED-ROLLOVER-GROW'
+  // A folder move after a tool result needs a handoff note. Native usage
+  // alone must never move a conversation.
+  const history = 'GODBOT-PAIRED-ROLLOVER-PREPARE'
+  await send(owner, oldPart, history)
+  await replied(owner, bot, 'Read the team roster.')
+  await idle(owner, oldPart)
+  const workDir = join(owner.root, 'paired-project')
+  await mkdir(workDir)
   await writeFile(join(owner.workspace, 'paired-rollover-gate'), '')
-  await send(owner, oldPart, growth)
+  await owner.bot('update-bot', { id: bot.id, workDir })
+  await send(owner, oldPart, 'Continue in the new folder')
   await until(async () => {
     await access(join(owner.workspace, 'paired-rollover-writing'))
     return true
@@ -131,7 +139,7 @@ export async function verifyPairedRollover({ owner, controller, remote, relay, c
   assert.equal(codexTurns.length, 1, 'replay across either part reached Codex only once')
 
   await page.goto(historicalURL.href)
-  await oldChat.locator('.bt-ububble').filter({ hasText: growth }).waitFor()
+  await oldChat.locator('.bt-ububble').filter({ hasText: history }).waitFor()
   await oldChat.locator('.gb-sv-archive-banner').waitFor()
   assert.equal(await oldChat.locator('.bt-ububble').filter({ hasText: text }).count(), 0, 'the historical address stays pinned')
   assert.equal(page.url(), historicalURL.href)

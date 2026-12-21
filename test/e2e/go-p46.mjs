@@ -17,7 +17,6 @@ export const p46Cases = {
   'NEW-SESSION-HANDOFF': {
     file: 'cases/NEW-SESSION-HANDOFF.mjs', scope: 'full', frozen: 'cases/NEW-SESSION-HANDOFF.mjs', model: 'none',
     modelReason: 'the case runs a Codex CLI Bot: no model request',
-    rest: ['NEW-SESSION-HANDOFF.mjs:44 (first stop) grow:430000 past the hard line does not move a CLI part on: the steward, note and handoff of a part on a local agent CLI (parts.js checkLocal, localAgentAsk, localAgentNote) are not in internal/agent custodian.go checkLocal (P3/G3)'],
   },
   'TURN-OUTCOMES': {
     file: 'cases/TURN-OUTCOMES.mjs', scope: 'full', frozen: 'cases/TURN-OUTCOMES.mjs', model: 'none',

@@ -243,7 +243,7 @@ var (
 	SignInText = regexp.MustCompile(`(?i)not (?:signed|logged) in|login required|sign.?in required|failed to authenticate|authentication[_ ]?(?:failed|required|error)|unauthenticated|unauthorized|\b401\b|oauth (?:session|token|access token)[^.\n]{0,40}(?:expired|revoked|invalid)|token[_ ](?:expired|revoked|invalidated)|refresh[_ ]token[_ ](?:reused|expired|invalidated)|invalid_grant|please (?:run \S+ )?(?:log ?in|sign ?in|re-?authenticate)`)
 	// QuotaText is what they say when the account is out of quota.
 	QuotaText    = regexp.MustCompile(`(?i)quota|rate.?limit|usage limit|credit balance|billing`)
-	overflowText = regexp.MustCompile(`(?i)prompt is too long|context.?(window|length).?(exceeded|is full)|context_length_exceeded|exceeds the (model's )?(maximum )?context|too many tokens`)
+	overflowText = regexp.MustCompile(`(?i)prompt (is )?too long|context[ _-]?(window|length)[ _-]?(exceeded|is full|overflow)|exceeds the (model's )?(maximum )?context|maximum context length`)
 	exitText     = regexp.MustCompile(`(?i)exited|spawn|ENOENT|not installed`)
 )
 
@@ -278,13 +278,15 @@ func Classify(err error, signIn string) *llm.Failure {
 	}
 	switch {
 	case code == CodeMissing || code == CodeSignIn || code == CodeQuota || code == CodeModel || code == CodeInterrupted || code == CodeRuntimeInterrupted || code == llm.CodeTimeout || code == CodeBusy:
-	case overflowText.MatchString(text):
-		code = llm.CodeContextWindowExceeded
 	case errors.Is(err, context.DeadlineExceeded):
 		code = llm.CodeTimeout
 	case SignInText.MatchString(text):
 		code = CodeSignIn
-	case QuotaText.MatchString(text) || strings.Contains(strings.ToLower(text), "exceeded"):
+	case QuotaText.MatchString(text):
+		code = CodeQuota
+	case overflowText.MatchString(text):
+		code = llm.CodeContextWindowExceeded
+	case strings.Contains(strings.ToLower(text), "exceeded"):
 		code = CodeQuota
 	case code == CodeExit || exitText.MatchString(text):
 		code = CodeExit

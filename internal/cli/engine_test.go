@@ -446,12 +446,30 @@ func nativeBackgroundTurnKeepsItsNote(t *testing.T) {
 	checkNote(4)
 }
 
-// SEM-CMP-018: a CLI that condensed its own context in a turn and stayed below the
-// check line keeps its part; the base moves to where the CLI left it, and the
-// diagnostic says so.
+func TestNativeContextErrorClassification(t *testing.T) {
+	for _, tc := range []struct {
+		message string
+		code    string
+	}{
+		{"Prompt is too long: 201000 tokens", llm.CodeContextWindowExceeded},
+		{"context_length_exceeded", llm.CodeContextWindowExceeded},
+		{"The context window is full", llm.CodeContextWindowExceeded},
+		{"rate limit exceeded: too many tokens per minute", CodeQuota},
+		{"quota exceeded", CodeQuota},
+		{"too many tokens", CodeError},
+		{"failed to compact the conversation", CodeError},
+	} {
+		t.Run(tc.message, func(t *testing.T) {
+			mustEqual(t, "failure code", Classify(errors.New(tc.message), "").Code, tc.code)
+		})
+	}
+}
+
+// SEM-CMP-018: a CLI can finish compaction above the host's hard line.
+// Record the event and leave the next turn on the same native session.
 func cliCompactionKeepsThePart(t *testing.T) {
 	h := newEngineHarness(t, codexRoute, fakeLaunch(t, "fake-codex.mjs"))
-	h.prompt("self-compact please")
+	h.prompt("self-compact please grow:430000")
 	h.waitFor("the turn", func(events []session.Event) bool { return len(endsOf(events)) >= 1 })
 	deadline := time.Now().Add(5 * time.Second)
 	var found turns.Diagnostic

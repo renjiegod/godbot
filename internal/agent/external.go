@@ -112,6 +112,11 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 		if _, err := step.Append(ctx, draft); err != nil {
 			return 0, err
 		}
+		// Only a terminal overflow can move a native conversation. Leave the
+		// failed attempt in this part and resume its original request once.
+		if failure.Code == llm.CodeContextWindowExceeded && ctx.Err() == nil && step.TransferCause() == nil {
+			x.cust.nativeOverflow(ctx, step)
+		}
 		return 0, failure
 	}
 	content := a.content()

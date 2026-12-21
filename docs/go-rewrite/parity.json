@@ -1956,6 +1956,13 @@
       "behavior": "Requests with the same Bot and key enter one serial conversation. The source yields ownership, and the execution session keeps the work card and original reply destination. Other conversations remain independent.",
       "dataFormat": "The Go team store adds sessionRoutes and optional botInbox route metadata. Existing rows and the legacy DSH runtime remain compatible. No relay changes.",
       "goTask": "GB-788 verifies concurrent admission, restart and reply handling in Go, Codex MCP and the Web link in BOT-SESSION-ROUTE, and cross-client follow-up on a paired Android emulator."
+    },
+    {
+      "delta": "c65bfa74857c49a1287502634996636887339d332f29fa51f8a64f1598e68aa9",
+      "contract": "Shared CLI fixtures exercise native compaction and terminal overflow. NEW-SESSION-HANDOFF keeps the legacy DSH growth case and checks the new recovery policy on the Go host.",
+      "behavior": "Fixed native agents keep their threads at high usage. A terminal overflow can resume the request once in a fresh part. Paired delivery now exercises a working folder change while an input waits.",
+      "dataFormat": "The Go host uses existing session segments, overflow reasons and chat receipts. The DSH runtime, stored formats, mobile API and relay protocol are unchanged.",
+      "goTask": "GB-798 covers Codex, Claude Code and fixed ACP, preserves automatic ACP and direct model handling, and checks history and queued delivery in NEW-SESSION-HANDOFF and REMOTE-COMPUTERS."
     }
   ]
 }
