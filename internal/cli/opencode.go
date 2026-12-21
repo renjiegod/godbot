@@ -219,7 +219,7 @@ func (s *acpSession) childEvents(params acpUpdate, childID, parentID, title, sta
 		id := "child/" + childID + "/" + toolID
 		call := mergeCall(s.calls[id], params.Update)
 		s.calls[id] = call
-		if acpDesktopToolCall(call) {
+		if acpHostRecordedTool(call) {
 			return nil
 		}
 		exit := acpExitCode(call)

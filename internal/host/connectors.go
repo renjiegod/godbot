@@ -18,6 +18,7 @@ package host
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -35,6 +36,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/connectors"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/tools"
 	"github.com/renjiegod/godbot/internal/turns"
 )
@@ -780,37 +782,42 @@ func (t connectorTool) Definition() llm.ToolSchema {
 	return llm.ToolSchema{Name: t.tool.public, Description: t.tool.description, Parameters: t.tool.input}
 }
 
-// Execute calls the tool on the server. A call whose grant or mount changed after
-// it was offered (approval cards can take long) is refused; a read-only connector
-// refuses a tool without readOnlyHint, as the JS gateway did.
-func (t connectorTool) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+// Check the same mount generation and grant before execution and again when
+// transient image bytes are about to leave the host.
+func (t connectorTool) grant(botID string) (*connectors.Client, []mcpTool, error) {
 	h := t.h
-	info, err := toolSessions{h.r}.Session(ctx, call.SessionID)
-	if err != nil {
-		return agent.ToolResult{}, err
-	}
 	saved := h.saved()
 	h.mu.Lock()
 	m := h.mounts[t.id]
-	ok := m != nil && m.gen == t.gen && h.usable(saved, m, info.BotID)
+	ok := m != nil && m.gen == t.gen && h.usable(saved, m, botID)
 	var client *connectors.Client
+	var listed []mcpTool
 	readOnlyTool := false
 	if ok {
-		client, readOnlyTool = m.client, m.readOnly[t.tool.raw]
+		client, listed, readOnlyTool = m.client, m.tools, m.readOnly[t.tool.raw]
 	}
 	h.mu.Unlock()
-	if ok && m.capability != nil && !h.currentCapability(m.capability) {
-		ok = false
-	}
-	if !ok {
-		return agent.ToolResult{}, errGrantChanged
+	if !ok || (m.capability != nil && !h.currentCapability(m.capability)) {
+		return nil, nil, errGrantChanged
 	}
 	if t.tool.taskRequired {
-		return agent.ToolResult{}, connectors.Errorf("Tool %q requires task-based execution, which this bridge does not support", t.tool.raw)
+		return nil, nil, connectors.Errorf("Tool %q requires task-based execution, which this bridge does not support", t.tool.raw)
 	}
 	if yes(obj(saved[t.id])["readOnly"]) && !readOnlyTool {
-		return agent.ToolResult{}, &connectors.RPCError{Code: -32600, Message: "The " + t.id +
+		return nil, nil, &connectors.RPCError{Code: -32600, Message: "The " + t.id +
 			" connector is read-only: this tool can change things, so it is off. Turn off the read-only switch in Settings → Connectors to use it."}
+	}
+	return client, listed, nil
+}
+
+func (t connectorTool) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
+	info, err := toolSessions{t.h.r}.Session(ctx, call.SessionID)
+	if err != nil {
+		return agent.ToolResult{}, err
+	}
+	client, listed, err := t.grant(info.BotID)
+	if err != nil {
+		return agent.ToolResult{}, err
 	}
 	callCtx, cancel := context.WithTimeoutCause(ctx, connectorCallTimeout, context.DeadlineExceeded)
 	defer cancel()
@@ -821,11 +828,52 @@ func (t connectorTool) Execute(ctx context.Context, call agent.ToolCall) (agent.
 		}
 		return agent.ToolResult{}, err
 	}
-	text := connectors.ResultText(result.Content, t.tool.raw)
 	if result.IsError {
-		return agent.ToolResult{}, errors.New(text)
+		return agent.ToolResult{}, errors.New(connectors.ResultText(result.Content, t.tool.raw))
 	}
-	return agent.ToolResult{Content: []llm.Block{llm.Text(text)}}, nil
+	sid, botID := call.SessionID, info.BotID
+	return connectorResult(result.Content, t.tool.raw, listed, func() bool {
+		if (teamView{t.h.r}).Owner(sid).BotID != botID {
+			return false
+		}
+		current, _, err := t.grant(botID)
+		return err == nil && current == client
+	}), nil
+}
+
+// Bound the entire call before decoding base64. The journal gets only the
+// numbered text receipt, even when the recipient cannot accept images.
+func connectorResult(content []json.RawMessage, tool string, listed []mcpTool, allowed func() bool) agent.ToolResult {
+	const maxImages = 8
+	remaining := agent.MaxDesktopImageBytes
+	var images agent.ConnectorImages
+	text := connectors.ResultContent(content, tool, func(media, data string) bool {
+		if len(images.Images) >= maxImages || len(data) == 0 || len(data) > base64.StdEncoding.EncodedLen(remaining) {
+			return false
+		}
+		raw, err := base64.StdEncoding.DecodeString(data)
+		if err != nil || len(raw) > remaining {
+			clear(raw)
+			return false
+		}
+		size, err := session.ValidateImage(raw, media)
+		if err != nil {
+			clear(raw)
+			return false
+		}
+		remaining -= len(raw)
+		images.Images = append(images.Images, &agent.ToolImage{Allowed: allowed,
+			Image: llm.Image{MediaType: media, Data: raw, Width: size.Width, Height: size.Height}})
+		return true
+	})
+	result := agent.TextResult(text)
+	if len(images.Images) > 0 {
+		for _, sibling := range listed {
+			images.Tools = append(images.Tools, sibling.public)
+		}
+		result.ConnectorImages = &images
+	}
+	return result
 }
 
 // resource runs a resource request for a session's Bot: a server it may use,

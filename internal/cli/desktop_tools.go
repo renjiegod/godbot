@@ -103,8 +103,10 @@ func (x *Executor) desktopToolSchemas(sessionID, scope string) []llm.ToolSchema 
 	return slices.Clone(lt.desktopTools)
 }
 
-func (c *teamCall) addDesktopImage(result *TeamResult, lt *liveTurn, image *agent.ToolImage) {
-	if (c.Name != agent.DesktopWindowToolName && c.Name != agent.PhoneScreenshotTool) || image == nil || image.Allowed == nil || result.IsError {
+// The HTTP writer may outlive ExternalStep, which clears the original bytes
+// after answer returns. Give only this live caller a copy and recheck at send.
+func (c *teamCall) addImage(result *TeamResult, lt *liveTurn, image *agent.ToolImage) {
+	if image == nil || image.Allowed == nil || result.IsError {
 		return
 	}
 	allowed := func() bool {
@@ -116,18 +118,25 @@ func (c *teamCall) addDesktopImage(result *TeamResult, lt *liveTurn, image *agen
 	copy := *image
 	copy.Data = bytes.Clone(image.Data)
 	copy.Allowed = allowed
-	result.image = &copy
+	result.images = append(result.images, &copy)
 }
 
 func (c *teamCall) finish(result TeamResult) {
 	select {
 	case c.reply <- result:
 	case <-c.ctx.Done():
-		result.discardImage()
+		result.discardImages()
 	}
 }
 
-func isDesktopToolName(name string) bool {
+// The team server already logged these calls without pixels. Native agents
+// can echo the full MCP result in their live events and on history replay.
+func hostRecordsTool(name string) bool {
+	for _, prefix := range []string{"mcp__godbot__", "mcp_godbot_", "godbot__", "godbot_", "godbot:", "godbot/"} {
+		if strings.HasPrefix(name, prefix+"mcp__") {
+			return true
+		}
+	}
 	for _, tool := range []string{agent.DesktopWindowToolName, agent.PhoneScreenshotTool} {
 		if name == tool || strings.HasSuffix(name, "__"+tool) || name == "mcp_godbot_"+tool || strings.HasSuffix(name, ":"+tool) || strings.HasSuffix(name, "/"+tool) {
 			return true

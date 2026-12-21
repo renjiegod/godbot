@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 
 	"github.com/renjiegod/godbot/internal/llm"
@@ -89,6 +90,24 @@ type ToolResult struct {
 	// DesktopImage continues an approved desktop tool interaction. It goes only
 	// to the adjacent built-in model request or the local CLI that made the call.
 	DesktopImage *ToolImage
+	// ConnectorImages are transient MCP content, separate from the text
+	// receipt that is safe to journal and replay.
+	ConnectorImages *ConnectorImages `json:"-"`
+}
+
+type ConnectorImages struct {
+	Images []*ToolImage
+	// Tools is the originating mount's tool list. A model viewing these
+	// images may continue working through that connector only.
+	Tools []string
+}
+
+func (c *ConnectorImages) discard() {
+	if c != nil {
+		for _, image := range c.Images {
+			clear(image.Data)
+		}
+	}
 }
 
 type ToolImage struct {
@@ -236,10 +255,10 @@ func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, 
 	if image := result.NextImage; image != nil {
 		if err == nil && !result.IsError && b.results == nil {
 			if b.images == nil {
-				b.images = &nextToolImages{byMessage: map[string]*ToolImage{}}
+				b.images = newToolImages()
 			}
 			b.images.observeOnly = true
-			b.images.byMessage[messageID] = image
+			b.images.byMessage[messageID] = []*ToolImage{image}
 		} else {
 			clear(image.Data)
 		}
@@ -251,7 +270,7 @@ func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, 
 			result.DesktopImage = nil
 		case b.results == nil:
 			if b.images == nil {
-				b.images = &nextToolImages{byMessage: map[string]*ToolImage{}}
+				b.images = newToolImages()
 			}
 			if _, exists := b.images.byMessage[messageID]; exists {
 				clear(image.Data)
@@ -262,7 +281,19 @@ func (b *batch) commit(ctx context.Context, block llm.Block, result ToolResult, 
 			} else {
 				b.images.desktop = true
 			}
-			b.images.byMessage[messageID] = image
+			b.images.byMessage[messageID] = []*ToolImage{image}
+		}
+	}
+	if c := result.ConnectorImages; c != nil {
+		switch {
+		case err != nil || result.IsError || !slices.Contains(c.Tools, block.Name):
+			c.discard()
+			result.ConnectorImages = nil
+		case b.results == nil:
+			if b.images == nil {
+				b.images = newToolImages()
+			}
+			b.images.addConnector(messageID, c)
 		}
 	}
 	b.others = append(b.others, result.AdditionalContexts...)
@@ -297,13 +328,17 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 		}
 	}
 	result, err := tool.Execute(ctx, call)
-	if ctx.Err() != nil {
+	cancelled := ctx.Err() != nil
+	if cancelled || err != nil {
+		result.ConnectorImages.discard()
 		if result.NextImage != nil {
 			clear(result.NextImage.Data)
 		}
 		if result.DesktopImage != nil {
 			clear(result.DesktopImage.Data)
 		}
+	}
+	if cancelled {
 		// A tool that never started its body (one still waiting for the user's
 		// approval) says so; any other body cut short is ABORTED.
 		if err == nil && result.Error != nil && result.Error.Code == CodeToolAbortedBeforeCall {
@@ -312,12 +347,6 @@ func (b *batch) dispatch(ctx context.Context, call ToolCall) ToolResult {
 		return abortedResult()
 	}
 	if err != nil {
-		if result.NextImage != nil {
-			clear(result.NextImage.Data)
-		}
-		if result.DesktopImage != nil {
-			clear(result.DesktopImage.Data)
-		}
 		return errorResult(err, nil)
 	}
 	return result

@@ -16,7 +16,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
@@ -112,28 +111,14 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 		req := llm.Request{Provider: route.Provider, Model: route.Model, ReasoningEffort: route.ReasoningEffort,
 			Messages: messages, Tools: schemas, MaxTokens: route.reserve(), SessionID: sid, ResolveImage: x.resolveImage, PinModel: pinModel}
 		privateReply := len(step.Messages) == 0 && acceptsImages(route.Info) && images.apply(&req)
-		var desktopOnly map[string]Tool
-		if privateReply && !images.observeOnly {
-			// A request containing a frame may act on the chosen window. Keep
-			// unrelated tools and unreviewed model replay out of the response.
-			req.Tools = make([]llm.ToolSchema, 0, len(desktopTools))
-			desktopOnly = make(map[string]Tool, len(desktopTools))
-			selected := desktopTools
-			if images.phone {
-				// A private frame must never let content on one device drive another.
-				selected = nil
-				if !images.desktop {
-					for _, tool := range tools {
-						if strings.HasPrefix(tool.Definition().Name, "phone_") {
-							selected = append(selected, tool)
-						}
-					}
-				}
-			}
-			for _, tool := range selected {
+		if privateReply {
+			// Restrict both the advertised tools and actual dispatch.
+			req.Tools = nil
+			byName = make(map[string]Tool)
+			for _, tool := range images.followUpTools(tools, desktopTools) {
 				schema := tool.Definition()
 				req.Tools = append(req.Tools, schema)
-				desktopOnly[schema.Name] = tool
+				byName[schema.Name] = tool
 			}
 		}
 		a, failure, err := x.attempt(ctx, step, req, nil, privateReply)
@@ -147,9 +132,9 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 				return turns.StepCompleted, nil
 			}
 			if failure != nil {
-				return 0, &llm.Failure{Code: failure.Code, Message: "The model did not complete the private window response."}
+				return 0, &llm.Failure{Code: failure.Code, Message: "The model did not complete the private image response."}
 			}
-			calls = slices.DeleteFunc(calls, func(call llm.Block) bool { return desktopOnly[call.Name] == nil })
+			calls = slices.DeleteFunc(calls, func(call llm.Block) bool { return byName[call.Name] == nil })
 			if len(calls) == 0 || a.finished().Kind == llm.FinishMaxTokens {
 				return turns.StepCompleted, x.writePrivateReply(ctx, step, a)
 			}

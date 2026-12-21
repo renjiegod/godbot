@@ -624,7 +624,14 @@ func (x *Executor) answer(sessionID string, results map[string]agent.ToolResult)
 				text = "the call failed"
 			}
 			response := TeamResult{Text: text, IsError: result.IsError}
-			call.call.addDesktopImage(&response, lt, result.DesktopImage)
+			switch name := call.call.Name; {
+			case name == agent.DesktopWindowToolName || name == agent.PhoneScreenshotTool:
+				call.call.addImage(&response, lt, result.DesktopImage)
+			case strings.HasPrefix(name, "mcp__") && result.ConnectorImages != nil:
+				for _, image := range result.ConnectorImages.Images {
+					call.call.addImage(&response, lt, image)
+				}
+			}
 			call.call.finish(response)
 			continue
 		}

@@ -426,7 +426,7 @@ func (s *claudeSession) onLine(raw []byte) {
 		} else if piece.Type == "content_block_start" && piece.Block.Type == "tool_use" && piece.Block.ID != "" && piece.Block.Name != "" {
 			block := piece.Block
 			s.tasks.noteCall(block.ID, block.Name, block.Input)
-			if isDesktopToolName(block.Name) {
+			if hostRecordsTool(block.Name) {
 				return
 			}
 			if s.partialTools == nil {
@@ -488,7 +488,7 @@ func (s *claudeSession) onLine(raw []byte) {
 			case "tool_use":
 				id, name := decode[string](block["id"]), decode[string](block["name"])
 				s.tasks.noteCall(id, name, block["input"])
-				if isDesktopToolName(name) {
+				if hostRecordsTool(name) {
 					continue
 				}
 				s.noteToolCall(round, id, name, block["input"])

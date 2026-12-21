@@ -168,7 +168,7 @@ func parseClaudeTranscript(file *os.File, maxBytes int64, nativeID, cwd string) 
 					text = append(text, decode[string](block["text"]))
 				case "tool_result":
 					id := decode[string](block["tool_use_id"])
-					if isDesktopToolName(names[id]) {
+					if hostRecordsTool(names[id]) {
 						continue
 					}
 					status, output, code := claudeToolResult(block, row.ToolUseResult, names[id])
@@ -190,7 +190,7 @@ func parseClaudeTranscript(file *os.File, maxBytes int64, nativeID, cwd string) 
 				case "tool_use":
 					id, name := decode[string](block["id"]), decode[string](block["name"])
 					names[id] = name
-					if isDesktopToolName(name) {
+					if hostRecordsTool(name) {
 						continue
 					}
 					add(HistoryEvent{Type: "tool", Tool: &ToolEvent{ID: id, Name: name, Title: name, Status: "running", Input: block["input"]}})
@@ -386,7 +386,7 @@ func readCodexHistory(ctx context.Context, p *peer, threadID, cwd string) ([]His
 			case "collabAgentToolCall", "subAgentActivity":
 				event = HistoryEvent{Type: "tool", Tool: codexAgentTool(item, false)}
 			default:
-				if kind == "mcpToolCall" && decode[string](item["server"]) == codexMCPServer && isDesktopToolName(decode[string](item["tool"])) {
+				if kind == "mcpToolCall" && decode[string](item["server"]) == codexMCPServer && hostRecordsTool("godbot:"+decode[string](item["tool"])) {
 					continue
 				}
 				var exitCode *int
@@ -429,7 +429,7 @@ var (
 // name in the call's arguments; an unfamiliar format gives nothing.
 func ReadAntigravityToolResult(configDir, nativeID, toolID, toolName, status string) (*AntigravityToolResult, bool) {
 	if !nativeUUID.MatchString(nativeID) || !antigravityCallID.MatchString(toolID) || (status != "completed" && status != "failed") ||
-		toolName == "" || secretTool.MatchString(toolName) || isDesktopToolName(toolName) {
+		toolName == "" || secretTool.MatchString(toolName) || hostRecordsTool(toolName) {
 		return nil, false
 	}
 	path := filepath.Join(configDir, "conversations", nativeID+".db")

@@ -136,6 +136,7 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	concluded, err := b.run(ctx)
 	defer func() {
 		for _, result := range b.results {
+			result.ConnectorImages.discard()
 			if image := result.DesktopImage; image != nil {
 				clear(image.Data)
 			}
