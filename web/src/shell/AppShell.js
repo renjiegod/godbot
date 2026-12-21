@@ -27,7 +27,7 @@ import { ClusterButton } from './ClusterButton.js'
 import { ComputerControls, ComputerControlsButton } from './ComputerControls.js'
 import { resolveSessionTarget } from './session-helpers.js'
 import { createLocalNavigation } from './local-navigation.js'
-import { navigateWorkbench, parseWorkbenchLocation, phoneWorkbenchHash, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation, workbenchChatHash } from './workbench-location.js'
+import { navigateWorkbench, parseWorkbenchLocation, phoneParentHash, phoneWorkbenchHash, readWorkbenchLocation, remoteWorkbenchHash, subscribeWorkbenchLocation, workbenchChatHash } from './workbench-location.js'
 
 export { applyColorScheme, readColorSchemePref }
 
@@ -240,18 +240,22 @@ export function AppShell(props) {
   const navigateHash = useCallback((hash, options) => navigateWorkbench({ hash }, options), [])
   const navigateRemote = useCallback((hash, options) =>
     navigateHash(remoteWorkbenchHash(route.peerId, hash), options), [navigateHash, route.peerId])
+  const phonePeer = route.isRemote ? route.peerId : undefined
   const navigatePhone = useCallback((hash, options) => {
     const current = parseWorkbenchLocation(readWorkbenchLocation())
-    if (current.isPhone && current.workspace === route.workspace) navigateHash(phoneWorkbenchHash(route.workspace, hash), options)
-  }, [navigateHash, route.workspace])
+    if (current.isPhone && current.workspace === route.workspace && (current.isRemote ? current.peerId : undefined) === phonePeer) {
+      navigateHash(phoneWorkbenchHash(route.workspace, hash, phonePeer), options)
+    }
+  }, [navigateHash, route.workspace, phonePeer])
   const openPhone = useCallback(bot => {
     const current = parseWorkbenchLocation(readWorkbenchLocation())
-    if (current.isRemote) return
+    if ((current.isRemote ? current.peerId : undefined) !== phonePeer || current.workspace !== route.workspace) return
     navigateWorkbench({
-      hash: phoneWorkbenchHash(bot.workspace, workbenchChatHash(bot.id)), panel: '',
-      localHash: current.isPhone ? undefined : current.hash,
+      hash: phoneWorkbenchHash(bot.workspace, workbenchChatHash(bot.id), phonePeer), panel: '',
+      localHash: current.isPhone || current.isRemote ? undefined : current.hash,
+      phoneParent: current.isRemote && !current.isPhone ? { peerId: current.peerId, hash: current.hash } : undefined,
     })
-  }, [])
+  }, [phonePeer, route.workspace])
   const goLocal = () => {
     const previous = window.history.state?.godbotLocalHash
     const hash = typeof previous === 'string' && previous.startsWith('#') ? previous : '#/godbot'
@@ -276,15 +280,17 @@ export function AppShell(props) {
   // Unmount the local workspace while switched, including its document-level
   // menus, keyboard shortcuts, and routes.
   return h(Fragment, null,
-    route.isPhone ? h(Suspense, {
+    route.isPhone && (!route.isRemote || remote) ? h(Suspense, {
       fallback: h(PageLoadingTransition, { variant: 'boot', title: 'Godbot', label: t('Loading…') }),
     }, h(LazyPhoneWorkspace, {
-      key: route.workspace, workspace: route.workspace, route: route.hash, onNavigate: navigatePhone, onOpen: openPhone, local: goLocal,
+      key: [route.peerId, route.workspace].join('/'), workspace: route.workspace, route: route.hash,
+      remote: route.isRemote ? remote : null, onNavigate: navigatePhone, onOpen: openPhone,
+      local: () => navigateWorkbench({ hash: phoneParentHash(route, window.history.state), panel: '' }),
     })) : route.isRemote
       ? (remote ? h(Suspense, {
         fallback: h(PageLoadingTransition, { variant: 'boot', title: remote.name || t('Remote workbench'), label: t('Connecting…') }),
       }, h(LazyRemoteWorkspace, {
-        key: remote.id, selection, manage: openPicker, local: goLocal,
+        key: remote.id, selection, manage: openPicker, local: goLocal, onOpen: openPhone,
         colorSchemeControl: h(ColorSchemeSetting, { ctx }),
         launchSessions: () => setComputerPage('remote-session'),
         route: route.hash, onNavigate: navigateRemote,

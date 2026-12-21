@@ -33,6 +33,7 @@ const { browser } = await openBrowser()
 const hosts = []
 const paired = new Map()
 const account = process.argv.includes('--account')
+const remote = process.argv.includes('--remote')
 const grant = process.argv.includes('--grant')
 const agentTest = process.argv.includes('--agent')
 assert.ok(!agentTest || grant, '--agent requires --grant on a disposable notebook emulator')
@@ -279,6 +280,14 @@ async function checkDesktopSessions(host, sessions, first) {
   const session = id => pane.locator(`[data-session-id="${id}"]`)
   const transcript = id => session(id).locator('[data-chat-flow]')
   await transcript(first).getByText(firstPrompt, { exact: true }).waitFor()
+  if (remote) {
+    const url = new URL(page.url())
+    assert.match(url.hash, /^#\/godbot\/remote\/d-[\w-]{22}\/phone\/[a-f0-9]{64}\/chat\//)
+    assert.ok(await pane.getAttribute('data-godbot-phone-peer'))
+    await page.reload()
+    await transcript(first).getByText(firstPrompt, { exact: true }).waitFor()
+    assert.equal(new URL(page.url()).hash, url.hash)
+  }
   await transcript(first).getByText('Phone status only', { exact: true }).waitFor()
   // LeftColumn portals the sidebar to document.body, outside the chat pane.
   const targetLabel = page.locator('[data-phone-target] [role=status]')
@@ -319,10 +328,57 @@ async function checkDesktopSessions(host, sessions, first) {
   await transcript(first).getByText(followUp, { exact: true }).waitFor()
   assert.equal(await transcript(first).getByText(desktopPrompt, { exact: true }).count(), 0)
   await host.capture('phone-session-resumed')
+  if (remote) {
+    const box = session(first).locator('[data-composer-card]')
+    await box.getByRole('textbox').fill('GODBOT-PAIRED-STREAM')
+    await box.getByRole('button', { name: /^(Send message|发送消息)$/u }).click()
+    await transcript(first).getByText('Paired release report', { exact: true }).waitFor()
+    await session(first).getByRole('button', { name: /^(Stop|停止)$/u }).click()
+    await until(async () => (await sessions.chat(first)).some(row => row.kind === 'turn-status' && row.status === 'stopped'),
+      'remote stop was recorded by the phone Bot on the execution host')
+    assert.ok(!(await sessions.chat(fresh)).some(row => row.text === 'GODBOT-PAIRED-STREAM'))
+    step('remote Stop interrupted the phone Bot in the selected session only')
+  }
   await page.locator('[data-phone-back]').click()
   await pane.waitFor({ state: 'hidden' })
+  if (remote) {
+    await page.locator('[data-godbot-remote-workbench]').waitFor()
+    assert.match(new URL(page.url()).hash, /^#\/godbot\/remote\/d-[\w-]{22}$/)
+  }
   note('phone-session-history', { first, fresh, resumed: (await sessions.bot()).sessionId })
   step('Web opens the original phone chat and starts another, Android switches back and continues the original on both screens')
+}
+
+// Birch already has Quartz in its own mobile home. Every editor, chat and
+// session operation below must use Orbit on Atlas, including after reload.
+async function openRemotePhoneBots(atlas, birch) {
+  const { page } = birch
+  const { openFullTeam } = await load('native-ui.mjs')
+  await openFullTeam(birch)
+  if (account) {
+    await page.getByRole('button', { name: /^(Remote Access|远程访问)$/u }).click()
+    await page.locator('.gb-wb-peer-list li').filter({ hasText: 'Atlas' }).locator('.gb-wb-peer-open').click()
+  } else {
+    const { openInvitedWorkbench } = await load('go/workbench-session-operations.mjs')
+    const { pairing } = await atlas.bot('phone-pair', { scope: 'workbench' })
+    await birch.rpc('workbench', { action: 'pair', offer: pairing.uri })
+    await openInvitedWorkbench(page)
+  }
+  await page.locator('[data-godbot-remote-workbench]').waitFor()
+  await page.locator('button[data-phone-bots]').click()
+  assert.equal(await page.locator('[data-phone-bot-access]').count(), 0)
+  if (!account) {
+    await page.getByRole('alert').filter({ hasText: /Phone Bots → Remote access|手机 Bot → 远程访问/ }).waitFor()
+    assert.equal(await page.locator('[data-phone-bot-id]').count(), 0)
+    await atlas.page.locator('button[data-phone-bots]').click()
+    await atlas.page.locator('[data-phone-bot-access]').click()
+    await atlas.page.locator('[data-phone-allow]').click()
+    await atlas.page.locator('[data-phone-confirm]').click()
+    await atlas.page.locator('[data-phone-revoke]').waitFor()
+    await atlas.capture('phone-invitation-granted')
+    await page.locator('[data-phone-bots-refresh]').click()
+  }
+  step('Birch opened the remote phone Bot list on Atlas via ' + (account ? 'a verified account' : 'a scoped invitation'))
 }
 
 async function checkDesktopEdit(atlas, birch) {
@@ -335,12 +391,14 @@ async function checkDesktopEdit(atlas, birch) {
   const roster = await desktop(atlas)
   const other = await birch.bot('phone-bots')
   assert.deepEqual(other.bots.map(bot => bot.name), ['Quartz'])
-  const { page } = atlas
-  await page.locator('button[data-phone-bots]').click()
+  const viewer = remote ? birch : atlas
+  const { page } = viewer
+  if (remote) await openRemotePhoneBots(atlas, birch)
+  else await page.locator('button[data-phone-bots]').click()
   const rows = page.locator('button[data-phone-bot-id]')
   await rows.filter({ hasText: 'Orbit' }).waitFor()
   assert.equal(await rows.count(), 1)
-  await atlas.capture('phone-bots-list')
+  await viewer.capture('phone-bots-list')
   const edit = page.locator('button[data-phone-bot-edit-id]')
   await edit.click()
   const form = page.locator('form[data-phone-bot-edit]')
@@ -358,7 +416,7 @@ async function checkDesktopEdit(atlas, birch) {
   const choice = 'local-codex-cli/gpt-5.1-codex'
   await model.selectOption(choice)
   await effort.selectOption('medium')
-  await atlas.capture('phone-bot-editor')
+  await viewer.capture('phone-bot-editor')
   await form.locator('button[type="submit"]').click()
   await rows.filter({ hasText: 'Beacon' }).waitFor()
   const { bots } = await atlas.bot('phone-bots')
@@ -395,9 +453,37 @@ async function checkDesktopEdit(atlas, birch) {
   await wait(atlasMessage)
   await form.getByRole('button', { name: /^(Cancel|取消)$/u }).click()
   await rows.filter({ hasText: 'Beacon' }).click()
-  await checkDesktopSessions(atlas, sessions, first)
+  await checkDesktopSessions(viewer, sessions, first)
   assert.deepEqual(await desktop(atlas), roster)
   assert.deepEqual((await birch.bot('phone-bots')).bots, other.bots)
+  if (remote) {
+    // Removing access also invalidates a saved link to an open conversation.
+    await page.locator('button[data-phone-bots]').click()
+    await rows.filter({ hasText: 'Beacon' }).click()
+    await page.locator('[data-godbot-phone-workbench] [data-chat-flow]').waitFor()
+    if (account) {
+      await atlas.page.locator('button[data-phone-bots]').click()
+      await atlas.page.locator('[data-phone-bot-access]').click()
+    }
+    await atlas.page.locator('[data-phone-revoke]').click()
+    await atlas.page.locator('[data-phone-allow]').waitFor()
+    await page.locator('[data-godbot-phone-workbench] [data-chat-flow]').waitFor({ state: 'detached' })
+    await page.reload()
+    await page.getByRole('alert').filter({ hasText: /Phone Bots → Remote access|手机 Bot → 远程访问/ }).waitFor()
+    assert.equal(await page.locator('[data-chat-flow]').count(), 0)
+    await viewer.capture('phone-remote-revoked')
+    await page.locator('[data-phone-back]').click()
+    await page.locator('[data-godbot-remote-workbench]').waitFor()
+    step('revocation removed the remote conversation and rejected its saved address')
+    if (account) {
+      await atlas.page.locator('[data-phone-allow]').click()
+      await atlas.page.locator('[data-phone-confirm]').click()
+      await atlas.page.locator('[data-phone-revoke]').waitFor()
+      await page.locator('button[data-phone-bots]').click()
+      await rows.filter({ hasText: 'Beacon' }).waitFor()
+      await page.keyboard.press('Escape')
+    }
+  }
   await tap('Mobile workbench', '手机工作台')
   await wait(/Beacon.*Atlas/)
   step('desktop edited the original mobile Bot after restart, Android retained history and both sides read back permissions')
@@ -536,6 +622,12 @@ async function checkMobileWorkbench() {
     await tap('Refresh', '刷新')
     await wait('Sign in to relay account', '登录中继账号')
     assert.ok(!ui.find(ui.dumpUi().nodes, /Beacon|Quartz/))
+    if (remote) {
+      const { page } = hosts[1]
+      await page.locator('button[data-phone-bots]').click()
+      await page.getByText(/No shared phone Bots|没有可访问的手机 Bot/).waitFor()
+      assert.equal(await page.locator('button[data-phone-bot-id]').count(), 0)
+    }
     step('revoking the phone hides the account roster')
   } else {
     await tap(/Quartz.*Birch/)

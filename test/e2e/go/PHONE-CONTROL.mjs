@@ -27,7 +27,7 @@ async function pair(host) {
   return { client, id: info.deviceId }
 }
 
-async function mobileWorkbench(host, client, other, note) {
+async function mobileWorkbench(host, client, other, note, controller) {
   const rpc = (peer, endpoint, payload = {}) => peer.rpc('mobile.bot', { endpoint, payload })
   const mobile = { bot: async (endpoint, payload) => {
     const reply = await rpc(client, endpoint, payload)
@@ -93,6 +93,37 @@ async function mobileWorkbench(host, client, other, note) {
   assert.equal((await rpc(client, 'send', { sessionId: bot.id, text, ...confirmation, requestId: randomUUID() })).ok, false)
   await send(mobile, bot.id, 'GODBOT-WORKBENCH-TEST off Granted ' + randomUUID())
   await until(async () => (await chat()).items.filter(row => row.text === 'Phone status only').length === 3, 'computer tasks cannot borrow the phone grant')
+  const { pairing } = await host.bot('phone-pair', { scope: 'workbench' })
+  const peer = await controller.rpc('workbench', { action: 'pair', offer: pairing.uri })
+  const remote = (endpoint, payload) => controller.rpc('workbench', { action: 'phone', id: peer.id, endpoint, payload })
+  const { workspace } = (await host.bot('phone-bots')).bots.find(row => row.id === bot.id)
+  const call = (endpoint, payload) => remote('phone-workbench', { workspace, endpoint, payload })
+  await assert.rejects(remote('phone-bots'), /not granted/)
+  await assert.rejects(call('state', {}), /not granted/)
+  const access = await host.bot('phone-bot-access', { workspace })
+  const target = access.targets.find(row => !row.account).id
+  await host.bot('phone-bot-access', { workspace, target, allow: true })
+  const list = await remote('phone-bots')
+  assert.deepEqual(list.bots.map(row => row.id), [bot.id])
+  assert.equal(list.bots[0].phoneControl, undefined)
+  const status = await call('phone-status', { sessionId: bot.id })
+  assert.deepEqual(status, { online: true, active: true, paused: false, mode: 'control' })
+  await assert.rejects(call('phone-control', { action: 'stop', botId: bot.id }))
+  await assert.rejects(remote('phone-bot-access', { workspace, target, allow: true }))
+  const input = { sessionId: bot.id, requestId: randomUUID(), text: 'GODBOT-WORKBENCH-TEST off Desktop ' + randomUUID() }
+  await call('send', input)
+  await call('send', input)
+  await until(async () => (await chat()).items.filter(row => row.text === 'Phone status only').length === 4,
+    'a remote workbench can chat but cannot use an active Android grant')
+  assert.equal((await chat()).items.filter(row => row.text === input.text).length, 1)
+  const receipt = await call('chat-input-status', { sessionId: bot.id, requestId: input.requestId })
+  assert.equal(receipt.requestId, input.requestId)
+  assert.notEqual(receipt.status, 'unknown')
+  assert.ok(receipt.roundTripMs >= 0)
+  await host.bot('phone-bot-access', { workspace, target, allow: false })
+  await assert.rejects(call('chat', { botId: bot.id }), /not granted/)
+  await assert.rejects(call('send', { ...input, requestId: randomUUID() }), /not granted/)
+  note('remote-phone-bots', { scoped: true, deduplicated: true, receipt: true, isolatedGrant: true, revoked: true })
   await client.rpc('mobile.control.stop', { grantId })
   await assert.rejects(client.rpc('mobile.control.next', { grantId }), { code: 'CONTROL_ENDED' })
   const claude = await member(mobile, 'Phone Claude', 'local-claude-code/default')
@@ -129,7 +160,10 @@ export default async function check(context) {
     await until(async () => (await host.bot('phone-set')).status === 'online', 'online test relay')
     phones.push(await pair(host), await pair(host))
     const [{ client, id: deviceId }, other] = phones
-    await mobileWorkbench(host, client, other.client, context.note)
+    const controller = await context.makeHost()
+    await controller.install(context.candidate)
+    await controller.start()
+    await mobileWorkbench(host, client, other.client, context.note, controller)
     for (const [name, route] of [['Codex', 'local-codex-cli/default'], ['Claude', 'local-claude-code/default']]) {
       const bot = await member(host, 'Phone ' + name, route)
       await greeted(host, bot)

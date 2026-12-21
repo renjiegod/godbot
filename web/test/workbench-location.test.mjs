@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, phoneWorkbenchHash, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
+import { navigateWorkbench, parseWorkbenchChat, parseWorkbenchLocation, phoneParentHash, phoneWorkbenchHash, remoteWorkbenchHash, workbenchChatHash, workbenchChatTarget, workbenchHref } from '../src/shell/workbench-location.js'
 
 const origin = 'http://127.0.0.1:3090'
 const peer = 'd-0123456789abcdefghijkl'
@@ -50,6 +50,36 @@ test('phone chat URLs scope a Bot and conversation to a workspace, never a deskt
     assert.equal(bad.peerId, '')
   }
   assert.equal(location('/#/godbot/chat/phone').isPhone, undefined)
+})
+
+test('a remote phone route keeps both identities and returns to the correct workbench', () => {
+  const workspace = 'ac'.repeat(32)
+  const chat = workbenchChatHash('same/name', 'a+b')
+  const url = phoneWorkbenchHash(workspace, chat, peer)
+  const route = location('/?panel=desktop' + url)
+  assert.equal(url, remoteWorkbenchHash(peer, phoneWorkbenchHash(workspace, chat)))
+  assert.equal(route.isRemote, true)
+  assert.equal(route.isPhone, true)
+  assert.equal(route.peerId, peer)
+  assert.equal(route.workspace, workspace)
+  assert.equal(route.panel, '')
+  assert.equal(route.hash, chat)
+  const parent = '#/godbot/work/GB-1?phase=history'
+  const state = { godbotLocalHash: chat, godbotPhoneParent: { peerId: peer, hash: parent } }
+  assert.equal(phoneParentHash(route, state), remoteWorkbenchHash(peer, parent))
+  assert.equal(phoneParentHash(route, null), remoteWorkbenchHash(peer))
+  assert.equal(phoneParentHash(location('/' + phoneWorkbenchHash(workspace, chat)), state), chat)
+  state.godbotPhoneParent.peerId = 'another'
+  assert.equal(phoneParentHash(route, state), remoteWorkbenchHash(peer))
+  for (const invalid of ['', 'missing', 'a'.repeat(65)]) {
+    const bad = location('/' + phoneWorkbenchHash(invalid, chat, peer))
+    assert.equal(bad.isRemote && bad.isPhone, true)
+    assert.equal(bad.workspace, '')
+    assert.equal(bad.peerId, peer)
+    const noPeer = location('/' + phoneWorkbenchHash(workspace, chat, invalid))
+    assert.equal(noPeer.isRemote && noPeer.isPhone, true)
+    assert.equal(noPeer.peerId, '')
+  }
 })
 
 test('an opened panel can return through browser history and a direct link closes in place', () => {

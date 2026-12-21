@@ -118,6 +118,7 @@ type Phone struct {
 	accountTap       *feedTap
 	workbenchMachine WorkbenchMachine
 	workbenchBots    WorkbenchBots
+	workbenchPhone   WorkbenchPhone
 	phoneControl     PhoneControl
 	mobileWorkbench  MobileWorkbench
 	workbenchWaits   map[string]int
@@ -481,6 +482,9 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	if method == WorkbenchBotsMethod && scope == team.WorkbenchScope {
 		return p.callWorkbenchBots(ctx, params, request)
 	}
+	if method == WorkbenchPhoneMethod && scope == team.WorkbenchScope {
+		return p.callWorkbenchPhone(ctx, params, request), nil
+	}
 	if method == WorkbenchMachineMethod && (scope == team.WorkbenchScope || scope == "") {
 		return p.callWorkbenchMachine(ctx, params, request)
 	}
@@ -493,6 +497,9 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 			return team.Failure("bot/invalid", "Invalid workbench request"), nil
 		}
 		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request.TunnelID))
+		if req.Endpoint == "hello" && p.workbenchPhoneHandler() != nil {
+			reply = team.WithHelloCapability(reply, WorkbenchPhoneCapability)
+		}
 		return p.advertiseWorkbenchBots(req.Endpoint, reply), nil
 	}
 	if strings.HasPrefix(method, "mobile.") {

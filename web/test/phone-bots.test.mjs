@@ -4,7 +4,7 @@ import { createElement as h } from 'react'
 import { renderToStaticMarkup as render } from 'react-dom/server'
 import { createLocaleService } from '../src/shell/cordis-shim.js'
 import { installLocale } from '../../src/client/team-ui/i18n.js'
-import { PhoneBotEditor, PhoneBotList, PhoneBotsButton, phoneAgents, phoneBotDraft, phoneBotUpdate } from '../src/shell/PhoneBots.js'
+import { PhoneBotEditor, PhoneBotList, PhoneBotsButton, phoneAgents, phoneBotDraft, phoneBotUpdate, phoneError, remotePhoneCall } from '../src/shell/PhoneBots.js'
 import { phoneTargetText, PhoneWorkbenchFooter, phoneWorkbenchCall } from '../src/shell/phone-workbench.js'
 import { WorkbenchHeader } from '../src/shell/WorkbenchControls.js'
 
@@ -52,6 +52,46 @@ test('all phone chat reads and actions keep their original workspace, even if a 
     { endpoint: 'phone-workbench', payload: { workspace: bot.workspace, endpoint: 'send', payload } },
   ])
   assert.equal(requests[0].signal, signal)
+})
+
+test('remote lookup, editing and chat stay on their addressed peer across refusals and aborts', async t => {
+  const calls = []
+  const peer = 'd-0123456789abcdefghijkl'
+  const other = 'd-abcdefghijkl0123456789'
+  const { signal } = new AbortController()
+  t.mock.method(globalThis, 'fetch', async (url, { body, signal }) => {
+    calls.push({ url, ...JSON.parse(body), signal })
+    if (JSON.parse(body).payload?.endpoint === 'send') {
+      return Response.json({ ok: false, error: { code: 'bot/forbidden', message: 'No access' } })
+    }
+    return Response.json({ ok: true, value: 'accepted' })
+  })
+  const edit = remotePhoneCall(peer)
+  const send = phoneWorkbenchCall(bot.workspace, peer)
+  const read = phoneWorkbenchCall(bot.workspace, other)
+  const target = { workspace: bot.workspace }
+  const msg = { sessionId: 'same-id', requestId: 'retry', text: 'test' }
+  const changes = phoneBotUpdate(bot, { ...phoneBotDraft(bot), name: 'Updated' })
+  await edit('phone-bots')
+  await edit('local-agents', target)
+  await edit('local-agent-models', { ...target, route: 'local-codex-cli' })
+  await edit('phone-bot-update', changes)
+  await read('state', {}, signal)
+  await assert.rejects(send('send', msg), { code: 'bot/forbidden' })
+  await assert.rejects(phoneWorkbenchCall(bot.workspace, '')('state', {}))
+  assert.ok(calls.every(c => c.url === '/api/godbot/rpc/workbench' && c.action === 'phone'))
+  assert.deepEqual(calls.map(c => [c.id, c.endpoint, c.payload]), [
+    [peer, 'phone-bots', null], [peer, 'local-agents', target],
+    [peer, 'local-agent-models', { ...target, route: 'local-codex-cli' }],
+    [peer, 'phone-bot-update', changes],
+    [other, 'phone-workbench', { ...target, endpoint: 'state', payload: {} }],
+    [peer, 'phone-workbench', { ...target, endpoint: 'send', payload: msg }],
+  ])
+  assert.equal(calls.at(-2).signal, signal)
+  assert.match(phoneError({ code: 'bot/unsupported' }, true), /Update Godbot on the remote computer/)
+  assert.match(phoneError({ code: 'bot/forbidden' }, true), /Remote access/)
+  assert.match(render(h(PhoneBotList, { bots: [], remote: true })), /No shared phone Bots/)
+  assert.match(render(h(PhoneWorkbenchFooter, { wide: true, remote: true })), /Back to remote workbench/)
 })
 
 test('phone chat reuses the session toolbar without remote computer controls', () => {

@@ -17,12 +17,17 @@ import (
 
 func phoneBotHost(t *testing.T, dir string) *Runtime {
 	t.Helper()
+	return phoneBotHostWithLink(t, dir, link.NewPhone(link.PhoneOptions{}))
+}
+
+func phoneBotHostWithLink(t *testing.T, dir string, phone *link.Phone) *Runtime {
+	t.Helper()
 	home, err := store.OpenHome(t.Context(), dir)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { home.Close() })
-	r, err := Open(t.Context(), Config{Home: home, AccountPhone: link.NewPhone(link.PhoneOptions{})})
+	r, err := Open(t.Context(), Config{Home: home, AccountPhone: phone})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +72,7 @@ func TestPhoneBotsBrowserOwnerOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"phone-bots", "phone-bot-update"} {
+	for _, endpoint := range []string{"phone-bots", "phone-bot-update", "phone-bot-access"} {
 		for _, caller := range []team.Caller{team.PhoneOwner, team.RemotePeer} {
 			if resp, _ := r.Write(ctx, caller, endpoint, nil); resp.Error == nil || resp.Error.Code != "bot/forbidden" {
 				t.Fatal("accepted non-browser request", caller, endpoint)

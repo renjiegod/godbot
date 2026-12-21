@@ -60,15 +60,17 @@ export function RemoteWorkspace(props) {
   return h(WorkbenchSurface, { ...props, ...source })
 }
 
-export function PhoneWorkspace({ workspace, onOpen, ...props }) {
-  const source = usePhoneWorkbench(workspace)
-  const peer = { id: 'phone-' + workspace, name: workspaceName({ workspace }) }
-  const phone = useMemo(() => ({ workspace, onOpen }), [workspace, onOpen])
-  return h(WorkbenchSurface, { ...props, ...source, selection: { selectedPeer: peer }, phone })
+export function PhoneWorkspace({ workspace, onOpen, remote, ...props }) {
+  const source = usePhoneWorkbench(workspace, remote?.id)
+  const peer = remote
+    ? { id: remote.id + '/phone-' + workspace, name: (remote.name || remote.id) + ' · ' + workspaceName({ workspace }) }
+    : { id: 'phone-' + workspace, name: workspaceName({ workspace }) }
+  const phone = useMemo(() => ({ workspace, remote }), [workspace, remote])
+  return h(WorkbenchSurface, { ...props, ...source, selection: { selectedPeer: peer }, phone, onOpen })
 }
 
 function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchemeControl, route = workspaceHash, onNavigate,
-  call, result, revision, refresh, phone }) {
+  call, result, revision, refresh, phone, onOpen }) {
   const peer = selection.selectedPeer
   const board = remoteBoardRoute(route)
   const showingBoard = !!board
@@ -220,6 +222,10 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])
   useEffect(() => { setPanel(null) }, [route])
+  const remotePhoneError = phone?.remote && !state && connectionError
+  useEffect(() => {
+    if (remotePhoneError) setPanel(null)
+  }, [remotePhoneError])
 
   const docked = wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
@@ -230,7 +236,7 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     setDrawer(false)
   }
   return h(WorkspaceFrame, {
-    ...(phone ? { 'data-godbot-phone-workbench': phone.workspace } : { 'data-godbot-remote-workbench': '' }),
+    ...(phone ? { 'data-godbot-phone-workbench': phone.workspace, 'data-godbot-phone-peer': phone.remote?.id } : { 'data-godbot-remote-workbench': '' }),
     'data-sidebar-collapsed': undefined,
     style: { gridTemplateColumns: `${docked ? width : RAIL_WIDTH}px minmax(0, 1fr)` },
     sidebar: h(Fragment, null,
@@ -249,9 +255,11 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
             h(PhoneBotsButton, { wide: showWideSidebar, onOpen: () => setPanel('phone-bots') }),
             h(WorkBoardShortcut, { active: showingBoard, onClick: toggleBoard }))
             : h(WorkspaceActions, { wide: showWideSidebar, disabledReason: targetOnly(),
-              computerButton: () => h(ComputerControlsButton, { onOpen: manage }), boardActive: showingBoard,
+              computerButton: () => h(Fragment, null,
+                h(PhoneBotsButton, { wide: showWideSidebar, onOpen: () => setPanel('phone-bots') }),
+                h(ComputerControlsButton, { onOpen: manage })), boardActive: showingBoard,
               onWorkBoard: toggleBoard }),
-          footer: phone ? h(PhoneWorkbenchFooter, { wide: showWideSidebar, local, refresh })
+          footer: phone ? h(PhoneWorkbenchFooter, { wide: showWideSidebar, local, refresh, remote: phone.remote })
             : h(WorkbenchFooter, { selection, result, wide: showWideSidebar, refresh, local, manage,
               settings: panel === 'settings', onSettings: () => setPanel(value => value === 'settings' ? null : 'settings') }),
         }))),
@@ -261,10 +269,11 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     })),
   },
     panel === 'search' && h(CommandPalette, { roster, actions, useSessions, placeholder: t('Search Bots and chats') }),
-    phone && (panel === 'phone-bots' || panel === 'details') && h(PhoneBotsDialog, {
+    (panel === 'phone-bots' || (phone && panel === 'details')) && h(PhoneBotsDialog, {
+      remote: phone ? phone.remote : peer,
       target: panel === 'details' && bot ? { workspace: phone.workspace, id: bot.id } : undefined,
       onSaved: refresh, close: () => setPanel(null),
-      onOpen: next => { setPanel(null); setDrawer(false); phone.onOpen(next) },
+      onOpen: next => { setPanel(null); setDrawer(false); onOpen(next) },
     }),
     !phone && (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
       panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl, canOperate, actions,
@@ -272,8 +281,14 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     full && h(ErrorToast, { useUi: session.useUi, actions }),
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },
       t('Connecting to {name}…', { name: selection.opening.name || selection.opening.id })) : null,
-    connectionError ? h('p', { className: 'gb-remote-notice bt-error', role: 'alert' }, hostText(connectionError)) : null,
-    !state ? (connectionError
+    connectionError && !remotePhoneError ? h('p', { className: 'gb-remote-notice bt-error', role: 'alert' }, hostText(connectionError)) : null,
+    remotePhoneError ? h('div', { className: 'gb-sv-empty gb-phone-unavailable' },
+      h('strong', null, peer.name),
+      h('p', { role: 'alert' }, connectionError),
+      h('div', { className: 'gb-modal-actions' },
+        h('button', { type: 'button', className: 'bt-soft', onClick: local }, phoneLabel('Back to remote workbench', '返回远程工作台')),
+        h('button', { type: 'button', className: 'bt-btn bt-btn-primary', onClick: refresh }, t('Refresh'))))
+      : !state ? (connectionError
       ? h('div', { className: 'gb-sv-empty', role: 'status' }, t('Connection unavailable'))
       : h(PageLoadingTransition, { variant: 'boot', contained: true, title: peer.name || t('Remote workbench'), label: t('Connecting…') }))
       : showingBoard ? h(RemoteWorkBoard, {

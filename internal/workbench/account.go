@@ -38,7 +38,7 @@ func (c *Controller) manageAccount(ctx context.Context, req Request) (any, conne
 	}
 	active := p.conn.target
 	selected := active.ID == req.ID && active.accountToken == session.Token
-	background := req.Action == "call" || req.Action == "machine"
+	background := req.Action == "call" || req.Action == "machine" || req.Action == "phone"
 	if background && !selected {
 		// A background refresh from another tab cannot take over the link
 		// used by the selected workbench or interrupt its remote requests.

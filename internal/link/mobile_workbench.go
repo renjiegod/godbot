@@ -18,8 +18,31 @@ func (peer Request) MobileHomeKey() string {
 		(peer.AccountKind != "" && (peer.AccountKind != relayaccount.TeamClient || peer.AccountRealm == "" || peer.AccountDeviceID == "")) {
 		return ""
 	}
+	return peer.mobileHomeKey()
+}
+
+func (peer Request) mobileHomeKey() string {
 	sum := sha256.Sum256([]byte(peer.BotSenderID() + "\x00" + peer.DeviceID))
 	return hex.EncodeToString(sum[:])
+}
+
+// AccountMobileHomes maps the account's verified phone links to the exact
+// homes they could open. No live tunnel or guessed phone identity is needed.
+func AccountMobileHomes(ctx context.Context, session relayaccount.Session) (map[string]bool, error) {
+	devices, err := session.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	homes := map[string]bool{}
+	for _, device := range devices {
+		for _, l := range device.Links {
+			if l.Kind == relayaccount.TeamClient && l.Role == "client" {
+				peer := Request{DeviceID: l.DeviceID, AccountRealm: session.Realm(), AccountDeviceID: device.ID}
+				homes[peer.mobileHomeKey()] = true
+			}
+		}
+	}
+	return homes, nil
 }
 
 type mobileHomeContext struct{}
