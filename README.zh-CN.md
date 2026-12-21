@@ -12,6 +12,10 @@
 
 <p><strong>运行自己的中继</strong> · <a href="relay/README.zh-CN.md">Docker 自托管</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
 
+<a href="docs/demo/cross-machine-zh.mp4?raw=1"><img src="docs/demo/cross-machine-zh.gif" width="880" alt="从 Mac 工作台选择 Linux 测试 Bot，确认文件名大小写错误，提交修复后复测，再用 Android 查看同一会话。"></a>
+
+<p><sub><a href="docs/demo/cross-machine-zh.mp4?raw=1">查看完整演示 · 36 秒 MP4</a> · Mac、Linux 容器和 Android 模拟器实录。模型回复由脚本驱动，测试、收发和文件传输实际运行。已剪辑等待时间。</sub></p>
+
 </div>
 
 ## 快速开始

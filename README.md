@@ -12,6 +12,10 @@
 
 <p><strong>Run your own relay</strong> · <a href="relay/README.md">Deploy with Docker</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
 
+<a href="docs/demo/cross-machine-en.mp4?raw=1"><img src="docs/demo/cross-machine-en.gif" width="880" alt="Select a Linux Bot from a Mac, reproduce a filename mismatch, retest a Git fix and open the same conversation on Android."></a>
+
+<p><sub><a href="docs/demo/cross-machine-en.mp4?raw=1">Watch the full demo · 39-second MP4</a> · Recorded on Mac, a Linux container and an Android emulator. Scripted replies, real tests, messages and file transfers. Wait times shortened.</sub></p>
+
 </div>
 
 ## Quick start
