@@ -1,0 +1,22 @@
+{
+  "name": "godbot-relay-interop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interop tests for DS Bot and Godbot's TypeScript link implementations against the Go relay binary.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "cd ../.. && go build -o bin/godbot-relay ./cmd/godbot-relay",
+    "test": "npm run build && node --test --test-concurrency=1 \"upstream/*.test.ts\" \"godbot/*.test.js\""
+  },
+  "dependencies": {
+    "@lukeburns/clatterjs": "1.0.0",
+    "@noble/ciphers": "1.3.0",
+    "@noble/curves": "1.9.7",
+    "@noble/hashes": "1.8.0",
+    "ws": "8.22.0"
+  }
+}

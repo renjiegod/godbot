@@ -1,0 +1,58 @@
+Godbot relay
+Copyright 2026 renjiegod
+
+==============================================================================
+Third-party code in this module
+==============================================================================
+
+DS Bot (https://github.com/Fei2411/DS-Bot)
+Revision 5e9b7da8882da3b68d8a0624342708c2150a9156 (0.3.8)
+Apache License, Version 2.0. Copyright 2026 Fei2411 and the DS Bot contributors.
+License text: licenses/DS-Bot-Apache-2.0.txt. DS Bot's NOTICE: licenses/DS-Bot-NOTICE.txt.
+
+  - test/interop/link/*.ts are unmodified copies of link/src/*.ts.
+  - test/interop/upstream/relay.test.ts, limits.test.ts and relay-download.test.ts
+    are modified copies of link/test/*.test.ts: they start the Go relay binary
+    instead of the Node Server, and the DeviceStore unit test became a black-box
+    test of the relay's SQLite database. Each file says so in its header.
+  - The relay in cmd/ and internal/ implements, in Go, the protocol and the
+    behaviour of link/server/{gateway,store,server,main}.ts and
+    link/src/{frames,keys}.ts (the hello checks, link stages, Relay counters,
+    heartbeat, error shapes and rate limits). docs/protocol.md describes it.
+    No source was copied into the Go code.
+
+  DS Bot's link code adapts code from DSH Remote (MIT License, Copyright (c)
+  2026 DSH Remote contributors), as licenses/DS-Bot-NOTICE.txt states.
+
+Godbot (https://github.com/renjiegod/godbot), MIT License
+License text: licenses/Godbot-MIT.txt.
+
+  - internal/admin/ui/assets/icon.{png,svg} use the Godbot icons in src/client/assets.
+  - test/interop/fixtures/godbot-link/*.ts are unmodified copies of Godbot's
+    src/link/*.ts (see test/interop/fixtures/SOURCE.md). Godbot's implementation is
+    adapted from DS Bot's link code (Apache License 2.0, above).
+
+==============================================================================
+Go modules linked into godbot-relay
+==============================================================================
+
+See licenses/Go-dependencies.txt for the license texts and additional notices.
+
+github.com/coder/websocket          ISC License, Copyright (c) 2025 Coder
+modernc.org/sqlite, libc, mathutil, memory
+                                    BSD-3-Clause, Copyright (c) The Sqlite Authors / modernc.org authors
+golang.org/x/oauth2, golang.org/x/sys
+                                    BSD-3-Clause, Copyright The Go Authors
+cloud.google.com/go/compute/metadata
+                                    Apache License 2.0, Copyright Google LLC
+github.com/google/uuid              BSD-3-Clause, Copyright Google Inc.
+github.com/dustin/go-humanize       MIT, Copyright (c) Dustin Sallings
+github.com/mattn/go-isatty          MIT, Copyright (c) Yasuhiro MATSUMOTO
+github.com/ncruces/go-strftime      MIT, Copyright (c) Nuno Cruces
+github.com/remyoudompheng/bigfft    BSD-3-Clause, Copyright The Go Authors
+
+The interop tests also install ws (MIT, Copyright (c) 2011 Einar Otto
+Stangvik, (c) 2013 Arnout Kazemier and contributors, (c) 2016 Luigi Pinca and
+contributors), @noble/* (MIT, Copyright (c) Paul Miller), and
+@lukeburns/clatterjs (MIT, Copyright (c) 2025 Joni Lepistö) from npm. They are
+not distributed.

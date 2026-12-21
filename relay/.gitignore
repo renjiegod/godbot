@@ -1,0 +1,16 @@
+/bin/
+*.db
+*.db-*
+*.db.transfers/
+*.transfers/
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+/deploy/data/
+/deploy/secrets/
+/deploy/fcm-service-account.json
+/deploy/app/*
+!/deploy/app/README.md
+/deploy/compose.override.y*ml
