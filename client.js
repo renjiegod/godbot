@@ -13966,6 +13966,7 @@ var init_i18n = __esm({
       "Older runs expired.": "更早的记录已超出保留期限或数量上限。",
       "The host has no older delivery records.": "宿主未保存更早的投递记录。",
       "Open conversation": "打开会话",
+      "Transferred to {name}": "已转交至「{name}」",
       "Open task board": "打开任务板",
       "Open task": "查看任务",
       "Open workflow run": "查看工作流运行",
@@ -59008,6 +59009,15 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
       return (0, import_react45.createElement)(RelayEvent, { key, reply, bot: speaker, sessionId, actions });
     }
     case "event": {
+      if (row2.role === "routed") {
+        const label2 = t("Transferred to {name}", { name: row2.name || t("Open conversation") });
+        return (0, import_react45.createElement)("div", { key, className: "bt-event" }, actions?.openPart && row2.botId && row2.targetSessionId ? (0, import_react45.createElement)("button", {
+          className: "bt-event-whole",
+          type: "button",
+          title: t("Open conversation"),
+          onClick: () => actions.openPart(row2.botId, row2.targetSessionId)
+        }, label2, " ↗") : label2);
+      }
       if (row2.role === "background") return (0, import_react45.createElement)("div", { key, className: "bt-event" }, t("A background task reported back"));
       if (row2.role === "report") return (0, import_react45.createElement)(GroupEvent, { key, prefix: t("Replies from"), room: roster.roomsById[row2.roomId], name: t("a group chat"), roster, actions });
       const other = roster.byId[row2.botId] ?? { id: row2.botId, name: row2.name ?? t("a Bot"), color: "gray" };

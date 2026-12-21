@@ -20,6 +20,7 @@ const (
 	FieldRequests  = "requests"
 	FieldWorks     = "works"
 	FieldAbandoned = "abandonedWorks"
+	FieldRoutes    = "sessionRoutes"
 )
 
 // StoredRow is one row of a keyed field.
@@ -33,6 +34,9 @@ type StoreChange struct {
 	Field string
 	ID    string
 	Data  json.RawMessage
+	// Transfer is set only while moving a request. A host with a work board
+	// changes its execution binding in the same transaction as the inbox row.
+	Transfer *SessionTransfer
 }
 
 // Store keeps the engine's durable fields. Save writes every change in one
@@ -43,10 +47,14 @@ type Store interface {
 }
 
 type durableState struct {
-	dirty map[string]map[string]bool
+	dirty  map[string]map[string]bool
+	routes map[string]*SessionBinding
 }
 
-func (d *durableState) init() { d.dirty = map[string]map[string]bool{} }
+func (d *durableState) init() {
+	d.dirty = map[string]map[string]bool{}
+	d.routes = map[string]*SessionBinding{}
+}
 
 // touch marks a row of a durable field changed.
 func (e *Engine) touch(field, id string) {
@@ -60,6 +68,10 @@ func (e *Engine) touch(field, id string) {
 func (e *Engine) rowData(field, id string) json.RawMessage {
 	var value any
 	switch field {
+	case FieldRoutes:
+		if route := e.durable.routes[id]; route != nil {
+			value = route
+		}
 	case FieldInbox:
 		if row := e.inbox.rows[id]; row != nil {
 			value = row
@@ -87,13 +99,21 @@ func (e *Engine) rowData(field, id string) json.RawMessage {
 // request's receipt) returns its error; any other failure is kept for the next
 // save and only noted.
 func (e *Engine) save(required bool) error {
+	return e.saveChanges(required, nil)
+}
+
+func (e *Engine) saveChanges(required bool, transfer *SessionTransfer) error {
 	if len(e.durable.dirty) == 0 {
 		return nil
 	}
 	var changes []StoreChange
 	for _, field := range slices.Sorted(maps.Keys(e.durable.dirty)) {
 		for _, id := range slices.Sorted(maps.Keys(e.durable.dirty[field])) {
-			changes = append(changes, StoreChange{Field: field, ID: id, Data: e.rowData(field, id)})
+			change := StoreChange{Field: field, ID: id, Data: e.rowData(field, id)}
+			if transfer != nil && field == FieldInbox && id == transfer.MessageID {
+				change.Transfer = transfer
+			}
+			changes = append(changes, change)
 		}
 	}
 	if e.cfg.Store != nil {
@@ -127,6 +147,18 @@ func (e *Engine) loadDurable(ctx context.Context) error {
 			}
 		}
 		return nil
+	}
+	if err := read(FieldRoutes, func(id string, raw json.RawMessage) error {
+		var route SessionBinding
+		if err := json.Unmarshal(raw, &route); err != nil {
+			return err
+		}
+		if id == routeID(route.BotID, route.Key) && route.Conversation != "" {
+			e.durable.routes[id] = &route
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
 	if err := read(FieldWorks, func(id string, raw json.RawMessage) error {
 		var work Work

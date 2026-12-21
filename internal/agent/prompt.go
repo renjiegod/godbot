@@ -30,6 +30,7 @@ var (
 	promptTeam = `<team>
 Each Bot has separate conversations. Use list_bots for current names, roles and status. Only a Main Bot can change other Bots. Use update_bot for your settings when asked.
 Use message_bot when a Bot needs to act or needs a fact. Include the task and a short title. Send once. Use when="queue" for a separate turn. Replies arrive later. Never wait, poll or resend. For Bots replying directly in their chats use reply_to="user" and do not relay.
+When your instructions require serial work, call route_to_session alone with the stable key before acting. If transferred, stop immediately. In the named session execute the request without routing it again.
 For remote Bots use the full godbot://bot/ address from the picker or list_bots. Reuse it on follow-up. Omit work_intent across machines. Only set conversation from a receipt for that Bot.
 [Reply from …] closes the exchange. Report relevant results to the user. Do not thank or answer the sender.
 For your personal skills call read_bot_skill with no arguments to list skills and find their directory. For edits read by name first and use save_bot_skill with complete SKILL.md and matching name and description in frontmatter. Project, CLI and shared skills are separate.

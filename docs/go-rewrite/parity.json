@@ -1949,6 +1949,13 @@
       "behavior": "The remote sidebar now includes Phone Bots. Verified same-account phones and explicit workspace grants scope the list, versioned edits and conversation operations. Computer input cannot borrow Android control.",
       "dataFormat": "The execution host stores phone-workbench-access-v1 rules by mobile home and enrollment. Mobile data, Android RPCs, the relay and the legacy DSH host retain their formats.",
       "goTask": "GB-786 supersedes GB-702. REMOTE-COMPUTERS compares the sidebar actions, PHONE-CONTROL checks real remote sends and revocation, and the Android mobile workbench suite tests both connection types with --remote."
+    },
+    {
+      "delta": "ba0eaca3707ad9963b11092232c93b6cfb5364af4820dbe0ffeac5b554951338",
+      "contract": "The Go host exposes route_to_session, list_sessions and list_pending_tasks to Bots. Web and Android use targetSessionId on routed chat events to open the execution conversation.",
+      "behavior": "Requests with the same Bot and key enter one serial conversation. The source yields ownership, and the execution session keeps the work card and original reply destination. Other conversations remain independent.",
+      "dataFormat": "The Go team store adds sessionRoutes and optional botInbox route metadata. Existing rows and the legacy DSH runtime remain compatible. No relay changes.",
+      "goTask": "GB-788 verifies concurrent admission, restart and reply handling in Go, Codex MCP and the Web link in BOT-SESSION-ROUTE, and cross-client follow-up on a paired Android emulator."
     }
   ]
 }

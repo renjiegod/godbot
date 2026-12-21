@@ -46,14 +46,18 @@ type route struct {
 
 // liveEntry is a session's turn record (core/turns.js live), process-local.
 type liveEntry struct {
-	hasTurn   bool
-	turn      int64
-	since     int64
-	texts     []string
-	shown     int
-	info      *Source
-	toolCount int
-	calls     []call
+	// Only the host-provided opening input may move to another conversation.
+	routeInput  *Message
+	routeMixed  bool
+	transferred *SessionTransfer
+	hasTurn     bool
+	turn        int64
+	since       int64
+	texts       []string
+	shown       int
+	info        *Source
+	toolCount   int
+	calls       []call
 	// native are the tools a local agent CLI runs by itself and still runs, in the
 	// order they started; nativeSeen every one this turn counted.
 	native     []call
@@ -441,6 +445,13 @@ func (e *Engine) turnStarted(id string, owner Owner, entry *liveEntry, event ses
 func (e *Engine) userMessage(id string, owner Owner, entry *liveEntry, event session.Event) {
 	message := userMessageOf(event)
 	source := sourceOf(message)
+	if entry.hasTurn && (source.Kind == KindUser || source.Kind == KindSchedule || source.Kind == KindQuestionReply || source.relay() && !source.bareHandoff()) {
+		if entry.opened || entry.routeInput != nil {
+			entry.routeMixed = true
+		} else {
+			entry.routeInput = &message
+		}
+	}
 	switch source.Kind {
 	case KindSubagentSettled, KindAgentMessage:
 		child := source.SenderSessionID
@@ -643,11 +654,12 @@ func (e *Engine) turnEnded(id string, owner Owner, entry *liveEntry, event sessi
 		e.turnWorks.Store(id, TurnWork{SessionID: id, Turn: turn, Tools: toolCount})
 	}
 	later := entry.later
+	entryTransferred := entry.transferred != nil
 	*entry = liveEntry{pending: entry.pending, pendingText: entry.pendingText, carry: entry.carry, route: entry.route, lastWork: entry.lastWork}
 	self := e.selfOf(id)
 	end := endState{id: id, self: self, name: e.botName(self), owner: owner, reason: reason, turn: turn}
 	// 4.
-	if steerCut || suppressed {
+	if steerCut || suppressed || entryTransferred {
 		e.finishFailoverTurn(id, finishInput{reason: reason, switched: true})
 		return
 	}

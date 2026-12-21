@@ -106,6 +106,8 @@ type Inbox interface {
 // Config wires a Set.
 type Config struct {
 	Sessions Sessions
+	// Transferred prevents a tool batch from continuing after ownership moved.
+	Transferred func(string, int64) bool
 	// Presets resolve sandbox modes and approval policies; nil uses dsh-base's
 	// defaults over Log.
 	Presets *Presets
@@ -373,6 +375,9 @@ func (g gated) Parallel(call agent.ToolCall) bool { return g.safe(call) }
 
 func (g gated) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	s := g.s
+	if call.Name != "route_to_session" && s.cfg.Transferred != nil && s.cfg.Transferred(call.SessionID, call.Turn) {
+		return agent.ToolResult{}, toolError("ToolContextUnavailableError", CodeUnavailable, "This turn transferred its work. Stop here.")
+	}
 	info, err := s.session(ctx, call.SessionID)
 	if err != nil {
 		return agent.ToolResult{}, err

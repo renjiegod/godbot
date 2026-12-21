@@ -17,7 +17,7 @@ import (
 // keyedKinds are the state.json fields kept one entity per row (the import's
 // entities table); every other field is a plain team field.
 var keyedKinds = map[string]bool{"bots": true, "rooms": true, "agents": true,
-	"botInbox": true, "requests": true, "works": true, "abandonedWorks": true,
+	"botInbox": true, "requests": true, "works": true, "abandonedWorks": true, turns.FieldRoutes: true,
 	// botGoals by conversation, the capability library as its one "items" row:
 	// the import keeps both one entity per key.
 	"botGoals": true, "capabilities": true}

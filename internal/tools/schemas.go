@@ -141,6 +141,23 @@ func Catalog() *Schemas {
 				"required": ["attachments"]
 			}`),
 		})
+		s.Team = append(s.Team, Schema{
+			Name:        "route_to_session",
+			Description: "Use only when your instructions call for serial execution. Move the current private request to this Bot's named conversation before doing the work. The same key always queues there. The host carries the original request, work item and reply destination. Call alone. If transferred, stop immediately without a result. If current, do the work here. Never route replies or a routed request again.",
+			Parameters: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+				"key":{"type":"string","description":"Stable resource key, e.g. godbot-release. Same Bot and key serialize. Omit request IDs or version numbers.","minLength":1,"maxLength":96},
+				"title":{"type":"string","description":"Short permanent title for a new conversation.","maxLength":80},
+				"reason":{"type":"string","description":"Brief reason for moving this request.","maxLength":300}
+			},"required":["key"]}`),
+		}, Schema{
+			Name:        "list_sessions",
+			Description: "List this Bot's private conversations, routing keys, running state and queued request counts. No transcript content.",
+			Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+		}, Schema{
+			Name:        "list_pending_tasks",
+			Description: "Inspect waiting requests in this private conversation, or this Bot's named serial conversation by key, in queue order. This does not claim or merge them.",
+			Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"key":{"type":"string","description":"Optional routing key. Defaults to this conversation."}}}`),
+		})
 		schemas = &s
 		byName = map[string]Schema{}
 		for _, group := range [][]Schema{s.Dsh, s.Team, s.Browser, s.LocalAgent, s.MCPResources} {

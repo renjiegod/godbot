@@ -548,6 +548,9 @@ func (e *Engine) ConfigureIdleBot(botID string, update func() error) error {
 }
 
 func (e *Engine) queuesSteering(sessionID string) bool {
+	if live := e.live[sessionID]; live != nil && live.transferred != nil {
+		return true
+	}
 	return e.cfg.QueueInsteadOfSteer != nil && e.cfg.QueueInsteadOfSteer(sessionID)
 }
 

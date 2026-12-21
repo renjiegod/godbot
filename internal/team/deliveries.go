@@ -48,7 +48,7 @@ func botDeliveries(w *workspace, body object) Reply {
 	result := []object{}
 	for _, row := range w.all("botInbox") {
 		args := obj(row["args"])
-		if str(args["role"]) != "request" {
+		if str(args["role"]) != "request" || yes(obj(row["route"])["direct"]) {
 			continue
 		}
 		from, to := str(args["fromId"]), str(args["toId"])

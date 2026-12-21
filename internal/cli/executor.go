@@ -285,6 +285,12 @@ func (x *Executor) StepBound(ctx context.Context, step *turns.Step, b Binding) (
 		x.abandon(step.SessionID, context.Cause(ctx))
 		return end, err
 	}
+	if cause := step.TransferCause(); cause != nil {
+		// ExternalStep already delivered the tool result. Do not leave the CLI
+		// working after the host has transferred the request to a different turn.
+		x.abandon(step.SessionID, cause)
+		return turns.StepCompleted, nil
+	}
 	if end == turns.StepCompleted && x.running(step.SessionID) {
 		// A tool that concludes a model's turn does not end the CLI's: it decides.
 		return turns.StepContinue, nil

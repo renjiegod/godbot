@@ -133,7 +133,7 @@ func TestToolNamesMatchTheGoldens(t *testing.T) {
 			// Go also permits result attachments to the active remote Bot exchange.
 			// The old DSH manager and the unconfigured search service are not callable.
 			want := slices.DeleteFunc(slices.Clone(names), func(n string) bool { return n == "plugin_manager" || n == "web_search" || n == RelayTool })
-			want = append(want, "attach_bot_reply")
+			want = append(want, "attach_bot_reply", "route_to_session", "list_sessions", "list_pending_tasks")
 			sort.Strings(want)
 			what, ok := built[strings.Join(want, ",")]
 			if !ok {
@@ -232,7 +232,7 @@ func TestDshNames(t *testing.T) {
 	if got := names(c.Dsh); !slices.Equal(got, want) {
 		t.Fatalf("dsh tools %v", got)
 	}
-	if len(c.Team) != 42 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
+	if len(c.Team) != 45 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
 		t.Fatalf("team %d, browser %d, local %d, mcp %d", len(c.Team), len(c.Browser), len(c.LocalAgent), len(c.MCPResources))
 	}
 	// The subagent hook keeps dsh's argument names.

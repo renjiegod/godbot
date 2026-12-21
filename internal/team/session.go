@@ -379,7 +379,38 @@ func (v *readView) hiddenTurn(id string, turn int64) bool {
 	return false
 }
 
+// Route links come from committed admissions, including private request turns
+// whose model text and tool arguments are hidden. Never trust a tool's text to
+// select a destination. Resolve its current head when a part has rolled over.
+func (w *workspace) sessionTransfers(owner, part string) map[int64]object {
+	if owner == "" || len(w.all("sessionRoutes")) == 0 {
+		return nil
+	}
+	var heads map[string]string
+	var links map[int64]object
+	for _, row := range w.all("botInbox") {
+		route := obj(row["route"])
+		if str(route["source"]) != part || str(obj(row["args"])["toId"]) != owner {
+			continue
+		}
+		if heads == nil {
+			heads, links = map[string]string{}, map[int64]object{}
+			for _, c := range ownConversations(w.entity("bots", owner)) {
+				heads[str(c["id"])] = str(c["head"])
+			}
+		}
+		head := heads[str(row["conversation"])]
+		if head != "" && head != part {
+			n := number(route["turn"])
+			links[n] = object{"kind": "event", "role": "routed", "botId": owner, "targetSessionId": head, "name": str(route["title"]),
+				"timelineId": timelineID(part, n, "routed")}
+		}
+	}
+	return links
+}
+
 func (v *readView) chatItems(events []object, partID, owner string, turn int64, options pageOptions) []object {
+	transfers := v.workspace().sessionTransfers(owner, partID)
 	items := []object{}
 	presented := map[int64][]object{}
 	componentCalls := map[string]bool{}
@@ -502,6 +533,9 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				stamp(item)
 			}
 		case "turn/end":
+			if link := transfers[turn]; link != nil {
+				stamp(link)
+			}
 			if (options.statuses || options.durations) && !hidden(turn) {
 				if outcome := turnOutcome(obj(data["reason"])); outcome != nil && outcome["status"] == "completed" {
 					if duration := number(event["time"]) - turnStarted; options.durations && hasUser && turnStarted > 0 && duration >= 0 {
@@ -643,6 +677,12 @@ func projectUser(data object) object {
 		}
 	case "bot":
 		role := str(source["role"])
+		if yes(source["routedUser"]) && role == "request" && source["audience"] == "user" && str(source["senderSessionId"]) == "" {
+			// Drop only the two host-added lines, never the user's own markup.
+			_, body, _ := strings.Cut(text, "\n")
+			_, body, _ = strings.Cut(body, "\n")
+			return object{"kind": "user", "text": body}
+		}
 		if role == "post" {
 			item := object{"kind": "post", "text": groupPostPrefix.ReplaceAllString(text, ""), "botId": source["senderSessionId"], "name": source["senderName"]}
 			for _, key := range []string{"claims", "changes", "work"} {
