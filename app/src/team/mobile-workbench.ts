@@ -68,3 +68,25 @@ export function verifiedCreation(result: Bot, team: TeamState, name: string, mod
   if (!result?.id) return undefined
   return team.bots.find(bot => bot.id === result.id && bot.name === name && bot.model === model && bot.permission === permission)
 }
+
+// A cached account entry can identify its Bots but has no authorized target.
+// Keep the workspace on each search result, even for identical Bot names/IDs.
+export interface MobileHostRow {
+  id: string
+  name: string
+  online?: boolean
+  computer?: SavedComputer
+}
+
+export function mobileListing(rows: MobileHostRow[], index: Record<string, MobileBot[]>, query: string) {
+  const terms = query.trim().toLowerCase().split(/\s+/)
+  const matches = (label: string) => {
+    const text = label.toLowerCase()
+    return terms.every(term => text.includes(term))
+  }
+  const bots = rows.flatMap(row => (index[row.id] ?? [])
+    .filter(bot => matches([bot.name, bot.agent, row.name].join(' ')))
+    .map(bot => ({ row, bot })))
+  const computers = rows.filter((row): row is MobileHostRow & { computer: SavedComputer } => !!row.computer && matches(row.name))
+  return { bots, computers }
+}

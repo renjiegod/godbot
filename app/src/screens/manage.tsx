@@ -1039,6 +1039,22 @@ function PickGrid({ columns, ids, picked, onPick, draw }: { columns: number; ids
   )
 }
 
+export function CharacterPicker({ shape, color, setShape, setColor }: {
+  shape: string; color: string; setShape: (id: string) => void; setColor: (id: string) => void
+}) {
+  const { p, dark } = useTheme()
+  return <>
+    <Section label={t('Character shape')}>
+      <PickGrid columns={5} ids={SHAPES} picked={shape} onPick={setShape}
+        draw={(id, size) => <Avatar bot={{ id: '', name: '', avatar: { shape: id }, color }} dark={dark} size={size * 0.72} ring={p.card} />} />
+    </Section>
+    <Section label={t('Character color')}>
+      <PickGrid columns={6} ids={COLORS} picked={color} onPick={setColor}
+        draw={(id, size) => <View style={{ width: size * 0.52, height: size * 0.52, borderRadius: size, backgroundColor: COLOR_PAINT[id] ?? inkColor(id, dark) }} />} />
+    </Section>
+  </>
+}
+
 export function NewBot({ navigation }: any) {
   const { p, dark } = useTheme()
   const { team } = useTeam()
@@ -1096,14 +1112,7 @@ export function NewBot({ navigation }: any) {
           </View>
           {clash ? <Text style={[typeScale.small, { color: p.danger, paddingHorizontal: 16, paddingBottom: 10 }]}>{t('Another Bot has this name.')}</Text> : null}
         </Section>
-        <Section label={t('Character shape')}>
-          <PickGrid columns={5} ids={SHAPES} picked={shape} onPick={setShape}
-            draw={(id, size) => <Avatar bot={{ id: '', name: finalName, avatar: { shape: id }, color } as Bot} dark={dark} size={size * 0.72} ring={p.card} />} />
-        </Section>
-        <Section label={t('Character color')}>
-          <PickGrid columns={6} ids={COLORS} picked={color} onPick={setColor}
-            draw={(id, size) => <View style={{ width: size * 0.52, height: size * 0.52, borderRadius: size, backgroundColor: COLOR_PAINT[id] ?? inkColor(id, dark) }} />} />
-        </Section>
+        <CharacterPicker shape={shape} color={color} setShape={setShape} setColor={setColor} />
         <Section label={t('Agent')}>
           {agentOptions.map(agent => <Row key={agent.route} label={agent.name}
             hint={agent.route === GODBOT_BUILTIN ? t('Built-in agent · model providers') : cliStatus(agent)}

@@ -38,18 +38,18 @@ test('ShellB drawer uses calm top header, bottom utility dock, and clean host + 
 
   // Utility dock placed between TeamList and foot
   const teamListIdx = shell.indexOf('<TeamList ')
-  const dockIdx = shell.indexOf('styles.dockWrap')
-  const footIdx = shell.indexOf('styles.foot')
+  const dockIdx = shell.indexOf('<WorkbenchDock>')
+  const footIdx = shell.indexOf('<WorkbenchFooter ')
   assert.ok(teamListIdx !== -1 && dockIdx !== -1 && footIdx !== -1, 'ShellB drawer landmarks missing')
-  assert.ok(teamListIdx < dockIdx && dockIdx < footIdx, 'dockWrap must appear after TeamList and before foot')
+  assert.ok(teamListIdx < dockIdx && dockIdx < footIdx, 'the dock must appear after TeamList and before the footer')
 
   // Dock tools keep expected accessibility labels and SVG icons
-  assert.match(shell, /accessibilityLabel=\{t\('Work board'\)\}[\s\S]*?<BoardIcon /)
-  assert.match(shell, /accessibilityLabel=\{t\('Automation'\)\}[\s\S]*?<ClockIcon /)
-  assert.match(shell, /accessibilityLabel=\{t\('Remote Access'\)\}[\s\S]*?<MonitorIcon /)
+  assert.match(shell, /<DockButton label=\{t\('Work board'\)\}[\s\S]*?<BoardIcon /)
+  assert.match(shell, /<DockButton label=\{t\('Automation'\)\}[\s\S]*?<ClockIcon /)
+  assert.match(shell, /<DockButton label=\{t\('Remote Access'\)\}[\s\S]*?<MonitorIcon /)
 
   // Clean footer keeps host card and Settings IconButton
-  assert.match(shell, /styles\.hostCard/)
+  assert.match(read('../ui/workbench.tsx'), /styles\.hostCard/)
   assert.match(shell, /<IconButton label=\{t\('Settings'\)\} size="lg" variant="tonal"/)
 
   // Chat header uses ghost lg squircle buttons
@@ -66,4 +66,25 @@ test('TeamList horizontal Main Bot card and manage.tsx RoundButton align with sq
 
   const manage = read('../screens/manage.tsx')
   assert.match(manage, /function RoundButton[\s\S]*?<IconButton label=\{label\} size="md" variant="tonal"/)
+})
+
+test('computer and mobile workbenches share header, search, roster, tools and account frame', () => {
+  const mobile = read('../screens/mobile-home.tsx')
+  const desktop = read('../nav/ShellB.tsx')
+  const shared = read('../ui/workbench.tsx')
+  for (const screen of [desktop, mobile]) {
+    for (const component of ['WorkbenchHeader', 'WorkbenchSearch', 'WorkbenchDock', 'WorkbenchFooter']) {
+      assert.ok(screen.includes('<' + component))
+    }
+    for (const label of ['File Transfer', 'Remote Access']) assert.ok(screen.includes("<DockButton label={t('" + label + "')}"))
+  }
+  for (const list of [read('../screens/TeamList.tsx'), mobile]) {
+    for (const style of ['row', 'engine', 'sectionToggle']) assert.ok(list.includes('roster.' + style))
+  }
+  assert.match(shared, /accessibilityRole="button" accessibilityLabel=\{label\}/)
+  assert.match(shared, /insets\.bottom/)
+  for (const create of [read('../screens/MobileWorkbench.tsx'), read('../screens/manage.tsx')]) {
+    assert.match(create, /<SheetHeader title=\{t\('Create new Bot'\)\}/)
+    assert.match(create, /<CharacterPicker /)
+  }
 })

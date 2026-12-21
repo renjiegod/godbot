@@ -39,7 +39,7 @@ export function SheetHeader({ title, left, right }: { title: string; left?: Head
       {Platform.OS === 'ios' ? <View style={[styles.grab, { backgroundColor: p.line2 }]} /> : null}
       <View style={styles.row}>
         {action(left, 'flex-start')}
-        <Text style={[typeScale.headerTitle, { color: p.ink, flex: 1, textAlign: 'center' }]} numberOfLines={1}>{title}</Text>
+        <Text style={[typeScale.headerTitle, { color: p.ink, flex: 1, textAlign: 'center' }]} numberOfLines={2}>{title}</Text>
         {action(right, 'flex-end')}
       </View>
     </View>

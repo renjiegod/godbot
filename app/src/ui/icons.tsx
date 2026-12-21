@@ -187,3 +187,18 @@ export function TransferIcon({ size = 20, color }: IconProps) {
   return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },
     h(Path, { d: 'M3 6.5h13m-3-3 3 3-3 3M17 13.5H4m3 3-3-3 3-3' }))
 }
+
+export function RefreshIcon({ size = 18, color }: IconProps) {
+  const { p } = useTheme()
+  return h(Svg, { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.7, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h(Path, { d: 'M20 11a8 8 0 0 0-14-5L3 9m0-5v5h5M4 13a8 8 0 0 0 14 5l3-3m0 5v-5h-5' }))
+}
+
+export function PairIcon({ size = 20, color }: IconProps) {
+  const { p } = useTheme()
+  return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h(Rect, { x: 3, y: 3, width: 5, height: 5, rx: 1 }),
+    h(Rect, { x: 12, y: 3, width: 5, height: 5, rx: 1 }),
+    h(Rect, { x: 3, y: 12, width: 5, height: 5, rx: 1 }),
+    h(Path, { d: 'M12 12h2v2h3m-5 3h1m4 0h.01M17 11v.1' }))
+}

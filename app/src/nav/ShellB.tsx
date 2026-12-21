@@ -2,7 +2,7 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack'
 import { StackActions, useNavigation, type NavigationProp, type ParamListBase } from '@react-navigation/native'
 import { useContext, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, Alert, BackHandler, Image, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, Alert, BackHandler, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import * as Notifications from 'expo-notifications'
 import { targetOf } from '../team/push-payload.ts'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -14,7 +14,8 @@ import { AppUpdateProvider, useAppUpdate } from '../team/app-update-context.tsx'
 import { DEMO, useTeam } from '../team/context.tsx'
 import { ErrorBoundary } from '../ui/error-boundary.tsx'
 import { hostText, t } from '../ui/i18n.ts'
-import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
+import { shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
+import { DockButton, WorkbenchDock, WorkbenchFooter, WorkbenchHeader, WorkbenchSearch, roster } from '../ui/workbench.tsx'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, RoomAvatar } from '../ui/marks.tsx'
 import { ArrowDownIcon, BoardIcon, ChevronLeftIcon, ChevronRightIcon, ClockIcon, DotsIcon, FolderIcon, GaugeIcon, GearIcon, MonitorIcon, PlusIcon, SearchIcon, SidebarIcon, SideIcon, TransferIcon } from '../ui/icons.tsx'
@@ -72,7 +73,6 @@ function DrawerContent() {
   const computers = useContext(ComputersCtx)
   const { p } = useTheme()
   const { team, computer, online, error, call } = useTeam()
-  const insets = useSafeAreaInsets()
   const navigation = useNavigation<NavigationProp<ParamListBase>>()
   const drawer = useDrawer()
   const pending = pendingCountOf(team)
@@ -116,11 +116,7 @@ function DrawerContent() {
   const hostId = computer?.hostDeviceId.slice(-8)
   return (
     <View style={{ flex: 1, backgroundColor: p.sidebar }}>
-      <View style={[styles.drawerHead, { paddingTop: insets.top + 6 }]}>
-        <View style={styles.brand}>
-          <Image source={require('../../assets/favicon.png')} style={{ width: 22, height: 22 }} />
-          <Text style={{ color: p.ink, fontSize: 16, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>Godbot</Text>
-        </View>
+      <WorkbenchHeader>
         <IconButton label={t('New section')} size="md" variant="tonal" disabled={!canWrite} onPress={() => setMenu({ kind: 'name' })}>
           <FolderIcon size={18} color={p.ink2} />
         </IconButton>
@@ -130,20 +126,14 @@ function DrawerContent() {
         <IconButton label={t('New')} size="md" variant="tonal" hitSlop={4} onPress={() => setMenu({ kind: 'new' })}>
           <PlusIcon size={16} color={p.ink2} />
         </IconButton>
-      </View>
+      </WorkbenchHeader>
       {!DEMO && <Pressable accessibilityRole="button" accessibilityLabel={t('Mobile workbench')} onPress={computers.home}
         style={({ pressed }) => [styles.needsRow, { backgroundColor: pressed ? p.hover : p.btnTonal, borderRadius: 12 }]}>
         <ChevronLeftIcon size={16} color={p.ink2} />
         <Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]}>{t('Mobile workbench')}</Text>
       </Pressable>}
       <AppUpgradeNotice onPress={() => openScreen('Settings', { screen: 'About', initial: false })} />
-      {searching ? (
-        <View style={[styles.search, { backgroundColor: p.btnTonal, borderColor: p.btnBorder }]}>
-          <SearchIcon size={15} color={p.ink3} />
-          <TextInput value={query} onChangeText={setQuery} placeholder={t('Search the team')} placeholderTextColor={p.ink3} autoFocus
-            style={{ flex: 1, fontSize: 15, paddingVertical: 4, color: p.ink }} autoCapitalize="none" autoCorrect={false} />
-        </View>
-      ) : null}
+      {searching && <WorkbenchSearch value={query} onChangeText={setQuery} placeholder={t('Search the team')} />}
       {pending > 0 ? (
         <Pressable accessibilityRole="button" onPress={() => openScreen('Needs')}
           style={({ pressed }) => [styles.needsRow, { backgroundColor: pressed ? p.hover : 'transparent' }]}>
@@ -159,57 +149,49 @@ function DrawerContent() {
       {menu && <SidebarMenu key={menu.kind} menu={menu} onChange={setMenu}
         onCreate={openScreen} onDetails={showDetails}
         onSectionContext={section => openScreen('Memory', { id: section.id, name: section.name, section: true })} />}
-      <View style={styles.dockWrap}>
-        <View style={[styles.dock, { backgroundColor: p.dockBg, borderColor: p.btnBorder }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Work board')} onPress={() => openScreen('WorkBoard')}
-            style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
-            <BoardIcon size={18} color={p.ink2} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Automation')} onPress={() => openScreen('Automation')}
-            style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
-            <ClockIcon size={18} color={p.ink2} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Team usage')} onPress={() => openScreen('Settings', { screen: 'TeamUsage' })}
-            style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
-            <GaugeIcon size={18} color={p.ink2} />
-          </Pressable>
-          {!DEMO && (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('File Transfer')} onPress={() => { drawer.close(); computers.transfers() }}
-              style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
-              <TransferIcon size={18} color={p.ink2} />
-            </Pressable>
-          )}
-          {!DEMO && (
-            <Pressable accessibilityRole="button" accessibilityLabel={t('Remote Access')} onPress={() => computers.machines(team?.prefs)}
-              style={({ pressed }) => [styles.dockBtn, { backgroundColor: pressed ? p.btnTonalActive : p.btnTonal, borderColor: p.btnBorder }, pressed && styles.pressed]}>
-              <MonitorIcon size={18} color={p.ink2} />
-            </Pressable>
-          )}
-        </View>
-      </View>
-      <View style={[styles.foot, { paddingBottom: insets.bottom + 8 }]}>
-        <View style={[styles.hostCard, { backgroundColor: p.btnTonal, borderColor: p.btnBorder }]}>
-          <Pressable accessibilityRole="button" accessibilityLabel={[t('Godbot teams'), hostName, hostId, linkStatus].filter(Boolean).join(', ')}
-            onPress={() => openScreen('Settings', { screen: 'Computers', initial: false })}
-            style={({ pressed }) => [styles.hostRow, pressed && { backgroundColor: p.btnTonalActive }]}>
-            <View style={[styles.hostDot, { backgroundColor: online ? p.green : p.ink3 }]} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]} numberOfLines={1}>{hostName ?? t('Godbot teams')}</Text>
-              <Text style={[typeScale.caption, { color: p.ink2 }]} numberOfLines={error ? 2 : 1}>{!DEMO ? [hostId, linkStatus].filter(Boolean).join(' · ') : linkStatus}</Text>
-            </View>
-            <ChevronRightIcon size={14} color={p.ink2} />
-          </Pressable>
-          <Pressable accessibilityRole="button" accessibilityLabel={t('Update & restart')} onPress={() => openScreen('WorkbenchMaintenance')}
-            style={({ pressed }) => [styles.hostRow, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.btnBorder }, pressed && { backgroundColor: p.btnTonalActive }]}>
-            <ArrowDownIcon size={16} color={p.ink2} />
-            <Text style={[typeScale.small, { color: p.ink, flex: 1 }]}>{t('Update & restart')}</Text>
-            <ChevronRightIcon size={14} color={p.ink2} />
-          </Pressable>
-        </View>
+      <WorkbenchDock>
+        <DockButton label={t('Work board')} onPress={() => openScreen('WorkBoard')}>
+          <BoardIcon size={18} color={p.ink2} />
+        </DockButton>
+        <DockButton label={t('Automation')} onPress={() => openScreen('Automation')}>
+          <ClockIcon size={18} color={p.ink2} />
+        </DockButton>
+        <DockButton label={t('Team usage')} onPress={() => openScreen('Settings', { screen: 'TeamUsage' })}>
+          <GaugeIcon size={18} color={p.ink2} />
+        </DockButton>
+        {!DEMO && (
+          <DockButton label={t('File Transfer')} onPress={() => { drawer.close(); computers.transfers() }}>
+            <TransferIcon size={18} color={p.ink2} />
+          </DockButton>
+        )}
+        {!DEMO && (
+          <DockButton label={t('Remote Access')} onPress={() => computers.machines(team?.prefs)}>
+            <MonitorIcon size={18} color={p.ink2} />
+          </DockButton>
+        )}
+      </WorkbenchDock>
+      <WorkbenchFooter end={
         <IconButton label={t('Settings')} size="lg" variant="tonal" hitSlop={4} onPress={() => openScreen('Settings')}>
           <GearIcon size={18} color={p.ink2} />
         </IconButton>
-      </View>
+      }>
+        <Pressable accessibilityRole="button" accessibilityLabel={[t('Godbot teams'), hostName, hostId, linkStatus].filter(Boolean).join(', ')}
+          onPress={() => openScreen('Settings', { screen: 'Computers', initial: false })}
+          style={({ pressed }) => [roster.hostRow, pressed && { backgroundColor: p.btnTonalActive }]}>
+          <View style={[roster.hostDot, { backgroundColor: online ? p.green : p.ink3 }]} />
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]} numberOfLines={1}>{hostName ?? t('Godbot teams')}</Text>
+            <Text style={[typeScale.caption, { color: p.ink2 }]} numberOfLines={error ? 2 : 1}>{!DEMO ? [hostId, linkStatus].filter(Boolean).join(' · ') : linkStatus}</Text>
+          </View>
+          <ChevronRightIcon size={14} color={p.ink2} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Update & restart')} onPress={() => openScreen('WorkbenchMaintenance')}
+          style={({ pressed }) => [roster.hostRow, { borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.btnBorder }, pressed && { backgroundColor: p.btnTonalActive }]}>
+          <ArrowDownIcon size={16} color={p.ink2} />
+          <Text style={[typeScale.small, { color: p.ink, flex: 1 }]}>{t('Update & restart')}</Text>
+          <ChevronRightIcon size={14} color={p.ink2} />
+        </Pressable>
+      </WorkbenchFooter>
     </View>
   )
 }
@@ -615,17 +597,6 @@ const styles = StyleSheet.create({
   conversationTitle: { flexShrink: 1, minWidth: 0 },
   needsRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 10, marginBottom: 4, borderRadius: 10, paddingHorizontal: 12, height: 44 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
-  dockWrap: { paddingHorizontal: 10, paddingTop: 6 },
-  dock: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 5, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
-  dockBtn: { flex: 1, height: 38, borderRadius: radius.buttonSm, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
-  foot: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingTop: 8 },
-  hostCard: { flex: 1, minWidth: 0, overflow: 'hidden', borderRadius: radius.button, borderWidth: StyleSheet.hairlineWidth },
-  hostRow: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  hostDot: { width: 7, height: 7, borderRadius: 4 },
-  brand: { flex: 1, flexDirection: 'row', alignItems: 'center', minWidth: 0, gap: 6 },
-  drawerHead: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingBottom: 6 },
   upgradeNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 10, marginVertical: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
-  pressed: { transform: [{ scale: 0.97 }] },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 10, marginBottom: 8, borderRadius: radius.buttonSm, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 10, height: 36 },
   pill: { flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, paddingHorizontal: 14, borderWidth: 0.5, maxWidth: '100%', ...shadow(1) },
 })

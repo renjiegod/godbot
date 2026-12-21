@@ -7,6 +7,7 @@ import { rosterOf, type ChatTarget, type RosterEntry, type RosterSection } from 
 import { isUnread, seenVersion, subscribeSeen } from '../team/seen.ts'
 import { hostText, t } from '../ui/i18n.ts'
 import { inkColor, radius, rgba, type as typeScale, useTheme } from '../ui/tokens.ts'
+import { roster, selectedTile } from '../ui/workbench.tsx'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, RoomAvatar } from '../ui/marks.tsx'
 import { ChevronRightIcon, DotsIcon, PinMarkIcon } from '../ui/icons.tsx'
@@ -107,7 +108,7 @@ export function TeamList({ onOpen, onOptions, onSection, onToggleSection, query,
                   style={({ pressed }) => [
                     styles.tile,
                     leadSelected
-                      ? { backgroundColor: rgba(p.accent, dark ? 0.16 : 0.1), borderColor: rgba(p.accent, dark ? 0.34 : 0.28) }
+                      ? selectedTile(p, dark)
                       : { backgroundColor: pressed ? p.btnTonalActive : p.card, borderColor: p.btnBorder },
                     pressed && styles.tilePressed,
                   ]}
@@ -145,12 +146,12 @@ export function TeamList({ onOpen, onOptions, onSection, onToggleSection, query,
         const toggleDisabled = query.trim() !== '' || !online || Boolean(team?.readOnly)
         const active = collapsed && entries.some(selected)
         return (
-          <View style={[styles.sectionHeader, { backgroundColor: p.sidebar }]}>
+          <View style={[roster.sectionHeader, { backgroundColor: p.sidebar }]}>
             <Pressable accessibilityRole="button" accessibilityState={{ expanded: !collapsed, disabled: toggleDisabled, selected: active }}
               disabled={toggleDisabled} onPress={() => onToggleSection(section)}
-              style={({ pressed }) => [styles.sectionToggle, (pressed || active) && { backgroundColor: p.hover }]}>
+              style={({ pressed }) => [roster.sectionToggle, (pressed || active) && { backgroundColor: p.hover }]}>
               <View style={{ transform: [{ rotate: collapsed ? '0deg' : '90deg' }] }}><ChevronRightIcon size={16} /></View>
-              <View style={[styles.sectionMark, { backgroundColor: color }]} />
+              <View style={[roster.sectionMark, { backgroundColor: color }]} />
               <Text style={[typeScale.small, { color: p.ink, fontWeight: '600', flex: 1 }]} numberOfLines={1}>{section.name}</Text>
               {collapsed ? <Text style={[typeScale.caption, { color: p.ink3 }]}>{entries.length}</Text> : null}
               <StatusDot status={aggregate} />
@@ -179,14 +180,14 @@ export function TeamList({ onOpen, onOptions, onSection, onToggleSection, query,
             accessibilityState={{ selected: on }}
             onPress={() => open(entry)} onLongPress={access}
             accessibilityActions={[{ name: 'longpress', label: t('More options') }]} onAccessibilityAction={access}
-            style={({ pressed }) => [styles.row, section.group ? styles.groupRow : null, (pressed || on) && { backgroundColor: p.hover }]}>
+            style={({ pressed }) => [roster.row, section.group ? styles.groupRow : null, (pressed || on) && { backgroundColor: p.hover }]}>
             {entry.kind === 'bot'
               ? <Avatar bot={entry.item} dark={dark} size={36} ring={p.sidebar} main={mains.has(item.id)} />
               : <RoomAvatar room={entry.item} bots={bots} dark={dark} size={36} ring={p.sidebar} />}
-            <View style={styles.rowBody}>
-              <View style={styles.nameRow}>
+            <View style={roster.body}>
+              <View style={roster.name}>
                 <Text style={[typeScale.rowName, { color: p.ink, flexShrink: 1 }]} numberOfLines={1}>{item.name}</Text>
-                {engine ? <Text style={[styles.engine, { color: p.tagInk, backgroundColor: p.tagBg }]} numberOfLines={1}>{engine}</Text> : null}
+                {engine ? <Text style={[roster.engine, { color: p.tagInk, backgroundColor: p.tagBg }]} numberOfLines={1}>{engine}</Text> : null}
                 {item.pinned ? <PinMarkIcon size={12} /> : null}
               </View>
               {summary ? <Text style={[typeScale.rowPreview, { color: attention ? p.accent : p.ink2 }]} numberOfLines={1}>{summary}</Text> : null}
@@ -213,13 +214,6 @@ const styles = StyleSheet.create({
   tileBody: { flex: 1, minWidth: 0 },
   tilePressed: { transform: [{ scale: 0.99 }] },
   tileTag: { flexShrink: 0, borderRadius: 5, paddingHorizontal: 6, fontSize: 11, lineHeight: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingVertical: 5, paddingHorizontal: 8, marginHorizontal: 10, borderRadius: radius.row },
   groupRow: { marginLeft: 18 },
-  rowBody: { flex: 1, minWidth: 0 },
-  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  engine: { flexShrink: 0, maxWidth: '40%', borderRadius: 4, paddingHorizontal: 4, fontSize: 10, lineHeight: 15 },
   statusDot: { width: 7, height: 7, borderRadius: 5 },
-  sectionHeader: { flexDirection: 'row', alignItems: 'center', minHeight: 44, marginTop: 3, paddingHorizontal: 10 },
-  sectionToggle: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 44, paddingLeft: 6, paddingRight: 4, gap: 5, borderRadius: radius.row },
-  sectionMark: { width: 3, height: 13, borderRadius: 2 },
 })
