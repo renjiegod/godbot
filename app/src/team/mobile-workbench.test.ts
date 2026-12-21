@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { mobileAgents, mobileRoster, mobileTarget, readMobileRoster, supportsMobile, verifiedCreation, workspaceEvent } from './mobile-workbench.ts'
+import { mobileAgents, mobileListing, mobileRoster, mobileTarget, readMobileRoster, supportsMobile, verifiedCreation, workspaceEvent } from './mobile-workbench.ts'
 
 const computer = { server: 'wss://example.test/v1/link', name: 'Desk', hostDeviceId: 'a', hostKey: 'ka' }
 
@@ -49,4 +49,26 @@ test('a receipt needs the same Bot and route in fresh host state and the directo
   assert.doesNotMatch(text, /private/)
   assert.equal(readMobileRoster(text)[0].agent, 'Codex CLI')
   for (const saved of [null, '{', '{}', '[null,{"name":"Missing ID"}]']) assert.deepEqual(readMobileRoster(saved), [])
+})
+
+test('directory search preserves workspace identity, host order and offline restrictions', () => {
+  const rows = [
+    { id: 'first', name: '工作站 · dc01', computer },
+    { id: 'cached', name: '工作站 · dc02', online: false },
+    { id: 'empty', name: 'Laptop', computer: { ...computer, name: 'Laptop', hostDeviceId: 'b' } },
+  ]
+  const index = {
+    first: [{ id: 'same', name: 'Orbit', agent: 'Codex CLI' }, { id: 'b', name: '校对', agent: 'Claude Code' }],
+    cached: [{ id: 'same', name: 'Orbit', agent: 'Codex CLI' }],
+    previousSession: [{ id: 'old', name: 'Private', agent: 'Codex CLI' }],
+  }
+  const list = (query: string) => mobileListing(rows, index, query)
+  assert.deepEqual(list('  ').bots.map(item => item.bot.name), ['Orbit', '校对', 'Orbit'])
+  assert.deepEqual(list('  ').computers, [rows[0], rows[2]])
+  assert.deepEqual(list('ORbit').bots.map(item => item.row.id), ['first', 'cached'])
+  assert.deepEqual(list(' 工作站   claude ').bots.map(item => item.bot.name), ['校对'])
+  assert.equal(list('dc02 coDEX').bots[0].row.computer, undefined)
+  assert.deepEqual(list('dc02').computers, [])
+  assert.deepEqual(list('laptop'), { bots: [], computers: [rows[2]] })
+  assert.deepEqual(list('private'), { bots: [], computers: [] })
 })

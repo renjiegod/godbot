@@ -32,13 +32,15 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 1. **On your computer**, [set up the Godbot workbench][workbench] and sign in to the local Agent you want to use. Leave Godbot running. Your agents use the tools and files on that computer.
 2. **On Android**, [download the stable APK][apk]. For checksums and specific versions, look for `godbot-X.Y.Z.apk` in [Godbot releases][releases]. Desktop-only releases omit the APK. Open it and allow installation if prompted. The APK requires Android 7.0 or later on ARM64.
 3. **Sign in on both devices.** In the Web sidebar, open **Account → Relay account**. On the phone, tap **Sign in to relay account**. Use the same account on the same relay. If the relay offers **Sign in with GitHub**, use the same GitHub account on both devices.
-4. **Create a Bot.** Open **Mobile workbench → Create new Bot**, name it and choose a computer and a local Agent. Keep the CLI default or pick one of the Agent’s models. Computer permissions start at **Workspace**. Choose **Read only** or **Full access** before creation if needed. Enforcement depends on the local Agent. The private chat opens after the computer confirms creation.
+4. **Create a Bot.** Tap **+** at the top right of **Mobile workbench**, name your Bot and choose a computer and a local Agent. Tap the avatar to change its shape and color. Keep the CLI default or pick one of the Agent’s models. Computer permissions start at **Workspace**. Choose **Read only** or **Full access** before creation if needed. Enforcement depends on the local Agent. The private chat opens after the computer confirms creation.
 
 **Prefer a QR code?** Skip account sign-in. In **Settings → Phone** on your computer, check the relay address and turn on **Phone access**. Once online, select **Show** under **Pair a phone**. On Android, tap **Pair a computer → Use the camera** to scan this one-time code, or paste the pairing link and tap **Pair**. The separate **Phone app** code downloads the APK.
 
 ## Mobile workbench
 
-**My Bots** lists Bots from multiple computers together. For example, create a developer with Codex CLI on your laptop and a reviewer with Claude Code on your desktop. Tap a Bot to chat. The list shows its computer and Agent. Use **Refresh** to check each computer.
+**My Bots** lists Bots from multiple computers together. For example, create a developer with Codex CLI on your laptop and a reviewer with Claude Code on your desktop. Each Bot shows its Agent beside its name and the computer below. Tap a Bot to chat.
+
+Use **Search** to find a Bot, Agent or computer. Tap a section heading to collapse or expand it, or **Refresh** to check each computer. The bottom toolbar has **File Transfer** and **Remote Access**. The QR button next to the account pairs another computer.
 
 - Each computer keeps a separate roster, working folder and history for each authenticated phone. The phone caches a summary of the roster. Changing accounts or pairing identities can open a different workspace. If a computer goes offline, the list is still available and the chat reconnects to the original computer when it returns.
 - Connect a team by QR code or use a workbench signed in to your relay account. Pairing just a remote desktop or terminal does not grant Agent access. Upgrade older hosts to use this feature. Some Agents require a choice about native memory before creation.
