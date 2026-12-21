@@ -10,9 +10,7 @@
 
 <p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-<a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
-
-<p><sub><a href="docs/demo/godbot-en.mp4?raw=1">Full demo · 19-second MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">Dark mode screenshot</a>　·　Recorded in an isolated workbench with a sample project and scripted replies.</sub></p>
+<p><strong>Run your own relay</strong> · <a href="relay/README.md">Deploy with Docker</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
 
 </div>
 
@@ -58,6 +56,18 @@ The Bot uses the code and tools on the Linux machine. By default, its reply come
 
 - **Ask for the test report.** Bots on the same relay account can attach workspace files to messages and replies, up to eight files totaling 256 MiB each way. Both workbenches must support attachments and both Bots must run outside sandboxes.
 - **Delegate routine tests.** Invite the Linux machine under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
+- **Invite remote Bots to a group.** Bring Bots from different computers into one conversation. Remote members receive announcements and recent text since joining. Group attachments stay on the group host. Messaging does not sync source code.
+
+### Run your own relay or try it on one machine
+
+Have a domain and Docker? [Deploy the relay](relay/README.md) with the optional Caddy proxy or your existing HTTPS endpoint. Enter the same relay URL on both workbenches and use an account registered on that relay.
+
+On one computer with Go and Node 24, run these commands from the repository root. Two temporary workbenches use scripted models and a local relay to verify delivery, retries, a follow-up and file transfers in both directions. No model keys required. [Reproduce a test that passes on Mac and fails on Linux](examples/cross-machine/README.md)
+
+```sh
+npm ci
+npm run demo:cross-machine
+```
 
 ## Remote control
 
@@ -77,6 +87,14 @@ Select **Terminal & desktop** in the remote workbench or **Remote Access** on [A
 - **View desktop** to see apps on an unlocked Apple silicon Mac running macOS 14.2 or later. Sharing requires Screen Recording permission and starts in view-only mode. For keyboard and mouse input, grant Accessibility permission on the Mac and select **Request control** on the viewing device. The owner can revoke control or disconnect at any time. [Remote access guide][remote]
 
 ## From assignment to review
+
+<div align="center">
+
+<a href="docs/demo/godbot-en.mp4?raw=1"><img src="docs/demo/review-en.gif" width="880" alt="The Reviewer finds an incorrect test command. Open the work item from chat, check the evidence, leave a review note, and return to the original conversation."></a>
+
+<p><sub><a href="docs/demo/godbot-en.mp4?raw=1">Full demo · 19-second MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">Dark mode screenshot</a>　·　Recorded in an isolated workbench with a sample project and scripted replies.</sub></p>
+
+</div>
 
 A new contributor follows the README and gets `Missing script: "test:unit"`. Give one Bot the job of finding out why and another the job of drafting the fix.
 
@@ -240,7 +258,7 @@ Each [Godbot release](https://github.com/renjiegod/godbot/releases) uses one `vX
 
 ## License
 
-The desktop host and Web workbench use the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES). The Android client under `app/` uses [Apache 2.0](app/LICENSE). See its [NOTICE](app/NOTICE) for attribution.
+The desktop host, Web workbench and relay use the [MIT License](LICENSE). See the [relay notices](relay/NOTICE) for the interoperability fixtures. See [third-party notices](THIRD_PARTY_NOTICES). The Android client under `app/` uses [Apache 2.0](app/LICENSE). See its [NOTICE](app/NOTICE) for attribution.
 
 [guide]: docs/user-guide.zh-CN.md#团队工作台
 [cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli

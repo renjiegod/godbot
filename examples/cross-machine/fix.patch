@@ -1,0 +1,8 @@
+diff --git a/examples/cross-machine/inventory.mjs b/examples/cross-machine/inventory.mjs
+--- a/examples/cross-machine/inventory.mjs
++++ b/examples/cross-machine/inventory.mjs
+@@ -5,3 +5,3 @@
+ test('inventory has five units', async () => {
+-  const file = new URL('./case.json', import.meta.url)
++  const file = new URL('./Case.json', import.meta.url)
+   const item = JSON.parse(await readFile(file, 'utf8'))

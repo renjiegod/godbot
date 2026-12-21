@@ -10,9 +10,7 @@
 
 <p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
 
-<a href="docs/demo/godbot-zh.mp4?raw=1"><img src="docs/demo/review-zh.gif" width="880" alt="审查员发现 README 的测试命令有误。从聊天打开工作卡，核对证据和测试结果，填写验收意见，再回到执行会话。"></a>
-
-<p><sub><a href="docs/demo/godbot-zh.mp4?raw=1">完整演示 · 19 秒 MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">深色界面截图</a>　·　演示在独立工作台录制，使用示例项目和预设回复。</sub></p>
+<p><strong>运行自己的中继</strong> · <a href="relay/README.zh-CN.md">Docker 自托管</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
 
 </div>
 
@@ -58,6 +56,18 @@ Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写�
 
 - **让 Bot 传回测试报告。** 同一中继账号下，两个 Bot 可以随消息和回复互传工作区文件，每个方向最多 8 个、合计 256 MiB。两端工作台版本须兼容，且两个 Bot 均未绑定沙箱。
 - **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
+- **邀请远程 Bot 入群。** 把不同电脑上的 Bot 加到同一个群里。远端会收到群公告和入群后的近期文字，群附件留在群主机。跨机消息不会自动同步项目代码。
+
+### 自建中继或单机试跑
+
+准备域名和 Docker 后，可以用[中继部署指南](relay/README.zh-CN.md)启动自己的服务。模板包含可选的 Caddy 代理，也可以接入现有 HTTPS 入口。两台工作台都填入同一个中继地址，在该中继注册并登录同一账号。
+
+只有一台电脑时，在源码仓根目录运行以下命令。需要 Go 和 Node 24。两个临时工作台使用模拟模型和本地中继，验证收发、重试去重、连续追问及双向附件，无需模型密钥。[复现 Mac 通过、Linux 失败的测试](examples/cross-machine/README.zh-CN.md)
+
+```sh
+npm ci
+npm run demo:cross-machine
+```
 
 ## 远程控制
 
@@ -77,6 +87,14 @@ Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写�
 - **查看桌面**，先以只读方式查看 Mac 屏幕。目标 Mac 须搭载 Apple 芯片，运行 macOS 14.2 或更新版本，保持解锁并授予 Godbot 录屏权限。要操作键鼠，还需授予辅助功能权限，再点 **请求控制**。机主可随时撤销控制或断开连接。[远程访问指南][remote]
 
 ## 从派工到验收
+
+<div align="center">
+
+<a href="docs/demo/godbot-zh.mp4?raw=1"><img src="docs/demo/review-zh.gif" width="880" alt="审查员发现 README 的测试命令有误。从聊天打开工作卡，核对证据和测试结果，填写验收意见，再回到执行会话。"></a>
+
+<p><sub><a href="docs/demo/godbot-zh.mp4?raw=1">完整演示 · 19 秒 MP4</a>　·　<a href="docs/screenshots/workbench-dark.png">深色界面截图</a>　·　演示在独立工作台录制，使用示例项目和预设回复。</sub></p>
+
+</div>
 
 假设新同事照 README 跑测试，得到 `Missing script: "test:unit"`。让两个 Bot 分别查原因、写修订稿。
 
@@ -242,7 +260,7 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 ## 许可证
 
-电脑端与 Web 采用 [MIT 许可证](LICENSE)，参见[第三方声明](THIRD_PARTY_NOTICES)。`app/` 下的 Android 客户端采用 [Apache 2.0](app/LICENSE)，保留[来源和许可声明](app/NOTICE)。
+电脑端、Web 和中继采用 [MIT 许可证](LICENSE)，互通样本的许可见[中继声明](relay/NOTICE)。另请参见[第三方声明](THIRD_PARTY_NOTICES)。`app/` 下的 Android 客户端采用 [Apache 2.0](app/LICENSE)，保留[来源和许可声明](app/NOTICE)。
 
 [guide]: docs/user-guide.zh-CN.md#团队工作台
 [cli]: docs/user-guide.zh-CN.md#在页面中登录本机-cli
