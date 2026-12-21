@@ -4,13 +4,13 @@
 
 <h1>Godbot</h1>
 
-<p><strong>在 Mac 上写代码，让 Linux 上的 Bot 跑测试，出门后用手机查日志。</strong></p>
+<p><strong>开源分布式 AIOS 平台：个人开发者一行命令上手，原生支持自建中继与云端多节点集群部署。</strong></p>
 
-<p>Godbot 把分布在多台电脑上的 Codex、Claude Code 等编程 Agent 连成一个团队。<br>在单聊里 <code>@</code> 远程 Bot，结果直接回到原对话。你也能从浏览器或 Android 打开远程终端、控制 Mac 桌面。</p>
+<p>市面上大多数 Agent / Bot 工具停留在单机本地管理；Godbot 将独立 Go 宿主、可私有化部署的 Go 中继（<code>relay/</code>）、Worker 集群、Web 工作台与 Android 客户端统一在同一代码库。你可以在一台电脑上 1 分钟跑通，也可以把云服务器、Linux 构建机、Mac 工作站和手机编织成端到端加密的生产级 AI 协作集群。</p>
 
-<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
+<p><strong><a href="#why-godbot">为什么选 Godbot</a></strong> · <strong><a href="#快速开始">快速开始</a></strong> · <a href="#云端集群与私有化部署">云端集群部署</a> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
 
-<p><strong>运行自己的中继</strong> · <a href="relay/README.zh-CN.md">Docker 自托管</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
+<p><strong>开源全栈一体</strong> · <a href="relay/README.zh-CN.md">Docker 自建云端中继</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker 集群与无头节点</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
 
 <a href="docs/demo/cross-machine-zh.mp4?raw=1"><img src="docs/demo/cross-machine-zh.gif" width="880" alt="从 Mac 工作台选择 Linux 测试 Bot，确认文件名大小写错误，提交修复后复测，再用 Android 查看同一会话。"></a>
 
@@ -18,9 +18,26 @@
 
 </div>
 
+<a id="why-godbot"></a>
+
+## 为什么是分布式 AIOS，而不只是本地 Bot 管理器
+
+大多数本地 Bot 工具默认所有 Agent、代码和终端都挤在一台个人电脑上：个人尝鲜够用，但一旦进入多环境测试、云端常驻任务、团队分工或严格权限隔离的生产场景，单机架构很快触顶。Godbot 从底层就是一套**面向分布式集群的 AIOS 平台**，同时保留了个人单机开箱即用的轻量体验：
+
+| 维度 | 常见本地 Bot 管理工具 | Godbot（分布式 AIOS 平台） |
+| --- | --- | --- |
+| **适用规模与架构** | 局限于单台本机，难扩展到多台服务器与跨团队协作 | **一套架构覆盖个人单机到生产级云端集群**：个人一行命令启动，随时平滑接入多台云主机、内网机与手机 |
+| **云端自托管与组网** | 依赖本地进程或封闭云 SaaS，网络与数据难以自主可控 | 同仓开源独立 Go 中继（`relay/`），Docker + Caddy / 自有反代一键私有化部署；节点**仅出站连网、零入站端口暴露**，工作台间 Noise IK 端到端加密 |
+| **集群派单与无头执行** | 只能在本机交互式触发，缺节点级任务调度与云端无人值守 | 内置 **Worker 集群**（`godbot cluster`）按能力注册与派单、断网回执回放，原生支持无头 Linux/云主机（`godbot computer serve --headless`，无需 systemd 或桌面） |
+| **跨机协作与移动控制** | 多台设备各自为战，切机器、看日志、传产物全靠手动 SSH | 跨电脑 `@` 远程 Bot、远程 Bot 入群、单聊双向 256 MiB 加密文件传输，浏览器与 Android 统一查看工作台、接手终端或操控桌面 |
+| **生产级安全与治理** | 共享本机环境与密钥，缺少交付审计和并发控制 | 工作看板证据验收闭环、按 Bot 独立密钥授权与 `[REDACTED]` 脱敏、CLI 沙箱/独立账号隔离、共享资源串行队列路由（`route_to_session`）与可控记忆隔离 |
+
+- **如果你是个人开发者**：从下方[快速开始](#快速开始)执行一条命令，1 分钟在本机接入 Codex、Claude Code、OpenCode、Antigravity、Cursor CLI、DeepSeek Harness 或模型 API，不强制部署 Docker 或中继；日后加第二台电脑或手机时零重构接入。
+- **如果你在做团队或生产级云端集群部署**：直接看[云端集群与私有化部署](#云端集群与私有化部署)，部署自有中继并将云服务器、内网构建/测试节点和团队工作站编成统一 AIOS 集群。
+
 ## 快速开始
 
-在 **macOS 或 Linux** 终端运行一条命令，支持 arm64 和 amd64。安装器会校验发布者签名和 SHA-256，以当前用户身份启动服务。Linux 无需 systemd。
+在 **macOS 或 Linux** 终端运行一条命令（支持 arm64 和 amd64），无论个人本机还是云端 Linux 节点均可直接安装。安装器会校验发布者签名和 SHA-256，以当前用户身份启动服务。Linux 无需 systemd。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-rewrite/install.sh | sh
@@ -48,9 +65,60 @@ Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写�
 - 仅向可信 Bot 授权。它运行的程序和子进程能读取全部已授权密钥。本机 CLI 可能自行过滤变量、写日志或把命令输出发给模型。Godbot 在自己处理的文本输出中将已知值及常见编码替换为 `[REDACTED]`。避免打印环境变量、开启调试回显，或把值放入参数、文件、消息。
 - 沙箱账号、独立账号、登录、模型探测和手动接管的终端不注入团队密钥。`PATH`、`HOME` 等运行时保留变量不能被覆盖。详见[密钥与作业说明](docs/go-rewrite/tools.md#6-密钥与测试接缝)。
 
+## 云端集群与私有化部署
+
+随着中继源码（`relay/`）并入主仓，Godbot 完整开源了**控制面、执行宿主、中继转发层与移动端**。每台节点只向中继发起出站 WebSocket 连接，代码库、模型凭据与执行权限留在各自机器本地，中继不触碰明文消息，天然适合云端 VPC、企业内网与多地域混合部署。
+
+```text
+  Mac / Web 工作台 ──┐                                  ┌── 云主机 / Linux 工作台节点
+  Android 移动端   ──┼──▶  自建 Go 中继 (relay/)  ◀────┼── Worker 集群节点 (godbot cluster)
+  团队协作工作站   ──┘    WSS 纯出站 · 端到端加密       └── 无头 Linux 主机 (computer serve)
+```
+
+### 1. 私有化部署云端中继
+
+准备一台装有 Docker 和 Compose v2 的云服务器并将域名解析到该机器，在仓库根目录执行以下命令即可拉起带自动 HTTPS（Caddy）的生产中继；已有 Nginx/Caddy/LB 时可使用 `compose.local.yaml` 仅监听本机回环端口，并按需开启 GitHub OAuth、管理台、Prometheus 指标或 TURN 凭据服务。[完整中继部署与运维指南](relay/README.zh-CN.md) · [生产运维与备份说明](relay/docs/self-hosting.zh-CN.md)
+
+```sh
+cd relay/deploy
+export GODBOT_DOMAIN=relay.example.com
+docker compose up -d --build --wait
+curl -fsS "https://$GODBOT_DOMAIN/healthz"
+```
+
+### 2. 接入云主机、Worker 集群与无头节点
+
+中继就绪后，可以按角色把多台云主机或内网机器接入同一集群：
+
+- **全功能工作台节点**：在任意 macOS / Linux 服务器安装 Godbot，在 **账户 → 中继账号** 填入自建中继地址 `wss://relay.example.com/v1/link` 并登录同一账号，即可跨机 `@` 远程 Bot、跨机入群或远程打开工作台。
+- **Worker 集群执行节点**：适合把构建、回归测试、报表或指定本地 Bot 能力规模化分发到多台 Linux/云主机。在看板宿主 **远程访问 → 工作节点** 生成邀请，在目标节点加入并按能力配置文件接单（支持指定节点或 **任意可用节点** 抢单、断网期间完成本地作业并在重连后回放回执、以及产物 SHA-256 校验）：
+
+```sh
+# 在云主机或 Linux 构建机上加入集群，并按本地 profiles 注册可执行能力
+godbot cluster join --name build-linux
+godbot cluster run --profiles /path/to/profiles.json
+```
+
+也可以直接随可写工作台宿主运行 `godbot serve --writable --cluster-worker-profiles /path/to/profiles.json`，将本地 Bot 能力暴露给集群统一调度。[Worker 集群配置与能力说明][workers]
+
+- **无头远程主机**：仅需终端或受控远程执行的 Linux/WSL 云节点，可运行独立无头主机：
+
+```sh
+godbot computer serve --headless --home "${GODBOT_HOME:-$HOME/.godbot}/computer-host" --relay wss://relay.example.com/v1/link
+```
+
+### 3. 单机 0 密钥试跑完整分布式链路
+
+手头只有一台电脑时，也可以在仓库根目录一键验证本地中继 + 双工作台的跨机消息、重试去重、连续追问与双向附件（需要 Go 和 Node 24，无需模型 API 密钥）：[复现 Mac 通过、Linux 失败的测试](examples/cross-machine/README.zh-CN.md)
+
+```sh
+npm ci
+npm run demo:cross-machine
+```
+
 ## 分布式通信
 
-在两台电脑上打开 Godbot，从 Web 侧栏底部的 **账户 → 中继账号** 注册或登录同一个中继账号。部分中继支持用 GitHub 登录。两端主动连接中继，工作台之间的消息端到端加密，无需开放入站端口。
+在多台电脑或云主机上打开 Godbot，从 Web 侧栏底部的 **账户 → 中继账号** 注册或登录同一个中继账号（支持官方中继或上方自建中继，部分中继支持 GitHub 登录）。两端主动连接中继，工作台之间的消息端到端加密，无需开放入站端口。
 
 同一个项目在 Mac 上测试通过，在 Linux 上却失败了？在 Mac 上和 Codex 单聊时输入 `@`，按电脑名和分组选中 Linux 上的测试 Bot，请它复现问题。
 
@@ -59,19 +127,8 @@ Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写�
 测试 Bot 用 Linux 上的代码和工具跑测试，结果默认回到原对话。你可以接着让 Codex 核对两台电脑的代码版本，排查失败原因。**跨机发消息无需配置工作节点。**
 
 - **让 Bot 传回测试报告。** 同一中继账号下，两个 Bot 可以随消息和回复互传工作区文件，每个方向最多 8 个、合计 256 MiB。两端工作台版本须兼容，且两个 Bot 均未绑定沙箱。
-- **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
+- **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑或云主机。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
 - **邀请远程 Bot 入群。** 把不同电脑上的 Bot 加到同一个群里。远端会收到群公告和入群后的近期文字，群附件留在群主机。跨机消息不会自动同步项目代码。
-
-### 自建中继或单机试跑
-
-准备域名和 Docker 后，可以用[中继部署指南](relay/README.zh-CN.md)启动自己的服务。模板包含可选的 Caddy 代理，也可以接入现有 HTTPS 入口。两台工作台都填入同一个中继地址，在该中继注册并登录同一账号。
-
-只有一台电脑时，在源码仓根目录运行以下命令。需要 Go 和 Node 24。两个临时工作台使用模拟模型和本地中继，验证收发、重试去重、连续追问及双向附件，无需模型密钥。[复现 Mac 通过、Linux 失败的测试](examples/cross-machine/README.zh-CN.md)
-
-```sh
-npm ci
-npm run demo:cross-machine
-```
 
 ## 远程控制
 
@@ -259,7 +316,7 @@ EOF
 
 ## 从源码运行
 
-一次克隆就能开发电脑端、Web 工作台和 [Android App](app/README.zh-CN.md)。电脑端使用 `go.mod` 指定的 Go 工具链。下面的命令在临时工作区和空闲端口启动服务，按 Ctrl+C 停止。
+一次克隆就能开发与部署电脑端 Go 宿主、Web 工作台、[云端中继](relay/README.zh-CN.md)和 [Android App](app/README.zh-CN.md)。电脑端与中继使用 `go.mod` 指定的 Go 工具链。下面的命令在临时工作区和空闲端口启动服务，按 Ctrl+C 停止。
 
 ```sh
 git clone https://github.com/renjiegod/godbot.git
