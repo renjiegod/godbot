@@ -268,7 +268,7 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 		switch req.Action {
 		case "list":
 			return c.addAccountTargets(ctx, []map[string]any{}), empty, nil
-		case "open", "call", "machine":
+		case "open", "call", "machine", "phone":
 			return c.manageAccount(ctx, req)
 		}
 	}
@@ -286,7 +286,7 @@ func (c *Controller) manage(ctx context.Context, req Request) (any, connection, 
 	// Only enrolled identities and explicit one-time invitations own a dial lock.
 	if req.Action != "pair" {
 		if _, err := root.Stat(req.ID + ".json"); err != nil {
-			if errors.Is(err, os.ErrNotExist) && (req.Action == "open" || req.Action == "call" || req.Action == "machine") {
+			if errors.Is(err, os.ErrNotExist) && (req.Action == "open" || req.Action == "call" || req.Action == "machine" || req.Action == "phone") {
 				return c.manageAccount(ctx, req)
 			}
 			return nil, empty, errors.New("no saved workbench is available")
@@ -342,6 +342,7 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 	if json.Unmarshal(raw, &req) != nil {
 		return team.Failure("bot/invalid", "Invalid workbench request.")
 	}
+	method, operation := "bot", req.Endpoint
 	switch req.Action {
 	case "list", "pair", "inspect", "forget", "open":
 	case "machine":
@@ -355,11 +356,23 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 		if team.WorkbenchCapability(req.Endpoint) == "" || req.Endpoint == "hello" {
 			return team.Failure("bot/forbidden", "This operation is outside the workbench grant.")
 		}
+	case "phone":
+		if !link.WorkbenchPhoneEndpoint(req.Endpoint) {
+			return team.Failure("bot/forbidden", "This operation is outside the phone workbench grant.")
+		}
+		method = link.WorkbenchPhoneMethod
+		if req.Endpoint == "phone-workbench" {
+			var inner team.Request
+			if json.Unmarshal(req.Payload, &inner) != nil || inner.Endpoint == "" {
+				return team.Failure("bot/invalid", "Invalid phone workbench request.")
+			}
+			operation = inner.Endpoint
+		}
 	default:
 		return team.Failure("bot/invalid", "Unknown workbench action.")
 	}
 	timeout := 35 * time.Second
-	if req.Action == "call" && req.Endpoint == "workbench-bot-quota" {
+	if operation == "workbench-bot-quota" {
 		// The target's read-only CLI probe can take up to 45 seconds.
 		timeout = 60 * time.Second
 	}
@@ -380,20 +393,26 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 			return team.Success(reply)
 		}
 	}
-	if err == nil && req.Action != "call" {
+	if err == nil && req.Action != "call" && req.Action != "phone" {
 		return team.Success(result)
 	}
-	if err == nil && !slices.Contains(conn.hello.Capabilities, team.WorkbenchRequestCapability(req.Request)) {
-		return team.Failure("bot/unavailable", "This operation is unavailable on the target.")
+	if err == nil {
+		if req.Action == "phone" {
+			if !slices.Contains(conn.hello.Capabilities, link.WorkbenchPhoneCapability) {
+				return team.Failure("bot/unsupported", "Update Godbot on the remote computer to manage phone Bots.")
+			}
+		} else if !slices.Contains(conn.hello.Capabilities, team.WorkbenchRequestCapability(req.Request)) {
+			return team.Failure("bot/unavailable", "This operation is unavailable on the target.")
+		}
 	}
 	if err == nil {
 		var raw json.RawMessage
 		start := time.Now()
-		raw, err = conn.client.Call(ctx, "bot", req.Request)
+		raw, err = conn.client.Call(ctx, method, req.Request)
 		if err == nil {
 			var reply team.Reply
 			if json.Unmarshal(raw, &reply) == nil && (reply.OK || reply.Error != nil) {
-				if req.Endpoint == "chat-input-status" && reply.OK && reply.Value != nil {
+				if operation == "chat-input-status" && reply.OK && reply.Value != nil {
 					if receipt, ok := (*reply.Value).(map[string]any); ok {
 						receipt["roundTripMs"] = time.Since(start).Milliseconds()
 					}
@@ -402,7 +421,7 @@ func (c *Controller) Handle(ctx context.Context, raw json.RawMessage) team.Reply
 			}
 			err = errors.New("invalid response from the remote workbench")
 		}
-		if req.Endpoint == "send" {
+		if operation == "send" || operation == "send-with-references" {
 			return team.Failure("bot/transport-uncertain", "The connection did not confirm delivery.")
 		}
 	}

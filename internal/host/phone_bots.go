@@ -18,12 +18,21 @@ const mobileHomes = "mobile-workbenches"
 
 var mobileHomeKey = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// The desktop owner can manage the Bot on its execution computer. Do not
-// expose a child team, its chat, device grants or credentials to the desktop
-// roster (which is also visible to other phones and workbenches).
+// This team endpoint remains local to the execution computer. Remote
+// workbenches use a separate authenticated gateway with a filtered roster.
 func (r *Runtime) phoneBots(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
 	if caller != team.BrowserOwner || r.cfg.AccountPhone == nil || team.PhoneDevice(ctx) != "" || team.WorkbenchSession(ctx) {
 		return team.Failure("bot/forbidden", "Manage mobile Bots in the local workbench.")
+	}
+	return r.phoneBotAction(ctx, endpoint, body, nil)
+}
+
+// Only the local owner may pass nil. A remote scope must be checked before
+// inspecting a workspace, including its existence and any read errors.
+func (r *Runtime) phoneBotAction(ctx context.Context, endpoint string, body object, allowed map[string]bool) team.Reply {
+	key := str(body["workspace"])
+	if allowed != nil && endpoint != "phone-bots" && !allowed[key] {
+		return phoneAccessDenied()
 	}
 	root := filepath.Join(r.home.Dir, mobileHomes)
 	info, err := os.Lstat(root)
@@ -34,14 +43,24 @@ func (r *Runtime) phoneBots(ctx context.Context, caller team.Caller, endpoint st
 		return team.Failure("bot/unavailable", "Could not open the mobile workbenches.")
 	}
 	if endpoint == "phone-bots" {
-		return listPhoneBots(ctx, root)
+		return listPhoneBots(ctx, root, allowed)
 	}
-	key := str(body["workspace"])
 	if !mobileHomeKey.MatchString(key) {
 		return reply(nil, invalid("Select a mobile workbench."))
 	}
-	if endpoint == "phone-workbench" {
+	switch endpoint {
+	case "phone-workbench":
 		return r.phoneWorkbench(ctx, key, body)
+	case "phone-bot-access":
+		if allowed != nil {
+			return phoneAccessDenied()
+		}
+		return r.phoneBotAccess(ctx, key, body)
+	case "local-agents", "local-agent-models":
+		return r.phoneEditorCatalog(ctx, endpoint, body)
+	case "phone-bot-update":
+	default:
+		return phoneAccessDenied()
 	}
 	id, version := str(body["id"]), str(body["version"])
 	if id == "" || version == "" {
@@ -125,7 +144,7 @@ func phoneHomeKeys(root string) ([]string, error) {
 	return keys, nil
 }
 
-func listPhoneBots(ctx context.Context, root string) team.Reply {
+func listPhoneBots(ctx context.Context, root string, allowed map[string]bool) team.Reply {
 	keys, err := phoneHomeKeys(root)
 	if err != nil {
 		return team.Failure("bot/unavailable", "Could not list mobile workbenches.")
@@ -133,6 +152,9 @@ func listPhoneBots(ctx context.Context, root string) team.Reply {
 	bots := []object{}
 	unavailable := 0
 	for _, key := range keys {
+		if allowed != nil && !allowed[key] {
+			continue
+		}
 		rows, err := readPhoneBots(ctx, filepath.Join(root, key))
 		if err != nil {
 			unavailable++

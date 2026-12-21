@@ -104,6 +104,7 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 		} else if err := r.relayAccount.Revoke(ctx, req.DeviceID); err != nil {
 			return team.Failure("bot/refused", err.Error())
 		}
+		r.mobile.directory.invalidate()
 	default:
 		return team.Failure("bot/invalid", "Unknown relay account action.")
 	}

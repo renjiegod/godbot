@@ -398,6 +398,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 	}
 	if cfg.AccountPhone != nil {
 		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
+		cfg.AccountPhone.SetWorkbenchPhone(r.remotePhoneBots)
 		cfg.AccountPhone.SetPhoneControl(r.phoneRPC)
 		cfg.AccountPhone.SetMobileWorkbench(r.serveMobile)
 	}
@@ -475,6 +476,7 @@ func (r *Runtime) Close() {
 	r.mu.Unlock()
 	if r.cfg.AccountPhone != nil {
 		r.cfg.AccountPhone.SetWorkbenchBots(nil)
+		r.cfg.AccountPhone.SetWorkbenchPhone(nil)
 		r.cfg.AccountPhone.SetPhoneControl(nil)
 		r.cfg.AccountPhone.SetMobileWorkbench(nil)
 	}

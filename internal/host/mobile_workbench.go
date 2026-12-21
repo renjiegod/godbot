@@ -19,11 +19,12 @@ import (
 // listeners and feed must never become the phone team's defaults. Sessions
 // continue running when the phone selects a Bot on a different computer.
 type mobileWorkbenches struct {
-	opening sync.Map // workspace key → *sync.Mutex, serializes first connection with offline edits
-	mu      sync.Mutex
-	teams   map[string]*mobileTeam
-	calls   sync.WaitGroup
-	closed  bool
+	directory phoneAccountDirectory
+	opening   sync.Map // workspace key → *sync.Mutex, serializes first connection with offline edits
+	mu        sync.Mutex
+	teams     map[string]*mobileTeam
+	calls     sync.WaitGroup
+	closed    bool
 }
 
 type mobileTeam struct {

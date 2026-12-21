@@ -50,6 +50,12 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 	b.SetWorkbenchBots(func(_ context.Context, peer link.Request, _ string, _ json.RawMessage) (any, error) {
 		return peer.BotSenderID(), nil
 	})
+	b.SetWorkbenchPhone(func(ctx context.Context, peer link.Request, req team.Request) team.Reply {
+		if team.PhoneDevice(ctx) != "" || peer.TunnelID == "" {
+			return team.Failure("bot/forbidden", "Incorrect workbench identity.")
+		}
+		return team.Success(peer.BotSenderID() + "/" + req.Endpoint)
+	})
 	dirA := t.TempDir()
 	ca, cb := workbench.New(dirA), workbench.New(t.TempDir())
 	defer cb.Close()
@@ -92,6 +98,15 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 	}
 	ab := pair(ca, b)
 	ba := pair(cb, a)
+	if out := call(ca, map[string]any{"action": "phone", "id": ab.HostDeviceID, "endpoint": "phone-bots"}, true); !strings.Contains(out, "pair:d-") {
+		t.Fatal("workbench phone gateway lost the authenticated peer")
+	}
+	call(ca, map[string]any{"action": "call", "id": ab.HostDeviceID, "endpoint": "phone-bots"}, false)
+	call(ca, map[string]any{"action": "phone", "id": ab.HostDeviceID, "endpoint": "phone-bot-access"}, false)
+	legacy, _ := json.Marshal(map[string]any{"action": "phone", "id": ba.HostDeviceID, "endpoint": "phone-workbench", "payload": map[string]any{"endpoint": "send"}})
+	if res := cb.Handle(owner, legacy); res.OK || res.Error == nil || res.Error.Code != "bot/unsupported" {
+		t.Fatal("did not refuse a phone send on an older target", res.Error)
+	}
 	machines, err := ca.BotMachines(owner)
 	if err != nil || len(machines) != 1 || machines[0].ID != ab.HostDeviceID || machines[0].Name != "Bravo" {
 		t.Fatalf("wrong paired bot machine directory: %v %v", machines, err)
@@ -147,10 +162,16 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer raw.Close()
-	for _, ep := range []string{"phone-pair", "secret-unlock", "rpc", "computer-set-enabled", "update-check", "update-install", "update-restart", "host-restart"} {
+	for _, ep := range []string{"phone-pair", "phone-bot-access", "phone-workbench", "phone-bots", "secret-unlock", "rpc", "computer-set-enabled", "update-check", "update-install", "update-restart", "host-restart"} {
 		got, err := raw.Call(t.Context(), "bot", map[string]any{"endpoint": ep, "state": map[string]any{}})
 		if err != nil || !strings.Contains(string(got), "bot/forbidden") {
 			t.Fatalf("target accepted %s: %v", ep, err)
+		}
+	}
+	for _, ep := range []string{"phone-bot-access", "phone-pair", "phone-control", "mobile.bot", "control.start", "send", "secret-store", "state"} {
+		got, err := raw.Call(t.Context(), link.WorkbenchPhoneMethod, map[string]any{"endpoint": ep})
+		if err != nil || !strings.Contains(string(got), "bot/forbidden") {
+			t.Fatalf("phone gateway accepted %s: %v", ep, err)
 		}
 	}
 	if _, err := raw.Call(t.Context(), "push.key", map[string]string{"key": "invalid"}); err == nil {

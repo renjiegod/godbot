@@ -195,6 +195,24 @@ WebRTC 输入通道名为 `godbot-input-v1`，使用可靠有序传输。每个 
 
 工作节点邀请使用 `godbot://cluster-pair`。通过专属 Noise 隧道后，`cluster.hello` 返回协议版本和本节点身份，`cluster.claim` 携带本机可用能力与空闲槽位，返回已绑定本节点的工作项或空值。`cluster.report` 携带工作项 ID、attempt、requirementsRevision、sequence、状态与结果摘要。对同一事件重试必须提供相同内容。允许成功回执附带显式声明的工件，原始数据总计最多 48 KiB，协调端核验长度与 SHA-256。`cluster.check` 用于确认执行中的尝试仍有效。回执可在临时断线后补交。
 
+### 12.1 从电脑工作台访问执行机上的手机 Bot（`workbench-phone-bots-v1`）
+
+执行机在已认证的工作台 `bot/hello` 中声明此能力。控制电脑通过同一隧道发送
+`workbench.phone`，请求和回执沿用 `bot` 的 `{endpoint,payload}` 与 `{ok,value?,error?}`。
+旧宿主不支持时提示升级，不回退到任何电脑团队或本机手机工作台。中继继续转发密文。
+
+- 执行机按已认证的工作台身份逐次检查权限。同账号默认只包含由该账号已验证的
+  `team-client` 登录设备对应的手机工作台。手动邀请默认不包含手机工作台。
+  执行机本机所有者可按手机工作台为本账号或指定的一次配对授予或撤销管理权。
+  权限覆盖该工作台的全部 Bot、会话、配置和看板。重新配对不继承原来的授予。
+- `phone-bots` 只列出获准工作台的 Bot 和配置版本。`phone-bot-update` 传入
+  `{workspace,id,version,changes}`，沿用本机编辑器的字段检查与并发保护。
+  `local-agents` 与 `local-agent-models` 也须携带 `workspace`，只提供手机可选的 Agent 和模型。
+- `phone-workbench` 传入 `{workspace,endpoint,payload}`。仅访问已有的指定工作台，
+  沿用手机 Bot 的电脑会话操作、条件读取、消息去重和回执。内层 `phone-status`
+  只报告连接、授权级别与暂停状态。禁止递归、管理授权、配对、读取凭据和调用设备控制。
+  电脑输入不携带手机身份或手机授权，不能代替 Android 确认。§16、§17 的手机方法仍只接受手机链路。
+
 ## 13. 中继账号与同账号设备（`account.devices.v1`）
 
 账号用于发现设备和授权建链。业务消息仍通过 link v1 的 Noise IK 加密。已有手动配对继续走原来的 link v1 路径。

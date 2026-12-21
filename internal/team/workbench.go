@@ -88,8 +88,9 @@ func ServeWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	return serveWorkbench(ctx, call, req, false)
 }
 
-// PhoneWorkbenchAction identifies the extra session operations available
-// exclusively to the local browser. Do not advertise these to remote peers.
+// PhoneWorkbenchAction identifies extra session operations for a browser
+// authorized to manage a specific mobile home. Ordinary workbench sessions
+// do not get these operations on the desktop team.
 func PhoneWorkbenchAction(endpoint string) bool {
 	switch endpoint {
 	case "bot-fork-part", "resume", "bot-goal-command", "bot-goal-control", "conversation-references", "send-with-references",

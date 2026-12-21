@@ -4,19 +4,20 @@ import { SidebarFooter } from '../../../src/client/team-ui/sidebar.js'
 import { t } from '../../../src/client/team-ui/i18n.js'
 import { createWorkbenchSyncReader, observeWorkbench } from '../../../src/client/workbench-sync.js'
 import { callTeam } from '../transport/http-client.js'
-import { phoneError, phoneLabel } from './PhoneBots.js'
+import { phoneError, phoneLabel, remotePhoneCall } from './PhoneBots.js'
 
 // A child workspace has its own roster, queue and transcript even when its
 // Bot IDs match the desktop's. Bind once, including for late async callbacks.
-export function phoneWorkbenchCall(workspace) {
+export function phoneWorkbenchCall(workspace, peerId) {
+  const transport = peerId === undefined ? callTeam : remotePhoneCall(peerId)
   return async (endpoint, payload, signal) => {
     if (!workspace) throw new Error(phoneLabel('Invalid phone workspace.', '手机工作台地址无效。'))
-    return callTeam('phone-workbench', { workspace, endpoint, payload }, signal)
+    return transport('phone-workbench', { workspace, endpoint, payload }, signal)
   }
 }
 
-export function usePhoneWorkbench(workspace) {
-  const call = useMemo(() => phoneWorkbenchCall(workspace), [workspace])
+export function usePhoneWorkbench(workspace, peerId) {
+  const call = useMemo(() => phoneWorkbenchCall(workspace, peerId), [workspace, peerId])
   const [result, setResult] = useState({ value: null, error: '' })
   const [revision, setRevision] = useState(0)
   const observer = useRef(null)
@@ -27,13 +28,16 @@ export function usePhoneWorkbench(workspace) {
   useEffect(() => {
     const reader = createWorkbenchSyncReader()
     const read = (sync, signal) => call('state', { liveStatus: true, display: true, controls: true, sync }, signal)
-    // The local HTTP bridge supports conditional reads without long polling.
+    // Neither bridge waits on the desktop's unrelated event feed.
     const loop = observeWorkbench(async signal => {
       try {
         const value = await reader.read(read, { signal })
         if (!signal.aborted) setResult(prev => prev.value === value && !prev.error ? prev : { value, error: '' })
       } catch (error) {
-        if (!signal.aborted) setResult(prev => ({ ...prev, error: phoneError(error) }))
+        if (!signal.aborted) {
+          if (peerId) reader.reset()
+          setResult(prev => ({ value: peerId ? null : prev.value, error: phoneError(error, peerId) }))
+        }
       }
     }, () => 1500, reconnect => {
       if (reconnect) reader.reset()
@@ -44,12 +48,12 @@ export function usePhoneWorkbench(workspace) {
       loop.close()
       observer.current = null
     }
-  }, [call])
+  }, [call, peerId])
   return { call, result, revision, refresh }
 }
 
-export function PhoneWorkbenchFooter({ wide, local, refresh }) {
-  const back = phoneLabel('Back to computer', '返回电脑工作台')
+export function PhoneWorkbenchFooter({ wide, local, refresh, remote }) {
+  const back = remote ? phoneLabel('Back to remote workbench', '返回远程工作台') : phoneLabel('Back to computer', '返回电脑工作台')
   return h(SidebarFooter, { wide,
     leading: h('button', {
       type: 'button', className: wide ? 'bt-soft bt-soft-sm' : 'bt-round', 'data-phone-back': '',
@@ -61,7 +65,7 @@ export function PhoneWorkbenchFooter({ wide, local, refresh }) {
   })
 }
 
-// The local browser can see the current ceiling in use but cannot grant
+// The browser can see the current ceiling in use but cannot grant
 // control or borrow an active session from Android.
 export function phoneTargetText(status) {
   if (!status) return phoneLabel('Status unavailable', '状态不可用')

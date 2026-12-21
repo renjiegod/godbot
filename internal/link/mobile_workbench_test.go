@@ -72,6 +72,50 @@ func TestMobileMethodsRequireAuthenticatedTeamPhone(t *testing.T) {
 	}
 }
 
+func TestWorkbenchPhoneIsSeparateFromMobileAndDesktop(t *testing.T) {
+	p := NewPhone(PhoneOptions{})
+	p.registry = NewRegistry([]PairedDevice{
+		{DeviceID: "phone", IdentityKey: "p"},
+		{DeviceID: "viewer", IdentityKey: "v", Scope: team.WorkbenchScope},
+	}, nil, nil)
+	p.team = &fakeTeam{}
+	calls := 0
+	p.SetWorkbenchPhone(func(ctx context.Context, peer Request, req team.Request) team.Reply {
+		if team.PhoneDevice(ctx) != "" || PhoneHome(ctx) != "" || peer.DeviceID != "viewer" || req.Endpoint != "phone-bots" {
+			t.Fatal("incorrect transport identity")
+		}
+		calls++
+		return team.Success(true)
+	})
+	raw := json.RawMessage(`{"endpoint":"phone-bots","payload":{"deviceId":"viewer","accountKind":"workbench-client"}}`)
+	pair := Request{DeviceID: "viewer", TunnelID: "paired"}
+	account := Request{DeviceID: "viewer", TunnelID: "signed", AccountKind: relayaccount.WorkbenchClient, AccountDeviceID: "login", AccountRealm: "account"}
+	for _, req := range []Request{pair, account} {
+		value, err := p.handle(t.Context(), WorkbenchPhoneMethod, raw, req)
+		if err != nil || !value.(team.Reply).OK {
+			t.Fatal("authenticated workbench did not reach the gateway", err)
+		}
+	}
+	if _, err := p.registry.Revoke("viewer"); err != nil {
+		t.Fatal(err)
+	}
+	for _, req := range []Request{
+		{DeviceID: "phone", TunnelID: "paired"},
+		{DeviceID: "viewer", TunnelID: "signed", AccountKind: relayaccount.TeamClient, AccountDeviceID: "login", AccountRealm: "account"},
+		{DeviceID: "viewer", TunnelID: "incomplete", AccountKind: relayaccount.WorkbenchClient},
+		{DeviceID: "viewer", AccountKind: relayaccount.WorkbenchClient, AccountDeviceID: "login", AccountRealm: "account"},
+		pair,
+	} {
+		value, err := p.handle(t.Context(), WorkbenchPhoneMethod, raw, req)
+		if err == nil && value.(team.Reply).OK {
+			t.Fatal("unauthorized phone workspace request")
+		}
+	}
+	if calls != 2 {
+		t.Fatalf("unexpected dispatch count %d", calls)
+	}
+}
+
 type groupIdentityTeam struct {
 	fakeTeam
 	home string

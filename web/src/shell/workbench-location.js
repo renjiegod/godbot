@@ -13,9 +13,13 @@ export function parseWorkbenchLocation(href) {
   const url = new URL(href)
   const hash = url.hash || workspaceHash
   const isRemote = hash === remotePrefix || hash.startsWith(remotePrefix + '/')
-  const isPhone = hash === phonePrefix || hash.startsWith(phonePrefix + '/')
-  const prefix = isRemote ? remotePrefix : isPhone ? phonePrefix : ''
-  const [key, ...segments] = prefix ? hash.slice(prefix.length + 1).split('/') : []
+  const localPhone = hash === phonePrefix || hash.startsWith(phonePrefix + '/')
+  const prefix = isRemote ? remotePrefix : localPhone ? phonePrefix : ''
+  const [key, ...path] = prefix ? hash.slice(prefix.length + 1).split('/') : []
+  const nestedPhone = isRemote && path[0] === 'phone'
+  const isPhone = localPhone || nestedPhone
+  const workspace = nestedPhone ? path[1] : key
+  const segments = nestedPhone ? path.slice(2) : path
   const panel = url.searchParams.get('panel')
   const cluster = url.searchParams.get('cluster')
   const clusterCard = url.searchParams.get('clusterCard')
@@ -26,7 +30,7 @@ export function parseWorkbenchLocation(href) {
     peerId: isRemote && peerPattern.test(key) ? key : '',
     // An invalid phone link stays on the phone surface. Never interpret its
     // inner Bot or conversation ID against the desktop roster.
-    ...(isPhone ? { isPhone, workspace: phonePattern.test(key) ? key : '' } : {}),
+    ...(isPhone ? { isPhone, workspace: phonePattern.test(workspace) ? workspace : '' } : {}),
     hash: prefix ? workspaceHash + (segments.length ? '/' + segments.join('/') : '') : hash,
     panel: !isPhone && panels.has(panel) && (isRemote ? !localPanels.has(panel) : panel !== 'remote-session') ? panel : '',
     cluster: panel === 'cluster' && clusterTabs.has(cluster) ? cluster : 'workers',
@@ -39,9 +43,18 @@ export function remoteWorkbenchHash(peerId, hash = workspaceHash) {
   return remotePrefix + '/' + peerId + hash.slice(workspaceHash.length)
 }
 
-export function phoneWorkbenchHash(workspace, hash = workspaceHash) {
-  if (!phonePattern.test(workspace)) return phonePrefix
-  return phonePrefix + '/' + workspace + hash.slice(workspaceHash.length)
+export function phoneWorkbenchHash(workspace, hash = workspaceHash, peerId) {
+  const phone = phonePattern.test(workspace) ? phonePrefix + '/' + workspace + hash.slice(workspaceHash.length) : phonePrefix
+  return peerId === undefined ? phone : remoteWorkbenchHash(peerId, phone)
+}
+
+export function phoneParentHash(route, state) {
+  if (route.isRemote) {
+    const parent = state?.godbotPhoneParent
+    return remoteWorkbenchHash(route.peerId, parent?.peerId === route.peerId ? parent.hash : undefined)
+  }
+  const hash = state?.godbotLocalHash
+  return typeof hash === 'string' && hash.startsWith('#') ? hash : workspaceHash
 }
 
 // A conversation ID follows its changing head. An explicit part URL stays on that part.
@@ -130,6 +143,7 @@ export function navigateWorkbench(next, { replace = false, backToPanelParent = f
     return
   }
   if (next.localHash !== undefined) state.godbotLocalHash = next.localHash
+  if (next.phoneParent !== undefined) state.godbotPhoneParent = next.phoneParent
   if (next.panel && !replace) state.godbotPanelEntry = { from: current, to: href }
   else if (!replace || next.panel !== undefined) delete state.godbotPanelEntry
   else if (state.godbotPanelEntry?.to === current) state.godbotPanelEntry = { ...state.godbotPanelEntry, to: href }

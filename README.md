@@ -171,6 +171,8 @@ In **Mobile workbench → Create new Bot**, choose a computer and one of its loc
 
 On the computer running the Agent, open **Phone Bots** in the Web sidebar and select the Bot to continue its original chat. Use **Switch session** or **New session** in the header. Both screens share the same conversations. Select **Edit** in the list or click the Bot’s name above the chat to change its name, instructions, local Agent, model, memory or computer permissions. Select **Back to computer** to return to your desktop team.
 
+From another computer, choose **Remote Access → Open workbench → Phone Bots**. Computers on the same account can manage workspaces belonging to verified phones on that account by default. For an invited computer, open **Phone Bots → Remote access** on the computer running the Agent, select the phone workspace and allow the computer. You can revoke access there too. Access includes every Bot and private chat in the selected workspace. Controlling Android apps still requires confirmation on the phone.
+
 Choose an existing team under **Computer workbenches**. Your Bots keep running on the computer. From your phone, continue the conversation, mention a Bot on another computer with `@`, handle approvals, and review work items. [Android remote control guide](app/README.md#remote-access)
 
 To let a Bot from the existing desktop team operate an Android app, open **Settings → Phone control** on the phone. In the Web workbench, select the device under **Bot details → Phone**. Choose the allowed apps and confirm on the phone. Each session lasts up to ten minutes. Stop it anytime from the floating bar. [Phone access and limits](docs/go-rewrite/phone-control.md)
