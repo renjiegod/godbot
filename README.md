@@ -8,7 +8,7 @@
 
 <p>Most agent and Bot managers stop at a single laptop. Godbot unifies a standalone Go host, a self-hosted Go relay (<code>relay/</code>), worker clusters, a Web workbench, and an Android app in one repository — start on one computer in a minute, or link cloud VMs, Linux build servers, Mac workstations, and phones into an end-to-end encrypted production cluster.</p>
 
-<p><strong><a href="#why-godbot">Why Godbot</a></strong> · <strong><a href="#quick-start">Quick start</a></strong> · <a href="#cloud-cluster-and-self-hosting">Cloud cluster</a> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
+<p><strong><a href="#why-godbot">Why Godbot</a></strong> · <a href="#compare">Compare</a> · <strong><a href="#quick-start">Quick start</a></strong> · <a href="#cloud-cluster-and-self-hosting">Cloud cluster</a> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p><strong>Full-stack open source</strong> · <a href="relay/README.md">Deploy cloud relay with Docker</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker clusters & headless hosts</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
 
@@ -34,6 +34,24 @@ Most Bot and coding-agent managers assume every agent, repo, and terminal lives 
 
 - **For individual developers**: run one command in [Quick start](#quick-start) to connect Codex, Claude Code, OpenCode, Antigravity, Cursor CLI, DeepSeek Harness, or model APIs on your machine in a minute — no Docker or relay setup required. Add another computer or Android phone later with zero rewrite.
 - **For teams and production deployments**: jump to [Cloud cluster and self-hosting](#cloud-cluster-and-self-hosting) to run your own relay and connect cloud servers, on-prem Linux build/test nodes, and developer workstations into one unified AIOS cluster.
+
+<a id="compare"></a>
+
+### How Godbot Compares to Other Open-Source Projects
+
+Most multi-agent and Bot tools in the ecosystem focus on a **single-host control plane, desktop IDE, per-bot VM, or central issue board**. Godbot stands apart by shipping a **fully permissive OSI open-source stack (MIT + Apache 2.0) in one repository** that spans solo local onboarding, a self-hosted Go relay, capability-based cloud worker clusters, cross-machine Bot collaboration, and Web/Android remote control:
+
+| Project | Primary focus | License | Self-hosted relay & multi-node mesh | Worker cluster & headless nodes | Cross-machine collaboration, board & governance |
+| --- | --- | --- | --- | --- | --- |
+| **Godbot** | **Distributed AIOS platform (solo laptop ↔ production cloud cluster)** | **MIT** (host/Web/relay) + **Apache 2.0** (Android) | **In-repo standalone Go relay (`relay/`)**, 1-step Docker + Caddy; outbound-only WSS + Noise IK E2E encryption | **Built-in worker cluster** (`godbot cluster` capability dispatch + offline receipt replay) & headless Linux/cloud hosts (no systemd) | Cross-machine `@` Bots, cross-machine groups, 256 MiB file transfers, evidence work board, Web/Android terminal & desktop, per-Bot secrets/sandboxes/serial routing |
+| **[T3 Code](https://github.com/pingdotgg/t3code)** | Lightweight coding-agent control plane (threads + Git worktrees) | MIT (source code) | Built around a single server; remote access via LAN, Tailscale, or T3 Connect | Local or remote server runs coding threads; no capability-based worker cluster dispatch | Desktop/Web/mobile thread approvals & Git diffs; no cross-machine Bot-to-Bot chat, group chats, or work board |
+| **[Orca](https://github.com/stablyai/orca)** | Agent IDE (Git worktrees + Slack/Linear/GitHub Bots) | MIT | Remote Orca Server, SSH hosts, and cloud VMs focused on IDE workspaces rather than a private E2E relay mesh | Lead agent spawns sub-workers for coding tasks rather than an independent capability-registered cluster | IDE chat/terminal switching & mobile approvals; centered on repo PR delivery rather than cross-machine Bot teams & full workbenches |
+| **[Multica](https://github.com/multica-ai/multica)** | Shared team issue board & coding-agent workspace | Source-available (not permissive OSI) | Self-hostable central server via Docker Compose / Helm with connected CLI machines | Issue-driven background execution across connected hosts | Strong shared issue board & Git integration; lacks cross-machine Bot `@`/group chats, E2E relay mesh, and remote desktop/mobile control |
+| **[OpenMausBot](https://github.com/milind-soni/OpenMausBot)** | Local-first chat desktop app + per-bot VM / cloud computer | Apache 2.0 (`enterprise/` separately licensed) | Electron desktop first; cross-computer companion over Tailscale, with hosted/mobile connectivity still maturing | Headless CLI & external VMs (e.g., Boat); no built-in capability worker cluster | Strong chat UX & isolated bot VMs; lacks a self-hosted E2E relay cluster and evidence-reviewed work board |
+| **[OpenBot](https://github.com/openbot-hub/openbot)** | Local-first desktop multi-agent workspace | PolyForm Noncommercial 1.0.0 (**noncommercial**) | Self-hostable Signal/coturn & encrypted relay; default account API stack targets Cloudflare Workers / D1 | Desktop channels & local FIFO queues; no standalone headless Linux worker cluster | Desktop channel collaboration, remote MCP & mobile; noncommercial license restricts enterprise production use |
+| **[DS Bot](https://github.com/Fei-Craft/DS-Bot)** | Long-lived bot teams & group chats on DeepSeek Harness | Apache 2.0 | Desktop app / DSH plugin / Docker; cloud & phone connectivity rely on DS Bot Cloud rather than an in-repo self-hosted relay | Scheduled tasks & single-host teams; no multi-node capability worker cluster | Strong Main Bot orchestration & long-lived group memory; lacks cross-machine `@` Bots, cross-machine groups, and multi-node cloud clustering |
+
+> Based on each project’s public GitHub README and LICENSE as of December 2026. Follow each repository link for the latest capabilities.
 
 ## Quick start
 
@@ -205,20 +223,6 @@ On the Web or Android, select the group name and open **Manage members** to add 
 When creating a group or adding members, choose public Bots from paired workbenches or workbenches on the same account. Use `@` to select a member by device, such as `@Reviewer · Linux`. When called, it receives the group notice and recent group text since it joined. Attachments stay on the group host. Remote members use their own device’s folder and permissions. Only a local Bot can be admin. Stopping the wait or removing a member prevents its pending reply from appearing in the group. Work already started on the other device may continue.
 
 Phone Bots can join groups on their execution computer. The local Web owner can invite phone Bots hosted there. Android lists the Bots created with the current phone identity on that computer. Look for `Phone ·` followed by a short code to distinguish namesakes. A phone Bot answers group text in a separate conversation with its own computer permissions. It cannot be an admin, receive group attachments or control the phone through group messages.
-
-<details>
-<summary><strong>Exploring other multi-agent tools?</strong></summary>
-
-| If you’re interested in | Look at | Try this in Godbot |
-| --- | --- | --- |
-| Long-lived teams | Main Bots and group chats in [DS Bot](https://github.com/Fei-Craft/DS-Bot) | Divide up work in a group and reference one Bot’s conversation in another chat |
-| Local coding tools | The desktop workspace in [OpenBot](https://github.com/nightly-labs/openbot) | Take over an existing Codex or Claude Code session, then hand it back to chat |
-| Computer use | Bot virtual machines in [OpenMausBot](https://github.com/milind-soni/OpenMausBot) | Approve a private Bot’s request to operate an app window on your Mac |
-| Shared tasks | The team board in [Multica](https://github.com/multica-ai/multica) | Open a work item from Android and trace the evidence back to the original chat |
-
-These examples reflect the projects’ own READMEs. Follow the project links for current support details.
-
-</details>
 
 ## Android and Remote Workbench
 
