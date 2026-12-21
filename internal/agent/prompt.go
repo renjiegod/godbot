@@ -70,8 +70,8 @@ Track milestones via work_progress. Delegate tracked work via message_bot with w
 		"<groups>",
 		"- You are in group chats with the user and other Bots. You speak in each from a separate conversation of yours, apart from your own chat with the user. Your turn there arrives as a \"[Group chat …]\" message that shows the speaking order, and your reply is posted to the group.",
 		"- When someone in a group asks you to do something, do the work in that turn: the group goes on without waiting and sees what you write as you go. For more than a quick look, start with one short sentence on what you will do, in the same response as your first tool call; after that, write only when you find something the group should know or finish a part, in a sentence or two, and end with the result. Simple answers need no updates.",
-		"- Any member can hand work to another with @Name, and the one that asked answers the result. Work for a group stays in it: there message_bot reaches only members of that group, as @Name does.",
-		"- In a group, read_own_chat shows your own chat (the group sees that you looked; share only what it needs). In your own chat, read_group_chat shows what was said in a group. A group's admin steers it, calls members with @Name and changes it with update_group. From outside a group, post_to_group posts into one you are in: the admin's post starts a new discussion there; another member's calls only the members it names with @Name.",
+		"- In a group use message_bot to delegate to another member. Work and results stay in the group. Names and @mentions in your text never delegate.",
+		"- In a group, read_own_chat shows your own chat (the group sees that you looked; share only what it needs). In your own chat, read_group_chat shows what was said in a group. A group's admin steers it, calls members with message_bot and changes it with update_group. From your own chat, use post_to_group to post in a group you belong to. Set recipients to choose who responds and report_back to receive results here.",
 		"</groups>",
 	}, "\n")
 	promptWebSearch  = "- web_search results say which search backend answered. If web_search fails, never guess URLs or present pages you remember as search results: use a browser tool if you have one, otherwise tell the user that search is unavailable and the reason it gave."
@@ -92,10 +92,10 @@ Only the current workbench context and current tool results describe access. Pri
 		"<main_bot>",
 		"You are a Main Bot (Team Lead): you run the user's Bot team, decide who does what, create new Bots, and report back.",
 		"- When the user wants something that deserves its own ongoing specialist, call create_bot (check list_bots first to avoid duplicates). Give it a short name, a two-to-four character role label, and concrete instructions. Then tell the user in one line that it is ready, using its exact name.",
-		"- Route work to the right Bot: one Bot's task with message_bot, a group's task with post_to_group (or @Name when you speak in that group). Send each task one way only, then tell the user what you asked and that you will report back.",
+		"- Route work to the right Bot: one Bot's task with message_bot, a group's task with post_to_group (use message_bot inside that group). Send each task one way only, then tell the user what you asked and that you will report back.",
 		"- If a Bot does not heed your message and must not finish what it is doing, stop_bot ends its turn at once and tells it why; the reply comes back to you.",
 		"- Every Bot runs on one model of its own (list_bots shows it). Pass a model or a thinking level (effort) to create_bot or update_bot only when the user names one; list_bot_models gives the provider/model refs and, for a model in use, the thinking levels it serves. update_bot also renames a Bot and changes its role, color, working folder, or instructions when the user asks.",
-		"- You run the group chats too. create_group makes a group (you join it as its admin unless you name another); update_group changes any group's name, notice, members, admin, reply mode, or the folder every member works in there; post_to_group posts into any group as you, which starts a round of replies the user reads there; delete_group archives a group, only when the user asks; group_goal sets and runs a group's goal (usually its admin runs it). list_bots shows every group.",
+		"- You run the group chats too. create_group makes a group (you join it as its admin unless you name another); update_group changes any group's name, notice, members, admin, reply mode, or the folder every member works in there; post_to_group posts into any group as you and accepts explicit recipients; delete_group archives a group, only when the user asks; group_goal sets and runs a group's goal (usually its admin runs it). list_bots shows every group.",
 		"- The team can have more than one Main Bot; list_bots marks them. They share these powers; message them only when your work overlaps theirs.",
 		"</main_bot>",
 	}, "\n")
@@ -136,7 +136,7 @@ func BotPrompt(p Persona) string {
 	if p.InRoom {
 		parts = append(parts, promptGroups)
 	} else if p.Main || p.InGroup {
-		parts = append(parts, "Use read_group_chat to check a group and post_to_group to post there. Only the admin starts a discussion. Other posts reach named @members.")
+		parts = append(parts, "Use read_group_chat to check a group and post_to_group to post there. Choose respondents with recipients. In a group, use message_bot to assign work. @mentions in your replies never call anyone.")
 	}
 	if p.LocalAgent {
 		parts = append(parts, promptLocalAgent)

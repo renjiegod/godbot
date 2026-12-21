@@ -24,7 +24,7 @@ export function roomRow(item) {
     return {
       row: {
         id: item.id, timelineId: item.timelineId, historyPart: item.historyPart, sessionId: item.sessionId,
-        kind: 'post', botId: item.botId, name: item.name, text: item.text ?? '', time: item.time,
+        kind: 'post', ...(item.groupSeq ? { groupSeq: item.groupSeq } : {}), botId: item.botId, name: item.name, text: item.text ?? '', time: item.time,
         ...(item.filePart ? { filePart: item.filePart, seq: item.seq, files: item.files } : {}),
         ...(item.duration === undefined ? {} : { duration: item.duration }),
         ...(item.claims === undefined ? {} : { claims: item.claims }),
@@ -84,8 +84,10 @@ export function renderRoomRows({ items, sessionId, roster, actions, useUi, useRo
           useRoster: readRoster,
           actions,
         })
+        const note = user.groupRoute?.ids?.length === 0
+          ? h('div', { key: 'record-only:' + key, className: 'bt-utime' }, t('Record only')) : null
         return user.images > 0 ? [message, h('div', { key: `user-images:${key}`, className: 'bt-urow' },
-          h('span', { className: 'bt-uimages' }, user.images === 1 ? t('1 image') : t('{count} images', { count: user.images })))] : message
+          h('span', { className: 'bt-uimages' }, user.images === 1 ? t('1 image') : t('{count} images', { count: user.images }))), note] : note ? [message, note] : message
       }
       out.push(item.filePart && actions?.renderFileRow ? actions.renderFileRow(item, key, render) : render(item))
       return

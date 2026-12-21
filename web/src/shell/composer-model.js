@@ -299,11 +299,12 @@ export function submission(draft, { sessionId, running, steerTurn, mode, allowSi
 
 // The `send` payload once attachments are staged. The request id makes a retried send
 // count once (SEM-REQ-006).
-export function sendPayload({ sessionId, text, requestId, mode, expectedTurn, conversationRefs }, imageIds = [], fileIds = []) {
+export function sendPayload({ sessionId, text, requestId, mode, expectedTurn, conversationRefs, groupRecipients }, imageIds = [], fileIds = []) {
   return {
     sessionId,
     text,
     requestId,
+    ...(groupRecipients !== undefined ? { groupRecipients } : {}),
     ...(conversationRefs?.length ? { conversationRefs } : {}),
     ...(mode ? { mode } : {}),
     ...(mode === 'steer' ? { expectedTurn } : {}),

@@ -152,7 +152,28 @@ func (r *Runtime) rpcPrompt(ctx context.Context, args json.RawMessage) team.Repl
 			return team.Failure(turns.CodeBadRequest, "Unsupported prompt content "+block.Type+".")
 		}
 	}
-	err = r.engine.Prompt(ctx, turns.PromptRequest{RequestID: body.Request.RequestID, SessionID: sessionID,
+	var route *turns.GroupRoute
+	if owner := (teamView{r}).Owner(sessionID); owner.Kind == turns.GroupRoom && len(content) > 0 {
+		release, admissionErr := r.beginGroupInput(ctx, owner.RoomID, sessionID, body.Request.RequestID)
+		if admissionErr != nil {
+			return engineFailure(admissionErr)
+		}
+		if release == nil {
+			return team.Success(map[string]any{"accepted": true})
+		}
+		defer release()
+		texts := []string{}
+		for _, b := range content {
+			if b.Type == llm.BlockText {
+				texts = append(texts, b.Text)
+			}
+		}
+		route, err = r.planGroupRoute(ctx, owner.RoomID, strings.Join(texts, "\n"), nil, true)
+		if err != nil {
+			return reply(nil, err)
+		}
+	}
+	err = r.engine.Prompt(ctx, turns.PromptRequest{GroupRoute: route, RequestID: body.Request.RequestID, SessionID: sessionID,
 		Mode: turns.Mode(body.Request.Mode), Content: content, ClientTimeZone: body.Request.ClientTimeZone,
 		OwnerInput: team.RPCCaller(ctx).IsOwner()})
 	if err != nil {
@@ -241,6 +262,19 @@ func (r *Runtime) chatQueueUpdate(ctx context.Context, caller team.Caller, body 
 }
 
 func (r *Runtime) updateQueuedInput(ctx context.Context, sessionID, itemID string, action turns.QueueAction, content []llm.Block, chatOnly bool) team.Reply {
+	if owner := (teamView{r}).Owner(sessionID); action == turns.QueueEdit && owner.Kind == turns.GroupRoom {
+		var texts []string
+		for _, b := range content {
+			texts = append(texts, b.Text)
+		}
+		err := r.engine.EditGroupInput(ctx, sessionID, itemID, content, func() (*turns.GroupRoute, error) {
+			return r.planGroupRoute(ctx, owner.RoomID, strings.Join(texts, "\n"), nil, true)
+		})
+		if err != nil {
+			return engineFailure(err)
+		}
+		return team.Success(object{"accepted": true})
+	}
 	removed := ""
 	if action == turns.QueueRemove {
 		removed = r.queuedWeixinRequest(ctx, sessionID, itemID)

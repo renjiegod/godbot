@@ -289,9 +289,9 @@ func (h *roundsHarness) idle() {
 
 func TestRosterChangesDuringGroupReply(t *testing.T) {
 	for _, tc := range []struct{ name, admin, text, want string }{
-		{"new mention", "B", "@BotC @BotC", "C"},
+		{"text never delegates", "B", "@BotC @BotC", ""},
 		{"former admin", "B", "@all", ""},
-		{"new roster", "A", "@all @BotC", "BC"},
+		{"even the admin cannot broadcast through prose", "A", "@all @BotC", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := newRoundsHarness(t, "admin", "A", "B")
@@ -584,10 +584,7 @@ func (h roomHooks) TouchRoomTurn(id string)                      { h.r.TouchRoom
 func (h roomHooks) WorkRoomTurn(id, tool string)                 { h.r.WorkRoomTurn(id, tool) }
 func (h roomHooks) TouchRoomWaiter(id string)                    { h.r.TouchRoomWaiter(id) }
 func (h roomHooks) FailRoomTurn(id string, f turns.Failure) bool { return h.r.FailRoomTurn(id, f) }
-func (h roomHooks) CallsRoomMember(id string, info turns.Source, text string) bool {
-	return h.r.CallsRoomMember(id, info, text)
-}
-func (h roomHooks) RoomResumed(roomID, botID string) { h.r.RoomResumed(roomID, botID) }
+func (h roomHooks) RoomResumed(roomID, botID string)             { h.r.RoomResumed(roomID, botID) }
 func (h roomHooks) HelperFailed(id, child, reason, helper, closing string) {
 	h.r.HelperFailed(id, child, reason, helper, closing)
 }

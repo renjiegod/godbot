@@ -8,6 +8,7 @@
 // needs there. E0's Web shell parts stay in the G2 suite's go/E0.mjs: its frozen
 // file stops at E0.mjs:16 on the DSH shell's own sidebar (sidebar-paint.mjs:116).
 export const webCases = {
+  'GROUP-ROUTING': { file: 'go/GROUP-ROUTING.mjs', scope: 'web', model: 'none' },
   'BOT-SESSION-ROUTE': { file: 'go/BOT-SESSION-ROUTE.mjs', scope: 'web' },
   'PRIVATE-SECRETS': { file: 'go/PRIVATE-SECRETS.mjs', scope: 'web' },
   'NEW-SESSION': { file: 'cases/NEW-SESSION.mjs', scope: 'full', frozen: 'cases/NEW-SESSION.mjs', model: 'none',

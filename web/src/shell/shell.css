@@ -1108,6 +1108,25 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 /* Keep the action row reachable with a multiline draft and attachments.
    The editor and attachment list scroll independently as space runs out. */
 .gb-cmp-row, .gb-cmp-commandline { flex: none; }
+.gb-recipients {
+  flex: none; min-width: 0; max-height: min(26dvh, 185px); overflow: auto;
+  color: var(--bt-ink-2, var(--dsw-alias-label-secondary)); font-size: 12.5px;
+}
+.gb-recipient-summary, .gb-recipient-options {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+}
+.gb-recipient-toggle {
+  color: inherit; font: inherit; text-align: start; min-height: 26px; padding: 2px 6px;
+  border: 0; background: none; max-width: 100%; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; border-radius: 8px; cursor: pointer;
+}
+.gb-recipient-options { padding-block: 6px; }
+.gb-recipient-options button { overflow-wrap: anywhere; max-width: 100%; }
+.gb-recipient-toggle:hover, .gb-recipient-options button[aria-pressed="true"] {
+  color: var(--bt-accent, #296edb); background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.gb-recipient-options button[aria-pressed="true"]::before { content: '✓ '; }
+
 .gb-cmp-card .gb-cmp-attachments { min-height: 36px; }
 .gb-cmp-card .gb-cmp-feedback { min-height: 20px; overflow-y: auto; }
 

@@ -154,7 +154,7 @@ func (e *Engine) promptLocked(ctx context.Context, req PromptRequest) error {
 		}
 		return nil
 	}
-	source := Source{Kind: KindUser, RPCID: req.RequestID, Principal: req.Principal, ClientTimeZone: req.ClientTimeZone, OwnerInput: req.OwnerInput}
+	source := Source{Kind: KindUser, GroupRoute: req.GroupRoute, RPCID: req.RequestID, Principal: req.Principal, ClientTimeZone: req.ClientTimeZone, OwnerInput: req.OwnerInput}
 	var wake func()
 	if req.Mode == ModeSteer && req.ExpectedTurn > 0 && req.OwnerInput {
 		wake, source.ChatSteer = e.chatSteerLocked(a, req.ExpectedTurn)
@@ -236,7 +236,7 @@ func (e *Engine) placeOf(id string) string {
 // UpdateQueue edits, removes or steers a waiting message (updateQueue,
 // SEM-TURN-014): steer only takes a next-turn message while a turn runs.
 func (e *Engine) UpdateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block) error {
-	return e.updateQueue(ctx, sessionID, itemID, action, content, false)
+	return e.updateQueue(ctx, sessionID, itemID, action, content, false, nil)
 }
 
 // SteerChatInput promotes a row visible in the owner's chat queue. Check the
@@ -247,7 +247,7 @@ func (e *Engine) SteerChatInput(ctx context.Context, sessionID, itemID string) e
 
 // UpdateChatInput changes a row visible in the owner's chat queue.
 func (e *Engine) UpdateChatInput(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block) error {
-	return e.updateQueue(ctx, sessionID, itemID, action, content, true)
+	return e.updateQueue(ctx, sessionID, itemID, action, content, true, nil)
 }
 
 // ChatQueueEditText reads the full text of one editable row. The compact queue
@@ -273,7 +273,35 @@ func (e *Engine) ChatQueueEditText(ctx context.Context, sessionID, itemID string
 	return text.String(), nil
 }
 
-func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block, chatOnly bool) error {
+// EditGroupInput installs text and updated recipients in the same queue edit.
+// A user's explicit choice, including record-only, belongs to this input.
+func (e *Engine) EditGroupInput(ctx context.Context, sessionID, itemID string, content []llm.Block, plan func() (*GroupRoute, error)) error {
+	e.mu.Lock()
+	a, target, at, err := e.findQueuedLocked(ctx, sessionID, itemID, true)
+	var manual bool
+	if err == nil {
+		item := a.queue(target)[at]
+		if e.owner(sessionID).Kind != GroupRoom || target != NextTurn || !IsChatQueueEditable(item) {
+			err = queueItemNotEditable()
+		}
+		route := sourceOf(item).GroupRoute
+		manual = route != nil && route.Reason == "manual"
+	}
+	e.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	var route *GroupRoute
+	if !manual {
+		route, err = plan()
+		if err != nil {
+			return err
+		}
+	}
+	return e.updateQueue(ctx, sessionID, itemID, QueueEdit, content, true, route)
+}
+
+func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, action QueueAction, content []llm.Block, chatOnly bool, route *GroupRoute) error {
 	if action == QueueEdit {
 		for _, block := range content {
 			if block.Type != llm.BlockText {
@@ -301,6 +329,19 @@ func (e *Engine) updateQueue(ctx context.Context, sessionID, itemID string, acti
 	case QueueEdit:
 		if (chatOnly && !IsChatQueueEditable(item)) || hasConversationContext(item) || isPhoneTask(item) {
 			return queueItemNotEditable()
+		}
+		if old := sourceOf(item).GroupRoute; old == nil || old.Reason != "manual" {
+			if old != nil && route == nil {
+				return queueItemNotEditable()
+			}
+			if route != nil {
+				var source map[string]json.RawMessage
+				if json.Unmarshal(item.Source, &source) != nil || source == nil {
+					return queueItemNotEditable()
+				}
+				source["groupRoute"] = mustJSON(route)
+				item.Source = mustJSON(source)
+			}
 		}
 		item.Content = slices.Clone(content)
 		_, err = e.replaceLocked(a, itemID, item)

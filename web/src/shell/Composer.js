@@ -1,5 +1,8 @@
 import { createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { call as callTeam } from '../../../src/client/team-ui/api.js'
+import { GroupRecipients } from './GroupRecipients.js'
+import { useGroupRecipients } from '../../../src/team/group-routing.js'
+import { roomMembers } from '../../../src/client/team-ui/sources.js'
 import { mentionRows } from '../../../src/client/team-ui/at-menu.js'
 import { ApprovalCard } from '../../../src/client/team-ui/member-status.js'
 import { WidgetDock } from '../../../src/client/team-ui/widget-cell.js'
@@ -504,6 +507,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const approvals = useMemo(() => approvalsFor(work, target), [work, target])
   const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
 
+  const group = target.kind === 'room' ? owner : undefined
+  const members = group?.members ? roomMembers(roster, group) : []
+  const recipients = useGroupRecipients(group, members, (draft.text ?? '').trimEnd(), call, t)
+
   // Each conversation keeps its own draft in the box.
   useLayoutEffect(() => {
     const box = boxRef.current
@@ -524,12 +531,13 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     const box = boxRef.current
     if (!quote || disabled || !box) return
     actions.clearQuote(quote.token)
-    const text = quoteLine(quote.text) + drafts.get(draftId).text
+    const prefix = quote.groupSeq && group?.mode === 'smart' ? '↪ #' + quote.groupSeq + '\n' : ''
+    const text = prefix + quoteLine(quote.text) + drafts.get(draftId).text
     drafts.set(draftId, { text })
     writeBox(box, text)
     box.focus()
     placeCaretAtEnd(box)
-  }, [quote, disabled, actions, drafts, draftId])
+  }, [quote, disabled, actions, drafts, draftId, group?.mode])
 
   useEffect(() => {
     if (!note) return undefined
@@ -744,6 +752,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       // Restore the draft unless the user already started another one.
       if (draftEmpty(drafts.get(draftId))) {
         drafts.set(draftId, { ...current, attachments: current.attachments.map(withPreview) })
+        if (request.groupRecipients) recipients.select(request.groupRecipients)
         writeBox(boxRef.current, current.text)
       }
       actions.reportError(error, 'send')
@@ -753,7 +762,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
 
   const submit = async (mode, expectedTurn) => {
-    if (disabled || preparing) return
+    if (disabled || preparing || recipients.busy || recipients.invalid) return
     if (busyRef.current) {
       queuedRef.current = () => { void submitRef.current?.(mode, expectedTurn) }
       return
@@ -795,7 +804,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       return
     }
-    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key), plan.conversationRefs])
+    const groupRecipients = recipients.selected
+    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key), plan.conversationRefs, groupRecipients])
     if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
     const { requestId } = sendAttempt.current
     const entry = {
@@ -817,7 +827,8 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     drafts.clear(draftId)
     writeBox(boxRef.current, '')
     setMenu(null)
-    await send({ ...plan, requestId }, current)
+    recipients.clear()
+    await send({ ...plan, requestId, groupRecipients }, current)
   }
 
   submitRef.current = submit
@@ -917,7 +928,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const empty = draftEmpty(draft)
   const canSteerDraft = !command && draftCanSteer(draft, { running, steerTurn })
   const primaryMode = !running || command || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
-  const sendDisabled = disabled || empty || busy || preparing > 0 || browsing
+  const sendDisabled = disabled || empty || busy || preparing > 0 || browsing || recipients.busy || recipients.invalid
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
   // Once input is in the transcript its turn status distinguishes a stop
@@ -1035,6 +1046,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onCompositionStart: (event) => { composingRef.current = true; event.currentTarget.setAttribute('data-composer-composing', '') },
       onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
     }),
+    recipients.enabled && h(GroupRecipients, { members, recipients, text: draft.text ?? '', disabled: disabled || busy }),
     (note || preparing || sendStatus || retrySend) && h('div', { className: 'gb-cmp-feedback' },
       note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
         : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))

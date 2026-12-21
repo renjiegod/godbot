@@ -1963,6 +1963,13 @@
       "behavior": "Fixed native agents keep their threads at high usage. A terminal overflow can resume the request once in a fresh part. Paired delivery now exercises a working folder change while an input waits.",
       "dataFormat": "The Go host uses existing session segments, overflow reasons and chat receipts. The DSH runtime, stored formats, mobile API and relay protocol are unchanged.",
       "goTask": "GB-798 covers Codex, Claude Code and fixed ACP, preserves automatic ACP and direct model handling, and checks history and queued delivery in NEW-SESSION-HANDOFF and REMOTE-COMPUTERS."
+    },
+    {
+      "delta": "5f0c2916e8ce43acbe76577e1932d61fe8b4a9e8cb198b585f0251acb78c7e17",
+      "contract": "Go rooms expose routingVersion 1, group-route-preview, optional send.groupRecipients and groupRoute receipts. Group-search now has E2E readers. The frozen DSH endpoint set is unchanged.",
+      "behavior": "Owner mentions, quoted replies and scoped work take priority over smart selection. Web and Android can pin recipients or just record a message. Bot text never initiates a handoff. Explicit requests return to the requester.",
+      "dataFormat": "Optional routing metadata stores the selected member IDs, reason and order on queued inputs and group history. Legacy admin auto-routing maps to smart. No relay format changes.",
+      "goTask": "GB-804 checks the Web and Android group picker, delivery history, concurrent retries and paired settings in GROUP-ROUTING and PHONE-GROUP-ROUTING. E9 covers legacy routing and fallback."
     }
   ]
 }

@@ -8,6 +8,7 @@ import type { Bot, Room, TeamState } from '../../connection.ts'
 import { editMentionDraft, mentionBots, mentionWireText, missingBotDirectory, readBotDirectory, type BotDirectory, type SelectedMention } from '../../team/mention-directory.ts'
 import { BotMentionOptions, HighlightedBotInput, useBotMentions } from '../../ui/bot-mentions.tsx'
 import { t } from '../../ui/i18n.ts'
+import { useGroupRecipients, routeLabels } from '../../../godbot/shared/group-routing.js'
 import { ArrowUpIcon, ClockIcon, CloseIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
 import { radius, shadow, type as typeScale, type Palette } from '../../ui/tokens.ts'
 import { addReference, chatDraft, keepChatDraft, type ConversationChoice, type MentionRange } from './conversation-references.ts'
@@ -31,13 +32,15 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: out.uri, mediaType: 'image/jpeg', data: out.base64 ?? '' }
 }
 
-export function Composer({ draftKey, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
+export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
   draftKey: string; loadReferences?: LoadReferences
   name: string; conversation: boolean; running: boolean; canStop: boolean; canAttach: boolean
   bots: Bot[]; room?: Room; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
+  groupQuote?: { text: string }; onQuoted?: (value: undefined) => void
+  routeCall?: (endpoint: string, payload: Record<string, unknown>) => Promise<unknown>
   sendTarget?: ChatSendTarget
   phoneChat?: PhoneChat
-  onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute) => Promise<void>; onStop: () => void; p: Palette
+  onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => Promise<void>; onStop: () => void; p: Palette
 }) {
   const phone = usePhoneChat(phoneChat, p)
   const [draft, setDraft] = useState(() => chatDraft(draftKey))
@@ -46,6 +49,13 @@ export function Composer({ draftKey, phoneChat, loadReferences, name, conversati
   useEffect(() => { if (!loadReferences) setPicker(null) }, [loadReferences])
   const text = draft.text
   const setText = (next: string, inserted?: SelectedMention) => setDraft(current => ({ ...editMentionDraft(current, next, inserted), references: current.references }))
+  const inserted = useRef<typeof groupQuote>(undefined)
+  useEffect(() => {
+    if (!groupQuote || groupQuote === inserted.current) return
+    inserted.current = groupQuote
+    setDraft(current => ({ ...editMentionDraft(current, groupQuote.text + current.text), references: current.references }))
+    onQuoted?.(undefined)
+  }, [groupQuote, onQuoted])
   const [photos, setPhotos] = useState<Photo[]>([])
   const [preparing, setPreparing] = useState(false)
   const [pickError, setPickError] = useState<string | null>(null)
@@ -81,7 +91,8 @@ export function Composer({ draftKey, phoneChat, loadReferences, name, conversati
   const insets = useSafeAreaInsets()
   const bottom = Math.max(insets.bottom, 10)
   const commandWithRefs = draft.references.length > 0 && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())
-  const ready = (text.trim() !== '' || photos.length > 0 || draft.references.length > 0) && !preparing && !commandWithRefs && !phone.busy
+  const r = useGroupRecipients(room, bots, mentionWireText(draft).trim(), routeCall, t)
+  const ready = !r.busy && !r.invalid && (text.trim() !== '' || photos.length > 0 || draft.references.length > 0) && !preparing && !commandWithRefs && !phone.busy
   const delivery = composerSendMode(sendTarget, text, photos.length > 0)
   const showSendMode = ready && delivery !== undefined
   // The message shows in the chat at once; the composer is free for the next one.
@@ -91,7 +102,8 @@ export function Composer({ draftKey, phoneChat, loadReferences, name, conversati
     const message = mentionWireText(draft).trim()
     mentions.close()
     const submit = async (route?: ChatRoute) => {
-      const result = onSend(message, photos, draft.references, mode, route)
+      const result = onSend(message, photos, draft.references, mode, route, r.selected)
+      r.clear()
       // Keep the draft visible through confirmation. A cancelled plan must
       // leave both the message and any references in this chat.
       setDraft(current => current === draft ? { text: '', selections: [], references: [] } : current)
@@ -149,6 +161,42 @@ export function Composer({ draftKey, phoneChat, loadReferences, name, conversati
   return (
     <View style={[conversation && styles.conversationSeat, { marginBottom: bottom }]}>
       {phone.controls}
+      {r.enabled && <View style={{ paddingHorizontal: 6, paddingBottom: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <Pressable accessibilityRole="button" accessibilityState={{ expanded: r.open }} testID="group-recipients"
+            onPress={() => r.setOpen(!r.open)} style={{ flexShrink: 1, minHeight: 36, justifyContent: 'center' }}>
+            <Text style={[typeScale.small, { color: p.ink2 }]} numberOfLines={1}>{t('Recipients')} · {r.caption}{r.open ? ' ▴' : ' ▾'}</Text>
+          </Pressable>
+          {r.route.reason === 'pending' && !!text.trim() && <Pressable accessibilityRole="button" testID="group-preview"
+            disabled={r.busy} accessibilityHint={t('May send this draft to the routing model.')} onPress={() => void r.preview()} hitSlop={5}>
+            <Text style={[typeScale.small, { color: p.accent }]}>{r.busy ? t('Choosing…') : t('Preview recipients')}</Text>
+          </Pressable>}
+          {r.selected && r.route.reason !== 'manual' && <Text style={[typeScale.caption, { color: p.ink2 }]}>
+            {t((routeLabels as Record<string, string>)[r.route.reason] ?? 'Selected recipients')}</Text>}
+          {r.selected && <Pressable accessibilityRole="button" onPress={r.reset} hitSlop={5}>
+            <Text style={[typeScale.small, { color: p.accent }]}>{t('Reset')}</Text></Pressable>}
+        </View>
+        {r.open && <>
+          <ScrollView horizontal keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 6, paddingVertical: 4 }}
+            style={{ flexGrow: 0 }} showsHorizontalScrollIndicator={false}>
+            {bots.map(bot => {
+              const on = r.route.ids.includes(bot.id)
+              return <Pressable key={bot.id} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
+                accessibilityLabel={bot.name} onPress={() => r.toggle(bot.id)}
+                style={[styles.choice, { backgroundColor: on ? p.accent : p.hover }]}>
+                <Text style={[typeScale.small, { color: on ? p.accentInk : p.ink }]}>{on ? '✓ ' : ''}{bot.name}</Text>
+              </Pressable>
+            })}
+          </ScrollView>
+          <View style={{ flexDirection: 'row', gap: 14, alignItems: 'center' }}>
+            <Pressable accessibilityRole="button" style={styles.choice} onPress={() => r.select(bots.map(b => b.id))}><Text style={{ color: p.accent }}>{t('Select all')}</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.choice} onPress={() => r.select([])}><Text style={{ color: p.accent }}>{t('Record only')}</Text></Pressable>
+            <Pressable accessibilityRole="button" style={styles.choice} onPress={() => r.setOpen(false)}><Text style={{ color: p.accent }}>{t('Done')}</Text></Pressable>
+          </View>
+          <Text style={[typeScale.caption, { color: p.ink2 }]}>{t('Your selection overrides mentions for this message.')}</Text>
+        </>}
+        {!!r.failure && <Text accessibilityLiveRegion="polite" style={[typeScale.small, { color: p.danger }]}>{r.failure}</Text>}
+      </View>}
       {pickError !== null ? <Text style={[typeScale.small, { color: p.danger, textAlign: 'center', marginBottom: 4 }]}>{pickError}</Text> : null}
       <View style={[conversation ? styles.conversationCard : [styles.card, { borderRadius: multi ? radius.composerLong : radius.composer }],
         { backgroundColor: p.card, borderColor: conversation && focused ? p.accent : p.line2 }]}>
@@ -209,6 +257,7 @@ const styles = StyleSheet.create({
   conversationAttach: { marginEnd: 'auto', borderRadius: 18 },
   input: { flex: 1, fontSize: 16, lineHeight: 22, paddingTop: 7, paddingBottom: 7, paddingRight: 6, maxHeight: 130 },
   conversationInput: { flex: 0, minHeight: 30, paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 },
+  choice: { paddingHorizontal: 10, minHeight: 40, borderRadius: 14, justifyContent: "center" },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   sendChoice: { minHeight: 44, borderRadius: 22, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
 })

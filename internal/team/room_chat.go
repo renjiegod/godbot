@@ -62,6 +62,9 @@ func roomInput(event object, partID string) object {
 	switch str(source["kind"]) {
 	case "user":
 		item["kind"], item["text"], item["sessionId"] = "user", text, partID
+		if route := obj(source["groupRoute"]); route != nil {
+			item["groupRoute"] = selectKeys(route, "ids", "reason", "ordered")
+		}
 		refs := []object{}
 		for _, block := range objects(data["content"]) {
 			if attachment := obj(block["attachment"]); str(block["type"]) == "image" && attachment != nil {
@@ -115,6 +118,9 @@ func roomReply(reply object, id, partID string) object {
 		return item
 	case "":
 		item["kind"], item["text"], item["sessionId"] = "bot", str(reply["text"]), partID
+		if seq, ok := integer(reply["groupSeq"]); ok {
+			item["groupSeq"] = seq
+		}
 		if duration := reply["duration"]; duration != nil {
 			item["duration"] = duration
 		}

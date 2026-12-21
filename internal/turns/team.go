@@ -198,8 +198,6 @@ type RoomHooks interface {
 	TouchRoomWaiter(exchangeID string)
 	// FailRoomTurn fails the calls waiting on a session; false when none waits.
 	FailRoomTurn(sessionID string, failure Failure) bool
-	// CallsRoomMember reports a reply that calls another member with @Name.
-	CallsRoomMember(sessionID string, info Source, text string) bool
 	// RoomResumed posts the quiet line of a member's work a restart cut and the
 	// engine picks up again.
 	RoomResumed(roomID, botID string)

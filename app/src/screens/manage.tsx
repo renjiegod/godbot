@@ -36,6 +36,7 @@ import { cliStatus, useDiscoveredAgents } from './local-agents.tsx'
 import { LocalUsageContent } from './local-agent-usage.tsx'
 import { MemberWorkSheet } from './chat/member-work.tsx'
 import { workAt, type MemberWorkOpen, type RoomWork } from '../team/member-work.ts'
+import { ROOM_MODES, roomMode, roomModes } from '../../godbot/shared/group-routing.js'
 import { historyCaption, useWorkHistory, useGroupActivity, receiptCaption } from '../../godbot/shared/work-board.js'
 import { workPhrase } from '../ui/phrases.ts'
 
@@ -1134,7 +1135,7 @@ export function NewBot({ navigation }: any) {
 
 // ------------------------------------------------------------ Group settings
 
-const ROOM_MODES: [string, string][] = [['admin', 'Admin leads'], ['everyone', 'Everyone']]
+
 
 // The desktop's group overview (details-drawer.js GroupOverview): members with the
 // admin marked, the goal, who answers, memory and usage. Its gear opens the group settings.
@@ -1251,7 +1252,7 @@ export function GroupDetails({ route, navigation }: any) {
   const bots = team?.bots ?? []
   const members = groupMembers(room, bots)
   const admin = botOf(team, room.admin ?? '')
-  const mode = admin !== undefined ? (room.mode ?? 'admin') : 'everyone'
+  const mode = roomMode(room, admin !== undefined)
   const notice = (room as { notice?: string }).notice
   return (
     <Screen title={room.name}>
@@ -1309,7 +1310,7 @@ export function GroupDetails({ route, navigation }: any) {
           )
         })}
         <DetailTitle text={t('Who answers')} />
-        <Text style={[typeScale.small, { color: p.ink }]}>{mode === 'admin' ? t('Admin leads') : t('Everyone')}</Text>
+        <Text style={[typeScale.small, { color: p.ink }]}>{t(ROOM_MODES.find(([id]) => id === mode)?.[1] ?? 'Everyone')}</Text>
         {team?.memory === false ? null : (
           <>
             <DetailTitle text={t('Memory')} />
@@ -1406,7 +1407,7 @@ export function GroupSettings({ route, navigation }: any) {
   }} />
   const outside = bots.filter(bot => !members.has(bot.id) && !bot.private)
   const hasAdmin = current.some(bot => bot.id === room.admin)
-  const mode = hasAdmin ? (room.mode ?? 'admin') : 'everyone'
+  const mode = roomMode(room, hasAdmin)
   return (
     <Screen title={room.name}>
       <BackRow title={t('Group settings')} onBack={() => navigation.goBack()} />
@@ -1452,9 +1453,20 @@ export function GroupSettings({ route, navigation }: any) {
         </Section>
         <Section label={t('Who answers')}>
           <View style={{ paddingHorizontal: 16, paddingVertical: 12 }}>
-            {!hasAdmin && <Text style={[typeScale.small, { color: p.ink2 }]}>{t('No admin. Everyone answers.')}</Text>}
-            {hasAdmin && <Segmented value={mode} onPick={id => update({ mode: id })}
-              options={ROOM_MODES.map(([id, label]) => ({ id, label: t(label) }))} />}
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {roomModes(room).map(([id, label]) => {
+                const locked = !hasAdmin && (id === 'admin' || id === 'smart')
+                return <Pressable key={id} accessibilityRole="radio" testID={'room-mode-' + id} accessibilityState={{ checked: mode === id, disabled: locked }}
+                  disabled={locked} onPress={() => { if (mode !== id) update({ mode: id }) }}
+                  style={{ width: '48%', minHeight: 42, justifyContent: 'center', alignItems: 'center', borderRadius: 10,
+                    backgroundColor: mode === id ? p.accent : p.hover, opacity: locked ? 0.45 : 1 }}>
+                  <Text style={[typeScale.small, { color: mode === id ? p.accentInk : p.ink }]}>{t(label)}</Text>
+                </Pressable>
+              })}
+            </View>
+            <Text style={[typeScale.small, { color: p.ink2, marginTop: 10 }]}>{t(ROOM_MODES.find(([id]) => id === mode)?.[2] ?? '')}</Text>
+            {!hasAdmin && <Text style={[typeScale.small, { color: p.ink2 }]}>{t('Choose an admin first')}</Text>}
+            {room.routingVersion !== 1 && <Text style={[typeScale.small, { color: p.ink2 }]}>{t('Update the host for smart routing and recipient selection.')}</Text>}
           </View>
         </Section>
         <Section label={t('Danger')}>

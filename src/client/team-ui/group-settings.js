@@ -8,14 +8,11 @@ import { Segmented } from './motion.js'
 import { FolderMenu } from './folder-menu.js'
 import { PermissionPicker } from './permission-picker.js'
 import { t } from './i18n.js'
+import { ROOM_MODES, roomMode, roomModes } from '../../team/group-routing.js'
 
-export const ROOM_MODES = [
-  ['admin', 'Admin leads', 'Plain messages go to the admin, who calls others with @Name.'],
-  ['everyone', 'Everyone', 'Every member answers in turn, admin first.'],
-]
+export { ROOM_MODES }
 
-// Without an admin the host answers as everyone, whatever the stored mode says.
-export const shownMode = (room, roster) => (roster.byId[room.admin] ? room.mode : 'everyone')
+export const shownMode = (room, roster) => roomMode(room, !!roster.byId[room.admin])
 
 export function roomSubtitle(room, roster) {
   const admin = roster.byId[room.admin]
@@ -124,21 +121,22 @@ export function GroupSettingsForm({ room, roster, actions, run, onDeleted }) {
         ? h('div', { className: 'bt-set-hint bt-gs-directory' }, groupAccessHint(members.filter(bot => remoteMember(bot.id)))) : null,
       h('div', { className: 'bt-set-row bt-gs-note' }, h('span', { className: 'bt-set-hint' },
         members.length < 2 ? t('Add a Bot first: a group chat needs at least two.')
-          : admin ? t('{name} leads this group: it can call members with @Name, change the group, and post here.', { name: admin.name })
-            : t('No admin yet. An admin can call members with @Name, change the group, and post here.')))),
+          : admin ? t('{name} can assign work to members, edit this group and post here.', { name: admin.name })
+            : t('No admin yet. An admin can assign work to members, edit this group and post here.')))),
     h(Card, { title: t('Profile') },
       h(Row, { label: t('Name'), hint: t('Leave it empty to name the group after its members.') },
         h(InlineText, { label: t('Group name'), value: room.named ? room.name : '', placeholder: t('Name after members'), maxLength: 60, onSave: name => update({ name }) })),
       h(Row, { label: t('Notice'), hint: t('Every member reads it before speaking in this group.'), stack: true },
         h(InlineText, { label: t('Group notice'), value: room.notice, multiline: true, maxLength: 2000, placeholder: t('Shared instructions every member reads before speaking…'), onSave: notice => update({ notice }) }))),
     h(Card, { title: t('Who answers') },
+      room.routingVersion !== 1 && h('small', { className: 'bt-set-hint' }, t('Update the host for smart routing and recipient selection.')),
       h('div', { className: 'bt-set-row bt-bs-row bt-bs-stack' },
-        h(Segmented, { label: t('Who answers'), value: mode }, ROOM_MODES.map(([id, label]) => h('button', {
-          key: id, type: 'button', 'aria-pressed': mode === id, disabled: id === 'admin' && !admin,
-          title: id === 'admin' && !admin ? t('Choose an admin first') : undefined,
+        h(Segmented, { label: t('Who answers'), value: mode }, roomModes(room).map(([id, label]) => h('button', {
+          key: id, type: 'button', 'aria-pressed': mode === id, disabled: (id === 'smart' || id === 'admin') && !admin,
+          title: (id === 'smart' || id === 'admin') && !admin ? t('Choose an admin first') : undefined,
           onClick: () => { if (mode !== id) void update({ mode: id }) },
         }, t(label)))),
-        h('span', { key: mode, className: 'bt-set-hint bt-veil' }, `${t(modeHint)} ${t('@mentions always pick who answers.')}`))),
+        h('span', { key: mode, className: 'bt-set-hint bt-veil' }, `${t(modeHint)} ${t(room.routingVersion === 1 ? 'Mention a member or choose recipients before sending.' : '@mentions always pick who answers.')}`))),
     h(Card, { title: t('Working folder') },
       h('div', { className: 'bt-set-row bt-bs-row' },
         h('span', { className: 'bt-set-copy' }, h('span', { className: 'bt-bs-label' }, t('Folder'))),

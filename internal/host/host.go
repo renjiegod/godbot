@@ -188,6 +188,7 @@ type Runtime struct {
 	secretStore      secretCache
 	remoteMu         sync.Mutex // serializes agent registration with credential rotation
 	agentSessionsMu  sync.Mutex // serializes Agent archive and removal operations
+	groupInputs      sync.Map   // room ID to in-flight admission completion
 	workbenchSendMu  sync.Mutex // serializes receipt lookup and admission for paired sends
 	// sched is the one scheduler: conversation schedules, routines, GitHub polls
 	// and the automation API (P4.4).

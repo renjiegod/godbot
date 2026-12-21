@@ -172,7 +172,7 @@ func TestP41GroupRounds(t *testing.T) {
 		case strings.Contains(input, "relay-step"):
 			return "Worker did the relay step."
 		case strings.Contains(input, "relay-this"):
-			return "@Worker please take relay-step"
+			return []map[string]any{fakemessages.ToolUse("", "message_bot", map[string]any{"to": "Worker", "message": "please take relay-step", "request_id": "relay-step"})}
 		case strings.Contains(input, "worker-only"):
 			return "Worker answers worker-only."
 		case strings.Contains(input, "plain-question"):
@@ -220,7 +220,7 @@ func TestP41GroupRounds(t *testing.T) {
 	until(t, "the named member answers", func() bool { return hasRow(h.groupRows(room.ID), worker.id, "Worker answers worker-only.") })
 
 	h.call("send", map[string]any{"sessionId": room.ID, "text": "relay-this to the team"}, nil)
-	until(t, "a member's @-call is answered", func() bool { return hasRow(h.groupRows(room.ID), worker.id, "Worker did the relay step.") })
+	until(t, "a member's explicit call is answered", func() bool { return hasRow(h.groupRows(room.ID), worker.id, "Worker did the relay step.") })
 
 	var chat struct {
 		Items []struct {

@@ -139,6 +139,16 @@ Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群�
 - 管理员和主 Bot 可管理目标，成员通过 `group_task` 汇报。阶段验收要求任务均已汇报并提供证据，退回保留原卡。私聊的 `post_to_group` 可选 `report_back`，该轮结束后回传结果和仍在处理的成员。后续迟到的答复在群里可查。
 - 主动互叫每对成员每分钟最多 6 次，一轮最多 32 次自动调用。用户新消息可以继续发起讨论。
 
+## 群聊分发与派工（GB-804）
+
+独立 Go 宿主在团队状态的每个群上提供 `routingVersion: 1`。Web 与 Android 仅对支持该版本的群展示收件人选择和新增模式。DSH 基线维持原有端点，`group-search` 新增端到端测试调用方。
+
+- `mode` 支持 `admin`、`everyone`、`mentions` 和 `smart`。原有管理员模式开启 `godbotAutoRoute` 的群读作 `smart`。智能分发要求本机管理员，撤销管理员后切到 `mentions`，避免扩大接收范围。
+- 所有者可向 `group-route-preview` 传入 `roomId` 和 `text`，仅在 `decide: true` 时允许调用分发模型。返回 `{ids, reason, ordered?}`。仅输入文字时客户端本地估算。预览不会写入群历史或唤醒成员。
+- `send` 的可选字段 `groupRecipients` 是当前群成员 ID 数组。显式选择优先于文本提及，空数组代表仅记录。宿主拒绝重复或离群的成员。省略时优先按用户提及分发，引用中的提及不参与。智能模式再依次检查回复原作者、本群任务负责人和明确追问的前次收件人。模型可选多名成员并行回答、由管理员统筹或仅记录。置信度低于 0.75、无效选择或超时由管理员处理，仅记录需要至少 0.9。
+- 宿主保留用户原文并持久化 `groupRoute`。同一会话按 `requestId` 去重，队列编辑保留手选结果，其他消息重新分发。群历史的 `groupSeq` 可用于引用回复，`group-search` 的讨论结果同时提供 `groupRoute` 和实际 `delivery` 回执。指定处理者不改变群消息的可见范围。
+- Bot 普通正文中的提及不会唤醒成员。群内 `message_bot` 按成员身份派工，拒绝循环，子任务结果先回到直接发起者。同群成员在私聊调用 `post_to_group` 时可用 `recipients` 传入成员名数组，空数组只发帖。需要向原私聊回传结果时设置 `report_back`。两端核对见 `GROUP-ROUTING` 和 `PHONE-GROUP-ROUTING`。
+
 ## Android 手机操控（GB-666）
 
 Go 宿主在团队手机的 `hello` 声明 `phone-control-v1`。本地浏览器所有者通过 `phone-control` 端点使用 `view`、`configure`、`stop`。Android 在校验能力后通过原有加密 link 使用 `control.info`、`control.start`、`control.next`、`control.check`、`control.result`、`control.pause`、`control.resume`、`control.stop`。手机工作台另通过 `phone-plan-v1` 提交一次性计划。双端协商 `phone-agent-v1` 后，单应用授权可用于逐步读屏决策。具体字段见中继仓库的 `docs/protocol.md` 第 16、17 节。

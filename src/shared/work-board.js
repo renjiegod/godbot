@@ -1,5 +1,6 @@
 // Presentation labels and request/refresh handling are shared with the paired Android client.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { routeLabels } from './group-route-labels.js'
 
 export const phaseNames = {
   todo: 'To do',
@@ -485,10 +486,12 @@ const deliveryLabels = {
 }
 
 export function receiptCaption(row, members, t) {
-  return Object.entries(row.delivery ?? {}).map(([id, state]) => {
+  const label = row.groupRoute?.ids?.length === 0 ? 'Record only' : routeLabels[row.groupRoute?.reason]
+  const deliveries = Object.entries(row.delivery ?? {}).map(([id, state]) => {
     const name = members.find(m => m.id === id)?.name ?? t('Former member')
     return name + ' · ' + t(deliveryLabels[state] ?? state)
-  }).join('   ')
+  })
+  return [label && t(label), ...deliveries].filter(Boolean).join('   ')
 }
 
 export function useGroupActivity(call, room, online = true) {

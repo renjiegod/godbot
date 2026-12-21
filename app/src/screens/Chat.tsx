@@ -110,7 +110,7 @@ export function prefetchChat(call: (endpoint: string, payload?: unknown) => Prom
 
 // Messages the phone sent that the chat has not shown back yet, per chat. They live
 // outside the screen so a send keeps going, and stays visible, across chat switches.
-interface Outgoing { item: ChatItem; text: string; references: ConversationChoice[]; photos: Photo[]; sessionId: string; phoneTarget?: 'computer'; delivery?: ChatSendMode; known?: Set<string> }
+interface Outgoing { groupRecipients?: string[]; item: ChatItem; text: string; references: ConversationChoice[]; photos: Photo[]; sessionId: string; phoneTarget?: 'computer'; delivery?: ChatSendMode; known?: Set<string> }
 const outbox = new Map<string, Outgoing[]>()
 const outboxListeners = new Set<() => void>()
 const EMPTY: Outgoing[] = []
@@ -345,9 +345,11 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   // leaves the line as it was.
   const tasks = bot !== undefined ? partTasks(team?.work, sessionId) : []
   const doingBot = bot ?? (roomMember !== undefined ? mentionBots.find(b => b.id === roomMember.botId) : undefined)
-  const doingText = activeTool?.summary ?? activeTool?.name
+  const activity = activeTool?.summary ?? activeTool?.name
     ?? (doing !== undefined ? workPhrase(inlineTool ? { ...doing, tool: inlineTool.name, target: inlineTool.text } : doing)
-      : roomMember !== undefined ? `${doingBot?.name ?? ''} · ${workPhrase(roomMember)}` : '')
+      : roomMember !== undefined ? workPhrase(roomMember) : '')
+  // Keep the member name visible and accessible when a tool replaces the activity text.
+  const doingText = roomMember && doingBot ? `${doingBot.name} · ${activity}` : activity
   const doingNote = activeTool?.summary ? activeTool.name : undefined
   const layout = chatLayout(team?.prefs?.layout, bot !== undefined)
   const conversation = layout === 'conversation'
@@ -357,6 +359,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const inset = conversation ? CONVERSATION_INSET : 12
   const chatWidth = Math.max(0, Math.min(viewportWidth - inset * 2, conversation ? CONVERSATION_WIDTH : viewportWidth))
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
+  const [groupQuote, setGroupQuote] = useState<{ key: string; text: string }>()
   const [menuText, setMenuText] = useState<string | null>(null)
   const [menuItem,setMenuItem]=useState<ChatItem|null>(null)
   const [readerText, setReaderText] = useState<string | null>(null)
@@ -491,6 +494,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       const priorKeys = new Set(keysOf([...(kept?.older ?? []), ...(kept?.page.items ?? [])]))
       const { endpoint, payload } = chatSubmission({ sessionId: entry.sessionId, requestId: localId, text: entry.text,
         ...(entry.phoneTarget ? { phoneTarget: entry.phoneTarget } : {}),
+        ...(entry.groupRecipients !== undefined ? { groupRecipients: entry.groupRecipients } : {}),
         ...(supportsSendMode ? entry.delivery : undefined), ...(images.length > 0 ? { images } : {}) }, entry.references)
       await call(endpoint, payload)
       mark('sending', priorKeys)
@@ -509,7 +513,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const canWriteGoal = !team?.readOnly && (goalOwner?.sessionId === sessionId || goalOwner?.openParts?.some(part => part.sessionId === sessionId) === true)
   const latestKey = useRef(chatKey)
   latestKey.current = chatKey
-  const send = async (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute) => {
+  const send = async (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => {
     if (sessionReadOnly || team?.readOnly) return
     const goal = bot && /^\/goal(?:\s+([\s\S]*))?$/iu.exec(text)
     if (goal && bot) {
@@ -539,7 +543,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       return
     }
     const preview = [text, ...references.map(ref => `↳ ${ref.botName} · ${ref.title}`)].filter(Boolean).join('\n')
-    const entry: Outgoing = { text, references, photos, sessionId, delivery, phoneTarget: route?.phoneTarget, item: { kind: 'user', text: preview,
+    const entry: Outgoing = { text, references, photos, sessionId, delivery, groupRecipients, phoneTarget: route?.phoneTarget, item: { kind: 'user', text: preview,
       local: 'sending', localId, time: Date.now(), ...(photos.length > 0 ? { localImages: photos.map(photo => photo.uri) } : {}) } }
     setOutbox(chatKey, list => [...list, entry])
     // Once the new row is laid out, bring the latest messages into view.
@@ -753,12 +757,17 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       ) : <Composer key={chatKey} name={bot?.name ?? room?.name ?? ''} conversation={conversation} running={running} canStop={canStop}
         phoneChat={bot && !room && !boardPart && computer?.mobileHostDeviceId && (!online || canPlan(hello?.capabilities))
           ? { host: computer.hostDeviceId, hostName: computer.name, botId: bot.id, bot: bot.name, sessionId } : undefined}
-        draftKey={chatKey} loadReferences={bot && !room && online && hello ? loadReferences : undefined}
+        draftKey={chatKey} groupQuote={groupQuote?.key === chatKey ? groupQuote : undefined} onQuoted={setGroupQuote} loadReferences={bot && !room && online && hello ? loadReferences : undefined}
         sendTarget={supportsSendMode && bot !== undefined ? queue : undefined}
-        canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} room={room}
+        canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} room={room} routeCall={call}
         localName={computer?.name || t('This workbench')} sections={team?.sections} loadDirectory={room === undefined && online ? loadMentionDirectory : undefined}
         onSend={send} onStop={stop} p={p} />}
       <Actions visible={menuText !== null} text={menuText ?? ''} p={p}
+        onReply={room?.mode === 'smart' && menuItem?.groupSeq && !team?.readOnly ? () => {
+          const excerpt = (menuText ?? '').replace(/\s+/g, ' ').trim()
+          setGroupQuote({ key: chatKey, text: '↪ #' + menuItem.groupSeq + '\n> ' + excerpt.slice(0, 200) + (excerpt.length > 200 ? '…' : '') + '\n\n' })
+          setMenuText(null)
+        } : undefined}
         onWork={hello?.capabilities.includes('work-board-v1') && !team?.readOnly && menuItem && ['user','bot','post'].includes(menuItem.kind) && (menuItem.seq??menuItem.id)!=null ? ()=>{
           const origin={botId:bot?.id,roomId:room?.id,sessionId:menuItem.sessionId??sessionId,messageId:String(menuItem.seq??menuItem.id),turnId:menuItem.turn}
           navigation.navigate('WorkBoard',{seed:{title:(menuText??'').slice(0,160),origin}});setMenuText(null)

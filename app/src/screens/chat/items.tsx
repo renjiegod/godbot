@@ -25,6 +25,8 @@ export interface FileRef { name: string; bytes?: number; sessionId?: string; att
 export type { SettledQuestionData }
 
 export interface ChatItem {
+  groupSeq?: number
+  groupRoute?: { ids: string[]; reason: string }
   requestId?: string
   id?: string
   kind: 'bot' | 'user' | 'event' | 'answer' | 'view' | 'divider' | 'steps' | 'tool' | 'closed' | 'post' | 'relay' | 'turn-status'
@@ -338,10 +340,12 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
       </View>
     )
     // user-message.js: the time under the bubble, after an IM message's platform tag.
-    return stamp || item.via ? (
+    const recordOnly = item.groupRoute?.ids?.length === 0
+    return stamp || item.via || recordOnly ? (
       <View style={{ alignSelf: 'flex-end', alignItems: 'flex-end', maxWidth }}>
         {bubble}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2, marginRight: 2 }}>
+          {recordOnly && <Text style={[type.caption, { color: p.ink2 }]}>{t('Record only')}</Text>}
           {item.via ? <Text style={[styles.via, { backgroundColor: p.hover, color: p.ink3 }]}>{t('via {platform}', { platform: imPlatform(item.via)?.name ?? item.via })}</Text> : null}
           {stamp ? <Text style={[type.caption, conversation && styles.conversationStamp, { color: conversation ? p.ink2 : p.ink3 }]}>{stamp}</Text> : null}
         </View>
@@ -571,7 +575,7 @@ function useOriginal(sessionId: string, ref: ImageRef | undefined): string | und
 
 // The bottom sheet a long-press opens: copy the source text or read it in a
 // selectable page. ChatView mounts one of each for the whole conversation.
-export function Actions({ visible, text, p, onClose, onSelect,onWork }: { visible: boolean; text: string; p: Palette; onClose: () => void; onSelect: () => void; onWork?:()=>void }) {
+export function Actions({ visible, text, p, onClose, onSelect, onReply, onWork }: { onReply?: () => void; visible: boolean; text: string; p: Palette; onClose: () => void; onSelect: () => void; onWork?:()=>void }) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
@@ -579,6 +583,9 @@ export function Actions({ visible, text, p, onClose, onSelect,onWork }: { visibl
           <Pressable accessibilityRole="button" onPress={async () => { await Clipboard.setStringAsync(text); onClose() }} style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: p.hover }]}>
             <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Copy')}</Text>
           </Pressable>
+          {onReply && <Pressable accessibilityRole="button" onPress={onReply} style={styles.sheetRow}>
+            <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Reply')}</Text>
+          </Pressable>}
           {onWork?<Pressable accessibilityRole="button" onPress={onWork} style={styles.sheetRow}><Text style={[typeScale.settingsRow,{color:p.ink}]}>{t('Create work item from message')}</Text></Pressable>:null}
           <Pressable accessibilityRole="button" onPress={onSelect} style={({ pressed }) => [styles.sheetRow, pressed && { backgroundColor: p.hover }]}>
             <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Select text')}</Text>

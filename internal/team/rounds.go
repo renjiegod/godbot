@@ -7,7 +7,7 @@ package team
 // steers that work and lets the round go on, as does a member that goes on working
 // with tools a little after it started (ROOM_WORK_GRACE_MS) or one that waits for
 // the user's approval. A member that stays silent for ROOM_REPLY_TIMEOUT_MS is
-// left behind. What a member says calls the members it names, and whatever it posts
+// left behind. Only explicit tools call peers. Whatever a member posts
 // after the round moved on is a late reply the round, or a new one, takes in.
 //
 // Everything said in a group goes into its book (ledger/group-<id>.jsonl, the read
@@ -46,7 +46,7 @@ const (
 )
 
 const roomReplyText = "Reply with your message for the group, no name prefix: in a discussion, one or two short messages. When you are asked to do something, call your first tool in the same step as your opening note — if you stop without a tool call, your turn ends and no work runs. The group does not wait for you and sees what you write while you work: say what you will do, write again only when something matters, and end with the result, never a promise to do it later. Reply [PASS] to stay silent when you have nothing new to add or the message is for someone else."
-const roomCalls = `Writing "@Name" calls that member at once, to answer or to do what you ask, as soon as your message is posted: call members before you start on your own part. Members called in one message start together and do not see each other's replies until they post, so when one needs another's result, call the first and ask it to call the next. When a member finishes work you gave it, you answer its result. To only mention a member, write its name without "@".`
+const roomCalls = `To assign a task or ask another member, use message_bot with its exact name, a self-contained message and a request_id. Call once per recipient. Results return in this group. A name or @mention in your reply is display only and never assigns work. Do not delegate a result back to its requester.`
 
 // teamTools are the team's own tools: quick, so calling one is no start of work.
 var teamTools = map[string]bool{}
@@ -133,6 +133,7 @@ type RoundsConfig struct {
 
 // Post is one message a round takes in: the user's, a Bot's post, a greeting.
 type Post struct {
+	Route                      *turns.GroupRoute
 	Targets                    []RoundMember
 	ReportTo, ReportID         string
 	Parent                     int64
@@ -160,6 +161,7 @@ func (p Post) event() bool {
 func (p Post) userPost() bool { return p.BotID == "" && !p.Kickoff && !p.event() }
 
 type slot struct {
+	returned                   bool
 	membershipID               string
 	cancelRemote               context.CancelFunc
 	parents                    []int64
@@ -292,7 +294,7 @@ func (r *Rounds) async(f func()) {
 // --- names and mentions ------------------------------------------------------------
 
 var (
-	literalText    = regexp.MustCompile("```[\\s\\S]*?(?:```|$)|`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*(?:\\s+(?:\"[^\"\\n]*\"|'[^'\\n]*'))?\\)")
+	literalText    = regexp.MustCompile("(?m)^[ \\t]*>[^\\n]*|```[\\s\\S]*?(?:```|$)|`[^`\\n]*`|\\[[^\\]\\n]*\\]\\([^)\\s]*(?:\\s+(?:\"[^\"\\n]*\"|'[^'\\n]*'))?\\)")
 	nameGoesOn     = regexp.MustCompile(`(?i)^(?:[a-z0-9_\-/\\]|\.[a-z0-9_-])`)
 	addressBefore  = regexp.MustCompile(`(?i)[a-z0-9_./]`)
 	allWords       = []string{"all", "everyone", "所有人", "全体"}
@@ -422,28 +424,31 @@ func (r *Rounds) openingCall(room RoundRoom, opener Post) ([]RoundMember, bool) 
 	if opener.GoalCue != "" {
 		return adminOnly(), false
 	}
-	all, named := mentions(opener.Text, everyone)
-	if len(opener.Targets) > 0 {
-		return filterMembers(opener.Targets, func(m RoundMember) bool { return room.has(m.ID) }), false
+	if opener.Route != nil || len(opener.Targets) > 0 {
+		return filterMembers(opener.Targets, func(m RoundMember) bool { return room.has(m.ID) && m.ID != opener.BotID }), opener.Route != nil && opener.Route.Ordered
+	}
+	var all bool
+	var named []RoundMember
+	if opener.BotID == "" {
+		all, named = mentions(opener.Text, everyone)
 	}
 	if opener.userPost() && !all && len(named) == 0 && UnknownAddress(opener.Text, everyone) != "" {
 		return nil, false
 	}
 	found := filterMembers(named, func(m RoundMember) bool { return m.ID != opener.BotID })
 	switch {
-	case all && isAdmin(room, opener.BotID):
-		return members, false
 	case opener.Progress:
-		return found, false
+		return nil, false
 	case opener.Late:
-		if len(found) > 0 {
-			return found, false
-		}
 		return filterMembers(members, func(m RoundMember) bool { return m.ID == opener.AskedBy }), false
 	case opener.Member:
-		return found, false
+		return nil, false
 	case len(found) > 0 && !all:
 		return found, false
+	case !all && room.Mode == "mentions":
+		return nil, false
+	case !all && room.Mode == "smart":
+		return adminOnly(), false
 	case !all && room.Mode == "admin" && admin != nil:
 		return []RoundMember{*admin}, false
 	}
@@ -476,7 +481,7 @@ func (r *Rounds) callIn(rd *round, callees []RoundMember, note, by string, order
 	var last *slot
 	for _, peer := range callees {
 		waiting := slices.IndexFunc(rd.slots, func(s *slot) bool {
-			return s.id == peer.ID && s.status == "waiting" && (by == "" || s.by == "" || s.by == by)
+			return s.id == peer.ID && s.status == "waiting" && s.by == by
 		})
 		moves := waiting < 0 || (ordered && rd.slots[waiting].ordered)
 		var s *slot
@@ -578,7 +583,7 @@ func postsOf(messages []turns.Message) []Post {
 		switch {
 		case m.Role != llm.RoleUser:
 		case s.Kind == turns.KindUser:
-			p := Post{Text: text}
+			p := Post{Text: text, Route: s.GroupRoute}
 			for _, block := range m.Content {
 				switch block.Type {
 				case llm.BlockImage:
@@ -607,7 +612,7 @@ func postsOf(messages []turns.Message) []Post {
 			if _, rest, ok := strings.Cut(text, "\n"); ok && strings.HasPrefix(text, "[Group post from") {
 				text = rest
 			}
-			posts = append(posts, Post{ReportTo: flags.ReportTo, ReportID: flags.ReportID, Parent: flags.Parent, Initiator: s.GodbotInitiator, Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
+			posts = append(posts, Post{Route: s.GroupRoute, ReportTo: flags.ReportTo, ReportID: flags.ReportID, Parent: flags.Parent, Initiator: s.GodbotInitiator, Text: text, BotID: s.SenderSessionID, Name: s.SenderName, Member: flags.Member, Late: flags.Late,
 				Progress: flags.Progress, Quiet: flags.Quiet, Resumed: flags.Resumed, Stopped: flags.Stopped, Done: flags.Done,
 				Failed: flags.Failed, AskedBy: flags.AskedBy, Work: flags.Work})
 		}
@@ -699,7 +704,11 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 		}
 		all, found := mentions(post.Text, r.members(room))
 		note := "new message from the user"
-		if all || len(found) > 0 {
+		if post.Route != nil {
+			if post.Route.Reason == "mention" || post.Route.Reason == "all" {
+				note = "the user mentioned you"
+			}
+		} else if all || len(found) > 0 {
 			note = "the user mentioned you"
 		}
 		if post.GoalCue != "" {
@@ -707,13 +716,16 @@ func (r *Rounds) joinRound(room RoundRoom, rd *round, posts []Post) {
 		}
 		speakers, ordered := r.openingCall(room, post)
 		r.callIn(rd, speakers, note, "", ordered)
-		r.track(rd, parent, speakers)
+		r.track(rd, parent, speakers, "")
 	}
 	rd.wake()
 }
 
 func userLine(post Post) Line {
 	line := Line{"who": "User", "text": post.Text, "session": true}
+	if post.Route != nil {
+		line["groupRoute"] = map[string]any{"ids": post.Route.IDs, "reason": post.Route.Reason, "ordered": post.Route.Ordered}
+	}
 	if parent := ReplySequence(post.Text); parent > 0 {
 		line["parent"] = parent
 	}
@@ -723,7 +735,7 @@ func userLine(post Post) Line {
 	if post.GoalCue != "" {
 		delete(line, "session")
 	}
-	if post.media() && len(post.Targets) > 0 {
+	if post.media() && (post.Route != nil || len(post.Targets) > 0) {
 		values := make([]any, 0, len(post.Targets))
 		for _, m := range post.Targets {
 			values = append(values, m.ID)
@@ -778,28 +790,18 @@ func (r *Rounds) callPost(room RoundRoom, rd *round, sender RoundMember, post Po
 	post.BotID = sender.ID
 	speakers, ordered := r.openingCall(room, post)
 	speakers = filterMembers(speakers, func(m RoundMember) bool { return r.permitted(rd, sender.ID, m) })
-	_, named := mentions(post.Text, r.members(room))
-	var by, rest []RoundMember
-	for _, peer := range speakers {
-		if slices.ContainsFunc(named, func(m RoundMember) bool { return m.ID == peer.ID }) {
-			by = append(by, peer)
-		} else {
-			rest = append(rest, peer)
-		}
-	}
-	note := sender.Name + " mentioned you"
-	restNote := ""
-	if post.Done {
+	var caller, note string
+	if post.Route != nil && post.Route.Reason == "delegate" {
+		caller, note = sender.ID, sender.Name+" assigned this to you"
+	} else if post.Done {
 		note = sender.Name + " finished the work you asked for"
-		restNote = note
 	}
-	r.callIn(rd, by, note, sender.ID, ordered)
-	r.callIn(rd, rest, restNote, "", ordered)
+	r.callIn(rd, speakers, note, caller, ordered)
 	parent := post.Parent
 	if parent == 0 {
 		parent = r.cfg.Store.Seq(room.ID)
 	}
-	r.track(rd, parent, speakers)
+	r.track(rd, parent, speakers, caller)
 }
 
 // startRound runs a round in the group (groups.js startRound). Called with r.mu held.
@@ -865,7 +867,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	}
 	rd.reporting = opener.ReportTo != ""
 	speakers, ordered := r.openingCall(room, opener)
-	if opener.Late || opener.Progress || opener.Done {
+	if opener.Late || opener.Progress || opener.Done || (opener.Route != nil && opener.Route.Reason == "delegate") {
 		speakers = filterMembers(speakers, func(m RoundMember) bool { return r.permitted(rd, opener.BotID, m) })
 	}
 	for _, m := range opener.Targets {
@@ -873,7 +875,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 			r.receipt(room.ID, rd.startSeq, m.ID, "left")
 		}
 	}
-	_, named := mentions(opener.Text, r.members(room))
+	delegated := opener.Route != nil && opener.Route.Reason == "delegate"
 	rd.kickoff = opener.Kickoff
 	rd.userMessage = slices.ContainsFunc(posts, Post.userPost)
 	if opener.userPost() && opener.GoalCue == "" {
@@ -890,7 +892,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	if draft && admin != nil && !slices.ContainsFunc(speakers, func(m RoundMember) bool { return m.ID == admin.ID }) {
 		speakers = append(speakers, *admin)
 	}
-	if opener.BotID == "" && !opener.Kickoff && opener.GoalCue == "" && room.Mode == "admin" && admin != nil && len(speakers) == 1 && speakers[0].ID == admin.ID {
+	if opener.BotID == "" && !opener.Kickoff && opener.GoalCue == "" && (room.Mode == "admin" || room.Mode == "smart") && admin != nil && len(speakers) == 1 && speakers[0].ID == admin.ID {
 		rd.soleAdmin = admin
 	}
 	rd.batches = 1
@@ -904,7 +906,7 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 		} else if draft && isAdmin(room, m.ID) {
 			s.note = roomGoalCueNote("draft")
 		}
-		if opener.BotID != "" && slices.ContainsFunc(named, func(n RoundMember) bool { return n.ID == m.ID }) {
+		if opener.BotID != "" && delegated {
 			s.by = opener.BotID
 		}
 		if opener.Done {
@@ -929,7 +931,11 @@ func (r *Rounds) runRoundFrom(room RoundRoom, rd *round, posts []Post) {
 	if opener.Parent > 0 {
 		parent = opener.Parent
 	}
-	r.track(rd, parent, speakers)
+	caller := ""
+	if delegated {
+		caller = opener.BotID
+	}
+	r.track(rd, parent, speakers, caller)
 	from := rd.startSeq
 	r.mu.Unlock()
 
@@ -1013,6 +1019,10 @@ func (r *Rounds) runRound(roomID string, rd *round) {
 			})
 		}
 		waiting := slices.ContainsFunc(rd.slots, func(s *slot) bool { return s.status == "waiting" })
+		if rd.turns == 0 && !waiting && ok && r.returnDelegations(room, rd) {
+			r.mu.Unlock()
+			continue
+		}
 		if rd.turns == 0 && (!waiting || !ok) {
 			rd.closed = true
 			r.mu.Unlock()
@@ -1100,14 +1110,12 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		note = "your turn"
 	}
 	startedAt := r.now()
-	var said []string
-	called := map[string]bool{}
-	res := r.roomTurn(room, member, sessionID, rd, s, seenAt, text, images, files, note, func(line string) {
+	var spoke bool
+	res := r.roomTurn(room, member, sessionID, rd, s, seenAt, text, images, files, note, func(string) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		if current, sender, ok := r.memberIn(sessionID, turns.Source{}); ok && current.ID == room.ID && sender.ID == member.ID {
-			said = append(said, line)
-			r.callFrom(current, rd, sender, line, called, s.parent())
+			spoke = true
 		}
 	})
 	// The turn that answered (or still runs), for the line's process.
@@ -1121,11 +1129,11 @@ func (r *Rounds) memberTurn(room RoundRoom, rd *round, s *slot) {
 		s.status = "left"
 		return
 	}
-	r.finishMemberTurn(current, sender, rd, s, startedAt, res, work, len(said) > 0, called)
+	r.finishMemberTurn(current, sender, rd, s, startedAt, res, work, spoke)
 }
 
 // finishMemberTurn records the visible result and any follow-up calls while holding r.mu.
-func (r *Rounds) finishMemberTurn(room RoundRoom, member RoundMember, rd *round, s *slot, startedAt int64, res reply, work map[string]any, spoke bool, called map[string]bool) {
+func (r *Rounds) finishMemberTurn(room RoundRoom, member RoundMember, rd *round, s *slot, startedAt int64, res reply, work map[string]any, spoke bool) {
 	switch {
 	case res.failure != nil:
 		s.status = "failed"
@@ -1149,7 +1157,7 @@ func (r *Rounds) finishMemberTurn(room RoundRoom, member RoundMember, rd *round,
 			s.status, s.answer = "left", ""
 			return
 		}
-		r.callFrom(room, rd, member, final, called, s.parent())
+
 	case res.text != nil && r.hasWorkspaceReview(work):
 		// A member can write files and finish without a final answer. Its completion
 		// line opens the change review and wakes an offline phone.
@@ -1342,37 +1350,6 @@ func (r *Rounds) waitersOf(sessionID string, owner func(string) (string, string)
 	return out
 }
 
-// callFrom calls the members a member's message names; the admin's "@all" calls
-// everyone. Called with r.mu held.
-func (r *Rounds) callFrom(room RoundRoom, rd *round, member RoundMember, text string, called map[string]bool, parent int64) {
-	everyone := r.members(room)
-	all, named := mentions(text, everyone)
-	var callees []RoundMember
-	for _, m := range named {
-		if m.ID != member.ID {
-			callees = append(callees, m)
-		}
-	}
-	if isAdmin(room, member.ID) && all {
-		for _, m := range everyone {
-			if m.ID != member.ID && !slices.ContainsFunc(callees, func(c RoundMember) bool { return c.ID == m.ID }) {
-				callees = append(callees, m)
-			}
-		}
-	}
-	callees = filterMembers(callees, func(m RoundMember) bool { return !called[m.ID] && r.permitted(rd, member.ID, m) })
-	for _, m := range callees {
-		called[m.ID] = true
-	}
-	if len(callees) == 0 || rd.closed {
-		return
-	}
-	r.callIn(rd, callees, member.Name+" mentioned you", member.ID, false)
-	r.track(rd, parent, callees)
-}
-
-// --- the member prompt ------------------------------------------------------------------
-
 func speakerOf(line Line) string {
 	who, _ := line["who"].(string)
 	if line["botId"] != nil && slices.Contains([]string{"user", "you"}, strings.ToLower(strings.TrimSpace(who))) {
@@ -1391,7 +1368,7 @@ func noticeLine(line Line) string {
 		if who == "" {
 			who = "The admin"
 		}
-		return who + " did not answer or call anyone; call a member with @Name."
+		return who + " did not answer or delegate. The user can call a member with @Name."
 	case "failed":
 		return strings.Join(names, " and ") + " stopped: its model call failed (" + str(line["detail"]) + "). What it was doing here is not finished; the user can switch its model in its settings or ask it to go on."
 	case "helper-failed":
@@ -1474,10 +1451,10 @@ func slotLabel(s, self *slot) string {
 
 func adminNote(room RoundRoom) string {
 	parts := []string{"You are this group's admin."}
-	if room.Mode == "admin" {
-		parts = append(parts, "Plain messages come to you first: answer them, or call the members who should answer with @Name.")
+	if room.Mode == "admin" || room.Mode == "smart" {
+		parts = append(parts, "Answer directly or use message_bot to assign parts to the members who should handle them.")
 	}
-	parts = append(parts, `"@all" calls every member. When the user asks, change the group with update_group.`)
+	parts = append(parts, "When the user asks, change the group with update_group.")
 	return strings.Join(parts, " ")
 }
 
@@ -1517,7 +1494,7 @@ func (r *Rounds) roomPrompt(room RoundRoom, member RoundMember, rd *round, s *sl
 		if r.cfg.Language != nil && r.cfg.Language() != "" {
 			language = r.cfg.Language()
 		}
-		kickoff := "The user just created this group and has not written yet. Greet the user in one short message and ask what they want this group to work on. Do not call members with @ yet, and do not reply [PASS]. No name prefix. Write in " + language + "."
+		kickoff := "The user just created this group and has not written yet. Greet the user in one short message and ask what they want this group to work on. Do not assign any tasks yet, and do not reply [PASS]. No name prefix. Write in " + language + "."
 		return joinNonEmpty([]string{members, notice, admin, kickoff}), nil, nil
 	}
 	lines := r.unseen(room.ID, member.ID)
@@ -1556,7 +1533,7 @@ func (r *Rounds) roomPrompt(room RoundRoom, member RoundMember, rd *round, s *sl
 	parts = append(parts, roomReplyText)
 	var images, files []json.RawMessage
 	for _, line := range append(earlier, current...) {
-		if targets := stringsOf(line["mediaTargets"]); len(targets) > 0 && !slices.Contains(targets, member.ID) {
+		if targets, restricted := line["mediaTargets"]; restricted && !slices.Contains(stringsOf(targets), member.ID) {
 			continue
 		}
 		images = append(images, rawList(line["images"])...)

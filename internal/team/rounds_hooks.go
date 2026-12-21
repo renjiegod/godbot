@@ -110,24 +110,6 @@ func (r *Rounds) YieldRoomTurn(sessionID string) {
 	}
 }
 
-// CallsRoomMember reports a reply that calls another member.
-func (r *Rounds) CallsRoomMember(sessionID string, info turns.Source, text string) bool {
-	room, member, ok := r.memberIn(sessionID, info)
-	if !ok {
-		return false
-	}
-	all, named := mentions(stripOwnName(member.Name, text), r.members(room))
-	if all && isAdmin(room, member.ID) {
-		return true
-	}
-	for _, m := range named {
-		if m.ID != member.ID {
-			return true
-		}
-	}
-	return false
-}
-
 // RoomResumed posts that a member picks up work a restart cut.
 func (r *Rounds) RoomResumed(roomID, botID string) {
 	room, ok := r.cfg.Store.Room(roomID)
@@ -210,20 +192,20 @@ func (r *Rounds) RoomStepText(sessionID string, info turns.Source, raw string, f
 		w.say(text)
 		return
 	}
-	calls := r.CallsRoomMember(sessionID, info, text)
+
 	r.mu.Lock()
 	running := r.running[room.ID]
 	r.mu.Unlock()
 	work := r.workOf(sessionID)
-	if !calls && running != nil {
+	if running != nil {
 		r.cfg.Store.Say(room.ID, withWork(Line{"parent": info.GroupParent, "who": member.Name, "botId": member.ID, "text": text}, work))
 		return
 	}
-	r.postToRoom(room, member, Post{Parent: info.GroupParent, Text: text, Progress: true, Quiet: !calls, Work: work})
+	r.postToRoom(room, member, Post{Parent: info.GroupParent, Text: text, Progress: true, Quiet: true, Work: work})
 }
 
 // LateRoomReply posts what a member's turn ended with after its round moved on:
-// the member that asked for it, and anyone it names, answer it.
+// only the member that asked for it answers it.
 func (r *Rounds) LateRoomReply(sessionID string, info turns.Source, text string, shown bool, _ int) {
 	room, member, ok := r.memberIn(sessionID, info)
 	if !ok {
@@ -284,6 +266,11 @@ func (r *Rounds) postToRoom(room RoundRoom, sender RoundMember, post Post) {
 // QueuePost uses the room session so the post has a durable inbox entry and
 // a relay anchor. Tool callers must see an enqueue failure before reporting success.
 func (r *Rounds) QueuePost(ctx context.Context, room RoundRoom, sender RoundMember, post Post) error {
+	followup := r.roomFollowup(room, sender, post)
+	return r.cfg.Engine.Followup(ctx, followup.SessionID, followup.Message)
+}
+
+func (r *Rounds) roomFollowup(room RoundRoom, sender RoundMember, post Post) *turns.RoomFollowup {
 	source := map[string]any{"reportTo": post.ReportTo, "reportID": post.ReportID, "parent": post.Parent, "kind": turns.KindBot, "form": "relay", "role": "post", "exchangeId": r.cfg.NewID(), "senderName": sender.Name,
 		"senderSessionId": sender.ID, "roomId": room.ID}
 	for key, on := range map[string]bool{"member": post.Member, "late": post.Late, "progress": post.Progress, "quiet": post.Quiet,
@@ -291,6 +278,9 @@ func (r *Rounds) QueuePost(ctx context.Context, room RoundRoom, sender RoundMemb
 		if on {
 			source[key] = true
 		}
+	}
+	if post.Route != nil {
+		source["groupRoute"] = post.Route
 	}
 	if post.Initiator != nil {
 		source["godbotInitiator"] = post.Initiator
@@ -310,7 +300,7 @@ func (r *Rounds) QueuePost(ctx context.Context, room RoundRoom, sender RoundMemb
 		content = append(content, llm.Block{Type: llm.BlockFile, Attachment: file})
 	}
 	m := turns.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: content, Source: raw}
-	return r.cfg.Engine.Followup(ctx, room.Session, m)
+	return &turns.RoomFollowup{SessionID: room.Session, Message: m}
 }
 
 // Greet opens a new group with its admin asking what the group is for.

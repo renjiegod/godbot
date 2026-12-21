@@ -171,7 +171,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
       return after(call('side-close', { chatId }))
     },
     closePanel: (id) => { ui.set(state => (state.details && (id === undefined || state.details === id) ? { ...state, details: null, view: 'details', renaming: false, tab: null, side: null, work: null } : state)) },
-    quote: (sessionId, text) => ui.set(state => ({ ...state, quote: { sessionId, text, token: Date.now() } })),
+    quote: (sessionId, text, groupSeq) => ui.set(state => ({ ...state, quote: { sessionId, text, groupSeq, token: Date.now() } })),
     // A long paste becomes a card; its text stays here until it goes back into the box.
     addPaste: (sessionId, text, name) => {
       pastes += 1
