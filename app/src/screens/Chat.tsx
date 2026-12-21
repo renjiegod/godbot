@@ -345,9 +345,11 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   // leaves the line as it was.
   const tasks = bot !== undefined ? partTasks(team?.work, sessionId) : []
   const doingBot = bot ?? (roomMember !== undefined ? mentionBots.find(b => b.id === roomMember.botId) : undefined)
-  const doingText = activeTool?.summary ?? activeTool?.name
+  const activity = activeTool?.summary ?? activeTool?.name
     ?? (doing !== undefined ? workPhrase(inlineTool ? { ...doing, tool: inlineTool.name, target: inlineTool.text } : doing)
-      : roomMember !== undefined ? `${doingBot?.name ?? ''} · ${workPhrase(roomMember)}` : '')
+      : roomMember !== undefined ? workPhrase(roomMember) : '')
+  // Keep the member name visible and accessible when a tool replaces the activity text.
+  const doingText = roomMember && doingBot ? `${doingBot.name} · ${activity}` : activity
   const doingNote = activeTool?.summary ? activeTool.name : undefined
   const layout = chatLayout(team?.prefs?.layout, bot !== undefined)
   const conversation = layout === 'conversation'

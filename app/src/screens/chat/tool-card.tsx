@@ -73,7 +73,9 @@ export function ToolCard({ item, p, conversation, open, onToggle, scope, onOpenB
   const preview = targets.length > 1 ? t('{count} agents', { count: targets.length })
     : [targets[0]?.path, targetStatus].filter(Boolean).join(' · ')
   const subtitle = preview || text
-  const showStatus = label !== targetStatus && !(status === 'completed' && (targetStatus || (conversation && !open)))
+  // Compact rows omit the visible Done badge. Screen readers still need the outcome.
+  const describeStatus = label !== targetStatus && !(status === 'completed' && targetStatus)
+  const showStatus = describeStatus && !(status === 'completed' && conversation && !open)
   const heading = <>
     <Text numberOfLines={conversation && !open ? 1 : undefined}
       style={[typeScale.small, styles.target, { color: conversation ? p.ink2 : p.ink, fontWeight: conversation ? '500' : '600' }]}>{title}</Text>
@@ -89,7 +91,7 @@ export function ToolCard({ item, p, conversation, open, onToggle, scope, onOpenB
   const headingStyle = [styles.heading, conversation && styles.inlineHeading, linked ? styles.workHeading : undefined]
   const callHeading = canOpen
     ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-        accessibilityLabel={[title, subtitle, showStatus ? label : ''].filter(Boolean).join(', ')}
+        accessibilityLabel={[title, subtitle, describeStatus ? label : ''].filter(Boolean).join(', ')}
         style={({ pressed }) => [...headingStyle, pressed && { backgroundColor: p.hover }]} onPress={onToggle}>{heading}</Pressable>
     : <View style={headingStyle}>{heading}</View>
   return <View style={conversation ? undefined : [styles.card, { borderColor: p.line2 }]}>
