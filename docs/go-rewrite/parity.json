@@ -2054,6 +2054,13 @@
       "behavior": "The rebuilt client can stop waiting for the first unconfirmed message while keeping subsequent deliveries in order. It retains scheduled event rendering in chat.",
       "dataFormat": "The merge introduces no additional protocol or storage changes.",
       "goTask": "GB-837 and GB-834 cover the combined Go inbox, workbench controls, Web chat and Android deliveries."
+    },
+    {
+      "delta": "1431fd8cdd29122db7fb9172a34ff50455389efa1a66ea1cd1d5423f0bc4499b",
+      "contract": "The shared sidebar update notice uses existing update-check, install and restart endpoints without altering protocol, host endpoints or persisted state.",
+      "behavior": "The wide sidebar update banner stays compact without inline release notes or multi-line active work lists, while the details popover opens beside the sidebar on desktop (or within viewport bounds on narrow screens) with full release notes and active work breakdown.",
+      "dataFormat": "No persistent, wire or contract format changes.",
+      "goTask": "GB-849 verifies compact banner geometry, non-occluding popover positioning across desktop, resized sidebar and mobile layouts, and light/dark contrast in web/test/update-notice.test.mjs and web/test/update-notice-browser.mjs."
     }
   ]
 }

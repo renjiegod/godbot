@@ -41299,7 +41299,12 @@ function dshHint(dsh, shown) {
   if (shown) return t("DSH {version} is available", { version: dsh.verified });
   return t("Version {version}", { version: dsh.current });
 }
-function RestartDshButton({ update, actions, className }) {
+function workItemText(item, standalone) {
+  const actor = item.bot ?? (standalone ? "Godbot" : t("DSH conversation"));
+  const state = item.kind === "terminal" || item.kind === "terminals" ? t("Native terminal open") : item.kind === "background" ? t("{count} background tasks", { count: item.count }) : item.turn !== void 0 ? t("Turn {turn} in progress", { turn: item.turn }) : t("Working");
+  return { actor, state };
+}
+function RestartDshButton({ update, actions, className, compact: compact3 = false }) {
   const phase = update.restart?.phase;
   const pending = phase === "restarting";
   const waiting2 = phase === "waiting";
@@ -41320,6 +41325,50 @@ function RestartDshButton({ update, actions, className }) {
     "aria-live": "polite",
     onClick: canRestartNow ? restartNow : () => actions.restartDsh()
   }, pending ? restarting : restart);
+  const buttons = (0, import_react50.createElement)(
+    "div",
+    { className: "bt-restart-buttons" },
+    waiting2 ? (0, import_react50.createElement)("button", {
+      type: "button",
+      className: "bt-soft bt-soft-sm",
+      disabled: update.restartSubmitting,
+      onClick: actions.cancelDshRestart
+    }, t("Cancel scheduled restart")) : canRestartNow && update.mode === "auto" ? null : (0, import_react50.createElement)(
+      "button",
+      { type: "button", className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
+      t("Restart when work finishes")
+    ),
+    canRestartNow || work.length && update.canInterruptRestart !== false ? (0, import_react50.createElement)("button", {
+      type: "button",
+      className: "bt-soft bt-soft-sm bt-restart-interrupt",
+      disabled: update.restartSubmitting,
+      onClick: restartNow
+    }, work.length ? t("Interrupt work and restart now") : restart) : null
+  );
+  if (compact3) {
+    const details = work.map((item) => {
+      const { actor, state } = workItemText(item, standalone);
+      return `${actor} · ${state}`;
+    });
+    const statusText6 = waiting2 ? t("Waiting for work to finish before restarting.") : work.length === 1 ? details[0] : t("{count} running", { count: work.length });
+    const statusTitle = waiting2 ? [t("Waiting for work to finish before restarting."), ...details].join("\n") : details.join("\n");
+    return (0, import_react50.createElement)(
+      "div",
+      { className: "bt-restart-options bt-restart-compact" },
+      (0, import_react50.createElement)(
+        "span",
+        {
+          className: "bt-restart-compact-status",
+          role: waiting2 ? "status" : void 0,
+          "data-waiting": waiting2 ? "" : void 0,
+          title: statusTitle
+        },
+        (0, import_react50.createElement)("span", { className: "bt-restart-dot", "aria-hidden": true }),
+        (0, import_react50.createElement)("span", { className: "bt-restart-compact-text" }, statusText6)
+      ),
+      buttons
+    );
+  }
   return (0, import_react50.createElement)(
     "div",
     { className: "bt-restart-options" },
@@ -41327,34 +41376,12 @@ function RestartDshButton({ update, actions, className }) {
     work.length ? (0, import_react50.createElement)(
       "ul",
       { "aria-label": t(standalone ? "Working" : "Work affected by restarting DSH") },
-      work.map((item) => (0, import_react50.createElement)(
-        "li",
-        { key: `${item.sessionId}:${item.kind}` },
-        (0, import_react50.createElement)("strong", null, item.bot ?? (standalone ? "Godbot" : t("DSH conversation"))),
-        " · ",
-        item.kind === "terminal" || item.kind === "terminals" ? t("Native terminal open") : item.kind === "background" ? t("{count} background tasks", { count: item.count }) : item.turn !== void 0 ? t("Turn {turn} in progress", { turn: item.turn }) : t("Working")
-      ))
+      work.map((item) => {
+        const { actor, state } = workItemText(item, standalone);
+        return (0, import_react50.createElement)("li", { key: `${item.sessionId}:${item.kind}` }, (0, import_react50.createElement)("strong", null, actor), " · ", state);
+      })
     ) : null,
-    (0, import_react50.createElement)(
-      "div",
-      { className: "bt-restart-buttons" },
-      waiting2 ? (0, import_react50.createElement)("button", {
-        type: "button",
-        className: "bt-soft bt-soft-sm",
-        disabled: update.restartSubmitting,
-        onClick: actions.cancelDshRestart
-      }, t("Cancel scheduled restart")) : canRestartNow && update.mode === "auto" ? null : (0, import_react50.createElement)(
-        "button",
-        { type: "button", className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
-        t("Restart when work finishes")
-      ),
-      canRestartNow || work.length && update.canInterruptRestart !== false ? (0, import_react50.createElement)("button", {
-        type: "button",
-        className: "bt-soft bt-soft-sm bt-restart-interrupt",
-        disabled: update.restartSubmitting,
-        onClick: restartNow
-      }, work.length ? t("Interrupt work and restart now") : restart) : null
-    )
+    buttons
   );
 }
 function AboutPage({ useUpdate, actions, run: run2, Section: Section3, Row: Row4 }) {
@@ -41462,6 +41489,12 @@ var init_about = __esm({
     linkProps = (href) => ({ className: "bt-soft bt-soft-sm bt-about-link", href, target: "_blank", rel: "noopener noreferrer" });
     ABOUT_CSS = `
 .bt-restart-options{display:grid;gap:8px;min-width:0;max-width:100%;font-size:12px}
+.bt-restart-compact{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 6px}
+.bt-restart-compact-status{display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1 1 68px;font-size:11.5px;line-height:16px;color:var(--bt-ink-2)}
+.bt-restart-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-green,#00c972)}
+.bt-restart-compact-status[data-waiting] .bt-restart-dot{background:var(--bt-star,#ff9800)}
+.bt-restart-compact-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-restart-compact>.bt-restart-buttons{margin-left:auto}
 .bt-update-actions>.bt-restart-options{flex:1 1 100%}
 .bt-restart-options ul{display:grid;gap:4px;margin:0;padding-inline-start:18px;overflow-wrap:anywhere;max-height:128px;overflow:auto}
 .bt-restart-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
@@ -61858,19 +61891,53 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const dshPhase = dsh?.phase ?? "idle";
   const dshRow = showsDshRow(dsh, update?.app);
   const showGodbot = update?.available || phase !== "idle";
-  const notes = showGodbot && update?.notes ? update.notes.split("\n") : [];
+  const notes = showGodbot && update?.notes ? update.notes.split("\n").filter((line) => line.trim() !== "") : [];
   const canRestart = update?.canRestartDsh || Boolean(update?.restart?.phase);
   const inlineRestart = wide && update?.source === "archive" && canRestart;
   const restartError = update?.restartError ?? (update?.restart?.error ? hostText(update.restart.error) : "");
   const tick = useViewport(open);
   (0, import_react52.useLayoutEffect)(() => {
-    if (!open) return;
+    if (!open) return void 0;
     const anchor = wide ? button16.current?.closest(".bt-update-banner") : button16.current;
-    const rect = anchor?.getBoundingClientRect();
-    if (!rect) return;
-    const width = Math.min(wide ? 280 : 360, window.innerWidth - 16);
-    const top = rect.bottom + 6;
-    setBox({ width, top, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), maxHeight: window.innerHeight - top - 8 });
+    const leftCol = button16.current?.closest(".bt-leftcol");
+    const place = () => {
+      const rect = anchor?.getBoundingClientRect();
+      if (!rect) return;
+      const colRect = leftCol?.getBoundingClientRect();
+      const isDrawer = leftCol?.getAttribute("data-left") === "drawer";
+      const margin2 = 12;
+      const gap = 10;
+      const preferredWidth = 340;
+      const rightEdge = colRect ? Math.max(colRect.right, rect.right) : rect.right;
+      const spaceRight = window.innerWidth - rightEdge - gap - margin2;
+      if (!isDrawer && spaceRight >= 260) {
+        const width2 = Math.min(preferredWidth, spaceRight);
+        const top2 = Math.max(margin2, Math.min(rect.top, Math.max(margin2, window.innerHeight - 200)));
+        setBox({
+          width: width2,
+          top: top2,
+          left: rightEdge + gap,
+          maxHeight: Math.max(140, window.innerHeight - top2 - margin2)
+        });
+        return;
+      }
+      const width = Math.min(preferredWidth, window.innerWidth - 16);
+      const belowTop = rect.bottom + 6;
+      const spaceBelow = window.innerHeight - belowTop - margin2;
+      const top = spaceBelow >= 160 ? belowTop : Math.max(margin2, window.innerHeight - 220 - margin2);
+      setBox({
+        width,
+        top,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+        maxHeight: Math.max(140, window.innerHeight - top - margin2)
+      });
+    };
+    place();
+    if (typeof ResizeObserver !== "function") return void 0;
+    const observer = new ResizeObserver(place);
+    if (anchor) observer.observe(anchor);
+    if (leftCol && leftCol !== anchor) observer.observe(leftCol);
+    return () => observer.disconnect();
   }, [open, tick, wide, phase, update?.notes, inlineRestart, update?.restart, restartError]);
   if (!update?.available && !dshRow && phase === "idle" && dshPhase === "idle") return null;
   const cloudPhase = phase === "installing" || dshPhase === "installing" ? "installing" : phase !== "idle" ? phase : dshPhase;
@@ -61896,6 +61963,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const message2 = error || (phase === "failed" ? update.error : "");
   const dshMessage = dshError || (dshPhase === "failed" ? dsh?.error : "");
   const restartControl = (0, import_react52.createElement)(RestartDshButton, { update, actions, className: "bt-update-go" });
+  const compactRestartControl = (0, import_react52.createElement)(RestartDshButton, { update, actions, className: "bt-update-go", compact: true });
   const restartAlert = restartError ? (0, import_react52.createElement)("div", { className: "bt-update-error", role: "alert" }, restartError) : null;
   const dshText = dshPhase === "installed" ? t("Restart DSH to start using DSH {version}.", { version: dsh.installed ?? dsh.verified }) : dsh?.available === false && dsh?.blockedBy ? t("Update Godbot {version} first.", { version: dsh.blockedBy }) : t("You have {version}.", { version: dsh?.current });
   const trigger = (0, import_react52.createElement)(
@@ -61935,8 +62003,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
         title: t("Dismiss"),
         onClick: dismiss
       }, (0, import_react52.createElement)(CloseIcon)) : null,
-      inlineRestart ? (0, import_react52.createElement)("div", { className: "bt-update-banner-restart" }, restartControl, restartAlert) : null,
-      changes
+      inlineRestart ? (0, import_react52.createElement)("div", { className: "bt-update-banner-restart" }, compactRestartControl, restartAlert) : null
     ) : trigger,
     shown && box ? (0, import_react_dom6.createPortal)((0, import_react52.createElement)(
       "div",
@@ -61955,12 +62022,12 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
         (0, import_react52.createElement)("div", { className: "bt-update-title" }, phase === "installed" || phase === "updated" ? t("Update installed") : t("Godbot {version}", { version: update.latest })),
         (0, import_react52.createElement)("div", { className: "bt-update-text" }, phase === "installed" ? t("Restart DSH to start using Godbot {version}.", { version: update.installed ?? update.latest }) : phase === "updated" ? t("Godbot {version} is running.", { version: update.current }) : pending ? sentences(pending, t("You have {version}.", { version: update.current })) : t("You have {version}.", { version: update.current })),
         message2 ? (0, import_react52.createElement)("div", { className: "bt-update-error", role: "alert" }, t("The update did not finish: {reason}", { reason: message2 })) : null,
-        !wide ? changes : null,
+        changes,
         (0, import_react52.createElement)(
           "div",
           { className: "bt-update-actions" },
           !wide && canDismiss ? (0, import_react52.createElement)("button", { type: "button", className: "bt-update-go", onClick: dismiss }, t("Dismiss")) : null,
-          phase === "installed" || canRestart ? inlineRestart ? null : restartControl : phase === "updated" ? null : (0, import_react52.createElement)("button", {
+          phase === "installed" || canRestart ? restartControl : phase === "updated" ? null : (0, import_react52.createElement)("button", {
             type: "button",
             className: "bt-update-go",
             disabled: phase === "installing",
@@ -61986,7 +62053,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
           }, dshPhase === "installing" ? t("Updating…") : dshPhase === "failed" ? t("Try again") : t("Update"))
         )
       ) : null,
-      inlineRestart ? null : restartAlert
+      restartAlert
     ), document.body) : null
   );
 }
@@ -62138,36 +62205,54 @@ var SIDEBAR_CSS = `
 [class*="_footArea"]:has(.bt-foot-account)>[class*="_settingsArea"]{grid-column:3}
 [class*="_footArea"]:has(.bt-foot-account)>[class*="_settingsArea"] button[class*="_trigger"] [class*="_label"]{display:none!important}
 
-/* Keep the notice above the scrollable list and highlight its rail counterpart. */
+/* Keep the notice compact above the scrollable list and open details beside the sidebar. */
 .bt-update{position:relative}
 .bt-update-banner,.bt-round.bt-update{animation:bt-update-in ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
-.bt-update>svg{flex:none;width:18px;height:18px;color:var(--bt-accent)}
-.bt-update-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:none;align-items:center;margin:4px 0 6px;border:1px solid color-mix(in srgb,var(--bt-accent) 30%,transparent);border-radius:12px;background:var(--bt-accent-soft)}
-.bt-update-notice{display:flex;min-width:0;align-items:center;gap:9px;min-height:42px;padding:8px 10px;border:0;border-radius:inherit;background:transparent;color:var(--bt-ink);font:600 13px/18px var(--bt-font);text-align:left;cursor:pointer;transition:background-color .12s ease}
-.bt-update-banner>.bt-update-dismiss{flex:none;margin-right:6px}
-.bt-update-summary{flex:1;min-width:0;overflow-wrap:anywhere}
-.bt-update-chevron{display:inline-flex;flex:none;color:var(--bt-ink-2)}
-.bt-update-chevron svg{width:14px;height:14px}
-.bt-update-notice:focus-visible,.bt-update-dismiss:focus-visible,.bt-update-changes:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.bt-update>svg{flex:none;width:15px;height:15px;color:var(--bt-accent)}
+.bt-round.bt-update>svg{width:18px;height:18px}
+.bt-update-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:none;align-items:center;margin:2px 0 4px;border:1px solid color-mix(in srgb,var(--bt-accent) 26%,transparent);border-radius:var(--bt-btn-r,10px);background:color-mix(in srgb,var(--bt-accent) 10%,var(--bt-card));overflow:hidden}
+.bt-update-notice{display:flex;min-width:0;align-items:center;gap:6px;min-height:34px;padding:6px 8px 6px 9px;border:0;border-radius:0;background:transparent;color:var(--bt-ink);font:600 12.5px/17px var(--bt-font);text-align:left;cursor:pointer;transition:background-color .12s ease}
+.bt-update-banner:has(>.bt-update-dismiss)>.bt-update-notice{padding-right:4px}
+.bt-update-banner>.bt-update-dismiss{flex:none;width:22px;height:22px;margin-right:4px;border-radius:6px}
+.bt-update-summary{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-update-chevron{display:inline-flex;flex:none;color:var(--bt-ink-3);transition:color .12s ease,transform .14s ease}
+.bt-update-chevron svg{width:13px;height:13px}
+.bt-update-notice:is(:hover,[aria-expanded=true]) .bt-update-chevron{color:var(--bt-ink-2)}
+.bt-update-notice[aria-expanded=true] .bt-update-chevron{transform:translateX(1px)}
+.bt-update-notice:focus-visible,.bt-update-dismiss:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px;border-radius:9px}
+.bt-update-changes:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px;border-radius:4px}
 .bt-round.bt-update{background:var(--bt-accent-soft);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--bt-accent) 34%,transparent);color:var(--bt-accent)}
-.bt-update-notice:is(:hover,[aria-expanded=true]),.bt-round.bt-update:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 24%,transparent)}
+.bt-update-notice:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 14%,transparent)}
+.bt-round.bt-update:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 24%,transparent)}
 .bt-update:is([data-phase=installed],[data-phase=updated])>svg{color:var(--bt-ink-2)}
 @keyframes bt-update-in{from{opacity:0;transform:translateY(-3px)}}
 .bt-update[data-phase=installing] .bt-cloud-arrow,.bt-update[data-phase=downloading] .bt-cloud-arrow{animation:bt-cloud-drop 1.1s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes bt-cloud-drop{0%{transform:translateY(-3px);opacity:0}35%{opacity:1}70%{transform:translateY(1px);opacity:1}100%{transform:translateY(2px);opacity:0}}
 .bt-update-dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 1.5px var(--bt-sidebar)}
-.bt-update-pop{position:fixed;z-index:60;overflow-y:auto;padding:14px 14px 12px;border-radius:16px;background:var(--bt-glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--bt-glass-rim);box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);box-sizing:border-box;transform-origin:top left;font-family:var(--bt-font);animation:bt-update-pop ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
+.bt-update-pop{position:fixed;z-index:60;overflow-y:auto;padding:14px 14px 12px;border-radius:14px;background:var(--bt-glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--bt-glass-rim);box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);box-sizing:border-box;transform-origin:top left;font-family:var(--bt-font);animation:bt-update-pop ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
+.bt-update-pop:focus{outline:none}
 .bt-update-pop[data-leaving]{animation:bt-pop-out .12s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
 @keyframes bt-update-pop{from{opacity:0;transform:scale(.96);filter:var(--bt-fx-blur-4,blur(4px))}}
 .bt-update-title{font-size:14px;line-height:20px;font-weight:600}
 .bt-update-text{margin-top:2px;font-size:12px;line-height:18px;color:var(--bt-ink-2)}
-.bt-update-changes{margin:10px 0 0;padding:0 4px 0 18px;max-height:min(28vh,200px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:var(--bt-ink-2);font-size:13px;line-height:19px;list-style:disc}
-.bt-update-banner-restart{grid-column:1/-1;display:grid;min-width:0;margin:0 10px 10px}
-.bt-update-banner-restart .bt-update-go{height:auto;min-height:30px;padding-block:4px}
+.bt-update-changes{margin:10px 0 0;padding:10px 6px 2px 18px;border-top:.5px solid var(--bt-line);max-height:min(38vh,260px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:var(--bt-ink-2);font-size:12.5px;line-height:19px;list-style:disc;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--bt-ink) 22%,transparent) transparent}
+.bt-update-changes::-webkit-scrollbar{width:6px}
+.bt-update-changes::-webkit-scrollbar-track{background:transparent}
+.bt-update-changes::-webkit-scrollbar-thumb{border-radius:999px;background:color-mix(in srgb,var(--bt-ink) 20%,transparent)}
+.bt-update-changes:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--bt-ink) 32%,transparent)}
+.bt-update-changes+.bt-update-actions{margin-top:10px;padding-top:10px;border-top:.5px solid var(--bt-line)}
+.bt-update-pop .bt-restart-options ul{color:var(--bt-ink-2)}
+.bt-update-pop .bt-restart-options ul strong{color:var(--bt-ink)}
+.bt-update-pop .bt-restart-buttons{justify-content:flex-end}
+.bt-update-banner-restart{grid-column:1/-1;display:grid;gap:6px;min-width:0;padding:5px 8px 6px 10px;border-top:.5px solid color-mix(in srgb,var(--bt-accent) 18%,transparent);background:color-mix(in srgb,var(--bt-sidebar) 24%,transparent)}
+.bt-update-banner-restart .bt-update-go{height:auto;min-height:24px;padding:3px 9px;font-size:11.5px;line-height:16px;border-radius:7px}
 .bt-update-banner-restart>.bt-update-go{justify-self:end}
-.bt-update-banner-restart .bt-restart-buttons{justify-content:flex-end}
-.bt-update-banner>.bt-update-changes{grid-column:1/-1;margin:0 10px 10px;max-height:min(22vh,160px)}
-.bt-update-changes li+li{margin-top:4px}
+.bt-update-banner-restart .bt-soft-sm{height:auto;min-height:24px;padding:3px 8px;font-size:11.5px;line-height:16px;border-radius:7px}
+.bt-update-banner-restart .bt-restart-buttons{justify-content:flex-end;gap:5px}
+.bt-update-banner-restart .bt-restart-interrupt,.bt-update-pop .bt-restart-interrupt{background:var(--bt-danger-soft);color:var(--bt-danger);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--bt-danger) 28%,transparent)}
+.bt-update-banner-restart .bt-restart-interrupt:hover:not(:disabled),.bt-update-pop .bt-restart-interrupt:hover:not(:disabled){background:color-mix(in srgb,var(--bt-danger) 22%,transparent)}
+.bt-update-banner-restart .bt-update-error{margin-top:0;max-height:54px;font-size:11.5px;line-height:16px}
+.bt-update-changes li+li{margin-top:5px}
 .bt-update-error{margin-top:8px;font-size:12px;line-height:17px;color:var(--bt-danger);overflow-wrap:anywhere;max-height:90px;overflow:auto}
 .bt-update-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px}
 .bt-update-actions:empty{display:none}
