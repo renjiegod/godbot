@@ -19,6 +19,7 @@ import { hostText, t } from '../ui/i18n.ts'
 import { checkHello, helloRequest, type Hello, type HelloVerdict } from './hello.ts'
 import { supportsMobile, upgradeForMobile, workspaceEvent } from './mobile-workbench.ts'
 import { createNoticeCursor, type NoticeCursorAnswer } from './notices.ts'
+import { phoneHistory } from './doctor.ts'
 
 const RETRY_MS = 2_000
 // A computer whose Godbot this app cannot talk to is asked again less and less often.
@@ -165,6 +166,7 @@ export function createLinkManager(deps: LinkDeps) {
   async function connect(): Promise<void> {
     if (!wanted() || attempt !== null || snap.client !== undefined) return
     const mine: Attempt = { gen, at: deps.now() }
+    phoneHistory.note('link', 'info', 'CONNECTING')
     attempt = mine
     const current = () => attempt === mine && mine.gen === gen
     const { computer, identity } = target!
@@ -191,6 +193,7 @@ export function createLinkManager(deps: LinkDeps) {
       attempt = null
       const verdict = checkHello(answer)
       if (!verdict.ok || answer === null) {
+        phoneHistory.note('link', 'error', 'INCOMPATIBLE')
         set({ hello: null, error: helloError(verdict.ok ? { ok: false, reason: 'update-godbot' } : verdict) })
         void client.close()
         // DS Bot on the other end will not turn into Godbot by retrying.
@@ -200,11 +203,13 @@ export function createLinkManager(deps: LinkDeps) {
         return
       }
       if (computer.mobileHostDeviceId && !supportsMobile(answer)) {
+        phoneHistory.note('link', 'error', 'MOBILE_UNSUPPORTED')
         set({ fatal: true, error: t(upgradeForMobile) })
         void client.close()
         return
       }
       hadLink = true
+      phoneHistory.note('link', 'info', 'CONNECTED', deps.now() - mine.at)
       incompatible = false
       failStreak = 0
       nextAt = 0
@@ -235,11 +240,13 @@ export function createLinkManager(deps: LinkDeps) {
       }).catch(() => {})
       client.onClose(() => {
         if (snap.client !== client) return
+        phoneHistory.note('link', 'warn', 'DISCONNECTED')
         set({ client: undefined, online: false })
         schedule()
       })
     } catch (failure) {
       if (!current()) return
+      phoneHistory.note('link', 'error', (failure as { code?: string })?.code, deps.now() - mine.at)
       attempt = null
       void mine.client?.close().catch(() => {})
       if ((failure as { code?: string })?.code === 'MOBILE_UNSUPPORTED') {
@@ -283,6 +290,7 @@ export function createLinkManager(deps: LinkDeps) {
       return
     }
     stop()
+    phoneHistory.reset()
     target = { computer, identity }
     set({ host: computer.hostDeviceId })
   }
@@ -290,6 +298,7 @@ export function createLinkManager(deps: LinkDeps) {
   /** Drops a link that stopped answering and retries. */
   function drop(client: RpcClient): void {
     if (snap.client !== client) return
+    phoneHistory.note('link', 'warn', 'STALLED')
     set({ client: undefined, online: false })
     void client.close()
     schedule()
@@ -388,6 +397,7 @@ export function createLinkManager(deps: LinkDeps) {
     /** The app came on screen: retry at once, or make a half-open link declare itself. */
     foreground(): void {
       if (target === null) return
+      phoneHistory.note('app', 'info', 'FOREGROUND')
       failStreak = 0
       if (snap.fatal) set({ fatal: false })
       const client = snap.client
@@ -400,6 +410,7 @@ export function createLinkManager(deps: LinkDeps) {
     },
     /** The app left the screen: its timers stop anyway, and tick() takes over. */
     background(): void {
+      phoneHistory.note('app', 'info', 'BACKGROUND')
       clearTimeout(timer)
       timer = undefined
     },
@@ -410,6 +421,7 @@ export function createLinkManager(deps: LinkDeps) {
       const urgent = reason === 'network' || reason === 'screen'
       if (attempt !== null) {
         if (now - attempt.at < CONNECT_STUCK_MS) return
+        phoneHistory.note('link', 'error', 'STALLED', now - attempt.at)
         const stuck = attempt
         attempt = null
         void stuck.client?.close()

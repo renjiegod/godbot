@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/doctor"
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/team"
@@ -122,6 +123,7 @@ type Phone struct {
 	phoneControl     PhoneControl
 	mobileWorkbench  MobileWorkbench
 	workbenchWaits   map[string]int
+	diagnosis        diagnosis
 }
 
 // NewPhone builds the phone link; Serve starts it.
@@ -344,7 +346,7 @@ func (p *Phone) reconcile(ctx context.Context) {
 		Handle:       p.handle,
 		FeedAllowed:  func(id string) bool { scope, ok := p.registryOf().peerScope(id); return ok && scope == "" },
 		Push:         p.data["push"] != false,
-		OnStatus:     func(Status) { p.notifyChange() },
+		OnStatus:     func(s Status) { p.diagnosis.record(s); p.notifyChange() },
 		OnReadyCount: func(int) { p.readyCount(created); p.notifyChange() }, OnTunnelClosed: p.workbenchMachineDisconnected,
 		RetryMin: p.opts.RetryMin, RetryMax: p.opts.RetryMax,
 		HTTPClient: p.opts.HTTPClient, Logger: p.log,
@@ -494,6 +496,12 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 	if !paired {
 		return nil, &CallError{"DEVICE_REVOKED", "This device is no longer paired"}
 	}
+	if method == WorkbenchSessionDebug && scope == team.WorkbenchScope {
+		return p.sessionDebug(ctx, request, params)
+	}
+	if method == WorkbenchDoctor && scope == team.WorkbenchScope || strings.HasPrefix(method, "doctor.") && scope == "" {
+		return p.handleDoctor(ctx, request, method, params)
+	}
 	if method == WorkbenchBotsMethod && scope == team.WorkbenchScope {
 		return p.callWorkbenchBots(ctx, params, request)
 	}
@@ -512,6 +520,12 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 			return team.Failure("bot/invalid", "Invalid workbench request"), nil
 		}
 		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request))
+		if req.Endpoint == "hello" && p.diagnosis.handler() != nil {
+			reply = team.WithHelloCapability(reply, doctor.Capability)
+		}
+		if req.Endpoint == "hello" && p.debugHandler() != nil {
+			reply = team.WithHelloCapability(reply, team.DebugCapability)
+		}
 		if req.Endpoint == "hello" && p.workbenchPhoneHandler() != nil {
 			reply = team.WithHelloCapability(reply, WorkbenchPhoneCapability)
 		}
@@ -574,6 +588,9 @@ func (p *Phone) callTeam(ctx context.Context, params json.RawMessage, host Team,
 		result = p.advertiseWorkbenchMachine(endpoint, result)
 	}
 	if endpoint == "hello" {
+		if p.diagnosis.handler() != nil {
+			result = team.WithHelloCapability(result, doctor.Capability)
+		}
 		if mobile {
 			result = team.WithHelloCapability(result, "phone-plan-v1")
 			result = team.WithHelloCapability(result, "phone-agent-v1")

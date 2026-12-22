@@ -13,6 +13,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/cli"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/team"
@@ -55,6 +56,8 @@ func reply(value any, err error) team.Reply {
 // reports false for an endpoint the read path answers.
 func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string, body map[string]any) (team.Reply, bool) {
 	switch endpoint {
+	case "godbot-doctor":
+		return r.doctorEndpoint(ctx, caller, body), true
 	case "phone-control":
 		return r.phoneControlSettings(ctx, caller, body), true
 	case "bot-directory":
@@ -918,13 +921,27 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if nativeWindowOwner(ctx, caller) && r.nativeWindowObserver() != nil && r.nativeWindowBot(sessionID) != "" {
 		principal = mustJSON(object{"userId": nativeWindowOwnerID})
 	}
-	if scope := r.phoneInputScope(ctx, caller, sessionID); scope != "" || r.cfg.mobileDevice != "" {
+	// Record the verified input surface, not a target from the composer.
+	// A paired workbench uses PhoneOwner without a phone identity.
+	doctorScope := ""
+	if owner.Kind == turns.PrivateChat && nativeWindowOwner(ctx, caller) {
+		if caller == team.BrowserOwner && r.cfg.mobileDevice == "" {
+			doctorScope = "desktop"
+		}
+		if caller == team.PhoneOwner {
+			doctorScope = link.PhoneHome(ctx)
+		}
+	}
+	if scope := r.phoneInputScope(ctx, caller, sessionID); scope != "" || r.cfg.mobileDevice != "" || doctorScope != "" {
 		fields := object{}
 		if len(principal) > 0 {
 			_ = json.Unmarshal(principal, &fields)
 		}
 		if scope != "" {
 			fields["phoneScope"] = scope
+		}
+		if doctorScope != "" {
+			fields["doctorScope"] = doctorScope
 		}
 		if r.cfg.mobileDevice != "" {
 			fields["workbenchInput"] = r.workbenchInput(ctx, caller)

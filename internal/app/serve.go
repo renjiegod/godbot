@@ -204,7 +204,7 @@ func runHTTP(ctx context.Context, cfg serveConfig, backend httpapi.Backend, even
 		controlDone := make(chan struct{})
 		go func() {
 			defer close(controlDone)
-			serveOwnerControl(ctx, control, origin, version, handler.IssueOwnerLoginURL)
+			serveOwnerControl(ctx, control, origin, version, handler.IssueOwnerLoginURL, backend)
 		}()
 		defer func() {
 			control.Close()

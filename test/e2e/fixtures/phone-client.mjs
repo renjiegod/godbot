@@ -3,6 +3,23 @@ import { rpc } from './ticket-client.mjs'
 export async function exercise(bridge, text) {
   const { tools } = await rpc(bridge, 'tools/list', {})
   const names = tools.map(t => t.name).filter(n => n.startsWith('phone_'))
+  const session = text.match(/GODBOT-WORKBENCH-TEST diagnose ([a-zA-Z0-9_-]+)/u)?.[1]
+  if (session) {
+    const inspect = async name => {
+      if (!tools.some(t => t.name === name)) throw new Error('Missing ' + name)
+      const result = await rpc(bridge, 'tools/call', { name, arguments: { session_id: session } })
+      if (result.isError) throw new Error('Diagnostics refused')
+      const response = JSON.parse(result.content[0].text)
+      if (response.status !== 'found' || response.matches.length !== 1) throw new Error('Session not resolved')
+      return response.matches[0]
+    }
+    const match = await inspect('godbot_doctor')
+    const page = await inspect('godbot_debug')
+    if (match.items || match.target === 'local' || match.target !== page.target || !page.workspace.startsWith('phone-') ||
+      !page.items.some(row => row.text === 'GODBOT-WORKBENCH-TEST off Birch') ||
+      !page.items.some(row => row.text === 'Phone status only')) throw new Error('Wrong remote evidence')
+    return 'Verified remote phone history by session ID'
+  }
   const call = name => rpc(bridge, 'tools/call', { name, arguments: {} })
   const probe = [...text.matchAll(/GODBOT-WORKBENCH-TEST off (\w+)/gu)].at(-1)?.[1]
   if (probe) {

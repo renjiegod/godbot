@@ -224,6 +224,9 @@ func (s *Set) Tools(ctx context.Context, sessionID string) ([]agent.Tool, error)
 	}
 	var out []agent.Tool
 	for _, name := range ToolNames(info.Kind, info.Local, s.cfg.Subagent != nil) {
+		if (name == "godbot_doctor" || name == "godbot_debug") && !info.Private() {
+			continue
+		}
 		if name == "web_search" && (s.cfg.Search == nil || info.SearchOff) {
 			continue
 		}

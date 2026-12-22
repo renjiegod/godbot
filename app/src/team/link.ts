@@ -7,6 +7,7 @@ import { ensureUnlock } from './gate.ts'
 import type { Hello } from './hello.ts'
 import { createLinkManager, errorText, LINK_REFRESH, offline, type FeedHandler, type LinkSnapshot } from './link-manager.ts'
 import { loadNoticeCursor, saveNoticeCursor } from './notice-cursor-store.ts'
+import { phoneHistory } from './doctor.ts'
 import { withLeadLook } from './lead-look.ts'
 import { OPTIMISTIC, optimistic, withWrites, type Write } from './optimistic.ts'
 import { setupPushFor } from './push-link.ts'
@@ -151,7 +152,7 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
     await ensureUnlock(endpoint, payload)
     if (clientRef.current !== client) throw offline()
     try {
-      if (endpoint === 'state' || endpoint === 'hello' || endpoint === 'notices' || endpoint === 'local-agent-quota' || endpoint === 'bot-directory' || endpoint === 'conversation-references') {
+      if (endpoint === 'godbot-doctor' || endpoint === 'state' || endpoint === 'hello' || endpoint === 'notices' || endpoint === 'local-agent-quota' || endpoint === 'bot-directory' || endpoint === 'conversation-references') {
         return await callBot(client, endpoint, payload)
       }
       // Show the write's effect at once; the reply's state (or a full reload
@@ -179,6 +180,10 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
         writes.current = writes.current.filter(entry => entry !== write)
       }
     } catch (failure) {
+      if (clientRef.current === client && linkManager.snapshot().client === client) {
+        const source = endpoint === 'send' || endpoint === 'send-with-references' ? 'send' : endpoint === 'chat' || endpoint === 'room-chat' ? 'chat' : 'api'
+        phoneHistory.note(source, 'error', (failure as { code?: string })?.code)
+      }
       // Snap back to the computer's truth: forget the revision and re-read all.
       if ((mobileEdit || OPTIMISTIC.has(endpoint)) && clientRef.current === client) {
         revision.current = -1
@@ -221,7 +226,10 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
         apply(next)
         setPollError(null)
       } catch (failure) {
-        if (!stopped && clientRef.current === client) setPollError(errorText(failure))
+        if (!stopped && clientRef.current === client) {
+          phoneHistory.note('state', 'error', (failure as { code?: string })?.code)
+          setPollError(errorText(failure))
+        }
       } finally {
         if (reading === client) {
           reading = undefined

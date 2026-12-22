@@ -13,6 +13,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/doctor"
 	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 )
@@ -86,10 +87,38 @@ func (c *Controller) CallBots(ctx context.Context, machine BotMachine, action st
 	if !deviceID.MatchString(machineID) || !req.Valid() {
 		return nil, errors.New("choose a workbench and a valid bot messaging action")
 	}
+	return c.background(ctx, machine, func(ctx context.Context, conn connection) (json.RawMessage, error) {
+		return callBotPeer(ctx, conn, req)
+	})
+}
+
+// Doctor borrows the same authenticated background connection as Bot
+// messages without switching the foreground workspace. The independent
+// doctor capability and target's permission are required on every call.
+func (c *Controller) Doctor(ctx context.Context, machine BotMachine, limit int) (doctor.Report, error) {
+	if !deviceID.MatchString(machine.ID) || machine.Grant == "" || limit < 0 || limit > doctor.MaxEvents {
+		return doctor.Report{}, ErrBotGrantUnavailable
+	}
+	raw, err := c.background(ctx, machine, func(ctx context.Context, conn connection) (json.RawMessage, error) {
+		if !slices.Contains(conn.hello.Capabilities, doctor.Capability) {
+			return nil, &link.CallError{Code: "METHOD_NOT_FOUND", Message: "Update Godbot on the remote computer."}
+		}
+		return conn.client.Call(ctx, link.WorkbenchDoctor, map[string]int{"limit": limit})
+	})
+	if err != nil {
+		return doctor.Report{}, err
+	}
+	return doctor.Decode(raw, "host", limit)
+}
+
+type backgroundCall func(context.Context, connection) (json.RawMessage, error)
+
+func (c *Controller) background(ctx context.Context, machine BotMachine, call backgroundCall) (json.RawMessage, error) {
+	machineID := machine.ID
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if machine.AccountDeviceID != "" {
-		return c.callAccountBots(ctx, machine, req)
+		return c.callAccountPeer(ctx, machine, call)
 	}
 	if _, err := os.Lstat(filepath.Join(c.dir, machineID+".json")); err == nil {
 		// manage reloads the saved enrollment under its dial lock; a concurrent
@@ -101,11 +130,11 @@ func (c *Controller) CallBots(ctx context.Context, machine BotMachine, action st
 		if machine.Grant != "" && machine.Grant != "pair:"+conn.target.Identity.DeviceID {
 			return nil, ErrBotGrantUnavailable
 		}
-		return callBotPeer(ctx, conn, req)
+		return call(ctx, conn)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
-	return c.callAccountBots(ctx, machine, req)
+	return c.callAccountPeer(ctx, machine, call)
 }
 
 func AccountBotGrant(s relayaccount.Session) string {
@@ -120,7 +149,7 @@ func callBotPeer(ctx context.Context, conn connection, req link.WorkbenchBotRequ
 	return conn.client.Call(ctx, link.WorkbenchBotsMethod, req)
 }
 
-func (c *Controller) callAccountBots(ctx context.Context, machine BotMachine, req link.WorkbenchBotRequest) (json.RawMessage, error) {
+func (c *Controller) callAccountPeer(ctx context.Context, machine BotMachine, call backgroundCall) (json.RawMessage, error) {
 	machineID := machine.ID
 	c.lifetime.RLock()
 	defer c.lifetime.RUnlock()
@@ -144,7 +173,7 @@ func (c *Controller) callAccountBots(ctx context.Context, machine BotMachine, re
 			continue
 		}
 		if !remote.Online {
-			return nil, fmt.Errorf("the remote workbench %q is offline", remote.Name)
+			return nil, &link.CallError{Code: "HOST_OFFLINE", Message: fmt.Sprintf("the remote workbench %q is offline", remote.Name)}
 		}
 		t := accountTarget(session, remote)
 		credentials, dedicated := session.Links[relayaccount.BotWorkbenchClient]
@@ -176,7 +205,7 @@ func (c *Controller) callAccountBots(ctx context.Context, machine BotMachine, re
 		}
 		// Keep the target selected through the call: other bot operations can
 		// reuse this client or switch targets once the response has arrived.
-		return callBotPeer(ctx, conn, req)
+		return call(ctx, conn)
 	}
 	return nil, fmt.Errorf("%w: this device is no longer available to the local account", ErrBotGrantUnavailable)
 }

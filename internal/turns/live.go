@@ -17,6 +17,44 @@ import (
 // seeing it start (RECOVERED_TURN); the views do not show it.
 const RecoveredTurn = -1
 
+// DirectOwnerPrincipal is the host-issued caller of the current private
+// request. Never borrow a previous turn, a relay, or a mixed run's authority.
+func (e *Engine) DirectOwnerPrincipal(id string, turn int64, requestedID string) json.RawMessage {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	entry := e.live[id]
+	if entry == nil || !entry.hasTurn || turn <= 0 || entry.turn != turn || entry.routeInput == nil || entry.routeMixed ||
+		entry.transferred != nil || entry.carried || entry.switched || entry.info != nil ||
+		len(entry.joined)+len(entry.later) > 0 || e.owner(id).Kind != PrivateChat {
+		return nil
+	}
+	source := sourceOf(*entry.routeInput)
+	origin := e.origin.current(id)
+	if !source.OwnerInput || source.Kind != KindUser || source.Handoff || source.Resumed || source.WorkItemID != "" ||
+		origin.Kind != "person" || origin.RemoteBot || origin.Unattended || origin.DelegatedBy != "" {
+		return nil
+	}
+	if requestedID != "" {
+		// An agent cannot turn an identifier from a tool result, stored
+		// transcript or a shorter substring into a new cross-chat lookup.
+		if len(requestedID) > 200 {
+			return nil
+		}
+		match := regexp.MustCompile(`(^|[^A-Za-z0-9_-])` + regexp.QuoteMeta(requestedID) + `($|[^A-Za-z0-9_-])`)
+		found := false
+		for _, block := range entry.routeInput.Content {
+			if block.Type == "text" && block.ConversationContext == "" && match.MatchString(block.Text) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil
+		}
+	}
+	return source.Principal
+}
+
 const programTool = "run_code"
 
 // Retry texts (core/turns.js).

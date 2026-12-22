@@ -8,6 +8,7 @@ import { dateLocale, t } from './i18n.js'
 import { CloseIcon } from './icons.js'
 import { SPRING_SHAPE } from './motion.js'
 import { reserveWindow } from './open-window.js'
+import { DoctorPanel } from './doctor.js'
 
 export const FeedbackIcon = () => h('svg', { width: 15, height: 15, viewBox: '0 0 20 20', fill: 'none', stroke: 'currentColor', strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true },
   h('path', { d: 'M4 4.5h12a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H9l-3.5 3v-3H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1z' }), h('path', { d: 'M10 7v2.6M10 11.4h.01' }))
@@ -92,6 +93,7 @@ export function FeedbackPage({ actions, run, Section, Row }) {
   const total = (report?.total ?? 0) + browserErrors.length
   const shown = entries.slice(0, 8)
   return [
+    actions.doctor && h(DoctorPanel, { key: 'doctor', doctor: actions.doctor, Section, Row, copy }),
     h(Section, { key: 'report', title: t('Report a problem') },
       report?.issuesUrl ? h('div', { className: 'bt-set-row bt-set-paste bt-fb-what' },
         h('label', { className: 'bt-set-copy', htmlFor: 'bt-fb-what' },
@@ -143,6 +145,12 @@ export function ErrorToast({ useUi, actions }) {
 }
 
 export const FEEDBACK_CSS = `
+.bt-doctor-search{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.bt-doctor-search .bt-input{flex:1 1 168px;min-width:0;max-width:100%;box-sizing:border-box}
+.bt-doctor-search button:disabled{opacity:.5;cursor:default}
+.bt-doctor-hint{color:var(--bt-ink-2);font-size:12px;line-height:1.5;padding:10px 14px}
+.bt-doctor-search+.bt-doctor-hint{padding-top:0}
+.bt-doctor-search:hover{background:none}
 .bt-fb-what{cursor:default}
 .bt-fb-what:hover,.bt-fb-entry:hover,.bt-fb-preview:hover{background:none}
 .bt-fb-what .bt-input-area{min-height:80px}

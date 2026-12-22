@@ -256,6 +256,12 @@ EOF
   <br><sub><a href="app/README.zh-CN.md">Godbot Android</a> 内置演示团队</sub>
 </p>
 
+## 按会话 ID 远程排障
+
+从聊天里复制 **Godbot 会话 ID**，在电脑团队私聊中发给 Bot，例如「帮我查一下 session-… 最后一次中断的原因」。无需提供设备名。Bot 会在本机和已授权的工作台里定位会话，查看最近的消息节选、工具状态、耗时和错误码。多个来源命中时会请你选一个。手机工作台的记录保存在执行电脑上，查历史时手机可以离线。
+
+也可以打开 Web **设置 → 反馈 → 会话诊断**。要进一步排查手机连接，在 Android **聊天工具 → 诊断信息** 选择 **共享 10 分钟**。设备报告和会话记录分别授权。[命令行和访问范围](docs/user-guide.zh-CN.md#按会话-id-排障)
+
 ## 团队协作
 
 | 你想做什么 | 从这里开始 |
@@ -321,6 +327,8 @@ EOF
 | --- | --- |
 | `godbot open` | 打开本机工作台并登录 |
 | `godbot status` / `godbot --version` | 查看服务状态或已安装版本 |
+| `godbot doctor --list` / `godbot doctor --target ID` | 列出可查询的设备，检查指定设备的运行状态 |
+| `godbot debug --session-id ID` | 在已授权工作台定位会话并读取最近的诊断记录 |
 | `godbot start` / `godbot stop` / `godbot restart` | 启动、停止或重启服务 |
 | `godbot upgrade` | 校验签名和归档摘要，安装新版 |
 

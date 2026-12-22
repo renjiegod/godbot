@@ -71,8 +71,11 @@ type Config struct {
 	// ComputerService enables lifecycle operations for the configured home.
 	ComputerService LocalComputerService
 	// WorkbenchMachine serves approved local sessions inside the workbench.
-	WorkbenchMachine *computer.WorkbenchHost
-	AccountPhone     *link.Phone
+	WorkbenchMachine           *computer.WorkbenchHost
+	AccountPhone               *link.Phone
+	DoctorVersion, DoctorBuild string
+	DoctorLog                  *team.Diagnostics
+	mobileDoctor               func(context.Context, string, int) object
 	// A phone's execution workspace has its own store and no listener, account
 	// or desktop team. Only the installed local Agent catalog is shared.
 	mobileDevice string
@@ -175,6 +178,7 @@ type Runtime struct {
 	browsers         *browserViews
 	computers        *computercontrol.Controller
 	phoneControl     phoneControl
+	doctorAccess     doctorAccess
 	mobile           mobileWorkbenches
 	mobileLinks      sync.Map // authenticated tunnel -> cancellation channel, mobile teams only
 	workbenches      *workbench.Controller
@@ -398,6 +402,7 @@ func Open(ctx context.Context, cfg Config) (*Runtime, error) {
 		machine.SetBotControls(func() computer.WorkbenchControl { return &workbenchTerminal{r: r} }, browser)
 	}
 	if cfg.AccountPhone != nil {
+		cfg.AccountPhone.SetDoctor(r.remoteDoctor, r.remoteSessionDebug)
 		cfg.AccountPhone.SetWorkbenchBots(r.incomingBotCall)
 		cfg.AccountPhone.SetWorkbenchPhone(r.remotePhoneBots)
 		cfg.AccountPhone.SetPhoneControl(r.phoneRPC)
@@ -476,6 +481,7 @@ func (r *Runtime) Close() {
 	r.closed = true
 	r.mu.Unlock()
 	if r.cfg.AccountPhone != nil {
+		r.cfg.AccountPhone.SetDoctor(nil, nil)
 		r.cfg.AccountPhone.SetWorkbenchBots(nil)
 		r.cfg.AccountPhone.SetWorkbenchPhone(nil)
 		r.cfg.AccountPhone.SetPhoneControl(nil)

@@ -241,7 +241,7 @@ func toolMirrorIDs(receipts []object, host map[string]bool) map[string]bool {
 	return skip
 }
 
-func (v *readView) inlineTools(events []object, partID, owner string, turn int64, hidden func(int64) bool) map[toolAnchor][]object {
+func (v *readView) inlineTools(events []object, partID, owner string, turn int64, hidden func(int64) bool, debug bool) map[toolAnchor][]object {
 	rows := map[toolAnchor][]object{}
 	goSession := v.goSession(partID)
 	for n, group := range readToolGroups(events, turn, hidden) {
@@ -284,6 +284,14 @@ func (v *readView) inlineTools(events []object, partID, owner string, turn int64
 			}
 			row := object{"kind": "tool", "timelineId": timelineID(partID, n, "tool", firstString(slot.id, slot.key)),
 				"sessionId": partID, "botId": owner, "turn": n, "name": slot.name, "status": slot.status}
+			if debug {
+				// Resolve timing and exit status from the same in-turn receipt.
+				// Never include tool arguments, output, paths or previews.
+				row["status"] = "unknown"
+				workbenchToolFields(row, object{"status": slot.status, "exitCode": receipt["exitCode"], "durationMs": receipt["durationMs"]})
+				rows[slot.anchor] = append(rows[slot.anchor], row)
+				return
+			}
 			// chat-tool resolves a call by its receipt, or, in a session the Go
 			// host started (which keeps no execution history yet), from the
 			// session log.
