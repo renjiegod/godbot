@@ -31,6 +31,7 @@ import { MessageQueue, type ChatQueue } from './chat/message-queue.tsx'
 import type { ChatSendMode } from './chat/send-mode.ts'
 import { BotDeliveries } from './chat/bot-deliveries.tsx'
 import { BotGoalCard } from './chat/bot-goal.tsx'
+import { canStartBotGoal } from './chat/composer-toolbar.ts'
 import { AutomationPanel } from './automation.tsx'
 import { Actions, Item, keysOf, PhotoViewer, PhotoViewerCtx, type ChatItem, type FileRef, type ImageRef } from './chat/items.tsx'
 import { ToolGroupCard } from './chat/tool-card.tsx'
@@ -506,11 +507,27 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
     }
   }, [call, supportsSendMode])
   const [goalPanel, setGoalPanel] = useState<string | null>(null)
+  const [goalCompose, setGoalCompose] = useState(false)
+  const [scheduleRequest, setScheduleRequest] = useState<{ token: number; create: boolean } | null>(null)
+  const [scheduleBadge, setScheduleBadge] = useState<{ key: string; has: boolean }>({ key: chatKey, has: false })
+  useEffect(() => {
+    setGoalCompose(false)
+    setScheduleRequest(null)
+  }, [chatKey])
+  const handleHasSchedules = useCallback((has: boolean) => {
+    setScheduleBadge(prev => (prev.key === chatKey && prev.has === has ? prev : { key: chatKey, has }))
+  }, [chatKey])
+  const hasSchedules = scheduleBadge.key === chatKey && scheduleBadge.has
   const canUseGoals = hello?.capabilities.includes('bot-goals') === true
   const botGoal = team?.botGoals?.[sessionId]
   const goalWaitReason = botGoal && (team?.botGoalWaits === undefined ? botGoal.reason : team.botGoalWaits[botGoal.id])
   const goalOwner = team?.bots.find(item => item.id === bot?.id)
   const canWriteGoal = !team?.readOnly && (goalOwner?.sessionId === sessionId || goalOwner?.openParts?.some(part => part.sessionId === sessionId) === true)
+  const canStartGoal = Boolean(bot && canUseGoals && canStartBotGoal(botGoal, canWriteGoal))
+  const canSchedule = Boolean(id && !gone && !sessionReadOnly && !team?.readOnly)
+  const hasGoalChip = Boolean(bot && canUseGoals && botGoal)
+  const hasToolbarChips = hasGoalChip || hasSchedules
+  const readOnlyComposer = Boolean((boardPart && sessionReadOnly) || sessionReadOnly || team?.readOnly)
   const latestKey = useRef(chatKey)
   latestKey.current = chatKey
   const send = async (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => {
@@ -525,7 +542,10 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
         setLoadError(null)
         if (goal[1]?.trim()) await call('bot-goal-command', { botId: bot.id, sessionId, input: goal[1], requestId: Date.now() + '-' + Math.random() })
         refreshTeam?.()
-        if (latestKey.current === chatKey) setGoalPanel(chatKey)
+        if (latestKey.current === chatKey) {
+          setGoalCompose(!goal[1]?.trim() && canStartGoal)
+          setGoalPanel(chatKey)
+        }
       } catch (failure) {
         if (latestKey.current === chatKey) setLoadError(failure instanceof Error ? failure.message : String(failure))
       }
@@ -636,6 +656,33 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const agentRoute = team?.agentRoutes !== undefined ? team.agentRoutes[sessionId]
     : page?.sessionId === sessionId ? page?.agentRoute : undefined
   const scheduleSession = boardPart ?? bot?.sessionId ?? room?.sessionId ?? page?.sessionId ?? id
+  const scheduleControl = id && !gone ? (
+    <AutomationPanel
+      key={`schedules:${chatKey}:${scheduleSession}`}
+      navigation={navigation}
+      conversation={{ id, sessionId: scheduleSession, readOnly: sessionReadOnly }}
+      openRequest={scheduleRequest}
+      onHasSchedules={handleHasSchedules}
+    />
+  ) : null
+  const goalControl = bot && canUseGoals && (canWriteGoal || botGoal) ? (
+    <BotGoalCard
+      key={`goal:${chatKey}`}
+      botId={bot.id}
+      sessionId={sessionId}
+      goal={botGoal}
+      waitReason={goalWaitReason}
+      canWrite={canWriteGoal}
+      open={goalPanel === chatKey}
+      compose={goalCompose}
+      onOpen={() => { setGoalCompose(false); setGoalPanel(chatKey) }}
+      onClose={() => { setGoalCompose(false); setGoalPanel(null) }}
+      refresh={() => refreshTeam?.()}
+      call={call}
+      p={p}
+    />
+  ) : null
+  const composerToolbar = scheduleControl || goalControl ? <>{scheduleControl}{goalControl}</> : undefined
   return (
     <PhotoViewerCtx.Provider value={setPhotos}>
     <KeyboardAvoidingView behavior="padding" keyboardVerticalOffset={KEYBOARD_GAP - insets.bottom} style={[styles.screen, { backgroundColor: p.main }]}>
@@ -722,12 +769,6 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
         : background && bot !== undefined ? <ActionRow bot={bot} doing={t('Working in the background')} p={p} dark={dark} conversation={conversation}
           note={tasks.length > 0 ? backgroundSummary(tasks, t) : t('Replies when done')}
           onPress={tasks.length > 0 ? openBackgroundTasks : undefined} actionLabel={t('View background tasks')} testID="background-tasks-capsule" /> : null}
-      {bot && canUseGoals && (canWriteGoal || botGoal) ? <BotGoalCard key={`goal:${chatKey}`}
-        botId={bot.id} sessionId={sessionId} goal={botGoal} waitReason={goalWaitReason} canWrite={canWriteGoal}
-        open={goalPanel === chatKey} onOpen={() => setGoalPanel(chatKey)} onClose={() => setGoalPanel(null)}
-        refresh={() => refreshTeam?.()} call={call} p={p} /> : null}
-      {id && !gone ? <AutomationPanel key={`schedules:${chatKey}:${scheduleSession}`} navigation={navigation}
-        conversation={{ id, sessionId: scheduleSession, readOnly: sessionReadOnly }} /> : null}
       <Dock question={question} sessionId={sessionId} approvals={approvals} secrets={secrets} connectorRequests={connectorRequests} botName={bot?.name}
         originOf={askedIn => (bot !== undefined && room === undefined ? cardOrigin(bot, team, askedIn, sessionId) : undefined)}
         onOpenConversation={head => { if (bot !== undefined) void call('bot-open-part', { botId: bot.id, sessionId: head }).catch(() => refreshTeam?.()) }}
@@ -743,6 +784,15 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
         refresh={async () => { if (latestKey.current === chatKey) await refresh(generation.current) }} /> : null}
       {online && hello && !supportsQueue && running && !sessionReadOnly && !team?.readOnly ?
         <Text style={[type.caption, { color: p.ink2, marginHorizontal: 16 }]}>{t('Update the Godbot host to see queued messages and use Send now.')}</Text> : null}
+      {readOnlyComposer && composerToolbar ? (
+        <View style={[
+          styles.readonlyTools,
+          conversation && styles.readonlyToolsConversation,
+          !hasToolbarChips && styles.readonlyToolsEmpty,
+        ]}>
+          {composerToolbar}
+        </View>
+      ) : null}
       {boardPart && sessionReadOnly ? <Text style={{padding:12,color:p.ink2}}>{t('Read only')}</Text> : sessionReadOnly || team?.readOnly ? (
         <View style={{ marginHorizontal: 12, marginBottom: Math.max(insets.bottom, 10), padding: 10, gap: 8, borderRadius: 12, backgroundColor: p.card, flexDirection: 'row', alignItems: 'center' }}>
           <Text accessibilityRole="alert" style={[type.caption, { color: p.ink2, flex: 1 }]}>
@@ -761,6 +811,9 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
         sendTarget={supportsSendMode && bot !== undefined ? queue : undefined}
         canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} room={room} routeCall={call}
         localName={computer?.name || t('This workbench')} sections={team?.sections} loadDirectory={room === undefined && online ? loadMentionDirectory : undefined}
+        toolbar={composerToolbar} hasToolbarChips={hasToolbarChips}
+        onSetGoal={canStartGoal ? () => { setGoalCompose(true); setGoalPanel(chatKey) } : undefined}
+        onOpenSchedules={canSchedule ? () => setScheduleRequest(prev => ({ token: (prev?.token ?? 0) + 1, create: true })) : undefined}
         onSend={send} onStop={stop} p={p} />}
       <Actions visible={menuText !== null} text={menuText ?? ''} p={p}
         onReply={room?.mode === 'smart' && menuItem?.groupSeq && !team?.readOnly ? () => {
@@ -975,6 +1028,9 @@ const styles = StyleSheet.create({
   toLatest: { position: 'absolute', right: 14, bottom: 10, width: 38, height: 38, borderRadius: 19, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
   toLatestPill: { position: 'absolute', right: 14, bottom: 10, height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, flexDirection: 'row', alignItems: 'center', gap: 6 },
   goal: { marginHorizontal: 12, marginBottom: 6, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 14, paddingVertical: 10 },
+  readonlyTools: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 12, marginBottom: 6 },
+  readonlyToolsConversation: { alignSelf: 'center', width: '100%', maxWidth: CONVERSATION_WIDTH + 2 * CONVERSATION_INSET, marginHorizontal: 0, paddingHorizontal: CONVERSATION_INSET },
+  readonlyToolsEmpty: { marginBottom: 0, height: 0, overflow: 'hidden' },
   blocked: { marginHorizontal: 12, marginBottom: 8, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
   fix: { minHeight: 40, borderRadius: 20, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   readerClose: { position: 'absolute', bottom: 30, alignSelf: 'center', paddingHorizontal: 24, paddingVertical: 10, borderRadius: 20, borderWidth: 1 },
