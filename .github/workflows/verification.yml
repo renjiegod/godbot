@@ -16,6 +16,57 @@ permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      legacy: ${{ steps.filter.outputs.legacy }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+      - name: Classify changed files
+        id: filter
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ] || ! git rev-parse --verify -q HEAD^2 >/dev/null 2>&1; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+            echo "legacy=true" >> "$GITHUB_OUTPUT"
+            echo "Running full verification (event=$EVENT_NAME)"
+            exit 0
+          fi
+          run_go=false
+          run_legacy=false
+          count=0
+          while IFS= read -r -d '' path; do
+            count=$((count + 1))
+            case "$path" in
+              app/*|relay/*|docs/*.md|docs/screenshots/*|docs/demo/*|README.md|README.zh-CN.md|CONTRIBUTING.md|.github/workflows/android.yml|.github/workflows/relay.yml)
+                ;;
+              *)
+                run_go=true
+                ;;
+            esac
+            case "$path" in
+              app/*|relay/*|cmd/*|internal/*|web/*|go.mod|go.sum|docs/*|README.md|README.zh-CN.md|CONTRIBUTING.md|.github/workflows/android.yml|.github/workflows/relay.yml)
+                ;;
+              *)
+                run_legacy=true
+                ;;
+            esac
+          done < <(git diff --no-renames -z --name-only HEAD^1 HEAD)
+          if [ "$count" -eq 0 ]; then
+            run_go=true
+            run_legacy=true
+          fi
+          echo "go=$run_go" >> "$GITHUB_OUTPUT"
+          echo "legacy=$run_legacy" >> "$GITHUB_OUTPUT"
+          echo "Changed files: $count (go=$run_go, legacy=$run_legacy)"
+
   contracts:
     name: Frozen JS and Android contracts
     runs-on: ubuntu-latest
@@ -46,6 +97,8 @@ jobs:
           node --test test/fixtures/go-migration.test.js
 
   go-checks:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     # The pinned Playwright version installs Chromium dependencies on Ubuntu 24.04.
     runs-on: ubuntu-24.04
     steps:
@@ -92,14 +145,19 @@ jobs:
       - name: Verify the native executable's build version
         run: go run -trimpath -ldflags="-X main.version=${GITHUB_SHA}" ./cmd/godbot --version | grep -Fx "godbot ${GITHUB_SHA}"
 
+  # Cross-compile all four Go host targets on Ubuntu without queuing on GitHub-hosted
+  # macOS runners. Native darwin/arm64 CGO capture and Apple signing are built and
+  # verified on the macOS release machine (scripts/go-rewrite/package-host.sh).
   go-build:
     name: Build Go host (${{ matrix.os }}/${{ matrix.arch }})
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     strategy:
       fail-fast: false
       matrix:
         os: [darwin, linux]
         arch: [arm64, amd64]
-    runs-on: ${{ matrix.os == 'darwin' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -110,11 +168,13 @@ jobs:
         env:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
-          CGO_ENABLED: ${{ matrix.os == 'darwin' && '1' || '0' }}
+          CGO_ENABLED: '0'
 
   # Unit and integration tests, the client build and a dry-run of the npm package.
   test:
-    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.legacy == 'true'
+    runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -140,6 +200,8 @@ jobs:
       - run: npm pack --dry-run --ignore-scripts
 
   linux-compatibility:
+    needs: changes
+    if: needs.changes.outputs.legacy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:

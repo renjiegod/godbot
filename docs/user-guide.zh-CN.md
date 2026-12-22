@@ -545,9 +545,9 @@ npm pack --dry-run
 
 PR 创建、重新打开或收到新提交时，GitHub 会运行 [Verify Godbot package](../.github/workflows/verification.yml)，并取消同一 PR 中该工作流尚未完成的旧检查。每次推送到 `main` 都独立验证，其他分支的推送和打标签不会额外触发检查。
 
-该工作流在 macOS 上运行单元测试、构建和 `npm pack --dry-run`，并核对提交的构建产物（`client.js`、`src/host/build-id.js`、`src/host/team-runtime/mobile-link.js`）与源码构建结果一致。遇到冲突时，先解决源码冲突，再运行 `npm run build` 重新生成这些文件。工作流还在 Ubuntu 上用两版 DSH 验证打包安装、Bot 对话和重启后的会话恢复。
+PR 与 `main` 推送检查全部运行在 Ubuntu 上，不再占用 GitHub 托管的 macOS 运行器：工作流运行跨端契约与迁移检查、Go 检查以及四平台交叉编译（`CGO_ENABLED=0`），并在 Ubuntu 上运行旧版 JS 单元测试、构建产物一致性校验（`client.js`、`src/host/build-id.js`、`src/host/team-runtime/mobile-link.js`）、`npm pack --dry-run` 以及两版 DSH 的打包安装和重启恢复验证。PR 仅改动 `app/`、`relay/` 或文档时会自动跳过无关的 Go 或旧版 JS 任务；遇到构建产物冲突时，先解决源码冲突，再运行 `npm run build` 重新生成。macOS 原生 CGO 捕获、签名和伴随包仍由发布机本地构建并严格验收。
 
-在 Actions 页面选择 **Verify Godbot package → Run workflow** 可独立运行 `release` 端到端测试套件，PR 更新不会取消手动运行。该环境没有中继，手机用例会跳过，所以不能作为发布结论。
+在 Actions 页面选择 **Verify Godbot package → Run workflow** 可独立运行 `release` 端到端测试套件（含手动 macOS 打包检查），PR 更新不会取消手动运行。该环境没有中继，手机用例会跳过，所以不能作为发布结论。
 
 正式打包时，`npm pack` 会暂存并校验来自 [v0.2.0-rc.22](https://github.com/renjiegod/godbot/releases/tag/v0.2.0-rc.22) 的签名版 Mac 主机组件。设置 `GODBOT_BUNDLED_HOST_ASSETS_DIR` 为现有下载文件所在目录可离线暂存，仍使用相同的签名和校验和。Apple 芯片 Mac 首次打包还会使用 Xcode 命令行工具构建视频编码器，后续打包复用已校验的文件。单元测试、类型检查和客户端构建无需这些资产。
 
