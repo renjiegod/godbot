@@ -89,6 +89,16 @@ process.stdin.on('data', (chunk) => {
     }
     const images = blocks.filter(block => block.type === 'image').map(block => ({ mediaType: block.source.media_type, data: block.source.data }))
     const text = blocks.filter(block => block.type === 'text').map(block => block.text ?? '').join('\n')
+    const receipt = /fixture inbox 503 (started|replay|status|queued|other)/u.exec(text)?.[1]
+    if (receipt) {
+      if (receipt === 'replay') send({ type: 'user', isReplay: true, uuid: message.uuid, message: message.message })
+      else if (receipt === 'status') send({ type: 'system', subtype: 'status', user_message_uuids: [message.uuid] })
+      else send({ type: 'command_lifecycle', state: receipt === 'queued' ? 'queued' : 'started',
+        command_uuid: receipt === 'other' ? randomUUID() : message.uuid })
+      send({ type: 'assistant', error: 'api_error', message: { content: [{ type: 'text', text: 'Connection timeout (503)' }] } })
+      send({ type: 'result', is_error: true, session_id: sessionId, result: '503 upstream connection timeout' })
+      continue
+    }
     if (text.includes('fixture stalled reply')) {
       send({ type: 'system', subtype: 'api_retry', attempt: 1, max_retries: 5, retry_delay_ms: 1000, session_id: sessionId })
       continue

@@ -75,8 +75,8 @@ export class ClaudeEngine {
     return session.start(options)
   }
 
-  prompt(session, blocks) {
-    return session.prompt(blocks)
+  prompt(session, blocks, { onStart } = {}) {
+    return session.prompt(blocks, { onStart })
   }
 
   canSteer(session) {
@@ -172,7 +172,7 @@ class ClaudeSession {
       removePromptFile(promptFile)
       return this
     }
-    const args = [...(this.engine.engine.args ?? []), '--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+    const args = [...(this.engine.engine.args ?? []), '--print', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--replay-user-messages']
     if (resumeId !== undefined) args.push('--resume', resumeId)
     if (promptFile !== undefined) args.push('--append-system-prompt-file', promptFile.path)
     else if (system !== undefined) args.push('--append-system-prompt', system)
@@ -384,9 +384,9 @@ class ClaudeSession {
 
   // Resolves to the prompt (turn) the message belongs to: a steer joins the prompt
   // that is still running.
-  prompt(blocks, { steer = false } = {}) {
+  prompt(blocks, { steer = false, onStart } = {}) {
     const uuid = randomUUID()
-    const turn = this.turns.write(uuid, steer)
+    const turn = this.turns.write(uuid, steer, onStart)
     this.write({ type: 'user', uuid, message: { role: 'user', content: claudeContent(blocks) } })
     return Promise.resolve(turn)
   }

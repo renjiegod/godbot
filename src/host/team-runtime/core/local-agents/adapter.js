@@ -994,6 +994,9 @@ export class LocalAgentAdapter extends LlmAdapter {
         }
         return live.engine.prompt(live.engineSession, blocks, {
           signal, effort, ...(options === undefined ? {} : { options }), ...(tracked ? { trackDelivery: true } : {}),
+          // Writing the Claude prompt only assigns a UUID. Its first matching
+          // lifecycle start, replay or API request confirms receipt.
+          ...(delivery && live.spec.kind === 'claude' ? { onStart: () => delivery.accepted() } : {}),
         })
       }
       const options = this.turnOptions(live)

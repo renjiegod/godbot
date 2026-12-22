@@ -2026,6 +2026,27 @@
       "behavior": "Rebuild the embedded client with schedule rows, remote credential cards and authorized workbench diagnostics.",
       "dataFormat": "The generated bundle and build identifier introduce no additional storage or wire changes.",
       "goTask": "GB-837 checks the combined build with the Go, standalone Web and shared contract suites."
+    },
+    {
+      "delta": "d1940259ee0713742c7deb89f668c6dc70b37c524531e0c545755ded4159e26d",
+      "contract": "The owner can stop waiting for one unconfirmed Bot delivery through bot-delivery-stop. The full owner snapshot identifies blocked heads and bot-deliveries keeps them visible.",
+      "behavior": "Match Claude input acknowledgements by UUID, reconcile the exact logged attempt and preserve FIFO. A transport failure alone never authorizes resending a Bot request.",
+      "dataFormat": "An inbox attempt may retain a failure code and HTTP status. A stopped row records the authenticated channel, action, time and original reason in resolution.",
+      "goTask": "The Go turn engine, CLI adapter and team channel enforce the same receipt and owner checks. PHONE-BOT-DELIVERIES covers both owner clients and ordered recovery."
+    },
+    {
+      "delta": "b86f77913a1918e03ed226dba3a8e65cfe176a97b9d7155175ce9c2d657a7c48",
+      "contract": "Existing delivery receipts and retry settings keep their formats.",
+      "behavior": "The durable inbox alone decides on another delivery. A provider retry must not answer a request after its unconfirmed input has been filtered out.",
+      "dataFormat": "Delivery-step tracking is process-local. The persistent queue remains unchanged.",
+      "goTask": "The Go agent and JS request-error hook both fence the delivery step. The provider-retry regression and PHONE-BOT-DELIVERIES exercise the failure and recovery paths."
+    },
+    {
+      "delta": "92013fcf67906e6a89b8bd4b0b75d7061ea77f8123e8ac3fea34db44b4932df2",
+      "contract": "A stopped child reply ends the matching wait and retains the result. An unchanged receipt without an HTTP status schedules the next check without another write.",
+      "behavior": "Resolve the delivery the pump actually selected. In a serial Go conversation that may be a child reply ahead of held requests. Only the corresponding dependency is removed.",
+      "dataFormat": "The existing open list, saved results and per-attempt receipt fields remain compatible.",
+      "goTask": "The Go queue and team view honor serial holds. Both hosts roll back a failed stop and leave sibling waits alone. Covered by the inbox and team delivery recovery tests."
     }
   ]
 }

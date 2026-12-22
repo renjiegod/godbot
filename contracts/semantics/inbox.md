@@ -9,6 +9,8 @@
 
 设计原则（`core/inbox.js:1-4`）：Bot 间直接交换在唤醒任何 Agent 之前先写入团队存储；dsh 收件箱只是暂存区，认领或出现在日志里都**不算**引擎确认。
 
+本文的行号和原有行为以 0.2.71 为基线。当前 Go 宿主和 JS 宿主对 §4.1、§4.4、§4.5 和 §5.1–5.2 的补充见 [§5.5](#55-未确认回执的恢复与单条处置)。
+
 ## 1. 持久收件箱的数据模型
 
 `state.botInbox[exchangeId] = row`（`core/inbox.js:52-54`），随 `state.json` 一起保存（`rt.save({required:true})`，`core/inbox.js:64`）。
@@ -156,6 +158,25 @@
 ### 5.4 结算 `settleRecovered`（`core/inbox.js:500-538`）
 
 回合未 completed → `REPLY_UNKNOWN`。回复行 → done。audience=user、或已有指向它的回复行或账本回复、或旧版已回复 → replied。无文本 → `NO_REPLY`。否则 `finishRecoveredInbox`：仍有未回子工作则暂存；否则组装 `answerText`（超长存文件）并 `inboxReply`（`core/turns.js:1689-1696`）。失败时 5 s 后重试，**不得**把原输入放回队列。
+
+### 5.5 未确认回执的恢复与单条处置
+
+同一收件会话仍按 `sequence` 处理。接收方空闲、暂存记录、经过一段时间、网络超时或 HTTP 503 都不能单独证明输入被拒绝。回执复核的 `check` 和重投的 `retryAt` 含义不同。
+
+向引擎提交收件箱消息的这一步由收件箱决定重投。通用模型重试若在旧输入被过滤后继续执行，可能把另一条回答误算为本次投递成功。Go 的 `internal/agent/step.go` 和 JS 的 `agent/request-error` 钩子在投递步骤阻止这种重试。其他会话和后续普通步骤沿用原有模型策略。
+
+| 证据 | 处理 |
+| --- | --- |
+| 在提交输入前的路由检查失败，或本次尝试有明确的输入前拒绝回执 | 保留原消息 ID 和顺序，退避后用新 token 尝试。旧副本从后续输入中滤除。 |
+| Claude Code 报告本次输入 UUID 已启动、回显该输入，或在请求中列出该 UUID | 记录 `acceptedAt`。仅在本机生成 UUID、写入管道、只报告 queued 或另一个 UUID 都不算确认。确认后即使收到 503，也不得重发。 |
+| 非原生引导的普通尝试在同一会话的历史中匹配消息 ID 和 token，已有助手输出或成功完成 | 恢复接收状态。完成时按 §5.4 结算一次，出错时保留接收时间和失败码，允许后续消息继续。Codex 原生引导仍须核对自身的输入标记。 |
+| 无匹配证据或读历史失败 | 保持 `blocked / ENGINE_RECEIPT_UNKNOWN`，不越过该行，不设重投时间。即使旧记录丢失了复核时间，重启也重新核对。相同的未知结果只安排复核，不反复写入相同的阻塞状态。 |
+
+所有者可以在收件会话输入框上方或 Android 的「Bot 消息投递」中选择「仅停止等待这条消息」。该操作表示放弃等待，不能撤销引擎可能已经执行的动作，也不产生成功回执。宿主复核目标会话、队首消息及尝试编号，拒绝已接收、已结束、仍在执行或已变化的目标。处置记录和该消息的工作关联一起保存，失败时回滚，成功后唤醒原队列。整会话的 `stop-chat` 保留既有语义。
+
+队首以投递泵当前可以处理的顺序为准。Go 宿主的串行会话等待子任务时，新的普通请求暂缓，子任务回复可能排在它们前面。仅停止等待该回复时，同一笔写入只解除对应子任务的等待，保留已保存的结果和其他子任务，不把回复标为已接收。全部依赖解除后，原请求按入队顺序继续。
+
+实现见 `internal/cli/{claude,executor}.go`、`internal/turns/{inbox,native}.go`、`core/inbox.js` 和 `core/local-agents/{adapter,claude}.js`。回归用例见 `internal/turns/inbox_recovery_test.go`、`test/team-runtime/bot-inbox.test.js` 及 `PHONE-BOT-DELIVERIES`。
 
 ## 6. 直接投递的忙碌规则（`rt.deliver`）
 

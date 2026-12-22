@@ -433,6 +433,10 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 		def, _ = sandboxDefinition(b.Route, b.Sandbox)
 	}
 	if b.Refuse != nil {
+		if d := turns.InboxDeliveryOf(ctx); d != nil {
+			// The binding rejected this call before we opened a CLI session.
+			d.Refused(b.Refuse, false)
+		}
 		if b.StrictACP {
 			return nil, acpPreparationFailure(b.Refuse, def.SignIn)
 		}
@@ -800,7 +804,7 @@ func (x *Executor) onEvent(sessionID string, e Event) {
 		lt.mu.Lock()
 		lt.compacting = e.Compaction == "started"
 		lt.mu.Unlock()
-	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry:
+	case EventText, EventThought, EventTool, EventRequest, EventUsage, EventRetry, EventAccepted:
 		if e.Type == EventRetry && e.Detail != "" && x.cfg.Native != nil {
 			x.cfg.Native(sessionID, lt.turn, ToolEvent{ID: newID(), Name: "Retry", Title: e.Detail, Status: "updated"})
 		}
@@ -1154,6 +1158,14 @@ func (s *turnStream) read(it item) {
 	}
 	e := it.event
 	switch e.Type {
+	case EventAccepted:
+		// Claude names the prompt locally when writing it. Only its matching
+		// acknowledgement counts. Read in order, before a possible error.
+		if e.NativeTurnID != "" && e.Meta["requestId"] == e.NativeTurnID {
+			if d := turns.InboxDeliveryOf(s.ctx); d != nil {
+				d.Accepted(nil)
+			}
+		}
 	case EventText:
 		if e.Text == "" {
 			return

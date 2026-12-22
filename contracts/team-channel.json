@@ -428,6 +428,20 @@
       ]
     },
     {
+      "name": "bot-delivery-stop",
+      "source": "src/host/team-runtime/core/channel.js#handle",
+      "readOnly": false,
+      "transports": [
+        "web",
+        "phone-link",
+        "typert-remote"
+      ],
+      "callers": [
+        "web",
+        "app"
+      ]
+    },
+    {
       "name": "bot-goal-command",
       "source": "src/host/team-runtime/core/channel.js#handle",
       "readOnly": false,

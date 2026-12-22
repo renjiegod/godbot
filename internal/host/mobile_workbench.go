@@ -214,7 +214,7 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		"chat", "chat-tool", "send", "send-with-references", "conversation-references", "stop-chat", "chat-queue-steer", "chat-queue-update",
 		"image", "stage-image", "stage-file", "file-text", "file-download", "markdown-image", "turn-process",
 		"approval-answer", "answer-question", "dismiss-question", "view-reply", "dismiss-view",
-		"bot-directory", "bot-deliveries", "bot-goal-command", "bot-goal-control", "bot-goal-get",
+		"bot-directory", "bot-deliveries", "bot-delivery-stop", "bot-goal-command", "bot-goal-control", "bot-goal-get",
 		"background-output", "background-stop", "run-stats", "usage-summary", "local-agent-usage",
 		"board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-action", "board-comment", "board-comment-file",
 		"memory-view", "memory-add", "memory-edit", "memory-history", "memory-forget", "memory-pin", "memory-layer", "memory-move",

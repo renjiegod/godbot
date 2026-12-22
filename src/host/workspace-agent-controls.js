@@ -83,7 +83,7 @@ class WorkspaceClaudeEngine extends ClaudeEngine {
     }
   }
 
-  async prompt(session, blocks, { effort, signal, options } = {}) {
+  async prompt(session, blocks, { effort, signal, options, onStart } = {}) {
     const control = this.controls.get(session)
     // A model or permission change reopens Godbot's CLI process. Clear a
     // previous override only on the process to which we actually applied it.
@@ -105,7 +105,7 @@ class WorkspaceClaudeEngine extends ClaudeEngine {
       control.lastFast = fast
     }
     signal?.throwIfAborted()
-    return super.prompt(session, blocks)
+    return super.prompt(session, blocks, { onStart })
   }
 
   steer(session, input) {

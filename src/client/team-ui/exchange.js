@@ -86,7 +86,9 @@ export function ExchangeDialog({ pair, paneLeft, roster, actions }) {
                   entry.delivery && deliveryLabels[entry.delivery.state] ? h('div', {
                     className: 'bt-group-name', 'data-delivery-state': entry.delivery.state,
                     style: { color: 'var(--bt-ink-3)' },
-                  }, t(deliveryLabels[entry.delivery.state]), entry.delivery.reason ? ` · ${entry.delivery.reason}` : '') : null,
+                  }, t(deliveryLabels[entry.delivery.state]), entry.delivery.reason ? ` · ${entry.delivery.reason}` : '',
+                  entry.delivery.reason === 'ENGINE_RECEIPT_UNKNOWN' && ' · ' + t('Receipt unconfirmed. Later messages wait. No automatic resend.'),
+                  entry.delivery.resolution?.action === 'stop' && ' · ' + t('Owner stopped waiting') + ' · ' + messageClock(entry.delivery.resolution.at)) : null,
                   entry.delivery?.progress ? h('div', { className: 'bt-hint' },
                     h('time', { dateTime: new Date(entry.delivery.progress.at).toISOString() }, messageClock(entry.delivery.progress.at)), ' · ',
                     entry.delivery.progress.blocked ? t('Blocked · {text}', { text: entry.delivery.progress.text }) : entry.delivery.progress.text) : null))

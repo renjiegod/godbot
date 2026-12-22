@@ -390,7 +390,7 @@ export function install(rt) {
     return rt.save()
   }
 
-  const handle = async (endpoint, payload, signal, { browser = false, profileOwner = browser } = {}) => {
+  const handle = async (endpoint, payload, signal, { browser = false, profileOwner = browser, phone = false } = {}) => {
     try {
       const body = payload ?? {}
       await rt.refresh()
@@ -418,6 +418,10 @@ export function install(rt) {
           }
           // A phone asks for photos by reference and fetches each once (`avatar`).
           const out = { ...view(), liveKey: answer.key, ...answer.value }
+          if (profileOwner && readOnly === undefined) {
+            const blocks = rt.inboxBlocks?.()
+            if (blocks && Object.keys(blocks).length) out.inboxBlocks = blocks
+          }
           if (body.sessionOrder === true) {
             out.bots = await Promise.all(out.bots.map(async bot => ({ ...bot, partOrder: await partOrderOf(bot) })))
           }
@@ -469,7 +473,14 @@ export function install(rt) {
           const bot = rt.botOf(body.botId)
           const sessionId = body.sessionId ?? (bot && rt.chatOf(bot.id))
           if (!bot || !ownChatParts(bot).includes(sessionId)) return fail('Unknown Bot conversation', 'bot/stale')
-          return ok(rt.inboxForChat(bot.id, sessionId))
+          return ok(rt.inboxForChat(bot.id, sessionId, profileOwner))
+        }
+        case 'bot-delivery-stop': {
+          if (!profileOwner) return fail('Only the profile owner can resolve an unconfirmed delivery.', 'bot/refused')
+          await rt.load()
+          if (!await rt.stopInboxHead(body, browser ? 'browser' : phone ? 'phone' : 'owner'))
+            return fail('The unconfirmed delivery changed. Refresh and check the queue.', 'bot/stale')
+          return ok(true)
         }
         case 'exchange': {
           await rt.load()
@@ -1140,7 +1151,7 @@ export function install(rt) {
   }
 
   rt.channelCall = handle
-  rt.phoneServe((endpoint, payload, signal) => handle(endpoint, payload, signal, { profileOwner: true }))
+  rt.phoneServe((endpoint, payload, signal) => handle(endpoint, payload, signal, { profileOwner: true, phone: true }))
 
   // How a user message reaches a Session: a Bot id, a group chat's id, or an earlier
   // part of either resolves to its current part. `content` is the prompt blocks DSH
