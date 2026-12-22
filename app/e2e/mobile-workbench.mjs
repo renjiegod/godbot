@@ -35,10 +35,16 @@ const paired = new Map()
 const account = process.argv.includes('--account')
 const remote = process.argv.includes('--remote')
 const grant = process.argv.includes('--grant')
+const skillUnlock = process.argv.includes('--skill-unlock')
 const agentTest = process.argv.includes('--agent')
 assert.ok(!agentTest || grant, '--agent requires --grant on a disposable notebook emulator')
 const atlasMessage = agentTest ? new RegExp(followUpAnswer) : /GODBOT-WORKBENCH-TEST off Atlas/
 const legacy = process.argv.includes('--legacy')
+if (skillUnlock) {
+  // Explicit opt-in on the tester's disposable Godbot AVD, with the same
+  // fixture screen lock as pages.mjs. Do not set or replace a device PIN.
+  assert.match(ui.adb(['emu', 'avd', 'name']).split(/\r?\n/)[0], /^gb[0-9]+[a-z0-9-]*$/)
+}
 if (grant) {
   // This optional test uses a disposable AVD whose lock and accessibility
   // service were configured by the tester, never a personal device.
@@ -145,6 +151,15 @@ async function notebookAgent(db, composer, send) {
   step('isolated Codex fixture chose a tap, verified the changed page and continued in the same app from an automatic follow-up')
 }
 
+async function unlockTestPhone() {
+  await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
+  await ui.sleep(700)
+  ui.typeText('1234')
+  ui.shell('input keyevent 66')
+  await ui.sleep(1600)
+  assert.ok(!/BiometricPrompt/.test(ui.focusedWindow()))
+}
+
 async function notebook(host, bot, home) {
   const prompt = 'Open Test Notebook, then read screen, then check screen for Ready, then type hello into Note, then tap Mark, then read screen'
   const composer = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer')
@@ -155,11 +170,7 @@ async function notebook(host, bot, home) {
   assert.ok(ui.find(ui.dumpUi().nodes, /Test Notebook/))
   await shot('phone-confirmation')
   ui.tap(confirm)
-  await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
-  await ui.sleep(700)
-  ui.typeText('1234')
-  ui.shell('input keyevent 66')
-  await ui.sleep(1600)
+  await unlockTestPhone()
   // UIAutomator suspends the accessibility service on every hierarchy
   // dump. Verify the foreground through the window manager and host events.
   await shot('phone-granted')
@@ -561,10 +572,17 @@ async function checkMobileBotDetails(host) {
     await until(() => source().workDir?.endsWith('/workspace/bot-' + first.id), 'Bot folder on the target phone workspace')
     await toggle('Use a separate Bot folder', '使用单独的 Bot 文件夹')
     await until(() => !source().workDir, 'restore workspace folder')
-    await toggle('phone-example')
-    await until(() => source().disabledSkills?.includes('phone-example'), 'personal skill disabled on the computer')
-    await toggle('phone-example')
-    await until(() => !source().disabledSkills?.includes('phone-example'), 'personal skill enabled again')
+    const skillSwitch = await ui.scrollTo(nodes => ui.find(nodes.filter(n => n.clickable), 'phone-example'), 'personal skill')
+    assert.equal(skillSwitch.checked, true)
+    if (skillUnlock) {
+      ui.tap(skillSwitch)
+      await unlockTestPhone()
+      await until(() => source().disabledSkills?.includes('phone-example'), 'personal skill disabled on the computer')
+      await toggle('phone-example')
+      await unlockTestPhone()
+      await until(() => !source().disabledSkills?.includes('phone-example'), 'personal skill enabled again')
+      step('both personal skill writes required device unlock and were verified on the host')
+    }
     await toggle('Pin', '置顶')
     await until(() => source().pinned === true, 'mobile pin saved on the target host')
     await shot('mobile-bot-management')
@@ -613,7 +631,7 @@ async function checkMobileBotDetails(host) {
     assert.equal(bots().length, 1)
     assert.equal(source().id, first.id)
     assert.ok(!(await host.bot('state')).bots.some(bot => bot.id === first.id || bot.id === copy.id))
-    step('mobile details via long press and chat tools, history, skill switches, folders, pin, hidden search and read-only duplicate with isolated deletion')
+    step('mobile details via long press and chat tools, history, personal skill list, folders, pin, hidden search and read-only duplicate with isolated deletion')
   } finally { db.close() }
 }
 
