@@ -859,3 +859,60 @@ test('composer seat stacks MemberDock vertically centered above the composer', (
   assert.ok(dockRule, 'expected .gb-sv-composer-wrap > .bt-mw-dock rule')
   assert.match(dockRule[1], /max-width:\s*100%/)
 })
+
+test('remote workbench composer renders pending secret cards on current and background Bot chats', () => {
+  const bot = {
+    id: 'bot-lead',
+    name: 'Lead',
+    sessionId: 'bot-lead',
+    model: 'deepseek-official/deepseek-flash',
+    openParts: [{ sessionId: 'bg-head', parts: ['bg-head'] }],
+    conversations: [
+      { id: 'bot-lead', head: 'bot-lead', parts: ['bot-lead'], current: true },
+      { id: 'bg-head', head: 'bg-head', parts: ['bg-head'], background: true },
+    ],
+  }
+  const roster = team({
+    bots: [bot, { id: 'bot-helper', name: 'Helper', sessionId: 'bot-helper', model: 'deepseek-official/deepseek-flash' }],
+    secrets: [],
+    secretRequests: {
+      'bot-lead': [
+        { id: 'req-fill', sessionId: 'bg-head', name: 'DEPLOY_KEY', purpose: 'Publish build', kind: 'fill', status: 'pending' },
+        { id: 'req-allow', sessionId: 'bot-lead', name: 'SHARED_KEY', purpose: 'Reuse token', kind: 'allow', status: 'pending', savedScope: ['bot-helper'] },
+      ],
+    },
+  })
+  const indexed = indexRoster(roster)
+  const work = createSource({ bots: {}, approvals: [], turns: {} })
+  const rosterStore = createSource(indexed)
+  const remoteCall = async () => ({})
+  const render = (sessionId, actions) => renderToStaticMarkup(h(WritableComposer, {
+    target: { kind: 'bot', sessionId, botId: 'bot-lead', ownerId: 'bot-lead' },
+    roster: indexed,
+    rosterStore,
+    actions,
+    useRoster: createStoreHook(rosterStore),
+    useUi: () => ({}),
+    useWork: createStoreHook(work),
+    useCards: createStoreHook(createSource({})),
+    useHeldCards: createStoreHook(createSource({})),
+    drafts: createDraftStore(),
+    live: createLiveSession(sessionId),
+    call: remoteCall,
+  }))
+  const secretActions = {
+    secretSet: async () => true,
+    secretAllow: async () => true,
+    secretCancel: async () => true,
+    noteHeldCard: () => {},
+    reportError: () => {},
+  }
+  const onBg = render('bg-head', secretActions)
+  assert.match(onBg, /bt-secret-dock/)
+  assert.match(onBg, /DEPLOY_KEY/)
+  assert.match(onBg, /SHARED_KEY/)
+  assert.match(onBg, /Helper/)
+
+  const withoutSecretActions = render('bg-head', { noteHeldCard: () => {}, reportError: () => {} })
+  assert.doesNotMatch(withoutSecretActions, /bt-secret-dock/)
+})

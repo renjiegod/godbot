@@ -422,3 +422,132 @@ func TestWorkbenchRelayTerminalUsesExistingPairing(t *testing.T) {
 		t.Fatalf("the owner could not disable terminal access: %+v", local)
 	}
 }
+
+func TestWorkbenchRelaySecretCards(t *testing.T) {
+	endpoint := testRelayEndpoint(t)
+	controller := newG2Host(t)
+	target := newG2Host(t, lead, seedBot{id: "second", name: "Second", model: lead.model})
+	target.model.Respond(func(_ context.Context, call fakemessages.Call) any {
+		text := call.LastUserInput()
+		switch {
+		case strings.Contains(text, "ask-fill"):
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Deploy from remote"})}
+		case strings.Contains(text, "ask-allow"):
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Reuse from remote"})}
+		case strings.Contains(text, "ask-cancel"):
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "CANCEL_SECRET", "purpose": "Optional remote key"})}
+		case strings.Contains(text, "The user saved RELAY_SECRET"):
+			return "Saved key received"
+		case strings.Contains(text, "The user let you use RELAY_SECRET"):
+			return "Allowed key received"
+		case strings.Contains(text, "The user canceled your request for CANCEL_SECRET"):
+			return "Canceled key acknowledged"
+		default:
+			return fakemessages.DefaultReply
+		}
+	})
+	cfg := serveConfig{listen: "127.0.0.1:0", noOpen: true, writable: true, phoneRelay: endpoint}
+	controller.startWithConfig(cfg)
+	target.startWithConfig(cfg)
+	target.call("phone-set", map[string]any{"on": true}, nil)
+	var invite struct{ Pairing struct{ URI string } }
+	target.call("phone-pair", map[string]string{"scope": "workbench"}, &invite)
+	var peer struct{ ID string }
+	if result := controller.rpc("workbench", map[string]string{"action": "pair", "offer": invite.Pairing.URI}, &peer); !result.OK || peer.ID == "" {
+		t.Fatalf("workbench pairing failed: %+v", result.Error)
+	}
+	remote := func(ep string, payload map[string]any, out any) reply {
+		t.Helper()
+		return controller.rpc("workbench", map[string]any{"action": "call", "id": peer.ID, "endpoint": ep, "payload": payload}, out)
+	}
+	type secretCard struct {
+		ID, Name, Purpose, Kind, Status, SessionID string
+		SavedScope                                 any
+	}
+	readState := func() (caps []string, reqs map[string][]secretCard, rawSecrets json.RawMessage) {
+		t.Helper()
+		var state struct {
+			Capabilities   []string                `json:"capabilities"`
+			SecretRequests map[string][]secretCard `json:"secretRequests"`
+			Secrets        json.RawMessage         `json:"secrets"`
+		}
+		if resp := remote("state", map[string]any{"liveStatus": true, "display": true, "controls": true}, &state); !resp.OK {
+			t.Fatalf("remote state failed: %+v", resp.Error)
+		}
+		return state.Capabilities, state.SecretRequests, state.Secrets
+	}
+	caps, _, rawSecrets := readState()
+	if !slices.Contains(caps, "workbench-secrets-v1") || len(rawSecrets) != 0 {
+		t.Fatalf("unexpected remote secret capability or secrets leak: caps=%+v secrets=%s", caps, rawSecrets)
+	}
+
+	// Lead asks for RELAY_SECRET; controller answers with secret-set.
+	if resp := remote("send", map[string]any{"sessionId": target.part(lead.id), "text": "ask-fill", "requestId": "req-fill-1"}, nil); !resp.OK {
+		t.Fatalf("remote send failed: %+v", resp.Error)
+	}
+	var fillCard secretCard
+	until(t, "pending fill card visible over relay", func() bool {
+		_, reqs, _ := readState()
+		if len(reqs[lead.id]) == 1 && reqs[lead.id][0].Name == "RELAY_SECRET" {
+			fillCard = reqs[lead.id][0]
+			return true
+		}
+		return false
+	})
+	if fillCard.Kind != "fill" || fillCard.Status != "pending" {
+		t.Fatalf("unexpected fill card: %+v", fillCard)
+	}
+	if resp := remote("secret-set", map[string]any{"requestId": fillCard.ID, "value": "relay-secret-fixture-1234", "scope": "bot"}, nil); !resp.OK {
+		t.Fatalf("remote secret-set failed: %+v", resp.Error)
+	}
+	target.answer(lead.id, "Saved key received")
+	target.idle(target.part(lead.id))
+
+	// Second asks for RELAY_SECRET; controller sees kind=allow + savedScope=[lead] and approves.
+	if resp := remote("send", map[string]any{"sessionId": target.part("second"), "text": "ask-allow", "requestId": "req-allow-1"}, nil); !resp.OK {
+		t.Fatalf("remote send failed: %+v", resp.Error)
+	}
+	var allowCard secretCard
+	until(t, "pending allow card visible over relay", func() bool {
+		_, reqs, _ := readState()
+		if len(reqs["second"]) == 1 && reqs["second"][0].Name == "RELAY_SECRET" {
+			allowCard = reqs["second"][0]
+			return true
+		}
+		return false
+	})
+	if allowCard.Kind != "allow" {
+		t.Fatalf("expected allow card, got %+v", allowCard)
+	}
+	if scope, ok := allowCard.SavedScope.([]any); !ok || len(scope) != 1 || scope[0] != lead.id {
+		t.Fatalf("unexpected savedScope on allow card: %#v", allowCard.SavedScope)
+	}
+	if resp := remote("secret-allow", map[string]any{"requestId": allowCard.ID}, nil); !resp.OK {
+		t.Fatalf("remote secret-allow failed: %+v", resp.Error)
+	}
+	target.answer("second", "Allowed key received")
+	target.idle(target.part("second"))
+
+	// Second asks for CANCEL_SECRET; controller cancels.
+	if resp := remote("send", map[string]any{"sessionId": target.part("second"), "text": "ask-cancel", "requestId": "req-cancel-1"}, nil); !resp.OK {
+		t.Fatalf("remote send failed: %+v", resp.Error)
+	}
+	var cancelCard secretCard
+	until(t, "pending cancel card visible over relay", func() bool {
+		_, reqs, _ := readState()
+		if len(reqs["second"]) == 1 && reqs["second"][0].Name == "CANCEL_SECRET" {
+			cancelCard = reqs["second"][0]
+			return true
+		}
+		return false
+	})
+	if resp := remote("secret-cancel", map[string]any{"requestId": cancelCard.ID}, nil); !resp.OK {
+		t.Fatalf("remote secret-cancel failed: %+v", resp.Error)
+	}
+	target.answer("second", "Canceled key acknowledged")
+	target.idle(target.part("second"))
+	_, reqs, _ := readState()
+	if len(reqs) != 0 {
+		t.Fatalf("settled secret requests remained visible: %+v", reqs)
+	}
+}

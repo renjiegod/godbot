@@ -343,3 +343,118 @@ func TestSecretLogMaskFollowsVaultChanges(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkbenchSecretCardsEndToEnd(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	create := func(name string) string {
+		bot, err := r.createBot(ctx, botOptions{name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return str(bot["id"])
+	}
+	firstBot, secondBot := create("Requester"), create("Second")
+	bgPart, err := (teamView{r}).NewBackgroundConversation(ctx, firstBot, "Background task")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := team.NewService(team.NewRepository(r.home, nil), team.Config{Context: r.ctx, Writer: r})
+	r.SetTeam(s)
+	wb := func(endpoint string, fields object) team.Reply {
+		t.Helper()
+		return team.ServeWorkbench(ctx, s.Call, team.Request{Endpoint: endpoint, Payload: mustJSON(fields)})
+	}
+	readState := func() object {
+		t.Helper()
+		reply := wb("state", object{"liveStatus": true, "display": true, "controls": true})
+		if !reply.OK || reply.Value == nil {
+			t.Fatalf("workbench state failed: %+v", reply.Error)
+		}
+		var view object
+		if err := decode(mustJSON(reply.Value), &view); err != nil {
+			t.Fatal(err)
+		}
+		return view
+	}
+	ask := func(part, name, purpose string) {
+		t.Helper()
+		res, err := (teamTools{r}).RunTeamTool(ctx, agent.ToolCall{
+			SessionID: part,
+			Name:      "request_secret",
+			CallID:    "call-" + name,
+			Arguments: mustJSON(object{"name": name, "purpose": purpose}),
+		})
+		if err != nil || !res.ConcludesTurn {
+			t.Fatalf("request_secret %s failed: %v", name, err)
+		}
+	}
+
+	// Background conversation asks for a new key.
+	ask(bgPart, "WB_DEPLOY_TOKEN", "Deploy release")
+	view := readState()
+	if view["secrets"] != nil {
+		t.Fatal("workbench state exposed raw secrets list")
+	}
+	firstCards := objects(obj(view["secretRequests"])[firstBot])
+	if len(firstCards) != 1 || firstCards[0]["name"] != "WB_DEPLOY_TOKEN" || firstCards[0]["kind"] != "fill" || firstCards[0]["sessionId"] != bgPart {
+		t.Fatalf("unexpected pending fill card: %+v", firstCards)
+	}
+	cardID := str(firstCards[0]["id"])
+	const secretVal = "workbench-fixture-value-9981"
+	setReply := wb("secret-set", object{"requestId": cardID, "value": secretVal, "scope": "bot"})
+	if !setReply.OK || setReply.Value == nil || *setReply.Value != true {
+		t.Fatalf("secret-set failed or returned unexpected receipt: %+v", setReply)
+	}
+	if bytes.Contains(mustJSON(setReply), []byte(secretVal)) {
+		t.Fatal("secret-set echoed secret value")
+	}
+	if values, err := (hostSecrets{r}).Usable(ctx, bgPart); err != nil || len(values) != 1 || values[0].Value != secretVal {
+		t.Fatalf("first Bot did not receive saved secret: %+v, %v", values, err)
+	}
+	if len(objects(obj(readState()["secretRequests"])[firstBot])) != 0 {
+		t.Fatal("settled fill card remained in workbench state")
+	}
+
+	// Second Bot asks for the same key -> kind=allow with savedScope=[firstBot].
+	ask(secondBot, "WB_DEPLOY_TOKEN", "Reuse token containing "+secretVal)
+	view = readState()
+	secondCards := objects(obj(view["secretRequests"])[secondBot])
+	if len(secondCards) != 1 || secondCards[0]["kind"] != "allow" || secondCards[0]["purpose"] != "Reuse token containing [REDACTED]" {
+		t.Fatalf("unexpected pending allow card: %+v", secondCards)
+	}
+	if gotScope, ok := secondCards[0]["savedScope"].([]any); !ok || len(gotScope) != 1 || gotScope[0] != firstBot {
+		t.Fatalf("unexpected savedScope on allow card: %+v", secondCards[0]["savedScope"])
+	}
+	allowID := str(secondCards[0]["id"])
+	allowReply := wb("secret-allow", object{"requestId": allowID})
+	if !allowReply.OK || allowReply.Value == nil || *allowReply.Value != true {
+		t.Fatalf("secret-allow failed: %+v", allowReply)
+	}
+	if values, err := (hostSecrets{r}).Usable(ctx, secondBot); err != nil || len(values) != 1 || values[0].Value != secretVal {
+		t.Fatalf("second Bot did not receive approved secret: %+v, %v", values, err)
+	}
+
+	// Cancel another pending request from the remote workbench.
+	ask(secondBot, "WB_CANCEL_TOKEN", "Optional key")
+	cancelCards := objects(obj(readState()["secretRequests"])[secondBot])
+	if len(cancelCards) != 1 {
+		t.Fatalf("expected cancelable card, got %+v", cancelCards)
+	}
+	if cancelReply := wb("secret-cancel", object{"requestId": str(cancelCards[0]["id"])}); !cancelReply.OK {
+		t.Fatalf("secret-cancel failed: %+v", cancelReply.Error)
+	}
+	if len(objects(obj(readState()["secretRequests"])[secondBot])) != 0 {
+		t.Fatal("canceled card remained in workbench state")
+	}
+	// Management endpoints stay forbidden over workbench RPC.
+	for _, ep := range []string{"secret-update", "secret-delete", "secret-unlock", "secret-encrypt", "secret-decrypt"} {
+		if rep := wb(ep, object{"name": "WB_DEPLOY_TOKEN"}); rep.OK || rep.Error == nil || rep.Error.Code != "bot/forbidden" {
+			t.Fatalf("%s was not forbidden on workbench: %+v", ep, rep)
+		}
+	}
+	// Direct settings write without requestId stays refused.
+	if rep := wb("secret-set", object{"name": "UNSOLICITED_KEY", "value": "fixture-secret-value"}); rep.OK || rep.Error == nil || rep.Error.Code != "bot/refused" {
+		t.Fatalf("unsolicited secret-set was not refused: %+v", rep)
+	}
+}

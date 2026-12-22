@@ -965,7 +965,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     phoneWorkspace && sideId && h(GodbotModal, {
       title: t('Side chat'), close: () => setSideId(null), closeLabel: t('Close'),
     }, h(SideChatView, { subject: sessionId, chat: sideChatsOf(roster, target.botId).find(item => item.id === sideId), roster, actions })),
-    !disabled && call === callTeam && target.kind === 'bot' && h(SecretDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
+    !disabled && target.kind === 'bot' && (call === callTeam || (actions.secretSet && actions.secretAllow && actions.secretCancel)) && h(SecretDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(WidgetDock, { sessionId, useRoster, useCards, useHeldCards, actions }),
     !disabled && h(LearningDock, { sessionId, useRoster, actions }),
     !disabled && h(QueueDock, {
