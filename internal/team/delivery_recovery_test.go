@@ -44,3 +44,21 @@ func TestInboxHeadVisibilityAndAuthority(t *testing.T) {
 	readOnly := NewService(NewRepository(home, root), Config{Context: t.Context()})
 	fault(t, call(t, readOnly, PhoneOwner, "bot-delivery-stop", body), "bot/read-only")
 }
+
+func TestInboxBlockFollowsSerialChildReply(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES
+		('bots','bot',0,'{"id":"bot","sessionId":"chat"}'),
+		('works','parent',0,'{"to":"bot","open":["child"]}'),
+		('botInbox','parent',0,'{"id":"parent","state":"accepted","acceptedAt":1,"sequence":1,"conversation":"chat","route":{"key":"serial"}}'),
+		('botInbox','next',1,'{"id":"next","state":"queued","conversation":"chat","sequence":2,"args":{"role":"request","toId":"bot"}}'),
+		('botInbox','reply/child',2,'{"id":"reply/child","conversation":"chat","sequence":3,"state":"blocked","reason":"ENGINE_RECEIPT_UNKNOWN",
+		  "attempt":{"token":"receipt","sessionId":"chat"},"args":{"role":"reply","toId":"bot","replyTo":"child","work":"parent"}}')`)
+	reply := NewRepository(home, root).read(t.Context(), func(v *readView) Reply {
+		return Success(inboxBlocks(v.workspace())["chat"])
+	})
+	block := obj(value(t, reply))
+	if block["id"] != "reply/child" || block["attemptToken"] != "receipt" || number(block["waiting"]) != 1 {
+		t.Fatalf("child result hidden by subsequent work: %+v", block)
+	}
+}

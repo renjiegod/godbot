@@ -543,7 +543,8 @@ func (e *Engine) statusLine(row *InboxRow) string {
 		return "Stopped"
 	}
 	for _, head := range e.inbox.rows {
-		if head.Conversation == row.Conversation && head.Sequence < row.Sequence && unknownReceipt(head) {
+		if head.Conversation == row.Conversation && unknownReceipt(head) &&
+			(head.Sequence < row.Sequence || heldRequest(row, e.serialWaits())) {
 			// The head may be another sender's private request.
 			return "Queued behind an earlier message with an unconfirmed receipt (ENGINE_RECEIPT_UNKNOWN)"
 		}
@@ -772,6 +773,22 @@ func (e *Engine) inboxBoot() {
 	}
 }
 
+// While a serial request waits on sub-work, the reply that releases it
+// precedes the next request. The owner must see and resolve that same head.
+func (e *Engine) serialWaits() map[string]bool {
+	held := map[string]bool{}
+	for _, row := range e.inbox.rows {
+		if row.Route != nil && row.State == RowAccepted && e.waitsWork(row.ID) {
+			held[row.Conversation] = true
+		}
+	}
+	return held
+}
+
+func heldRequest(row *InboxRow, held map[string]bool) bool {
+	return held[row.Conversation] && row.Args.Role == "request" && row.Args.WorkIntent != "follow-up"
+}
+
 // inboxPump offers each conversation's first awaiting row and runs due checks
 // (inbox.md §4.1).
 func (e *Engine) inboxPump() {
@@ -784,15 +801,7 @@ func (e *Engine) inboxPump() {
 	reconciling := map[string]bool{}
 	now := e.now()
 	var due []*InboxRow
-	// While a serial request waits on sub-work, its reply must be able to
-	// pass the later requests. Otherwise the next request can start too soon,
-	// or the reply that releases the queue can be trapped behind it.
-	held := map[string]bool{}
-	for _, row := range in.rows {
-		if row.Route != nil && row.State == RowAccepted && e.waitsWork(row.ID) {
-			held[row.Conversation] = true
-		}
-	}
+	held := e.serialWaits()
 	for _, row := range in.list() {
 		if in.startupChecks[row.ID] && row.Check != 0 && !terminalState(row.State) {
 			reconciling[row.Conversation] = true
@@ -804,7 +813,7 @@ func (e *Engine) inboxPump() {
 				e.inboxSchedule(row.Check)
 			}
 		}
-		if !awaiting(row) || held[row.Conversation] && row.Args.Role == "request" && row.Args.WorkIntent != "follow-up" {
+		if !awaiting(row) || heldRequest(row, held) {
 			continue
 		}
 		if before := first[row.Conversation]; before == nil || row.Sequence < before.Sequence {
@@ -1525,8 +1534,12 @@ func (e *Engine) StopInboxHead(botID, sessionID, id, token, actor string) error 
 		e.inbox.checking[id] || e.inbox.steering[id] || e.inbox.reads[id] != nil || e.inbox.startupChecks[id] {
 		return stale
 	}
+	held := e.serialWaits()
+	if heldRequest(row, held) {
+		return stale
+	}
 	for _, other := range e.inbox.rows {
-		if other != row && other.Conversation == row.Conversation && awaiting(other) && other.Sequence <= row.Sequence {
+		if other != row && other.Conversation == row.Conversation && awaiting(other) && !heldRequest(other, held) && other.Sequence <= row.Sequence {
 			return stale
 		}
 	}
@@ -1548,7 +1561,15 @@ func (e *Engine) StopInboxHead(botID, sessionID, id, token, actor string) error 
 	work := e.works[id]
 	var parent *Work
 	var open []string
-	if work != nil {
+	if row.Args.Role == "reply" {
+		// closeWork saved the child's result and removed the child work
+		// already. Release only its wait, without claiming it was read.
+		work = nil
+		if p := e.works[row.Args.Work]; p != nil && p.To == botID && slices.Contains(p.Open, row.Args.ReplyTo) {
+			parent, open = p, p.Open
+			e.unlinkWait(row.Args.Work, row.Args.ReplyTo)
+		}
+	} else if work != nil {
 		parent = e.works[work.Parent]
 		if parent != nil {
 			open = parent.Open

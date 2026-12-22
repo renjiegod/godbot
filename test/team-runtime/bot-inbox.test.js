@@ -6,7 +6,7 @@ import { SOURCE_KIND } from '../../src/host/team-runtime/core/constants.js'
 import { install as installHandoffs } from '../../src/host/team-runtime/core/handoffs.js'
 import { tmpdir } from 'node:os'
 
-function uncertainQueue(t, { text, code = 'LOCAL_AGENT_ERROR', token = 'original', failRead = false } = {}) {
+function uncertainQueue(t, { text, code = 'LOCAL_AGENT_ERROR', status = 503, token = 'original', failRead = false } = {}) {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 5000 })
   const to = 'recipient'
   const inputs = []
@@ -21,7 +21,7 @@ function uncertainQueue(t, { text, code = 'LOCAL_AGENT_ERROR', token = 'original
     { type: 'turn/start', data: { turn: 1 } }, { type: 'user/message', data: { source } },
     ...(text ? [{ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } }] : []),
     { type: 'turn/end', data: { turn: 1, reason: code === 'completed' ? { kind: 'completed' }
-      : { kind: 'error', error: { code, status: 503, message: 'private failure detail' } } } },
+      : { kind: 'error', error: { code, status, message: 'private failure detail' } } } },
   ]
   const agent = { id: to, status: 'idle', model: { current: () => ({ provider: 'test', model: 'm' }) },
     followup(message) { inputs.push(message); agent.status = 'running' } }
@@ -109,6 +109,37 @@ test('a 503 with no receipt waits for an audited head-only stop, including acros
   await advance(30000)
   assert.deepEqual(received, [['second'], ['third']])
   assert.deepEqual(inputs.map(input => input.source.exchangeId), ['second', 'third'])
+})
+
+test('rechecking the same missing receipt without an HTTP status does not keep writing the team', async t => {
+  const { rt, start, advance, inputs, first } = uncertainQueue(t, { status: 0 })
+  await start()
+  let writes = 0
+  rt.save = async () => { writes++ }
+  for (let i = 0; i < 3; i++) await advance(5000)
+  assert.ok(first.check > Date.now())
+  assert.equal(writes, 0)
+  assert.equal(inputs.length, 0)
+})
+
+test('stopping an unconfirmed reply releases only the wait for its saved result', async t => {
+  const { rt, first, start, advance, inputs, to } = uncertainQueue(t)
+  Object.assign(first.args, { role: 'reply', work: 'parent', replyTo: 'child' })
+  const result = { id: 'child', text: 'saved answer' }
+  const parent = { to, open: ['child', 'sibling'], results: [result] }
+  rt.state.works = { parent }
+  await start()
+  const stop = () => rt.stopInboxHead({ ...rt.inboxBlocks()[to], sessionId: to }, 'phone')
+  rt.save = async () => { throw new Error('disk full') }
+  await assert.rejects(stop, /disk full/u)
+  assert.deepEqual(parent.open, ['child', 'sibling'])
+  rt.save = async () => {}
+  assert.equal(await stop(), true)
+  assert.deepEqual(parent.open, ['sibling'])
+  assert.deepEqual(parent.results, [result])
+  assert.equal(rt.state.botInbox.first.acceptedAt, undefined)
+  await advance(0)
+  assert.equal(inputs[0].source.exchangeId, 'second')
 })
 
 test('recovery requires evidence for the same attempt', async t => {

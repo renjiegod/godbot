@@ -37,12 +37,13 @@ const unknownReceipt = row => row?.state === 'blocked' && row.reason === 'ENGINE
 const noteFailure = (row, reason) => {
   if (!row.attempt || reason?.kind !== 'error' || !reason.error) return false
   const code = codeOf(reason.error)
-  let status = Number.isInteger(reason.error.status) ? reason.error.status : undefined
+  let status = Number.isInteger(reason.error.status) && reason.error.status > 0 ? reason.error.status : undefined
   // CLI errors may only name the upstream status in text. Display only.
   if (!status && code === 'LOCAL_AGENT_ERROR' && /(?:^|\b(?:api error|http|status(?: code)?)[: =]+)503\b/iu.test(reason.error.message)) status = 503
   if (row.attempt.failureCode === code && row.attempt.failureStatus === status) return false
   row.attempt.failureCode = code
   if (status) row.attempt.failureStatus = status
+  else delete row.attempt.failureStatus
   return true
 }
 const receiptFailure = row => ({
@@ -826,7 +827,7 @@ export function install(rt) {
       delete stopped.fullText
       resolving.add(row.conversation)
       records()[id] = stopped
-      const detached = rt.detachInboxWork?.(id)
+      const detached = rt.detachInboxWork?.(id, row.args)
       try {
         await save()
       } catch (error) {

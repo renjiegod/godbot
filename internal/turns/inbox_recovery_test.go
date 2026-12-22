@@ -103,17 +103,19 @@ func TestInboxRecoverReceipt(t *testing.T) {
 	}
 }
 
+func unconfirmed503(ctx context.Context, step *Step) (StepEnd, error) {
+	if err := step.AppendInput(ctx); err != nil {
+		return 0, err
+	}
+	_, err := step.External(ctx, llm.Request{Provider: "local-claude-code", Messages: modelInput(ctx, step)}, func(context.Context, llm.Request) (llm.Stream, error) {
+		return nil, &llm.Failure{Code: "LOCAL_AGENT_ERROR", Status: 503, Message: "connection timeout"}
+	})
+	return 0, err
+}
+
 func TestInboxAmbiguous503(t *testing.T) {
 	h, store, team, a, b := inboxPair(t)
-	h.exec.script(b, func(ctx context.Context, step *Step) (StepEnd, error) {
-		if err := step.AppendInput(ctx); err != nil {
-			return 0, err
-		}
-		_, err := step.External(ctx, llm.Request{Provider: "local-claude-code", Messages: modelInput(ctx, step)}, func(context.Context, llm.Request) (llm.Stream, error) {
-			return nil, &llm.Failure{Code: "LOCAL_AGENT_ERROR", Status: 503, Message: "connection timeout"}
-		})
-		return 0, err
-	})
+	h.exec.script(b, unconfirmed503)
 	h.e.LoadWorks(map[string]Work{"parent": {From: "A", To: "B"}})
 	for _, id := range []string{"first", "second", "third", "fourth"} {
 		h.enqueue(request(h, id, "A", "B", id), EnqueueOptions{OpenWork: &Work{From: "A", To: "B", Parent: "parent"}})
@@ -198,6 +200,56 @@ func TestInboxAmbiguous503(t *testing.T) {
 	h.pump()
 	if got := h.rowOf("first"); got.Resolution == nil || got.State != RowStopped || got.Check != 0 {
 		t.Fatalf("stop lost on restart: %+v", got)
+	}
+}
+
+func TestInboxHeadWhileWaitingForChildReply(t *testing.T) {
+	h, store, _, _, b := inboxPair(t)
+	h.bot("C", "Check")
+	h.exec.script(b, streamThen(func(ctx context.Context, step *Step) {
+		if err := h.e.OpenWork("child", Work{From: "B", To: "C", Parent: "parent", FromPart: b}); err != nil {
+			t.Error(err)
+		}
+	}, "waiting for a reply"), unconfirmed503)
+	h.enqueue(request(h, "parent", "A", "B", "first"), EnqueueOptions{OpenWork: &Work{From: "A", To: "B"}})
+	h.e.mu.Lock()
+	h.e.inbox.rows["parent"].Route = &SessionTransfer{Key: "serial", Target: b, MessageID: "parent"}
+	h.e.mu.Unlock()
+	h.pump()
+	h.settle()
+	h.enqueue(request(h, "second", "A", "B", "second"), EnqueueOptions{})
+	h.enqueue(request(h, "third", "A", "B", "third"), EnqueueOptions{})
+	h.e.CloseWork("child", "Check", "result")
+	h.enqueue(Delivery{To: "B", From: "C", SessionID: b, Role: "reply", Work: "parent", ReplyTo: "child", ExchangeID: "reply/child", Text: "result"}, EnqueueOptions{})
+	h.pump()
+	h.settle()
+	row := h.rowOf("reply/child")
+	if !unknownReceipt(&row) || h.rowOf("second").Attempt != nil {
+		t.Fatalf("the reply should be the active queue head: %+v", h.rows())
+	}
+	stop := func() error { return h.e.StopInboxHead("B", b, row.ID, row.Attempt.Token, "browser") }
+	store.failing(FieldWorks)
+	if stop() == nil || !slices.Equal(h.works()["parent"].Open, []string{"child"}) || h.rowOf(row.ID).Resolution != nil {
+		t.Fatal("a failed decision released the parent wait")
+	}
+	store.healthy()
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	var parent Work
+	if !store.get(FieldWorks, "parent", &parent) || len(parent.Open) != 0 || len(parent.Results) != 1 || parent.Results[0].Text != "result" {
+		t.Fatalf("lost result or unreleased wait: %+v", parent)
+	}
+	for range 5 {
+		h.pump()
+		h.settle()
+	}
+	var ids []string
+	for _, event := range relays(h.events(b), "") {
+		ids = append(ids, event.source.ExchangeID)
+	}
+	if !slices.Equal(ids, []string{"parent", "reply/child", "second", "third"}) || h.rowOf(row.ID).AcceptedAt != 0 {
+		t.Fatalf("incorrect delivery order or receipt: %v", ids)
 	}
 }
 

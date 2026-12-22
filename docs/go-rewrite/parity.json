@@ -2005,6 +2005,13 @@
       "behavior": "The durable inbox alone decides on another delivery. A provider retry must not answer a request after its unconfirmed input has been filtered out.",
       "dataFormat": "Delivery-step tracking is process-local. The persistent queue remains unchanged.",
       "goTask": "The Go agent and JS request-error hook both fence the delivery step. The provider-retry regression and PHONE-BOT-DELIVERIES exercise the failure and recovery paths."
+    },
+    {
+      "delta": "92013fcf67906e6a89b8bd4b0b75d7061ea77f8123e8ac3fea34db44b4932df2",
+      "contract": "A stopped child reply ends the matching wait and retains the result. An unchanged receipt without an HTTP status schedules the next check without another write.",
+      "behavior": "Resolve the delivery the pump actually selected. In a serial Go conversation that may be a child reply ahead of held requests. Only the corresponding dependency is removed.",
+      "dataFormat": "The existing open list, saved results and per-attempt receipt fields remain compatible.",
+      "goTask": "The Go queue and team view honor serial holds. Both hosts roll back a failed stop and leave sibling waits alone. Covered by the inbox and team delivery recovery tests."
     }
   ]
 }

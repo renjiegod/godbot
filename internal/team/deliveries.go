@@ -47,12 +47,24 @@ func conversationID(bot object, part string) string {
 func inboxBlocks(w *workspace) object {
 	first := map[string]object{}
 	count := map[string]int{}
-	for _, row := range w.all("botInbox") {
+	rows := w.all("botInbox")
+	// Match turns.inboxPump: a serial request waiting for a child result
+	// holds new requests, even ones queued before that result arrived.
+	held := map[string]bool{}
+	for _, row := range rows {
+		if row["route"] != nil && str(row["state"]) == "accepted" && len(stringsOf(w.entity("works", str(row["id"]))["open"])) != 0 {
+			held[str(row["conversation"])] = true
+		}
+	}
+	for _, row := range rows {
 		state, key := str(row["state"]), str(row["conversation"])
 		if key == "" || number(row["acceptedAt"]) != 0 || state == "stopped" || state == "replied" {
 			continue
 		}
 		count[key]++
+		if args := obj(row["args"]); held[key] && str(args["role"]) == "request" && str(args["workIntent"]) != "follow-up" {
+			continue
+		}
 		if first[key] == nil || number(row["sequence"]) < number(first[key]["sequence"]) {
 			first[key] = row
 		}

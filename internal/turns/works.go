@@ -465,9 +465,13 @@ func (e *Engine) dropWork(id string) {
 func (e *Engine) unlinkWork(id string, work *Work) {
 	delete(e.works, id)
 	e.touch(FieldWorks, id)
-	if above := e.works[work.Parent]; above != nil {
+	e.unlinkWait(work.Parent, id)
+}
+
+func (e *Engine) unlinkWait(parent, id string) {
+	if above := e.works[parent]; above != nil {
 		above.Open = slices.DeleteFunc(slices.Clone(above.Open), func(other string) bool { return other == id })
-		e.touch(FieldWorks, work.Parent)
+		e.touch(FieldWorks, parent)
 	}
 }
 

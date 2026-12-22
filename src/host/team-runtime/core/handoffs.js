@@ -194,21 +194,25 @@ export function install(rt) {
   }
 
   // A required inbox write can roll this back before touching result files.
-  rt.detachInboxWork = (id) => {
-    const work = works()[id]
-    if (work === undefined) return
-    const { parent } = work
-    delete works()[id]
-    const above = works()[parent]
-    const open = above?.open
-    if (above !== undefined) above.open = above.open.filter(other => other !== id)
+  rt.detachInboxWork = (id, args) => {
+    // For replies closeWork has saved the result and removed the child.
+    // End just that wait, without discarding the result or marking it read.
+    const reply = args?.role === 'reply'
+    const key = reply ? args.replyTo : id
+    const work = reply ? undefined : works()[id]
+    if (!reply && !work) return
+    const above = works()[reply ? args.work : work.parent]
+    const index = above?.open?.indexOf(key) ?? -1
+    if (reply && (!args.work || !key || index < 0 || above.to !== args.toId)) return
+    if (work) delete works()[id]
+    if (index >= 0) above.open = above.open.filter(other => other !== key)
     return {
       rollback() {
-        works()[id] = work
-        if (above && !above.open.includes(id)) above.open.splice(open.indexOf(id), 0, id)
+        if (work) works()[id] = work
+        if (index >= 0 && !above.open.includes(key)) above.open.splice(index, 0, key)
       },
       commit() {
-        for (const result of work.results ?? []) { whole.delete(result.id); dropResult(result.file) }
+        for (const result of work?.results ?? []) { whole.delete(result.id); dropResult(result.file) }
       },
     }
   }

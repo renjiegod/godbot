@@ -174,6 +174,8 @@
 
 所有者可以在收件会话输入框上方或 Android 的「Bot 消息投递」中选择「仅停止等待这条消息」。该操作表示放弃等待，不能撤销引擎可能已经执行的动作，也不产生成功回执。宿主复核目标会话、队首消息及尝试编号，拒绝已接收、已结束、仍在执行或已变化的目标。处置记录和该消息的工作关联一起保存，失败时回滚，成功后唤醒原队列。整会话的 `stop-chat` 保留既有语义。
 
+队首以投递泵当前可以处理的顺序为准。Go 宿主的串行会话等待子任务时，新的普通请求暂缓，子任务回复可能排在它们前面。仅停止等待该回复时，同一笔写入只解除对应子任务的等待，保留已保存的结果和其他子任务，不把回复标为已接收。全部依赖解除后，原请求按入队顺序继续。
+
 实现见 `internal/cli/{claude,executor}.go`、`internal/turns/{inbox,native}.go`、`core/inbox.js` 和 `core/local-agents/{adapter,claude}.js`。回归用例见 `internal/turns/inbox_recovery_test.go`、`test/team-runtime/bot-inbox.test.js` 及 `PHONE-BOT-DELIVERIES`。
 
 ## 6. 直接投递的忙碌规则（`rt.deliver`）
