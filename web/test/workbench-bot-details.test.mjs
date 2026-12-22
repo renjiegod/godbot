@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { detailRequest, detailRoster } from '../src/shell/workbench-bot-model.js'
+import { detailActions, detailRequest, detailRoster } from '../src/shell/workbench-bot-model.js'
 import { indexRoster } from '../../src/client/team-ui/sources.js'
 import { remoteBoardRoute, remoteBoardHash } from '../../src/client/remote-board-routes.js'
 
@@ -34,6 +34,17 @@ test('a fresh Bot editor keeps session and avatar data while clearing removed se
   assert.equal(roster.capabilities[0], 'workbench-session-v1')
   assert.throws(() => detailRoster(roster, other, detail))
   assert.equal(detailRoster(roster, selected, null).readOnly, true)
+})
+
+test('a Bot management grant exposes policies without the target’s desktop controls or credential editor', () => {
+  const team = new Proxy({}, { get: (obj, key) => key })
+  const actions = detailActions(team)
+  for (const name of ['computerSetLevel', 'computerRevokeApp', 'phoneControl', 'memoryView', 'setBotSkill', 'setBotCapability']) {
+    assert.equal(actions[name], name)
+  }
+  for (const name of ['computerTakeover', 'computerSystemStatus', 'computerPermission', 'computerStop', 'folderPick', 'setProviderKey']) {
+    assert.equal(actions[name], undefined)
+  }
 })
 
 test('each mounted detail transport fixes its Bot and peer even if two peers share a Bot ID', async () => {

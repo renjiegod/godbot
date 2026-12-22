@@ -1984,6 +1984,13 @@
       "behavior": "The remote chat header, sidebar and Settings open the same Bot details drawer as the local team. Edits and secondary panels use the target computer. Older and restricted workbenches keep the model controls they support.",
       "dataFormat": "The paired device may store botManagement. Details are fetched on demand. The ordinary model update, mobile API, legacy DSH endpoints and relay frames retain their existing scopes.",
       "goTask": "GB-831 verifies target-only edits, revocation, protected fields, main roles, agent and skill selection, memory, board filters and narrow layouts using Go tests, the paired Chromium smoke test and Android parity checks."
+    },
+    {
+      "delta": "cd0b6b31c8c789670f5ac2d362f8db3bacb4510374cfc933e3af11547f210ced",
+      "contract": "Desktop permission checks and live takeover remain available only through their existing owner interfaces. Bot management allows configuring the Bot's access level and revoking apps.",
+      "behavior": "The paired drawer follows Bot changes in the main conversation. Its Computer tab explains where system permissions and takeover are managed and omits unavailable actions.",
+      "dataFormat": "No persistent or transport changes.",
+      "goTask": "GB-831 verifies the visible actions and switching between remote Bots with an open drawer in Chromium."
     }
   ]
 }

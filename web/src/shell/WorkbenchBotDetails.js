@@ -11,7 +11,7 @@ import { teamActions } from '../../../src/client/team-ui/team-actions.js'
 import { stripHeader } from '../../../src/client/team-ui/text.js'
 import { useWrappedActions } from '../../../src/client/team-ui/wrapped-actions.js'
 import { workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
-import { detailRequest, detailRoster } from './workbench-bot-model.js'
+import { detailActions, detailRequest, detailRoster } from './workbench-bot-model.js'
 import { createStoreHook } from './cordis-shim.js'
 import { readPairedPage } from './PairedSessionView.js'
 import { WorkbenchModelMenu } from './WorkbenchControls.js'
@@ -128,6 +128,7 @@ export function WorkbenchBotDetails({ selected, start, peer, roster, session, ca
     const client = { dispatch: ({ action, ...params }) => read(action, params) }
     return {
       ...botDetailControls(client, read), detailOrigin: origin,
+      computerControlHint: t('Manage system permissions and desktop control on {name}.', { name }),
       conversationSchedules: actions.godbot.conversationSchedules,
       automations: () => call('automation-view', { conversation: { id, sessionId: part } }),
       browserDrawerPane: bot => browser
@@ -144,7 +145,7 @@ export function WorkbenchBotDetails({ selected, start, peer, roster, session, ca
     }
     const team = teamActions({ call: read, after, roster: session.rosterStore, ui, partFor: () => part })
     return {
-      ...team,
+      ...detailActions(team),
       godbot: controls,
       memoryHost: peer.id,
       agentModels: actions.agentModels, efforts: actions.efforts, refreshModels: refresh,
@@ -172,7 +173,11 @@ export function WorkbenchBotDetails({ selected, start, peer, roster, session, ca
           refresh()
         }
       },
-      openSession: targetId => { if (mounted.current) onNavigate(workspaceChatHash(targetId)) },
+      openSession: targetId => {
+        if (!mounted.current) return
+        close()
+        onNavigate(workspaceChatHash(targetId))
+      },
       openSettings: setPage, openModels: () => setPage('models'),
       closeOverlay: close, closePanel: () => { if (mounted.current) close() },
     }

@@ -21,6 +21,23 @@ export function detailRoster(roster, selected, detail) {
   })
 }
 
+// A shared component treats the presence of an action as a capability.
+// Bind only controls served by this peer. In particular the machine and
+// credential controls require a different grant or the target's own UI.
+const drawerActions = [
+  'showDetails', 'setPanelView', 'readWorkHistory', 'runStats', 'setFlags', 'updateBot', 'duplicateBot',
+  'avatarLibrary', 'importAvatars', 'deleteAvatar', 'folders', 'folderList', 'afterSandboxBinding',
+  'botSkills', 'setBotSkill', 'setBotCapability', 'computerSetLevel', 'computerRevokeApp', 'phoneControl',
+  'openSideChat', 'newSideChat', 'askSide', 'cancelSide', 'closeSideChat',
+  'openSectionContext', 'closeSectionContext', 'sectionMemory', 'saveSection',
+  'openMemory', 'closeMemory', 'memoryView', 'memoryAsk', 'memoryLayer', 'memoryMove', 'memoryTidy',
+  'memoryTidyUndo', 'memoryPin', 'memoryForget', 'memoryHistory', 'memoryRestore',
+]
+
+export function detailActions(team) {
+  return Object.fromEntries(drawerActions.map(key => [key, team[key]]))
+}
+
 export function detailRequest(call, botId) {
   return (op, params, signal) => call('workbench-bot-details', { botId, op, params }, signal)
 }

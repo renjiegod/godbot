@@ -196,6 +196,7 @@ const ZH = {
   "This operation is unavailable for the selected Bot.": "所选 Bot 无法执行此操作。",
   "Could not read Bot details.": "无法读取 Bot 详情。",
   "Manage the shared library on {name}.": "请在 {name} 上管理共享能力库。",
+  "Manage system permissions and desktop control on {name}.": "请在 {name} 上管理系统权限和桌面接管。",
   "Manage accounts and providers on {name}.": "请在 {name} 上管理账号和提供商。",
   "This workbench pairing has changed.": "工作台配对已变更。",
   "Paired workbenches can read conversations, send messages, and create or comment on work items.": "已配对的工作台可以查看会话、发送消息、创建工作项和发表评论。",

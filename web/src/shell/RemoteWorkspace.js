@@ -245,7 +245,14 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     document.body.toggleAttribute('data-gb-conversation', conversationLayout)
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])
-  useEffect(() => { setMenu(null); setPanel(null) }, [route])
+  // Follow the chat when it changes, just like the local details drawer.
+  // A context-menu selection can be different until the next navigation.
+  useLayoutEffect(() => {
+    setMenu(null)
+    setPanel(previous => previous?.botId && !showingBoard && bot && !phone
+      ? previous.botId === bot.id ? previous : { botId: bot.id }
+      : null)
+  }, [route])
   const remotePhoneError = phone?.remote && !state && connectionError
   useEffect(() => {
     if (remotePhoneError) setPanel(null)
