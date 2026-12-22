@@ -464,6 +464,21 @@ func (p *Phone) untapLocked() {
 	}
 }
 
+// Only the authenticated tunnel identifies a manager. The local browser
+// can revoke invitation access while the original tunnel is still open.
+func (p *Phone) canManageBots(peer Request) bool {
+	if peer.DeviceID == "" || peer.TunnelID == "" {
+		return false
+	}
+	if peer.AccountKind == relayaccount.WorkbenchClient {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		return peer.AccountDeviceID != "" && p.account.Token != "" && peer.AccountRealm == p.account.Realm()
+	}
+	device, ok := p.registryOf().pairedDevice(peer.DeviceID)
+	return peer.AccountKind == "" && ok && device.Scope == team.WorkbenchScope && device.BotManagement
+}
+
 // handle runs one call from a phone.
 func (p *Phone) handle(ctx context.Context, method string, params json.RawMessage, request Request) (any, error) {
 	var scope string
@@ -496,7 +511,7 @@ func (p *Phone) handle(ctx context.Context, method string, params json.RawMessag
 		if json.Unmarshal(params, &req) != nil {
 			return team.Failure("bot/invalid", "Invalid workbench request"), nil
 		}
-		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request.TunnelID))
+		reply := p.advertiseWorkbenchMachine(req.Endpoint, p.callWorkbench(ctx, req, request))
 		if req.Endpoint == "hello" && p.workbenchPhoneHandler() != nil {
 			reply = team.WithHelloCapability(reply, WorkbenchPhoneCapability)
 		}
@@ -737,6 +752,9 @@ func (p *Phone) viewLocked() map[string]any {
 			"connected": connected[device.DeviceID], "push": keys[device.DeviceID] != nil}
 		if device.Scope != "" {
 			entry["scope"] = device.Scope
+			if device.Scope == team.WorkbenchScope {
+				entry["botManagement"] = device.BotManagement
+			}
 		}
 		if last, ok := p.lastPush[device.DeviceID]; ok {
 			entry["lastPush"] = last
@@ -844,6 +862,19 @@ func (p *Phone) Endpoint(ctx context.Context, endpoint string, body map[string]a
 		p.registry.ClosePairing()
 		p.pairing = nil
 		p.mu.Unlock()
+	case "phone-workbench-management":
+		allow, valid := body["allow"].(bool)
+		at, ok := integerOf(body["pairedAt"])
+		if !ok || !valid || str(body["id"]) == "" {
+			return nil, invalid("Choose a paired workbench.")
+		}
+		changed, err := p.registryOf().setBotManagement(str(body["id"]), at, allow)
+		if err != nil {
+			return nil, errSave
+		}
+		if !changed {
+			return nil, invalid("This workbench pairing has changed.")
+		}
 	case "phone-remove":
 		id := jsString(rawOf(body["id"]))
 		if body["id"] == nil {
@@ -903,7 +934,7 @@ func devicesOf(value any) []PairedDevice {
 			continue
 		}
 		at, _ := integerOf(entry["pairedAt"])
-		out = append(out, PairedDevice{DeviceID: str(entry["deviceId"]), IdentityKey: str(entry["identityKey"]), Name: str(entry["name"]), PairedAt: at, Scope: str(entry["scope"])})
+		out = append(out, PairedDevice{DeviceID: str(entry["deviceId"]), IdentityKey: str(entry["identityKey"]), Name: str(entry["name"]), PairedAt: at, Scope: str(entry["scope"]), BotManagement: entry["botManagement"] == true})
 	}
 	return out
 }
@@ -914,6 +945,9 @@ func devicesValue(devices []PairedDevice) []any {
 		entry := map[string]any{"deviceId": d.DeviceID, "identityKey": d.IdentityKey, "name": d.Name, "pairedAt": d.PairedAt}
 		if d.Scope != "" {
 			entry["scope"] = d.Scope
+			if d.Scope == team.WorkbenchScope && d.BotManagement {
+				entry["botManagement"] = true
+			}
 		}
 		out = append(out, entry)
 	}

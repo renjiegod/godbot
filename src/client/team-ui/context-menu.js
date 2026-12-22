@@ -62,7 +62,11 @@ export function ContextMenu({ menu, roster, actions, useWork, leaving = false })
   const isMainBot = isMainOf(roster, menu.id)
   const isTile = roster.mainBotId === menu.id
   const mainCount = (roster.mainBotIds ?? []).length
-  const groups = [
+  const groups = (menu.detailsOnly ? [[
+    actions.renameBot && [t('Rename Bot'), PencilIcon, () => actions.renameBot(bot.id)],
+    [t('Details'), GearIcon, () => actions.openBotDetails(bot.id)],
+    [t('Copy conversation ID'), CopyIcon, () => navigator.clipboard?.writeText(currentPart(bot))],
+  ]] : [
     // A fresh conversation with the Bot, opened on screen; not while one is on its way
     // or the current one is still empty.
     [bot && newSessionState(roster, bot) === 'ready' ? [t('New session'), NewSessionIcon, () => {
@@ -90,7 +94,7 @@ export function ContextMenu({ menu, roster, actions, useWork, leaving = false })
       isMainBot ? null : [t('Hide from sidebar'), HideIcon, () => actions.setFlags(menu.id, { hidden: true })],
       isMainBot ? null : [room ? t('Delete group') : t('Delete'), TrashIcon, () => (bot ? actions.deleteBot(bot.id) : actions.deleteRoom(menu.id)), true],
     ],
-  ].map(group => group.filter(Boolean)).filter(group => group.length > 0)
+  ]).map(group => group.filter(Boolean)).filter(group => group.length > 0)
   return h('div', { ref, className: 'bt-menu', role: 'menu', 'aria-label': t('{name} actions', { name: bot?.name ?? room.name }), style: place, 'data-leaving': leaving || undefined },
     groups.map((group, index) => h(Fragment, { key: index },
       index > 0 ? h('div', { className: 'bt-menu-sep', role: 'separator' }) : null,

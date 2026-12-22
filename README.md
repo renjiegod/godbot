@@ -152,6 +152,10 @@ The Bot uses the code and tools on the Linux machine. By default, its reply come
 
 On another computer, select the target under **Remote Access → Workbenches** and choose **Open workbench** to see its conversations and work board. Choose **This device** in the lower left to return.
 
+Select a Bot’s name in the chat header or right-click the Bot in the sidebar and choose **Details**. The same drawer as on the local workbench lets you change the Bot’s name, model, Agent, permissions, working folder, instructions and memory. Changes are saved on the computer named in the drawer.
+
+Update both computers to use Bot details. Workbenches on the same relay account can manage Bots. For an invited workbench, open **Remote Access → Access granted by invitation** (or **Access to this workbench**) on the target computer. Verify the device and choose **Allow Bot management**. Grant access only to trusted devices, as it includes changing execution permissions, folders and memory and deleting Bots. Revoke it in the same place. Browser takeover and phone control still require separate device approval.
+
 In a remote chat, choose **Usage** at the top right to see that Bot’s usage and account quota on the target computer. In a group, use **Search this group** to find messages and their context. Both hosts must support each tool.
 
 In a remote chat, click a link to a workspace file in a Bot reply or select a message attachment to preview or download it. Images appear inline and open at full size when clicked. The source computer serves files up to 16 MiB and the viewer previews UTF-8 text up to 2 MiB. Both computers need chat file support and the target workbench must be writable.

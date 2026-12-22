@@ -236,6 +236,12 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return Failure("bot/invalid", "A team payload must be an object.")
 		}
 	}
+	if request.Endpoint == "workbench-bot-details" {
+		if caller != PhoneOwner || !WorkbenchBotManager(ctx) || s.mobileWorkspace {
+			return Failure("bot/forbidden", "Bot management is not granted on this computer.")
+		}
+		return s.workbenchBotDetails(ctx, body)
+	}
 	if request.Endpoint == "conversation-references" || request.Endpoint == "send-with-references" {
 		return s.references(ctx, caller, request.Endpoint, body)
 	}
@@ -293,7 +299,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return Failure("bot/refused", "Avatar settings require the profile owner.")
 		}
 		return s.editAvatars(request.Endpoint, body)
-	case "phone-set", "phone-pair", "phone-pair-cancel", "phone-remove":
+	case "phone-set", "phone-pair", "phone-pair-cancel", "phone-remove", "phone-workbench-management":
 		// Host settings, not team state: the link decides whether it may write them.
 		if s.config.Phone == nil {
 			return Failure("bot/read-only", readOnlyReason)

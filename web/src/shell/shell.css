@@ -1767,6 +1767,17 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 .gb-remote-native::backdrop { background: rgb(0 0 0 / 32%); backdrop-filter: blur(6px); }
 
 .gb-remote-board-tools { display: flex; margin-inline-start: auto; }
+.gb-remote-detail-origin {
+  align-self: center;
+  min-width: 0;
+  margin-inline-end: auto;
+  padding-inline: 5px;
+  color: var(--bt-ink-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .gb-remote-dialog-actions { display: flex; gap: 8px; }
 .gb-wb-sidebar :is(.bt-round, .gb-workspace-action):disabled,
 [data-godbot-remote-workbench] button:disabled {

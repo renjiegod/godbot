@@ -19,6 +19,10 @@
 消息中的引用标签与发送时的摘录分别保存，聊天和队列展示标签。队列项有引用时可撤回、转为插话，不能直接改写文本。
 旧宿主不支持这些端点时，客户端应提示更新，并保留原有 `@Bot` 入口。
 
+Go 工作台通过 [`workbench-bot-details-v1`](../relay/docs/protocol.md#122-远程电脑的-bot-详情workbench-bot-details-v1)
+协商电脑团队的 Bot 详情。在目标机本地浏览器通过 `phone-workbench-management` 按 `id` 和 `pairedAt`
+设置邀请设备的 `allow`。旧版及未获授权的控制端保留原有模型操作。
+
 Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`chat-input-status` 接受可见分段的
 `sessionId` 和原 `requestId`，返回该逻辑会话中请求的实际分段、状态和宿主时间。状态有 `unknown`、
 `accepted`、`queued`、`moving`、`running`、`completed` 和 `failed`。控制宿主附加本次查询的

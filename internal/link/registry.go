@@ -5,16 +5,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/pkg/linkproto"
 )
 
 // PairedDevice is a phone this computer trusts, as phone.json lists it.
 type PairedDevice struct {
-	DeviceID    string `json:"deviceId"`
-	IdentityKey string `json:"identityKey"`
-	Name        string `json:"name"`
-	PairedAt    int64  `json:"pairedAt"`
-	Scope       string `json:"scope,omitempty"`
+	DeviceID      string `json:"deviceId"`
+	IdentityKey   string `json:"identityKey"`
+	Name          string `json:"name"`
+	PairedAt      int64  `json:"pairedAt"`
+	Scope         string `json:"scope,omitempty"`
+	BotManagement bool   `json:"botManagement,omitempty"`
 }
 
 const (
@@ -191,6 +193,30 @@ func (r *Registry) Revoke(deviceID string) (bool, error) {
 	return true, nil
 }
 
+// A grant belongs to one workbench enrollment, never just a display name
+// or even a device ID that might have been paired again.
+func (r *Registry) setBotManagement(id string, pairedAt int64, allow bool) (bool, error) {
+	r.writes.Lock()
+	defer r.writes.Unlock()
+	list := r.List()
+	for i, d := range list {
+		if d.DeviceID != id || d.Scope != team.WorkbenchScope || d.PairedAt != pairedAt {
+			continue
+		}
+		list[i].BotManagement = allow
+		if r.onChange != nil {
+			if err := r.onChange(list); err != nil {
+				return false, err
+			}
+		}
+		r.mu.Lock()
+		r.devices = list
+		r.mu.Unlock()
+		return true, nil
+	}
+	return false, nil
+}
+
 func (r *Registry) matches(deviceID, identityKey string) bool {
 	for _, device := range r.devices {
 		if device.DeviceID == deviceID {
@@ -205,12 +231,17 @@ func sameText(a, b string) bool {
 }
 
 func (r *Registry) peerScope(id string) (string, bool) {
+	device, ok := r.pairedDevice(id)
+	return device.Scope, ok
+}
+
+func (r *Registry) pairedDevice(id string) (PairedDevice, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for _, peer := range r.devices {
 		if peer.DeviceID == id {
-			return peer.Scope, true
+			return peer, true
 		}
 	}
-	return "", false
+	return PairedDevice{}, false
 }

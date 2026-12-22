@@ -1,4 +1,9 @@
 import { createElement as h, Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import { ContextMenu } from '../../../src/client/team-ui/context-menu.js'
+import { useViewport } from '../../../src/client/team-ui/motion.js'
+import { detailRequest } from './workbench-bot-model.js'
+import { WorkbenchBotDetails } from './WorkbenchBotDetails.js'
 import { roomMember } from '../../../src/client/team-ui/sources.js'
 import { useRemoteWorkbench } from '../../../src/client/remote-workbenches.js'
 import { workbenchSyncCapability } from '../../../src/client/workbench-sync.js'
@@ -6,7 +11,7 @@ import { remoteBoardHash, remoteBoardRoute } from '../../../src/client/remote-bo
 import { workspaceChatHash, workspaceHash } from '../../../src/team/workspace-routes.js'
 import { ActivityRow } from '../../../src/client/team-ui/activity-row.js'
 import { LeftColumn, RemoteTeamSidebar } from '../../../src/client/team-ui/sidebar.js'
-import { MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
+import { frameLayout, MIN_CHAT, RAIL_WIDTH, readSidebar } from '../../../src/client/team-ui/frame-layout.js'
 import { hostText, t } from '../../../src/client/team-ui/i18n.js'
 import { CommandPalette } from '../../../src/client/team-ui/palette.js'
 import { ErrorToast } from '../../../src/client/team-ui/feedback.js'
@@ -87,6 +92,12 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
   const isWideViewport = useCallback(() => viewport?.matches ?? true, [viewport])
   const wide = useSyncExternalStore(subscribeViewport, isWideViewport, isWideViewport)
   const [panel, setPanel] = useState(null)
+  const [menu, setMenu] = useState(null)
+  const closeDetails = useCallback(() => setPanel(null), [])
+  const showBot = useCallback((botId, tab, renaming = false) => {
+    setDrawer(false)
+    setPanel({ botId, tab, renaming })
+  }, [])
   const state = result.value
   const full = state?.capabilities?.includes('workbench-session-v1') === true && !state.readOnly
   const connectionError = selection.error || result.error
@@ -134,6 +145,15 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
   const bot = chat ? bots.find(item => item.id === chat.sessionId) : bots.find(item => item.id === state?.mainBotId) || bots[0]
   const room = chat ? rooms.find(item => item.id === chat.sessionId) : !bot ? rooms[0] : null
   const entity = room || bot
+  const selectedBot = panel?.botId && bots.find(item => item.id === panel.botId)
+  useViewport(!!selectedBot)
+  const layout = frameLayout({
+    viewport: globalThis.innerWidth, sidebarWidth: width, pref: compact ? 'rail' : 'open', drawer,
+    panel: selectedBot ? { view: 'details', yielded: true } : null,
+  })
+  useEffect(() => {
+    if (panel?.botId && !selectedBot) setPanel(null)
+  }, [panel, selectedBot])
   const current = entity ? (room ? 'room/' : 'bot/') + entity.id : ''
   const selectedChat = workbenchChatTarget(entity, room, chat)
   const unavailable = !showingBoard && route !== workspaceHash && (!chat || !selectedChat)
@@ -194,6 +214,10 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
   }, [chat?.partId, entity?.id, target?.conversationId, target?.isArchivedPart, onNavigate])
   const actions = useMemo(() => ({
     ...(full ? { ...session.actions, newPart } : {}),
+    ...(!phone && bot ? {
+      showDetails: (_, tab) => showBot(bot.id, tab),
+      ...(canOperate && state?.botManagement ? { phoneControl: (id, params) => detailRequest(call, id)('phone-control', { botId: id, ...params }) } : {}),
+    } : {}),
     ...(phone && canOperate ? {
       forkPart,
       showDetails: () => setPanel('details'),
@@ -210,7 +234,7 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     openPart,
     openSettings: phone ? undefined : () => setPanel('settings'),
     closePalette: () => setPanel(current => current === 'search' ? null : current),
-  }), [full, session.actions, newPart, conversationSchedules, openSession, navigateBoard, openPart, phone, canOperate, forkPart, sessionId, call, refresh])
+  }), [full, session.actions, newPart, bot?.id, showBot, state?.botManagement, conversationSchedules, openSession, navigateBoard, openPart, phone, canOperate, forkPart, sessionId, call, refresh])
   const sessionRows = useMemo(() => ({
     byId: Object.fromEntries(Object.entries(roster.partActivity ?? {}).map(([id, at]) => [id, { updatedAt: at }])),
   }), [roster.partActivity])
@@ -221,13 +245,13 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
     document.body.toggleAttribute('data-gb-conversation', conversationLayout)
     return () => document.body.removeAttribute('data-gb-conversation')
   }, [conversationLayout])
-  useEffect(() => { setPanel(null) }, [route])
+  useEffect(() => { setMenu(null); setPanel(null) }, [route])
   const remotePhoneError = phone?.remote && !state && connectionError
   useEffect(() => {
     if (remotePhoneError) setPanel(null)
   }, [remotePhoneError])
 
-  const docked = wide && !compact
+  const docked = selectedBot ? layout.left === 'open' : wide && !compact
   const showWideSidebar = docked || (drawer && !wide)
   const title = target?.title || t('Remote workbench')
   const activity = result.error ? null : remoteActivity(state, roster, target, room)
@@ -244,6 +268,7 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
       h(LeftColumn, { mode: docked ? 'open' : showWideSidebar ? 'drawer' : 'rail', width: showWideSidebar ? width : RAIL_WIDTH },
         h(RemoteTeamSidebar, {
           state: result.error ? { ...roster, partsRunning: undefined, work: undefined, activity: undefined } : roster,
+          onBotMenu: phone ? undefined : setMenu,
           selected: target && !showingBoard ? current : '', onSelect: choose, wide: showWideSidebar,
           onToggle: wide ? () => setCompact(value => !value) : () => setDrawer(value => !value),
           onSearch: () => setPanel('search'), disabledReason: phone ? phoneLabel('Manage Bots on your phone.', '请在手机上管理团队。') : targetOnly(),
@@ -265,9 +290,27 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
         }))),
     header: h(Fragment, null, h('style', null, theme), (target || showingBoard) && h(WorkbenchHeader, {
       board: showingBoard, canOperate, call, callMachine: phone ? null : selection.callMachine, peerName: peer.name || peer.id,
-      bot, room, sessionId, roster, actions, useSessions, title, details: () => setPanel('details'), launchSessions, opening: selection.opening,
+      bot, room, sessionId, roster, actions, useSessions, title, detailsOpen: !!selectedBot && selectedBot.id === bot?.id,
+      details: () => {
+        if (phone || !bot) setPanel('details')
+        else if (selectedBot?.id === bot.id) closeDetails()
+        else showBot(bot.id)
+      }, launchSessions, opening: selection.opening,
     })),
   },
+    menu && roster.byId[menu.id] && createPortal(h(ContextMenu, {
+      menu: { ...menu, detailsOnly: true }, roster, useWork: session.hooks.useWork,
+      actions: {
+        closeMenu: () => setMenu(null), reportError: session.actions.reportError,
+        openBotDetails: id => showBot(id),
+        renameBot: canOperate && state?.botManagement ? id => showBot(id, 'details', true) : undefined,
+      },
+    }), document.body),
+    selectedBot && h(WorkbenchBotDetails, {
+      key: JSON.stringify([peer.id, selectedBot.id]), start: panel, selected: selectedBot,
+      peer, roster, session, call, callMachine: selection.callMachine, refresh, canOperate,
+      layout, useSessions, actions, close: closeDetails, onNavigate, currentId: bot?.id,
+    }),
     panel === 'search' && h(CommandPalette, { roster, actions, useSessions, placeholder: t('Search Bots and chats') }),
     (panel === 'phone-bots' || (phone && panel === 'details')) && h(PhoneBotsDialog, {
       remote: phone ? phone.remote : peer,
@@ -276,7 +319,7 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
       onOpen: next => { setPanel(null); setDrawer(false); onOpen(next) },
     }),
     !phone && (panel === 'details' || panel === 'settings') && h(WorkbenchDialog, {
-      panel, close: () => setPanel(null), bot, room, roster, selection, refresh, manage, colorSchemeControl, canOperate, actions,
+      panel, close: closeDetails, room, roster, selection, refresh, manage, colorSchemeControl, showBot,
     }),
     full && h(ErrorToast, { useUi: session.useUi, actions }),
     selection.opening ? h('p', { className: 'gb-remote-notice', role: 'status' },

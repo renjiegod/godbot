@@ -9,19 +9,17 @@ import { conversationToolBindings } from './conversation-tools.js'
 import { AgentLogo } from './team-ui/agent-cards.js'
 import { AgentForm } from './team-ui/agent-form.js'
 import { LocalSignInPanel } from './team-ui/local-sign-in.js'
+import { botDetailControls } from './bot-detail-controls.js'
 import { call } from './team-ui/api.js'
 import { ENGINES } from '../shared/local-agent-engines.js'
 import { GoalIcon } from './team-ui/icons.js'
 import { language, t } from './team-ui/i18n.js'
 import { installStyles } from './team-ui/styles.js'
-import { SandboxBinding } from './sandbox-settings.js'
 import { SandboxSetupPage } from './sandbox-setup-page.js'
 import { ProviderAgentsPage } from './provider-agents.js'
 import { BotAgentUsage } from './provider-agents-usage.js'
-import { useProviderChoices } from './provider-agents-hook.js'
 import { sandboxSettingsStyle } from './bot-settings-style.js'
 import { AgentSetup } from './agent-setup.js'
-import { ConnectorToolsPanel } from './connector-tools.js'
 import { DelegatedToolsDialog, executionStyle, ExecutionProcess, InlineExecution, useExecutionTools } from './execution-history.js'
 import { BackgroundTasksDialog, backgroundTasksStyle } from './background-tasks.js'
 import { openWorkspace } from './workspace-entry.js'
@@ -380,19 +378,7 @@ function mountProduct(ctx, client, navigation, target, ready) {
       const pages = { components: ComponentSettings, governance: GovernanceSettings }
       return h('div', { className: 'gb-platform' }, h(pages[page], { client, roster, actions, initial, ...ui }))
     },
-    useProviderChoices: (wanted, call) => useProviderChoices(wanted, call, client),
-    async changeProvider(bot, agent, target, actions, avatarAfter, traits) {
-      if (agent?.disabled || (!agent && target.startsWith('local-')))
-        throw new Error('运行账号已变化，请重新选择提供商。')
-      const hostKind = { 'local-opencode': 'opencode', 'local-antigravity':'antigravity', 'local-claude-code':'claude', 'local-codex-cli':'codex' }[agent?.route]
-      if (agent?.accountId || (bot.accountProfileId && hostKind)) {
-        return actions.afterSandboxBinding(client.dispatch({
-          action:'sandbox-bot-bind', botId:bot.id, kind:agent.kind ?? hostKind,
-          accountProfileId:agent.accountId ?? null, ...(agent.cwd ? { cwd:agent.cwd } : {}),
-        }))
-      }
-      return actions.updateBot(bot.id, { model:target,changeEngine:true,...traits,...avatarAfter(bot,target) })
-    },
+    ...botDetailControls(client, call),
     openInitialSettings(actions) {
       if (initialBoard) {
         const board = initialBoard
@@ -404,14 +390,6 @@ function mountProduct(ctx, client, navigation, target, ready) {
       initialSettings = null
       actions.openSettings(page)
     },
-    sandboxBinding(bot, roster, actions) {
-      if (roster.readOnly) return null
-      const route = (bot.appliedModel ?? bot.model ?? '').split('/')[0]
-      const kind = bot.sandboxKind ?? ({ 'local-opencode': 'opencode', 'local-antigravity': 'antigravity', 'local-claude-code': 'claude', 'local-codex-cli': 'codex' })[route]
-      return h(SandboxBinding, { key: 'sandbox-'+bot.id, client, subject: bot, kind, fullTeam: true,
-        onSave: patch => actions.afterSandboxBinding(client.dispatch({ action: 'sandbox-bot-bind', botId: bot.id, ...patch })) })
-    },
-    connectorTools: bot => h(ConnectorToolsPanel, { key: 'connector-tools-' + bot.id, client, bot, sessionId: bot.sessionId ?? bot.id }),
     startCli: (props) => h(AgentSetup, { ...props, key: props.bot.id }),
     installSlash(triggers, roster, actions, controllerOf) {
       const source = teamSlashSource(roster, actions, client, {

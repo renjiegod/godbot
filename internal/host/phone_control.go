@@ -171,8 +171,17 @@ func (c *phoneControl) revokeBot(bot string) {
 }
 
 func (r *Runtime) phoneControlSettings(ctx context.Context, caller team.Caller, body object) team.Reply {
-	if caller != team.BrowserOwner || r.cfg.AccountPhone == nil {
+	if caller != team.BrowserOwner {
 		return reply(nil, refused("Manage phone control in the local workbench."))
+	}
+	return r.botPhonePolicy(ctx, body)
+}
+
+// A Bot editor can limit or revoke access. Only the actual phone can
+// authorize a session, approve apps or resume control.
+func (r *Runtime) botPhonePolicy(ctx context.Context, body object) team.Reply {
+	if r.cfg.AccountPhone == nil {
+		return reply(nil, refused("Phone control is unavailable on this workbench."))
 	}
 	id := str(body["botId"])
 	c := &r.phoneControl

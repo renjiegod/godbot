@@ -21,7 +21,7 @@ type workbenchTeam struct {
 	message string
 }
 
-func (w *workbenchTeam) Call(_ context.Context, _ team.Caller, req team.Request) team.Reply {
+func (w *workbenchTeam) Call(ctx context.Context, _ team.Caller, req team.Request) team.Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	switch req.Endpoint {
@@ -29,6 +29,8 @@ func (w *workbenchTeam) Call(_ context.Context, _ team.Caller, req team.Request)
 		return team.Success(map[string]any{"api": 1, "capabilities": []string{"state", "chat", "send"}, "plugin": map[string]string{"name": "dsh-godbot"}})
 	case "state":
 		return team.Success(map[string]any{"mainBotId": w.name, "phone": map[string]string{"pairing": "hidden-invitation"}, "bots": []any{map[string]any{"id": w.name, "privateField": "confidential", "sessionId": "same-session"}}})
+	case "workbench-bot-details":
+		return team.Success(team.WorkbenchBotManager(ctx))
 	case "send":
 		var fields struct{ Text string }
 		_ = json.Unmarshal(req.Payload, &fields)
@@ -111,6 +113,27 @@ func TestReciprocalScopedWorkbenches(t *testing.T) {
 	if err != nil || len(machines) != 1 || machines[0].ID != ab.HostDeviceID || machines[0].Name != "Bravo" {
 		t.Fatalf("wrong paired bot machine directory: %v %v", machines, err)
 	}
+	// Management is an independent, revocable grant checked even on a live connection.
+	details := map[string]any{"action": "call", "id": ab.HostDeviceID, "endpoint": "workbench-bot-details", "payload": map[string]any{"botId": "Bravo", "op": "view"}}
+	call(ca, details, false)
+	enrollment := b.WorkbenchInvitations()[0]
+	setGrant := func(allow bool, at int64) *team.Fault {
+		_, failure := b.Endpoint(owner, "phone-workbench-management", map[string]any{"id": enrollment.ID, "pairedAt": at, "allow": allow})
+		return failure
+	}
+	if setGrant(true, enrollment.PairedAt+1) == nil {
+		t.Fatal("stale invitation changed the grant")
+	}
+	if err := setGrant(true, enrollment.PairedAt); err != nil {
+		t.Fatal(err)
+	}
+	if call(ca, details, true) != "true" {
+		t.Fatal("verified grant did not reach the service")
+	}
+	if err := setGrant(false, enrollment.PairedAt); err != nil {
+		t.Fatal(err)
+	}
+	call(ca, details, false)
 	receipt, err := ca.CallBots(owner, workbench.BotMachine{ID: ab.HostDeviceID}, "deliver", json.RawMessage(`{"from":"untrusted-string"}`))
 	if err != nil || !strings.HasPrefix(string(receipt), `"pair:d-`) {
 		t.Fatalf("manual workbench did not authenticate the bot sender: %s %v", receipt, err)

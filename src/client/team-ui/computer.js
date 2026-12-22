@@ -395,7 +395,7 @@ export function ComputerDrawerPane({ bot, roster, actions, run, hooks, Switch })
         readOnly ? null : h('button', {
           type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerRevokeApp(bot.id, key)),
         }, t('Revoke'))))) : null,
-    enabled ? h(ComputerView, { bot, actions, hooks, readOnly }) : null)
+    enabled && actions.computerTakeover ? h(ComputerView, { bot, actions, hooks, readOnly }) : null)
 }
 
 export function ComputerIndicator({ useComputer, useRoster, actions }) {

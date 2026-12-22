@@ -1,6 +1,6 @@
 import { createElement as h, Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { BrowserPanel } from '../../../src/client/browser-viewer.js'
+import { BrowserDrawerPane, BrowserPanel } from '../../../src/client/browser-viewer.js'
 import { conversationToolBindings } from '../../../src/client/conversation-tools.js'
 import { m } from '../../../src/client/machine-copy.js'
 import { GodbotModal } from '../../../src/client/modal.js'
@@ -108,7 +108,7 @@ function NativeDialog({ client, target, close, mode, onModeChange, name }) {
       h(TerminalPanel, { client, target, close, mode, onModeChange, remoteName: name })))
 }
 
-function ControlDialog({ callMachine, name, bot, sessionId, target, mode, close, onModeChange }) {
+export function ControlDialog({ callMachine, name, bot, sessionId, target, mode, close, onModeChange, drawer = false }) {
   const kind = mode === 'browser' ? 'browser' : 'native'
   const [attempt, setAttempt] = useState(0)
   const [{ client, pending, error }, setState] = useState({})
@@ -126,12 +126,13 @@ function ControlDialog({ callMachine, name, bot, sessionId, target, mode, close,
       stop()
     }
   }, [callMachine, kind, attempt])
-  if (!client) return h(GodbotModal, { title: name + ' · ' + (kind === 'browser' ? m('Bot browser') : m('Native terminal')), close, closeLabel: t('Close') },
+  if (!client) return h(drawer ? 'div' : GodbotModal, drawer ? { className: 'bt-browser-empty-mark' }
+    : { title: name + ' · ' + (kind === 'browser' ? m('Bot browser') : m('Native terminal')), close, closeLabel: t('Close') },
     error ? h(Fragment, null,
       h('p', { role: 'alert', className: 'bt-error' }, error),
       h('button', { type: 'button', className: 'bt-soft', onClick: () => { setState({}); setAttempt(n => n + 1) } }, t('Retry')))
       : h('p', { role: 'status' }, pending ? m('Waiting for approval on {name}', { name }) : t('Connecting…')))
-  if (kind === 'browser') return h(BrowserPanel, { client, bot, sessionId, close, remoteName: name })
+  if (kind === 'browser') return h(drawer ? BrowserDrawerPane : BrowserPanel, { client, bot, sessionId, close, remoteName: name })
   return h(NativeDialog, { client, target, close, mode, onModeChange, name })
 }
 
@@ -158,14 +159,18 @@ export function WorkbenchTools({ bot, room, roster, actions, sessionId, useSessi
   const target = projectedTarget(bot, sessionId, roster)
   const toolActions = {
     ...actions,
-    showDetails: (id, tab) => { if (id === sessionId && target) setMode(nativeMode(tab)) },
+    showDetails: (id, tab) => {
+      if (id !== sessionId) return
+      if (nativeMode(tab) && target) setMode(nativeMode(tab))
+      else actions.showDetails?.(id, tab)
+    },
     openGroupSearch: () => setMode('search'),
     closeGroupSearch: close,
     godbot: {
       ...actions.godbot,
       // A local phone workspace is a team scope without a machine transport.
       ...(callMachine === null ? {} : conversationToolBindings(null, {
-        nativeDisabled, browserDisabled, computerDisabled: t('Available directly on the target computer.'),
+        nativeDisabled, browserDisabled, computerDisabled: canOperate && roster.botManagement ? undefined : t('Available directly on the target computer.'),
         nativeTarget: projectedTarget, openBrowser: () => setMode('browser'),
       })),
       botAgentUsage: ({ botId }) => h(WorkbenchUsage, { call, botId, name }),
