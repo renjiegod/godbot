@@ -309,10 +309,12 @@ export function Automation({ route, navigation }: any) {
 
 type ConversationScope = { id: string; sessionId: string; readOnly?: boolean }
 
-export function AutomationPanel({ navigation, initialTarget = '', conversation }: {
+export function AutomationPanel({ navigation, initialTarget = '', conversation, openRequest, onHasSchedules }: {
   navigation: Parameters<typeof openChat>[0] & { goBack: () => void }
   initialTarget?: string
   conversation?: ConversationScope
+  openRequest?: { token: number; create?: boolean } | null
+  onHasSchedules?: (has: boolean) => void
 }) {
   const { p } = useTheme()
   const insets = useSafeAreaInsets()
@@ -376,6 +378,19 @@ export function AutomationPanel({ navigation, initialTarget = '', conversation }
     : (filter === 'all' || item.target.kind === filter) && (!targetFilter || item.target.id === targetFilter))
     .sort((a, b) => (a.nextAt == null ? Infinity : new Date(a.nextAt).getTime()) -
       (b.nextAt == null ? Infinity : new Date(b.nextAt).getTime()) || a.title.localeCompare(b.title)) ?? []
+  const hasSchedules = Boolean(conversation && rows.length > 0)
+  useEffect(() => {
+    if (conversation) onHasSchedules?.(hasSchedules)
+  }, [Boolean(conversation), hasSchedules, onHasSchedules])
+  const handledRequest = useRef(0)
+  useEffect(() => {
+    if (!conversation || !openRequest || openRequest.token === handledRequest.current) return
+    handledRequest.current = openRequest.token
+    setError('')
+    setNotice('')
+    setEditor(openRequest.create && writable && view !== null && view.available !== false && rows.length === 0 ? {} : null)
+    setOpen(true)
+  }, [conversation, openRequest, writable, view?.available, rows.length])
   function goToChat(item: AutomationItem, sessionId?: string) {
     const target = targets.find(row => row.id === item.target.id)
     if (!target) return
@@ -441,8 +456,11 @@ export function AutomationPanel({ navigation, initialTarget = '', conversation }
 
   const chip = conversation && rows.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('Open the scheduled tasks of this chat')}
     accessibilityState={{ expanded: open }} hitSlop={4} onPress={() => { edit(null); setOpen(true) }}
-    style={[styles.chip, { backgroundColor: p.card, borderColor: p.line }]}>
-    <ClockIcon size={20} color={p.ink2} />
+    style={({ pressed }) => [styles.chip, {
+      backgroundColor: pressed || open ? p.btnTonalActive : p.btnTonal,
+      borderColor: p.btnBorder,
+    }, pressed && styles.chipPressed]}>
+    <ClockIcon size={18} color={p.ink2} />
   </Pressable> : null
   if (conversation && !open) return chip
   const content = <Screen title="">
@@ -539,8 +557,9 @@ const styles = StyleSheet.create({
   field: { paddingHorizontal: 14, paddingVertical: 10, gap: 5 },
   timing: { flexDirection: 'row', flexWrap: 'wrap' },
   actions: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 7 },
-  chip: { alignSelf: 'flex-start', alignItems: 'center', justifyContent: 'center', width: 40, height: 40,
-    marginHorizontal: 12, marginBottom: 4, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  chip: { alignItems: 'center', justifyContent: 'center', width: 36, height: 36,
+    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, flexShrink: 0 },
+  chipPressed: { transform: [{ scale: 0.96 }] },
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 11, gap: 12 },
   detail: { borderTopWidth: StyleSheet.hairlineWidth, padding: 12, gap: 10 },
   record: { gap: 5, alignItems: 'flex-start' },

@@ -2,15 +2,17 @@ import * as Haptics from 'expo-haptics'
 import * as ImagePicker from 'expo-image-picker'
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Image, Keyboard, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Bot, Room, TeamState } from '../../connection.ts'
+import { ActionPanel } from '../../nav/sidebar-menu.tsx'
 import { editMentionDraft, mentionBots, mentionWireText, missingBotDirectory, readBotDirectory, type BotDirectory, type SelectedMention } from '../../team/mention-directory.ts'
 import { BotMentionOptions, HighlightedBotInput, useBotMentions } from '../../ui/bot-mentions.tsx'
 import { t } from '../../ui/i18n.ts'
 import { useGroupRecipients, routeLabels } from '../../../godbot/shared/group-routing.js'
-import { ArrowUpIcon, ClockIcon, CloseIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
+import { ArrowUpIcon, ClockIcon, CloseIcon, GoalIcon, ImageIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
 import { radius, shadow, type as typeScale, type Palette } from '../../ui/tokens.ts'
+import { composerPlusActions, usesComposerToolbarRow } from './composer-toolbar.ts'
 import { addReference, chatDraft, keepChatDraft, type ConversationChoice, type MentionRange } from './conversation-references.ts'
 import { ReferenceChips, ReferenceEntry, ReferencePicker, type LoadReferences } from './reference-picker.tsx'
 import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
@@ -32,7 +34,7 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: out.uri, mediaType: 'image/jpeg', data: out.base64 ?? '' }
 }
 
-export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, onSend, onStop, p }: {
+export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, toolbar, hasToolbarChips = false, onSetGoal, onOpenSchedules, onSend, onStop, p }: {
   draftKey: string; loadReferences?: LoadReferences
   name: string; conversation: boolean; running: boolean; canStop: boolean; canAttach: boolean
   bots: Bot[]; room?: Room; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
@@ -40,6 +42,10 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
   routeCall?: (endpoint: string, payload: Record<string, unknown>) => Promise<unknown>
   sendTarget?: ChatSendTarget
   phoneChat?: PhoneChat
+  toolbar?: React.ReactNode
+  hasToolbarChips?: boolean
+  onSetGoal?: () => void
+  onOpenSchedules?: () => void
   onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => Promise<void>; onStop: () => void; p: Palette
 }) {
   const phone = usePhoneChat(phoneChat, p)
@@ -60,6 +66,7 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
   const [preparing, setPreparing] = useState(false)
   const [pickError, setPickError] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
+  const [plusOpen, setPlusOpen] = useState(false)
   const [directory, setDirectory] = useState<BotDirectory>()
   const [directoryStatus, setDirectoryStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
   const read = useRef<{ request: () => Promise<unknown>; expires: number; value: Promise<BotDirectory> } | null>(null)
@@ -127,17 +134,45 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
     } finally { setPreparing(false) }
   }
   const multi = text.includes('\n') || text.length > 80 || photos.length > 0
+  const twoRow = usesComposerToolbarRow(conversation, hasToolbarChips)
+  const plusItems = composerPlusActions({
+    canAttach,
+    canSetGoal: Boolean(onSetGoal),
+    canSchedule: Boolean(onOpenSchedules),
+  })
+  const directAttach = plusItems.length === 1 && plusItems[0] === 'photos'
   const label = t('Message {name}', { name })
   const input = (
     <HighlightedBotInput {...mentions.inputProps} value={text} editable={!phone.busy} bots={bots} everyone={everyone} selected={draft.selections} p={p}
       placeholder={label} placeholderTextColor={conversation ? p.ink2 : p.ink3}
       accessibilityLabel={label} multiline onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); mentions.close() }}
-      style={[styles.input, conversation ? styles.conversationInput : { paddingLeft: canAttach ? 2 : 6 }, { color: p.ink }]} />
+      style={[styles.input, twoRow ? styles.conversationInput : { paddingLeft: plusItems.length > 0 ? 2 : 6 }, { color: p.ink }]} />
   )
-  const attach = canAttach ? (
-    <Pressable accessibilityRole="button" accessibilityLabel={t('Add photos')} disabled={phone.busy} onPress={() => void pick()} hitSlop={6}
-      style={[styles.attach, conversation && [styles.conversationAttach, { backgroundColor: p.hover }]]}>
-      <PlusIcon size={20} color={p.ink2} />
+  const attach = plusItems.length > 0 ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={t(directAttach ? 'Add photos' : 'Add')}
+      accessibilityState={directAttach ? undefined : { expanded: plusOpen }}
+      disabled={phone.busy}
+      onPress={() => {
+        if (directAttach) {
+          void pick()
+          return
+        }
+        Keyboard.dismiss()
+        setPlusOpen(true)
+      }}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.attach,
+        twoRow && [styles.toolbarAttach, {
+          backgroundColor: pressed || plusOpen ? p.btnTonalActive : p.btnTonal,
+          borderColor: p.btnBorder,
+        }],
+        pressed && styles.pressed,
+      ]}
+    >
+      <PlusIcon size={18} color={p.ink2} />
     </Pressable>
   ) : null
   const queue = showSendMode && delivery.mode === 'steer' ? (
@@ -198,7 +233,7 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
         {!!r.failure && <Text accessibilityLiveRegion="polite" style={[typeScale.small, { color: p.danger }]}>{r.failure}</Text>}
       </View>}
       {pickError !== null ? <Text style={[typeScale.small, { color: p.danger, textAlign: 'center', marginBottom: 4 }]}>{pickError}</Text> : null}
-      <View style={[conversation ? styles.conversationCard : [styles.card, { borderRadius: multi ? radius.composerLong : radius.composer }],
+      <View style={[conversation ? styles.conversationCard : [styles.card, twoRow && styles.cardToolbar, { borderRadius: multi || twoRow ? radius.composerLong : radius.composer }],
         { backgroundColor: p.card, borderColor: conversation && focused ? p.accent : p.line2 }]}>
         {commandWithRefs && <Text accessibilityRole="alert" style={[typeScale.small, { color: p.ink2 }]}>
           {t('Remove references before sending a command.')}
@@ -233,28 +268,77 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
             {preparing ? <View style={[styles.photo, { backgroundColor: p.hover, alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={p.ink3} /></View> : null}
           </ScrollView>
         ) : null}
-        {conversation ? (
+        {twoRow ? (
           <>
             {input}
-            <View style={styles.actions}>{attach}{queue}{primary}</View>
+            <View style={styles.toolbarRow}>
+              <View style={styles.toolbarLeft}>
+                {attach}
+                {toolbar}
+              </View>
+              <View style={styles.actions}>{queue}{primary}</View>
+            </View>
           </>
-        ) : <View style={styles.line}>{attach}{input}<View style={styles.actions}>{queue}{primary}</View></View>}
+        ) : (
+          <>
+            <View style={styles.line}>
+              {attach}
+              {input}
+              <View style={styles.actions}>{queue}{primary}</View>
+            </View>
+            {toolbar ? <View style={styles.hiddenToolbar}>{toolbar}</View> : null}
+          </>
+        )}
       </View>
+      {plusOpen ? (
+        <ActionPanel title={t('Add')} close={() => setPlusOpen(false)}>
+          {canAttach ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Add photos')}
+              onPress={() => { setPlusOpen(false); void pick() }}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: p.hover }]}>
+              <ImageIcon size={20} color={p.ink2} />
+              <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Add photos')}</Text>
+            </Pressable>
+          ) : null}
+          {onSetGoal ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Set a goal')}
+              onPress={() => { setPlusOpen(false); onSetGoal() }}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: p.hover }]}>
+              <GoalIcon size={20} color={p.ink2} />
+              <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Set a goal')}</Text>
+            </Pressable>
+          ) : null}
+          {onOpenSchedules ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Scheduled task')}
+              onPress={() => { setPlusOpen(false); onOpenSchedules() }}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: p.hover }]}>
+              <ClockIcon size={20} color={p.ink2} />
+              <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Scheduled task')}</Text>
+            </Pressable>
+          ) : null}
+        </ActionPanel>
+      ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
   card: { marginHorizontal: 12, paddingHorizontal: 7.5, paddingVertical: 7.5, borderWidth: 0.5, ...shadow(1) },
+  cardToolbar: { padding: 10, gap: 8 },
   conversationSeat: { alignSelf: 'center', width: '100%', maxWidth: CONVERSATION_WIDTH + 2 * CONVERSATION_INSET, paddingHorizontal: CONVERSATION_INSET },
   conversationCard: { minHeight: 96, justifyContent: 'space-between', padding: 10, gap: 8, borderWidth: 1, borderRadius: 20 },
   line: { flexDirection: 'row', alignItems: 'flex-end' },
-  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 },
+  toolbarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  toolbarLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  hiddenToolbar: { position: 'absolute', width: 0, height: 0, overflow: 'hidden' },
+  actions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6, flexShrink: 0 },
   photos: { gap: 8, paddingHorizontal: 6, paddingTop: 6, paddingBottom: 8 },
   photo: { width: 64, height: 64, borderRadius: 12 },
   unpick: { position: 'absolute', top: -5, right: -5, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  attach: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  conversationAttach: { marginEnd: 'auto', borderRadius: 18 },
+  attach: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  toolbarAttach: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth },
+  pressed: { transform: [{ scale: 0.96 }] },
+  menuRow: { minHeight: 48, paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 12 },
   input: { flex: 1, fontSize: 16, lineHeight: 22, paddingTop: 7, paddingBottom: 7, paddingRight: 6, maxHeight: 130 },
   conversationInput: { flex: 0, minHeight: 30, paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 },
   choice: { paddingHorizontal: 10, minHeight: 40, borderRadius: 14, justifyContent: "center" },

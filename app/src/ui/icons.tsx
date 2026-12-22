@@ -42,6 +42,21 @@ export function ClockIcon({ size = 20, color }: IconProps) {
   return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },
     h(Circle, { cx: 10, cy: 10, r: 7 }), h(Path, { d: 'M10 6v4l2.5 1.5' }))
 }
+export function GoalIcon({ size = 20, color }: IconProps) {
+  const { p } = useTheme()
+  return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h(Path, { d: 'M15.1 8.8A6.5 6.5 0 1 1 11.2 4.9' }),
+    h(Path, { d: 'M9 8a3 3 0 1 0 0 6 3 3 0 1 0 0-6' }),
+    h(Path, { d: 'M9 11l7.5-7.5' }),
+    h(Path, { d: 'M14.6 2.8v2.6h2.6' }))
+}
+export function ImageIcon({ size = 20, color }: IconProps) {
+  const { p } = useTheme()
+  return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },
+    h(Rect, { x: 3, y: 4, width: 14, height: 12, rx: 2 }),
+    h(Circle, { cx: 7.5, cy: 8.2, r: 1.1 }),
+    h(Path, { d: 'M3.5 14l3.8-3.6a1 1 0 0 1 1.4 0L11 12.6l1.8-1.8a1 1 0 0 1 1.4 0L16.5 13' }))
+}
 export function SearchIcon({ size = 16, color }: IconProps) {
   const { p } = useTheme()
   return h(Svg, { width: size, height: size, viewBox: '0 0 20 20' },
