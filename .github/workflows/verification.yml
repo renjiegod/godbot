@@ -1,10 +1,20 @@
 name: Verify Godbot package
+
 on:
-  pull_request:
   push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+
+# Supersede older checks only within the same PR. Keep each main push and
+# manual package run independent, even when they target the same commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
+
 jobs:
   contracts:
     name: Frozen JS and Android contracts
@@ -102,8 +112,7 @@ jobs:
           GOARCH: ${{ matrix.arch }}
           CGO_ENABLED: ${{ matrix.os == 'darwin' && '1' || '0' }}
 
-  # Every push and pull request: unit and integration tests, the client build
-  # and a dry-run of the npm package.
+  # Unit and integration tests, the client build and a dry-run of the npm package.
   test:
     runs-on: macos-latest
     timeout-minutes: 20
