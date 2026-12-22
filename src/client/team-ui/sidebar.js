@@ -1051,9 +1051,9 @@ export function RemoteTeamSidebar({ state, selected, onSelect, onBotMenu, dock, 
     dock ? h('div', { className: 'bt-side-dock' }, dock) : null, footer)
 }
 
-// The wide sidebar shows the notes next to the update status. The rail shows
-// them with the install controls in its popover.
-function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate }) {
+// Keep the sidebar notice compact so it never crowds out the Bot list; full
+// release notes and active-work details open in a popover beside the sidebar.
+export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate }) {
   const update = useUpdate(value => value)
   const [open, setOpen] = useState(false)
   const [shown, leaving] = useLinger(open, 120)
@@ -1086,7 +1086,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const dshPhase = dsh?.phase ?? 'idle'
   const dshRow = showsDshRow(dsh, update?.app)
   const showGodbot = update?.available || phase !== 'idle'
-  const notes = showGodbot && update?.notes ? update.notes.split('\n') : []
+  const notes = showGodbot && update?.notes ? update.notes.split('\n').filter(line => line.trim() !== '') : []
   const canRestart = update?.canRestartDsh || Boolean(update?.restart?.phase)
   const inlineRestart = wide && update?.source === 'archive' && canRestart
   const restartError = update?.restartError ?? (update?.restart?.error ? hostText(update.restart.error) : '')
@@ -1094,13 +1094,47 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   // otherwise add hooks on a later render and crash the slot.
   const tick = useViewport(open)
   useLayoutEffect(() => {
-    if (!open) return
+    if (!open) return undefined
     const anchor = wide ? button.current?.closest('.bt-update-banner') : button.current
-    const rect = anchor?.getBoundingClientRect()
-    if (!rect) return
-    const width = Math.min(wide ? 280 : 360, window.innerWidth - 16)
-    const top = rect.bottom + 6
-    setBox({ width, top, left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)), maxHeight: window.innerHeight - top - 8 })
+    const leftCol = button.current?.closest('.bt-leftcol')
+    const place = () => {
+      const rect = anchor?.getBoundingClientRect()
+      if (!rect) return
+      const colRect = leftCol?.getBoundingClientRect()
+      const isDrawer = leftCol?.getAttribute('data-left') === 'drawer'
+      const margin = 12
+      const gap = 10
+      const preferredWidth = 340
+      const rightEdge = colRect ? Math.max(colRect.right, rect.right) : rect.right
+      const spaceRight = window.innerWidth - rightEdge - gap - margin
+      if (!isDrawer && spaceRight >= 260) {
+        const width = Math.min(preferredWidth, spaceRight)
+        const top = Math.max(margin, Math.min(rect.top, Math.max(margin, window.innerHeight - 200)))
+        setBox({
+          width,
+          top,
+          left: rightEdge + gap,
+          maxHeight: Math.max(140, window.innerHeight - top - margin),
+        })
+        return
+      }
+      const width = Math.min(preferredWidth, window.innerWidth - 16)
+      const belowTop = rect.bottom + 6
+      const spaceBelow = window.innerHeight - belowTop - margin
+      const top = spaceBelow >= 160 ? belowTop : Math.max(margin, window.innerHeight - 220 - margin)
+      setBox({
+        width,
+        top,
+        left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
+        maxHeight: Math.max(140, window.innerHeight - top - margin),
+      })
+    }
+    place()
+    if (typeof ResizeObserver !== 'function') return undefined
+    const observer = new ResizeObserver(place)
+    if (anchor) observer.observe(anchor)
+    if (leftCol && leftCol !== anchor) observer.observe(leftCol)
+    return () => observer.disconnect()
   }, [open, tick, wide, phase, update?.notes, inlineRestart, update?.restart, restartError])
   if (!update?.available && !dshRow && phase === 'idle' && dshPhase === 'idle') return null
   const cloudPhase = phase === 'installing' || dshPhase === 'installing' ? 'installing' : phase !== 'idle' ? phase : dshPhase
@@ -1137,6 +1171,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
   const message = error || (phase === 'failed' ? update.error : '')
   const dshMessage = dshError || (dshPhase === 'failed' ? dsh?.error : '')
   const restartControl = h(RestartDshButton, { update, actions, className: 'bt-update-go' })
+  const compactRestartControl = h(RestartDshButton, { update, actions, className: 'bt-update-go', compact: true })
   const restartAlert = restartError ? h('div', { className: 'bt-update-error', role: 'alert' }, restartError) : null
   const dshText = dshPhase === 'installed'
     ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
@@ -1158,8 +1193,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
     wide ? h('div', { className: 'bt-update-banner' }, trigger, canDismiss ? h('button', {
       type: 'button', className: 'bt-icon-btn bt-update-dismiss', 'aria-label': t('Dismiss'), title: t('Dismiss'), onClick: dismiss,
     }, h(CloseIcon)) : null,
-    inlineRestart ? h('div', { className: 'bt-update-banner-restart' }, restartControl, restartAlert) : null,
-    changes) : trigger,
+    inlineRestart ? h('div', { className: 'bt-update-banner-restart' }, compactRestartControl, restartAlert) : null) : trigger,
     shown && box ? createPortal(h('div', {
       ref: focusDetails, className: 'bt-update-pop', role: 'dialog', tabIndex: -1,
       'aria-label': showGodbot ? t('Godbot update') : t('DSH update'), style: box, 'data-leaving': leaving || undefined,
@@ -1172,10 +1206,10 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
             : pending ? sentences(pending, t('You have {version}.', { version: update.current }))
               : t('You have {version}.', { version: update.current })),
         message ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: message })) : null,
-        !wide ? changes : null,
+        changes,
         h('div', { className: 'bt-update-actions' },
           !wide && canDismiss ? h('button', { type: 'button', className: 'bt-update-go', onClick: dismiss }, t('Dismiss')) : null,
-          phase === 'installed' || canRestart ? (inlineRestart ? null : restartControl) : phase === 'updated' ? null : h('button', {
+          phase === 'installed' || canRestart ? restartControl : phase === 'updated' ? null : h('button', {
             type: 'button', className: 'bt-update-go', disabled: phase === 'installing', onClick: start,
           }, phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : phase === 'downloading' ? t('Install when downloaded') : t('Update')))) : null,
       dshRow ? h('div', { className: 'bt-update-dsh' },
@@ -1191,7 +1225,7 @@ function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismissUpdate
                 : h('button', {
                   type: 'button', className: 'bt-update-go', disabled: dshPhase === 'installing', onClick: startDsh,
                 }, dshPhase === 'installing' ? t('Updating…') : dshPhase === 'failed' ? t('Try again') : t('Update')))) : null,
-      inlineRestart ? null : restartAlert), document.body) : null)
+      restartAlert), document.body) : null)
 }
 
 // Account seat of the Settings trigger: the visible label stays for assistive tech only.
@@ -1368,36 +1402,54 @@ export const SIDEBAR_CSS = `
 [class*="_footArea"]:has(.bt-foot-account)>[class*="_settingsArea"]{grid-column:3}
 [class*="_footArea"]:has(.bt-foot-account)>[class*="_settingsArea"] button[class*="_trigger"] [class*="_label"]{display:none!important}
 
-/* Keep the notice above the scrollable list and highlight its rail counterpart. */
+/* Keep the notice compact above the scrollable list and open details beside the sidebar. */
 .bt-update{position:relative}
 .bt-update-banner,.bt-round.bt-update{animation:bt-update-in ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
-.bt-update>svg{flex:none;width:18px;height:18px;color:var(--bt-accent)}
-.bt-update-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:none;align-items:center;margin:4px 0 6px;border:1px solid color-mix(in srgb,var(--bt-accent) 30%,transparent);border-radius:12px;background:var(--bt-accent-soft)}
-.bt-update-notice{display:flex;min-width:0;align-items:center;gap:9px;min-height:42px;padding:8px 10px;border:0;border-radius:inherit;background:transparent;color:var(--bt-ink);font:600 13px/18px var(--bt-font);text-align:left;cursor:pointer;transition:background-color .12s ease}
-.bt-update-banner>.bt-update-dismiss{flex:none;margin-right:6px}
-.bt-update-summary{flex:1;min-width:0;overflow-wrap:anywhere}
-.bt-update-chevron{display:inline-flex;flex:none;color:var(--bt-ink-2)}
-.bt-update-chevron svg{width:14px;height:14px}
-.bt-update-notice:focus-visible,.bt-update-dismiss:focus-visible,.bt-update-changes:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+.bt-update>svg{flex:none;width:15px;height:15px;color:var(--bt-accent)}
+.bt-round.bt-update>svg{width:18px;height:18px}
+.bt-update-banner{display:grid;grid-template-columns:minmax(0,1fr) auto;flex:none;align-items:center;margin:2px 0 4px;border:1px solid color-mix(in srgb,var(--bt-accent) 26%,transparent);border-radius:var(--bt-btn-r,10px);background:color-mix(in srgb,var(--bt-accent) 10%,var(--bt-card));overflow:hidden}
+.bt-update-notice{display:flex;min-width:0;align-items:center;gap:6px;min-height:34px;padding:6px 8px 6px 9px;border:0;border-radius:0;background:transparent;color:var(--bt-ink);font:600 12.5px/17px var(--bt-font);text-align:left;cursor:pointer;transition:background-color .12s ease}
+.bt-update-banner:has(>.bt-update-dismiss)>.bt-update-notice{padding-right:4px}
+.bt-update-banner>.bt-update-dismiss{flex:none;width:22px;height:22px;margin-right:4px;border-radius:6px}
+.bt-update-summary{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bt-update-chevron{display:inline-flex;flex:none;color:var(--bt-ink-3);transition:color .12s ease,transform .14s ease}
+.bt-update-chevron svg{width:13px;height:13px}
+.bt-update-notice:is(:hover,[aria-expanded=true]) .bt-update-chevron{color:var(--bt-ink-2)}
+.bt-update-notice[aria-expanded=true] .bt-update-chevron{transform:translateX(1px)}
+.bt-update-notice:focus-visible,.bt-update-dismiss:focus-visible{outline:2px solid var(--bt-accent);outline-offset:-2px;border-radius:9px}
+.bt-update-changes:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px;border-radius:4px}
 .bt-round.bt-update{background:var(--bt-accent-soft);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--bt-accent) 34%,transparent);color:var(--bt-accent)}
-.bt-update-notice:is(:hover,[aria-expanded=true]),.bt-round.bt-update:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 24%,transparent)}
+.bt-update-notice:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 14%,transparent)}
+.bt-round.bt-update:is(:hover,[aria-expanded=true]){background:color-mix(in srgb,var(--bt-accent) 24%,transparent)}
 .bt-update:is([data-phase=installed],[data-phase=updated])>svg{color:var(--bt-ink-2)}
 @keyframes bt-update-in{from{opacity:0;transform:translateY(-3px)}}
 .bt-update[data-phase=installing] .bt-cloud-arrow,.bt-update[data-phase=downloading] .bt-cloud-arrow{animation:bt-cloud-drop 1.1s cubic-bezier(.45,0,.55,1) infinite}
 @keyframes bt-cloud-drop{0%{transform:translateY(-3px);opacity:0}35%{opacity:1}70%{transform:translateY(1px);opacity:1}100%{transform:translateY(2px);opacity:0}}
 .bt-update-dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#E5484D;box-shadow:0 0 0 1.5px var(--bt-sidebar)}
-.bt-update-pop{position:fixed;z-index:60;overflow-y:auto;padding:14px 14px 12px;border-radius:16px;background:var(--bt-glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--bt-glass-rim);box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);box-sizing:border-box;transform-origin:top left;font-family:var(--bt-font);animation:bt-update-pop ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
+.bt-update-pop{position:fixed;z-index:60;overflow-y:auto;padding:14px 14px 12px;border-radius:14px;background:var(--bt-glass-bg);-webkit-backdrop-filter:blur(24px) saturate(180%);backdrop-filter:blur(24px) saturate(180%);border:.5px solid var(--bt-glass-rim);box-shadow:var(--bt-glass-shadow);color:var(--bt-ink);box-sizing:border-box;transform-origin:top left;font-family:var(--bt-font);animation:bt-update-pop ${SPRING_SHAPE.duration}ms ${SPRING_SHAPE.easing}}
+.bt-update-pop:focus{outline:none}
 .bt-update-pop[data-leaving]{animation:bt-pop-out .12s cubic-bezier(.4,0,1,1) forwards;pointer-events:none}
 @keyframes bt-update-pop{from{opacity:0;transform:scale(.96);filter:var(--bt-fx-blur-4,blur(4px))}}
 .bt-update-title{font-size:14px;line-height:20px;font-weight:600}
 .bt-update-text{margin-top:2px;font-size:12px;line-height:18px;color:var(--bt-ink-2)}
-.bt-update-changes{margin:10px 0 0;padding:0 4px 0 18px;max-height:min(28vh,200px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:var(--bt-ink-2);font-size:13px;line-height:19px;list-style:disc}
-.bt-update-banner-restart{grid-column:1/-1;display:grid;min-width:0;margin:0 10px 10px}
-.bt-update-banner-restart .bt-update-go{height:auto;min-height:30px;padding-block:4px}
+.bt-update-changes{margin:10px 0 0;padding:10px 6px 2px 18px;border-top:.5px solid var(--bt-line);max-height:min(38vh,260px);overflow-y:auto;overscroll-behavior:contain;overflow-wrap:anywhere;color:var(--bt-ink-2);font-size:12.5px;line-height:19px;list-style:disc;scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--bt-ink) 22%,transparent) transparent}
+.bt-update-changes::-webkit-scrollbar{width:6px}
+.bt-update-changes::-webkit-scrollbar-track{background:transparent}
+.bt-update-changes::-webkit-scrollbar-thumb{border-radius:999px;background:color-mix(in srgb,var(--bt-ink) 20%,transparent)}
+.bt-update-changes:hover::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--bt-ink) 32%,transparent)}
+.bt-update-changes+.bt-update-actions{margin-top:10px;padding-top:10px;border-top:.5px solid var(--bt-line)}
+.bt-update-pop .bt-restart-options ul{color:var(--bt-ink-2)}
+.bt-update-pop .bt-restart-options ul strong{color:var(--bt-ink)}
+.bt-update-pop .bt-restart-buttons{justify-content:flex-end}
+.bt-update-banner-restart{grid-column:1/-1;display:grid;gap:6px;min-width:0;padding:5px 8px 6px 10px;border-top:.5px solid color-mix(in srgb,var(--bt-accent) 18%,transparent);background:color-mix(in srgb,var(--bt-sidebar) 24%,transparent)}
+.bt-update-banner-restart .bt-update-go{height:auto;min-height:24px;padding:3px 9px;font-size:11.5px;line-height:16px;border-radius:7px}
 .bt-update-banner-restart>.bt-update-go{justify-self:end}
-.bt-update-banner-restart .bt-restart-buttons{justify-content:flex-end}
-.bt-update-banner>.bt-update-changes{grid-column:1/-1;margin:0 10px 10px;max-height:min(22vh,160px)}
-.bt-update-changes li+li{margin-top:4px}
+.bt-update-banner-restart .bt-soft-sm{height:auto;min-height:24px;padding:3px 8px;font-size:11.5px;line-height:16px;border-radius:7px}
+.bt-update-banner-restart .bt-restart-buttons{justify-content:flex-end;gap:5px}
+.bt-update-banner-restart .bt-restart-interrupt,.bt-update-pop .bt-restart-interrupt{background:var(--bt-danger-soft);color:var(--bt-danger);box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--bt-danger) 28%,transparent)}
+.bt-update-banner-restart .bt-restart-interrupt:hover:not(:disabled),.bt-update-pop .bt-restart-interrupt:hover:not(:disabled){background:color-mix(in srgb,var(--bt-danger) 22%,transparent)}
+.bt-update-banner-restart .bt-update-error{margin-top:0;max-height:54px;font-size:11.5px;line-height:16px}
+.bt-update-changes li+li{margin-top:5px}
 .bt-update-error{margin-top:8px;font-size:12px;line-height:17px;color:var(--bt-danger);overflow-wrap:anywhere;max-height:90px;overflow:auto}
 .bt-update-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px;margin-top:12px}
 .bt-update-actions:empty{display:none}

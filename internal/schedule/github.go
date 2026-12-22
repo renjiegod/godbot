@@ -9,12 +9,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"time"
+
+	"github.com/renjiegod/godbot/internal/ghlimit"
 )
 
 const (
@@ -202,11 +206,36 @@ func (g *GitHub) collect(ctx context.Context, source map[string]any) error {
 	var incoming []ghEvent
 	err := func() error {
 		now := g.a.s.now()
-		if throttle := g.a.record(ctx, rateLimitCollection, "public"); throttle != nil {
-			if until, _ := wholeNumber(throttle["until"]); until > now {
+		nowTime := time.UnixMilli(now)
+		token := ""
+		if g.a.s.cfg.GitHubToken != nil {
+			token = strings.TrimSpace(g.a.s.cfg.GitHubToken())
+		}
+		checkCooldown := func(scope string) error {
+			var until int64
+			if throttle := g.a.record(ctx, rateLimitCollection, scope); throttle != nil {
+				if u, _ := wholeNumber(throttle["until"]); u > until {
+					until = u
+				}
+			}
+			if waitUntil, allowed := g.a.s.cfg.RateLimit.Allow(scope, nowTime); !allowed {
+				if u := waitUntil.UnixMilli(); u > until {
+					until = u
+				}
+			}
+			if until > now {
+				g.a.s.cfg.RateLimit.NoteCooldown(scope, time.UnixMilli(until), "sqlite", nowTime)
 				interval = until - now
 				return refuse("GitHub rate limit. Retry after " + FormatInstant(until))
 			}
+			return nil
+		}
+		scope := ghlimit.ScopePublic
+		if token != "" {
+			scope = ghlimit.ScopeAuth
+		}
+		if err := checkCooldown(scope); err != nil {
+			return err
 		}
 		lastID := str(source["lastId"])
 		initialized := source["initialized"] == true
@@ -214,49 +243,67 @@ func (g *GitHub) collect(ctx context.Context, source map[string]any) error {
 		var events []ghEvent
 		for page := 1; page <= 3 && !found; page++ {
 			url := strings.TrimRight(g.a.s.cfg.GitHubAPI, "/") + "/repos/" + str(source["repo"]) + "/events?per_page=100&page=" + strconv.Itoa(page)
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			if err != nil {
-				return err
-			}
-			req.Header.Set("Accept", "application/vnd.github+json")
-			req.Header.Set("User-Agent", "dsh-godbot")
-			if etag := str(source["etag"]); page == 1 && etag != "" {
-				req.Header.Set("If-None-Match", etag)
-			}
-			client := *g.a.s.cfg.HTTPClient
-			client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("github redirected the events request") }
-			resp, err := client.Do(req)
-			if err != nil {
-				return err
-			}
-			rows, status, err := func() ([]ghEvent, int, error) {
+			doPage := func(bearer, reqScope string) ([]ghEvent, int, error) {
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+				if err != nil {
+					return nil, 0, err
+				}
+				req.Header.Set("Accept", "application/vnd.github+json")
+				req.Header.Set("User-Agent", "dsh-godbot")
+				if bearer != "" {
+					req.Header.Set("Authorization", "Bearer "+bearer)
+				}
+				if etag := str(source["etag"]); page == 1 && etag != "" {
+					req.Header.Set("If-None-Match", etag)
+				}
+				client := *g.a.s.cfg.HTTPClient
+				client.CheckRedirect = func(*http.Request, []*http.Request) error { return errors.New("github redirected the events request") }
+				resp, err := client.Do(req)
+				if err != nil {
+					return nil, 0, err
+				}
 				defer resp.Body.Close()
 				if seconds, err := strconv.ParseInt(resp.Header.Get("X-Poll-Interval"), 10, 64); err == nil {
 					interval = max(interval, seconds*1000)
 				}
+				reqNow := g.a.s.now()
+				reqNowTime := time.UnixMilli(reqNow)
 				if resp.StatusCode == http.StatusNotModified {
+					obs := g.a.s.cfg.RateLimit.Observe(reqScope, resp.StatusCode, resp.Header, reqNowTime)
+					if obs.LowWater && obs.SuggestedDelay > 0 {
+						interval = max(interval, obs.SuggestedDelay.Milliseconds())
+					}
 					return nil, resp.StatusCode, nil
 				}
 				if resp.StatusCode < 200 || resp.StatusCode > 299 {
-					limited := resp.StatusCode == http.StatusTooManyRequests || (resp.StatusCode == http.StatusForbidden &&
-						(resp.Header.Get("X-Ratelimit-Remaining") == "0" || resp.Header.Get("Retry-After") != ""))
-					if limited {
-						retry, _ := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 64)
-						reset, _ := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64)
-						interval = max(interval, retry*1000, reset*1000-g.a.s.now())
-						until := g.a.s.now() + interval
-						_ = g.a.put(ctx, rateLimitCollection, map[string]any{"id": "public", "until": until})
-						return nil, 0, refuse("GitHub rate limit. Retry after " + FormatInstant(until))
+					errBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+					obs := g.a.s.cfg.RateLimit.ObserveHTTP(reqScope, resp.StatusCode, resp.Header, errBody, reqNowTime)
+					if obs.RateLimited {
+						until := obs.WaitUntil.UnixMilli()
+						if until <= reqNow {
+							retry, _ := strconv.ParseInt(resp.Header.Get("Retry-After"), 10, 64)
+							reset, _ := strconv.ParseInt(resp.Header.Get("X-Ratelimit-Reset"), 10, 64)
+							interval = max(interval, retry*1000, reset*1000-reqNow)
+							until = reqNow + interval
+						} else {
+							interval = max(interval, until-reqNow)
+						}
+						_ = g.a.put(ctx, rateLimitCollection, map[string]any{"id": reqScope, "until": until})
+						return nil, resp.StatusCode, refuse("GitHub rate limit. Retry after " + FormatInstant(until))
 					}
-					return nil, 0, refuse("GitHub Events returned HTTP " + strconv.Itoa(resp.StatusCode))
+					return nil, resp.StatusCode, refuse("GitHub Events returned HTTP " + strconv.Itoa(resp.StatusCode))
+				}
+				obs := g.a.s.cfg.RateLimit.Observe(reqScope, resp.StatusCode, resp.Header, reqNowTime)
+				if obs.LowWater && obs.SuggestedDelay > 0 {
+					interval = max(interval, obs.SuggestedDelay.Milliseconds())
 				}
 				var rows []ghEvent
 				if err := json.NewDecoder(resp.Body).Decode(&rows); err != nil {
-					return nil, 0, refuse("Invalid GitHub event list")
+					return nil, resp.StatusCode, refuse("Invalid GitHub event list")
 				}
 				for _, row := range rows {
 					if row.ID == "" || row.Type == "" {
-						return nil, 0, refuse("Invalid GitHub event list")
+						return nil, resp.StatusCode, refuse("Invalid GitHub event list")
 					}
 				}
 				if page == 1 {
@@ -267,7 +314,19 @@ func (g *GitHub) collect(ctx context.Context, source map[string]any) error {
 					}
 				}
 				return rows, resp.StatusCode, nil
-			}()
+			}
+			rows, status, err := doPage(token, scope)
+			if err != nil && status == http.StatusUnauthorized && token != "" {
+				// Connector token expired or revoked: fall back once to public scope
+				// (honoring shared public cooldown) instead of failing public repos.
+				g.a.s.warn("schedule: GitHub connector token rejected (HTTP 401); falling back to unauthenticated events poll")
+				token = ""
+				scope = ghlimit.ScopePublic
+				if cerr := checkCooldown(scope); cerr != nil {
+					return cerr
+				}
+				rows, status, err = doPage("", scope)
+			}
 			if err != nil {
 				return err
 			}

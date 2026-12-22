@@ -4,6 +4,7 @@
 package httpapi
 
 import (
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -30,6 +31,8 @@ type Options struct {
 	Metrics bool
 	// AppDir holds the APKs and latest.json. Empty turns the app routes off.
 	AppDir string
+	// HostDir holds the signed Go host manifest (latest.json). Empty turns /host/latest.json off.
+	HostDir string
 	// AppPackage and AppCertSHA256 produce /.well-known/assetlinks.json.
 	AppPackage    string
 	AppCertSHA256 []string
@@ -86,6 +89,8 @@ func (rt *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		rt.assetLinks(w)
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && path == "/app/latest.json" && rt.opts.AppDir != "":
 		rt.latest(w, r)
+	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && path == "/host/latest.json" && rt.opts.HostDir != "":
+		rt.hostLatest(w, r)
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && path == "/download/latest" && rt.opts.AppDir != "":
 		rt.downloadLatest(w, r)
 	case (r.Method == http.MethodGet || r.Method == http.MethodHead) && strings.HasPrefix(path, "/download/") && rt.opts.AppDir != "":
@@ -136,6 +141,45 @@ func (rt *router) latest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = w.Write(raw)
+}
+
+func (rt *router) hostLatest(w http.ResponseWriter, r *http.Request) {
+	raw, err := os.ReadFile(filepath.Join(rt.opts.HostDir, "latest.json"))
+	if err != nil || len(raw) > 1<<20 {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	var m map[string]any
+	if json.Unmarshal(raw, &m) != nil || m == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	sum := sha256.Sum256(raw)
+	etag := fmt.Sprintf(`"%x"`, sum)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("ETag", etag)
+	if etagMatches(r.Header.Values("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Length", strconv.Itoa(len(raw)))
+	if r.Method == http.MethodHead {
+		return
+	}
+	_, _ = w.Write(raw)
+}
+
+func etagMatches(values []string, etag string) bool {
+	for _, value := range values {
+		for _, part := range strings.Split(value, ",") {
+			token := strings.TrimSpace(part)
+			if token == "*" || token == etag || strings.TrimPrefix(token, "W/") == etag {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // downloadLatest redirects to the current APK named in latest.json. A

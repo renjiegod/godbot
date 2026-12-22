@@ -102,7 +102,15 @@ function dshHint(dsh, shown) {
 
 const linkProps = href => ({ className: 'bt-soft bt-soft-sm bt-about-link', href, target: '_blank', rel: 'noopener noreferrer' })
 
-export function RestartDshButton({ update, actions, className }) {
+function workItemText(item, standalone) {
+  const actor = item.bot ?? (standalone ? 'Godbot' : t('DSH conversation'))
+  const state = item.kind === 'terminal' || item.kind === 'terminals' ? t('Native terminal open')
+    : item.kind === 'background' ? t('{count} background tasks', { count: item.count })
+      : item.turn !== undefined ? t('Turn {turn} in progress', { turn: item.turn }) : t('Working')
+  return { actor, state }
+}
+
+export function RestartDshButton({ update, actions, className, compact = false }) {
   const phase = update.restart?.phase
   const pending = phase === 'restarting'
   const waiting = phase === 'waiting'
@@ -121,24 +129,45 @@ export function RestartDshButton({ update, actions, className }) {
     type: 'button', className, disabled: pending || update.restartSubmitting, 'aria-live': 'polite',
     onClick: canRestartNow ? restartNow : () => actions.restartDsh(),
   }, pending ? restarting : restart)
+  const buttons = h('div', { className: 'bt-restart-buttons' },
+    waiting ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: update.restartSubmitting,
+      onClick: actions.cancelDshRestart }, t('Cancel scheduled restart'))
+      : canRestartNow && update.mode === 'auto' ? null
+        : h('button', { type: 'button', className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
+        t('Restart when work finishes')),
+    canRestartNow || (work.length && update.canInterruptRestart !== false) ? h('button', {
+      type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
+      disabled: update.restartSubmitting, onClick: restartNow,
+    }, work.length ? t('Interrupt work and restart now') : restart) : null)
+  if (compact) {
+    const details = work.map(item => {
+      const { actor, state } = workItemText(item, standalone)
+      return `${actor} · ${state}`
+    })
+    const statusText = waiting ? t('Waiting for work to finish before restarting.')
+      : work.length === 1 ? details[0] : t('{count} running', { count: work.length })
+    const statusTitle = waiting
+      ? [t('Waiting for work to finish before restarting.'), ...details].join('\n')
+      : details.join('\n')
+    return h('div', { className: 'bt-restart-options bt-restart-compact' },
+      h('span', {
+        className: 'bt-restart-compact-status',
+        role: waiting ? 'status' : undefined,
+        'data-waiting': waiting ? '' : undefined,
+        title: statusTitle,
+      },
+        h('span', { className: 'bt-restart-dot', 'aria-hidden': true }),
+        h('span', { className: 'bt-restart-compact-text' }, statusText)),
+      buttons)
+  }
   return h('div', { className: 'bt-restart-options' },
     waiting ? h('span', { role: 'status' }, t('Waiting for work to finish before restarting.')) : null,
     work.length ? h('ul', { 'aria-label': t(standalone ? 'Working' : 'Work affected by restarting DSH') },
-      work.map(item => h('li', { key: `${item.sessionId}:${item.kind}` },
-        h('strong', null, item.bot ?? (standalone ? 'Godbot' : t('DSH conversation'))), ' · ',
-        item.kind === 'terminal' || item.kind === 'terminals' ? t('Native terminal open')
-          : item.kind === 'background' ? t('{count} background tasks', { count: item.count })
-            : item.turn !== undefined ? t('Turn {turn} in progress', { turn: item.turn }) : t('Working')))) : null,
-    h('div', { className: 'bt-restart-buttons' },
-      waiting ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: update.restartSubmitting,
-        onClick: actions.cancelDshRestart }, t('Cancel scheduled restart'))
-        : canRestartNow && update.mode === 'auto' ? null
-          : h('button', { type: 'button', className, disabled: update.restartSubmitting, onClick: () => actions.restartDsh() },
-          t('Restart when work finishes')),
-      canRestartNow || (work.length && update.canInterruptRestart !== false) ? h('button', {
-        type: 'button', className: 'bt-soft bt-soft-sm bt-restart-interrupt',
-        disabled: update.restartSubmitting, onClick: restartNow,
-      }, work.length ? t('Interrupt work and restart now') : restart) : null))
+      work.map(item => {
+        const { actor, state } = workItemText(item, standalone)
+        return h('li', { key: `${item.sessionId}:${item.kind}` }, h('strong', null, actor), ' · ', state)
+      })) : null,
+    buttons)
 }
 
 export function AboutPage({ useUpdate, actions, run, Section, Row }) {
@@ -216,6 +245,12 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
 
 export const ABOUT_CSS = `
 .bt-restart-options{display:grid;gap:8px;min-width:0;max-width:100%;font-size:12px}
+.bt-restart-compact{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px 6px}
+.bt-restart-compact-status{display:inline-flex;align-items:center;gap:5px;min-width:0;flex:1 1 68px;font-size:11.5px;line-height:16px;color:var(--bt-ink-2)}
+.bt-restart-dot{flex:none;width:6px;height:6px;border-radius:50%;background:var(--bt-green,#00c972)}
+.bt-restart-compact-status[data-waiting] .bt-restart-dot{background:var(--bt-star,#ff9800)}
+.bt-restart-compact-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bt-restart-compact>.bt-restart-buttons{margin-left:auto}
 .bt-update-actions>.bt-restart-options{flex:1 1 100%}
 .bt-restart-options ul{display:grid;gap:4px;margin:0;padding-inline-start:18px;overflow-wrap:anywhere;max-height:128px;overflow:auto}
 .bt-restart-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:6px}

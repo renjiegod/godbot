@@ -16,7 +16,7 @@ import (
 
 func main() {
 	if len(os.Args) != 1 {
-		fmt.Fprintln(os.Stderr, "godbot install: configure GODBOT_VERSION, GODBOT_BIN_DIR, or GODBOT_UPDATE_API through the environment")
+		fmt.Fprintln(os.Stderr, "godbot install: configure GODBOT_VERSION, GODBOT_BIN_DIR, GODBOT_UPDATE_MANIFEST_URL, or GODBOT_UPDATE_API through the environment")
 		os.Exit(2)
 	}
 	binDir := os.Getenv("GODBOT_BIN_DIR")
@@ -33,7 +33,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, "godbot install:", err)
 		os.Exit(2)
 	}
-	cfg, err := (update.Config{Bin: bin}).Defaults("")
+	cfg, err := (update.Config{Bin: bin, Token: update.TokenFromEnv()}).Defaults("")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "godbot install:", err)
 		os.Exit(2)

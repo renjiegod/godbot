@@ -167,9 +167,17 @@ current channel. The command restarts the service if it is running. Set
 
 `godbot update check|apply [--version V]|rollback|status [--bin PATH] [--prerelease]`:
 
-1. The updater reads `<API>/repos/renjiegod/godbot/releases?per_page=30`. It skips drafts and
-   releases without this platform's archive, `SHA256SUMS` and `SHA256SUMS.sig`. Prereleases count
-   only when the running version is one, or with `--prerelease`, as in the JS updater.
+1. By default, the updater first reads the signed static host release manifest at
+   `/host/latest.json` (`GODBOT_UPDATE_MANIFEST_URL`, or disabled with `off`) using `ETag` /
+   `If-None-Match` (`304 Not Modified`) and verifies its embedded Ed25519-signed `SHA256SUMS`
+   locally before downloading the archive directly from `github.com/.../releases/download/...`.
+   This uses zero `api.github.com` requests. Explicit versions (`GODBOT_VERSION`, `apply --version`,
+   `install-app`) also resolve `releases/download/v<V>/SHA256SUMS(.sig)` directly. When the static
+   manifest is unavailable (or disabled), the updater falls back to
+   `<API>/repos/renjiegod/godbot/releases?per_page=30` with `ETag` disk caching (`versions/feed-cache.json`)
+   and optional `GH_TOKEN`/`GITHUB_TOKEN` (CLI/installer only). It skips drafts and releases without
+   this platform's archive, `SHA256SUMS` and `SHA256SUMS.sig`. Prereleases count only when the running
+   version is one, or with `--prerelease`, as in the JS updater.
 2. `SHA256SUMS` must carry a valid signature from a built-in key. The archive must match the
    SHA-256 that file lists, and the GitHub `digest` and asset size when the API states them.
 3. The archive's single regular file `godbot` goes to `$GODBOT_HOME/versions/<v>/godbot`. It must
@@ -178,6 +186,15 @@ current channel. The command restarts the service if it is running. Set
    the fixed path (the running executable, or `--bin`) with one rename, so the path and the macOS
    permissions recorded for it stay the same, and records `versions/state.json`.
 5. `rollback` activates the version the last activation replaced.
+
+Background update checks default to a 30-minute interval with `±10%` jitter and a short startup
+delay. All GitHub API callers in the host (`internal/update`, `internal/schedule`, `internal/team`)
+share a persistent rate-limit coordinator (`$GODBOT_HOME/github-rate-limits.json`): low-water
+responses (`X-RateLimit-Remaining <= 10`) defer background checks past `X-RateLimit-Reset`;
+`403`/`429` responses enforce hard silence until `X-RateLimit-Reset + jitter`, `Retry-After + jitter`,
+or exponential backoff (`2m -> 5m -> 15m -> 30m -> 60m`) while preserving any already-verified `ready`
+release for activation and restart. When the GitHub Connector is connected, GitHub Events polling
+reuses its bearer token (5,000 req/hr and official `304` exemption).
 
 Exit codes: 0 done, 1 refused or nothing newer, 2 usage or I/O error. A refused release never
 touches the fixed path. After `apply` or `rollback`, `godbot service restart` starts the new

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/store"
 )
 
@@ -50,6 +51,11 @@ type Config struct {
 	// GitHubAPI is the GitHub REST root (https://api.github.com); tests point it
 	// at a loopback fake.
 	GitHubAPI string
+	// GitHubToken returns an optional GitHub Connector bearer token for
+	// authenticated Events polling (5,000 req/hr and official 304 exemption).
+	GitHubToken func() string
+	// RateLimit coordinates GitHub API cooldowns across updater, scheduler and team reads.
+	RateLimit *ghlimit.Coordinator
 	// HTTPClient polls GitHub; nil uses a client with a 15 s timeout.
 	HTTPClient *http.Client
 	// AutomationListen is a fixed loopback address for the automation API; empty
@@ -125,6 +131,9 @@ func New(cfg Config) *Scheduler {
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 15 * time.Second}
+	}
+	if cfg.RateLimit == nil && cfg.Home != nil && cfg.Home.Dir != "" {
+		cfg.RateLimit = ghlimit.New(cfg.Home.Dir)
 	}
 	s := &Scheduler{cfg: cfg, fifo: make(chan struct{}, 1), notices: make(chan notice, 256)}
 	s.ctx, s.cancel = context.WithCancel(context.Background())

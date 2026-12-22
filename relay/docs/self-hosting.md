@@ -13,7 +13,7 @@ Use a dedicated hostname and TLS. The [Caddy example](../deploy/Caddyfile) forwa
 | `/v1/transfers/*` | Encrypted file deliveries and receipts |
 | `/healthz` | Exact GET path, without a query string |
 | `/v1/turn/credentials` | Optional TURN credentials for enrolled computers |
-| `/.well-known/assetlinks.json`, `/app/latest.json`, `/download/*` | Optional Android app links and update distribution |
+| `/.well-known/assetlinks.json`, `/app/latest.json`, `/host/latest.json`, `/download/*` | Optional Android app links, signed host manifest and update distribution |
 
 Reject every other path. The relay handles account and connection metadata. Restrict access to logs and backups. Anyone who can reach the public registration endpoint can create a relay account. For a closed installation, place both clients and the proxy on a private network or apply network access controls. A relay account is local to that installation. Changing the server address does not transfer a previous account.
 

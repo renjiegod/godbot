@@ -13,7 +13,7 @@
 | `/v1/transfers/*` | 加密文件投递与回执 |
 | `/healthz` | 精确 GET 路径，不带查询参数 |
 | `/v1/turn/credentials` | 可选的远程桌面 TURN 临时凭据 |
-| `/.well-known/assetlinks.json`、`/app/latest.json`、`/download/*` | 可选的 Android 链接、更新清单与安装包下载 |
+| `/.well-known/assetlinks.json`、`/app/latest.json`、`/host/latest.json`、`/download/*` | 可选的 Android 链接、更新清单、Go 宿主签名清单与安装包下载 |
 
 公网拒绝其余路径。任何可访问注册接口的人都能注册中继账号。内部团队可把设备和代理放在同一私有网络或设置网络访问限制。中继处理账号和连接元数据，请限制日志和备份的访问权限。切换中继地址后，需要重新注册或登录新中继的账号。
 

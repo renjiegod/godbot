@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/llm"
 )
 
@@ -19,6 +20,7 @@ import (
 type ExternalReads struct {
 	Client       *http.Client
 	RepoStarsURL string
+	RateLimit    *ghlimit.Coordinator
 	Update       func(ctx context.Context, operation, mode string) Reply
 }
 
@@ -141,10 +143,14 @@ func discoveredModelView(model object) object {
 	return projected
 }
 
+const repoStarsFailureCooldown = 15 * time.Minute
+
 type starReceipt struct {
-	mu    sync.Mutex
-	count *int64
-	at    time.Time
+	mu         sync.Mutex
+	count      *int64
+	at         time.Time
+	etag       string
+	retryAfter time.Time
 }
 
 func (s *Service) repoStars(v *readView) Reply {
@@ -155,15 +161,96 @@ func (s *Service) repoStars(v *readView) Reply {
 	stars := &s.stars
 	stars.mu.Lock()
 	defer stars.mu.Unlock()
-	if stars.count != nil && s.config.Now().Sub(stars.at) < time.Hour {
+	now := s.config.Now()
+	if stars.count != nil && now.Sub(stars.at) < time.Hour {
 		return Success(*stars.count)
 	}
-	var result struct {
-		Count *int64 `json:"stargazers_count"`
+	if now.Before(stars.retryAfter) {
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
 	}
-	if s.externalJSON(v.ctx, endpoint, "", &result) == nil && result.Count != nil && *result.Count >= 0 {
-		stars.count, stars.at = result.Count, s.config.Now()
+	coord := s.config.External.RateLimit
+	if waitUntil, allowed := coord.Allow(ghlimit.ScopePublic, now); !allowed {
+		if waitUntil.After(stars.retryAfter) {
+			stars.retryAfter = waitUntil
+		}
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
 	}
+	req, err := http.NewRequestWithContext(v.ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		stars.retryAfter = now.Add(repoStarsFailureCooldown)
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "Godbot/"+s.config.Version)
+	if stars.etag != "" {
+		req.Header.Set("If-None-Match", stars.etag)
+	}
+	client := s.config.External.Client
+	if client == nil {
+		client = readClient
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		stars.retryAfter = now.Add(repoStarsFailureCooldown)
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
+	}
+	defer res.Body.Close()
+	if res.StatusCode == http.StatusNotModified {
+		obs := coord.Observe(ghlimit.ScopePublic, res.StatusCode, res.Header, now)
+		stars.at = now
+		stars.retryAfter = time.Time{}
+		if obs.LowWater && obs.SuggestedDelay > 0 {
+			stars.retryAfter = now.Add(obs.SuggestedDelay)
+		}
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		errBody, _ := readLimited(res.Body, 4096)
+		obs := coord.ObserveHTTP(ghlimit.ScopePublic, res.StatusCode, res.Header, errBody, now)
+		cooldown := now.Add(repoStarsFailureCooldown)
+		if obs.WaitUntil.After(cooldown) {
+			cooldown = obs.WaitUntil
+		}
+		stars.retryAfter = cooldown
+		if stars.count != nil {
+			return Success(*stars.count)
+		}
+		return Success(nil)
+	}
+	obs := coord.Observe(ghlimit.ScopePublic, res.StatusCode, res.Header, now)
+	body, err := readLimited(res.Body, 2<<20)
+	if err == nil {
+		var result struct {
+			Count *int64 `json:"stargazers_count"`
+		}
+		if json.Unmarshal(body, &result) == nil && result.Count != nil && *result.Count >= 0 {
+			stars.count, stars.at = result.Count, now
+			stars.retryAfter = time.Time{}
+			if etag := strings.TrimSpace(res.Header.Get("ETag")); etag != "" {
+				stars.etag = etag
+			}
+			if obs.LowWater && obs.SuggestedDelay > 0 {
+				stars.retryAfter = now.Add(obs.SuggestedDelay)
+			}
+			return Success(*stars.count)
+		}
+	}
+	stars.retryAfter = now.Add(repoStarsFailureCooldown)
 	if stars.count != nil {
 		return Success(*stars.count)
 	}

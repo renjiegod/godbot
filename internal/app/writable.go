@@ -11,6 +11,7 @@ import (
 
 	"github.com/renjiegod/godbot/internal/cluster"
 	"github.com/renjiegod/godbot/internal/computer"
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/secrets"
@@ -36,10 +37,12 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	}
 	vault := secrets.RuntimeVault(cfg.home)
 	userHome, _ := os.UserHomeDir()
+	rateLimit := ghlimit.New(cfg.home)
 	hc := host.Config{
 		DoctorVersion: version, DoctorBuild: buildID(version), DoctorLog: diagnostics,
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
 		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
+		RateLimit: rateLimit,
 		MCPBridge: bridgeCommand(),
 		// Bots' shell commands run in the OS sandbox when one is usable
 		// (sandbox-exec or bwrap), as dsh-bash-sandbox ran them.
@@ -119,12 +122,13 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 		rt.SetClusterLink(coordinator)
 	}
 	config := teamConfig(ctx, version, diagnostics, publish, phone)
+	config.External.RateLimit = rateLimit
 	config.Writer = rt
 	config.Changes = rt.Changes()
 	config.BrowserViews = config.BrowserViews || rt.BrowserViewerAvailable()
 	service := team.NewService(team.NewRepository(home, dir), config)
 	rt.SetTeam(service)
-	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck, cfg.restartAfterUpdate, len(cfg.managedOwnerSession) == managedOwnerBytes)
+	updater, updateErr := openUpdater(ctx, home, rt, version, !config.DisableUpdateCheck, cfg.restartAfterUpdate, len(cfg.managedOwnerSession) == managedOwnerBytes, rateLimit, diagnostics)
 	if updateErr == nil {
 		rt.SetUpdater(updater)
 	} else {

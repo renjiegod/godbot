@@ -366,7 +366,7 @@ type historyEntry struct {
 }
 
 // entryOf is parts.js historyEntry.
-func entryOf(event session.Event, group bool) (historyEntry, bool) {
+func entryOf(event session.Event, group bool, sender func(turns.Source) string) (historyEntry, bool) {
 	switch event.Type {
 	case session.TypeAssistantMessage:
 		var data struct {
@@ -416,16 +416,31 @@ func entryOf(event session.Event, group bool) (historyEntry, bool) {
 	entry := historyEntry{who: who, keepAnswers: !skipped || (ours && source.Resume)}
 	if !skipped {
 		entry.text = text
+		if ours && source.SenderConversation == "" && source.ExchangeID != "" && sender != nil {
+			if id := sender(source); id != "" {
+				entry.text = "[sender conversation " + id + "] " + text
+			}
+		}
 	}
 	return entry, true
 }
 
 // PartLines is parts.js partLines: what was said in a part, newest first.
 func PartLines(events []session.Event, group bool) []HistoryLine {
+	return partLines(events, group, nil)
+}
+
+// PrivateChatLines can supplement older message headers for read_own_chat
+// without changing the log, checkpoints or input replay.
+func PrivateChatLines(events []session.Event, sender func(turns.Source) string) []HistoryLine {
+	return partLines(events, false, sender)
+}
+
+func partLines(events []session.Event, group bool, sender func(turns.Source) string) []HistoryLine {
 	var out, answers []HistoryLine
 	for i := len(events) - 1; i >= 0; i-- {
 		event := events[i]
-		entry, ok := entryOf(event, group)
+		entry, ok := entryOf(event, group, sender)
 		if !ok {
 			continue
 		}

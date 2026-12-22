@@ -1005,7 +1005,7 @@ func (r *Runtime) messageBot(ctx context.Context, call agent.ToolCall) (agent.To
 	if len(args.Attachments) > 0 {
 		return botMessageError(refused("The attachments option requires a full remote Bot address."))
 	}
-	text, err := r.engine.MessageBot(ctx, call.SessionID, args)
+	text, err := r.engine.MessageBotForTurn(ctx, call.SessionID, call.Turn, args)
 	var refusal turns.ErrRefused
 	if errors.As(err, &refusal) {
 		return agent.ToolResult{}, &agent.ToolError{Name: "Error", Message: refusal.Text}

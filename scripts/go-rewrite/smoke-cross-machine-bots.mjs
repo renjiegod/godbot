@@ -130,6 +130,95 @@ async function verifyLegacyReceiver(a, relay, credentials, sourceSession, args) 
   console.log('PASS an older host rejects attached messages and still exchanges plain messages')
 }
 
+// The first attempt fails before any output. A later owner turn must be
+// able to answer it even if the sender has switched to a different chat.
+async function verifyBlockedReply(a, b, sender, recipient, target) {
+  const newChat = async previous => {
+    await until(async () => !(await a.team('state')).partsRunning?.[previous], 'the sending turn finished')
+    assert.equal(await a.team('bot-new-part', { botId: sender.id }), true)
+    return until(async () => {
+      const current = (await a.team('state')).bots.find(bot => bot.id === sender.id).sessionId
+      return current && current !== previous && current
+    }, 'the sender switched to a different chat')
+  }
+  const original = await newChat(sender.sessionId || sender.id)
+  assert.notEqual(original, sender.id)
+  const reverse = await until(async () => {
+    const directory = await b.team('bot-directory', { sessionId: recipient.sessionId || recipient.id })
+    return directory.machines.find(m => m.name === 'Office')?.bots?.find(bot => bot.id === sender.id)?.target
+  }, 'the original sender in the signed account directory')
+  const task = 'Recover the failed exchange ' + randomUUID()
+  const request = 'Reply to this inventory request ' + randomUUID()
+  const answer = 'Inventory recovered ' + randomUUID()
+  const completed = 'Source received the recovered answer ' + randomUUID()
+  let destination, recorded = false, received = false
+  a.model.reply = (body, call) => {
+    const input = textOf(lastInput(body))
+    if (input.includes(task)) return tool('toolu_dispatch', 'message_bot', { to: target, message: request })
+    if (input.includes(answer)) {
+      assert.equal(call.sessionId, original)
+      assert.ok(input.includes('[Reply from') && input.includes('sender conversation ' + destination))
+      received = true
+      return completed
+    }
+    return 'Ready.'
+  }
+  b.model.reply = (body, call) => {
+    const input = textOf(lastInput(body))
+    if (input.includes('toolu_pending')) {
+      const result = lastInput(body).find(block => block.tool_use_id === 'toolu_pending')
+      const { tasks } = JSON.parse(result.content[0].text)
+      assert.equal(tasks.length, 1)
+      const [pending] = tasks
+      assert.equal(pending.senderConversation, original)
+      assert.equal(pending.state, 'blocked')
+      assert.match(pending.replyTarget, /^godbot:\/\/reply\/remote-in\//)
+      return tool('toolu_recover', 'message_bot', { to: pending.replyTarget, message: answer })
+    }
+    if (input.includes('toolu_recover')) {
+      assert.ok(input.includes('Reply recorded') && input.includes(original))
+      recorded = true
+      return 'The answer is recorded.'
+    }
+    if (input.includes('toolu_history')) {
+      assert.ok(input.includes(request) && input.includes('sender conversation ' + original))
+      return tool('toolu_reverse', 'message_bot', { to: reverse, message: 'This would start another exchange' })
+    }
+    if (input.includes('toolu_reverse')) {
+      assert.ok(input.includes('blocked request') && input.includes('replyTarget'))
+      return tool('toolu_pending', 'list_pending_tasks', {})
+    }
+    if (input.includes(request)) {
+      assert.ok(input.includes('sender conversation ' + original))
+      destination = call.sessionId
+      return { failure: { status: 400, message: 'Fixture rejected the first attempt' } }
+    }
+    if (input.includes('continue')) {
+      assert.equal(call.sessionId, destination)
+      return tool('toolu_history', 'read_own_chat', { conversation: destination })
+    }
+    return 'Ready.'
+  }
+  await a.team('send', { sessionId: original, requestId: randomUUID(), text: task })
+  const deliveries = () => b.team('bot-deliveries', { botId: recipient.id, sessionId: destination })
+  const blocked = await until(async () => destination && !(await b.team('state')).partsRunning?.[destination] &&
+    (await deliveries()).find(row => row.text === request && row.reason === 'ENGINE_RECEIPT_UNKNOWN'), 'the failed request was blocked')
+  const unrelated = await newChat(original)
+  await b.team('send', { sessionId: destination, requestId: randomUUID(), text: 'continue' })
+  await until(() => {
+    if (a.model.error || b.model.error) throw a.model.error || b.model.error
+    return recorded && received
+  }, 'one recovered answer in the originating conversation')
+  await until(async () => (await a.team('chat', { botId: sender.id, partId: original })).items.some(item => item.text?.includes(completed)), 'saved answer in the original history')
+  const resolved = (await deliveries()).find(row => row.id === blocked.id)
+  assert.equal(resolved.state, 'replied')
+  assert.equal(resolved.resolution.action, 'reply')
+  assert.ok(resolved.repliedAt && !resolved.acceptedAt, 'the failed delivery was never marked accepted')
+  assert.equal(a.model.calls.filter(c => textOf(lastInput(c.body)).includes(answer)).length, 1)
+  assert.equal(a.model.calls.filter(c => c.sessionId === unrelated).length, 0)
+  console.log('PASS blocked remote request recovered in the sender’s original chat after a session switch')
+}
+
 async function sendFromPicker(host, sender, recipient, machine, target, task) {
   const { browser } = await openBrowser()
   cleanup.push(() => browser.close())
@@ -209,6 +298,7 @@ try {
       return answer
     }
     if (input.includes(childTask)) {
+      assert.ok(input.includes('sender conversation ' + sourceSession))
       observed.arrived++
       remoteSession = call.sessionId
       if (attachments) {
@@ -236,6 +326,7 @@ try {
     }
     if (input.includes(answer)) {
       assert.ok(input.includes('[Reply from'), 'a delegated reply started the source bot again')
+      assert.ok(input.includes('sender conversation ' + remoteSession))
       if (attachments) await readPromptFile(a, lastInput(body), 'review.bin', result)
       return tool('toolu_remote_followup', 'message_bot', {
         to: remote.target, message: followUp, request_id: requestId + '-follow-up',
@@ -286,6 +377,7 @@ try {
   console.log('PASS cross-machine bot discovery, qualified recipient, durable reply and same-conversation follow-up' + (flags.includes('--browser') ? ', Web @ picker' : ''))
   if (attachments) console.log('PASS CSV and multi-chunk binary requests, local attachment bytes, idempotent message retry and binary reply')
   if (legacyPath) await verifyLegacyReceiver(a, relay, credentials, sourceSession, message)
+  await verifyBlockedReply(a, b, sender, recipient, remote.target)
 } finally {
   try { for (const close of cleanup.reverse()) await close() } finally { await rm(scratch, { recursive: true, force: true }) }
 }

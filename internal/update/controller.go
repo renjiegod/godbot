@@ -11,9 +11,12 @@ import (
 )
 
 const (
-	IdleDelay         = 2 * time.Minute
-	checkInterval     = time.Minute
-	restartReplyGrace = 500 * time.Millisecond
+	IdleDelay                  = 2 * time.Minute
+	DefaultCheckInterval       = 30 * time.Minute
+	defaultManualCheckCooldown = time.Minute
+	defaultStartupDelayMin     = 5 * time.Second
+	defaultStartupDelayMax     = 15 * time.Second
+	restartReplyGrace          = 500 * time.Millisecond
 )
 
 // Waiting describes work that prevents activation.
@@ -64,25 +67,27 @@ type Controller struct {
 	wake     chan struct{}
 	done     chan struct{}
 
-	mu           sync.Mutex
-	mode         string
-	phase        string
-	note         string
-	checkedAt    time.Time
-	candidate    *Candidate
-	staged       stagedRelease
-	checking     bool
-	cancelCheck  context.CancelFunc
-	failed       bool
-	fresh        bool
-	requested    bool
-	installed    string
-	blocked      bool
-	waiting      []Waiting
-	restart      *scheduledRestart
-	restartError string
-	onChange     func()
-	lastKey      string
+	mu             sync.Mutex
+	mode           string
+	phase          string
+	note           string
+	checkedAt      time.Time
+	nextCheckAt    time.Time
+	rateLimitUntil time.Time
+	candidate      *Candidate
+	staged         stagedRelease
+	checking       bool
+	cancelCheck    context.CancelFunc
+	failed         bool
+	fresh          bool
+	requested      bool
+	installed      string
+	blocked        bool
+	waiting        []Waiting
+	restart        *scheduledRestart
+	restartError   string
+	onChange       func()
+	lastKey        string
 }
 
 // NewController loads the persisted mode. A build without a trusted key can
@@ -95,8 +100,14 @@ func NewController(ctx context.Context, cfg Config, enabled bool, managed Restar
 		delay = IdleDelay
 	}
 	ctx, cancel := context.WithCancel(ctx)
+	if cfg.CheckInterval <= 0 {
+		cfg.CheckInterval = DefaultCheckInterval
+	}
 	c := &Controller{ctx: ctx, cancel: cancel, cfg: cfg, enabled: enabled && len(cfg.Keys) > 0, managed: managed,
 		delay: delay, gate: gate, mode: mode, saveMode: saveMode, phase: "idle", wake: make(chan struct{}, 1), done: make(chan struct{})}
+	if cfg.StartupDelay > 0 {
+		c.nextCheckAt = cfg.now().Add(cfg.StartupDelay)
+	}
 	if state := cfg.ReadState(); state.Current == cfg.Current && state.Previous != "" {
 		c.phase = "updated"
 	}
@@ -184,13 +195,18 @@ func (c *Controller) notifyChange() {
 
 // Check serves cached metadata immediately. An explicit check wakes the network
 // worker, even in off mode, without blocking an HTTP request on the feed.
+// During an active GitHub API rate-limit cooldown (when no static manifest is
+// configured), fresh checks honor hard silence and return the cached view.
 func (c *Controller) Check(fresh bool) map[string]any {
 	c.mu.Lock()
 	woke := false
+	now := c.cfg.now()
 	if fresh && c.enabled && !c.checking && c.installed == "" && !c.restartingLocked() {
-		c.fresh = true
-		c.signal()
-		woke = true
+		if c.canStartManualCheckLocked(now) {
+			c.fresh = true
+			c.signal()
+			woke = true
+		}
 	}
 	view := c.viewLocked()
 	c.mu.Unlock()
@@ -198,6 +214,46 @@ func (c *Controller) Check(fresh bool) map[string]any {
 		c.notifyChange()
 	}
 	return view
+}
+
+func (c *Controller) activeRateLimitLocked(now time.Time) time.Time {
+	until := c.rateLimitUntil
+	if waitUntil, allowed := c.cfg.rateLimiter().Allow(c.cfg.apiScope(), now); !allowed && waitUntil.After(until) {
+		until = waitUntil
+	}
+	if now.Before(until) {
+		return until
+	}
+	return time.Time{}
+}
+
+func (c *Controller) canStartManualCheckLocked(now time.Time) bool {
+	if c.cfg.ManifestURL != "" {
+		return true
+	}
+	if until := c.activeRateLimitLocked(now); !until.IsZero() {
+		c.rateLimitUntil = until
+		if until.After(c.nextCheckAt) {
+			c.nextCheckAt = until
+		}
+		return false
+	}
+	if c.cfg.ManualCheckCooldown > 0 && !c.checkedAt.IsZero() && now.Sub(c.checkedAt) < c.cfg.ManualCheckCooldown {
+		return false
+	}
+	return true
+}
+
+func (c *Controller) jitteredInterval() time.Duration {
+	base := c.cfg.CheckInterval
+	if base <= 0 {
+		base = DefaultCheckInterval
+	}
+	spread := base / 10
+	if spread <= 0 {
+		return base
+	}
+	return base - spread + randomDuration(0, 2*spread)
 }
 
 func (c *Controller) SetMode(ctx context.Context, mode string) (map[string]any, error) {
@@ -391,6 +447,9 @@ func (c *Controller) viewLocked() map[string]any {
 	if !c.checkedAt.IsZero() {
 		view["checkedAt"] = c.checkedAt.UnixMilli()
 	}
+	if until := c.activeRateLimitLocked(c.cfg.now()); !until.IsZero() {
+		view["rateLimitUntil"] = until.UnixMilli()
+	}
 	if c.blocked {
 		view["blocked"] = map[string]any{"reason": "integrity"}
 	}
@@ -422,7 +481,16 @@ func (c *Controller) run() {
 
 func (c *Controller) step() {
 	c.mu.Lock()
-	if c.enabled && c.installed == "" && !c.restartingLocked() && (c.fresh || c.mode != "off" && time.Since(c.checkedAt) >= checkInterval) {
+	now := c.cfg.now()
+	due := c.mode != "off" && (c.nextCheckAt.IsZero() || !now.Before(c.nextCheckAt))
+	if due && c.cfg.ManifestURL == "" {
+		if until := c.activeRateLimitLocked(now); !until.IsZero() {
+			c.rateLimitUntil = until
+			c.nextCheckAt = until
+			due = false
+		}
+	}
+	if c.enabled && c.installed == "" && !c.restartingLocked() && (c.fresh || due) {
 		ctx, cancel := context.WithCancel(c.ctx)
 		c.cancelCheck = cancel
 		c.fresh = false
@@ -487,18 +555,36 @@ func (c *Controller) step() {
 }
 
 func (c *Controller) fetch(ctx context.Context) {
-	candidate, err := c.cfg.Find(ctx, "")
+	candidate, meta, err := c.cfg.findWithMeta(ctx, "")
 	c.mu.Lock()
 	if ctx.Err() != nil {
 		c.checking = false
 		c.mu.Unlock()
 		return
 	}
-	c.checkedAt, c.checking, c.failed = time.Now(), false, err != nil
+	now := c.cfg.now()
+	c.checkedAt, c.checking, c.failed = now, false, err != nil
+	nextDelay := c.jitteredInterval()
+	if meta.obs.LowWater && meta.obs.SuggestedDelay > nextDelay {
+		nextDelay = meta.obs.SuggestedDelay
+	}
+	c.nextCheckAt = now.Add(nextDelay)
 	if err != nil {
+		var rl *RateLimitError
+		if errors.As(err, &rl) && rl.WaitUntil.After(now) {
+			c.rateLimitUntil = rl.WaitUntil
+			c.nextCheckAt = rl.WaitUntil
+		} else {
+			c.cfg.logf("warn", "Background update check failed", map[string]any{
+				"source": meta.source,
+				"error":  err.Error(),
+			})
+		}
+		// Keep any already-verified ready candidate intact when a check fails or is rate-limited.
 		c.mu.Unlock()
 		return
 	}
+	c.rateLimitUntil = time.Time{}
 	if candidate == nil || candidate.Version == c.cfg.ReadState().Rejected || !Newer(candidate.Version, c.cfg.Current) {
 		if c.candidate != nil {
 			c.candidate, c.phase, c.blocked, c.note, c.requested = nil, "idle", false, "", false

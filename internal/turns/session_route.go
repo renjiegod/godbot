@@ -244,10 +244,15 @@ type SessionSummary struct {
 }
 
 type PendingTask struct {
-	MessageID string `json:"messageId"`
-	Title     string `json:"title,omitempty"`
-	Sequence  int64  `json:"sequence"`
-	State     string `json:"state"`
+	MessageID          string `json:"messageId"`
+	Title              string `json:"title,omitempty"`
+	Sequence           int64  `json:"sequence"`
+	State              string `json:"state"`
+	Reason             string `json:"reason,omitempty"`
+	SenderName         string `json:"senderName,omitempty"`
+	SenderConversation string `json:"senderConversation,omitempty"`
+	Remote             bool   `json:"remote,omitempty"`
+	ReplyTarget        string `json:"replyTarget,omitempty"`
 }
 
 // SessionOverview exposes routing metadata only. Do not return another
@@ -305,7 +310,20 @@ func (e *Engine) PendingTasks(id, key string) ([]PendingTask, error) {
 	out := []PendingTask{}
 	for _, r := range e.inbox.list() {
 		if r.Conversation == c && r.Args.To == bot && r.Args.Role == "request" && awaiting(r) {
-			out = append(out, PendingTask{MessageID: r.ID, Title: conversationTitle(r.Args.Title), Sequence: r.Sequence, State: r.State})
+			task := PendingTask{MessageID: r.ID, Title: conversationTitle(r.Args.Title), Sequence: r.Sequence, State: r.State, Reason: r.Reason}
+			if e.canRouteBetween(bot, id, r.Args.SessionID) {
+				task.SenderConversation, task.Remote = r.Args.senderConversation(r.Remote), r.Remote != nil
+			}
+			if task.SenderConversation != "" {
+				task.SenderName = r.Args.FromName
+				if task.SenderName == "" && !task.Remote {
+					task.SenderName = e.botName(r.Args.From)
+				}
+				if e.canReplyToBlockedRemote(id, r) {
+					task.ReplyTarget = r.replyTarget()
+				}
+			}
+			out = append(out, task)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Sequence < out[j].Sequence })

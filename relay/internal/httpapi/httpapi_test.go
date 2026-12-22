@@ -57,7 +57,7 @@ func TestHealthzAndUnknownRoutes(t *testing.T) {
 	}
 	for _, c2 := range []struct{ method, path string }{
 		{"GET", "/healthz?x=1"}, {"HEAD", "/healthz"}, {"POST", "/healthz"}, {"GET", "/"}, {"GET", "/v1/link"},
-		{"GET", "/metrics"}, {"GET", "/app/latest.json"}, {"GET", "/download/latest"}, {"GET", "/.well-known/assetlinks.json"},
+		{"GET", "/metrics"}, {"GET", "/app/latest.json"}, {"GET", "/host/latest.json"}, {"GET", "/download/latest"}, {"GET", "/.well-known/assetlinks.json"},
 		{"GET", "/admin"}, {"GET", "/admin/"},
 	} {
 		if resp, _ := get(t, c, c2.method, srv.URL+c2.path, nil); resp.StatusCode != 404 {
@@ -157,6 +157,43 @@ func TestAppDownloads(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, "latest.json"), []byte(`not json`), 0o644)
 	if resp, _ := get(t, c, "GET", srv.URL+"/app/latest.json", nil); resp.StatusCode != 404 {
 		t.Fatalf("broken manifest served: %d", resp.StatusCode)
+	}
+}
+
+func TestHostLatestManifestAndETag(t *testing.T) {
+	dir := t.TempDir()
+	srv := server(t, Options{HostDir: dir})
+	c := srv.Client()
+
+	if resp, _ := get(t, c, "GET", srv.URL+"/host/latest.json", nil); resp.StatusCode != 404 {
+		t.Fatalf("missing host manifest: %d", resp.StatusCode)
+	}
+	manifest := `{"schema":"godbot.host-manifest.v1","repo":"renjiegod/godbot","stable":{"version":"2.0.20","tag":"v2.0.20"}}`
+	_ = os.WriteFile(filepath.Join(dir, "latest.json"), []byte(manifest), 0o644)
+
+	resp, body := get(t, c, "GET", srv.URL+"/host/latest.json", nil)
+	if resp.StatusCode != 200 || body != manifest || resp.Header.Get("Content-Type") != "application/json" || resp.Header.Get("Cache-Control") != "no-cache" {
+		t.Fatalf("host latest: %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	etag := resp.Header.Get("ETag")
+	if etag == "" {
+		t.Fatal("missing ETag on /host/latest.json")
+	}
+	resp, body = get(t, c, "GET", srv.URL+"/host/latest.json", http.Header{"If-None-Match": {etag}})
+	if resp.StatusCode != http.StatusNotModified || body != "" || resp.Header.Get("ETag") != etag {
+		t.Fatalf("304 check: %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	resp, body = get(t, c, "GET", srv.URL+"/host/latest.json", http.Header{"If-None-Match": {"W/" + etag}})
+	if resp.StatusCode != http.StatusNotModified || body != "" {
+		t.Fatalf("weak 304 check: %d %q", resp.StatusCode, body)
+	}
+	resp, body = get(t, c, "HEAD", srv.URL+"/host/latest.json", nil)
+	if resp.StatusCode != 200 || body != "" || resp.Header.Get("ETag") != etag {
+		t.Fatalf("HEAD check: %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "latest.json"), []byte(`not json`), 0o644)
+	if resp, _ := get(t, c, "GET", srv.URL+"/host/latest.json", nil); resp.StatusCode != 404 {
+		t.Fatalf("broken host manifest served: %d", resp.StatusCode)
 	}
 }
 
