@@ -16,7 +16,7 @@ const usage = `Usage:
   godbot update rollback [--bin PATH]
   godbot update status [--bin PATH]
   godbot update install-app [--bin PATH]  (macOS)
-GODBOT_HOME holds versions/; GODBOT_UPDATE_API replaces the GitHub API.
+GODBOT_HOME holds versions/; GODBOT_UPDATE_MANIFEST_URL overrides the signed manifest; GODBOT_UPDATE_API replaces the GitHub API.
 Exit codes: 0 done, 1 refused or nothing to do, 2 usage or I/O error.`
 
 // Main runs `godbot update`. After apply or rollback the caller restarts the service.
@@ -39,7 +39,7 @@ func Main(args []string, version string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
-	cfg, err := Config{Bin: *bin, Prerelease: *prerelease}.Defaults(version)
+	cfg, err := Config{Bin: *bin, Prerelease: *prerelease, Token: TokenFromEnv()}.Defaults(version)
 	if err != nil {
 		fmt.Fprintln(stderr, "godbot update:", err)
 		return 2

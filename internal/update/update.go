@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/macosapp"
 )
 
@@ -60,22 +61,52 @@ var ErrRefused = errors.New("release refused")
 
 // Config describes one installation.
 type Config struct {
-	API     string // GitHub API base URL
-	Home    string // GODBOT_HOME
-	Bin     string // the fixed executable path that activation replaces
-	Current string // the version this binary reports
+	API string // GitHub API base URL
+	// ManifestURL points at the signed static host release manifest (/host/latest.json).
+	// When unset on DefaultAPI outside tests, Defaults fills DefaultManifestURL.
+	ManifestURL     string
+	DisableManifest bool
+	// DownloadBase overrides https://github.com for direct release downloads (tests).
+	DownloadBase string
+	// Token is an optional GitHub API bearer token (used only for API calls, never logged).
+	Token      string
+	Home       string // GODBOT_HOME
+	Bin        string // the fixed executable path that activation replaces
+	Current    string // the version this binary reports
 	// Prerelease admits prerelease versions, as a host running one does.
 	Prerelease bool
 	GOOS       string
 	GOARCH     string
 	Keys       []ed25519.PublicKey
 	Client     *http.Client
+	// RateLimit shares GitHub API rate-limit state across host subsystems.
+	RateLimit *ghlimit.Coordinator
+	// CheckInterval overrides the default background check interval (30m).
+	CheckInterval time.Duration
+	// ManualCheckCooldown debounces manual fresh checks against api.github.com.
+	ManualCheckCooldown time.Duration
+	// StartupDelay delays the first background check to avoid synchronized bursts.
+	StartupDelay time.Duration
+	Now          func() time.Time
+	Log          func(level, text string, fields map[string]any)
 }
 
 // Defaults fills unset fields from the environment and this build.
 func (c Config) Defaults(version string) (Config, error) {
 	if c.API == "" {
 		c.API = APIFromEnv()
+	}
+	if c.ManifestURL == "" && !c.DisableManifest {
+		c.ManifestURL = ManifestURLFromEnv(c.API)
+	}
+	if c.CheckInterval <= 0 {
+		c.CheckInterval = DefaultCheckInterval
+	}
+	if c.ManualCheckCooldown == 0 && c.API == DefaultAPI && os.Getenv("GODBOT_TEST") != "1" {
+		c.ManualCheckCooldown = defaultManualCheckCooldown
+	}
+	if c.StartupDelay == 0 && c.API == DefaultAPI && os.Getenv("GODBOT_TEST") != "1" {
+		c.StartupDelay = randomDuration(defaultStartupDelayMin, defaultStartupDelayMax)
 	}
 	if c.Current == "" {
 		c.Current = version
@@ -245,42 +276,67 @@ type release struct {
 
 // Candidate is a published release with this platform's archive and a signed list.
 type Candidate struct {
-	Version string
-	Tag     string
-	Notes   string
-	archive asset
-	sums    asset
-	sig     asset
+	Version   string
+	Tag       string
+	Notes     string
+	archive   asset
+	sums      asset
+	sig       asset
+	sumsBytes []byte
+	sigBytes  []byte
+	source    string
 }
 
 func (c Candidate) Archive() string { return c.archive.Name }
 
+// Source reports how the candidate was discovered ("manifest", "direct" or "github-api").
+func (c Candidate) Source() string { return c.source }
+
 // Releases lists the published Godbot releases this platform can install, newest first.
 func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
-	return c.releases(ctx, "")
+	list, _, err := c.releasesWithMeta(ctx, "")
+	return list, err
 }
 
-func (c Config) releases(ctx context.Context, want string) ([]Candidate, error) {
+func (c Config) releasesWithMeta(ctx context.Context, want string) ([]Candidate, lookupMeta, error) {
 	// Keep the usual check to one request. An entire page can now consist
 	// of Android or DSH releases. Continue until a usable host is visible.
 	const pageSize = 30
 	const maxPages = 10
 	out := []Candidate{}
+	meta := lookupMeta{source: "github-api"}
 	for page := 1; page <= maxPages; page++ {
-		url := fmt.Sprintf("%s/repos/%s/releases?per_page=%d", c.API, Repo, pageSize)
+		rawURL := fmt.Sprintf("%s/repos/%s/releases?per_page=%d", c.API, Repo, pageSize)
 		if page > 1 {
-			url += fmt.Sprintf("&page=%d", page)
+			rawURL += fmt.Sprintf("&page=%d", page)
 		}
-		body, err := c.get(ctx, url, maxSmallAsset*8)
+		var cached *feedCache
+		etag := ""
+		if page == 1 {
+			cached = c.readFeedCache(rawURL)
+			if cached != nil {
+				etag = cached.ETag
+			}
+		}
+		body, newETag, notModified, obs, err := c.getAPI(ctx, rawURL, maxSmallAsset*8, etag)
+		meta.obs = obs
 		if err != nil {
-			return nil, err
+			return nil, meta, err
 		}
 		var list []release
-		if err := json.Unmarshal(body, &list); err != nil {
-			return nil, fmt.Errorf("the release feed is not a list of releases: %w", err)
+		if notModified && cached != nil {
+			list = cached.Releases
+		} else {
+			if err := json.Unmarshal(body, &list); err != nil {
+				return nil, meta, fmt.Errorf("the release feed is not a list of releases: %w", err)
+			}
+			if page == 1 && newETag != "" {
+				c.writeFeedCache(feedCache{URL: rawURL, ETag: newETag, CachedAt: c.now().UnixMilli(), Releases: list})
+			}
 		}
 		for _, r := range list {
 			if cand, ok := c.releaseCandidate(r); ok && (want == "" || cand.Version == want) {
+				cand.source = "github-api"
 				out = append(out, cand)
 			}
 		}
@@ -293,7 +349,7 @@ func (c Config) releases(ctx context.Context, want string) ([]Candidate, error) 
 			out[j], out[j-1] = out[j-1], out[j]
 		}
 	}
-	return out, nil
+	return out, meta, nil
 }
 
 func (c Config) releaseCandidate(r release) (Candidate, bool) {
@@ -322,16 +378,46 @@ func (c Config) releaseCandidate(r release) (Candidate, bool) {
 
 // Find answers the named version, or the newest when version is "".
 func (c Config) Find(ctx context.Context, version string) (*Candidate, error) {
+	cand, _, err := c.findWithMeta(ctx, version)
+	return cand, err
+}
+
+func (c Config) findWithMeta(ctx context.Context, version string) (*Candidate, lookupMeta, error) {
 	want := CleanVersion(version)
 	if version != "" && want == "" {
-		return nil, nil
+		return nil, lookupMeta{}, nil
+	}
+	if c.ManifestURL != "" {
+		cand, err := c.findFromManifest(ctx, want)
+		switch {
+		case err == nil:
+			return cand, lookupMeta{source: "manifest"}, nil
+		case errors.Is(err, ErrRefused):
+			return nil, lookupMeta{source: "manifest"}, err
+		case errors.Is(err, errManifestMiss):
+			// Explicit older version not present in the latest manifest.
+		default:
+			c.logf("warn", "Signed host manifest unavailable; falling back to GitHub API", map[string]any{
+				"source": "manifest",
+				"reason": err.Error(),
+			})
+		}
+	}
+	if want != "" && (c.API == DefaultAPI || c.DownloadBase != "") {
+		cand, err := c.findDirect(ctx, Repo, want)
+		switch {
+		case err == nil && cand != nil:
+			return cand, lookupMeta{source: "direct"}, nil
+		case errors.Is(err, ErrRefused):
+			return nil, lookupMeta{source: "direct"}, err
+		}
 	}
 	// For explicit updates, other installable versions must not end the search.
-	list, err := c.releases(ctx, want)
+	list, meta, err := c.releasesWithMeta(ctx, want)
 	if err != nil || len(list) == 0 {
-		return nil, err
+		return nil, meta, err
 	}
-	return &list[0], nil
+	return &list[0], meta, nil
 }
 
 // VerifySums checks the signature over a SHA256SUMS file and answers the digest it
@@ -386,13 +472,19 @@ func (c Config) fetchBinary(ctx context.Context, cand Candidate) ([]byte, error)
 }
 
 func (c Config) fetchArchive(ctx context.Context, cand Candidate) ([]byte, error) {
-	sums, err := c.get(ctx, cand.sums.URL, maxSmallAsset)
-	if err != nil {
-		return nil, err
-	}
-	sig, err := c.get(ctx, cand.sig.URL, maxSmallAsset)
-	if err != nil {
-		return nil, err
+	var sums, sig []byte
+	var err error
+	if len(cand.sumsBytes) > 0 && len(cand.sigBytes) > 0 {
+		sums, sig = cand.sumsBytes, cand.sigBytes
+	} else {
+		sums, err = c.get(ctx, cand.sums.URL, maxSmallAsset)
+		if err != nil {
+			return nil, err
+		}
+		sig, err = c.get(ctx, cand.sig.URL, maxSmallAsset)
+		if err != nil {
+			return nil, err
+		}
 	}
 	want, err := VerifySums(c.Keys, sums, sig, cand.archive.Name)
 	if err != nil {
@@ -744,7 +836,7 @@ func (c Config) get(ctx context.Context, url string, limit int64) ([]byte, error
 	}
 	req.Header.Set("Accept", "application/vnd.github+json, application/octet-stream")
 	req.Header.Set("User-Agent", "godbot-updater")
-	res, err := c.Client.Do(req)
+	res, err := c.httpClient().Do(req)
 	if err != nil {
 		return nil, err
 	}

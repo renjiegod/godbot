@@ -1,6 +1,6 @@
 {$GODBOT_DOMAIN} {
 	# Public protocol endpoints only. Keep operations on a private listener.
-	@public path /healthz /v1/link /v1/account/* /v1/transfers/* /v1/turn/credentials /.well-known/assetlinks.json /app/latest.json /download/*
+	@public path /healthz /v1/link /v1/account/* /v1/transfers/* /v1/turn/credentials /.well-known/assetlinks.json /app/latest.json /host/latest.json /download/*
 	handle @public {
 		reverse_proxy relay:8787
 	}

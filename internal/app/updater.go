@@ -9,13 +9,29 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/host"
 	"github.com/renjiegod/godbot/internal/store"
+	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/update"
 )
 
-func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, version string, enabled bool, restart func(), browserCanReconnect bool) (*update.Controller, error) {
-	cfg, err := (update.Config{Home: home.Dir, Prerelease: strings.Contains(version, "-")}).Defaults(version)
+func openUpdater(ctx context.Context, home *store.Home, runtime *host.Runtime, version string, enabled bool, restart func(), browserCanReconnect bool, rateLimit *ghlimit.Coordinator, diagnostics *team.Diagnostics) (*update.Controller, error) {
+	cfg, err := (update.Config{
+		Home:      home.Dir,
+		Prerelease: strings.Contains(version, "-"),
+		RateLimit: rateLimit,
+		Log: func(level, text string, fields map[string]any) {
+			if diagnostics == nil {
+				return
+			}
+			note := map[string]any{"level": level, "source": "update"}
+			for k, v := range fields {
+				note[k] = v
+			}
+			diagnostics.Note(text, note)
+		},
+	}).Defaults(version)
 	if err != nil {
 		return nil, err
 	}

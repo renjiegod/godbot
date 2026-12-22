@@ -5,6 +5,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ type Config struct {
 	FCMEndpoint          string
 	FCMTokenURL          string
 	AppDir               string
+	HostDir              string
 	AppPackage           string
 	AppCertSHA256        []string
 	GitHub               githublogin.Settings
@@ -133,6 +135,11 @@ func FromEnv(lookup Lookup) (Config, error) {
 	}
 	if v, ok := get("GODBOT_RELAY_APP_DIR"); ok {
 		c.AppDir = v
+	}
+	if v, ok := get("GODBOT_RELAY_HOST_DIR"); ok {
+		c.HostDir = v
+	} else if c.AppDir != "" {
+		c.HostDir = filepath.Join(c.AppDir, "host")
 	}
 	if v, ok := get("GODBOT_RELAY_APP_PACKAGE"); ok {
 		c.AppPackage = v

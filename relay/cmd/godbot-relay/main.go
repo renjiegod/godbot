@@ -8,6 +8,9 @@
 //	                          check, publish or roll back the App release in
 //	                          GODBOT_RELAY_APP_DIR, without touching the
 //	                          running relay (godbot-relay app -h)
+//	godbot-relay host status|publish|rollback
+//	                          check, publish or roll back the signed Go host
+//	                          manifest served at /host/latest.json
 //	godbot-relay version      print the version
 package main
 
@@ -57,11 +60,13 @@ func main() {
 			return
 		case "app":
 			os.Exit(appCommand(os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr))
+		case "host":
+			os.Exit(hostCommand(os.Args[2:], os.LookupEnv, os.Stdout, os.Stderr))
 		case "version", "-version", "--version":
 			fmt.Println(version)
 			return
 		default:
-			fmt.Fprintf(os.Stderr, "unknown command %q (use: healthcheck, admin-token, app, version)\n", os.Args[1])
+			fmt.Fprintf(os.Stderr, "unknown command %q (use: healthcheck, admin-token, app, host, version)\n", os.Args[1])
 			os.Exit(2)
 		}
 	}
@@ -180,6 +185,7 @@ func run(ctx context.Context, lookup config.Lookup, stdout, stderr io.Writer) er
 		Gateway:       gw,
 		Metrics:       cfg.Metrics,
 		AppDir:        cfg.AppDir,
+		HostDir:       cfg.HostDir,
 		AppPackage:    cfg.AppPackage,
 		AppCertSHA256: cfg.AppCertSHA256,
 		Admin:         adminPage,
