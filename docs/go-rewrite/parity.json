@@ -2012,6 +2012,20 @@
       "behavior": "Settings and Android show the source of a session, its visible activity and partial results. The execution host checks the existing phone workspace grant for each page. Android can also return an on-demand health report through a temporary tunnel-bound share.",
       "dataFormat": "Optional encrypted RPCs and events reuse link v1. Device reports contain typed counters and categories. Session excerpts are returned separately. Sharing grants live in memory and no DSH or Go database migration is needed.",
       "goTask": "GB-832 covers exact-ID lookup from Web and a Codex MCP client, offline and ambiguous results, redaction, history pagination and Android sharing and revocation on two Go hosts with a test relay."
+    },
+    {
+      "delta": "d04d984cc8305d9f51d0686ee4e908cf65b6c63461f29b73e6ef061a9b067e49",
+      "contract": "Integration keeps the reviewed interfaces for scheduled event rendering and request-scoped remote credential cards.",
+      "behavior": "Rebuild the embedded client with scheduled event rendering and request-scoped remote credential cards.",
+      "dataFormat": "The generated bundle and build identifier introduce no additional storage or wire changes.",
+      "goTask": "GB-837 checks the combined build with the Go, standalone Web and shared contract suites."
+    },
+    {
+      "delta": "32b7c13761e83e9c7a1e2e2d9c56047e0ea422f1dd095aa7989be68d694ca204",
+      "contract": "Integration keeps the reviewed interfaces for schedule rows, remote credential cards and authorized workbench diagnostics.",
+      "behavior": "Rebuild the embedded client with schedule rows, remote credential cards and authorized workbench diagnostics.",
+      "dataFormat": "The generated bundle and build identifier introduce no additional storage or wire changes.",
+      "goTask": "GB-837 checks the combined build with the Go, standalone Web and shared contract suites."
     }
   ]
 }
