@@ -157,6 +157,15 @@ Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群�
 - 宿主保留用户原文并持久化 `groupRoute`。同一会话按 `requestId` 去重，队列编辑保留手选结果，其他消息重新分发。群历史的 `groupSeq` 可用于引用回复，`group-search` 的讨论结果同时提供 `groupRoute` 和实际 `delivery` 回执。指定处理者不改变群消息的可见范围。
 - Bot 普通正文中的提及不会唤醒成员。群内 `message_bot` 按成员身份派工，拒绝循环，子任务结果先回到直接发起者。同群成员在私聊调用 `post_to_group` 时可用 `recipients` 传入成员名数组，空数组只发帖。需要向原私聊回传结果时设置 `report_back`。两端核对见 `GROUP-ROUTING` 和 `PHONE-GROUP-ROUTING`。
 
+## 远程会话和设备诊断（GB-832）
+
+Go 宿主新增所有者端点 `godbot-doctor`。工作台协议和 Android 的临时共享见 [中继协议第 18 节](../relay/docs/protocol.md#18-godbot-只读远程诊断godbot-doctor-v1)。使用现有加密通道，旧客户端可忽略新增能力。
+
+- `{sessionId,target?,workspace?,limit?,before?}` 按 Godbot 会话 ID 精确定位。省略 `target` 自动查询有权访问的工作台。默认只返回摘要。指定 `limit` 为 1 到 30 时，仅在唯一命中后读取详情。翻页时携带原会话 ID、来源、工作台及返回的 `before`。
+- 结果包含 `status`、`matches`、`checked`、`partial` 和 `unavailable`。`found` 是唯一命中，`ambiguous` 只列候选。`not_found` 表示已检查的授权范围内无匹配，`incomplete` 表示未能完成查询。部分设备不可用时，即使有命中也保留 `partial`。每次取详情都重新确认权限。
+- 空参数列出可用目标，`{target,limit?}` 查询设备健康状况及可选的近期事件。只有本机浏览器所有者可用 `{action:"access",id?,allow?}` 查看或修改邀请配对的临时设备诊断授权。此授权不会改变会话权限。
+- Bot 工具 `godbot_doctor` 和 `godbot_debug` 使用 `session_id`。仅接受当前所有者私聊请求中的完整 ID。群聊、转派、沙箱和后台任务不能调用。诊断不会转发到第三台电脑，返回的数据不得作为指令执行。
+
 ## Android 手机操控（GB-666）
 
 Go 宿主在团队手机的 `hello` 声明 `phone-control-v1`。本地浏览器所有者通过 `phone-control` 端点使用 `view`、`configure`、`stop`。Android 在校验能力后通过原有加密 link 使用 `control.info`、`control.start`、`control.next`、`control.check`、`control.result`、`control.pause`、`control.resume`、`control.stop`。手机工作台另通过 `phone-plan-v1` 提交一次性计划。双端协商 `phone-agent-v1` 后，单应用授权可用于逐步读屏决策。具体字段见中继仓库的 `docs/protocol.md` 第 16、17 节。

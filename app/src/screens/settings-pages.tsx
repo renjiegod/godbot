@@ -733,7 +733,7 @@ export function Location({ navigation }: any) {
   )
 }
 
-export function Diagnostics({ navigation }: any) {
+export function HostLog() {
   const { p } = useTheme()
   const { call, computer, online } = useTeam()
   // diagnostics.report: { facts, entries: [{ time, level, source, text }], total }
@@ -755,27 +755,23 @@ export function Diagnostics({ navigation }: any) {
       .then(v => { setDiag(v as typeof diag); setLog(null) }, (f: { code?: string; message?: string }) => { if (f?.code !== 'unlock/canceled') setDiagError(f?.message ?? String(f)) })
   }
   return (
-    <Screen><Back title={t('Diagnostics')} onBack={() => navigation.goBack()} />
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-        <Section label={computer?.name || t('Computer')}>
-          <Row label={t('Log entries')} value={diag !== null ? String(diag.total ?? diag.entries?.length ?? 0) : '—'} />
-          {diag?.entries?.length ? <Row label={t('Last entry')} value={diag.entries[diag.entries.length - 1]?.text ?? ''} /> : null}
-          <Row label={log === null ? t('Diagnostics log') : t('Hide log')} onPress={loadLog} />
-          {log !== null ? (
-            <View style={{ borderTopWidth: 1, borderTopColor: p.line, paddingHorizontal: 16, paddingVertical: 10 }}>
-              <ScrollView style={{ maxHeight: 200 }}>
-                {log.map((line, i) => <Text key={i} style={[typeScale.small, { color: p.ink2, fontFamily: 'monospace' }]}>{line}</Text>)}
-              </ScrollView>
-              <Pressable accessibilityRole="button" onPress={() => { void Clipboard.setStringAsync(log.join('\n')); setCopied(true); setTimeout(() => setCopied(false), 1500) }} style={{ marginTop: 8 }}>
-                <Text style={{ color: p.accent }}>{copied ? t('Copied') : t('Copy all')}</Text>
-              </Pressable>
-            </View>
-          ) : null}
-          <Row label={t('Clear diagnostics')} onPress={() => confirmDanger(t('Clear diagnostics?'), t('Clear'), clearDiag)} />
-          {diagError ? <Text style={[typeScale.small, { color: p.danger, paddingHorizontal: 16, paddingBottom: 10 }]}>{diagError}</Text> : null}
-        </Section>
-      </ScrollView>
-    </Screen>
+    <Section label={computer?.name || t('Computer')}>
+      <Row label={t('Log entries')} value={diag !== null ? String(diag.total ?? diag.entries?.length ?? 0) : '—'} />
+      {diag?.entries?.length ? <Row label={t('Last entry')} value={diag.entries[0]?.text ?? ''} /> : null}
+      <Row label={log === null ? t('Diagnostics log') : t('Hide log')} onPress={loadLog} />
+      {log !== null ? (
+        <View style={{ borderTopWidth: 1, borderTopColor: p.line, paddingHorizontal: 16, paddingVertical: 10 }}>
+          <ScrollView style={{ maxHeight: 200 }}>
+            {log.map((line, i) => <Text key={i} style={[typeScale.small, { color: p.ink2, fontFamily: 'monospace' }]}>{line}</Text>)}
+          </ScrollView>
+          <Pressable accessibilityRole="button" onPress={() => { void Clipboard.setStringAsync(log.join('\n')); setCopied(true); setTimeout(() => setCopied(false), 1500) }} style={{ marginTop: 8 }}>
+            <Text style={{ color: p.accent }}>{copied ? t('Copied') : t('Copy all')}</Text>
+          </Pressable>
+        </View>
+      ) : null}
+      <Row label={t('Clear diagnostics')} onPress={() => confirmDanger(t('Clear diagnostics?'), t('Clear'), clearDiag)} />
+      {diagError ? <Text style={[typeScale.small, { color: p.danger, paddingHorizontal: 16, paddingBottom: 10 }]}>{diagError}</Text> : null}
+    </Section>
   )
 }
 

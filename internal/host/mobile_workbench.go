@@ -144,6 +144,10 @@ func (r *Runtime) acquireMobileHome(ctx context.Context, key string, peer *link.
 
 func (r *Runtime) mobileRuntime(home *store.Home, device string, publish func(string, any) error) (*Runtime, error) {
 	return Open(r.ctx, Config{
+		DoctorVersion: r.cfg.DoctorVersion, DoctorBuild: r.cfg.DoctorBuild,
+		mobileDoctor: func(ctx context.Context, target string, limit int) object {
+			return r.diagnose(ctx, filepath.Base(home.Dir), target, limit)
+		},
 		Home: home, mobileDevice: device, mobileAgents: r.local, Publish: publish,
 		MCPBridge: r.cfg.MCPBridge, Sandbox: r.cfg.Sandbox, UserHome: r.cfg.UserHome,
 		Now: r.cfg.Now, LookupEnv: r.cfg.LookupEnv,
@@ -204,7 +208,7 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		return team.WithHelloCapability(entry.Service.Call(ctx, caller, req), "mobile-bot-details-v1")
 	case "mobile-bot-folder", "set-flags":
 		return entry.mobileBotSetting(ctx, req)
-	case "bot-skills", "bot-skill-set", "duplicate-bot",
+	case "godbot-doctor", "bot-skills", "bot-skill-set", "duplicate-bot",
 		"notices", "state", "avatar", "models", "efforts", "local-agents", "local-agent-models", "local-agent-refresh",
 		"create-bot", "update-bot", "delete-bot", "resume", "bot-new-part", "bot-open-part", "bot-fork-part",
 		"chat", "chat-tool", "send", "send-with-references", "conversation-references", "stop-chat", "chat-queue-steer", "chat-queue-update",

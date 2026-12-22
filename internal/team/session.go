@@ -135,7 +135,7 @@ func chatCursor(body object) object {
 
 type pageOptions struct {
 	inline, statuses, room, steps, delegated, reasoning, durations, background bool
-	privateReplies, requestIDs                                                 bool
+	privateReplies, requestIDs, debug                                          bool
 }
 
 func (v *readView) partPage(parts []chatPart, index, floor int, cursor object, owner string, options pageOptions) object {
@@ -425,7 +425,7 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 	}
 	var toolRows map[toolAnchor][]object
 	if options.inline {
-		toolRows = v.inlineTools(events, partID, owner, turn, hidden)
+		toolRows = v.inlineTools(events, partID, owner, turn, hidden, options.debug)
 	}
 	// The private requests whose turn the profile owner may inspect from this chat:
 	// the trigger's event row opens the turn's tool details (parts.js displayItems).

@@ -37,6 +37,7 @@ func openWritable(ctx context.Context, cfg *serveConfig, version string, diagnos
 	vault := secrets.RuntimeVault(cfg.home)
 	userHome, _ := os.UserHomeDir()
 	hc := host.Config{
+		DoctorVersion: version, DoctorBuild: buildID(version), DoctorLog: diagnostics,
 		Home: home, Publish: publish, Diag: turnDiagnostics{diagnostics},
 		Keys: host.VaultKeys{Home: home, Vault: vault}, UserHome: userHome,
 		MCPBridge: bridgeCommand(),

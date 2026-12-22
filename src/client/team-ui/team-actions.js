@@ -368,6 +368,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     memoryHistory: (id, before) => call('memory-history', { ...memoryOf(id), ...(before === undefined ? {} : { before }) }),
     memoryRestore: (id, rowId) => call('memory-restore', { ...memoryOf(id), id: rowId }),
     diagnostics: payload => call('diagnostics', payload),
+    doctor: standaloneHost ? payload => call('godbot-doctor', payload, undefined, { quiet: true }) : undefined,
     diagnosticsLog: () => call('diagnostics-log'),
     diagnosticsClear: () => call('diagnostics-clear'),
     // A failed action away from any form (a menu, the palette) shows as a toast.

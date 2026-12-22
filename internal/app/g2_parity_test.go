@@ -261,7 +261,7 @@ func compareTo(t *testing.T, scenario string, got []modelRequest) {
 		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
 		if slices.Contains(jsNames, "message_bot") {
 			jsNames = slices.DeleteFunc(jsNames, func(name string) bool { return name == "plugin_manager" || name == "group_relay" })
-			jsNames = append(jsNames, "attach_bot_reply", "route_to_session", "list_sessions", "list_pending_tasks")
+			jsNames = append(jsNames, "attach_bot_reply", "route_to_session", "list_sessions", "list_pending_tasks", "godbot_doctor", "godbot_debug")
 			slices.Sort(jsNames)
 		}
 		if slices.Equal(goNames, jsNames) {

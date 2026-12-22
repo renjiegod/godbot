@@ -2005,6 +2005,13 @@
       "behavior": "SecretDock mounts on writable remote Bot chats and live background conversations, redacts card purposes, and uses request.savedScope on allow cards without exposing the target secrets list.",
       "dataFormat": "Pending allow cards carry optional savedScope filtered to visible Bots. Vault storage, mobile APIs and legacy DSH endpoints are unchanged.",
       "goTask": "Verified by Go workbench gateway unit tests, host end-to-end tests, two-host relay tests, card-origin-dock tests and standalone composer tests."
+    },
+    {
+      "delta": "170f3606e3f4d57ee697377c5d8ea24b31be62771763d746dc59f48b15c34d5e",
+      "contract": "The Go owner endpoint godbot-doctor handles exact session lookups and bounded device checks. Workbenches negotiate godbot-session-debug-v1 and godbot-doctor-v1. Only a direct owner request can supply the session ID for godbot_doctor or godbot_debug.",
+      "behavior": "Settings and Android show the source of a session, its visible activity and partial results. The execution host checks the existing phone workspace grant for each page. Android can also return an on-demand health report through a temporary tunnel-bound share.",
+      "dataFormat": "Optional encrypted RPCs and events reuse link v1. Device reports contain typed counters and categories. Session excerpts are returned separately. Sharing grants live in memory and no DSH or Go database migration is needed.",
+      "goTask": "GB-832 covers exact-ID lookup from Web and a Codex MCP client, offline and ambiguous results, redaction, history pagination and Android sharing and revocation on two Go hosts with a test relay."
     }
   ]
 }

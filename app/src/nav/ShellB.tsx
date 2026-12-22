@@ -28,13 +28,14 @@ import { SessionIdLine } from '../ui/copy-id.tsx'
 import { conversationOfPart, currentPart, parallelSessions } from '../team/bot-sessions.ts'
 import { NeedsYou } from '../screens/NeedsYou.tsx'
 import { Settings } from '../screens/Settings.tsx'
+import { Diagnostics } from '../screens/diagnostics.tsx'
 import { PhoneControl } from '../screens/PhoneControl.tsx'
 import { TeamList, type ChatTarget } from '../screens/TeamList.tsx'
 import { Automation } from '../screens/automation.tsx'
 import { boardCommentTarget } from '../team/work-board-link.ts'
 import { WorkBoardScreen } from '../screens/work-board.tsx'
 import { Row, BotDetails, NewBot, NewGroup, GroupDetails, GroupSettings, Memory, Folder, Usage, Computers, Secrets } from '../screens/manage.tsx'
-import { GodbotAgent, Connectors, Capabilities, TeamUsage, Location, Diagnostics, About } from '../screens/settings-pages.tsx'
+import { GodbotAgent, Connectors, Capabilities, TeamUsage, Location, About } from '../screens/settings-pages.tsx'
 import { LocalAgents } from '../screens/local-agents.tsx'
 import { WorkbenchMaintenance } from '../screens/workbench-maintenance.tsx'
 import { LocalAgentUsage } from '../screens/local-agent-usage.tsx'
@@ -247,6 +248,7 @@ function BotTools({ bot }: { bot: Bot }) {
         <Row label={t('Computer')} onPress={() => show('BotComputer', { botId })} />
       </>}
       <Row label={t('Phone control')} onPress={() => show('PhoneControl', { botId })} />
+      <Row label={t('Diagnostics')} onPress={() => show('Diagnostics', { sessionId: conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot) })} />
       <Row label={t('View Bot work')} onPress={() => show('WorkBoard', { filters: { owner: botId } })} />
     </ActionPanel> : null}
   </>
@@ -542,6 +544,7 @@ function Inner({ initial }: { initial: ChatTarget | null }) {
       <Stack.Screen name="Usage" component={Usage} />
       <Stack.Screen name="BotBrowser">{({ route, navigation }: any) => <BotBrowser bot={route.params.bot} navigation={navigation} />}</Stack.Screen>
       <Stack.Screen name="PhoneControl" component={PhoneControl} />
+      <Stack.Screen name="Diagnostics" component={Diagnostics} />
       <Stack.Screen name="BotComputer" component={BotComputer} />
       <Stack.Screen name="Side">{({ route, navigation }: any) => <Side bot={route.params.bot} sessionId={route.params.sessionId} navigation={navigation} />}</Stack.Screen>
       <Stack.Group screenOptions={{ presentation: 'modal', animation: RISE }}>

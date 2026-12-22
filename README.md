@@ -256,6 +256,12 @@ On supported relays, use **File Transfer Assistant** to send text, links, and fi
   <br><sub>The built-in demo team in <a href="app/README.md">Godbot for Android</a></sub>
 </p>
 
+## Troubleshoot a session by ID
+
+Copy the **Godbot session ID** from a chat and send it to a Bot in a private computer team chat. For example, ask “Why did session-… stop?” No computer name is required. The Bot checks local and authorized workbenches for recent message excerpts, tool status, timings and error codes. If several sources match, select one. Mobile workbench history lives on the execution computer, so the phone can be offline.
+
+You can also use **Settings → Feedback → Session diagnostics** on the Web. To inspect the phone connection, open **Chat tools → Diagnostics** on Android and choose **Share for 10 minutes**. Device reports and session access have separate permissions. An invited workbench needs temporary access under **Settings → Feedback** on the host to inspect its health.
+
 ## Working with a team
 
 | What you want to do | Where to start |
@@ -321,6 +327,8 @@ Run `godbot upgrade` to verify and install a release. It restarts the service if
 | --- | --- |
 | `godbot open` | Open the local workbench and sign in |
 | `godbot status` / `godbot --version` | Check the service or installed version |
+| `godbot doctor --list` / `godbot doctor --target ID` | List available devices and check one device's health |
+| `godbot debug --session-id ID` | Locate a session on authorized workbenches and inspect recent activity |
 | `godbot start` / `godbot stop` / `godbot restart` | Start, stop, or restart the service |
 | `godbot upgrade` | Verify the signature and checksum and install the update |
 

@@ -26,6 +26,7 @@ const (
 	ownerStatus  = 'S'
 	ownerLogin   = 'L'
 	ownerDesktop = 'D'
+	ownerDoctor  = 'H'
 )
 
 type ownerReply struct {
@@ -123,7 +124,12 @@ func listenOwnerControl(home string) (*net.UnixListener, error) {
 	return listener, nil
 }
 
-func serveOwnerControl(ctx context.Context, listener *net.UnixListener, origin, version string, issueLoginURL func() string) {
+func serveOwnerControl(ctx context.Context, listener *net.UnixListener, origin, version string, issueLoginURL func() string, backend httpapi.Backend) {
+	var jobs sync.WaitGroup
+	defer jobs.Wait()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	slots := make(chan struct{}, 4)
 	ready := ownerReply{Origin: origin, Version: version, BuildID: buildID(version)}
 	var clearHandoff func()
 	defer func() {
@@ -142,6 +148,19 @@ func serveOwnerControl(ctx context.Context, listener *net.UnixListener, origin, 
 			if _, err := io.ReadFull(conn, request[:]); err == nil && ctx.Err() == nil {
 				reply := ready
 				switch request[0] {
+				case ownerDoctor:
+					// A remote probe cannot block readiness checks or sign-in.
+					select {
+					case slots <- struct{}{}:
+						jobs.Go(func() {
+							defer conn.Close()
+							defer func() { <-slots }()
+							serveDoctor(ctx, conn, backend)
+						})
+						continue
+					default:
+						_ = json.NewEncoder(conn).Encode(map[string]string{"error": "BUSY"})
+					}
 				case ownerLogin:
 					reply.LoginURL = issueLoginURL()
 					fallthrough
@@ -197,19 +216,23 @@ func ownerPeer(conn *net.UnixConn) bool {
 	}) == nil && ok
 }
 
-func readOwnerControl(ctx context.Context, home string, action byte) (ownerReply, error) {
-	var reply ownerReply
+func dialOwnerControl(ctx context.Context, home string) (net.Conn, error) {
 	path, err := ownerControlPath(home)
 	if err != nil {
-		return reply, err
+		return nil, err
 	}
 	if err := checkOwnerControlPath(filepath.Dir(path), os.ModeDir|0o700); err != nil {
-		return reply, err
+		return nil, err
 	}
 	if err := checkOwnerControlPath(path, os.ModeSocket|0o600); err != nil {
-		return reply, err
+		return nil, err
 	}
-	conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", path)
+	return (&net.Dialer{Timeout: time.Second}).DialContext(ctx, "unix", path)
+}
+
+func readOwnerControl(ctx context.Context, home string, action byte) (ownerReply, error) {
+	var reply ownerReply
+	conn, err := dialOwnerControl(ctx, home)
 	if err != nil {
 		return reply, err
 	}

@@ -173,7 +173,11 @@ func (r *Runtime) rpcPrompt(ctx context.Context, args json.RawMessage) team.Repl
 			return reply(nil, err)
 		}
 	}
-	err = r.engine.Prompt(ctx, turns.PromptRequest{GroupRoute: route, RequestID: body.Request.RequestID, SessionID: sessionID,
+	var principal json.RawMessage
+	if team.RPCCaller(ctx) == team.BrowserOwner && !team.WorkbenchSession(ctx) && r.cfg.mobileDevice == "" {
+		principal = mustJSON(object{"doctorScope": "desktop"})
+	}
+	err = r.engine.Prompt(ctx, turns.PromptRequest{GroupRoute: route, RequestID: body.Request.RequestID, SessionID: sessionID, Principal: principal,
 		Mode: turns.Mode(body.Request.Mode), Content: content, ClientTimeZone: body.Request.ClientTimeZone,
 		OwnerInput: team.RPCCaller(ctx).IsOwner()})
 	if err != nil {

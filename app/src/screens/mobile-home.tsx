@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, BackHandler, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { ActivityIndicator, BackHandler, FlatList, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ComputerActions } from '../nav/computers.ts'
 import type { SavedComputer } from '../store.ts'
 import { mobileListing, type MobileBot, type MobileHostRow } from '../team/mobile-workbench.ts'
 import { ActionButton, IconButton } from '../ui/buttons.tsx'
-import { ChevronRightIcon, MonitorIcon, PairIcon, PeopleIcon, PlusIcon, RefreshIcon, SearchIcon, TransferIcon } from '../ui/icons.tsx'
+import { Diagnostics } from './diagnostics.tsx'
+import { GaugeIcon, ChevronRightIcon, MonitorIcon, PairIcon, PeopleIcon, PlusIcon, RefreshIcon, SearchIcon, TransferIcon } from '../ui/icons.tsx'
 import { t } from '../ui/i18n.ts'
 import { Avatar, Mark } from '../ui/marks.tsx'
 import { radius, type as font, useTheme } from '../ui/tokens.ts'
@@ -30,6 +31,7 @@ export function MobileHome({ recent, rows, index, actions, desktop, open, create
   const insets = useSafeAreaInsets()
   const { width, fontScale } = useWindowDimensions()
   const [search, setSearch] = useState<string | null>(null)
+  const [doctor, setDoctor] = useState(false)
   const [hideBots, setHideBots] = useState(false)
   const [hideComputers, setHideComputers] = useState(false)
   const searching = search !== null && rows.length > 0
@@ -92,7 +94,11 @@ export function MobileHome({ recent, rows, index, actions, desktop, open, create
       <WorkbenchDock>
         <DockButton label={t('File Transfer')} showLabel onPress={actions.transfers}><TransferIcon size={18} /></DockButton>
         <DockButton label={t('Remote Access')} showLabel onPress={() => actions.machines()}><MonitorIcon size={18} /></DockButton>
+        <DockButton label={t('Diagnostics')} showLabel onPress={() => setDoctor(true)}><GaugeIcon size={18} /></DockButton>
       </WorkbenchDock>
+      {doctor && <Modal onRequestClose={() => setDoctor(false)} animationType="slide">
+        <Diagnostics localOnly navigation={{ goBack: () => setDoctor(false) }} />
+      </Modal>}
     </View>
     {!firstVisit && <WorkbenchFooter end={
       <IconButton label={t('Pair a computer')} size="lg" onPress={actions.add}><PairIcon /></IconButton>
