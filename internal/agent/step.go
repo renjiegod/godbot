@@ -494,7 +494,9 @@ func (x *Executor) requestError(ctx context.Context, step *turns.Step, route Rou
 			}
 		}
 	}
-	if route.Retry == nil {
+	// The inbox owns this input. Repeating the same step could redeliver
+	// accepted work or turn a reply to a filtered request into a false receipt.
+	if route.Retry == nil || step.DeliversInbox() {
 		return false, nil
 	}
 	policy := *route.Retry

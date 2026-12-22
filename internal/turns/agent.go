@@ -601,10 +601,15 @@ type Step struct {
 	// Messages are the input claimed for this step, next-step input first.
 	Messages []Message
 
-	e       *Engine
-	input   bool
-	history *session.Projection
+	e             *Engine
+	input         bool
+	history       *session.Projection
+	inboxDelivery bool
 }
+
+// DeliversInbox reports that this step dispatched a durable Bot delivery.
+// Only the inbox may retry it, after a confirmed pre-input refusal.
+func (s *Step) DeliversInbox() bool { return s.inboxDelivery }
 
 // TransferCause lets an external driver settle its MCP response and stop the
 // native source turn before the receiving session is woken.
@@ -671,6 +676,9 @@ func (s *Step) Stream(ctx context.Context, req llm.Request) (llm.Stream, error) 
 	if err != nil {
 		return nil, err
 	}
+	if row != nil {
+		s.inboxDelivery = true
+	}
 	stream, err := s.e.stream(ctx, s.SessionID, req, nil)
 	if row == nil {
 		return stream, err
@@ -699,6 +707,7 @@ func (s *Step) External(ctx context.Context, req llm.Request, open func(context.
 	if row == nil {
 		return s.e.stream(ctx, s.SessionID, req, open)
 	}
+	s.inboxDelivery = true
 	s.e.mu.Lock()
 	d := &InboxDelivery{ID: row.ID, e: s.e, row: row, attempt: row.Attempt}
 	if row.Resume != nil {

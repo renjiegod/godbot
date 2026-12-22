@@ -1998,6 +1998,13 @@
       "behavior": "Match Claude input acknowledgements by UUID, reconcile the exact logged attempt and preserve FIFO. A transport failure alone never authorizes resending a Bot request.",
       "dataFormat": "An inbox attempt may retain a failure code and HTTP status. A stopped row records the authenticated channel, action, time and original reason in resolution.",
       "goTask": "The Go turn engine, CLI adapter and team channel enforce the same receipt and owner checks. PHONE-BOT-DELIVERIES covers both owner clients and ordered recovery."
+    },
+    {
+      "delta": "b86f77913a1918e03ed226dba3a8e65cfe176a97b9d7155175ce9c2d657a7c48",
+      "contract": "Existing delivery receipts and retry settings keep their formats.",
+      "behavior": "The durable inbox alone decides on another delivery. A provider retry must not answer a request after its unconfirmed input has been filtered out.",
+      "dataFormat": "Delivery-step tracking is process-local. The persistent queue remains unchanged.",
+      "goTask": "The Go agent and JS request-error hook both fence the delivery step. The provider-retry regression and PHONE-BOT-DELIVERIES exercise the failure and recovery paths."
     }
   ]
 }

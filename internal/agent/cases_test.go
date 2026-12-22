@@ -217,6 +217,39 @@ func testMaxTokensSticky(t *testing.T) {
 	}
 }
 
+type agentInboxStore struct{}
+
+func (agentInboxStore) Load(context.Context, string) ([]turns.StoredRow, error) { return nil, nil }
+func (agentInboxStore) Save(context.Context, []turns.StoreChange) error         { return nil }
+
+func TestProviderRetryCannotSettleAnUnconfirmedDelivery(t *testing.T) {
+	h, m := fixtureHarness(t, func(h *harness, _ *Config) { h.inbox = agentInboxStore{} })
+	policy := llm.DefaultRetryPolicy()
+	h.routes.set("", Route{Provider: "deepseek-official", Model: "deepseek-flash", Retry: &policy,
+		Info: llm.ModelInfo{ContextWindow: 1_000_000, DefaultMaxTokens: 8192, InputModalities: []string{"text"}}})
+	chat, from := h.bot("recipient"), h.bot("sender")
+	if err := h.e.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.Fail(t, 503, "upstream connection timeout", 0)
+	m.Reply(t, "Unrelated response")
+	for _, id := range []string{"first", "second"} {
+		_, err := h.e.EnqueueBotDelivery(turns.Delivery{From: "sender", FromPart: from, To: "recipient", SessionID: chat, Role: "request", ExchangeID: id, Text: id}, turns.EnqueueOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 3 {
+		h.timers.fire(0)
+		h.settle()
+	}
+	rows := h.e.InboxRows()
+	if len(rows) != 2 || rows[0].Reason != "ENGINE_RECEIPT_UNKNOWN" || rows[0].RetryAt != 0 || rows[0].AcceptedAt != 0 || rows[1].Attempt != nil ||
+		len(m.Calls()) != 1 || len(ofType(h.events(chat), "llm/retry")) != 0 {
+		t.Fatalf("a retry bypassed the inbox: calls=%d rows=%+v", len(m.Calls()), rows)
+	}
+}
+
 // SEM-TURN-010: a retried request repeats the step without its input again, with
 // llm/retry records around the wait.
 func testRetryKeepsInput(t *testing.T) {

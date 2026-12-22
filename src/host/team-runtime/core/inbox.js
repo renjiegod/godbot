@@ -80,6 +80,9 @@ export function install(rt) {
   const startupChecks = new Set()
   const admitting = new Set()
   const resolving = new Set()
+  // Keep the claim until the delivery step ends, even if a definite refusal
+  // has already cleared row.attempt to schedule an inbox retry.
+  const delivering = new Map()
   let started
   let timer
   let dueAt = Infinity
@@ -621,6 +624,13 @@ export function install(rt) {
     }
   }
 
+  // A generic provider retry would repeat this step without its filtered
+  // input. Its unrelated reply could then look like a completed delivery.
+  ctx.on('agent/request-error', async ({ agent, turn }, next) => {
+    if (turn !== undefined && delivering.get(agent.id) === turn) return
+    return next()
+  }, { prepend: true })
+
   // A blocked DSH step may have already put the delivery in its transcript.
   // Remove those stale attempts from later model input, even when a human
   // message gets a turn before the inbox retry. Accepted history remains
@@ -654,6 +664,7 @@ export function install(rt) {
     }
     row.state = 'sending'
     const attempt = row.attempt
+    delivering.set(options.sessionId, attempt.turn)
     attempt.provider = options.provider
     try { await save() } catch (error) {
       if (current(row) && row.state === 'sending') blocked(row, codeOf(error), { retry: true })
@@ -714,6 +725,8 @@ export function install(rt) {
   })
   ctx.on('session/event', (session, event) => {
     const id = session.id
+    if ((event.type === 'step/end' || event.type === 'turn/end') && delivering.get(id) === event.data?.turn)
+      delivering.delete(id)
     if (event.type === 'model/selection') rt.wakeBotInbox?.(rt.selfOf(id))
     if (event.type !== 'turn/end') return
     const reason = event.data?.reason

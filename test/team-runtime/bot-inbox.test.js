@@ -57,6 +57,12 @@ function uncertainQueue(t, { text, code = 'LOCAL_AGENT_ERROR', token = 'original
     rt.live.set(to, { turn })
     handlers.get('agent/inbox/claimed')({ agent, message, turn })
     await Array.fromAsync(handlers.get('llm/stream')({ sessionId: to, provider: 'test', messages: [{ source }, message] }))
+    const retry = async () => 'retry'
+    const policy = handlers.get('agent/request-error')
+    assert.equal(await policy({ agent, turn }, retry), undefined)
+    assert.equal(await policy({ agent: { id: 'elsewhere' }, turn }, retry), 'retry')
+    handlers.get('session/event')({ id: to }, { type: 'step/end', data: { turn } })
+    assert.equal(await policy({ agent, turn }, retry), 'retry')
     rt.live.delete(to)
     agent.status = 'idle'
     handlers.get('agent/status')({ agent, status: 'idle' })
