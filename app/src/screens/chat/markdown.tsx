@@ -106,8 +106,7 @@ function AutomationCard({ id, p, first, receipt }: { id: string; p: Palette; fir
       </View>
       {receipt?.title ? <Text selectable style={[typeScale.rowName, { color: p.ink }]}>{receipt.title}</Text> : null}
       {receipt?.schedule ? <Text selectable style={[typeScale.small, { color: p.ink2 }]}>{receipt.schedule}</Text> : null}
-      <Text selectable numberOfLines={copy === 'failed' ? undefined : 1} ellipsizeMode="middle"
-        style={[typeScale.caption, { color: p.ink2, fontFamily: MONO }]}>{id}</Text>
+      <Text selectable textBreakStrategy="simple" style={[typeScale.caption, { color: p.ink2, fontFamily: MONO }]}>{id}</Text>
       {copy === 'failed' ? <Text accessibilityRole="alert" style={[typeScale.caption, { color: p.danger }]}>{t('Copy failed. Select the text to copy it.')}</Text> : null}
     </View>
   )
