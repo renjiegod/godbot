@@ -61,12 +61,20 @@ func TestGroupSearchFrozenContract(t *testing.T) {
 func TestWorkbenchGroupSearchUsesVisibleRoomAndPublicText(t *testing.T) {
 	home, root := storeFixture(t)
 	seed(t, home, `INSERT INTO entities(kind,id,position,data) VALUES
- ('rooms','room',0,'{"id":"room","name":"First","sessionId":"room-now","log":[
- {"seq":1,"text":"context team-test-key","path":"/private"},
- {"seq":2,"text":"result sk-secretfixture","who":"team-test-key","botId":"lead","file":"private"},
- {"seq":3,"text":"after team-test-key"},
- {"seq":4,"text":"result new"}]}'),
+ ('rooms','room',0,'{"id":"room","name":"First","sessionId":"room-now"}'),
  ('rooms','other',1,'{"id":"other","name":"Other","sessionId":"other-now","log":[{"seq":5,"text":"result from another room"}]}')`)
+	if err := root.Mkdir("ledger", 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile("ledger/group-room.jsonl", []byte(`{"seq":1,"text":"context team-test-key","path":"/private"}
+{"event":"delivery","parent":1,"state":"accepted"}
+{"seq":2,"text":"result sk-secretfixture","who":"team-test-key","botId":"lead","file":"private"}
+{"event":"delivery","parent":2,"state":"queued"}
+{"event":"delivery","parent":2,"state":"accepted"}
+{"seq":3,"text":"after team-test-key"}
+{"seq":4,"text":"result new"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
 	s := NewService(NewRepository(home, root), Config{Context: t.Context(), Writer: &workbenchControlsWriter{}})
 	search := func(room, query string, before int) Reply {
 		return ServeWorkbench(t.Context(), s.Call, Request{Endpoint: "group-search", Payload: encodeJSJSON(object{"roomId": room, "query": query, "before": before})})

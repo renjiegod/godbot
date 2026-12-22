@@ -119,7 +119,7 @@ function ComputerProvider({ computer, actions, run, readOnly }) {
   const permissions = canProbe && (provider.state === 'ready' || system?.managedComputerHost === true)
   const providerLabel = computer.perBot === true && provider.state === 'missing'
     ? 'A compatible signed Godbot desktop app is required.'
-    : system === null && provider.state === 'loading' ? 'Not checked'
+    : (system === null || !canProbe) && provider.state === 'loading' ? 'Not checked'
       : PROVIDER_TEXT[provider.state] ?? PROVIDER_TEXT.error
   return h('div', { className: 'gb-computer-settings' },
     h('div', { className: 'bt-section-title' }, t('Computer provider')),
@@ -395,7 +395,8 @@ export function ComputerDrawerPane({ bot, roster, actions, run, hooks, Switch })
         readOnly ? null : h('button', {
           type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.computerRevokeApp(bot.id, key)),
         }, t('Revoke'))))) : null,
-    enabled ? h(ComputerView, { bot, actions, hooks, readOnly }) : null)
+    actions.godbot?.computerControlHint ? h('p', { className: 'bt-set-hint' }, actions.godbot.computerControlHint) : null,
+    enabled && actions.computerTakeover ? h(ComputerView, { bot, actions, hooks, readOnly }) : null)
 }
 
 export function ComputerIndicator({ useComputer, useRoster, actions }) {

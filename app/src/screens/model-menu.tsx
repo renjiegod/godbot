@@ -393,7 +393,7 @@ function ModelOptionsSection({ options, picks, disabled, onPick }: { options: Mo
 }
 
 // The trigger shows the model name over its provider and thinking level, as on the desktop.
-export function ModelMenu({ bot, onManage, readOnly = false }: { bot: Bot; onManage: () => void; readOnly?: boolean }) {
+export function ModelMenu({ bot, onManage, readOnly = false }: { bot: Bot; onManage?: () => void; readOnly?: boolean }) {
   const { p } = useTheme()
   const { team, call, computer, hello } = useTeam()
   const [open, setOpen] = useState(false)
@@ -469,7 +469,7 @@ export function ModelMenu({ bot, onManage, readOnly = false }: { bot: Bot; onMan
               <ModelOptionsSection options={options} picks={bot.modelOptions} disabled={writing} onPick={(id, value) => void save({ modelOptions: { [id]: value } })} />
             </View>
           ) : null}
-          {route !== GODBOT_BUILTIN || readOnly ? null : <Pressable accessibilityRole="button" onPress={() => { setOpen(false); onManage() }}
+          {route !== GODBOT_BUILTIN || readOnly || !onManage ? null : <Pressable accessibilityRole="button" onPress={() => { setOpen(false); onManage() }}
             style={[styles.row, { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: p.line }]}>
             <Text style={[typeScale.settingsRow, { color: p.ink, flex: 1 }]}>{t('Configure model providers')}</Text>
             <ChevronRightIcon color={p.ink3} />

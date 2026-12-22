@@ -418,7 +418,7 @@ export function BotConnectors({ bot, roster, actions, run }) {
     h('div', { key: 't', className: 'bt-section-title' }, t('Connectors')),
     rows.map((connector) => {
       const off = (connector.offFor ?? []).includes(bot.id)
-      return h(SwitchRow, { key: connector.id, label: connector.name, on: !off, onChange: (checked) => {
+      return h(SwitchRow, { key: connector.id, label: connector.id === 'mail' ? t('Mailbox') : connector.name, disabled: roster.readOnly, on: !off, onChange: (checked) => {
         const next = checked ? (connector.offFor ?? []).filter(id => id !== bot.id) : [...(connector.offFor ?? []), bot.id]
         void run(actions.connectorSet(connector.id, { offFor: next }))
       } })

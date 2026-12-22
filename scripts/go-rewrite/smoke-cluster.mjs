@@ -208,6 +208,7 @@ try {
     await browser.verifyWorkbenchTerminal(a, b)
     await verifyRemoteAgentTools(a, b, remoteB.id)
     if (process.env.GODBOT_E2E_WORKBENCH_DESKTOP === '1') await browser.verifyWorkbenchDesktop(a, b)
+    await browser.verifyBotDetails(a, b, remoteB)
     await verifyRemoteRunningTurns(a, b, model)
     await c.account('login', { ...credentials, name: c.name })
     const remoteC = await accountWorkbench(a, c)

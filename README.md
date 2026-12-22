@@ -152,6 +152,10 @@ The Bot uses the code and tools on the Linux machine. By default, its reply come
 
 On another computer, select the target under **Remote Access → Workbenches** and choose **Open workbench** to see its conversations and work board. Choose **This device** in the lower left to return.
 
+Select a Bot’s name in the chat header or right-click the Bot in the sidebar and choose **Details**. The same drawer as on the local workbench lets you change the Bot’s name, model, Agent, permissions, working folder, instructions and memory. Changes are saved on the computer named in the drawer.
+
+Update both computers to use Bot details. Workbenches on the same relay account can manage Bots. For an invited workbench, open **Remote Access → Access granted by invitation** (or **Access to this workbench**) on the target computer. Verify the device and choose **Allow Bot management**. Grant access only to trusted devices, as it includes changing execution permissions, folders and memory and deleting Bots. Revoke it in the same place. Browser takeover and phone control still require separate device approval.
+
 In a remote chat, choose **Usage** at the top right to see that Bot’s usage and account quota on the target computer. In a group, use **Search this group** to find messages and their context. Both hosts must support each tool.
 
 In a remote chat, click a link to a workspace file in a Bot reply or select a message attachment to preview or download it. Images appear inline and open at full size when clicked. The source computer serves files up to 16 MiB and the viewer previews UTF-8 text up to 2 MiB. Both computers need chat file support and the target workbench must be writable.
@@ -233,6 +237,8 @@ Phone Bots can join groups on their execution computer. The local Web owner can 
 [Download the Android APK](https://123.57.160.164/download/latest), then sign in to the same relay account as your computer. [QR pairing](app/README.md#install-and-pair) is also available.
 
 In **Mobile workbench → Create new Bot**, choose a computer and one of its local Agents. Bots using different computers appear together. Each computer stores chats and files separately for each phone, outside its existing team. To grant phone access, open **Chat tools → Phone control** in the mobile Bot’s chat, choose apps and unlock to confirm.
+
+Long press a mobile Bot or tap its name in a chat to open **Bot details**. Switch local Agents, models and permissions on the selected computer, manage personal skills, instructions, memory and working folders, or review work history. Computer teams use the same details screen with controls appropriate to that workspace.
 
 On the computer running the Agent, open **Phone Bots** in the Web sidebar and select the Bot to continue its original chat. Use **Switch session** or **New session** in the header. Both screens share the same conversations. Select **Edit** in the list or click the Bot’s name above the chat to change its name, instructions, local Agent, model, memory or computer permissions. Select **Back to computer** to return to your desktop team.
 

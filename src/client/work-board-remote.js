@@ -59,7 +59,9 @@ function RemoteCreate({ busy, readOnly, error, onCreate, onClose }) {
 }
 
 // The workbench grant supports phase browsing, title-only creation, and top-level comments.
-export function RemoteWorkBoard({ call, writable, revision, roster, id, phase, onNavigate }) {
+export function RemoteWorkBoard({ call, writable, revision, roster, id, phase, filters: scope, onNavigate: navigate }) {
+  const onNavigate = useCallback(next => navigate({ ...next, filters: scope }), [navigate, scope])
+  const filterName = roster.byId?.[scope?.owner]?.name ?? roster.sections?.find(item => item.id === scope?.section)?.name
   const tab = phase === 'history' ? 'history' : 'all'
   const [collapsed, setCollapsed] = useState({})
   const [lookup, setLookup] = useState(null)
@@ -84,7 +86,7 @@ export function RemoteWorkBoard({ call, writable, revision, roster, id, phase, o
       clearInterval(poll)
     }
   }, [subscribe])
-  const filters = { phase }
+  const filters = { ...scope, phase }
   const { view, error, busy, reachable, refresh, more, act } = useWorkBoard({ call, filters, subscribe })
   const columns = view?.columns.filter(column => filters.phase ? column.phase === filters.phase : column.phase !== 'history') ?? []
   const listedCard = id && columns.flatMap(column => column.items).find(item => item.id === id)
@@ -156,10 +158,13 @@ export function RemoteWorkBoard({ call, writable, revision, roster, id, phase, o
           onChange: event => choosePhase(event.target.value) },
         h('option', { value: '' }, t('All statuses')),
         ...phases.map(phase => h('option', { key: phase, value: phase }, t(phaseNames[phase]))))) : null,
+      scope && h('div', { className: 'wb-toolbar' },
+        h('span', null, filterName || scope.owner || scope.section),
+        button('Clear filters', () => navigate({ phase }), { className: 'wb-btn' })),
       roster?.readOnly || view?.readOnly ? h('p', { className: 'wb-callout', role: 'status', 'data-tone': 'info' }, t('Read only')) : null,
       !columns.length && !error ? h(BoardLoading) : null,
       view && columns.length > 0 && columns.every(column => !column.total)
-        ? h(BoardEmpty, { fresh: tab === 'all' && !phase, readOnly, onCreate: () => open(null), onClear: () => choosePhase('') }) : null,
+        ? h(BoardEmpty, { fresh: tab === 'all' && !phase && !scope, readOnly, onCreate: () => open(null), onClear: () => navigate({}) }) : null,
       view ? h(BoardLists, {
         columns, layout: 'board', collapsed, readOnly: true, more,
         toggle: phase => setCollapsed(old => ({ ...old, [phase]: !old[phase] })),

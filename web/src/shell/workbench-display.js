@@ -58,7 +58,7 @@ export function useWorkbenchRoster(state, prefs, call, refresh) {
       }
     })
     const rooms = (state?.rooms ?? []).map(room => ({ ...room, members: room.members ?? [] }))
-    const roster = indexRoster({ ...state, prefs, bots, rooms, mainBotIds: state?.mainBotId ? [state.mainBotId] : [] })
+    const roster = indexRoster({ ...state, prefs, bots, rooms, mainBotIds: state?.mainBotIds ?? (state?.mainBotId ? [state.mainBotId] : []) })
     return { ...roster, ready: Boolean(state) }
   }, [state, prefs, photos])
 }

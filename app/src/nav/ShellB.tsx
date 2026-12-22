@@ -240,6 +240,7 @@ function BotTools({ bot }: { bot: Bot }) {
       <View style={{ paddingHorizontal: 16 }}>
         <SessionIdLine wrap id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} />
       </View>
+      <Row label={t('Bot details')} onPress={() => show('BotDetails', { botId })} />
       <Row label={t('Usage')} onPress={usage} />
       {!computer?.mobileHostDeviceId && <>
         <Row label={t('Browser')} onPress={() => show('BotBrowser', { bot })} />
@@ -300,7 +301,7 @@ function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions 
 
 function ChatScreenB({ route, navigation }: any) {
   const { team, error, linked, call, computer } = useTeam()
-  const { home, mobileBotId } = useContext(ComputersCtx)
+  const { home, mobileBotId, mobileDetails, noteMobileChat } = useContext(ComputersCtx)
   const { p, dark } = useTheme()
   const drawer = useDrawer()
   const params = route.params as ChatTarget | undefined
@@ -311,6 +312,19 @@ function ChatScreenB({ route, navigation }: any) {
   const kind = params?.kind ?? 'bot'
   const id = params?.id ?? fallback?.id ?? ''
   const bot = kind === 'bot' ? team?.bots?.find(b => b.id === id) : undefined
+  useEffect(() => {
+    if (computer?.mobileHostDeviceId && mobileBotId && bot && bot.id !== mobileBotId) {
+      noteMobileChat?.(computer.hostDeviceId, bot.id)
+    }
+  }, [computer?.hostDeviceId, computer?.mobileHostDeviceId, mobileBotId, bot?.id, noteMobileChat])
+  // A long press in the phone directory opens the selected Bot exactly
+  // once, after this phone's own roster confirms it on the chosen host.
+  const openedDetails = useRef(false)
+  useEffect(() => {
+    if (!mobileDetails || !computer?.mobileHostDeviceId || !bot || bot.id !== mobileBotId || openedDetails.current) return
+    openedDetails.current = true
+    navigation.navigate('BotDetails', { botId: bot.id })
+  }, [mobileDetails, computer?.mobileHostDeviceId, bot?.id, mobileBotId, navigation])
   const room = kind === 'room' ? team?.rooms?.find(r => r.id === id) : undefined
   const readOnlyPart = params?.readOnlyPart
   const partsRunning = team?.partsRunning

@@ -11,6 +11,16 @@ const MOBILE_SENSE = new Set(['New', 'Light', 'Back', 'Unknown', 'Remove'])
 
 const MOBILE_ZH: Record<string, string> = {
   'Bot details': 'Bot 详情',
+  'Long press for Bot details': '长按查看 Bot 详情',
+  'Computer workbench': '电脑工作台',
+  'Hide from My Bots': '从我的 Bot 隐藏',
+  'Search by name to find hidden Bots.': '搜索名称可找到已隐藏的 Bot。',
+  'Use a separate Bot folder': '使用单独的 Bot 文件夹',
+  'Switch between this Bot’s folder and the mobile workspace on this computer. Existing files stay where they are.': '在此 Bot 的子目录与手机工作台的共用目录间切换。原文件保留在原处。',
+  'Update this computer to manage personal skills, folders, copies and visibility.': '升级运行电脑上的 Godbot 后，即可管理个人技能、工作目录、复制和显示设置。',
+  'Use automatic selection and switch': '使用自动选择并切换',
+  'Could not open the mobile Bot folder.': '无法打开手机 Bot 的工作目录。',
+  'Invalid mobile Bot folder.': '手机 Bot 的工作目录无效。',
   'Computer permissions': '电脑执行权限',
   'This computer did not report its permissions.': '这台电脑未返回可用的执行权限。',
   'Full access lets this Agent change files outside the workspace without asking.': '完全权限允许 Agent 直接修改工作区外的文件，无需逐次确认。',

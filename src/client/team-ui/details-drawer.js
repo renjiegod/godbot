@@ -275,6 +275,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   const bot = roster.byId[sessionId]
   const part = bot ? currentPart(bot) : sessionId
   const room = roster.roomsById[sessionId]
+  const limited = bot && actions.godbot?.limitedBotDetails
   const hasPhone = !!actions.phoneControl && !roster.readOnly
   const tab = startTab === 'browser' || startTab === 'computer' || (hasPhone && startTab === 'phone') ? startTab : 'details'
   const [view, setView] = useState(startTab === 'settings' && room ? 'settings' : 'overview')
@@ -299,11 +300,14 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   const run = promise => Promise.resolve(promise)
     .then(() => { setError(''); return true })
     .catch(failure => { setError(failure?.message ?? String(failure)); return false })
-  const share = () => {
-    void navigator.clipboard?.writeText(transcript).then(() => {
+  const share = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error(t('Could not copy to clipboard.'))
+      const text = actions.conversationMarkdown ? await actions.conversationMarkdown(bot, part) : transcript
+      await navigator.clipboard.writeText(text)
       setCopied(true)
       setTimeout(() => setCopied(false), 1600)
-    })
+    } catch (cause) { setError(cause.message || String(cause)) }
   }
   const errorLine = error ? h('div', { className: 'bt-error bt-drawer-error', role: 'alert' }, error) : null
   if (room && view === 'settings') {
@@ -324,8 +328,9 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
     canBrowse: bot !== undefined && roster.browser === true && actions.openBrowser !== undefined,
     canTerminal: actions.canOpenTerminal?.() === true,
     canFiles: actions.canOpenFiles?.() === true,
-  }).map(key => menuItemFor(key, actions, sessionId))
+  }).filter(key => key !== 'side' || actions.newSideChat).map(key => menuItemFor(key, actions, sessionId))
   const top = h('div', { className: 'bt-drawer-top', 'data-move': side },
+    actions.godbot?.detailOrigin,
     room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Group settings'), title: t('Group settings'), 'data-info-row': 'settings', onClick: () => setView('settings') }, h(GearIcon)) : null,
     more.length > 0 ? h('span', { 'data-info-row': 'more' }, h(PanelMenu, { items: more, className: 'bt-round', 'aria-label': t('More') })) : null,
     bot || room ? h('button', { type: 'button', className: 'bt-round', 'aria-label': copied ? t('Copied conversation') : t('Share conversation'), title: copied ? t('Copied') : t('Copy conversation as Markdown'), onClick: share }, copied ? h('span', { key: 'copied', className: 'bt-pop-in' }, '✓') : h(ShareIcon)) : null,
@@ -347,7 +352,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
   const mark = bot ? h(BotAvatar, { bot, size: 64, state: botState(running || background, doing, roster.questions?.[part] !== undefined),
     main: isMainOf(roster, bot.id), badge: false, gaze: true, pokeable: true }) : null
   const model = bot ? modelOf(bot, roster) : undefined
-  const tabs = bot ? ['details', 'browser', 'computer', ...(hasPhone ? ['phone'] : [])] : ['details']
+  const tabs = bot && !limited ? ['details', 'browser', 'computer', ...(hasPhone ? ['phone'] : [])] : ['details']
   return [h(Fragment, { key: 'top' }, top),
     h('div', { key: 'id', className: 'bt-drawer-id', 'data-move': side },
       bot ? (roster.readOnly ? mark : h(BotAvatarControl, { bot, actions, run }, mark))
@@ -374,7 +379,7 @@ function ConversationDetails({ sessionId, startRenaming, startTab, hasStrip, ros
       room && tab === 'details' ? h(GroupOverview, { room, roster, actions, usage, useWork, openSettings: () => setView('settings') }) : null,
       bot && tab === 'phone' ? h(PhoneControlPane, { key: bot.id, bot, actions }) : null,
       bot && tab === 'computer' ? h(ComputerDrawerPane, { bot, roster, actions, run, hooks: { useComputer }, Switch }) : null,
-      bot && tab === 'details' ? [
+      limited ? limited() : bot && tab === 'details' ? [
         h('button', { key: 'work', type: 'button', className: 'bt-soft', onClick: () => actions.openWorkBoard({ filters: { owner: bot.id } }) }, t('View Bot work')),
         h(WorkHistory, { key: 'history/' + bot.id, bot, actions }),
         h(RunStats, { key: 'stats', bot, part, actions }),

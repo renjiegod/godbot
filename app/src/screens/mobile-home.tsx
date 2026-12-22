@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler, FlatList, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ComputerActions } from '../nav/computers.ts'
@@ -17,7 +17,7 @@ interface Props {
   index: Record<string, MobileBot[]>
   actions: ComputerActions
   desktop: (computer: SavedComputer) => void
-  open: (target: string, botId: string) => void
+  open: (target: string, botId: string, details?: boolean) => void
   create: () => void
   refresh: () => void
   refreshing: boolean
@@ -41,8 +41,10 @@ export function MobileHome({ recent, rows, index, actions, desktop, open, create
   const firstVisit = !rows.length && !account
   const waiting = (!rows.length && account?.devices === null && !account.error)
     || (!warning && rows.some(row => !index[row.id]))
+  const hidden = rows.some(row => index[row.id]?.some(bot => bot.hidden))
   const collapsed = bots.length > 0 && hideBots && !filtering
   const empty = waiting ? <ActivityIndicator style={styles.center} color={p.accent} />
+    : !filtering && hidden ? <Text style={[styles.notice, { color: p.ink2 }]}>{t('Search by name to find hidden Bots.')}</Text>
     : !filtering ? <Welcome connected={!!computers.length} actions={actions} create={create} />
     : !computers.length ? <Text accessibilityLiveRegion="polite" style={[styles.notice, { color: p.ink2 }]}>{t('No results')}</Text>
     : undefined
@@ -124,9 +126,23 @@ function BotRow({ row, bot, open, failed, recent }: {
   row: MobileHostRow; bot: MobileBot; open: Props['open']; failed: boolean; recent: boolean
 }) {
   const { p, dark } = useTheme()
+  // Keep the native touch target mounted through release. Removing the
+  // pressed row mid-gesture can swallow the first tap on the next screen.
+  const details = useRef(false)
   const status = row.online === false ? t('Offline') : failed ? t('Refresh failed') : ''
-  const label = [bot.name, row.name, bot.agent, status, recent && t('Last opened')].filter(Boolean).join(', ')
+  const flag = bot.hidden ? t('Hidden') : bot.pinned ? t('Pinned') : ''
+  const label = [bot.name, row.name, bot.agent, status, flag, recent && t('Last opened')].filter(Boolean).join(', ')
   return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={!row.computer}
+    accessibilityHint={t('Long press for Bot details')}
+    onPressIn={() => { details.current = false }}
+    onLongPress={() => { details.current = true }}
+    onPressOut={() => {
+      if (!details.current) return
+      details.current = false
+      open(row.id, bot.id, true)
+    }}
+    accessibilityActions={[{ name: 'longpress', label: t('Bot details') }]}
+    onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'longpress' && row.computer) open(row.id, bot.id, true) }}
     accessibilityState={{ disabled: !row.computer }} onPress={() => open(row.id, bot.id)}
     style={({ pressed }) => [roster.row, styles.bot, recent && selectedTile(p, dark), pressed && { backgroundColor: p.hover }]}>
     <Avatar size={36} dark={dark} ring={p.sidebar} bot={{ ...bot, avatar: { shape: bot.shape } }} />
@@ -135,7 +151,7 @@ function BotRow({ row, bot, open, failed, recent }: {
         <Text style={[font.rowName, { color: p.ink, flexShrink: 1, fontWeight: recent ? '600' : '400' }]} numberOfLines={1}>{bot.name}</Text>
         {!!bot.agent && <Text style={[roster.engine, { color: p.tagInk, backgroundColor: p.tagBg }]} numberOfLines={1}>{bot.agent}</Text>}
       </View>
-      <Text style={[font.rowPreview, { color: p.ink2 }]} numberOfLines={1} ellipsizeMode="middle">{row.name}</Text>
+      <Text style={[font.rowPreview, { color: p.ink2 }]} numberOfLines={1} ellipsizeMode="middle">{[row.name, flag].filter(Boolean).join(' · ')}</Text>
     </View>
     {!!status && <Text style={[font.caption, { color: p.ink2 }]}>{status}</Text>}
   </Pressable>

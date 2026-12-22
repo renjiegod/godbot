@@ -352,6 +352,23 @@ func (r *Runtime) duplicateBot(ctx context.Context, id, expectedModel, mode stri
 	}
 	opts := botOptions{name: runesPrefix(name+" copy", 34), copyName: name, role: str(bot["role"]),
 		instructions: str(bot["instructions"]), color: str(bot["color"]), avatar: cloneObject(obj(bot["avatar"])), sectionID: str(bot["sectionId"])}
+	if r.cfg.mobileDevice != "" {
+		// A copy cannot inherit a phone grant or another Bot's dedicated
+		// folder. Keep read-only access. Other copies start at the phone default.
+		model := str(bot["model"])
+		if expectedModel == "" || expectedModel != model || (mode != "" && mode != "auto") {
+			return nil, refused("The Bot's model changed. Refresh and try again.")
+		}
+		opts.model, opts.effort, opts.modelOptions = model, str(bot["effort"]), cloneObject(obj(bot["modelOptions"]))
+		opts.memoryMode = mode
+		if str(bot["permission"]) == string(tools.ReadOnly) {
+			opts.permission = string(tools.ReadOnly)
+		}
+		if err := r.local.mobileModel(ctx, model, true, memoryMode(object{"memoryMode": mode})); err != nil {
+			return nil, err
+		}
+		return r.createBot(ctx, opts)
+	}
 	if dir := str(bot["workDir"]); dir != "" {
 		if info, err := os.Stat(dir); err == nil && info.IsDir() {
 			opts.workDir = dir

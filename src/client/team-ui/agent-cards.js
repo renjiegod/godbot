@@ -6,7 +6,6 @@ import { createElement as h, useState } from 'react'
 import { displayCli } from '../provider-agents-model.js'
 import { agentAvatar, BUILTIN_AGENT, isLocalRoute, routeOf } from './agent-routes.js'
 import { AgentBadge } from './agent-badge.js'
-import { call } from './api.js'
 import { avatarAfter, runModeNotes, startModel } from './bot-draft.js'
 import { CheckIcon } from './icons.js'
 import { ModelMenu, useDraftModelTraits } from './model-menu.js'
@@ -17,7 +16,7 @@ import { standaloneHost, webIconUrl } from '#godbot-client-platform'
 
 // The CLIs found on this machine and the custom agents, read when the list is about to show.
 export function useLocalAgents(wanted, actions) {
-  return actions.godbot.useProviderChoices(wanted, call)
+  return actions.godbot.useProviderChoices(wanted)
 }
 
 // Strips a repeated CLI name ("codex-cli 0.166.0") and trailing build hash ("(91c3aec)")

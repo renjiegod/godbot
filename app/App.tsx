@@ -300,6 +300,9 @@ function Boot() {
   const actions = useMemo<ComputerActions>(() => ({
     home,
     mobileBotId: mobile?.kind === 'chat' ? mobile.botId : undefined,
+    noteMobileChat: (target, botId) => setMobile(page =>
+      page?.kind === 'chat' && page.target === target && page.botId !== botId ? { kind: 'chat', target, botId } : page),
+    mobileDetails: mobile?.kind === 'chat' && mobile.details === true,
     mobileBoard: mobile?.kind === 'board' ? mobile.link : undefined,
     boardLink,
     consumeBoardLink,

@@ -95,6 +95,7 @@ export interface Bot {
   accountProfileId?: string
   sandboxKind?: string
   capabilities?: string[]
+  memoryMode?: 'auto' | 'inherit' | 'godbot'
   disabledSkills?: string[]
   webSearchMode?: 'auto' | 'on' | 'off'
   browser?: boolean

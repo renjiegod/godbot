@@ -3,7 +3,7 @@
 import { hostSource } from './host-source.mjs'
 import assert from 'node:assert/strict'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -35,10 +35,16 @@ const paired = new Map()
 const account = process.argv.includes('--account')
 const remote = process.argv.includes('--remote')
 const grant = process.argv.includes('--grant')
+const skillUnlock = process.argv.includes('--skill-unlock')
 const agentTest = process.argv.includes('--agent')
 assert.ok(!agentTest || grant, '--agent requires --grant on a disposable notebook emulator')
 const atlasMessage = agentTest ? new RegExp(followUpAnswer) : /GODBOT-WORKBENCH-TEST off Atlas/
 const legacy = process.argv.includes('--legacy')
+if (skillUnlock) {
+  // Explicit opt-in on the tester's disposable Godbot AVD, with the same
+  // fixture screen lock as pages.mjs. Do not set or replace a device PIN.
+  assert.match(ui.adb(['emu', 'avd', 'name']).split(/\r?\n/)[0], /^gb[0-9]+[a-z0-9-]*$/)
+}
 if (grant) {
   // This optional test uses a disposable AVD whose lock and accessibility
   // service were configured by the tester, never a personal device.
@@ -57,9 +63,7 @@ const write = async (node, text) => {
   await ui.sleep(350)
   await ui.hideKeyboard()
 }
-const start = async (binary, name) => {
-  const host = await goHostDriver.createHost({ scratch, browser, reportDir: scratch, note })
-  hosts.push(host)
+const installAgent = async (host, binary) => {
   const fixture = pathToFileURL(resolve(src, 'test/external/fixtures/fake-' + binary + '.mjs')).href
   const isolated = new URL('./phone-agent-codex.mjs', import.meta.url).href
   await writeFile(join(host.bin, binary), [
@@ -72,6 +76,13 @@ const start = async (binary, name) => {
     ] : []),
     'else import(' + JSON.stringify(fixture) + ')',
   ].join('\n'), { mode: 0o700 })
+}
+const start = async (binary, name) => {
+  const host = await goHostDriver.createHost({ scratch, browser, reportDir: scratch, note })
+  hosts.push(host)
+  await installAgent(host, binary)
+  // Offer a second, signed-in Agent on the same computer for the details picker.
+  if (name === 'Birch') await installAgent(host, 'codex')
   await host.install(candidate)
   await host.start()
   if (account) {
@@ -140,6 +151,15 @@ async function notebookAgent(db, composer, send) {
   step('isolated Codex fixture chose a tap, verified the changed page and continued in the same app from an automatic follow-up')
 }
 
+async function unlockTestPhone() {
+  await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
+  await ui.sleep(700)
+  ui.typeText('1234')
+  ui.shell('input keyevent 66')
+  await ui.sleep(1600)
+  assert.ok(!/BiometricPrompt/.test(ui.focusedWindow()))
+}
+
 async function notebook(host, bot, home) {
   const prompt = 'Open Test Notebook, then read screen, then check screen for Ready, then type hello into Note, then tap Mark, then read screen'
   const composer = await ui.waitFor(nodes => ui.field(nodes, new RegExp(bot)), 'composer')
@@ -150,11 +170,7 @@ async function notebook(host, bot, home) {
   assert.ok(ui.find(ui.dumpUi().nodes, /Test Notebook/))
   await shot('phone-confirmation')
   ui.tap(confirm)
-  await until(() => /BiometricPrompt/.test(ui.focusedWindow()), 'system unlock', 8000)
-  await ui.sleep(700)
-  ui.typeText('1234')
-  ui.shell('input keyevent 66')
-  await ui.sleep(1600)
+  await unlockTestPhone()
   // UIAutomator suspends the accessibility service on every hierarchy
   // dump. Verify the foreground through the window manager and host events.
   await shot('phone-granted')
@@ -531,6 +547,94 @@ try {
   await writeFile(join(scratch, 'results.json'), JSON.stringify(evidence, null, 2), { mode: 0o600 })
 }
 
+async function checkMobileBotDetails(host) {
+  const folder = join(host.godbotHome, 'mobile-workbenches')
+  const [home] = await readdir(folder)
+  const db = new DatabaseSync(join(folder, home, 'godbot.db'), { readOnly: true })
+  const bots = () => db.prepare("SELECT data FROM entities WHERE kind='bots'").all().map(row => JSON.parse(row.data))
+  const source = () => bots().find(bot => bot.name === 'Quartz')
+  const toggle = async (en, zh = en) => ui.tap(await ui.scrollTo(nodes =>
+    ui.find(nodes.filter(node => node.clickable), en, zh), en))
+  try {
+    const first = source()
+    assert.equal(first.permission, 'read-only')
+    const skill = join(folder, home, 'skills', 'bots', first.id, 'phone-example')
+    await mkdir(skill, { recursive: true })
+    await writeFile(join(skill, 'SKILL.md'), '---\nname: phone-example\ndescription: A mobile test skill\n---\nExample\n')
+    ui.longPress(await wait(/Quartz.*Birch/))
+    await wait('Run on', '运行电脑')
+    await ui.waitFor(nodes => nodes.find(node => node.id.endsWith('bot-session-copy')), 'mobile session ID')
+    await shot('mobile-bot-details')
+    await tap('Work history', '工作历史')
+    await wait('No results', '没有结果')
+    await tap(/Work history|工作历史/)
+    await toggle('Use a separate Bot folder', '使用单独的 Bot 文件夹')
+    await until(() => source().workDir?.endsWith('/workspace/bot-' + first.id), 'Bot folder on the target phone workspace')
+    await toggle('Use a separate Bot folder', '使用单独的 Bot 文件夹')
+    await until(() => !source().workDir, 'restore workspace folder')
+    const skillSwitch = await ui.scrollTo(nodes => ui.find(nodes.filter(n => n.clickable), 'phone-example'), 'personal skill')
+    assert.equal(skillSwitch.checked, true)
+    if (skillUnlock) {
+      ui.tap(skillSwitch)
+      await unlockTestPhone()
+      await until(() => source().disabledSkills?.includes('phone-example'), 'personal skill disabled on the computer')
+      await toggle('phone-example')
+      await unlockTestPhone()
+      await until(() => !source().disabledSkills?.includes('phone-example'), 'personal skill enabled again')
+      step('both personal skill writes required device unlock and were verified on the host')
+    }
+    await toggle('Pin', '置顶')
+    await until(() => source().pinned === true, 'mobile pin saved on the target host')
+    await shot('mobile-bot-management')
+    back()
+    await wait(/GODBOT-WORKBENCH-TEST off Birch/)
+    await tap('Mobile workbench', '手机工作台')
+    await wait(/Quartz.*Birch.*(Pinned|已置顶)/)
+    await tap(/Quartz.*Birch/)
+    await tap('Chat tools', '聊天工具')
+    await tap('Bot details', 'Bot 详情')
+    await wait('Run on', '运行电脑')
+    await toggle('Pin', '置顶')
+    await until(() => !source().pinned, 'mobile pin cleared')
+    await toggle('Hide from My Bots', '从我的 Bot 隐藏')
+    await until(() => source().hidden, 'mobile Bot hidden on the host')
+    back()
+    await tap('Mobile workbench', '手机工作台')
+    await wait('Search', '搜索')
+    assert.ok(!ui.find(ui.dumpUi().nodes, /Quartz.*Birch/))
+    await tap('Search', '搜索')
+    await write(await ui.waitFor(nodes => ui.field(nodes, /Search Bots|搜索 Bot|Bots, Agents|Bot、Agent/), 'directory search'), 'Quartz')
+    ui.longPress(await wait(/Quartz.*Birch.*(Hidden|已隐藏)/))
+    await wait('Run on', '运行电脑')
+    await toggle('Hide from My Bots', '从我的 Bot 隐藏')
+    await until(() => !source().hidden, 'hidden Bot restored from search')
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Duplicate', '复制一份'), 'duplicate a mobile Bot'))
+    await until(() => bots().length === 2, 'duplicate listed on the execution host')
+    const copy = bots().find(bot => bot.id !== first.id)
+    assert.equal(copy.permission, 'read-only')
+    assert.equal(copy.model, first.model)
+    assert.equal(copy.workDir, undefined)
+    await tap(/Quartz copy.*Birch/)
+    await wait('Run on', '运行电脑')
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Change', '更换'), 'Agent picker'))
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, /^Codex( CLI)?\b/), 'second local Agent'))
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Change and start a new part', '更换并开新的一段'), 'change Agent'))
+    ui.tap(await ui.waitFor(nodes => nodes.find(n => /Button/.test(n.cls) && /^(Change and start a new part|更换并开新的一段)$/i.test(n.text || n.desc)), 'confirm Agent change'))
+    await until(() => bots().find(bot => bot.id === copy.id)?.model?.startsWith('local-codex-cli/'), 'copy uses Codex on Birch')
+    assert.equal(source().model, first.model)
+    assert.equal(bots().find(bot => bot.id === copy.id).permission, 'read-only')
+    step('the copy switched from Claude Code to Codex on Birch without changing the original Bot')
+    ui.tap(await ui.scrollTo(nodes => ui.find(nodes, 'Delete Bot', '删除 Bot'), 'Delete the copy'))
+    ui.tap(await ui.waitFor(nodes => nodes.find(n => /Button/.test(n.cls) && /^(Delete Bot|删除 Bot)$/i.test(n.text || n.desc)), 'confirm deletion'))
+    await wait(/Orbit.*Atlas/)
+    await wait(/Quartz.*Birch/)
+    assert.equal(bots().length, 1)
+    assert.equal(source().id, first.id)
+    assert.ok(!(await host.bot('state')).bots.some(bot => bot.id === first.id || bot.id === copy.id))
+    step('mobile details via long press and chat tools, history, personal skill list, folders, pin, hidden search and read-only duplicate with isolated deletion')
+  } finally { db.close() }
+}
+
 async function checkMobileWorkbench() {
   const examples = [
     ['codex', 'Atlas', 'Orbit', /^Codex( CLI)?\b/, 'local-codex-cli/default'],
@@ -648,6 +752,7 @@ async function checkMobileWorkbench() {
     await home()
     step('cold phone board link and foreground desktop board link open only their own workspaces')
   }
+  await checkMobileBotDetails(hosts[1])
   await checkDesktopEdit(hosts[0], hosts[1])
   if (account) {
     const status = await hosts[0].rpc('godbot/account', { action: 'status' })

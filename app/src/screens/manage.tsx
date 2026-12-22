@@ -13,6 +13,7 @@ import { ComputersCtx, type AccountDeviceDirectory } from '../nav/computers.ts'
 import * as ImagePicker from 'expo-image-picker'
 import { DEMO, useTeam } from '../team/context.tsx'
 import { legacyAutomationView, type AutomationView } from '../team/automation.ts'
+import { MOBILE_BOT_DETAILS, mobileAgents } from '../team/mobile-workbench.ts'
 import { agentChoices, creationMemory, type DiscoveredAgent } from '../team/local-agents.ts'
 import { groupDirectoryUnsupported, groupMembers, groupSelection, remoteGroupChoices } from '../team/group-members.ts'
 import { readBotDirectory, type BotDirectory } from '../team/mention-directory.ts'
@@ -230,57 +231,14 @@ export function BotDetails({ route, navigation }: any) {
   useEffect(() => {
     if (computer?.mobileHostDeviceId && online && team?.bots && !bot) home()
   }, [computer?.mobileHostDeviceId, online, team?.bots, bot, home])
-  if (bot === undefined) return <Screen title=""><BackRow title="" onBack={() => navigation.goBack()} /></Screen>
-  if (computer?.mobileHostDeviceId) return <MobileBotDetails bot={bot} navigation={navigation} />
+  if (bot === undefined) return <Screen title={t('Bot details')}>
+    <BackRow title={t('Bot details')} onBack={() => navigation.goBack()} />
+    <Section><Row label={t(!online ? 'Reconnecting…' : 'Unknown Bot')} /></Section>
+  </Screen>
   return <BotDetailsContent key={JSON.stringify([computer?.hostDeviceId, bot.id])} bot={bot} team={team} writable={online && !team?.readOnly}
     hasRouting={hello?.capabilities.includes('agent-routing') === true}
     hasFailover={hello?.capabilities.includes('bot-failover') === true}
     hasSectionContext={hello?.capabilities.includes('section-context') === true} navigation={navigation} />
-}
-
-function MobileBotDetails({ bot, navigation }: { bot: Bot; navigation: any }) {
-  const { computer, online, team } = useTeam()
-  const { home } = useContext(ComputersCtx)
-  const { p, dark } = useTheme()
-  const { run, error } = useWrite(navigation)
-  const [editing, setEditing] = useState(false)
-  const writable = online && !team?.readOnly
-  const save = (patch: Record<string, unknown>) => writable ? run('update-bot', { id: bot.id, ...patch }) : Promise.resolve(false)
-  const permissions = team?.permissions
-  const model = bot.appliedModel ?? bot.model
-  return <Screen title={bot.name}>
-    <BackRow title={t('Bot details')} onBack={() => navigation.goBack()} />
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 56 }}>
-      {error ? <Text accessibilityRole="alert" style={[typeScale.small, { color: p.danger }]}>{error}</Text> : null}
-      <View style={styles.detailIdentity}>
-        <Pressable accessibilityRole="button" accessibilityLabel={t('Edit Bot avatar')} onPress={() => setEditing(!editing)} disabled={!writable}>
-          <Avatar bot={bot} dark={dark} size={64} ring={p.main} />
-        </Pressable>
-        <DetailIdentity bot={bot} writable={writable} save={save} />
-      </View>
-      {editing && writable && <BotAppearance bot={bot} save={save} />}
-      <Section inset={0} label={t('Mobile workbench')}>
-        <Row label={t('Run on')} value={computer?.name} hint={computer?.mobileHostDeviceId?.slice(-8)} />
-        <Row label={t('Agent')} value={team?.models?.find(row => row.ref === model)?.providerName ?? modelRoute(model)} />
-        <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
-        <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
-      </Section>
-      <DetailTitle text={t('Model')} />
-      <ModelMenu bot={bot} readOnly={!writable} onManage={home} />
-      <BotWebSearch key={bot.id} bot={bot} writable={writable} save={save} />
-      {permissions?.options?.length ? <>
-        <DetailTitle text={t('Permissions')} />
-        <PermissionPicker options={permissions.options} saved={bot.permission ?? permissions.defaultPreset} repick={bot.permission === undefined}
-          disabled={!writable} onPick={permission => void save({ permission })} />
-      </> : null}
-      <DetailAbout bot={bot} writable={writable} onSave={instructions => save({ instructions })} />
-      {team?.memory !== false && <MemorySummary bot={bot} onOpen={() => navigation.navigate('Memory', { id: bot.id, name: bot.name, group: false })} />}
-      {writable && <Section inset={0} label={t('Manage')}>
-        <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })}
-          onConfirm={() => void run('delete-bot', { id: bot.id })} />
-      </Section>}
-    </ScrollView>
-  </Screen>
 }
 
 type WorkHistoryRow = { id: string; title: string; state: string; previous: boolean; attempt: number; at: number; result: string }
@@ -310,40 +268,87 @@ function BotHistory({ botId, onOpen }: { botId: string; onOpen: (id: string) => 
   </>
 }
 
+function MobileBotFolder({ bot, run, writable }: { bot: Bot; run: ManageWrite; writable: boolean }) {
+  const [saving, setSaving] = useState(false)
+  const change = async (separate: boolean) => {
+    setSaving(true)
+    try { await run('mobile-bot-folder', { id: bot.id, mode: separate ? 'bot' : 'workspace' }) }
+    finally { setSaving(false) }
+  }
+  return <Section inset={0} label={t('Working folder')}>
+    <SwitchRow label={t('Use a separate Bot folder')} on={!!bot.workDir} disabled={!writable || saving}
+      hint={t('Switch between this Bot’s folder and the mobile workspace on this computer. Existing files stay where they are.')}
+      onChange={value => void change(value)} />
+  </Section>
+}
+
 function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSectionContext, navigation }: {
   bot: Bot; team: TeamState | null; writable: boolean; hasRouting: boolean; hasFailover: boolean; hasSectionContext: boolean; navigation: any
 }) {
   const { p, dark } = useTheme()
   const insets = useSafeAreaInsets()
   const { run, error } = useWrite(navigation)
+  const { computer, hello, online } = useTeam()
+  const mobile = !!computer?.mobileHostDeviceId
+  const extended = !mobile || !!hello?.capabilities.includes(MOBILE_BOT_DETAILS)
+  const hostId = computer?.mobileHostDeviceId ?? computer?.hostDeviceId
   const open = useOpenWhenListed(navigation)
+  const [copying, setCopying] = useState(false)
+  const copyInFlight = useRef(false)
   const [appearanceOpen, setAppearanceOpen] = useState(false)
   const [failoverOpen, setFailoverOpen] = useState(false)
   const [routingOpen, setRoutingOpen] = useState(false)
   const stats = useDetailStats(bot)
   const permissions = team?.permissions
   const save = (patch: Record<string, unknown>) => writable ? run('update-bot', { id: bot.id, ...patch }) : Promise.resolve(false)
-  const configureGodbot = () => navigation.navigate('Settings', { screen: 'GodbotAgent', initial: false })
+  const configureGodbot = mobile ? undefined : () => navigation.navigate('Settings', { screen: 'GodbotAgent', initial: false })
   const section = team?.sections?.find(entry => entry.id === bot.sectionId)
   const main = isMain(team, bot.id)
   const primary = team?.mainBotId === bot.id
   const privacyBlock = botPrivacyBlock(bot, team)
   const locked = Boolean(bot.accountProfileId || (bot.model ?? bot.appliedModel)?.startsWith('ag-ui-'))
   const duplicate = () => {
-    const copy = (settings: Record<string, unknown>) => void run('duplicate-bot', { id: bot.id, ...settings },
-      value => open({ kind: 'bot', id: (value as Bot).id }))
-    if (!creationMemory(modelRoute(bot.model)).required) return copy({})
+    const model = bot.model ?? bot.appliedModel
+    const copy = (settings: Record<string, unknown>) => {
+      if (copyInFlight.current || !writable) return
+      copyInFlight.current = true
+      setCopying(true)
+      void run('duplicate-bot', { id: bot.id, ...(mobile ? { model } : {}), ...settings },
+        value => open({ kind: 'bot', id: (value as Bot).id })).finally(() => {
+        copyInFlight.current = false
+        setCopying(false)
+      })
+    }
+    if (!creationMemory(modelRoute(model)).required) return copy({})
     Alert.alert(t('Use automatic memory selection for the copy of {name}?', { name: bot.name }), t(memoryHint), [
       { text: t('Cancel'), style: 'cancel' },
-      { text: t('Use automatic selection and duplicate'), onPress: () => copy({ model: bot.model, memoryMode: 'auto' }) },
+      { text: t('Use automatic selection and duplicate'), onPress: () => copy({ model, memoryMode: 'auto' }) },
     ])
   }
+  const tabs = [
+    { name: 'Details', open: undefined },
+    ...(!mobile ? [
+      { name: 'Browser', open: () => navigation.navigate('BotBrowser', { bot }) },
+      { name: 'Computer', open: () => navigation.navigate('BotComputer', { botId: bot.id }) },
+    ] : []),
+    { name: 'Phone', open: () => navigation.navigate('PhoneControl', { botId: bot.id }) },
+  ]
   const avatar = <Avatar bot={bot} dark={dark} size={64} ring={p.main} />
   return (
     <Screen title={bot.name}>
       <View style={[styles.detailTop, { paddingTop: 8 }]}>
         <RoundButton label={t('Back')} onPress={() => navigation.goBack()}><ChevronLeftIcon color={p.ink2} /></RoundButton>
+        <Text style={[typeScale.rowName, { color: p.ink, flexShrink: 1 }]} numberOfLines={1}>{t('Bot details')}</Text>
+        {!!computer && <View style={{ flex: 1, alignItems: 'flex-end', marginRight: 6 }}>
+          <Text style={[typeScale.small, { color: p.ink2 }]} numberOfLines={1} ellipsizeMode="middle">{computer.name}</Text>
+          <Text style={[typeScale.caption, { color: p.ink3 }]} numberOfLines={1}>
+            {[t(mobile ? 'Mobile workbench' : 'Computer workbench'), hostId?.slice(-8)].filter(Boolean).join(' · ')}
+          </Text>
+        </View>}
       </View>
+      {!writable && <Text accessibilityRole="alert" style={[typeScale.small, { color: p.ink2, marginHorizontal: 18 }]}>
+        {t(online ? 'This host is read-only.' : 'Reconnecting…')}
+      </Text>}
       {error ? <Text accessibilityRole="alert" style={[typeScale.small, { color: p.danger, marginHorizontal: 18, marginTop: 6 }]}>{error}</Text> : null}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: insets.bottom + 24, paddingHorizontal: 18 }}>
@@ -358,18 +363,26 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
             <DetailIdentity bot={bot} writable={writable} save={save} />
             <SessionIdLine id={conversationOfPart(bot, currentPart(bot))?.id ?? currentPart(bot)} testID="bot-session-copy" />
           </View>
-          <View style={[styles.tabs, { backgroundColor: p.hover }]} accessibilityRole="tablist">
-            <View accessibilityRole="tab" accessibilityState={{ selected: true }} style={[styles.tab, { backgroundColor: p.card }]}><Text style={[typeScale.small, { color: p.ink, fontWeight: '500' }]}>{t('Details')}</Text></View>
-            <Pressable accessibilityRole="tab" onPress={() => navigation.navigate('BotBrowser', { bot })} style={styles.tab}><Text style={[typeScale.small, { color: p.ink2 }]}>{t('Browser')}</Text></Pressable>
-            <Pressable accessibilityRole="tab" onPress={() => navigation.navigate('BotComputer', { botId: bot.id })} style={styles.tab}><Text style={[typeScale.small, { color: p.ink2 }]}>{t('Computer')}</Text></Pressable>
+          <View style={[styles.tabs, { backgroundColor: p.hover, width: '100%', maxWidth: mobile ? 240 : 390 }]} accessibilityRole="tablist">
+            {tabs.map(tab => <Pressable key={tab.name} accessibilityRole="tab" accessibilityState={{ selected: !tab.open }}
+              accessibilityLabel={t(tab.name === 'Phone' ? 'Phone control' : tab.name)} onPress={tab.open}
+              style={({ pressed }) => [styles.detailTab, !tab.open && { backgroundColor: p.card }, pressed && { backgroundColor: p.active }]}>
+              <Text style={[typeScale.small, { color: tab.open ? p.ink2 : p.ink, fontWeight: tab.open ? '400' : '500' }]}
+                adjustsFontSizeToFit minimumFontScale={0.78} numberOfLines={1}>{t(tab.name)}</Text>
+            </Pressable>)}
           </View>
           {appearanceOpen && writable ? <BotAppearance bot={bot} save={save} /> : null}
+          {mobile && <Row label={t('Run on')} value={computer?.name} hint={team?.models?.find(row => row.ref === (bot.appliedModel ?? bot.model))?.providerName ?? modelRoute(bot.model)} />}
+          {!extended && online && <Text style={[typeScale.small, { color: p.ink2, marginTop: 8 }]}>
+            {t('Update this computer to manage personal skills, folders, copies and visibility.')}
+          </Text>}
           <Row label={t('View Bot work')} onPress={() => navigation.navigate('WorkBoard', { filters: { owner: bot.id } })} />
-          <Row label={t('Phone control')} onPress={() => navigation.navigate('PhoneControl', { botId: bot.id })} />
           <BotHistory botId={bot.id} onOpen={id => navigation.navigate('WorkBoard', { id })} />
           <DetailStats stats={stats} />
-          <DetailTitle text={t('Model')} />
-          <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
+          {bot.agentRouting?.mode !== 'auto' && <>
+            <DetailTitle text={t('Model')} />
+            <ModelMenu bot={bot} readOnly={!writable} onManage={configureGodbot} />
+          </>}
           <BotWebSearch bot={bot} writable={writable} save={save} />
           {permissions?.options && permissions.options.length > 0 ? (
             <>
@@ -377,10 +390,12 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
               <PermissionPicker options={permissions.options} saved={bot.permission ?? permissions.defaultPreset} repick={bot.permission === undefined} disabled={!writable} onPick={permission => void save({ permission })} />
             </>
           ) : null}
-          <BotConnectors bot={bot} team={team} writable={writable} run={run} />
-          <DetailTitle text={t('Working folder')} />
-          <BotFolder bot={bot} navigation={navigation} writable={writable} />
-          <BotRunMode bot={bot} team={team} writable={writable} save={save} configureGodbot={configureGodbot} />
+          {mobile ? extended && <MobileBotFolder bot={bot} run={run} writable={writable} /> : <>
+            <BotConnectors bot={bot} team={team} writable={writable} run={run} />
+            <DetailTitle text={t('Working folder')} />
+            <BotFolder bot={bot} navigation={navigation} writable={writable} />
+          </>}
+          {bot.agentRouting?.mode !== 'auto' && <BotRunMode bot={bot} team={team} writable={writable} save={save} configureGodbot={configureGodbot} />}
           {hasRouting ? <Section inset={0} label={t('Agent routing')}>
             <Row label={t(bot.agentRouting?.mode === 'auto' ? 'Automatic routing' : 'Fixed Agent')}
               value={writable ? t('Configure') : undefined} onPress={writable ? () => setRoutingOpen(true) : undefined} />
@@ -394,29 +409,30 @@ function BotDetailsContent({ bot, team, writable, hasRouting, hasFailover, hasSe
           {bot.failoverHistory?.length ? <Section inset={0} label={t('Failover history')}>
             {bot.failoverHistory.map(row => <FailoverActivity key={row.id} row={row} navigation={navigation} />)}
           </Section> : null}
-          {bot.disabledSkills !== undefined ? <BotSkills bot={bot} run={run} writable={writable} /> : null}
+          {extended && bot.disabledSkills !== undefined ? <BotSkills bot={bot} run={run} writable={writable} /> : null}
           <BotCapabilities bot={bot} team={team} run={run} writable={writable} openLibrary={() => navigation.navigate('SharedCapabilities')} />
           <DetailAbout bot={bot} writable={writable} onSave={instructions => save({ instructions })} />
-          <Section inset={0} label={t('Privacy')}>
+          {!mobile && <Section inset={0} label={t('Privacy')}>
             <SwitchRow label={t('Private')} hint={t(privacyBlock ?? 'Other Bots cannot read its folder, memory or chats, and you approve what it shares with them.')}
               on={bot.private === true} disabled={!writable || privacyBlock !== undefined} onChange={next => void save({ private: next })} />
-          </Section>
+          </Section>}
           {team?.memory === false ? null : <MemorySummary bot={bot} onOpen={() => navigation.navigate('Memory', { id: bot.id, name: bot.name, group: false })} />}
-          <UsageSummary bot={bot} stats={stats} onOpen={() => navigation.navigate('Usage', { botId: bot.id, name: bot.name })} />
-          <AutomationSummary bot={bot} onOpen={() => navigation.navigate('Automation', { botId: bot.id })} />
+          <UsageSummary bot={bot} stats={stats} onOpen={() => navigation.navigate('Usage', { botId: bot.id, name: bot.name, local: isLocalModel(bot.appliedModel ?? bot.model) })} />
+          {!mobile && <AutomationSummary bot={bot} onOpen={() => navigation.navigate('Automation', { botId: bot.id })} />}
           {section && hasSectionContext ? <Section inset={0} label={section.name}>
             <Row label={t('Section description and memory')} onPress={() => navigation.navigate('Memory', { id: section.id, name: section.name, section: true })} />
           </Section> : null}
-          <MainBotSettings bot={bot} team={team} writable={writable} run={run} />
-          {primary ? null : <Section inset={0} label={t('Sidebar')}>
+          {!mobile && <MainBotSettings bot={bot} team={team} writable={writable} run={run} />}
+          {!extended || primary ? null : <Section inset={0} label={t(mobile ? 'My Bots' : 'Sidebar')}>
             <SwitchRow label={t('Pin')} hint={t('Kept above the other chats.')} on={bot.pinned === true} disabled={!writable}
               onChange={pinned => void run('set-flags', { id: bot.id, pinned })} />
-            {main ? null : <SwitchRow label={t('Hide from sidebar')} hint={t('Search still finds it.')} on={bot.hidden === true} disabled={!writable}
+            {main ? null : <SwitchRow label={t(mobile ? 'Hide from My Bots' : 'Hide from sidebar')} hint={t('Search still finds it.')} on={bot.hidden === true} disabled={!writable}
               onChange={hidden => void run('set-flags', { id: bot.id, hidden })} />}
           </Section>}
           {writable && (bot.private !== true || !main) ? <Section inset={0} label={t('Manage')}>
-            {bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')} onPress={duplicate} />}
-            {main ? null : <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })} onConfirm={() => void run('delete-bot', { id: bot.id }, () => openChat(navigation))} />}
+            {!extended || bot.private === true ? null : <Row label={t('Duplicate')} hint={t('A copy with the same job and model, and fresh memory.')}
+              disabled={copying} end={copying && <ActivityIndicator color={p.accent} />} onPress={duplicate} />}
+            {main ? null : <DangerRow label={t('Delete Bot')} confirm={t('Delete {name}?', { name: bot.name })} onConfirm={() => void run('delete-bot', { id: bot.id }, () => { if (!mobile) openChat(navigation) })} />}
           </Section> : null}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -545,13 +561,13 @@ function DetailIdentity({ bot, writable, save }: {
   const [role, setRole] = useState<string | null>(null)
   const commitName = async () => {
     const next = name?.trim()
-    if (next && next !== bot.name && !await save({ name: next })) return
-    setName(null)
+    if (next && next !== bot.name) await save({ name: next })
+    setName(current => current === name ? null : current)
   }
   const commitRole = async () => {
     const next = role?.trim()
-    if (next !== undefined && next !== (bot.role ?? '') && !await save({ role: next })) return
-    setRole(null)
+    if (next !== undefined && next !== (bot.role ?? '')) await save({ role: next })
+    setRole(current => current === role ? null : current)
   }
   return (
     <>
@@ -941,36 +957,43 @@ function defaultModelForAgent(models: NonNullable<TeamState['models']>, route: s
 }
 
 function BotRunMode({ bot, team, writable, save, configureGodbot }: {
-  bot: Bot; team: TeamState | null; writable: boolean; save: (patch: Record<string, unknown>) => Promise<boolean>; configureGodbot: () => void
+  bot: Bot; team: TeamState | null; writable: boolean; save: (patch: Record<string, unknown>) => Promise<boolean>; configureGodbot?: () => void
 }) {
   const [changing, setChanging] = useState(false)
   const [targetAgent, setTargetAgent] = useState<DiscoveredAgent>()
   const [targetModel, setTargetModel] = useState<string>()
   const { draft, reset } = useModelDraft()
-  const { agents, loading, error } = useDiscoveredAgents(changing)
+  const { computer } = useTeam()
+  const mobile = !!computer?.mobileHostDeviceId
+  const { agents, loading, error, reload } = useDiscoveredAgents(changing && writable)
+  const [saving, setSaving] = useState(false)
   const engine = agentForModel(bot.model ?? bot.appliedModel)
   const fixed = bot.accountProfileId !== undefined
   const catalog = team?.models ?? []
   const current = modelOf(bot, catalog)
   const label = engine === GODBOT_BUILTIN ? 'Godbot' : current?.provider ?? bot.engine ?? engine
-  const choices = agentChoices(agents, catalog).filter(agent => agent.route !== engine &&
+  const choices = (mobile ? mobileAgents(agents) : agentChoices(agents, catalog)).filter(agent => agent.route !== engine &&
     !agent.sandbox && !agent.accountProfileId && !agent.route.startsWith('local-sandbox-'))
+  const selected = choices.find(agent => agent.route === targetAgent?.route)
+  const canChange = writable && !saving && (!mobile || !error && !loading && selected?.signedIn !== false)
   const close = () => { setChanging(false); setTargetAgent(undefined); setTargetModel(undefined); reset() }
   const pick = () => {
-    if (!targetAgent || !targetModel) return
+    if (!canChange || !selected || !targetModel || agentForModel(targetModel) !== selected.route) return
+    const needsMemory = creationMemory(selected.route, choices).required && !['auto', 'inherit'].includes(bot.memoryMode ?? '')
     const groups = (team?.rooms ?? []).filter(room => room.members?.includes(bot.id)).length
     const note = groups === 0
       ? t('Its own chat starts a new part with a handoff before the next turn.')
       : t('Its own chat and {count} group chats each start a new part with a handoff before the next turn.', { count: groups })
-    const signedOut = targetAgent.signedIn === false ? t('{agent} is not signed in. Sign in first, or its turns fail.', { agent: targetAgent.name }) : ''
-    const privacy = bot.private === true && isLocalModel(targetAgent.route) ? t('The privacy rules of a private Bot do not cover the tools of a local agent.') : ''
-    Alert.alert(t('Change what {name} runs on?', { name: bot.name }), [note, signedOut, privacy].filter(Boolean).join('\n\n'), [
+    const signedOut = selected.signedIn === false ? t('{agent} is not signed in. Sign in first, or its turns fail.', { agent: selected.name }) : ''
+    const privacy = bot.private === true && isLocalModel(selected.route) ? t('The privacy rules of a private Bot do not cover the tools of a local agent.') : ''
+    Alert.alert(t('Change what {name} runs on?', { name: bot.name }), [note, signedOut, privacy, needsMemory && t(memoryHint)].filter(Boolean).join('\n\n'), [
       { text: t('Cancel'), style: 'cancel' },
-      { text: t('Change and start a new part'), onPress: () => {
+      { text: t(needsMemory ? 'Use automatic selection and switch' : 'Change and start a new part'), onPress: () => {
+        setSaving(true)
         void save({
-          model: targetModel, changeEngine: true,
+          model: targetModel, changeEngine: true, ...(needsMemory ? { memoryMode: 'auto' } : {}),
           effort: draft.effort ?? null, modelOptions: draft.modelOptions ?? null,
-        }).then(ok => { if (ok) close() })
+        }).then(ok => { if (ok) close() }).finally(() => setSaving(false))
       } },
     ])
   }
@@ -986,25 +1009,29 @@ function BotRunMode({ bot, team, writable, save, configureGodbot }: {
         : engine === GODBOT_BUILTIN ? 'Built-in agent · model providers'
           : isLocalModel(engine) ? 'Answers through this CLI on your computer, with its own tools and sign-in.'
             : 'Remote agent')}
-        value={writable && !fixed ? t(changing ? 'Cancel' : 'Change') : undefined}
-        onPress={writable && !fixed ? () => changing ? close() : setChanging(true) : undefined} />
-      {changing ? (
+        value={writable && !fixed ? t(saving ? 'Saving…' : changing ? 'Cancel' : 'Change') : undefined}
+        onPress={writable && !fixed && !saving ? () => changing ? close() : setChanging(true) : undefined} />
+      {changing && writable && !fixed ? (
         <>
           {choices.map(agent => <Row key={agent.route} label={agent.name}
-            hint={agent.route === GODBOT_BUILTIN ? t('Built-in agent · model providers') : cliStatus(agent)}
-            value={agent.route === targetAgent?.route ? t('Selected') : undefined}
-            onPress={() => chooseAgent(agent)} />)}
-          {targetAgent ? (
+            hint={mobile && agent.signedIn === false ? t('Sign in on the computer, then refresh.')
+              : agent.route === GODBOT_BUILTIN ? t('Built-in agent · model providers') : cliStatus(agent)}
+            value={agent.route === selected?.route ? t('Selected') : undefined}
+            disabled={saving || mobile && agent.signedIn === false} onPress={() => chooseAgent(agent)} />)}
+          {selected && canChange ? (
             <View style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
-              <ModelPicker key={targetAgent.route} agentRoute={targetAgent.route} current={targetModel} draft={draft}
+              <ModelPicker key={selected.route} agentRoute={selected.route} current={targetModel} draft={draft}
                 onPick={ref => { if (ref !== targetModel) reset(); setTargetModel(ref) }} />
-              {targetAgent.route === GODBOT_BUILTIN ? <Row label={t('Configure model providers')} onPress={configureGodbot} /> : null}
+              {selected.route === GODBOT_BUILTIN && configureGodbot ? <Row label={t('Configure model providers')} onPress={configureGodbot} /> : null}
               {targetModel ? <Row label={t('Change and start a new part')} onPress={pick} /> : null}
             </View>
           ) : null}
           {loading ? <Row label={t('Looking for agent CLIs…')} /> : null}
-          {error !== null && choices.length === 0 ? <Row label={error} /> : null}
+          {error !== null && (mobile || choices.length === 0) ? <Row label={error} /> : null}
           {!loading && error === null && choices.length === 0 ? <Row label={t('No other agents found')} /> : null}
+          {mobile && !loading && <Row label={t('Refresh')} disabled={saving} onPress={() => {
+            setTargetAgent(undefined); setTargetModel(undefined); reset(); reload()
+          }} />}
         </>
       ) : null}
     </Section>
@@ -2037,6 +2064,7 @@ export function Secrets({ navigation }: any) {
 const styles = StyleSheet.create({
   deviceAction: { minHeight: 44, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
   detailTop: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingBottom: 4 },
+  detailTab: { flex: 1, minHeight: 44, borderRadius: 8, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   detailIdentity: { alignItems: 'center', paddingTop: 4, paddingBottom: 4 },
   identityName: { width: '100%', textAlign: 'center', marginTop: 4, fontSize: 19, fontWeight: '600', paddingVertical: 6 },
   identityRole: { width: '100%', textAlign: 'center', paddingVertical: 4 },

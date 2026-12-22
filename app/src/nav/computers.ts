@@ -16,6 +16,8 @@ export interface AccountDeviceDirectory {
 export interface ComputerActions {
   home: () => void
   mobileBotId?: string
+  noteMobileChat?: (target: string, botId: string) => void
+  mobileDetails?: boolean
   mobileBoard?: BoardLink
   boardLink?: BoardLink | null
   consumeBoardLink?: () => void

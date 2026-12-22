@@ -321,10 +321,16 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
   }, [invitation])
   const disabled = busy || !!opening
   const confirmation = peer => confirm?.peer.id === peer.id && h('div', { className: 'gb-wb-confirm' },
-    h('p', null, t(confirm.incoming ? 'Revoke access for {name}?' : 'Forget {name}?', { name: peer.name || peer.id })),
+    h('p', null, t(confirm.management
+      ? peer.botManagement ? 'Stop {name} from managing Bots?' : 'Allow {name} to manage Bots, including folders, permissions, memory and deletion?'
+      : confirm.incoming ? 'Revoke access for {name}?' : 'Forget {name}?', { name: peer.name || peer.id })),
+    confirm.management && h('code', null, peer.id),
     h('div', { className: 'gb-wb-nav' }, button(t('Cancel'), () => setConfirm(null), { className: 'gb-wb-btn-xs', disabled }),
       button(t('Confirm'), () => run(async () => {
-        if (confirm.incoming) {
+        if (confirm.management) {
+          await localTeam('phone-workbench-management', { id: peer.id, pairedAt: confirm.peer.pairedAt, allow: !confirm.peer.botManagement })
+          setRefresh(n => n + 1)
+        } else if (confirm.incoming) {
           await localTeam('phone-remove', { id: peer.id })
           setRefresh(n => n + 1)
         } else {
@@ -407,6 +413,8 @@ function Pairing({ peers, opening, open, connectionError, refreshPeers, paired, 
                 incoming.length > 0 && h('ul', { className: 'gb-wb-incoming-list' }, incoming.map(peer => h('li', { key: peer.id },
                   h('div', { className: 'gb-wb-peer-row' }, h('strong', null, peer.name || peer.id),
                     button(t('Revoke access'), () => setConfirm({ peer, incoming: true }), { className: 'gb-wb-btn-xs', disabled })),
+                  typeof peer.botManagement === 'boolean' && button(t(peer.botManagement ? 'Revoke Bot management' : 'Allow Bot management'),
+                    () => setConfirm({ peer, incoming: true, management: true }), { className: 'gb-wb-btn-xs', disabled }),
                   confirm?.incoming && confirmation(peer)))))))),
         (launchDesktop || launchCluster) && h('div', { className: 'gb-wb-section' },
           h('div', { className: 'gb-wb-sec-head' },

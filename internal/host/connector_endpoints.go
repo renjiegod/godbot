@@ -43,6 +43,41 @@ func (r *Runtime) setting(name string) object {
 	return out
 }
 
+// A remote drawer receives only its own switch. Merge it under the team
+// lock so another Bot's concurrent choice cannot be lost.
+func (h *connectorHub) setBotEnabled(ctx context.Context, id, botID string, enabled bool) error {
+	entry, err := h.known(h.saved(), id)
+	if err != nil {
+		return err
+	}
+	err = h.r.change(ctx, func(st *teamState) error {
+		saved := st.objectField("connectors")
+		if entry.isCustom() && obj(obj(saved[id])["custom"]) == nil {
+			return refused("No such connector")
+		}
+		if st.bot(botID) == nil {
+			return refused("Unknown Bot")
+		}
+		setting := obj(saved[id])
+		if setting == nil {
+			setting = object{}
+			saved[id] = setting
+		}
+		ids := slices.Clone(offFor(saved, id))
+		ids = slices.DeleteFunc(ids, func(other string) bool { return other == botID })
+		if !enabled {
+			ids = append(ids, botID)
+		}
+		setting["offFor"] = anyList(ids)
+		st.touch("connectors")
+		return nil
+	})
+	if err == nil {
+		h.r.liveChanged()
+	}
+	return err
+}
+
 // saveConnector merges patch into state.connectors[id].
 func (h *connectorHub) saveConnector(ctx context.Context, id string, patch object) error {
 	return h.r.change(ctx, func(st *teamState) error {

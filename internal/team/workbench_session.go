@@ -232,16 +232,20 @@ func workbenchApprovalPart(state object, part string) bool {
 	return false
 }
 
+func workbenchModels(value any) []object {
+	models := []object{}
+	for _, model := range objects(value) {
+		models = append(models, selectKeys(model, "id", "ref", "name", "provider", "providerName", "reasoning", "options", "input", "inputModalities", "needsKey"))
+	}
+	return models
+}
+
 func addWorkbenchControls(view, state object) {
 	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}
-	models := []object{}
-	for _, model := range objects(state["models"]) {
-		models = append(models, selectKeys(model, "id", "ref", "name", "provider", "providerName", "reasoning", "options", "input", "needsKey"))
-	}
-	view["models"] = models
+	view["models"] = workbenchModels(state["models"])
 	if yes(state["workbenchNativeTerminal"]) {
 		view["capabilities"] = append(stringsOf(view["capabilities"]), "workbench-native-terminal-v1")
 		// Live() uses a typed map. Only expose active current Bot chats.

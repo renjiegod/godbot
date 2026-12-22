@@ -42,8 +42,9 @@ func WorkbenchRequestCapability(req Request) string {
 }
 
 var workbenchCapabilities = map[string]string{
-	"workbench-avatar": "state",
-	"hello":            "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
+	"workbench-bot-details": workbenchBotDetailsCapability,
+	"workbench-avatar":      "state",
+	"hello":                 "state", "state": "state", "chat": "chat", "room-chat": "room-chat",
 	"workbench-execution": workbenchTimelineCapability,
 	"chat-input-status":   workbenchChatInputCapability,
 	"stage-file":          workbenchChatFilesCapability,
@@ -124,6 +125,13 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 	display := liveStatus && yes(fields["display"])
 	controls := display && yes(fields["controls"])
 	syncRequest := obj(fields["sync"])
+	if req.Endpoint == "workbench-bot-details" {
+		if phoneWorkspace || !workbenchBotManagement(ctx) {
+			return Failure("bot/forbidden", "Bot management is not granted on this computer.")
+		}
+		ctx = context.WithValue(ctx, workbenchSessionContextKey{}, true)
+		return call(ctx, PhoneOwner, req)
+	}
 	if req.Endpoint == "workbench-avatar" {
 		return workbenchAvatar(ctx, call, fields)
 	}
@@ -193,7 +201,7 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		}
 		fields = selectKeys(fields, "op", "id", "body", "requestId")
 	case "board-view":
-		fields = selectKeys(fields, "limit", "phase", "after", "id")
+		fields = selectKeys(fields, "limit", "phase", "after", "id", "owner", "section")
 	case "board-discussion":
 		fields = selectKeys(fields, "id", "before", "limit")
 	}
@@ -213,6 +221,9 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		reply = WithHelloCapability(reply, workbenchSyncCapability)
 		reply = WithHelloCapability(reply, workbenchMarkdownImagesCapability)
 		if !workbenchReadOnly(hello) {
+			if !phoneWorkspace {
+				reply = WithHelloCapability(reply, workbenchBotDetailsCapability)
+			}
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
 			reply = WithHelloCapability(reply, workbenchChatFilesCapability)
@@ -230,6 +241,13 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		}
 		if fullControls {
 			addWorkbenchControls(view, state)
+			if !phoneWorkspace {
+				view["capabilities"] = append(stringsOf(view["capabilities"]), workbenchBotDetailsCapability)
+				view["botManagement"] = workbenchBotManagement(ctx)
+				if workbenchBotManagement(ctx) {
+					view["mainBotIds"] = state["mainBotIds"]
+				}
+			}
 			if phoneWorkspace {
 				for _, field := range []string{"sessionForks", "forkModes", "botGoals", "botGoalWaits", "sideChats"} {
 					view[field] = state[field]

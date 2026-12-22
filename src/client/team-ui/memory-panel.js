@@ -43,16 +43,19 @@ function useMenuDismiss(open, menuRef, triggerRef, close) {
   }, [open])
 }
 
+const countKey = (id, actions) => actions.memoryHost ? JSON.stringify([actions.memoryHost, id]) : id
+
 export function useMemoryCount(id, actions) {
-  const [count, setCount] = useState(counts.get(id) ?? null)
+  const key = countKey(id, actions)
+  const [count, setCount] = useState(counts.get(key) ?? null)
   useEffect(() => {
-    const listener = () => setCount(counts.get(id) ?? null)
+    const listener = () => setCount(counts.get(key) ?? null)
     countListeners.add(listener)
     listener()
     let stop = false
-    actions.memoryView?.(id).then((view) => { if (!stop) noteCount(id, view.entries.length) }).catch(() => {})
+    actions.memoryView?.(id).then((view) => { if (!stop) noteCount(key, view.entries.length) }).catch(() => {})
     return () => { stop = true; countListeners.delete(listener) }
-  }, [id])
+  }, [id, key])
   return count
 }
 
@@ -352,7 +355,7 @@ function useMemoryView(id, actions) {
   const show = useCallback((next) => {
     setView(next)
     setError('')
-    noteCount(id, next.entries.length)
+    noteCount(countKey(id, actions), next.entries.length)
   }, [id])
   const load = useCallback(async (flags = {}) => {
     clearTimeout(timer.current)

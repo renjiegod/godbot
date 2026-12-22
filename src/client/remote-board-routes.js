@@ -8,13 +8,22 @@ export function remoteBoardRoute(hash) {
   if (path !== workBoardHash && !path.startsWith(workBoardHash + '/')) return null
   const id = path.slice(workBoardHash.length + 1)
   if (id && !workItemId.test(id)) return null
-  const phase = new URLSearchParams(query).get('phase')
-  return { id, phase: boardPhases.has(phase) ? phase : '' }
+  const params = new URLSearchParams(query)
+  const phase = params.get('phase')
+  const filters = {}
+  for (const key of ['owner', 'section']) {
+    const value = params.get(key)
+    if (/^[a-zA-Z0-9_-]{1,160}$/.test(value ?? '')) filters[key] = value
+  }
+  return { id, phase: boardPhases.has(phase) ? phase : '', ...(Object.keys(filters).length ? { filters } : {}) }
 }
 
-export function remoteBoardHash({ id, phase } = {}) {
+export function remoteBoardHash({ id, phase, filters } = {}) {
   const path = id ? workBoardHash + '/' + id : workBoardHash
-  return boardPhases.has(phase) ? path + '?phase=' + phase : path
+  const params = new URLSearchParams()
+  if (boardPhases.has(phase)) params.set('phase', phase)
+  for (const key of ['owner', 'section']) if (filters?.[key]) params.set(key, filters[key])
+  return params.size ? path + '?' + params : path
 }
 
 function findCard(columns, id) {

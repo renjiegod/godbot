@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -161,7 +162,9 @@ func groupSearch(v *readView, body object, publicText func(string) string) Reply
 	if len(terms) == 0 {
 		return Success(result)
 	}
-	book := v.groupBook(room)
+	// Delivery receipts can sit between a question and its answer. They
+	// record transport state, not messages in the conversation.
+	book := slices.DeleteFunc(v.groupBook(room), func(row object) bool { return row["event"] == "delivery" })
 	line := func(row object) object {
 		hit := groupSearchLine(row)
 		if hit != nil && publicText != nil {

@@ -257,7 +257,7 @@ function LocationsSection({ actions, run }) {
 
 // The first Main Bot is the sidebar tile. Picking another Bot there hands it the role
 // in one step; more Main Bots can sit beside it.
-function MainBotsSection({ roster, actions, run }) {
+export function MainBotsSection({ roster, actions, run }) {
   const mains = (roster.mainBotIds ?? []).map(id => roster.byId[id]).filter(Boolean)
   const [first, ...others] = mains
   const candidates = roster.bots.filter(bot => !isMainOf(roster, bot.id))
@@ -291,6 +291,18 @@ function MotionSection({ roster, actions, run }) {
       }, t(label))))))
 }
 
+export function BotSettingsList({ roster, onOpen, action }) {
+  return h(SetSection, { title: t('Bots · {count}', { count: roster.bots.length }), action },
+    roster.bots.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row', onClick: () => onOpen(bot.id) },
+      h('span', { className: 'bt-set-bot' },
+        h(BotAvatar, { bot, size: 28, badge: false, live: false }),
+        h('span', { className: 'bt-row-title' }, bot.name),
+        bot.role ? h('span', { className: 'bt-tag' }, bot.role) : null,
+        isMainOf(roster, bot.id) ? h('span', { className: 'bt-tag' }, t('Main Bot')) : null,
+        bot.hidden && !isMainOf(roster, bot.id) ? h('span', { className: 'bt-tag' }, t('Hidden')) : null),
+      h('span', { className: 'bt-chevron' }, h(ChevronRightIcon)))))
+}
+
 function BotsPage({ roster, actions, run }) {
   const [creating, setCreating] = useState(false)
   const newBotBtn = creating ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm bt-with-icon', onClick: () => setCreating(true) }, h(PlusIcon), t('New Bot'))
@@ -298,15 +310,7 @@ function BotsPage({ roster, actions, run }) {
     h(MainBotsSection, { key: 'main', roster, actions, run }),
     h(MotionSection, { key: 'motion', roster, actions, run }),
     creating ? h(CreateBot, { key: 'create', roster, actions, inline: true, onBack: () => setCreating(false), onCreated: bot => actions.openBotDetails(bot.id) }) : null,
-    h(SetSection, { key: 'bots', title: t('Bots · {count}', { count: roster.bots.length }), action: newBotBtn },
-      roster.bots.map(bot => h('button', { key: bot.id, type: 'button', className: 'bt-set-row', onClick: () => actions.openBotDetails(bot.id) },
-        h('span', { className: 'bt-set-bot' },
-          h(BotAvatar, { bot, size: 28, badge: false, live: false }),
-          h('span', { className: 'bt-row-title' }, bot.name),
-          bot.role ? h('span', { className: 'bt-tag' }, bot.role) : null,
-          isMainOf(roster, bot.id) ? h('span', { className: 'bt-tag' }, t('Main Bot')) : null,
-          bot.hidden && !isMainOf(roster, bot.id) ? h('span', { className: 'bt-tag' }, t('Hidden')) : null),
-        h('span', { className: 'bt-chevron' }, h(ChevronRightIcon))))),
+    h(BotSettingsList, { key: 'bots', roster, action: newBotBtn, onOpen: actions.openBotDetails }),
     h(KeptPrivateSection, { key: 'kept', roster, actions, run, Section: SetSection, Row: SetRow }),
   ]
 }

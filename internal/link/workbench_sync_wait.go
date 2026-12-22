@@ -88,16 +88,22 @@ func (w workbenchReadWatch) interested(event httpapi.Event) bool {
 		(w.endpoint == "room-chat" && w.roomID != "" && target.RoomID == w.roomID)
 }
 
-func (p *Phone) callWorkbench(ctx context.Context, req team.Request, tunnelID string) team.Reply {
+func (p *Phone) callWorkbench(ctx context.Context, req team.Request, peer Request) team.Reply {
 	p.mu.Lock()
 	host := p.team
 	p.mu.Unlock()
-	read := func() team.Reply { return team.ServeWorkbench(ctx, host.Call, req) }
+	read := func() team.Reply {
+		requestCtx := ctx
+		if (req.Endpoint == "state" || req.Endpoint == "workbench-bot-details") && p.canManageBots(peer) {
+			requestCtx = team.WithWorkbenchBotManagement(ctx)
+		}
+		return team.ServeWorkbench(requestCtx, host.Call, req)
+	}
 	watch, ok := workbenchWatchFor(req)
 	if !ok || ctx.Err() != nil {
 		return read()
 	}
-	feed, release := p.acquireWorkbenchFeed(tunnelID)
+	feed, release := p.acquireWorkbenchFeed(peer.TunnelID)
 	if feed == nil {
 		return read()
 	}

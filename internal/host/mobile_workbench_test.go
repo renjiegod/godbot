@@ -2,6 +2,9 @@ package host
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/renjiegod/godbot/internal/link"
@@ -136,6 +139,108 @@ func TestMobileWorkbenchPersistenceIdentityAndRestartGate(t *testing.T) {
 	if len(restored.runtime.phoneTools(id)) > 1 {
 		t.Fatal("restart restored a phone grant")
 	}
+}
+
+func TestMobileBotDetailSettingsStayInAuthenticatedWorkspace(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	owner := phoneBotHost(t, t.TempDir())
+	peer := link.Request{DeviceID: "my-phone", TunnelID: "test"}
+	entry, err := owner.acquireMobile(peer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer owner.mobile.calls.Done()
+	ctx := team.WithPhoneDevice(t.Context(), peer.DeviceID)
+	makeBot := func(name string) string {
+		t.Helper()
+		bot, err := entry.runtime.createBot(ctx, botOptions{name: name})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return str(bot["id"])
+	}
+	id := makeBot("First")
+	call := func(op string, payload object) team.Reply {
+		return entry.Call(ctx, team.PhoneOwner, team.Request{Endpoint: op, Payload: mustJSON(payload)})
+	}
+	must := func(op string, payload object) any {
+		t.Helper()
+		result := call(op, payload)
+		if !result.OK || result.Value == nil {
+			t.Fatalf("%s: %v", op, result.Error)
+		}
+		return *result.Value
+	}
+	var hello object
+	if decode(mustJSON(must("hello", object{"api": []int{1}})), &hello) != nil || !slices.Contains(strs(hello["capabilities"]), "mobile-bot-details-v1") {
+		t.Fatal("missing mobile Bot details capability")
+	}
+	for _, tc := range []struct {
+		op string
+		p  object
+	}{
+		{"mobile-bot-folder", object{"id": "unknown", "mode": "bot"}},
+		{"mobile-bot-folder", object{"id": id, "mode": "bot", "path": t.TempDir()}},
+		{"mobile-bot-folder", object{"id": id, "mode": "other"}},
+		{"update-bot", object{"id": id, "workDir": t.TempDir()}},
+		{"folder-list", object{}},
+		{"set-flags", object{"id": id, "sectionId": "desktop"}},
+		{"set-flags", object{"id": id, "pinned": "yes"}},
+		{"set-main", object{"id": id, "main": true}},
+		{"duplicate-bot", object{"id": id, "model": "unavailable/default"}},
+	} {
+		if got := call(tc.op, tc.p); got.OK {
+			t.Fatalf("invalid %s accepted", tc.op)
+		}
+	}
+	must("set-flags", object{"id": id, "pinned": true, "hidden": true})
+	must("mobile-bot-folder", object{"id": id, "mode": "bot"})
+	dir := filepath.Join(entry.runtime.defaultWorkspaceFolder(), "bot-"+botFolder(id))
+	if _, err := entry.runtime.cleanBotFolder(t.TempDir(), id); err == nil {
+		t.Fatal("mobile Bot accepted an unrelated folder")
+	}
+	if _, err := entry.runtime.cleanBotFolder(dir, "another-bot"); err == nil {
+		t.Fatal("mobile Bot accepted another Bot's folder")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "keep.txt"), []byte("test"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	skills := entry.runtime.botSkillsDir(id)
+	if err := os.MkdirAll(filepath.Join(skills, "sample"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(skills, "sample", "SKILL.md"), []byte("---\nname: sample\ndescription: One test\n---\nTest"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	must("bot-skills", object{"botId": id})
+	must("bot-skill-set", object{"botId": id, "name": "sample", "enabled": false})
+	entry.runtime.read(func(st *teamState) {
+		bot := st.bot(id)
+		if !yes(bot["pinned"]) || !yes(bot["hidden"]) || bot["workDir"] != dir || !slices.Contains(strs(bot["disabledSkills"]), "sample") {
+			t.Error("mobile detail settings were not saved")
+		}
+	})
+	must("mobile-bot-folder", object{"id": id, "mode": "workspace"})
+	if contents, err := os.ReadFile(filepath.Join(dir, "keep.txt")); err != nil || string(contents) != "test" {
+		t.Fatal("changing the working directory moved a file")
+	}
+	other := makeBot("Second")
+	if err := os.Symlink(t.TempDir(), filepath.Join(entry.runtime.defaultWorkspaceFolder(), "bot-"+botFolder(other))); err != nil {
+		t.Fatal(err)
+	}
+	if call("mobile-bot-folder", object{"id": other, "mode": "bot"}).OK {
+		t.Fatal("followed a link outside the phone directory")
+	}
+	if entry.Call(team.WithPhoneDevice(t.Context(), "another-phone"), team.PhoneOwner, team.Request{
+		Endpoint: "set-flags", Payload: mustJSON(object{"id": id, "hidden": false}),
+	}).OK {
+		t.Fatal("wrong phone modified visibility")
+	}
+	owner.read(func(st *teamState) {
+		if st.bot(id) != nil {
+			t.Error("phone Bot appeared on the desktop")
+		}
+	})
 }
 
 func TestMobileWorkbenchScopeOnlyAdmitsDirectPhoneInput(t *testing.T) {

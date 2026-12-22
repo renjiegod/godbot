@@ -200,7 +200,12 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		return team.Failure("bot/refused", "Godbot is restarting after an update.")
 	}
 	switch req.Endpoint {
-	case "hello", "notices", "state", "avatar", "models", "efforts", "local-agents", "local-agent-models", "local-agent-refresh",
+	case "hello":
+		return team.WithHelloCapability(entry.Service.Call(ctx, caller, req), "mobile-bot-details-v1")
+	case "mobile-bot-folder", "set-flags":
+		return entry.mobileBotSetting(ctx, req)
+	case "bot-skills", "bot-skill-set", "duplicate-bot",
+		"notices", "state", "avatar", "models", "efforts", "local-agents", "local-agent-models", "local-agent-refresh",
 		"create-bot", "update-bot", "delete-bot", "resume", "bot-new-part", "bot-open-part", "bot-fork-part",
 		"chat", "chat-tool", "send", "send-with-references", "conversation-references", "stop-chat", "chat-queue-steer", "chat-queue-update",
 		"image", "stage-image", "stage-file", "file-text", "file-download", "markdown-image", "turn-process",
@@ -231,6 +236,55 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		}
 	}
 	return entry.Service.Call(ctx, caller, req)
+}
+
+// The phone selects a workspace mode, never an arbitrary path on the
+// execution computer. Only the authenticated workspace owns these folders.
+func (entry *mobileTeam) mobileBotSetting(ctx context.Context, req team.Request) team.Reply {
+	var body object
+	if json.Unmarshal(req.Payload, &body) != nil || str(body["id"]) == "" {
+		return reply(nil, invalid("Invalid Bot settings."))
+	}
+	id := str(body["id"])
+	var found bool
+	r := entry.runtime
+	r.read(func(st *teamState) { found = st.bot(id) != nil })
+	if !found {
+		return reply(nil, refused("Unknown Bot"))
+	}
+	if req.Endpoint == "set-flags" {
+		for key, value := range body {
+			if key == "id" {
+				continue
+			}
+			if _, ok := value.(bool); !ok || (key != "pinned" && key != "hidden") {
+				return reply(nil, invalid("Invalid Bot settings."))
+			}
+		}
+		if len(body) < 2 {
+			return reply(nil, invalid("Invalid Bot settings."))
+		}
+		return entry.Service.Call(ctx, team.PhoneOwner, req)
+	}
+	if len(body) != 2 || (body["mode"] != "workspace" && body["mode"] != "bot") {
+		return reply(nil, invalid("Invalid mobile Bot folder."))
+	}
+	dir := ""
+	if body["mode"] == "bot" {
+		name := "bot-" + botFolder(id)
+		for _, component := range []string{"workspace", filepath.Join("workspace", name)} {
+			if err := entry.root.Mkdir(component, 0700); err != nil && !os.IsExist(err) {
+				return reply(nil, refused("Could not open the mobile Bot folder."))
+			}
+			info, err := entry.root.Lstat(component)
+			if err != nil || !info.IsDir() {
+				return reply(nil, refused("Could not open the mobile Bot folder."))
+			}
+		}
+		dir = filepath.Join(r.defaultWorkspaceFolder(), name)
+	}
+	_, err := r.updateBotChecked(ctx, object{"id": id, "workDir": dir}, botUpdateOptions{phoneSettings: true})
+	return reply(true, err)
 }
 
 func (l *localAgents) mobileCatalog() object {

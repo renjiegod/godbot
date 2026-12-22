@@ -973,7 +973,7 @@ function RemoteSection({ section, entries, roster, wide, selected, toggle, worki
     h(SectionBody, { collapsed }, content))
 }
 
-export function RemoteTeamSidebar({ state, selected, onSelect, dock, footer, status, onToggle, onSearch, disabledReason, wide = true }) {
+export function RemoteTeamSidebar({ state, selected, onSelect, onBotMenu, dock, footer, status, onToggle, onSearch, disabledReason, wide = true }) {
   const bots = state?.bots ?? []
   const rooms = state?.rooms ?? []
   const main = bots.find(bot => bot.id === state?.mainBotId)
@@ -1007,11 +1007,15 @@ export function RemoteTeamSidebar({ state, selected, onSelect, dock, footer, sta
       : groups.length > 0 ? workLine(groups[0].name, null, groups.length - 1)
         : background > 0 ? h(Shimmer, null, t('{count} running in the background', { count: background })) : bot.preview
     return h(BotSidebarEntry, {
-      key, bot, main: isMain, tile: isMain, wide, active: selected === key, preview,
+      key, bot, main: isMain || state.mainBotIds?.includes(bot.id), tile: isMain, wide, active: selected === key, preview,
       pinned: bot.pinned === true && !isMain,
       state: botState(working, activity?.[bot.id], false),
       label: [bot.name, isMain ? t('Main Bot') : '', bot.pinned && !isMain ? t('Pinned') : '', working ? t('Working') : ''].filter(Boolean).join(', '),
       onSelect: () => onSelect(key),
+      onContextMenu: onBotMenu && (event => {
+        event.preventDefault()
+        onBotMenu({ kind: 'bot', id: bot.id, x: event.clientX, y: event.clientY })
+      }),
     })
   }
   const entries = [

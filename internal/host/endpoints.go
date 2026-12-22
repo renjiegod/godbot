@@ -85,6 +85,25 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		return team.Failure("bot/refused", "Godbot is restarting after an update."), true
 	}
 	switch endpoint {
+	case "workbench-connector.tools", "workbench-provider-accounts", "workbench-sandbox-bot-bind", "workbench-connector-set", "workbench-phone-control":
+		if caller != team.PhoneOwner || !team.WorkbenchBotManager(ctx) || r.cfg.mobileDevice != "" {
+			return team.Failure("bot/forbidden", "Bot management is not granted on this computer."), true
+		}
+		switch endpoint {
+		case "workbench-connector.tools":
+			view, err := r.connectors.toolsView(ctx, str(body["botId"]), str(body["sessionId"]))
+			return reply(view, err), true
+		case "workbench-connector-set":
+			return reply(true, r.connectors.setBotEnabled(ctx, str(body["id"]), str(body["botId"]), yes(body["enabled"]))), true
+		case "workbench-phone-control":
+			return r.botPhonePolicy(ctx, body), true
+		case "workbench-provider-accounts":
+			view, err := r.local.providerAccounts(ctx)
+			return reply(view, err), true
+		default:
+			view, err := r.local.bindSandboxBot(ctx, body)
+			return reply(view, err), true
+		}
 	case "phone-bots", "phone-bot-update", "phone-workbench", "phone-bot-access":
 		return r.phoneBots(ctx, caller, endpoint, body), true
 	case "browser-frame", "browser-takeover", "browser-give-back", "browser-stop":
