@@ -5,10 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import * as Clipboard from 'expo-clipboard'
 import Svg, { Defs, LinearGradient, Rect, Stop, SvgXml } from 'react-native-svg'
 import { lexer, type Token, type Tokens } from 'marked'
+import { genuiBlocks } from '../../../godbot/shared/genui.js'
 import { isMermaidBlock } from '../../../godbot/shared/mermaid.js'
 import { MermaidBlock } from './mermaid.tsx'
 import { useTeam } from '../../team/context.tsx'
 import { t } from '../../ui/i18n.ts'
+import { ClockIcon } from '../../ui/icons.tsx'
 import { ImageViewer } from '../../ui/image-viewer.tsx'
 import { MONO, radius, type as typeScale, type Palette } from '../../ui/tokens.ts'
 import {
@@ -34,10 +36,14 @@ function tokensOf(text: string): Token[] {
   return tokens
 }
 
-// A message that has any block that lays out wider than its text (list, code,
-// table, heading, rule, quote, image) needs the bubble's full width to wrap inside it.
-export function hasBlockContent(text: string): boolean {
-  return text !== '' && tokensOf(text).some(token => {
+function messageBlocks(text: string, botReply: boolean, streaming = false): Token[] {
+  const blocks = tokensOf(text)
+  return botReply && text.includes('genui') ? genuiBlocks(blocks, streaming) : blocks
+}
+
+// Wide blocks, images and task cards need the bubble's full width to wrap inside it.
+export function hasBlockContent(text: string, botReply = false): boolean {
+  return text !== '' && messageBlocks(text, botReply).some(token => {
     if (token.type === 'space') return false
     if (token.type !== 'paragraph' && token.type !== 'text') return true
     const inlines = (token as { tokens?: Token[] }).tokens ?? []
@@ -54,17 +60,54 @@ export function tint(color: string, alpha: number): string {
 
 interface Ink { text: string; muted: string; line: string; fill: string; bg: string }
 
-export function Markdown({ text, p, textColor, bg, fontSize = 16, lineHeight = 25, sessionId, botId }: {
+export interface AutomationReceipt { id: string; title?: string; schedule?: string }
+
+export function Markdown({ text, p, textColor, bg, fontSize = 16, lineHeight = 25, sessionId, botId, botReply = false, streaming, automationReceipts }: {
   text: string; p: Palette; textColor: string; bg?: string; fontSize?: number; lineHeight?: number; sessionId?: string; botId?: string
+  botReply?: boolean; streaming?: boolean; automationReceipts?: AutomationReceipt[]
 }) {
-  const blocks = tokensOf(text).filter(token => token.type !== 'space')
+  const blocks = messageBlocks(text, botReply, streaming).filter(token => token.type !== 'space')
   const ink: Ink = { text: textColor, muted: tint(textColor, 0.48), line: tint(textColor, 0.14), fill: tint(textColor, 0.07), bg: bg ?? p.bubble }
   return (
     <View>
-      {blocks.map((token, index) => (
+      {blocks.map((token, index) => token.type === 'genuiAutomation' ? (
+        <AutomationCard key={index + token.id} id={token.id} p={p} first={index === 0}
+          receipt={automationReceipts?.find(item => item.id === token.id)} />
+      ) : (
         <Block key={index} token={token} p={p} ink={ink} textColor={textColor} fs={fontSize} lh={lineHeight}
           sessionId={sessionId} botId={botId} listDepth={0} first={index === 0} last={index === blocks.length - 1} />
       ))}
+    </View>
+  )
+}
+
+function AutomationCard({ id, p, first, receipt }: { id: string; p: Palette; first: boolean; receipt?: AutomationReceipt }) {
+  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle')
+  useEffect(() => {
+    if (copy !== 'copied') return
+    const timer = setTimeout(() => setCopy('idle'), 1600)
+    return () => clearTimeout(timer)
+  }, [copy])
+  const copyId = async () => {
+    try {
+      setCopy(await Clipboard.setStringAsync(id) ? 'copied' : 'failed')
+    } catch { setCopy('failed') }
+  }
+  return (
+    <View testID="genui-automation" style={{ borderWidth: 1, borderColor: p.line2, borderRadius: radius.input, backgroundColor: p.card,
+      paddingHorizontal: 12, paddingBottom: 12, marginTop: first ? 0 : 10, gap: 3 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}>
+        <ClockIcon size={18} color={p.accent} />
+        <Text style={[typeScale.small, { flex: 1, color: p.ink, fontWeight: '600' }]}>Codex · {t(receipt ? 'Scheduled task receipt' : 'Scheduled task')}</Text>
+        <Pressable accessibilityRole="button" onPress={copyId}
+          style={({ pressed }) => ({ minHeight: 44, maxWidth: '46%', justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}>
+          <Text accessibilityLiveRegion="polite" style={[typeScale.small, { color: p.accent }]}>{t(copy === 'copied' ? 'Copied' : 'Copy task ID')}</Text>
+        </Pressable>
+      </View>
+      {receipt?.title ? <Text selectable style={[typeScale.rowName, { color: p.ink }]}>{receipt.title}</Text> : null}
+      {receipt?.schedule ? <Text selectable style={[typeScale.small, { color: p.ink2 }]}>{receipt.schedule}</Text> : null}
+      <Text selectable textBreakStrategy="simple" style={[typeScale.caption, { color: p.ink2, fontFamily: MONO }]}>{id}</Text>
+      {copy === 'failed' ? <Text accessibilityRole="alert" style={[typeScale.caption, { color: p.danger }]}>{t('Copy failed. Select the text to copy it.')}</Text> : null}
     </View>
   )
 }

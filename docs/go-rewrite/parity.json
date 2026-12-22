@@ -1970,6 +1970,13 @@
       "behavior": "Owner mentions, quoted replies and scoped work take priority over smart selection. Web and Android can pin recipients or just record a message. Bot text never initiates a handoff. Explicit requests return to the requester.",
       "dataFormat": "Optional routing metadata stores the selected member IDs, reason and order on queued inputs and group history. Legacy admin auto-routing maps to smart. No relay format changes.",
       "goTask": "GB-804 checks the Web and Android group picker, delivery history, concurrent retries and paired settings in GROUP-ROUTING and PHONE-GROUP-ROUTING. E9 covers legacy routing and fallback."
+    },
+    {
+      "delta": "61196435772559e17edf510ee533440dd208dc6cf79b2b5b51515379e02c9431",
+      "contract": "Go chat rows can include automationReceipts for a visible assistant reply. Android and the Go Web workbench both recognise Codex display_automation references without requiring a new endpoint.",
+      "behavior": "Render a copyable task ID in live and saved replies. Only a matching create or update receipt from the same conversation part and turn supplies a recorded title and schedule. Preserve user text, code samples and unknown payloads.",
+      "dataFormat": "The existing tool output stores only the task ID, title and schedule for these Codex receipts. Older chats retain their original text and can render an ID-only card. The relay and legacy DSH storage are unchanged.",
+      "goTask": "GB-822 checks Codex receipt filtering, time zones and chat visibility in Go, Markdown handling on both clients and in-place Android upgrade, streaming and history replay with an isolated host and relay."
     }
   ]
 }

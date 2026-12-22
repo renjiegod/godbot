@@ -870,6 +870,36 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 .gb-markdown > :first-child { margin-top: 0; }
 .gb-markdown > :last-child { margin-bottom: 0; }
 
+.gb-genui-automation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  max-width: 380px;
+  margin: 0.65em 0;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--bt-line-2);
+  background: var(--bt-card);
+  color: var(--bt-ink);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.gb-genui-heading { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.gb-genui-heading svg { width: 18px; height: 18px; flex: none; color: var(--bt-accent); }
+.gb-genui-heading button {
+  margin-left: auto;
+  padding: 5px;
+  border: none;
+  border-radius: 6px;
+  color: var(--bt-accent);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+.gb-genui-heading button:hover { background: var(--bt-hover); }
+.gb-genui-id { font: 12px var(--ds-font-family-code); color: var(--bt-ink-2); user-select: all; }
+
 .gb-markdown p {
   margin: 0.55em 0;
 }

@@ -9,7 +9,7 @@ import { Avatar } from '../../ui/marks.tsx'
 import type { Bot, DelegatedToolsRef, ToolAgent } from '../../connection.ts'
 import { imPlatform } from '../../../godbot/shared/im-platforms.js'
 import { inkColor, radius, type as typeScale, useTheme, type Palette } from '../../ui/tokens.ts'
-import { Markdown, hasBlockContent } from './markdown.tsx'
+import { Markdown, hasBlockContent, type AutomationReceipt } from './markdown.tsx'
 import { useTeam } from '../../team/context.tsx'
 import { ViewCard } from './view.tsx'
 import { ToolCard } from './tool-card.tsx'
@@ -70,6 +70,7 @@ export interface ChatItem {
   tools?: { name: string; label?: string | null; ok?: boolean }[]
   ms?: number
   live?: boolean
+  automationReceipts?: AutomationReceipt[]
   texts?: string[]
   // Photos picked on this phone, shown from the device until the computer has them.
   localImages?: string[]
@@ -354,6 +355,8 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
   }
   const hasImages = item.imageRefs !== undefined && item.imageRefs.length > 0 && rowSessionId !== undefined
   if (bodyTexts.length === 0 && !hasImages && chips.length === 0 && fullMessageLink === null) return null
+  const reply = { botReply: true, streaming: item.live, automationReceipts: item.automationReceipts, p, textColor: p.ink, sessionId: rowSessionId, botId: authorBotId }
+  const wide = bodyTexts.some(text => hasBlockContent(text, true)) || hasImages
   // The turn this reply came from ran tools: its process opens in the member's work sheet.
   const lineWork = inRoom && showWork === true && onOpenWork !== undefined && authorBotId !== undefined && hasProcess(item.work) ? item.work : undefined
   const workLink = lineWork !== undefined ? (
@@ -365,7 +368,6 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
   // In a group each reply carries its member: avatar, name in the member's color, the
   // admin tag and the time, as the desktop's group rows do.
   if (inRoom && layout === 'bubble') {
-    const wide = bodyTexts.some(hasBlockContent) || hasImages
     return (
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginTop: 6 }}>
         <View style={{ width: 22, paddingTop: 22 }}>{author ? <Avatar bot={author} dark={dark} size={22} ring={p.main} /> : null}</View>
@@ -379,8 +381,8 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
           {bodyTexts.map((partText, bi) => {
             const last = bi === bodyTexts.length - 1
             return (
-              <View key={bi} style={[styles.bubble, { backgroundColor: p.bubble, alignSelf: hasBlockContent(partText) || (last && hasImages) ? 'stretch' : 'flex-start', maxWidth: '100%' }]}>
-                <Markdown text={partText} p={p} textColor={p.ink} bg={p.bubble} sessionId={rowSessionId} botId={authorBotId} />
+              <View key={bi} style={[styles.bubble, { backgroundColor: p.bubble, alignSelf: hasBlockContent(partText, true) || (last && hasImages) ? 'stretch' : 'flex-start', maxWidth: '100%' }]}>
+                <Markdown {...reply} text={partText} bg={p.bubble} streaming={last && item.live} />
                 {last && hasImages ? <ImageGrid refs={item.imageRefs!} sessionId={rowSessionId!} p={p} /> : null}
                 {last ? chips : null}
                 {last ? fullMessageLink : null}
@@ -402,12 +404,11 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
   const name = nameText !== null || workLink !== null
     ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2, marginLeft: 2 }}>{nameText}{workLink}</View>
     : null
-  const wide = bodyTexts.some(hasBlockContent) || hasImages
   if (layout !== 'bubble') {
     return (
       <Pressable onLongPress={longPress} style={[styles.unboxed, conversation && styles.conversationReply, { maxWidth }]}>
         {name}
-        {bodyTexts.length > 0 ? <Markdown text={bodyJoined} p={p} textColor={p.ink} bg={p.main} sessionId={rowSessionId} botId={authorBotId} /> : null}
+        {bodyTexts.length > 0 ? <Markdown {...reply} text={bodyJoined} bg={p.main} /> : null}
         {hasImages ? <ImageGrid refs={item.imageRefs!} sessionId={rowSessionId!} p={p} /> : null}
         {chips}
         {fullMessageLink}
@@ -419,7 +420,7 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
     <Pressable onLongPress={longPress} style={{ alignSelf: 'flex-start', maxWidth, width: wide ? maxWidth : undefined }}>
       {name}
       <View style={[styles.bubble, { backgroundColor: p.bubble, maxWidth: '100%' }]}>
-        {bodyTexts.length > 0 ? <Markdown text={bodyJoined} p={p} textColor={p.ink} bg={p.bubble} sessionId={rowSessionId} botId={authorBotId} /> : null}
+        {bodyTexts.length > 0 ? <Markdown {...reply} text={bodyJoined} bg={p.bubble} /> : null}
         {hasImages ? <ImageGrid refs={item.imageRefs!} sessionId={rowSessionId!} p={p} /> : null}
         {chips}
         {fullMessageLink}

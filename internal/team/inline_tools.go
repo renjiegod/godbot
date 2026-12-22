@@ -126,6 +126,24 @@ func toolBotTarget(name string, input any) string {
 	return head(strings.TrimSpace(str(data["to"])), 160)
 }
 
+// Only enrich an assistant reference with a receipt from the same visible
+// session part and turn. Do not look up model-supplied IDs across chats.
+func (v *readView) automationReceipts(part string, turn int64, text string) []any {
+	rows := v.jsonRowsOn(v.historyDB(), `SELECT json_extract(data,'$.output') FROM execution_events
+		WHERE part=? AND turn=? AND json_extract(data,'$.type')='tool'
+		AND json_extract(data,'$.name') IN ('automations.create','automations.update')
+		AND json_extract(data,'$.status')='completed' AND json_type(data,'$.output')='object'
+		ORDER BY seq DESC LIMIT 16`, part, turn)
+	var refs []any
+	for _, row := range rows {
+		id := str(row["id"])
+		if strings.HasPrefix(id, "Automation_") && strings.Contains(text, `"`+id+`"`) {
+			refs = append(refs, object{"id": id, "title": head(str(row["title"]), 160), "schedule": head(str(row["schedule"]), 240)})
+		}
+	}
+	return refs
+}
+
 func readToolGroups(events []object, turn int64, hidden func(int64) bool) map[int64]*toolReadGroup {
 	result := map[int64]*toolReadGroup{}
 	for _, event := range events {

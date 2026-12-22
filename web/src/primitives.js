@@ -1,5 +1,8 @@
 import { createElement as h, Fragment, forwardRef, memo, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Lexer } from 'marked'
+import { genuiBlocks } from '../../src/shared/genui.js'
+import { ClockIcon } from '../../src/client/team-ui/icons.js'
+import { t } from '../../src/client/team-ui/i18n.js'
 import { isMermaidBlock } from '../../src/shared/mermaid.js'
 import { MermaidPreview } from './mermaid.js'
 import { isWorkbenchPath, WorkbenchFile, WorkbenchMarkdownImages } from './workbench-images.js'
@@ -55,6 +58,23 @@ export async function writeClipboard(text) {
   area.remove()
   focused?.focus?.({ preventScroll: true })
   return copied
+}
+
+function AutomationCard({ id, receipt }) {
+  const [copy, setCopy] = useState('')
+  useEffect(() => {
+    if (copy !== 'copied') return
+    const timer = setTimeout(() => setCopy(''), 1600)
+    return () => clearTimeout(timer)
+  }, [copy])
+  const copyId = async () => setCopy(await writeClipboard(id) ? 'copied' : 'failed')
+  return h('div', { className: 'gb-genui-automation' },
+    h('div', { className: 'gb-genui-heading' }, h(ClockIcon), h('strong', null, 'Codex · ', t(receipt ? 'Scheduled task receipt' : 'Scheduled task')),
+      h('button', { type: 'button', 'aria-live': 'polite', onClick: copyId }, t(copy === 'copied' ? 'Copied' : 'Copy task ID'))),
+    receipt?.title && h('strong', null, receipt.title),
+    receipt?.schedule && h('span', null, receipt.schedule),
+    h('span', { className: 'gb-genui-id' }, id),
+    copy === 'failed' && h('span', { role: 'alert' }, t('Copy failed. Select the text to copy it.')))
 }
 
 const SAFE_URL = /^(?:https?:|mailto:|tel:|\/|\.\/|#)/iu
@@ -139,11 +159,13 @@ function renderInline(tokens, keyPrefix, workbenchImages, inLink = false) {
   })
 }
 
-function renderBlocks(tokens, labels, variant, workbenchImages, keyPrefix = 'b') {
+function renderBlocks(tokens, labels, variant, workbenchImages, keyPrefix = 'b', automationReceipts) {
   if (!Array.isArray(tokens)) return null
   return tokens.map((tok, i) => {
     const key = `${keyPrefix}-${i}`
     switch (tok.type) {
+      case 'genuiAutomation':
+        return h(AutomationCard, { key: key + tok.id, id: tok.id, receipt: automationReceipts?.find(item => item.id === tok.id) })
       case 'space':
         return null
       case 'heading': {
@@ -189,11 +211,14 @@ function renderBlocks(tokens, labels, variant, workbenchImages, keyPrefix = 'b')
   })
 }
 
-export const MarkdownText = memo(function MarkdownText({ text, streaming = false, labels, variant = 'default', fileMentions }) {
+export const MarkdownText = memo(function MarkdownText({ text, streaming = false, labels, variant = 'default', fileMentions, botReply, automationReceipts }) {
   const source = String(text ?? '')
   const workbenchImages = useContext(WorkbenchMarkdownImages)
-  const tokens = useMemo(() => lexMarkdown(source, !streaming), [source, streaming])
-  const blocks = useMemo(() => renderBlocks(tokens, labels, variant, workbenchImages), [tokens, labels, variant, fileMentions, workbenchImages])
+  const tokens = useMemo(() => {
+    const parsed = lexMarkdown(source, !streaming)
+    return botReply && source.includes('genui') ? genuiBlocks(parsed, streaming) : parsed
+  }, [source, streaming, botReply])
+  const blocks = useMemo(() => renderBlocks(tokens, labels, variant, workbenchImages, 'b', automationReceipts), [tokens, labels, variant, fileMentions, workbenchImages, automationReceipts])
   return h('div', {
     className: 'gb-markdown _markdown',
     'data-variant': variant,

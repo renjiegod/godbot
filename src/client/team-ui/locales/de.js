@@ -1495,6 +1495,8 @@ export const DE = {
   'Reference a chat': 'Chat referenzieren',
   'Chat with {name}': 'Chat mit {name}',
   'Scheduled task': 'Geplante Aufgabe',
+  'Copy task ID': 'Aufgaben-ID kopieren',
+  'Scheduled task receipt': 'Bestätigung der geplanten Aufgabe',
   'Open the scheduled tasks of this chat': 'Geplante Aufgaben dieses Chats öffnen',
   'Send to': 'Senden an',
   'Scheduled task: {text}': 'Geplante Aufgabe: {text}',

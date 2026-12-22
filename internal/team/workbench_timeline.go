@@ -165,7 +165,7 @@ func workbenchChatRow(item object, part string, full bool, publicText func(strin
 			row["targetSessionId"] = item["targetSessionId"]
 		}
 		if full {
-			for _, key := range []string{"requestId", "via", "duration", "length", "restart"} {
+			for _, key := range []string{"requestId", "via", "duration", "length", "restart", "automationReceipts"} {
 				copyWorkbenchValue(row, item, key, publicText)
 			}
 			addWorkbenchMessageRefs(row, item, part)

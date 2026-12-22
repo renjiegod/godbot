@@ -1465,6 +1465,8 @@ export const JA = {
   "Reference a chat": "チャットを参照",
   "Chat with {name}": "{name} とのチャット",
   "Scheduled task": "定期タスク",
+  "Copy task ID": "タスク ID をコピー",
+  "Scheduled task receipt": "定期タスクの記録",
   "Open the scheduled tasks of this chat": "このチャットの定期タスクを開く",
   "Send to": "送信先",
   "Scheduled task: {text}": "定期タスク: {text}",

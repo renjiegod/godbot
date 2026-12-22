@@ -59,6 +59,7 @@ function sameStringList(a, b) {
 
 function sameBubblesProps(prev, next) {
   return prev.nativeReport === next.nativeReport
+    && prev.automationReceipts === next.automationReceipts
     && sameStringList(prev.texts, next.texts)
     && prev.roster === next.roster
     && prev.selfId === next.selfId
@@ -82,7 +83,7 @@ function sameBubblesProps(prev, next) {
 // `fold`: past what a bubble folds (fold.js); `whole`: the last text is only the start
 // of its message (see useFold). `time` marks the bubbles' message below them; a caller
 // whose own head already shows one (the flat speaker line, the group name row) leaves it unset.
-export const Bubbles = memo(function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact' }) {
+export const Bubbles = memo(function Bubbles({ nativeReport, texts, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = 'compact', automationReceipts }) {
   const onClick = useCallback((event) => {
     const target = mentionTarget(event)
     if (target === null) return
@@ -98,7 +99,7 @@ export const Bubbles = memo(function Bubbles({ nativeReport, texts, roster, self
   const rows = cleaned.flatMap((text, index) => {
     const last = index === cleaned.length - 1
     return [...(processBefore?.get(index) ?? []), h(Bubble, {
-      key: index, text, index, roster, selfId, actions, sessionId, msgKey, mentions, nativeReport, variant,
+      key: index, text, index, roster, selfId, actions, sessionId, msgKey, mentions, nativeReport, variant, automationReceipts,
       fold: nativeReport ? NO_FOLD : fold, textInteractionSource,
       picked: msgKey ? reactions?.[index] ?? EMPTY_PICKED : EMPTY_PICKED,
       live: streaming && last,
@@ -143,7 +144,7 @@ const foldArea = (body, code, codeHead, actions) => (code === undefined ? body
     h('pre', { className: 'bt-fold-pre' }, h('code', null, codeHead)),
     h(FoldCodeCopy, { code, actions })))
 
-const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
+const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant, automationReceipts }) {
   const { shown, folded, control, code, codeHead } = useFold(text, { limit: fold, whole, live })
   const key = msgKey ? `${msgKey}:${index}` : undefined
   // Match the full remote name before a shorter local name. Remote members
@@ -154,7 +155,7 @@ const Bubble = memo(function Bubble({ nativeReport, text, index, roster, selfId,
     [nativeReport, shown, roster.bots, remote, selfId],
   )
   const body = nativeReport ? actions.godbot.renderReport(nativeReport, text, roster.byId[selfId], sessionId)
-    : shown === '' ? null : h(MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions })
+    : shown === '' ? null : h(MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions, botReply: true, automationReceipts })
   const row = useRef(null)
   // Touch has no hover: a tap on the bubble opens its tools, a tap elsewhere
   // closes them. Interactive targets keep their own meaning.
@@ -785,7 +786,7 @@ export function renderChatRows({ items, sessionId, roster, actions, useUi, clock
   for (const item of items) {
     const last = rows.at(-1)
     // Keep each linked file with its own message when joining adjacent replies.
-    if (item.kind === 'bot' && last?.kind === 'bot' && !item.filePart && !last.filePart && item.nativeReport === last.nativeReport) {
+    if (item.kind === 'bot' && last?.kind === 'bot' && !item.filePart && !last.filePart && !item.automationReceipts && !last.automationReceipts && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text)
       last.end = item.time
       last.live = item.live
@@ -821,7 +822,7 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
     case 'view': return h(WidgetCell, { key, sessionId, callId: row.callId, args: { text: name => name === 'title' ? row.title : undefined, value: name => name === 'view' ? row.view : undefined }, done: true, isError: false, roster, actions })
     case 'bot': {
       const messageId = row.filePart ? row.timelineId ?? key : row.time
-      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${messageId}` : undefined, useUi, streaming: row.live, fold: FOLD_HUGE, textInteractionSource: true })
+      const bubbles = h(Bubbles, { key, nativeReport: row.nativeReport, texts: row.texts, roster, selfId, actions, sessionId: useUi ? sessionId : undefined, msgKey: useUi ? `${sessionId}:${messageId}` : undefined, useUi, streaming: row.live, fold: FOLD_HUGE, textInteractionSource: true, automationReceipts: row.automationReceipts })
       const speaker = layoutOf(roster.prefs) === 'flat' ? roster.byId[selfId] : undefined
       return speaker ? h(Fragment, { key }, h(SpeakerHead, { bot: speaker, time: row.time }), bubbles) : bubbles
     }

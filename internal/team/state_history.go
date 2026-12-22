@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -110,6 +111,21 @@ func botStateFiles(v *readView, ws *workspace) (cards, chats object) {
 	return cards, chats
 }
 
+// The sidebar and paired workbenches truncate preview text before Markdown
+// rendering. Remove complete Codex task envelopes here, never from the message.
+var taskEnvelope = regexp.MustCompile(`\x{e200}genui\x{e202}\s*\{\s*"display_automation"\s*:\s*\{\s*"automation_id"\s*:\s*"Automation_[A-Za-z0-9_-]{1,128}"\s*\}\s*\}\s*\x{e201}`)
+
+func assistantPreview(text string) string {
+	if !strings.Contains(text, "\ue200genui\ue202") {
+		return text
+	}
+	preview := strings.TrimSpace(taskEnvelope.ReplaceAllString(text, " "))
+	if preview == "" {
+		return "⏰ Codex"
+	}
+	return preview
+}
+
 func (v *readView) tail(sessionID, botID string) (time int64, text string) {
 	before := int64(math.MaxInt64)
 	for range 10 {
@@ -120,6 +136,9 @@ func (v *readView) tail(sessionID, botID string) (time int64, text string) {
 			switch str(item["kind"]) {
 			case "bot", "user", "answer", "post", "view":
 				text := firstString(item["text"], item["title"], strings.Join(stringsOf(item["texts"]), " "))
+				if item["kind"] == "bot" || item["kind"] == "post" {
+					text = assistantPreview(text)
+				}
 				return number(item["time"]), strings.Join(strings.Fields(text), " ")
 			}
 		}

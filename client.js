@@ -1733,6 +1733,8 @@ var init_ja = __esm({
       "Reference a chat": "チャットを参照",
       "Chat with {name}": "{name} とのチャット",
       "Scheduled task": "定期タスク",
+      "Copy task ID": "タスク ID をコピー",
+      "Scheduled task receipt": "定期タスクの記録",
       "Open the scheduled tasks of this chat": "このチャットの定期タスクを開く",
       "Send to": "送信先",
       "Scheduled task: {text}": "定期タスク: {text}",
@@ -4331,6 +4333,8 @@ var init_ko = __esm({
       "Reference a chat": "대화 참조",
       "Chat with {name}": "{name}와(과)의 대화",
       "Scheduled task": "예약 작업",
+      "Copy task ID": "작업 ID 복사",
+      "Scheduled task receipt": "예약 작업 기록",
       "Open the scheduled tasks of this chat": "이 대화의 예약 작업 열기",
       "Send to": "받는 대상",
       "Scheduled task: {text}": "예약 작업: {text}",
@@ -6934,6 +6938,8 @@ var init_es = __esm({
       "Reference a chat": "Referenciar un chat",
       "Chat with {name}": "Chat con {name}",
       "Scheduled task": "Tarea programada",
+      "Copy task ID": "Copiar ID de tarea",
+      "Scheduled task receipt": "Registro de la tarea programada",
       "Open the scheduled tasks of this chat": "Abrir las tareas programadas de este chat",
       "Send to": "Enviar a",
       "Scheduled task: {text}": "Tarea programada: {text}",
@@ -9497,6 +9503,8 @@ var init_fr = __esm({
       "Reference a chat": "Référencer une discussion",
       "Chat with {name}": "Discussion avec {name}",
       "Scheduled task": "Tâche planifiée",
+      "Copy task ID": "Copier l’ID de la tâche",
+      "Scheduled task receipt": "Récapitulatif de la tâche planifiée",
       "Open the scheduled tasks of this chat": "Ouvrir les tâches planifiées de cette conversation",
       "Send to": "Envoyer à",
       "Scheduled task: {text}": "Tâche planifiée : {text}",
@@ -12095,6 +12103,8 @@ var init_de = __esm({
       "Reference a chat": "Chat referenzieren",
       "Chat with {name}": "Chat mit {name}",
       "Scheduled task": "Geplante Aufgabe",
+      "Copy task ID": "Aufgaben-ID kopieren",
+      "Scheduled task receipt": "Bestätigung der geplanten Aufgabe",
       "Open the scheduled tasks of this chat": "Geplante Aufgaben dieses Chats öffnen",
       "Send to": "Senden an",
       "Scheduled task: {text}": "Geplante Aufgabe: {text}",
@@ -15780,6 +15790,8 @@ var init_i18n = __esm({
       "Reference a chat": "引用对话",
       "Chat with {name}": "与 {name} 的对话",
       "Scheduled task": "定时任务",
+      "Copy task ID": "复制任务 ID",
+      "Scheduled task receipt": "定时任务回执",
       "Conversation schedules": "会话定时任务",
       "No scheduled tasks in this conversation.": "这个会话还没有定时任务。",
       "Update Godbot on the computer to edit scheduled tasks.": "请更新电脑上的 Godbot，以编辑定时任务。",
@@ -58287,9 +58299,9 @@ function sameStringList(a3, b2) {
   return true;
 }
 function sameBubblesProps(prev, next) {
-  return prev.nativeReport === next.nativeReport && sameStringList(prev.texts, next.texts) && prev.roster === next.roster && prev.selfId === next.selfId && prev.actions === next.actions && prev.streaming === next.streaming && prev.sessionId === next.sessionId && prev.msgKey === next.msgKey && prev.useUi === next.useUi && prev.lead === next.lead && prev.mentions === next.mentions && prev.fold === next.fold && prev.whole === next.whole && prev.time === next.time && prev.textInteractionSource === next.textInteractionSource && prev.processBefore === next.processBefore && prev.variant === next.variant;
+  return prev.nativeReport === next.nativeReport && prev.automationReceipts === next.automationReceipts && sameStringList(prev.texts, next.texts) && prev.roster === next.roster && prev.selfId === next.selfId && prev.actions === next.actions && prev.streaming === next.streaming && prev.sessionId === next.sessionId && prev.msgKey === next.msgKey && prev.useUi === next.useUi && prev.lead === next.lead && prev.mentions === next.mentions && prev.fold === next.fold && prev.whole === next.whole && prev.time === next.time && prev.textInteractionSource === next.textInteractionSource && prev.processBefore === next.processBefore && prev.variant === next.variant;
 }
-var Bubbles = memo2(function Bubbles2({ nativeReport, texts: texts2, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = "compact" }) {
+var Bubbles = memo2(function Bubbles2({ nativeReport, texts: texts2, roster, selfId, actions, streaming, sessionId, msgKey, useUi, lead, mentions, fold = FOLD_AT, whole, time, textInteractionSource, processBefore, variant = "compact", automationReceipts }) {
   const onClick = (0, import_react45.useCallback)((event) => {
     const target = mentionTarget(event);
     if (target === null) return;
@@ -58316,6 +58328,7 @@ var Bubbles = memo2(function Bubbles2({ nativeReport, texts: texts2, roster, sel
       mentions,
       nativeReport,
       variant,
+      automationReceipts,
       fold: nativeReport ? NO_FOLD : fold,
       textInteractionSource,
       picked: msgKey ? reactions?.[index] ?? EMPTY_PICKED : EMPTY_PICKED,
@@ -58358,7 +58371,7 @@ var foldArea = (body, code, codeHead, actions) => code === void 0 ? body : (0, i
   (0, import_react45.createElement)("pre", { className: "bt-fold-pre" }, (0, import_react45.createElement)("code", null, codeHead)),
   (0, import_react45.createElement)(FoldCodeCopy, { code, actions })
 );
-var Bubble = memo2(function Bubble2({ nativeReport, text: text2, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant }) {
+var Bubble = memo2(function Bubble2({ nativeReport, text: text2, index, roster, selfId, actions, sessionId, msgKey, mentions, fold, picked, live, lead, whole, textInteractionSource, variant, automationReceipts }) {
   const { shown, folded, control, code, codeHead } = useFold(text2, { limit: fold, whole, live });
   const key = msgKey ? `${msgKey}:${index}` : void 0;
   const remote = roster.roomsById?.[sessionId]?.remoteMembers;
@@ -58366,7 +58379,7 @@ var Bubble = memo2(function Bubble2({ nativeReport, text: text2, index, roster, 
     () => nativeReport || shown === "" ? "" : linkMentions(shown, remote ? [...roster.bots, ...Object.values(remote)] : roster.bots, selfId),
     [nativeReport, shown, roster.bots, remote, selfId]
   );
-  const body = nativeReport ? actions.godbot.renderReport(nativeReport, text2, roster.byId[selfId], sessionId) : shown === "" ? null : (0, import_react45.createElement)(import_godbot_client_primitives4.MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions });
+  const body = nativeReport ? actions.godbot.renderReport(nativeReport, text2, roster.byId[selfId], sessionId) : shown === "" ? null : (0, import_react45.createElement)(import_godbot_client_primitives4.MarkdownText, { text: linkedText, streaming: live, labels: mdLabels(), variant, fileMentions: mentions, botReply: true, automationReceipts });
   const row2 = (0, import_react45.useRef)(null);
   const [toolsOpen, setToolsOpen] = (0, import_react45.useState)(false);
   useDismiss(toolsOpen, () => setToolsOpen(false), [row2]);
@@ -59022,7 +59035,7 @@ function renderChatRows({ items, sessionId, roster, actions, useUi, clock: clock
   const rows2 = [];
   for (const item of items) {
     const last = rows2.at(-1);
-    if (item.kind === "bot" && last?.kind === "bot" && !item.filePart && !last.filePart && item.nativeReport === last.nativeReport) {
+    if (item.kind === "bot" && last?.kind === "bot" && !item.filePart && !last.filePart && !item.automationReceipts && !last.automationReceipts && item.nativeReport === last.nativeReport) {
       last.texts.push(item.text);
       last.end = item.time;
       last.live = item.live;
@@ -59058,7 +59071,7 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
       return (0, import_react45.createElement)(WidgetCell, { key, sessionId, callId: row2.callId, args: { text: (name) => name === "title" ? row2.title : void 0, value: (name) => name === "view" ? row2.view : void 0 }, done: true, isError: false, roster, actions });
     case "bot": {
       const messageId = row2.filePart ? row2.timelineId ?? key : row2.time;
-      const bubbles = (0, import_react45.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${messageId}` : void 0, useUi, streaming: row2.live, fold: FOLD_HUGE, textInteractionSource: true });
+      const bubbles = (0, import_react45.createElement)(Bubbles, { key, nativeReport: row2.nativeReport, texts: row2.texts, roster, selfId, actions, sessionId: useUi ? sessionId : void 0, msgKey: useUi ? `${sessionId}:${messageId}` : void 0, useUi, streaming: row2.live, fold: FOLD_HUGE, textInteractionSource: true, automationReceipts: row2.automationReceipts });
       const speaker = layoutOf(roster.prefs) === "flat" ? roster.byId[selfId] : void 0;
       return speaker ? (0, import_react45.createElement)(import_react45.Fragment, { key }, (0, import_react45.createElement)(SpeakerHead, { bot: speaker, time: row2.time }), bubbles) : bubbles;
     }
