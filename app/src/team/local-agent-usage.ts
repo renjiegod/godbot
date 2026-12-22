@@ -136,8 +136,8 @@ export function quotaWindowLabel(source: string, window: Window, t: (key: string
 
 export function quotaMeter(window: Window) {
   if (window.disabled) return null
-  const valid = (value: number | null): value is number => typeof value === 'number' && value >= 0 && value <= 100
-  if (valid(window.remainingPercent)) return { remaining: true, value: window.remainingPercent }
+  const valid = (value: number | null): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100
   if (valid(window.usedPercent)) return { remaining: false, value: window.usedPercent }
+  if (valid(window.remainingPercent)) return { remaining: true, value: window.remainingPercent }
   return null
 }
