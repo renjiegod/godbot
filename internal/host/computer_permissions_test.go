@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -16,11 +17,15 @@ import (
 type fixtureDesktopPermissions struct {
 	testComputerService
 	probes, requests, opens int
+	probeErr                error
 	last                    computer.DesktopPermission
 }
 
 func (p *fixtureDesktopPermissions) DesktopPermissionStatus(context.Context) (computer.NativeDesktopPermissions, error) {
 	p.probes++
+	if p.probeErr != nil {
+		return computer.NativeDesktopPermissions{}, p.probeErr
+	}
 	return computer.NativeDesktopPermissions{Console: "unlocked", Accessibility: true}, nil
 }
 
@@ -34,6 +39,35 @@ func (p *fixtureDesktopPermissions) DesktopOpenPermissionSettings(_ context.Cont
 	p.opens++
 	p.last = permission
 	return true, nil
+}
+
+func TestBotDetailsKeepsUnavailableComputerProviderStatus(t *testing.T) {
+	provider := &fixtureDesktopPermissions{probeErr: errors.New("permission probe unavailable")}
+	r := &Runtime{cfg: Config{ComputerService: provider}}
+	check := func(want string) {
+		t.Helper()
+		for _, endpoint := range []string{"computer-system-status", "computer-provider-retry"} {
+			result := r.desktopPermissionEndpoint(t.Context(), team.BrowserOwner, endpoint, nil)
+			if !result.OK || result.Value == nil {
+				t.Fatalf("%s: %v", endpoint, result.Error)
+			}
+			if got := obj(obj(*result.Value)["provider"])["state"]; got != want {
+				t.Errorf("%s replaced %s with %v", endpoint, want, got)
+			}
+		}
+	}
+	// The team roster knows the desktop app is absent or unsupported.
+	check(r.ComputerProviderState())
+	// When a configured companion passed its availability check, a real
+	// permissions probe failure must still be visible in the drawer.
+	r.cfg.ComputerService = &struct {
+		*fixtureDesktopPermissions
+		botWindowObserver
+	}{provider, &fixtureWindowObserver{}}
+	check("error")
+	if provider.requests+provider.opens != 0 {
+		t.Fatal("reading the provider status requested desktop access")
+	}
 }
 
 func TestComputerPermissionEndpointsRequireAuthenticatedProfileBrowser(t *testing.T) {

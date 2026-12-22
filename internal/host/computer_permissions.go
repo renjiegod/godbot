@@ -50,7 +50,11 @@ func (r *Runtime) desktopPermissionEndpoint(ctx context.Context, caller team.Cal
 		}
 		status, err := provider.DesktopPermissionStatus(ctx)
 		if err != nil {
-			view["provider"] = object{"state": "error"}
+			// A missing or unsupported companion also fails this probe. Keep
+			// the precise status already shown in the Bot details drawer.
+			if state == "loading" {
+				view["provider"] = object{"state": "error"}
+			}
 			return team.Success(view)
 		}
 		view["accessibility"], view["screenRecording"] = status.Accessibility, status.ScreenRecording
