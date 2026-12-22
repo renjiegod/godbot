@@ -26,6 +26,15 @@ func TestMessageFeedItemsMatchFrozenShape(t *testing.T) {
 			`[{"kind":"event","role":"request","seq":7,"time":125,"name":"Lead","botId":"lead","roomId":null,"workItemId":"GB-1"}]`, true},
 		{"handoff stays invisible", session.TypeUserMessage,
 			`{"source":{"kind":"bot","role":"request","handoff":true},"content":[{"type":"text","text":"internal handoff"}]}`, `null`, false},
+		{"scheduled reminder projects as schedule event", session.TypeUserMessage,
+			`{"source":{"kind":"schedule","workItemId":"GB-2"},"content":[{"type":"text","text":"[SCHEDULE REMINDER]\nThis is a scheduled message from the user\nschedule_id_json: \"s1\"\nreminder_prompt_json: \"Check release\""}]}`,
+			`[{"kind":"event","role":"schedule","seq":7,"time":125,"text":"Check release","workItemId":"GB-2"}]`, false},
+		{"scheduled reminder batch joins prompts", session.TypeUserMessage,
+			`{"source":{"kind":"schedule"},"content":[{"type":"text","text":"[SCHEDULE REMINDER BATCH]\nThis is a scheduled message from the user\nreminders_json: [{\"reminder_prompt\":\"Morning check\"},{\"reminder_prompt\":\"Evening check\"}]"}]}`,
+			`[{"kind":"event","role":"schedule","seq":7,"time":125,"text":"Morning check · Evening check"}]`, false},
+		{"schedule change notice stays invisible", session.TypeUserMessage,
+			`{"source":{"kind":"schedule"},"content":[{"type":"text","text":"[SCHEDULE CHANGE]\nA scheduled task involving this session was changed outside this session.\nchange: created"}]}`,
+			`null`, false},
 		{"question answer", session.TypeUserMessage,
 			`{"source":{"kind":"user-question-reply"},"content":[{"type":"text","text":"{\"kind\":\"answer_to_pending_question\",\"questions\":[{\"id\":\"q1\",\"question\":\"Continue?\"}],\"answers\":[{\"id\":\"q1\",\"selected\":[\"Yes\"]}]}"}]}`,
 			`[{"kind":"answer","seq":7,"time":125,"questions":[{"id":"q1","question":"Continue?"}],"answers":[{"id":"q1","selected":["Yes"]}]}]`, false},
@@ -45,5 +54,31 @@ func TestMessageFeedItemsMatchFrozenShape(t *testing.T) {
 				t.Fatalf("payload\n got %s\nwant %s", encoded, fixture.want)
 			}
 		})
+	}
+}
+
+func TestRoomInputFiltersScheduleChangeNotice(t *testing.T) {
+	reminder := roomInput(object{
+		"seq":  int64(10),
+		"time": int64(200),
+		"data": object{
+			"source":  object{"kind": "schedule", "workItemId": "GB-3"},
+			"content": []any{object{"type": "text", "text": "[SCHEDULE REMINDER]\nreminder_prompt_json: \"Daily sync\""}},
+		},
+	}, "room-part")
+	want := object{"id": "10", "time": int64(200), "kind": "event", "event": "schedule", "text": "Daily sync", "workItemId": "GB-3"}
+	if !reflect.DeepEqual(reminder, want) {
+		t.Fatalf("reminder\n got %#v\nwant %#v", reminder, want)
+	}
+	change := roomInput(object{
+		"seq":  int64(11),
+		"time": int64(201),
+		"data": object{
+			"source":  object{"kind": "schedule"},
+			"content": []any{object{"type": "text", "text": "[SCHEDULE CHANGE]\nA scheduled task involving this session was changed outside this session."}},
+		},
+	}, "room-part")
+	if change != nil {
+		t.Fatalf("schedule change notice should stay invisible, got %#v", change)
 	}
 }

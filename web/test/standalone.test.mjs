@@ -139,6 +139,36 @@ test('rendered row identities survive prepends and appends in Bot and group chat
   assert.equal(new Set(roomAfter).size, roomAfter.length)
 })
 
+test('schedule event rows render as scheduled tasks instead of a Bot message in Bot and group chats', () => {
+  const props = { sessionId: 'part-1', roster: { byId: {}, roomsById: {}, prefs: {} }, actions: {} }
+  const longPrompt = 'a'.repeat(90)
+  const botHtml = renderToStaticMarkup(h('div', null, renderChatRows({
+    ...props,
+    items: [
+      { kind: 'event', role: 'schedule', text: 'Morning check', seq: 1, time: 1000 },
+      { kind: 'event', role: 'schedule', text: longPrompt, seq: 2, time: 1001 },
+      { kind: 'event', role: 'schedule', text: '', seq: 3, time: 1002 },
+    ],
+  })))
+  assert.equal(botHtml.includes('Scheduled task: Morning check'), true)
+  assert.equal(botHtml.includes(`Scheduled task: ${'a'.repeat(79)}…`), true)
+  assert.equal(botHtml.includes('Routine started'), true)
+  assert.equal(botHtml.includes('Message from'), false)
+  assert.equal(botHtml.includes('a Bot'), false)
+
+  const roomHtml = renderToStaticMarkup(h('div', null, renderRoomRows({
+    ...props,
+    items: [
+      { kind: 'event', event: 'schedule', text: 'Daily sync', id: '1', time: 1000 },
+      { kind: 'event', event: 'schedule', text: '', id: '2', time: 1001 },
+    ],
+  })))
+  assert.equal(roomHtml.includes('Scheduled task: Daily sync'), true)
+  assert.equal(roomHtml.includes('Routine started'), true)
+  assert.equal(roomHtml.includes('Message from'), false)
+  assert.equal(roomHtml.includes('a Bot'), false)
+})
+
 test('paired conversations pass the target timeline unmodified to the shared session view', async () => {
   const timeline = { timeline: true, items: [
     { kind: 'bot', text: 'First update' }, { kind: 'tool', toolId: 'call-a', turn: 4 },

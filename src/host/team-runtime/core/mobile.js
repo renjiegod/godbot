@@ -148,7 +148,9 @@ export function roomItems(events, rowsOf = () => []) {
         const imageRefs = imageBlocks.map(block => ({ attachmentId: block.attachment.attachmentId, mime: mediaOf(block.attachment), name: block.attachment.name }))
         items.push({ id: `${seq}`, kind: 'user', text: textOf(content), ...(imageBlocks.length > 0 ? { images: imageBlocks.length, imageRefs } : {}), time: event.time ?? null })
       } else if (source?.kind === 'schedule') {
-        items.push({ id: `${seq}`, kind: 'event', event: 'schedule', text: reminderText(textOf(content)), ...(source.workItemId ? { workItemId: source.workItemId } : {}), time: event.time ?? null })
+        const text = textOf(content)
+        if (/^\[SCHEDULE CHANGE\](?:\r?\n|$)/.test(text)) continue
+        items.push({ id: `${seq}`, kind: 'event', event: 'schedule', text: reminderText(text), ...(source.workItemId ? { workItemId: source.workItemId } : {}), time: event.time ?? null })
       } else if (source?.kind === SOURCE_KIND && source.role === 'post') {
         // A post a running round logged shows inside that round; a member's late failure,
         // picked-up work, stopped work or finished work is an event of the round it opens.

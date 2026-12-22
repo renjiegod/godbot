@@ -59134,6 +59134,12 @@ function chatRow(row2, key, { sessionId, selfId, roster, actions, useUi, onBtwDe
         }, label2, " ↗") : label2);
       }
       if (row2.role === "background") return (0, import_react45.createElement)("div", { key, className: "bt-event" }, t("A background task reported back"));
+      if (row2.role === "schedule" || row2.event === "schedule") {
+        const raw = typeof row2.text === "string" ? row2.text.trim() : "";
+        const chars = Array.from(raw);
+        const text2 = chars.length > 80 ? `${chars.slice(0, 79).join("")}…` : raw;
+        return (0, import_react45.createElement)("div", { key, className: "bt-event" }, text2 ? t("Scheduled task: {text}", { text: text2 }) : t("Routine started"));
+      }
       if (row2.role === "report") return (0, import_react45.createElement)(GroupEvent, { key, prefix: t("Replies from"), room: roster.roomsById[row2.roomId], name: t("a group chat"), roster, actions });
       const other = roster.byId[row2.botId] ?? { id: row2.botId, name: row2.name ?? t("a Bot"), color: "gray" };
       if (row2.role === "message-failed") return (0, import_react45.createElement)("div", { key, className: "bt-event" }, t("Couldn't message {name}", { name: other.name }));
@@ -59236,9 +59242,12 @@ function TriggerCell({ node, sessionId, useRoster, useSessions, useTurnClock, us
       });
     }
     if (source.kind === "schedule") {
-      const prompts = reminderPrompts(contentText(data.content));
+      const textContent = contentText(data.content);
+      if (/^\[SCHEDULE CHANGE\](?:\r?\n|$)/.test(textContent)) return null;
+      const prompts = reminderPrompts(textContent);
       const raw = prompts.join(" · ");
-      const text2 = raw.length > 80 ? `${raw.slice(0, 79)}…` : raw;
+      const chars = Array.from(raw);
+      const text2 = chars.length > 80 ? `${chars.slice(0, 79).join("")}…` : raw;
       return (0, import_react45.createElement)("div", { className: "bt-event" }, prompts.length > 0 ? t("Scheduled task: {text}", { text: text2 }) : t("Routine started"));
     }
     if (source.kind === "user-question-reply" || source.kind === "goal") return null;

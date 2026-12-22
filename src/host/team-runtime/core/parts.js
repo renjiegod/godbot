@@ -2000,7 +2000,9 @@ export function install(rt) {
         stamp(event, { kind: 'event', role: source.role, botId: source.senderSessionId ?? null, name: source.senderName ?? null, roomId: source.roomId ?? null,
           ...(delegatedTools ? { delegatedTools } : {}), ...(workItemId ? { workItemId } : {}), time: event.time })
       } else if (source?.kind === 'schedule') {
-        const prompts = reminderPrompts(textOf(event.data.content))
+        const text = textOf(event.data.content)
+        if (/^\[SCHEDULE CHANGE\](?:\r?\n|$)/.test(text)) continue
+        const prompts = reminderPrompts(text)
         const workItemId = source.workItemId ?? rt.workTracking?.messageWorkId(partId, event.data)
         stamp(event, { kind: 'event', role: 'schedule', text: prompts.join(' · ').slice(0, 120), ...(workItemId ? { workItemId } : {}), time: event.time })
       }

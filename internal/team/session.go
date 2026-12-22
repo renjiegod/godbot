@@ -714,6 +714,9 @@ func projectUser(data object) object {
 			return item
 		}
 	case "schedule":
+		if isScheduleChange(text) {
+			return nil
+		}
 		item := object{"kind": "event", "role": "schedule", "text": head(roomReminder(text), 120)}
 		if work := source["workItemId"]; work != nil {
 			item["workItemId"] = work

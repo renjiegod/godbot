@@ -26,6 +26,10 @@ func roomWork(source object) object {
 	return out
 }
 
+func isScheduleChange(text string) bool {
+	return text == "[SCHEDULE CHANGE]" || strings.HasPrefix(text, "[SCHEDULE CHANGE]\n") || strings.HasPrefix(text, "[SCHEDULE CHANGE]\r\n")
+}
+
 func roomReminder(text string) string {
 	values := []string{}
 	for line := range strings.SplitSeq(text, "\n") {
@@ -81,6 +85,9 @@ func roomInput(event object, partID string) object {
 		}
 		addUserFileRefs(item, data["content"])
 	case "schedule":
+		if isScheduleChange(text) {
+			return nil
+		}
 		item["kind"], item["event"], item["text"] = "event", "schedule", roomReminder(text)
 		if id := source["workItemId"]; id != nil {
 			item["workItemId"] = id
