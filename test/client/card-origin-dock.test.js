@@ -127,3 +127,23 @@ test('the conversation that asked shows its own card with no line', () => {
   find(byId['s-here'], node => node.props?.className === 'bt-card-origin-open').props.onClick()
   assert.deepEqual(opened, [['bot', 'cur']])
 })
+
+test('a live background conversation shows pending secret cards while archived parts do not', () => {
+  const { cards, opened } = docked(SecretDock, 'bg2', bot)
+  const byId = Object.fromEntries(cards.map(card => [card.request, card.line]))
+  assert.deepEqual(Object.keys(byId).sort(), ['s-bg', 's-here', 's-old'])
+  assert.equal(byId['s-bg'], null, 'asked in the viewed background conversation')
+  assert.match(text(byId['s-here']), /Asked in “GB-92 release downloads”/)
+  find(byId['s-here'], node => node.props?.className === 'bt-card-origin-open').props.onClick()
+  assert.deepEqual(opened, [['bot', 'cur']])
+
+  const roster = rosterOf(bot)
+  const archived = SecretDock({
+    sessionId: 'old',
+    useRoster: pick => pick(roster),
+    useCards: pick => pick({}),
+    useHeldCards: pick => pick({}),
+    actions: { openPart() {}, reportError() {} },
+  })
+  assert.equal(archived, null, 'archived part does not mount the secret dock')
+})

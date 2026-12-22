@@ -93,6 +93,7 @@ export function SecretCard({ sessionId, bot, request, roster, actions, inline = 
   const hold = useDockHold(sessionId, 'secret', request.id, actions, inline)
   const noteId = useId()
   const secret = (roster.secrets ?? []).find(entry => entry.name === request.name)
+  const savedScope = request.savedScope ?? secret?.scope
   const run = (make) => {
     if (busyRef.current) return undefined
     hold()
@@ -118,7 +119,7 @@ export function SecretCard({ sessionId, bot, request, roster, actions, inline = 
       name: request.name,
       onClose: busy ? undefined : cancel,
     }),
-    request.kind === 'allow' ? h('div', { className: 'bt-secret-saved' }, h(KeyIcon), t('Saved for {scope}', { scope: scopeLabel(secret?.scope, roster) })) : null,
+    request.kind === 'allow' ? h('div', { className: 'bt-secret-saved' }, h(KeyIcon), t('Saved for {scope}', { scope: scopeLabel(savedScope, roster) })) : null,
     filling ? h('div', { className: 'bt-secret-body' },
       h('label', { className: 'bt-q-field bt-secret-field' }, h(MaskedInput, { value, onChange: next => { hold(); setValue(next) }, onEnter: save, label: t('Value of {name}', { name: request.name }), autoFocus: replacing })),
       request.kind === 'fill' ? h(ScopeSwitch, { value: scope, onChange: next => { hold(); setScope(next) }, bot }) : null) : null,
@@ -188,6 +189,10 @@ export function CardOrigin({ bot, roster, request, sessionId, actions }) {
       : null)
 }
 
+const isLivePart = (bot, sessionId) => currentPart(bot) === sessionId
+  || (bot.openParts ?? []).some(part => part.sessionId === sessionId)
+  || (bot.conversations ?? []).some(row => row.background && row.head === sessionId)
+
 // A card whose call the transcript does not draw (an earlier part of the chat, a
 // hidden turn, a call outside the loaded history, another conversation of the Bot) waits
 // above the composer instead, saying which conversation asked when it is another one.
@@ -197,7 +202,7 @@ export function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actio
   const shown = useCards?.(state => state[sessionId]) ?? NONE
   const held = useHeldCards?.(state => state[sessionId]) ?? NONE
   const bot = roster.byId[sessionId]
-  if (!bot || currentPart(bot) !== sessionId) return null
+  if (!bot || !isLivePart(bot, sessionId)) return null
   const drawn = entry => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey('secret', entry.id)] > 0)
   const waiting = (roster.secretRequests?.[bot.id] ?? []).filter(entry => entry.status === 'pending' && !drawn(entry))
   if (waiting.length === 0) return null

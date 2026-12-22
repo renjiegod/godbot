@@ -1998,6 +1998,13 @@
       "behavior": "Render the scheduled prompt in both chat views, limiting previews to 80 Unicode code points including the ellipsis. Show Routine started for an empty prompt.",
       "dataFormat": "Existing stored events and relay frames remain unchanged. The Go and JavaScript projections omit internal schedule change notices.",
       "goTask": "GB-835 covers private and room projections in Go, JavaScript room history and scheduled event rendering in the standalone workbench."
+    },
+    {
+      "delta": "9ffc152e6a9d923ef31a4c3c3a890890f464a8df5c97b0a853fccd4123c65c7d",
+      "contract": "Writable remote workbenches negotiate workbench-secrets-v1 to show pending secretRequests and answer them via card-scoped secret-set, secret-allow and secret-cancel.",
+      "behavior": "SecretDock mounts on writable remote Bot chats and live background conversations, redacts card purposes, and uses request.savedScope on allow cards without exposing the target secrets list.",
+      "dataFormat": "Pending allow cards carry optional savedScope filtered to visible Bots. Vault storage, mobile APIs and legacy DSH endpoints are unchanged.",
+      "goTask": "Verified by Go workbench gateway unit tests, host end-to-end tests, two-host relay tests, card-origin-dock tests and standalone composer tests."
     }
   ]
 }

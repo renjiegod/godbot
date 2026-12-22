@@ -23666,6 +23666,7 @@ function SecretCard({ sessionId, bot, request: request4, roster, actions, inline
   const hold = useDockHold(sessionId, "secret", request4.id, actions, inline);
   const noteId = (0, import_react24.useId)();
   const secret = (roster.secrets ?? []).find((entry) => entry.name === request4.name);
+  const savedScope = request4.savedScope ?? secret?.scope;
   const run2 = (make) => {
     if (busyRef.current) return void 0;
     hold();
@@ -23697,7 +23698,7 @@ function SecretCard({ sessionId, bot, request: request4, roster, actions, inline
       name: request4.name,
       onClose: busy ? void 0 : cancel
     }),
-    request4.kind === "allow" ? (0, import_react24.createElement)("div", { className: "bt-secret-saved" }, (0, import_react24.createElement)(KeyIcon), t("Saved for {scope}", { scope: scopeLabel(secret?.scope, roster) })) : null,
+    request4.kind === "allow" ? (0, import_react24.createElement)("div", { className: "bt-secret-saved" }, (0, import_react24.createElement)(KeyIcon), t("Saved for {scope}", { scope: scopeLabel(savedScope, roster) })) : null,
     filling ? (0, import_react24.createElement)(
       "div",
       { className: "bt-secret-body" },
@@ -23783,7 +23784,7 @@ function SecretDock({ sessionId, useRoster, useCards, useHeldCards, actions }) {
   const shown = useCards?.((state) => state[sessionId]) ?? NONE;
   const held = useHeldCards?.((state) => state[sessionId]) ?? NONE;
   const bot = roster.byId[sessionId];
-  if (!bot || currentPart(bot) !== sessionId) return null;
+  if (!bot || !isLivePart(bot, sessionId)) return null;
   const drawn = (entry) => entry.callId && entry.sessionId === sessionId && shown[entry.callId] > 0 && !(held[heldCardKey("secret", entry.id)] > 0);
   const waiting2 = (roster.secretRequests?.[bot.id] ?? []).filter((entry) => entry.status === "pending" && !drawn(entry));
   if (waiting2.length === 0) return null;
@@ -24064,7 +24065,7 @@ function SecretsPage({ roster, actions, run: run2, Section: Section3 }) {
     )
   ];
 }
-var import_react24, MIN_VALUE, NONE, KeyIcon, LockIcon, WarnIcon, MASK_BY_CSS, insecure, scopeLabel, when, SECRET_CSS;
+var import_react24, MIN_VALUE, NONE, KeyIcon, LockIcon, WarnIcon, MASK_BY_CSS, insecure, scopeLabel, when, isLivePart, SECRET_CSS;
 var init_secret_card = __esm({
   "src/client/team-ui/secret-card.js"() {
     import_react24 = require("react");
@@ -24106,6 +24107,7 @@ var init_secret_card = __esm({
       return names2.length === 0 ? t("No Bot") : names2.join(t(" and "));
     };
     when = (time) => Number.isFinite(time) ? new Date(time).toLocaleString(dateLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+    isLivePart = (bot, sessionId) => currentPart(bot) === sessionId || (bot.openParts ?? []).some((part) => part.sessionId === sessionId) || (bot.conversations ?? []).some((row2) => row2.background && row2.head === sessionId);
     SECRET_CSS = `
 .bt-secret-head{align-items:center;gap:10px}
 .bt-secret-who{position:relative;flex:none;display:inline-flex}

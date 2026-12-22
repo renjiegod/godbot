@@ -82,6 +82,9 @@ export function useWorkbenchSession(peerId, roster, call, refresh, phoneWorkspac
       dismissQuestion: team.dismissQuestion,
       answerView: team.answerView,
       dismissView: team.dismissView,
+      secretSet: team.secretSet,
+      secretAllow: team.secretAllow,
+      secretCancel: team.secretCancel,
       fileText: file => call('file-text', {
         sessionId: file.sessionId,
         attachmentId: file.attachmentId,
