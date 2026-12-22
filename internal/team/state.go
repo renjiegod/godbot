@@ -269,7 +269,7 @@ func projectRooms(v *readView, ws *workspace) []object {
 			last := log[i]
 			who, text := str(last["who"]), str(last["text"])
 			if who != "" && who != "User" {
-				text = who + "：" + text
+				text = who + "：" + assistantPreview(text)
 			}
 			view["lastAt"] = last["time"]
 			view["preview"] = text

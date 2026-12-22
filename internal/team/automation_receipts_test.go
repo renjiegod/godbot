@@ -5,6 +5,20 @@ import (
 	"testing"
 )
 
+func TestAssistantPreviewKeepsProseAndOmitsTaskEnvelope(t *testing.T) {
+	const marker = "\ue200genui\ue202" + `{"display_automation":{"automation_id":"Automation_example"}}` + "\ue201"
+	if got := assistantPreview("Report ready.\n\n" + marker); got != "Report ready." {
+		t.Fatalf("unexpected sidebar summary %q", got)
+	}
+	if got := assistantPreview(marker); got != "⏰ Codex" {
+		t.Fatalf("unexpected card-only summary %q", got)
+	}
+	other := strings.Replace(marker, "display_automation", "unknown", 1)
+	if got := assistantPreview(other); got != other {
+		t.Fatalf("changed unsupported marker %q", got)
+	}
+}
+
 func TestAutomationReceiptsOnAssistantMessage(t *testing.T) {
 	home, root := storeFixture(t)
 	seed(t, home,
