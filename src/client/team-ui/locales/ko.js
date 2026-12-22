@@ -1495,6 +1495,8 @@ export const KO = {
   'Reference a chat': '대화 참조',
   'Chat with {name}': '{name}와(과)의 대화',
   'Scheduled task': '예약 작업',
+  'Copy task ID': '작업 ID 복사',
+  'Scheduled task receipt': '예약 작업 기록',
   'Open the scheduled tasks of this chat': '이 대화의 예약 작업 열기',
   'Send to': '받는 대상',
   'Scheduled task: {text}': '예약 작업: {text}',

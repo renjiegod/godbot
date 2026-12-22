@@ -529,6 +529,11 @@ func (v *readView) chatItems(events []object, partID, owner string, turn int64, 
 				item := object{"kind": "bot", "text": text}
 				if options.inline {
 					item["timelineId"] = timelineID(partID, turn, "text", nonNull(data["step"], event["seq"]), i)
+					if options.privateReplies && strings.Contains(text, "display_automation") && strings.Contains(text, "genui") {
+						if refs := v.automationReceipts(partID, turn, text); len(refs) > 0 {
+							item["automationReceipts"] = refs
+						}
+					}
 				}
 				stamp(item)
 			}

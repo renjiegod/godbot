@@ -1012,7 +1012,7 @@ function Streaming({ sessionId, p, layout, maxWidth, inRoom }: { sessionId: stri
       setText([...attempts.values()].filter(part => part !== '').join('\n\n'))
     })
   }, [onFeed, sessionId])
-  return text === '' ? null : <Item item={{ kind: 'bot', text }} p={p} layout={layout} maxWidth={maxWidth} inRoom={inRoom} sessionId={sessionId} />
+  return text === '' ? null : <Item item={{ kind: 'bot', text, live: true }} p={p} layout={layout} maxWidth={maxWidth} inRoom={inRoom} sessionId={sessionId} />
 }
 
 const type = { caption: { fontSize: 12, lineHeight: 16 }, small: { fontSize: 13, lineHeight: 18 }, bubble: { fontSize: 16, lineHeight: 24 }, settingsRow: { fontSize: 16, lineHeight: 22 } }

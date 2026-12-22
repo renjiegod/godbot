@@ -311,6 +311,8 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 					text = text[:12000]
 				}
 				output, _ = json.Marshal(text)
+			} else if kind == "mcpToolCall" && status == "completed" {
+				output = codexAutomationReceipt(item)
 			}
 			tool := &ToolEvent{ID: id, Name: kind, Title: codexActivity(item), Status: status, Input: input, Output: output, ExitCode: exitCode,
 				Cwd: decode[string](item["cwd"])}

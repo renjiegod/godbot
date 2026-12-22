@@ -2441,6 +2441,8 @@ const ZH = {
   'Reference a chat': '引用对话',
   'Chat with {name}': '与 {name} 的对话',
   'Scheduled task': '定时任务',
+  'Copy task ID': '复制任务 ID',
+  'Scheduled task receipt': '定时任务回执',
   'Conversation schedules': '会话定时任务',
   'No scheduled tasks in this conversation.': '这个会话还没有定时任务。',
   'Update Godbot on the computer to edit scheduled tasks.': '请更新电脑上的 Godbot，以编辑定时任务。',
