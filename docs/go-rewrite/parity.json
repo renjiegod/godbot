@@ -2061,6 +2061,13 @@
       "behavior": "The wide sidebar update banner stays compact without inline release notes or multi-line active work lists, while the details popover opens beside the sidebar on desktop (or within viewport bounds on narrow screens) with full release notes and active work breakdown.",
       "dataFormat": "No persistent, wire or contract format changes.",
       "goTask": "GB-849 verifies compact banner geometry, non-occluding popover positioning across desktop, resized sidebar and mobile layouts, and light/dark contrast in web/test/update-notice.test.mjs and web/test/update-notice-browser.mjs."
+    },
+    {
+      "delta": "3cc20c40b402a99f0c12507a7879ef3220ab1609871a67c9159c087ede57a146",
+      "contract": "Keep the reviewed sidebar update actions and details on the current workbench.",
+      "behavior": "Rebuild the embedded client with the compact update notice while preserving existing chat events and remote session controls.",
+      "dataFormat": "No new protocol or storage changes from the build integration.",
+      "goTask": "GB-849 and GB-854 verify the update notice, build output and the signed Go upgrade flow."
     }
   ]
 }
