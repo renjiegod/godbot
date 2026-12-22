@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/httpapi"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -75,6 +76,7 @@ func openWorkspace(ctx context.Context, home, version string, diagnostics *team.
 		dir.Close()
 	}
 	config := teamConfig(ctx, version, diagnostics, publish, phone)
+	config.External.RateLimit = ghlimit.New(home)
 	service := team.NewService(team.NewRepository(&store.Home{Dir: home, Main: db, History: history}, dir), config)
 	if _, err := service.FeedHello(ctx); err != nil {
 		closeWorkspace()

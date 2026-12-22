@@ -37,8 +37,12 @@ func TestValues(t *testing.T) {
 	}
 	if c.Host != "127.0.0.1" || c.Port != 0 || !c.TrustProxy || c.MaxSockets != 10 || c.MaxLinks != 5 || c.MaxSocketsPerAddress != 2 ||
 		c.MaxNewDevicesPerHour != 3 || c.MaxBytesPerHour != 450 || c.DeviceTTL != 36*time.Hour || c.Metrics ||
-		c.AppCertSHA256[0] != strings.ToUpper(fp) {
+		c.AppCertSHA256[0] != strings.ToUpper(fp) || c.HostDir != "/srv/app/host" {
 		t.Fatalf("values %+v", c)
+	}
+	customHost, err := FromEnv(env(map[string]string{"GODBOT_RELAY_APP_DIR": "/srv/app", "GODBOT_RELAY_HOST_DIR": "/srv/host"}))
+	if err != nil || customHost.HostDir != "/srv/host" {
+		t.Fatalf("custom host dir %+v %v", customHost, err)
 	}
 }
 

@@ -80,12 +80,42 @@ func (c Config) installVersion(ctx context.Context, want string) (*Candidate, er
 	if version == "" {
 		return nil, fmt.Errorf("GODBOT_VERSION must name a release version, got %q", want)
 	}
+	// A prerelease is available only when requested by its exact tag.
+	c.Prerelease = strings.Contains(version, "-")
+	if c.ManifestURL != "" {
+		cand, err := c.findFromManifest(ctx, version)
+		if err == nil && cand != nil {
+			return cand, nil
+		}
+		if errors.Is(err, ErrRefused) {
+			return nil, err
+		}
+	}
+	if c.API == DefaultAPI || c.DownloadBase != "" {
+		cand, err := c.findDirect(ctx, Repo, version)
+		if err == nil && cand != nil {
+			return cand, nil
+		}
+		if errors.Is(err, ErrRefused) {
+			return nil, err
+		}
+		var status *httpStatusError
+		if errors.As(err, &status) && status.code == http.StatusNotFound {
+			cand, err = c.findDirect(ctx, legacyRepo, version)
+			if err == nil && cand != nil {
+				return cand, nil
+			}
+			if errors.Is(err, ErrRefused) {
+				return nil, err
+			}
+		}
+	}
 	tag := "v" + version
 	path := "/releases/tags/" + tag
-	body, err := c.get(ctx, c.API+"/repos/"+Repo+path, maxSmallAsset*8)
+	body, _, _, _, err := c.getAPI(ctx, c.API+"/repos/"+Repo+path, maxSmallAsset*8, "")
 	var status *httpStatusError
 	if errors.As(err, &status) && status.code == http.StatusNotFound {
-		body, err = c.get(ctx, c.API+"/repos/"+legacyRepo+path, maxSmallAsset*8)
+		body, _, _, _, err = c.getAPI(ctx, c.API+"/repos/"+legacyRepo+path, maxSmallAsset*8, "")
 	}
 	if err != nil {
 		return nil, err
@@ -97,11 +127,10 @@ func (c Config) installVersion(ctx context.Context, want string) (*Candidate, er
 	if r.Tag != tag {
 		return nil, fmt.Errorf("release feed returned %q for %s", r.Tag, tag)
 	}
-	// A prerelease is available only when requested by its exact tag.
-	c.Prerelease = strings.Contains(version, "-")
 	cand, ok := c.releaseCandidate(r)
 	if !ok {
 		return nil, fmt.Errorf("release %s has no signed Godbot archive for %s/%s", tag, c.GOOS, c.GOARCH)
 	}
+	cand.source = "github-api"
 	return &cand, nil
 }

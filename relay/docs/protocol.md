@@ -152,11 +152,12 @@ Godbot 新增。只有在 hello 里提供了 `push.fcm.v1`、并且服务器在 
 | `GET /metrics` | Prometheus 文本格式的计数器（可通过配置关闭） |
 | `GET /.well-known/assetlinks.json` | Android App Links 声明（配置了包名和签名指纹时才有） |
 | `GET /app/latest.json` | App 的最新版本清单：`{versionName, versionCode, url, sha256, size, notes?}`。`url` 可以是绝对 HTTPS 地址（例如 GitHub Release 的 APK 资产，由手机直接从外链下载），也可以是相对路径 |
+| `GET /host/latest.json` | Go 独立宿主的签名更新清单（`godbot.host-manifest.v1`）：含 `stable` 及可选 `prerelease` 渠道的版本号、标签、发布说明、各平台 GitHub Release 归档直链/大小/SHA-256，以及由发布者 Ed25519 私钥签名的 `SHA256SUMS` 与 `SHA256SUMS.sig`。响应携带强 `ETag` 与 `Cache-Control: no-cache`，支持 `If-None-Match` 返回 `304 Not Modified`。电脑端宿主与安装器优先读取此清单并本地验证 Ed25519 签名，避免日常检查消耗 `api.github.com` 匿名配额 |
 | `GET /download/latest` | 302 跳到 `latest.json` 里的 `url`（绝对地址原样跳转，相对地址按 `/download/` 解析）；没有清单或清单没有 `url` 时 404。Godbot 设置页的下载二维码指向这里 |
 | `GET /download/<文件>` | 从配置的目录提供本地托管的 APK 下载。请求接受 gzip、目录里又有对应的 `<文件>.gz` 时，返回这份副本并带 `Content-Encoding: gzip`、`Vary: Accept-Encoding`，解压后与 APK 逐字节相同 |
 | `GET /admin/`、`/admin/api/…` | 管理页面（配置了管理口令才有）。会话 Cookie 登录，写操作要求同源并带 `X-Godbot-Admin: 1`。被禁用的设备发 `hello` 时收到 `AUTH_INVALID` |
 
-App 相关的路由也响应 HEAD。
+App 与宿主清单相关的路由也响应 HEAD。
 
 ## 11. 远程电脑 RPC v1
 

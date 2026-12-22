@@ -33,6 +33,7 @@ import (
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/computercontrol"
 	"github.com/renjiegod/godbot/internal/link"
+	"github.com/renjiegod/godbot/internal/ghlimit"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/schedule"
@@ -128,6 +129,8 @@ type Config struct {
 	// GitHubAPI is the GitHub REST root GitHub event sources poll (tests point it
 	// at a loopback fake); empty uses https://api.github.com.
 	GitHubAPI string
+	// RateLimit coordinates GitHub API cooldowns across updater, scheduler and team reads.
+	RateLimit *ghlimit.Coordinator
 	// AutomationListen is a fixed loopback address for the automation API;
 	// empty starts it on first use, on the port it used before.
 	AutomationListen string

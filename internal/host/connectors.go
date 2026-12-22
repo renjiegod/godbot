@@ -267,6 +267,23 @@ func (h *connectorHub) hasCredential(saved object, entry connectorEntry) bool {
 	return ok
 }
 
+// githubConnectorToken returns the connected GitHub connector's bearer token,
+// or "" when the GitHub connector is not configured.
+func (r *Runtime) githubConnectorToken() string {
+	if r.connectors == nil {
+		return ""
+	}
+	saved := r.connectors.saved()
+	if obj(saved["github"]) == nil {
+		return ""
+	}
+	token, ok := r.secretValue(connectors.TokenSecret("github"))
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
 var secretRef = regexp.MustCompile(`\$DSH_SECRET_([A-Z][A-Z0-9_]*)`)
 
 func (h *connectorHub) resolveRefs(value string) string {
