@@ -7,6 +7,7 @@ import { checkHello } from './hello.ts'
 import { agentNameOf } from './local-sign-in.ts'
 import type { DiscoveredAgent } from './local-agents.ts'
 
+export const MOBILE_BOT_DETAILS = 'mobile-bot-details-v1'
 export const MOBILE_CAPABILITY = 'mobile-workbench-v1'
 export const upgradeForMobile = 'Update Godbot on this computer to use the mobile workbench.'
 
@@ -33,7 +34,7 @@ export function workspaceEvent(mobile: boolean, event: string): string | null {
 
 export function mobileAgents(agents: DiscoveredAgent[]): DiscoveredAgent[] {
   return agents.filter(agent => typeof agent.route === 'string' && /^local-[^/\s]+$/.test(agent.route)
-    && !agent.sandbox && !agent.route.startsWith('local-sandbox-') && !!agent.name)
+    && !agent.sandbox && !agent.accountProfileId && !agent.route.startsWith('local-sandbox-') && !!agent.name)
 }
 
 // The directory is only a cache. Never persist chat text, credentials, avatar
@@ -44,13 +45,16 @@ export interface MobileBot {
   agent: string
   color?: string
   shape?: string
+  pinned?: boolean
+  hidden?: boolean
 }
 
 export function mobileRoster(team: TeamState): MobileBot[] {
   return team.bots.map(bot => {
     const ref = bot.appliedModel || bot.model
     const provider = team.models?.find(item => item.ref === ref)?.providerName
-    return { id: bot.id, name: bot.name, agent: agentNameOf(modelRoute(ref), provider), color: bot.color, shape: bot.avatar?.shape }
+    return { id: bot.id, name: bot.name, agent: agentNameOf(modelRoute(ref), provider), color: bot.color, shape: bot.avatar?.shape,
+      ...(bot.pinned ? { pinned: true } : {}), ...(bot.hidden ? { hidden: true } : {}) }
   })
 }
 
@@ -60,7 +64,9 @@ export function readMobileRoster(text: string | null): MobileBot[] {
     if (!Array.isArray(entries)) return []
     return entries.filter(row => row && typeof row.id === 'string' && row.id && typeof row.name === 'string' &&
       typeof row.agent === 'string' && (row.shape === undefined || typeof row.shape === 'string') &&
-      (row.color === undefined || typeof row.color === 'string'))
+      (row.color === undefined || typeof row.color === 'string') &&
+      (row.pinned === undefined || typeof row.pinned === 'boolean') &&
+      (row.hidden === undefined || typeof row.hidden === 'boolean'))
   } catch { return [] }
 }
 
@@ -85,8 +91,9 @@ export function mobileListing(rows: MobileHostRow[], index: Record<string, Mobil
     return terms.every(term => text.includes(term))
   }
   const bots = rows.flatMap(row => (index[row.id] ?? [])
-    .filter(bot => matches([bot.name, bot.agent, row.name].join(' ')))
+    .filter(bot => (!bot.hidden || query.trim() !== '') && matches([bot.name, bot.agent, row.name].join(' ')))
     .map(bot => ({ row, bot })))
+    .sort((a, b) => Number(!!b.bot.pinned) - Number(!!a.bot.pinned))
   const computers = rows.filter((row): row is MobileHostRow & { computer: SavedComputer } => !!row.computer && matches(row.name))
   return { bots, computers }
 }

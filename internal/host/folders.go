@@ -271,7 +271,13 @@ func resolvedFolder(path string) string {
 func (r *Runtime) cleanBotFolder(input, botID string) (string, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.cleanWorkFolder(r.st, input, botID)
+	path, err := r.cleanWorkFolder(r.st, input, botID)
+	if err == nil && r.cfg.mobileDevice != "" && input != "" && path != filepath.Join(r.defaultWorkspaceFolder(), "bot-"+botFolder(botID)) {
+		// Recheck the resolved directory at the point of use. A mobile
+		// workspace may only select the folder generated for this Bot.
+		return "", refused("Could not open the mobile Bot folder.")
+	}
+	return path, err
 }
 
 // cleanWorkFolder resolves a Bot or group folder against the same roster that

@@ -238,6 +238,8 @@ Phone Bots can join groups on their execution computer. The local Web owner can 
 
 In **Mobile workbench → Create new Bot**, choose a computer and one of its local Agents. Bots using different computers appear together. Each computer stores chats and files separately for each phone, outside its existing team. To grant phone access, open **Chat tools → Phone control** in the mobile Bot’s chat, choose apps and unlock to confirm.
 
+Long press a mobile Bot or tap its name in a chat to open **Bot details**. Switch local Agents, models and permissions on the selected computer, manage personal skills, instructions, memory and working folders, or review work history. Computer teams use the same details screen with controls appropriate to that workspace.
+
 On the computer running the Agent, open **Phone Bots** in the Web sidebar and select the Bot to continue its original chat. Use **Switch session** or **New session** in the header. Both screens share the same conversations. Select **Edit** in the list or click the Bot’s name above the chat to change its name, instructions, local Agent, model, memory or computer permissions. Select **Back to computer** to return to your desktop team.
 
 From another computer, choose **Remote Access → Open workbench → Phone Bots**. Computers on the same account can manage workspaces belonging to verified phones on that account by default. For an invited computer, open **Phone Bots → Remote access** on the computer running the Agent, select the phone workspace and allow the computer. You can revoke access there too. Access includes every Bot and private chat in the selected workspace. Controlling Android apps still requires confirmation on the phone.

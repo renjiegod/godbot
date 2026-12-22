@@ -40,6 +40,10 @@ Pick up the same chat, approve a command, or ask Claude Code for a second opinio
 
 **My Bots** lists Bots from multiple computers together. For example, create a developer with Codex CLI on your laptop and a reviewer with Claude Code on your desktop. Each Bot shows its Agent beside its name and the computer below. Tap a Bot to chat.
 
+Long press a Bot in **My Bots**, tap its name in a chat, or open **Chat tools → Bot details**. Check the computer name and short device ID before editing. You can change the Bot’s appearance, name, label, instructions, memory, local Agent, model and permissions, copy its conversation ID and review its work history and usage.
+
+After updating Android and the computer, you can also toggle personal skills, pin, hide or duplicate a mobile Bot. Search by name to find hidden Bots. Switch between the mobile workspace and a separate Bot subfolder without moving existing files. A copy starts with a new conversation and fresh memory. A read-only Bot stays read-only when copied. Grant phone control separately.
+
 Use **Search** to find a Bot, Agent or computer. Tap a section heading to collapse or expand it, or **Refresh** to check each computer. The bottom toolbar has **File Transfer** and **Remote Access**. The QR button next to the account pairs another computer.
 
 - Each computer keeps a separate roster, working folder and history for each authenticated phone. The phone caches a summary of the roster. Changing accounts or pairing identities can open a different workspace. If a computer goes offline, the list is still available and the chat reconnects to the original computer when it returns.

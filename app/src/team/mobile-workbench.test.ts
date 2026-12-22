@@ -51,6 +51,22 @@ test('a receipt needs the same Bot and route in fresh host state and the directo
   for (const saved of [null, '{', '{}', '[null,{"name":"Missing ID"}]']) assert.deepEqual(readMobileRoster(saved), [])
 })
 
+test('workspace pin and hide survive a directory reload and never hide same-ID Bots on another computer', () => {
+  const rows = [{ id: 'a', name: 'Atlas' }, { id: 'b', name: 'Birch' }]
+  const fromTeam = (bots: { id: string; name: string; pinned?: boolean; hidden?: boolean }[]) =>
+    readMobileRoster(JSON.stringify(mobileRoster({ revision: 2, bots })))
+  const index = {
+    a: fromTeam([{ id: 'same', name: 'Notes' }, { id: 'hidden', name: 'Hidden', hidden: true }]),
+    b: fromTeam([{ id: 'same', name: 'Notes', pinned: true }, { id: 'hidden', name: 'Reports' }]),
+  }
+  const names = (query: string) => mobileListing(rows, index, query).bots.map(({ row, bot }) => [row.name, bot.name])
+  assert.deepEqual(names(' '), [['Birch', 'Notes'], ['Atlas', 'Notes'], ['Birch', 'Reports']])
+  assert.deepEqual(names('hid'), [['Atlas', 'Hidden']])
+  assert.deepEqual(names('atlas'), [['Atlas', 'Notes'], ['Atlas', 'Hidden']])
+  assert.deepEqual(readMobileRoster('[{"id":"x","name":"x","agent":"x","hidden":"false"}]'), [])
+  assert.deepEqual(mobileAgents([{ route: 'local-codex-cli', name: 'Account', accountProfileId: 'restricted' }]), [])
+})
+
 test('directory search preserves workspace identity, host order and offline restrictions', () => {
   const rows = [
     { id: 'first', name: '工作站 · dc01', computer },

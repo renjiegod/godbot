@@ -75,6 +75,7 @@ after(() => {
 })
 
 function mountUseTeamLink(options: {
+  mobile?: boolean
   onStateCall: (payload: { since?: number; live?: string; models?: string; sessionOrder?: boolean }) => Promise<TeamState>
   onCallBotState?: (endpoint: string, payload: unknown, state: unknown) => Promise<{ value: unknown; state?: TeamState }>
   onHelloCall?: () => Promise<Hello>
@@ -150,7 +151,8 @@ function mountUseTeamLink(options: {
     },
   }
 
-  const computer = { server: 's', hostDeviceId: 'h1', hostKey: 'k1', name: 'PC' }
+  const computer = { server: 's', hostDeviceId: 'h1', hostKey: 'k1', name: 'PC',
+    ...(options.mobile ? { mobileHostDeviceId: 'physical-host' } : {}) }
   const identity = { deviceId: 'p1', publicKey: 'k', privateKey: 's', accessToken: 't' }
 
   const render = () => {
@@ -370,6 +372,33 @@ test('useTeamLink waits for a compatible Godbot before reading team state', asyn
   assert.equal(reconnected.online, true)
   assert.equal(reconnected.team?.revision, 1)
   assert.equal(stateCalls, 1)
+})
+
+test('a missing mobile details receipt causes a roster read and a refused change clears the cursor', async t => {
+  const reads: (number | undefined)[] = []
+  const h = mountUseTeamLink({
+    mobile: true,
+    onHelloCall: async () => ({ api: 1, capabilities: ['mobile-workbench-v1', 'mobile-bot-details-v1'], boot: 'phone', seq: 0, plugin: { name: GODBOT_PLUGIN } }),
+    async onStateCall(payload) {
+      reads.push(payload.since)
+      return { revision: reads.length, bots: [{ id: 'mobile', name: 'On phone', pinned: reads.length > 1 }], questions: {} }
+    },
+    async onCallBotState(endpoint) {
+      if (endpoint === 'mobile-bot-folder') throw new Error('Folder unavailable')
+      return { value: true }
+    },
+  })
+  t.after(h.cleanup)
+  h.render()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.render().team?.bots[0].pinned, false)
+  await h.render().call('set-flags', { id: 'mobile', pinned: true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(h.render().team?.bots[0].pinned, true)
+  await assert.rejects(h.render().call('mobile-bot-folder', { id: 'mobile', mode: 'bot' }), /Folder unavailable/)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(reads, [-1, 1, -1])
+  assert.equal(h.render().team?.bots[0].workDir, undefined)
 })
 
 test('reconnect reconciles a restarted Godbot and reuses its catalog key in reads and writes', async (t) => {

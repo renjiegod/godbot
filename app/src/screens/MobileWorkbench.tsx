@@ -24,7 +24,7 @@ import { ModelPicker, useModelDraft } from './model-menu.tsx'
 export type MobilePage =
   | { kind: 'home' }
   | { kind: 'create'; name: string; target?: string; shape?: string; color?: string }
-  | { kind: 'chat'; target: string; botId: string }
+  | { kind: 'chat'; target: string; botId: string; details?: boolean }
   | { kind: 'board'; target: string; link: BoardLink }
 export interface MobileSource { computer: SavedComputer; target: MobileTarget; online?: boolean }
 interface Props {
@@ -160,7 +160,7 @@ function Home({ recent, sources, cached, index, actions, navigate, desktop, iden
   const create = () => navigate({ kind: 'create', name: '', target: sources.length === 1 ? sources[0].target.hostDeviceId : undefined })
   return <>
     <MobileHome recent={recent} rows={rows} index={index} actions={actions} desktop={desktop} create={create}
-      open={(target, botId) => navigate({ kind: 'chat', target, botId })}
+      open={(target, botId, details) => navigate({ kind: 'chat', target, botId, details })}
       errors={errors} warning={warning} refreshing={queue.length > 0 || !!actions.accountDirectory?.busy}
       refresh={() => {
         setErrors({})

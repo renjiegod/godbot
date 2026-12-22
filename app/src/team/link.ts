@@ -30,6 +30,9 @@ export const linkManager = createLinkManager({
 
 // Feed events keep the app live; the poll only stays as a foreground fallback.
 const POLL_MS = 15_000
+// Mobile Bots have no optimistic projection. A missing write receipt must
+// refresh that mobile roster without starting extra desktop polls.
+const MOBILE_BOT_WRITES = new Set(['mobile-bot-folder', 'duplicate-bot', 'delete-bot', 'update-bot', 'bot-skill-set', 'set-flags'])
 // Writes that settle pending items without always bumping state.revision.
 const PENDING_MUTATING = new Set([
   'approval-answer',
@@ -144,6 +147,7 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
   const call = useCallback(async (endpoint: string, payload: unknown = {}) => {
     const client = clientRef.current
     if (client === undefined) throw offline()
+    const mobileEdit = !!computer.mobileHostDeviceId && MOBILE_BOT_WRITES.has(endpoint)
     await ensureUnlock(endpoint, payload)
     if (clientRef.current !== client) throw offline()
     try {
@@ -168,7 +172,7 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
         const answer = await callBotState<unknown>(client, endpoint, request, stateRequest())
         writes.current = writes.current.filter(entry => entry !== write)
         if (answer.state !== undefined && clientRef.current === client) apply(answer.state)
-        else if (clientRef.current === client && (PENDING_MUTATING.has(endpoint) ||
+        else if (clientRef.current === client && (mobileEdit || PENDING_MUTATING.has(endpoint) ||
           (endpoint === 'update-bot' && write.payload.agentRouting !== undefined))) pollRef.current()
         return answer.value
       } finally {
@@ -176,7 +180,7 @@ export function useTeamLink(computer: SavedComputer, identity: PhoneIdentity) {
       }
     } catch (failure) {
       // Snap back to the computer's truth: forget the revision and re-read all.
-      if (OPTIMISTIC.has(endpoint) && clientRef.current === client) {
+      if ((mobileEdit || OPTIMISTIC.has(endpoint)) && clientRef.current === client) {
         revision.current = -1
         pollRef.current()
       }

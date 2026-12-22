@@ -23,6 +23,10 @@ Go 工作台通过 [`workbench-bot-details-v1`](../relay/docs/protocol.md#122-�
 协商电脑团队的 Bot 详情。在目标机本地浏览器通过 `phone-workbench-management` 按 `id` 和 `pairedAt`
 设置邀请设备的 `allow`。旧版及未获授权的控制端保留原有模型操作。
 
+Android 独立手机工作台通过 [`mobile-bot-details-v1`](../relay/docs/protocol.md#17-android-独立手机工作台mobile-workbench-v1)
+协商个人技能、置顶、隐藏、复制和独立目录开关。`mobile-bot-folder` 只接受 `id` 与 `mode: "workspace" | "bot"`，
+目录由宿主按已认证手机身份和 Bot ID 分配。无此能力时保留原有编辑项，不向电脑团队重试。
+
 Go 配对工作台通过 `workbench-chat-input-status-v1` 协商消息回执。`chat-input-status` 接受可见分段的
 `sessionId` 和原 `requestId`，返回该逻辑会话中请求的实际分段、状态和宿主时间。状态有 `unknown`、
 `accepted`、`queued`、`moving`、`running`、`completed` 和 `failed`。控制宿主附加本次查询的
