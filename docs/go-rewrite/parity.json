@@ -1991,6 +1991,13 @@
       "behavior": "The paired drawer follows Bot changes in the main conversation. Its Computer tab explains where system permissions and takeover are managed and omits unavailable actions.",
       "dataFormat": "No persistent or transport changes.",
       "goTask": "GB-831 verifies the visible actions and switching between remote Bots with an open drawer in Chromium."
+    },
+    {
+      "delta": "1431fd8cdd29122db7fb9172a34ff50455389efa1a66ea1cd1d5423f0bc4499b",
+      "contract": "The shared sidebar update notice uses existing update-check, install and restart endpoints without altering protocol, host endpoints or persisted state.",
+      "behavior": "The wide sidebar update banner stays compact without inline release notes or multi-line active work lists, while the details popover opens beside the sidebar on desktop (or within viewport bounds on narrow screens) with full release notes and active work breakdown.",
+      "dataFormat": "No persistent, wire or contract format changes.",
+      "goTask": "GB-849 verifies compact banner geometry, non-occluding popover positioning across desktop, resized sidebar and mobile layouts, and light/dark contrast in web/test/update-notice.test.mjs and web/test/update-notice-browser.mjs."
     }
   ]
 }
