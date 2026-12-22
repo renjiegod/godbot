@@ -181,7 +181,7 @@ func (h *g2Host) ticketReply(botID, marker string) string {
 // is a secret in the vault that never reaches the Bot, and removing it takes its
 // tools away.
 func TestP6Connectors(t *testing.T) {
-	const baseBotToolCount = 73 // Go adds private session routing and attach_bot_reply and omits the DSH manager and internal group relay.
+	const baseBotToolCount = 75 // Go adds diagnostics, private session routing and attach_bot_reply and omits the DSH manager and internal group relay.
 	t.Setenv("GODBOT_TEST", "1")
 	userHome := t.TempDir()
 	t.Setenv("HOME", userHome)

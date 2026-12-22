@@ -33,6 +33,8 @@ import (
 const hostCommands = `godbot start|stop|restart|status
 godbot open [--wait] [--print-url | --no-open]
 godbot publish-image <temporary-image>
+godbot doctor [--list | --target ID] [--session-id ID] [--json]
+godbot debug [--target ID] [--session-id ID] [--limit 1..30] [--json]
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate discover|snapshot|import|verify|check|preview
@@ -62,6 +64,8 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	switch args[0] {
+	case "doctor", "debug":
+		return doctorMain(args[0], args[1:], version, stdout, stderr)
 	case "start", "stop", "restart", "status":
 		return service.Control(args, stdout, stderr)
 	case "open":

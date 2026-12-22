@@ -285,6 +285,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     stopMemberWork: (roomId, botId) => after(call('stop-member-work', { roomId, botId })),
     newPart: botId => after(call('bot-new-part', { botId })),
     stopChat: (botId, sessionId) => after(call('stop-chat', { botId, sessionId })),
+    stopInboxHead: request => after(call('bot-delivery-stop', request)),
     controlBotGoal: body => after(call('bot-goal-control', body)),
     composeBotGoal: sessionId => ui.set(state => ({ ...state, botGoalCompose: sessionId })),
     closeBotGoalCompose: () => ui.set(state => (state.botGoalCompose ? { ...state, botGoalCompose: null } : state)),
@@ -368,6 +369,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     memoryHistory: (id, before) => call('memory-history', { ...memoryOf(id), ...(before === undefined ? {} : { before }) }),
     memoryRestore: (id, rowId) => call('memory-restore', { ...memoryOf(id), id: rowId }),
     diagnostics: payload => call('diagnostics', payload),
+    doctor: standaloneHost ? payload => call('godbot-doctor', payload, undefined, { quiet: true }) : undefined,
     diagnosticsLog: () => call('diagnostics-log'),
     diagnosticsClear: () => call('diagnostics-clear'),
     // A failed action away from any form (a menu, the palette) shows as a toast.

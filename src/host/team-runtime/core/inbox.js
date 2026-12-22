@@ -32,14 +32,38 @@ const codeOf = failure => {
   const code = turnFailure(failure).code
   return /^[A-Z][A-Z0-9_]{1,70}$/u.test(code) ? code : 'DELIVERY_UNAVAILABLE'
 }
+const unknownReceipt = row => row?.state === 'blocked' && row.reason === 'ENGINE_RECEIPT_UNKNOWN'
+  && !row.acceptedAt && !row.retryAt && !row.done && !!row.attempt
+const noteFailure = (row, reason) => {
+  if (!row.attempt || reason?.kind !== 'error' || !reason.error) return false
+  const code = codeOf(reason.error)
+  let status = Number.isInteger(reason.error.status) && reason.error.status > 0 ? reason.error.status : undefined
+  // CLI errors may only name the upstream status in text. Display only.
+  if (!status && code === 'LOCAL_AGENT_ERROR' && /(?:^|\b(?:api error|http|status(?: code)?)[: =]+)503\b/iu.test(reason.error.message)) status = 503
+  if (row.attempt.failureCode === code && row.attempt.failureStatus === status) return false
+  row.attempt.failureCode = code
+  if (status) row.attempt.failureStatus = status
+  else delete row.attempt.failureStatus
+  return true
+}
+const receiptFailure = row => ({
+  ...(row.attempt?.failureCode ? { failureCode: row.attempt.failureCode } : {}),
+  ...(row.attempt?.failureStatus ? { failureStatus: row.attempt.failureStatus } : {}),
+})
 const publicStatus = row => ({
   state: ['staged', 'sending'].includes(row.state) ? 'queued' : row.state,
   ...(row.reason ? { reason: row.reason } : {}),
   ...(row.acceptedAt || row.resume?.acceptedAt ? { acceptedAt: row.acceptedAt ?? row.resume.acceptedAt } : {}),
   ...(row.repliedAt ? { repliedAt: row.repliedAt } : {}),
   ...(row.progress ? { progress: row.progress } : {}),
+  ...(unknownReceipt(row) || row.resolution ? receiptFailure(row) : {}),
+  ...(row.resolution ? { resolution: row.resolution } : {}),
 })
 const statusLine = row => {
+  if (unknownReceipt(row)) {
+    const detail = Object.values(receiptFailure(row)).join(' ')
+    return `Blocked (${row.reason}${detail ? ', ' + detail : ''}). Receipt unconfirmed. Later messages wait. No automatic resend.`
+  }
   const state = publicStatus(row).state
   return ({
     queued: 'Queued', accepted: 'Engine accepted', blocked: `Blocked (${row.reason})`,
@@ -56,6 +80,10 @@ export function install(rt) {
   const checking = new Map()
   const startupChecks = new Set()
   const admitting = new Set()
+  const resolving = new Set()
+  // Keep the claim until the delivery step ends, even if a definite refusal
+  // has already cleared row.attempt to schedule an inbox retry.
+  const delivering = new Map()
   let started
   let timer
   let dueAt = Infinity
@@ -74,6 +102,9 @@ export function install(rt) {
   const related = (a, b) => (a.args.fromId === b && a.args.toId !== b) || (a.args.toId === b && a.args.fromId !== b)
   const order = (a, b) => a.sequence - b.sequence
   const liveTurn = id => rt.live.get(id)?.turn
+  const describe = row => publicStatus(row).state === 'queued' && rows().some(other =>
+    other.conversation === row.conversation && other.sequence < row.sequence && unknownReceipt(other))
+    ? 'Queued behind an earlier message with an unconfirmed receipt (ENGINE_RECEIPT_UNKNOWN)' : statusLine(row)
 
   function schedule(at = Date.now()) {
     if (stopped || at >= dueAt) return
@@ -96,6 +127,11 @@ export function install(rt) {
   }
 
   function blocked(row, reason, { retry = false, check = false } = {}) {
+    if (check && !retry && reason === 'ENGINE_RECEIPT_UNKNOWN' && unknownReceipt(row)) {
+      row.check = Date.now() + checkEvery
+      schedule(row.check)
+      return
+    }
     row.state = 'blocked'
     row.reason = reason
     rt.workTracking?.noteInbox(row)
@@ -199,7 +235,7 @@ export function install(rt) {
     const row = get(id)
     if (!row) return receipt
     const card = rt.workTracking?.exchangeCard(id)
-    return `${statusLine(row)} · message ${id} · queue #${row.sequence}. Recipient conversation ${row.args.sessionId}.${card ? ' Work item ' + card + '.' : ''} ${receipt ?? ''}`.trim()
+    return `${describe(row)} · message ${id} · queue #${row.sequence}. Recipient conversation ${row.args.sessionId}.${card ? ' Work item ' + card + '.' : ''} ${receipt ?? ''}`.trim()
   }
 
   async function offer(row) {
@@ -348,7 +384,7 @@ export function install(rt) {
       }
       for (const row of rows()) {
         if (row.attempt && !row.done && (['staged', 'sending', 'accepted'].includes(row.state)
-          || row.state === 'blocked' && row.acceptedAt && row.reason === 'REPLY_UNKNOWN')) {
+          || row.state === 'blocked' && row.acceptedAt && row.reason === 'REPLY_UNKNOWN' || unknownReceipt(row))) {
           row.check = Date.now()
           startupChecks.add(row.id)
           changed = true
@@ -410,11 +446,16 @@ export function install(rt) {
       // by themselves. Replace only a copy that no live turn can claim.
       const events = await readDeliveryEvents(rt, sessionId)
       if (!current(row) || row.attempt !== attempt) return
-      if (legacy && events === undefined) {
+      if (events === undefined) {
         blocked(row, 'ENGINE_RECEIPT_UNKNOWN', { check: true })
         return
       }
-      const found = legacy && turnsOf(events).findLast(turn => turn.took.some(source => source.exchangeId === row.id))
+      const found = turnsOf(events).findLast(turn => turn.took.some(source => source.exchangeId === row.id
+        && (legacy || token && source.inboxAttempt === token)))
+      if (!found && unknownReceipt(row)) {
+        blocked(row, 'ENGINE_RECEIPT_UNKNOWN', { check: true })
+        return
+      }
       if (!found || (found.reason?.kind === 'error' && refusedBeforeInput.has(codeOf(found.reason.error)) && !found.texts.length)) {
         const resolved = agent ?? await rt.resolveAgent(sessionId).catch(() => undefined)
         if (!current(row) || row.attempt !== attempt) return
@@ -436,7 +477,8 @@ export function install(rt) {
         accept(row)
         await settleRecovered(row, found)
       } else {
-        blocked(row, 'ENGINE_RECEIPT_UNKNOWN', { check: !found.reason })
+        if (noteFailure(row, found.reason) && unknownReceipt(row)) later()
+        blocked(row, 'ENGINE_RECEIPT_UNKNOWN', { check: true })
       }
       return
     }
@@ -445,12 +487,13 @@ export function install(rt) {
     if (!current(row) || row.attempt !== attempt) return
     const history = events && turnsOf(events)
     const turn = history?.findLast(turn => (
-      attempt.steered ? turn.turn === attempt.turn : turn.took.some(source => source.inboxAttempt === token)
+      attempt.steered ? turn.turn === attempt.turn : token && turn.took.some(source => source.exchangeId === row.id && source.inboxAttempt === token)
     ))
     const last = turn && turn === history.at(-1)
     const recoverable = last && (restartInterrupted(turn.reason) || turn.reason === undefined)
     const end = turn && events.findLast(event => event.type === 'turn/end' && event.data?.turn === turn.turn)
     if (end && agent?.status !== 'running') rt.executionHistory?.observe(sessionId, end)
+    if (noteFailure(row, turn?.reason) && unknownReceipt(row)) later()
     if (turn && turnOutcome(turn.reason)?.status === 'stopped') {
       stop(row)
       await save()
@@ -461,7 +504,13 @@ export function install(rt) {
       await settleRecovered(row, turn)
       return
     }
-    if (!native && !row.acceptedAt && turn?.reason?.kind === 'error' && refusedBeforeInput.has(codeOf(turn.reason.error)) && !turn.texts.length) {
+    if (!native && !row.acceptedAt && turn?.texts.length) {
+      accept(row)
+      if (turn.reason?.kind === 'error') {
+        blocked(row, codeOf(turn.reason.error))
+        return
+      }
+    } else if (!native && !row.acceptedAt && turn?.reason?.kind === 'error' && refusedBeforeInput.has(codeOf(turn.reason.error))) {
       blocked(row, codeOf(turn.reason.error), { retry: true })
       return
     }
@@ -570,11 +619,18 @@ export function install(rt) {
       if (!before || order(row, before) < 0) first.set(row.conversation, row)
     }
     for (const row of first.values()) {
-      if (!available(row) || reconciling.has(row.conversation)) continue
+      if (!available(row) || reconciling.has(row.conversation) || resolving.has(row.conversation)) continue
       if (row.retryAt > now) schedule(row.retryAt)
       else launch(workers, row.conversation, row, () => offer(row))
     }
   }
+
+  // A generic provider retry would repeat this step without its filtered
+  // input. Its unrelated reply could then look like a completed delivery.
+  ctx.on('agent/request-error', async ({ agent, turn }, next) => {
+    if (turn !== undefined && delivering.get(agent.id) === turn) return
+    return next()
+  }, { prepend: true })
 
   // A blocked DSH step may have already put the delivery in its transcript.
   // Remove those stale attempts from later model input, even when a human
@@ -609,6 +665,7 @@ export function install(rt) {
     }
     row.state = 'sending'
     const attempt = row.attempt
+    delivering.set(options.sessionId, attempt.turn)
     attempt.provider = options.provider
     try { await save() } catch (error) {
       if (current(row) && row.state === 'sending') blocked(row, codeOf(error), { retry: true })
@@ -622,9 +679,17 @@ export function install(rt) {
         attempt.native = native
         await save()
       },
-      accepted: native => accept(row, { native }),
+      accepted: native => {
+        if (row.attempt !== attempt || !current(row)) return
+        const late = unknownReceipt(row)
+        accept(row, { native })
+        if (late && row.state === 'accepted') {
+          row.check = Date.now()
+          startupChecks.add(row.id)
+        }
+      },
       refused: (failure) => {
-        if (!current(row) || row.state !== 'sending') return
+        if (!current(row) || row.attempt !== attempt || row.state !== 'sending') return
         if (failure?.deliveryUnknown) blocked(row, 'ENGINE_RECEIPT_UNKNOWN', { check: true })
         else blocked(row, codeOf(failure), { retry: true })
       },
@@ -661,6 +726,8 @@ export function install(rt) {
   })
   ctx.on('session/event', (session, event) => {
     const id = session.id
+    if ((event.type === 'step/end' || event.type === 'turn/end') && delivering.get(id) === event.data?.turn)
+      delivering.delete(id)
     if (event.type === 'model/selection') rt.wakeBotInbox?.(rt.selfOf(id))
     if (event.type !== 'turn/end') return
     const reason = event.data?.reason
@@ -669,6 +736,7 @@ export function install(rt) {
     // an entire conversation clear its durable queue explicitly.
     for (const row of rows()) {
       if (!active(row, id, event.data.turn) || terminal.has(row.state) || row.done) continue
+      if (noteFailure(row, reason) && unknownReceipt(row)) later()
       if (cancelled) { stop(row); later(); continue }
       if (restartInterrupted(reason)) {
         startupChecks.add(row.id)
@@ -718,6 +786,62 @@ export function install(rt) {
 
   Object.assign(rt, {
     bootBotInbox: boot,
+    inboxBlocks() {
+      const first = new Map()
+      const count = new Map()
+      for (const row of rows()) {
+        if (!awaiting(row)) continue
+        const key = row.conversation
+        count.set(key, (count.get(key) ?? 0) + 1)
+        if (!first.has(key) || order(row, first.get(key)) < 0) first.set(key, row)
+      }
+      const blocks = Object.create(null)
+      for (const [key, row] of first) {
+        if (!unknownReceipt(row)) continue
+        const botId = row.args.toId
+        const chat = conversation(botId, key)
+        if (!chat || chat.endedAt !== undefined) continue
+        blocks[chat.sessionId] = { botId, id: row.id, sequence: row.sequence, reason: row.reason,
+          attemptToken: row.attempt.token || (row.attempt.legacy ? 'legacy' : undefined),
+          waiting: count.get(key) - 1, ...receiptFailure(row) }
+      }
+      return blocks
+    },
+    async stopInboxHead({ id, botId, sessionId, attemptToken }, actor) {
+      if (![id, botId, sessionId, attemptToken, actor].every(value => typeof value === 'string' && value)) return false
+      const row = get(id)
+      const head = rt.inboxBlocks()[sessionId]
+      if (!unknownReceipt(row) || !current(row) || row.args.toId !== botId || head?.id !== id || head.attemptToken !== attemptToken
+        || checking.has(id) || startupChecks.has(id) || resolving.has(row.conversation)
+        || workers.has(row.conversation) || rt.openingChat?.(botId)) return false
+      for (const part of [sessionId, row.attempt.sessionId]) {
+        if (state.switching?.[part] || rt.nativeTerminals?.()[part] || rt.nativeInboxBusy?.(part)
+          || ctx.get('agents')?.get(part)?.status === 'running') return false
+      }
+      // Replacing the row invalidates late callbacks. Hold the conversation
+      // until the decision and its work removal have both landed.
+      const stopped = { ...row, state: 'stopped', resolution: { action: 'stop', actor, at: Date.now(), reason: row.reason } }
+      delete stopped.reason
+      delete stopped.retryAt
+      delete stopped.check
+      delete stopped.fullText
+      resolving.add(row.conversation)
+      records()[id] = stopped
+      const detached = rt.detachInboxWork?.(id, row.args)
+      try {
+        await save()
+      } catch (error) {
+        records()[id] = row
+        detached?.rollback()
+        throw error
+      } finally {
+        resolving.delete(row.conversation)
+        schedule()
+      }
+      detached?.commit()
+      rt.workTracking?.noteInbox(stopped)
+      return true
+    },
     wakeBotInbox(botId) {
       if (!botId || !writable()) return
       for (const row of rows()) {
@@ -794,14 +918,19 @@ export function install(rt) {
     },
     inboxOrigins: (a, b) => rows().filter(({ args }) => args.role === 'request' && args.fromId === b && args.toId === a)
       .map(({ args }) => ({ event: 'delivered', ...args })),
-    inboxStatusForBot: (id, viewer) => rows().filter(row => row.args.toId === id && related(row, viewer)).slice(-3)
-      .map(row => `  message ${row.id} (#${row.sequence}): ${statusLine(row)}`),
-    inboxForChat(botId, sessionId) {
+    inboxStatusForBot: (id, viewer) => rows().filter(row => row.args.toId === id && related(row, viewer))
+      .filter((row, i, list) => i >= list.length - 3 || unknownReceipt(row))
+      .map(row => `  message ${row.id} (#${row.sequence}): ${describe(row)}`),
+    inboxForChat(botId, sessionId, owner = false) {
       const key = keyOf(botId, sessionId)
-      return rows().filter(row => row.args.role === 'request' && (
-        row.args.toId === botId && row.conversation === key
-        || row.args.fromId === botId && keyOf(botId, row.args.fromPart) === key
-      )).slice(-20).map(row => ({
+      const incoming = row => row.args.toId === botId && row.conversation === key
+      const all = rows().filter(row => row.args.role === 'request' && (
+        incoming(row) || row.args.fromId === botId && keyOf(botId, row.args.fromPart) === key
+      ) || owner && incoming(row) && (unknownReceipt(row) || row.resolution))
+      const recent = all.slice(-20)
+      const pinned = owner && all.find(row => incoming(row) && unknownReceipt(row))
+      if (pinned && !recent.includes(pinned)) recent[0] = pinned
+      return recent.map(row => ({
         id: row.id, sequence: row.sequence, ...publicStatus(row), from: row.args.fromId, to: row.args.toId,
         text: headOf(row.args.text, TEXT_KEPT),
       }))

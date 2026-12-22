@@ -9,6 +9,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 func workbenchSessionFixture(t *testing.T) object {
@@ -24,6 +26,13 @@ func workbenchSessionFixture(t *testing.T) object {
 		"models":[{"id":"m","ref":"p/m","apiKey":"credential"}],
 		"questions":{"part":{"id":"question","question":"Choose","secret":"private"},"unlisted":{"id":"ghost"}},
 		"views":{"part":{"id":"view","title":"A view","view":{"type":"text","text":"hello"}}},
+		"secretRequests":{
+			"bot":[
+				{"id":"pending-fill","sessionId":"part","name":"API_KEY","purpose":"Deploy","kind":"fill","status":"pending","askedAt":10},
+				{"id":"settled-card","sessionId":"part","name":"OLD_KEY","purpose":"Old","kind":"fill","status":"saved","askedAt":9}
+			],
+			"unlisted":[{"id":"ghost-secret","sessionId":"ghost","name":"GHOST_KEY","kind":"fill","status":"pending"}]
+		},
 		"work":{"approvals":[{"id":"answerable","sessionId":"part"},{"id":"different","sessionId":"other-part"},
 			{"id":"not-answerable","sessionId":"part","answerable":false}]},
 		"secrets":[{"name":"private"}]
@@ -67,6 +76,20 @@ func TestWorkbenchSessionGatewayScopesOperations(t *testing.T) {
 		{"approval-answer", `{"sessionId":"part","id":"answerable","choice":"reject"}`, `{"sessionId":"part","id":"answerable","choice":"reject"}`},
 		{"approval-answer", `{"sessionId":"part","id":"different","choice":"reject"}`, ""},
 		{"approval-answer", `{"sessionId":"part","id":"not-answerable","choice":"allow-once"}`, ""},
+		{"secret-set", `{"requestId":"pending-fill","value":"fixture-secret","scope":"bot","name":"SPOOF","purpose":"bad"}`, `{"requestId":"pending-fill","scope":"bot","value":"fixture-secret"}`},
+		{"secret-set", `{"requestId":"pending-fill","value":"fixture-secret"}`, `{"requestId":"pending-fill","value":"fixture-secret"}`},
+		{"secret-set", `{"requestId":"pending-fill","value":"fixture-secret","scope":"all"}`, `{"requestId":"pending-fill","scope":"all","value":"fixture-secret"}`},
+		{"secret-set", `{"name":"API_KEY","value":"fixture-secret"}`, ""},
+		{"secret-set", `{"requestId":"settled-card","value":"fixture-secret","scope":"bot"}`, ""},
+		{"secret-set", `{"requestId":"ghost-secret","value":"fixture-secret","scope":"bot"}`, ""},
+		{"secret-set", `{"requestId":"pending-fill","value":"fixture-secret","scope":["bot"]}`, ""},
+		{"secret-set", `{"requestId":"pending-fill","scope":"bot"}`, ""},
+		{"secret-allow", `{"requestId":"pending-fill","botId":"other"}`, `{"requestId":"pending-fill"}`},
+		{"secret-allow", `{"requestId":"settled-card"}`, ""},
+		{"secret-allow", `{"requestId":"ghost-secret"}`, ""},
+		{"secret-cancel", `{"requestId":"pending-fill","botId":"other"}`, `{"requestId":"pending-fill"}`},
+		{"secret-cancel", `{"requestId":"settled-card"}`, ""},
+		{"secret-cancel", `{"requestId":"ghost-secret"}`, ""},
 		{"exchange-text", `{"a":"bot","b":"other","sessionId":"part","id":"message"}`, `{"a":"bot","b":"other","sessionId":"part","id":"message"}`},
 		{"exchange-text", `{"a":"bot","b":"other","sessionId":"room-part","id":"message"}`, ""},
 		{"file-text", `{"sessionId":"room-old","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-old","attachmentId":"attachment"}`},
@@ -305,15 +328,16 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 				slices.Contains(caps, workbenchChatInputCapability) == readOnly ||
 				slices.Contains(caps, workbenchChatFilesCapability) == readOnly ||
 				slices.Contains(caps, workbenchBotUsageCapability) == readOnly ||
-				slices.Contains(caps, workbenchGroupSearchCapability) == readOnly {
+				slices.Contains(caps, workbenchGroupSearchCapability) == readOnly ||
+				slices.Contains(caps, workbenchSecretsCapability) == readOnly {
 				t.Fatalf("unexpected negotiation for read-only = %v: %+v", readOnly, surface)
 			}
 		}
 		if readOnly {
-			for _, endpoint := range []string{"bot-new-part", "local-agent-usage", "workbench-bot-quota", "group-search"} {
-				fault(t, ServeWorkbench(t.Context(), call, Request{Endpoint: endpoint, Payload: json.RawMessage(`{"botId":"bot","roomId":"room"}`)}), "bot/read-only")
+			for _, endpoint := range []string{"bot-new-part", "local-agent-usage", "workbench-bot-quota", "group-search", "secret-set", "secret-allow", "secret-cancel"} {
+				fault(t, ServeWorkbench(t.Context(), call, Request{Endpoint: endpoint, Payload: json.RawMessage(`{"botId":"bot","roomId":"room","requestId":"pending-fill","value":"fixture-secret"}`)}), "bot/read-only")
 			}
-			if called || view["questions"] != nil || view["models"] != nil {
+			if called || view["questions"] != nil || view["models"] != nil || view["secretRequests"] != nil {
 				t.Fatal("unavailable workbench permissions were exposed")
 			}
 			continue
@@ -322,8 +346,11 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 		question := obj(questions["part"])
 		model := first(objects(view["models"]))
 		approval := first(objects(obj(view["work"])["approvals"]))
+		secretReqs := objects(obj(view["secretRequests"])["bot"])
 		if question["id"] != "question" || len(questions) != 1 || question["secret"] != nil ||
 			model["ref"] != "p/m" || model["apiKey"] != nil || view["secrets"] != nil ||
+			len(secretReqs) != 1 || secretReqs[0]["id"] != "pending-fill" ||
+			len(obj(view["secretRequests"])) != 1 ||
 			approval["id"] != "answerable" || first(objects(view["bots"]))["workDir"] != nil {
 			t.Fatalf("incorrectly scoped controls: %+v", view)
 		}
@@ -392,5 +419,55 @@ func TestWorkbenchSendRetryOnHistoricalPart(t *testing.T) {
 				t.Fatalf("receipt replay returned %v", ack)
 			}
 		})
+	}
+}
+
+func TestWorkbenchSessionSecretRequestsProjectionAndRedaction(t *testing.T) {
+	home, root := storeFixture(t)
+	seed(t, home,
+		`INSERT INTO entities(kind,id,position,data) VALUES
+			('bots','bot',0,'{"id":"bot","sessionId":"part"}'),
+			('bots','other',1,'{"id":"other","sessionId":"other-part"}')`,
+		`INSERT INTO team_fields(name,value) VALUES
+			('secretRequests','{"bot":[{"id":"fill-1","sessionId":"part","callId":"c1","name":"DEPLOY_KEY","purpose":"Need team-test-key for deploy","kind":"fill","status":"pending","askedAt":11,"extra":"drop"},{"id":"allow-1","sessionId":"hidden-part","name":"SHARED_KEY","purpose":"Reuse key","kind":"allow","status":"pending","askedAt":12},{"id":"done-1","sessionId":"part","name":"DONE_KEY","kind":"fill","status":"saved"}],"ghost":[{"id":"ghost-1","name":"GHOST","kind":"fill","status":"pending"}],"legacy-1":{"botId":"other","name":"LEGACY_KEY","purpose":"Legacy team-test-key","status":"pending"}}')`,
+		`INSERT INTO settings(name,data) VALUES
+			('secrets','{"version":1,"secrets":[{"name":"SHARED_KEY","scope":["other","ghost-bot"]},{"name":"UNRELATED_KEY","scope":"all"}]}')`)
+	s := NewService(NewRepository(home, root), Config{Context: t.Context(), Writer: &workbenchControlsWriter{}})
+	reply := ServeWorkbench(t.Context(), s.Call, Request{
+		Endpoint: "state", Payload: json.RawMessage(`{"liveStatus":true,"display":true,"controls":true}`),
+	})
+	view := obj(value(t, reply))
+	if view["secrets"] != nil {
+		t.Fatalf("workbench state leaked secrets list: %+v", view["secrets"])
+	}
+	reqs := obj(view["secretRequests"])
+	if len(reqs) != 2 || reqs["ghost"] != nil {
+		t.Fatalf("unexpected secretRequests owners: %+v", reqs)
+	}
+	botCards := objects(reqs["bot"])
+	if len(botCards) != 2 {
+		t.Fatalf("expected 2 pending bot cards, got %+v", botCards)
+	}
+	if botCards[0]["id"] != "fill-1" || botCards[0]["purpose"] != "Need [hidden] for deploy" ||
+		botCards[0]["sessionId"] != "part" || botCards[0]["extra"] != nil || botCards[0]["savedScope"] != nil {
+		t.Fatalf("unexpected fill card: %+v", botCards[0])
+	}
+	if botCards[1]["id"] != "allow-1" || botCards[1]["sessionId"] != nil ||
+		!reflect.DeepEqual(botCards[1]["savedScope"], []string{"other"}) {
+		t.Fatalf("unexpected allow card: %+v", botCards[1])
+	}
+	otherCards := objects(reqs["other"])
+	if len(otherCards) != 1 || otherCards[0]["id"] != "legacy-1" || otherCards[0]["purpose"] != "Legacy [hidden]" {
+		t.Fatalf("unexpected legacy card: %+v", otherCards)
+	}
+
+	// Verify typed secrets.Scope (from unlocked encrypted vault metadata) is also projected.
+	typedScope, ok := workbenchSecretScope(secrets.Scope{All: true}, map[string]bool{"bot": true})
+	if !ok || typedScope != "all" {
+		t.Fatalf("typed all scope failed: %v %v", typedScope, ok)
+	}
+	typedBots, ok := workbenchSecretScope(secrets.Scope{Bots: []string{"bot", "unlisted"}}, map[string]bool{"bot": true})
+	if !ok || !reflect.DeepEqual(typedBots, []string{"bot"}) {
+		t.Fatalf("typed bot scope failed: %v %v", typedBots, ok)
 	}
 }

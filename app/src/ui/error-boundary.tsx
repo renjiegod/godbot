@@ -1,6 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react'
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { t } from './i18n.ts'
+import { phoneHistory } from '../team/doctor.ts'
 import { radius, type as typeScale, useTheme, type Palette } from './tokens.ts'
 
 interface Props {
@@ -23,7 +24,7 @@ class Boundary extends Component<Props, State> {
   }
 
   componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Error UI holds the message cleanly without tearing down the native tree.
+    phoneHistory.note('app', 'error', 'JS_ERROR')
   }
 
   private reset = () => {

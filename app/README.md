@@ -112,6 +112,12 @@ Go to **Bot details → Work history** to find past results by item ID, title or
 
 Open **Bot details → Memory** on a paired computer with memory upkeep support. The host defaults to **Godbot only** unless a mode was explicitly saved. When you create or duplicate a Bot with an Agent that cannot disable native memory, confirm **Automatic selection** to continue. That Agent may use local memory during shared work. For an existing Bot, choose **Automatic selection** or **Inherit local memory** in its settings. **Memory upkeep** checks personal notes on save and daily when idle. Model checks can consume tokens. Use **Tidy now** to run a review and **Change history** to see a correction or undo a change on the computer.
 
+## Session and device diagnostics
+
+Open **Chat tools → Diagnostics** in a private chat. Search the current Godbot session ID or paste another one. Searches inside a mobile workbench stay in that workbench. For cross-computer lookup, send the ID to a Bot in a computer team chat or use **Settings → Feedback** on the Web. The execution computer holds the mobile workbench history.
+
+Choose **Run phone checks** to see the app version, background service, notification permission and recent connection changes. **Share for 10 minutes** lets the connected computer's owner and this mobile workbench request a device report without screen access, chat text or raw logs. Stop sharing at any time. Disconnecting ends the share. If you cannot connect, open **Diagnostics** on the mobile workbench home screen to copy an offline report.
+
 ## Connection and updates
 
 <details>

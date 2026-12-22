@@ -337,6 +337,13 @@ const MOBILE_ZH: Record<string, string> = {
   'Update the Godbot host to see queued messages and use Send now.': '更新 Godbot 宿主后即可查看消息队列并使用「立即发送」。',
   'Update the Godbot host to edit or remove queued messages.': '更新 Godbot 宿主后即可编辑或删除排队消息。',
   'Delivery blocked': '投递受阻',
+  'Bot message #{sequence} has no confirmed receipt': 'Bot 消息 #{sequence} 的接收回执未确认',
+  'No automatic resend. {count} more messages are waiting.': '为避免重复执行，系统不会自动重发。后续有 {count} 条消息在等待。',
+  'Receipt unconfirmed. Later messages wait. No automatic resend.': '接收回执未确认，后续消息正在排队。为避免重复执行，系统不会自动重发。',
+  'Stop waiting for this message': '仅停止等待这条消息',
+  'This message may already have run. Stop waiting for this message only and allow later messages to proceed?': '这条消息可能已经执行。确定只停止等待这条消息，让后续消息继续按顺序投递吗？',
+  'Could not stop waiting. Check the latest delivery status.': '未能停止等待，请核对最新投递状态。',
+  'Owner stopped waiting': '所有者已停止等待',
   'Queued': '已入队',
   'Replied': '已回复',
   // A group member's work sheet (member-work.tsx); the desktop's panel says the same.

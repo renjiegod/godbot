@@ -323,6 +323,10 @@ func (h *HostLink) Emit(event string, data json.RawMessage) {
 }
 
 func (h *HostLink) emit(event string, data json.RawMessage, peer *Request) {
+	h.emitTo(event, data, peer, "")
+}
+
+func (h *HostLink) emitTo(event string, data json.RawMessage, peer *Request, tunnelID string) {
 	if len(data) == 0 {
 		data = json.RawMessage("null")
 	}
@@ -335,6 +339,9 @@ func (h *HostLink) emit(event string, data json.RawMessage, peer *Request) {
 		return
 	}
 	for _, t := range h.tunnelsWhere(func(t *tunnel) bool { return t.stage == stageReady }) {
+		if tunnelID != "" && t.id != tunnelID {
+			continue
+		}
 		if peer != nil && (t.deviceID != peer.DeviceID || t.accountKind != peer.AccountKind || t.accountDeviceID != peer.AccountDeviceID) {
 			continue
 		}

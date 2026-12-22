@@ -119,8 +119,9 @@ type BoardLive interface {
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
-	"stage-file":      true,
-	"background-stop": true, "chat-queue-steer": true, "chat-queue-update": true,
+	"stage-file":        true,
+	"bot-delivery-stop": true,
+	"background-stop":   true, "chat-queue-steer": true, "chat-queue-update": true,
 	"add-agent": true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
 	"im-add": true, "im-chat": true, "im-remove": true, "im-retry": true, "im-unpair": true,
 	"im-login-start": true, "im-login-wait": true, "im-update": true,
@@ -272,6 +273,8 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 		delete(body, "agentRouting")
 		delete(body, "includeQueue")
 		switch request.Endpoint {
+		case "bot-delivery-stop":
+			return Failure("bot/refused", "Only the profile owner can resolve an unconfirmed delivery.")
 		case "set-agent-route":
 			return Failure("bot/refused", "Agent routing settings require the profile owner.")
 		case "secret-unlock", "secret-encrypt", "secret-decrypt":
@@ -470,6 +473,10 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		state := s.state(v, body)
 		if !caller.IsOwner() {
 			delete(state, "sessionForks")
+		} else if s.writable() && !yes(state["unchanged"]) && !WorkbenchSession(v.ctx) {
+			if blocks := inboxBlocks(v.workspace()); len(blocks) != 0 {
+				state["inboxBlocks"] = blocks
+			}
 		}
 		return Success(state)
 	case "hello":
@@ -503,7 +510,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		}
 		return groupSearch(v, body, nil)
 	case "bot-deliveries":
-		return botDeliveries(v.workspace(), body)
+		return botDeliveries(v.workspace(), body, caller.IsOwner() && !WorkbenchSession(v.ctx))
 	case "exchange", "exchange-text":
 		return exchange(v, endpoint, body)
 	case "bot-goal-get":

@@ -86,6 +86,79 @@ export default async function phoneBotDeliveries({ makeHost, candidate, reportDi
     await writeFile(join(reportDir, 'android-replied.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
     await host.capture('web-replied')
     note('paired-delivery-status', { messageId: row.id, recipient: recipient.id, states: ['queued', 'replied'] })
+
+    // Keep the paired delivery panel open. Only the first of three requests
+    // encounters a 503. It must not reach the model in another attempt.
+    await host.page.keyboard.press('Escape')
+    await openBotChat(host, recipient)
+    const requests = ['Inspect the uncertain manifest', 'Count the blue crates', 'Report the truck number']
+    const issued = new Set()
+    const seen = []
+    host.model.reply = body => {
+      const input = JSON.stringify(body.messages?.findLast(item => item.role === 'user')?.content ?? '')
+      for (const [index, text] of requests.entries()) {
+        if (input.includes('Dispatch receipt fixture ' + index) && !issued.has(index)) {
+          issued.add(index)
+          return [{ type: 'tool_use', name: 'message_bot', input: { to: recipient.name, conversation: to, when: 'queue', message: text } }]
+        }
+        if (input.includes('[Message from') && input.includes(text)) {
+          seen.push(index)
+          if (index === 0 || index === 3) return { failure: { status: 503, message: 'upstream connection timeout' } }
+          return 'Processed fixture ' + index
+        }
+      }
+      return 'Fixture acknowledged.'
+    }
+    const queue = []
+    for (const [index, text] of requests.entries()) {
+      await host.bot('send', { sessionId: from, text: 'Dispatch receipt fixture ' + index })
+      queue.push(await until(async () => (await view()).find(item => item.text === text &&
+        (index === 0 ? item.reason === 'ENGINE_RECEIPT_UNKNOWN' : item.state === 'queued')), 'receipt fixture ' + index, 45000))
+    }
+    const [head] = queue
+    const dock = host.page.locator('.bt-inbox-block')
+    await dock.filter({ hasText: head.id }).filter({ hasText: '503' }).waitFor()
+    await ui.waitFor(nodes => ui.find(nodes, /ENGINE_RECEIPT_UNKNOWN/) && ui.find(nodes, requests[2]), 'the phone shows the blocked queue')
+    await host.capture('web-unconfirmed')
+    await writeFile(join(reportDir, 'android-unconfirmed.png'), ui.adb(['exec-out', 'screencap', '-p'], { binary: true }))
+    assert.deepEqual(seen, [0])
+    await tap('stop waiting for only the head', 'Stop waiting for this message', '仅停止等待这条消息')
+    ui.tap(await ui.waitFor(nodes => nodes.find(node => node.id === 'android:id/button1'), 'confirm the single delivery decision'))
+    await until(async () => {
+      const rows = await view()
+      return rows.some(item => item.id === head.id && item.state === 'stopped' && item.resolution?.actor === 'phone')
+        && queue.slice(1).every(entry => rows.some(item => item.id === entry.id && item.state === 'replied'))
+    }, 'Android resolves only the head and both original messages complete', 30000)
+    await dock.waitFor({ state: 'detached' })
+    assert.deepEqual(seen, [0, 1, 2])
+    note('paired-inbox-recovery', { head: head.id, order: queue.map(entry => entry.id), calls: [...seen] })
+
+    // Resolve a different head from Web and check both cancellation and
+    // confirmation against the same open phone panel.
+    requests.push('Reconcile the next shipment')
+    await host.bot('send', { sessionId: from, text: 'Dispatch receipt fixture 3' })
+    const next = await until(async () => (await view()).find(item => item.text === requests[3] &&
+      item.reason === 'ENGINE_RECEIPT_UNKNOWN'), 'Web head selection', 45000)
+    await dock.filter({ hasText: next.id }).waitFor()
+    await ui.waitFor(nodes => ui.find(nodes, /ENGINE_RECEIPT_UNKNOWN/), 'Android reads the new unconfirmed message')
+    const resolveHead = async accept => {
+      const dialog = host.page.waitForEvent('dialog')
+      const click = dock.locator('button').click()
+      const prompt = await dialog
+      assert.ok(prompt.message().includes(next.id))
+      if (accept) await prompt.accept()
+      else await prompt.dismiss()
+      await click
+    }
+    await resolveHead(false)
+    assert.equal((await view()).find(item => item.id === next.id)?.state, 'blocked')
+    await resolveHead(true)
+    await dock.waitFor({ state: 'detached' })
+    await ui.waitFor(nodes => !ui.find(nodes, /ENGINE_RECEIPT_UNKNOWN/) && ui.find(nodes, requests[3]) &&
+      nodes.filter(node => /Owner stopped waiting|所有者已停止等待/u.test(node.text)).length === 2, 'both owner decisions on Android')
+    assert.equal((await view()).find(item => item.id === next.id)?.resolution?.actor, 'browser')
+    assert.deepEqual(seen, [0, 1, 2, 3])
+    note('paired-inbox-web-stop', { head: next.id, cancelledThenConfirmed: true })
   } finally {
     gate.resolve()
     try { ui.adb(['reverse', '--remove', 'tcp:' + port]) } catch {}

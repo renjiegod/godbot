@@ -100,7 +100,8 @@ func (d *InboxDelivery) Starting(native json.RawMessage) error {
 	return e.save(true)
 }
 
-// Accepted: the CLI named the turn that reads the delivery.
+// Accepted: the CLI identified the input it read. A late acknowledgement
+// also needs to recover the outcome of the turn that already ended.
 func (d *InboxDelivery) Accepted(native json.RawMessage) {
 	e := d.e
 	e.mu.Lock()
@@ -108,7 +109,13 @@ func (d *InboxDelivery) Accepted(native json.RawMessage) {
 	if d.row.Attempt != d.attempt {
 		return
 	}
+	late := unknownReceipt(d.row)
 	e.accept(d.row, native)
+	if late && d.row.State == RowAccepted {
+		d.row.Check = e.now()
+		e.inbox.startupChecks[d.row.ID] = true
+		e.touch(FieldInbox, d.row.ID)
+	}
 }
 
 // Refused: the CLI did not take the delivery; unknown when it may have.

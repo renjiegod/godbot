@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,6 +145,11 @@ func newEngineHarness(t *testing.T, route string, launch Launch) *engineHarness 
 // the loopback server and the permission bridge.
 func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset agent.Toolset, configure ...func(*RunnerConfig)) *engineHarness {
 	t.Helper()
+	return newEngineHarnessWithStore(t, route, launch, toolset, nil, configure...)
+}
+
+func newEngineHarnessWithStore(t *testing.T, route string, launch Launch, toolset agent.Toolset, inbox turns.Store, configure ...func(*RunnerConfig)) *engineHarness {
+	t.Helper()
 	ctx := context.Background()
 	home, err := store.OpenHome(ctx, t.TempDir())
 	must(t, err)
@@ -186,7 +192,7 @@ func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset age
 		},
 	})
 	h.engine = turns.New(turns.Config{Log: h.db, Journal: h.journal, Team: &engineTeam{h: h}, Executor: h.x, Notify: h.loop.Notify,
-		Diag: h.diag, ResumeDelay: time.Hour})
+		Diag: h.diag, ResumeDelay: time.Hour, Store: inbox})
 	h.loop.Attach(h.engine)
 	must(t, h.engine.Start(ctx))
 	h.loop.Start()
@@ -196,6 +202,64 @@ func newEngineHarnessWith(t *testing.T, route string, launch Launch, toolset age
 		home.Close()
 	})
 	return h
+}
+
+type testInboxStore struct{}
+
+func (testInboxStore) Load(context.Context, string) ([]turns.StoredRow, error) { return nil, nil }
+func (testInboxStore) Save(context.Context, []turns.StoreChange) error         { return nil }
+
+func TestClaudeInboxReceiptBefore503(t *testing.T) {
+	for _, mode := range []string{"started", "replay", "status", "queued", "other"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newEngineHarnessWithStore(t, claudeRoute, fakeLaunch(t, "fake-claude.mjs"), nil, testInboxStore{})
+			_, err := h.engine.EnqueueBotDelivery(turns.Delivery{From: engineBot, To: engineBot, SessionID: h.sid, ExchangeID: "first", Role: "request", Text: "fixture inbox 503 " + mode}, turns.EnqueueOptions{})
+			must(t, err)
+			h.waitFor("503 from the fake CLI", func(events []session.Event) bool { return len(endsOf(events)) > 0 })
+			wait, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			for {
+				row := h.engine.InboxRows()[0]
+				if row.State == turns.RowBlocked {
+					wantReceipt := mode != "queued" && mode != "other"
+					if (row.AcceptedAt != 0) != wantReceipt || row.RetryAt != 0 || (row.Reason == "ENGINE_RECEIPT_UNKNOWN") == wantReceipt || row.Attempt == nil || row.Attempt.FailureStatus != 503 {
+						t.Fatalf("receipt after %s: %+v", mode, row)
+					}
+					break
+				}
+				select {
+				case <-wait.Done():
+					t.Fatalf("no final status: %+v", row)
+				case <-time.After(5 * time.Millisecond):
+				}
+			}
+		})
+	}
+}
+
+func TestClaudeInbox503BeforeDispatch(t *testing.T) {
+	h := newEngineHarnessWithStore(t, claudeRoute, fakeLaunch(t, "fake-claude.mjs"), nil, testInboxStore{})
+	bind := h.x.cfg.Bind
+	var checks atomic.Int32
+	h.x.cfg.Bind = func(ctx context.Context, sid string) (Binding, bool) {
+		b, ok := bind(ctx, sid)
+		if checks.Add(1) == 1 {
+			b.Refuse = &llm.Failure{Code: "SERVER", Status: 503, Message: "route not ready"}
+		}
+		return b, ok
+	}
+	_, err := h.engine.EnqueueBotDelivery(turns.Delivery{From: engineBot, To: engineBot, SessionID: h.sid, ExchangeID: "check", Role: "request", Audience: "user", Text: "try after route check"}, turns.EnqueueOptions{})
+	must(t, err)
+	h.waitFor("a pre-dispatch refusal with backoff", func([]session.Event) bool {
+		row := h.engine.InboxRows()[0]
+		return row.State == turns.RowBlocked && row.RetryAt != 0 && row.Attempt == nil && row.AcceptedAt == 0
+	})
+	h.waitFor("one successful delivery after backoff", func([]session.Event) bool {
+		return h.engine.InboxRows()[0].State == turns.RowReplied
+	})
+	if checks.Load() != 2 || len(endsOf(h.events())) != 2 {
+		t.Fatalf("unexpected attempts: %d", checks.Load())
+	}
 }
 
 func TestStalledLocalReplyEndsWithTimeout(t *testing.T) {

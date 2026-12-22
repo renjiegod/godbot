@@ -53,6 +53,7 @@ func (p *Phone) startAccountLocked() {
 			return p.handle(ctx, method, params, peer)
 		},
 		OnReadyCount:   func(int) { p.accountReady(running) },
+		OnStatus:       p.diagnosis.record,
 		OnTunnelClosed: p.workbenchMachineDisconnected,
 		RetryMin:       p.opts.RetryMin, RetryMax: p.opts.RetryMax, HTTPClient: p.opts.HTTPClient, Logger: p.log,
 	})

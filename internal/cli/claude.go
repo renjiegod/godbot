@@ -369,6 +369,15 @@ func (s *claudeSession) onLine(raw []byte) {
 		s.note("Claude Code discarded a queued prompt", map[string]any{"nativeEvent": "command-lifecycle", "nativeTurnId": due, "disposition": "discarded"})
 		s.emit(rawEvent{Event: Event{Type: EventDone}, turn: due, reason: "interrupted"})
 	}
+	// A lifecycle start, replay or request naming this exact prompt is a
+	// receipt even if the upstream call fails before the first output. A
+	// queued prompt, a steer or the CLI's own background turn is not.
+	if id := s.turns.current; id != "" && s.sent[id] {
+		if msg := s.turns.messages[id]; msg != nil && msg.started {
+			delete(s.sent, id)
+			s.emit(rawEvent{Event: Event{Type: EventAccepted, Meta: map[string]any{"requestId": id}}, turn: id})
+		}
+	}
 	switch line.Type {
 	case "system":
 		switch {

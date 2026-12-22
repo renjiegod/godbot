@@ -486,6 +486,26 @@ godbot workspace restore --home /new/dsh --profile web --file team.godbot --pass
 
 ## 故障排查
 
+### 按会话 ID 排障
+
+1. 复制聊天中显示的 Godbot 会话 ID。在电脑团队里私聊 Bot，例如「查一下 session-…，为什么这一轮没回复？」请把完整 ID 放在本条消息中。也可在 Web **设置 → 反馈 → 会话诊断** 输入 ID。
+2. 核对返回的电脑、工作台、Bot 或群聊、时间和回合。复制的逻辑会话 ID 会跟随自动分段，翻页止于手动新建会话的边界。同一 ID 在多处出现时先选来源。若部分设备离线或版本太旧，结果会标明查询范围不完整。
+3. 需要检查运行环境时，在 Web **设置 → 反馈 → 设备诊断** 选择设备，运行自检或查看近期调试记录。通过邀请配对的电脑需要在目标电脑本机的 **设置 → 反馈** 开启 10 分钟共享。同账号电脑可直接检查。Android 实时状态须在手机 **聊天工具 → 诊断信息** 开启共享。手机断连即停止。
+
+查询沿用已有工作台读取权限。查手机 Bot 还需要对应的手机工作台访问权限。已保存的聊天在执行电脑上，手机可以离线，执行电脑需在线。请求只读，跳过私密或停用的 Bot、沙箱历史和隐藏回合。会话报告可能含可见消息节选，复制给其他人前请先检查。调试工具不会提供原始命令、工具输出、附件或推理过程。
+
+在运行托管服务的电脑上也可以使用以下命令。将 `ID` 换为复制的会话 ID，将 `TARGET`、`WORKSPACE` 和 `CURSOR` 换为查询返回的值。
+
+```sh
+godbot doctor --session-id ID
+godbot debug --session-id ID --limit 20
+godbot debug --session-id ID --target TARGET --workspace WORKSPACE --before CURSOR
+godbot doctor --list
+godbot debug --target TARGET --json
+```
+
+服务无法启动时，在故障电脑执行 `godbot debug` 可读取本机数据库版本、磁盘状态和错误分类。手机无法连接时，可以在手机工作台首页 **诊断信息** 复制离线报告。
+
 ### 安装后提示 DSH 依赖有两份
 
 如果团队工作台提示 `This DSH profile uses a separate copy of @deepseek-ai/dsh-scope`，该 profile 里的包管理器装了另一份 DSH 作用域依赖。Godbot 需要与 DSH 共用这份依赖，才能让每个 Bot 只使用获准的工具。

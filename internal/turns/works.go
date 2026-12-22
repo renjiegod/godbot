@@ -456,19 +456,33 @@ func (e *Engine) dropWork(id string) {
 	if work == nil {
 		return
 	}
-	if observer, ok := e.hooks.(WorkObserver); ok {
-		observer.WorkDropped(id)
-	}
+	e.unlinkWork(id, work)
+	e.finishDropWork(id, work, e.save(false) == nil)
+}
+
+// Unlink separately from notifications and file removal so a caller can
+// commit the work and its inbox decision together, or roll both back.
+func (e *Engine) unlinkWork(id string, work *Work) {
 	delete(e.works, id)
 	e.touch(FieldWorks, id)
-	if above := e.works[work.Parent]; above != nil {
-		above.Open = slices.DeleteFunc(above.Open, func(other string) bool { return other == id })
-		e.touch(FieldWorks, work.Parent)
+	e.unlinkWait(work.Parent, id)
+}
+
+func (e *Engine) unlinkWait(parent, id string) {
+	if above := e.works[parent]; above != nil {
+		above.Open = slices.DeleteFunc(slices.Clone(above.Open), func(other string) bool { return other == id })
+		e.touch(FieldWorks, parent)
+	}
+}
+
+func (e *Engine) finishDropWork(id string, work *Work, saved bool) {
+	if observer, ok := e.hooks.(WorkObserver); ok {
+		observer.WorkDropped(id)
 	}
 	for _, result := range work.Results {
 		delete(e.whole, result.ID)
 	}
-	if err := e.save(false); err == nil {
+	if saved {
 		for _, result := range work.Results {
 			e.dropResult(result.File)
 		}

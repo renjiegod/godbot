@@ -163,6 +163,14 @@ func (r *Runtime) remotePhoneBots(ctx context.Context, peer link.Request, req te
 	if len(req.Payload) > 0 && decode(req.Payload, &body) != nil {
 		return reply(nil, invalid("Invalid phone Bot parameters."))
 	}
+	return r.withPhoneAccess(ctx, peer, req.Endpoint == "phone-bots", func(allowed map[string]bool) team.Reply {
+		return r.phoneBotAction(ctx, req.Endpoint, body, allowed)
+	})
+}
+
+// Share the existing admission check with read-only session diagnosis.
+// Never inspect the presence of a phone home before applying these rules.
+func (r *Runtime) withPhoneAccess(ctx context.Context, peer link.Request, refresh bool, read func(map[string]bool) team.Reply) team.Reply {
 	var target string
 	allowed := map[string]bool{}
 	switch peer.AccountKind {
@@ -178,7 +186,7 @@ func (r *Runtime) remotePhoneBots(ctx context.Context, peer link.Request, req te
 		if s.Token == "" || peer.AccountDeviceID == "" || peer.AccountRealm != s.Realm() {
 			return phoneAccessDenied()
 		}
-		homes, err := r.mobile.directory.lookup(ctx, s, req.Endpoint == "phone-bots")
+		homes, err := r.mobile.directory.lookup(ctx, s, refresh)
 		if err != nil {
 			return phoneAccessUnavailable()
 		}
@@ -214,7 +222,7 @@ func (r *Runtime) remotePhoneBots(ctx context.Context, peer link.Request, req te
 	if len(allowed) == 0 && peer.AccountKind == "" {
 		return phoneAccessDenied()
 	}
-	return r.phoneBotAction(ctx, req.Endpoint, body, allowed)
+	return read(allowed)
 }
 
 // A remote editor needs the execution machine's mobile-safe choices, not

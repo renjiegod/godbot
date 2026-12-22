@@ -288,6 +288,7 @@ export interface TeamState {
   partsRunning?: Record<string, boolean>
   forkModes?: Record<string, 'native' | 'text'>
   sessionForks?: Record<string, string>
+  inboxBlocks?: Record<string, { id: string; botId: string; sequence: number; waiting: number; attemptToken?: string }>
   newSessions?: Record<string, 'opening' | 'empty'>
   emptyParts?: Record<string, string[]>
   // Each part of a Bot's own chat by the first thing the user asked in it (part-titles.js).

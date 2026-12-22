@@ -34,6 +34,9 @@ const hosts = []
 const paired = new Map()
 const account = process.argv.includes('--account')
 const remote = process.argv.includes('--remote')
+const doctor = process.argv.includes('--doctor')
+const doctorIDs = new Map()
+assert.ok(!doctor || account, '--doctor exercises a verified account. Add --account.')
 const grant = process.argv.includes('--grant')
 const skillUnlock = process.argv.includes('--skill-unlock')
 const agentTest = process.argv.includes('--agent')
@@ -227,6 +230,7 @@ async function create(host, bot, computer, agent, model) {
     const rows = db.prepare("select id,data from entities where kind='bots'").all()
     assert.equal(rows.length, 1)
     const saved = JSON.parse(rows[0].data)
+    doctorIDs.set(computer, rows[0].id)
     assert.equal(saved.name, bot)
     assert.equal(saved.model, model)
     assert.equal(saved.permission, permission)
@@ -239,6 +243,7 @@ async function create(host, bot, computer, agent, model) {
     assert.ok(history.some(row => row.line.includes('Phone status only')))
     note('verified', { name: bot, computer, model, permission, session: rows[0].id, events: history.length })
   } finally { db.close() }
+  if (doctor && computer === 'Atlas') await checkPhoneDoctor(host)
   if (grant && computer === 'Atlas') {
     await notebook(host, bot, await wait('Mobile workbench'))
   } else {
@@ -253,6 +258,60 @@ async function create(host, bot, computer, agent, model) {
   await tap('Mobile workbench', '手机工作台')
   await wait(new RegExp(bot + '.*' + computer))
   step(computer + ' · ' + model + ' · verified history, isolated roster and no implicit phone access')
+}
+
+async function checkPhoneDoctor(host) {
+  await tap('Chat tools', '聊天工具')
+  await tap('Diagnostics', '诊断信息', '诊断')
+  const sessionId = doctorIDs.get('Atlas')
+  const input = await ui.waitFor(nodes => nodes.find(node => node.cls.endsWith('EditText')), 'diagnostics field')
+  assert.equal(input.text, sessionId)
+  await shot('doctor-android')
+  await tap(/Share for 10 minutes|共享\s*10\s*分钟/)
+  await tap(/Share for 10 minutes|共享\s*10\s*分钟/i)
+  await wait(/Stop sharing diagnostics|停止共享诊断/)
+  const targets = async () => (await host.bot('godbot-doctor')).targets.filter(row => row.kind === 'android')
+  const shared = await until(async () => (await targets())[0], 'a shared Android phone')
+  const report = await host.bot('godbot-doctor', { target: shared.id, limit: 30 })
+  assert.equal(report.report?.kind, 'android', report.error)
+  assert.ok(report.report.checks.some(c => c.name === 'connection' && c.code === 'online'))
+  assert.ok(report.report.events.some(e => e.code === 'CONNECTED'))
+  assert.ok(!JSON.stringify(report).includes(sessionId))
+  await tap(/Stop sharing diagnostics|停止共享诊断/)
+  await until(async () => (await targets()).length === 0, 'sharing withdrawn')
+  assert.equal((await host.bot('godbot-doctor', { target: shared.id })).error, 'SHARE_ENDED')
+  await tap(/Find session|查找会话/)
+  await wait(/GODBOT-WORKBENCH-TEST off Atlas/)
+  await shot('doctor-session')
+  back()
+  step('Android returned live metrics, revoked access and found the copied session in its own workspace')
+}
+
+async function checkRemoteDoctor() {
+  const [atlas, birch] = hosts
+  const id = doctorIDs.get('Birch')
+  const devices = await atlas.bot('godbot-doctor')
+  const computer = devices.targets.find(d => d.name === 'Birch')
+  assert.ok(computer, 'same account device')
+  const report = await atlas.bot('godbot-doctor', { target: computer.id, limit: 30 })
+  assert.equal(report.report?.kind, 'host', report.error)
+  assert.equal(report.report.buildId, (await birch.snapshot()).buildId)
+  const { page } = atlas
+  await page.goto(atlas.url + '/#/godbot/settings/feedback')
+  await page.getByRole('textbox', { name: /Godbot session ID|Godbot 会话 ID/ }).fill(id)
+  await page.getByRole('button', { name: /Find session|查找会话/ }).click()
+  const result = page.locator('pre').filter({ hasText: 'GODBOT-WORKBENCH-TEST off Birch' })
+  await result.waitFor()
+  assert.ok((await result.textContent()).includes('Phone status only'))
+  await atlas.capture('doctor-workbench')
+  const bot = await atlas.bot('create-bot', { name: 'Doctor fixture', model: 'local-codex-cli/default' })
+  await atlas.bot('send', { sessionId: bot.sessionId ?? bot.id, text: 'GODBOT-WORKBENCH-TEST diagnose ' + id })
+  await until(async () => {
+    const result = await atlas.bot('chat', { botId: bot.id })
+    return result.items.some(row => row.kind === 'bot' && row.text === 'Verified remote phone history by session ID')
+  }, 'the Codex fixture reads the other computer’s phone history through both MCP tools', 25000)
+  await page.goto(atlas.url + '/#/godbot')
+  step('Web and a local Codex MCP client on Atlas found the disconnected Birch phone workspace from its session ID alone')
 }
 
 async function checkOlderHost() {
@@ -533,6 +592,14 @@ try {
   await wait('Mobile workbench', '手机工作台')
   await shot('empty')
   step('unpaired phone owns the startup screen')
+  if (doctor) {
+    await tap('Diagnostics', '诊断信息', '诊断')
+    await wait(/Android API/)
+    await shot('doctor-offline')
+    back()
+    await wait('Mobile workbench', '手机工作台')
+    step('Android can produce an offline report before pairing')
+  }
   if (legacy) await checkOlderHost()
   else await checkMobileWorkbench()
 } catch (error) {
@@ -666,6 +733,7 @@ async function checkMobileWorkbench() {
   }
   await home()
   await wait(/Quartz.*Birch.*(Last opened|上次打开)/)
+  if (doctor) await checkRemoteDoctor()
   await shot('both')
   await tap('My Bots', '我的 Bot')
   await wait(/^Birch.*(existing|电脑)/)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTeam } from '../../team/context.tsx'
 import type { DeliveryProgress } from '../../connection.ts'
@@ -16,16 +16,21 @@ interface Delivery {
   to: string
   state: keyof typeof labels
   reason?: string
+  failureCode?: string
+  failureStatus?: number
+  resolution?: { action: string; at: number }
   progress?: DeliveryProgress
   text: string
 }
 
 export function BotDeliveries({ botId, sessionId }: { botId: string; sessionId: string }) {
   const [open, setOpen] = useState(false)
+  const head = useTeam().team?.inboxBlocks?.[sessionId]
   const { p } = useTheme()
   return <>
     <Pressable accessibilityRole="button" testID="bot-deliveries-open" onPress={() => setOpen(true)} style={styles.entry}>
-      <Text style={[type.caption, { color: p.accent }]}>{t('Bot message delivery')}</Text>
+      <Text style={[type.caption, { color: head ? p.danger : p.accent }]}>{head
+        ? t('Bot message #{sequence} has no confirmed receipt', { sequence: head.sequence }) : t('Bot message delivery')}</Text>
     </Pressable>
     <Modal visible={open} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setOpen(false)}>
       {open ? <DeliveryList key={sessionId} botId={botId} sessionId={sessionId} onClose={() => setOpen(false)} /> : null}
@@ -39,6 +44,22 @@ function DeliveryList({ botId, sessionId, onClose }: { botId: string; sessionId:
   const insets = useSafeAreaInsets()
   const [rows, setRows] = useState<Delivery[] | null>(null)
   const [failed, setFailed] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const head = team?.inboxBlocks?.[sessionId]
+  const confirmStop = () => {
+    if (!head?.attemptToken || head.botId !== botId || busy) return
+    const { id, attemptToken } = head
+    Alert.alert(t('Stop waiting for this message'),
+      t('This message may already have run. Stop waiting for this message only and allow later messages to proceed?') + '\n\n' + id, [
+        { text: t('Cancel'), style: 'cancel' },
+        { text: t('Stop waiting for this message'), style: 'destructive', onPress: () => {
+          setBusy(true)
+          void call('bot-delivery-stop', { botId, sessionId, id, attemptToken })
+            .catch(() => Alert.alert(t('Could not stop waiting. Check the latest delivery status.')))
+            .finally(() => setBusy(false))
+        } },
+      ])
+  }
 
   const revision = team?.revision
   useEffect(() => {
@@ -68,8 +89,17 @@ function DeliveryList({ botId, sessionId, onClose }: { botId: string; sessionId:
         <Text style={[type.caption, { color: p.ink2 }]}>{name(row.from)} → {name(row.to)}</Text>
         <Text selectable style={[type.bubble, { color: p.ink }]}>{row.text}</Text>
         <Text testID={'bot-delivery-' + row.state} style={[type.caption, { color: row.state === 'blocked' ? p.danger : p.ink2 }]}>
-          {t(labels[row.state])}{row.reason ? ' · ' + row.reason : ''}
+          {t(labels[row.state])}{row.reason ? ' · ' + row.reason : ''}{row.failureCode ? ' · ' + [row.failureCode, row.failureStatus].filter(Boolean).join(' ') : ''}
+          {row.resolution?.action === 'stop' ? ' · ' + t('Owner stopped waiting') + ' · ' + messageClock(row.resolution.at) : ''}
         </Text>
+        {row.reason === 'ENGINE_RECEIPT_UNKNOWN' && <Text style={[type.caption, { color: p.ink2 }]}>
+          {head?.id === row.id ? t('No automatic resend. {count} more messages are waiting.', { count: head.waiting })
+            : t('Receipt unconfirmed. Later messages wait. No automatic resend.')}
+        </Text>}
+        {head?.id === row.id && head.attemptToken && row.reason === 'ENGINE_RECEIPT_UNKNOWN' ?
+          <Pressable testID="bot-delivery-stop" accessibilityRole="button" disabled={busy} onPress={confirmStop} style={styles.entry}>
+            <Text style={[type.settingsRow, { color: p.danger }]}>{t('Stop waiting for this message')}</Text>
+          </Pressable> : null}
         {row.progress ? <Text selectable style={[type.caption, { color: p.ink2 }]}>
           {messageClock(row.progress.at)} · {row.progress.blocked ? t('Blocked · {text}', { text: row.progress.text }) : row.progress.text}
         </Text> : null}

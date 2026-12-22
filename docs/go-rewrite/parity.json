@@ -1991,6 +1991,69 @@
       "behavior": "The paired drawer follows Bot changes in the main conversation. Its Computer tab explains where system permissions and takeover are managed and omits unavailable actions.",
       "dataFormat": "No persistent or transport changes.",
       "goTask": "GB-831 verifies the visible actions and switching between remote Bots with an open drawer in Chromium."
+    },
+    {
+      "delta": "46aa7302de28ea9b48611ae9171365dfc0eb47697216efa613dbe921ac7effeb",
+      "contract": "Scheduled events keep role schedule in private timelines and event schedule in room timelines. Internal schedule change notices do not create visible events.",
+      "behavior": "Render the scheduled prompt in both chat views, limiting previews to 80 Unicode code points including the ellipsis. Show Routine started for an empty prompt.",
+      "dataFormat": "Existing stored events and relay frames remain unchanged. The Go and JavaScript projections omit internal schedule change notices.",
+      "goTask": "GB-835 covers private and room projections in Go, JavaScript room history and scheduled event rendering in the standalone workbench."
+    },
+    {
+      "delta": "9ffc152e6a9d923ef31a4c3c3a890890f464a8df5c97b0a853fccd4123c65c7d",
+      "contract": "Writable remote workbenches negotiate workbench-secrets-v1 to show pending secretRequests and answer them via card-scoped secret-set, secret-allow and secret-cancel.",
+      "behavior": "SecretDock mounts on writable remote Bot chats and live background conversations, redacts card purposes, and uses request.savedScope on allow cards without exposing the target secrets list.",
+      "dataFormat": "Pending allow cards carry optional savedScope filtered to visible Bots. Vault storage, mobile APIs and legacy DSH endpoints are unchanged.",
+      "goTask": "Verified by Go workbench gateway unit tests, host end-to-end tests, two-host relay tests, card-origin-dock tests and standalone composer tests."
+    },
+    {
+      "delta": "170f3606e3f4d57ee697377c5d8ea24b31be62771763d746dc59f48b15c34d5e",
+      "contract": "The Go owner endpoint godbot-doctor handles exact session lookups and bounded device checks. Workbenches negotiate godbot-session-debug-v1 and godbot-doctor-v1. Only a direct owner request can supply the session ID for godbot_doctor or godbot_debug.",
+      "behavior": "Settings and Android show the source of a session, its visible activity and partial results. The execution host checks the existing phone workspace grant for each page. Android can also return an on-demand health report through a temporary tunnel-bound share.",
+      "dataFormat": "Optional encrypted RPCs and events reuse link v1. Device reports contain typed counters and categories. Session excerpts are returned separately. Sharing grants live in memory and no DSH or Go database migration is needed.",
+      "goTask": "GB-832 covers exact-ID lookup from Web and a Codex MCP client, offline and ambiguous results, redaction, history pagination and Android sharing and revocation on two Go hosts with a test relay."
+    },
+    {
+      "delta": "d04d984cc8305d9f51d0686ee4e908cf65b6c63461f29b73e6ef061a9b067e49",
+      "contract": "Integration keeps the reviewed interfaces for scheduled event rendering and request-scoped remote credential cards.",
+      "behavior": "Rebuild the embedded client with scheduled event rendering and request-scoped remote credential cards.",
+      "dataFormat": "The generated bundle and build identifier introduce no additional storage or wire changes.",
+      "goTask": "GB-837 checks the combined build with the Go, standalone Web and shared contract suites."
+    },
+    {
+      "delta": "32b7c13761e83e9c7a1e2e2d9c56047e0ea422f1dd095aa7989be68d694ca204",
+      "contract": "Integration keeps the reviewed interfaces for schedule rows, remote credential cards and authorized workbench diagnostics.",
+      "behavior": "Rebuild the embedded client with schedule rows, remote credential cards and authorized workbench diagnostics.",
+      "dataFormat": "The generated bundle and build identifier introduce no additional storage or wire changes.",
+      "goTask": "GB-837 checks the combined build with the Go, standalone Web and shared contract suites."
+    },
+    {
+      "delta": "d1940259ee0713742c7deb89f668c6dc70b37c524531e0c545755ded4159e26d",
+      "contract": "The owner can stop waiting for one unconfirmed Bot delivery through bot-delivery-stop. The full owner snapshot identifies blocked heads and bot-deliveries keeps them visible.",
+      "behavior": "Match Claude input acknowledgements by UUID, reconcile the exact logged attempt and preserve FIFO. A transport failure alone never authorizes resending a Bot request.",
+      "dataFormat": "An inbox attempt may retain a failure code and HTTP status. A stopped row records the authenticated channel, action, time and original reason in resolution.",
+      "goTask": "The Go turn engine, CLI adapter and team channel enforce the same receipt and owner checks. PHONE-BOT-DELIVERIES covers both owner clients and ordered recovery."
+    },
+    {
+      "delta": "b86f77913a1918e03ed226dba3a8e65cfe176a97b9d7155175ce9c2d657a7c48",
+      "contract": "Existing delivery receipts and retry settings keep their formats.",
+      "behavior": "The durable inbox alone decides on another delivery. A provider retry must not answer a request after its unconfirmed input has been filtered out.",
+      "dataFormat": "Delivery-step tracking is process-local. The persistent queue remains unchanged.",
+      "goTask": "The Go agent and JS request-error hook both fence the delivery step. The provider-retry regression and PHONE-BOT-DELIVERIES exercise the failure and recovery paths."
+    },
+    {
+      "delta": "92013fcf67906e6a89b8bd4b0b75d7061ea77f8123e8ac3fea34db44b4932df2",
+      "contract": "A stopped child reply ends the matching wait and retains the result. An unchanged receipt without an HTTP status schedules the next check without another write.",
+      "behavior": "Resolve the delivery the pump actually selected. In a serial Go conversation that may be a child reply ahead of held requests. Only the corresponding dependency is removed.",
+      "dataFormat": "The existing open list, saved results and per-attempt receipt fields remain compatible.",
+      "goTask": "The Go queue and team view honor serial holds. Both hosts roll back a failed stop and leave sibling waits alone. Covered by the inbox and team delivery recovery tests."
+    },
+    {
+      "delta": "7963bba5d76ec5950b82b1e15b53d62bcf70a6161ce5f62911fa3cd955f46ac1",
+      "contract": "The integrated workbench keeps the reviewed controls for unresolved Bot deliveries, session diagnostics and remote credential cards.",
+      "behavior": "The rebuilt client can stop waiting for the first unconfirmed message while keeping subsequent deliveries in order. It retains scheduled event rendering in chat.",
+      "dataFormat": "The merge introduces no additional protocol or storage changes.",
+      "goTask": "GB-837 and GB-834 cover the combined Go inbox, workbench controls, Web chat and Android deliveries."
     }
   ]
 }

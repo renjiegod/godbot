@@ -852,6 +852,12 @@ function chatRow(row, key, { sessionId, selfId, roster, actions, useUi, onBtwDel
           : label)
       }
       if (row.role === 'background') return h('div', { key, className: 'bt-event' }, t('A background task reported back'))
+      if (row.role === 'schedule' || row.event === 'schedule') {
+        const raw = typeof row.text === 'string' ? row.text.trim() : ''
+        const chars = Array.from(raw)
+        const text = chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : raw
+        return h('div', { key, className: 'bt-event' }, text ? t('Scheduled task: {text}', { text }) : t('Routine started'))
+      }
       if (row.role === 'report') return h(GroupEvent, { key, prefix: t('Replies from'), room: roster.roomsById[row.roomId], name: t('a group chat'), roster, actions })
       const other = roster.byId[row.botId] ?? { id: row.botId, name: row.name ?? t('a Bot'), color: 'gray' }
       if (row.role === 'message-failed') return h('div', { key, className: 'bt-event' }, t("Couldn't message {name}", { name: other.name }))
@@ -975,9 +981,12 @@ export function TriggerCell({ node, sessionId, useRoster, useSessions, useTurnCl
       })
     }
     if (source.kind === 'schedule') {
-      const prompts = reminderPrompts(contentText(data.content))
+      const textContent = contentText(data.content)
+      if (/^\[SCHEDULE CHANGE\](?:\r?\n|$)/.test(textContent)) return null
+      const prompts = reminderPrompts(textContent)
       const raw = prompts.join(' · ')
-      const text = raw.length > 80 ? `${raw.slice(0, 79)}…` : raw
+      const chars = Array.from(raw)
+      const text = chars.length > 80 ? `${chars.slice(0, 79).join('')}…` : raw
       return h('div', { className: 'bt-event' }, prompts.length > 0 ? t('Scheduled task: {text}', { text }) : t('Routine started'))
     }
     if (source.kind === 'user-question-reply' || source.kind === 'goal') return null

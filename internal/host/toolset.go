@@ -176,6 +176,8 @@ type teamTools struct{ r *Runtime }
 
 func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	switch call.Name {
+	case "godbot_doctor", "godbot_debug":
+		return t.r.doctorTool(ctx, call)
 	case "request_secret", "list_secrets":
 		return t.r.secretTool(ctx, call)
 	case "ask_user":

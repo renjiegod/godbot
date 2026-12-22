@@ -45,15 +45,20 @@ const driftOf = dir => check({ root: dir })
 const lines = drift => Object.values(drift).flat().join('\n')
 
 describe('contract counts from the 0.2.71 baseline', () => {
-  const contract = extract(root)
-  test('team channel: 212 baseline endpoints, owner memory upkeep and browser-only migration controls', () => {
+  const contract = extract(root, { app: join(root, 'app') })
+  test('team channel: 212 baseline endpoints, owner memory and delivery actions, and browser-only migration controls', () => {
     const endpoints = contract['team-channel'].endpoints
     const migration = endpoints.filter(entry => entry.name.startsWith('migration-'))
     const upkeep = endpoints.filter(entry => entry.name === 'memory-tidy')
     assert.equal(upkeep.length, 1)
     assert.equal(upkeep[0].readOnly, false)
     assert.deepEqual(upkeep[0].transports, ['web', 'phone-link', 'typert-remote'])
-    assert.equal(endpoints.length - migration.length - upkeep.length, 212)
+    const stop = endpoints.filter(entry => entry.name === 'bot-delivery-stop')
+    assert.equal(stop.length, 1)
+    assert.equal(stop[0].readOnly, false)
+    assert.deepEqual(stop[0].transports, ['web', 'phone-link', 'typert-remote'])
+    assert.deepEqual(stop[0].callers, ['web', 'app'])
+    assert.equal(endpoints.length - migration.length - upkeep.length - stop.length, 212)
     assert.deepEqual(migration.map(entry => entry.name), ['migration-preview-start', 'migration-preview-status', 'migration-preview-stop', 'migration-readings'])
     for (const entry of migration) assert.deepEqual(entry.transports, ['web'])
     assert.equal(endpoints.filter(entry => entry.readOnly).length, 61)

@@ -163,3 +163,12 @@ test('a phone\'s group rows name the member\'s turn they come from', () => {
     ['bot', 'Bad.', undefined],
   ])
 })
+
+test('group chat projection keeps scheduled reminders and skips schedule change notices', () => {
+  const events = [
+    { seq: 1, type: 'user/message', time: 10, data: { source: { kind: 'schedule' }, content: [{ type: 'text', text: '[SCHEDULE REMINDER]\nreminder_prompt_json: "Daily sync"' }] } },
+    { seq: 2, type: 'user/message', time: 11, data: { source: { kind: 'schedule' }, content: [{ type: 'text', text: '[SCHEDULE CHANGE]\nA scheduled task involving this session was changed outside this session.' }] } },
+  ]
+  const { items } = roomItems(events, () => [])
+  assert.deepEqual(items, [{ id: '1', kind: 'event', event: 'schedule', text: 'Daily sync', time: 10 }])
+})

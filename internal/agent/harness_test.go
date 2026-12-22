@@ -716,6 +716,7 @@ type harness struct {
 	tools  *toolset
 	model  *scripted
 	models turns.Models
+	inbox  turns.Store
 	diag   *fakeDiag
 	x      *Executor
 	e      *turns.Engine
@@ -770,7 +771,7 @@ func newHarness(t *testing.T, options ...option) *harness {
 	}
 	cfg.Models = h.models
 	h.x = New(cfg)
-	h.e = turns.New(turns.Config{Log: h.db, Journal: turns.SettingsJournal{Home: home}, Team: h.parts, Executor: h.x, Models: h.models,
+	h.e = turns.New(turns.Config{Log: h.db, Journal: turns.SettingsJournal{Home: home}, Team: h.parts, Executor: h.x, Models: h.models, Store: h.inbox,
 		Hooks: hooks{x: h.x}, Diag: h.diag, Now: clock.now, NewID: newID, AfterFunc: h.timers.afterFunc, Notify: h.x.Notify})
 	h.x.Attach(h.e)
 	t.Cleanup(func() {

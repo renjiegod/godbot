@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"sort"
 	"strings"
+
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 const workbenchSessionCapability = "workbench-session-v1"
@@ -50,6 +53,9 @@ var workbenchSessionFields = map[string][]string{
 	"view-reply":              {"sessionId", "viewId", "action", "values"},
 	"dismiss-view":            {"sessionId"},
 	"approval-answer":         {"sessionId", "id", "choice"},
+	"secret-set":              {"requestId", "value", "scope"},
+	"secret-allow":            {"requestId"},
+	"secret-cancel":           {"requestId"},
 }
 
 func workbenchReadOnly(state object) bool {
@@ -119,8 +125,8 @@ func serveWorkbenchSession(ctx context.Context, call func(context.Context, Calle
 	switch endpoint {
 	case "update-bot":
 		return Success(selectKeys(obj(*result.Value), "id", "model", "appliedModel", "effort", "appliedEffort", "modelOptions"))
-	case "automation-change":
-		// A mutation's local receipt can include the device-wide collection.
+	case "automation-change", "secret-set", "secret-allow":
+		// A mutation's local receipt can include device-wide or vault metadata.
 		return Success(true)
 	}
 	return result
@@ -184,6 +190,12 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 		valid = id != "" && workbenchApprovalPart(state, part) && slices.ContainsFunc(approvals, func(card object) bool {
 			return card["id"] == id && card["sessionId"] == part && card["answerable"] != false
 		})
+	case "secret-set":
+		_, hasValue := fields["value"].(string)
+		scope, hasScope := fields["scope"]
+		valid = workbenchPendingSecretRequest(state, str(fields["requestId"])) && hasValue && (!hasScope || scope == "bot" || scope == "all")
+	case "secret-allow", "secret-cancel":
+		valid = workbenchPendingSecretRequest(state, str(fields["requestId"]))
 	}
 	if !valid {
 		return Failure("bot/refused", "This operation is unavailable for the selected workbench conversation.")
@@ -241,7 +253,7 @@ func workbenchModels(value any) []object {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability, workbenchSecretsCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}
@@ -297,6 +309,167 @@ func addWorkbenchControls(view, state object) {
 		}
 	}
 	obj(view["work"])["approvals"] = approvals
+	view["secretRequests"] = workbenchSecretRequestsView(state, view)
+}
+
+type workbenchSecretCard struct {
+	id, botID string
+	row       object
+}
+
+func workbenchSecretCards(raw any) []workbenchSecretCard {
+	cardsMap := obj(raw)
+	if len(cardsMap) == 0 {
+		return nil
+	}
+	owners := make([]string, 0, len(cardsMap))
+	for owner := range cardsMap {
+		owners = append(owners, owner)
+	}
+	sort.Strings(owners)
+	var cards []workbenchSecretCard
+	for _, owner := range owners {
+		stored := cardsMap[owner]
+		for _, row := range objects(stored) {
+			cards = append(cards, workbenchSecretCard{id: str(row["id"]), botID: owner, row: row})
+		}
+		if legacy := obj(stored); legacy != nil {
+			cards = append(cards, workbenchSecretCard{id: firstString(legacy["id"], owner), botID: str(legacy["botId"]), row: legacy})
+		}
+	}
+	return cards
+}
+
+func workbenchPendingSecretRequest(state object, id string) bool {
+	if id == "" {
+		return false
+	}
+	matches := 0
+	for _, card := range workbenchSecretCards(state["secretRequests"]) {
+		if card.id != id || str(card.row["status"]) != "pending" {
+			continue
+		}
+		if workbenchEntity(state, "bots", card.botID) == nil {
+			return false
+		}
+		matches++
+	}
+	return matches == 1
+}
+
+func workbenchSecretScope(raw any, visibleBots map[string]bool) (any, bool) {
+	filter := func(ids []string) []string {
+		out := []string{}
+		for _, id := range ids {
+			if visibleBots[id] && !slices.Contains(out, id) {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	switch scope := raw.(type) {
+	case secrets.Scope:
+		if scope.All {
+			return "all", true
+		}
+		return filter(scope.Bots), true
+	case *secrets.Scope:
+		if scope == nil {
+			return nil, false
+		}
+		if scope.All {
+			return "all", true
+		}
+		return filter(scope.Bots), true
+	case string:
+		if scope == "all" {
+			return "all", true
+		}
+	case []string:
+		return filter(scope), true
+	case []any:
+		return filter(stringsOf(scope)), true
+	}
+	return nil, false
+}
+
+func workbenchSecretRequestsView(state, view object) object {
+	visibleBots := map[string]bool{}
+	for _, bot := range objects(view["bots"]) {
+		if id := str(bot["id"]); id != "" {
+			visibleBots[id] = true
+		}
+	}
+	scopes := map[string]any{}
+	for _, entry := range objects(state["secrets"]) {
+		name := str(entry["name"])
+		if name == "" {
+			continue
+		}
+		if scope, ok := workbenchSecretScope(entry["scope"], visibleBots); ok {
+			scopes[name] = scope
+		}
+	}
+	secretRequests := object{}
+	for _, card := range workbenchSecretCards(state["secretRequests"]) {
+		if card.id == "" || str(card.row["status"]) != "pending" {
+			continue
+		}
+		bot := workbenchEntity(view, "bots", card.botID)
+		name := str(card.row["name"])
+		if bot == nil || name == "" {
+			continue
+		}
+		kind := str(card.row["kind"])
+		if kind != "fill" && kind != "allow" {
+			kind = "fill"
+		}
+		row := object{
+			"id":     card.id,
+			"name":   name,
+			"kind":   kind,
+			"status": "pending",
+		}
+		if purpose := str(card.row["purpose"]); purpose != "" {
+			row["purpose"] = purpose
+		}
+		if part := str(card.row["sessionId"]); workbenchPart(bot, part) {
+			row["sessionId"] = part
+		}
+		if callID := str(card.row["callId"]); callID != "" {
+			row["callId"] = callID
+		}
+		if askedAt, ok := integer(card.row["askedAt"]); ok && askedAt > 0 {
+			row["askedAt"] = askedAt
+		}
+		if kind == "allow" {
+			if scope, ok := scopes[name]; ok {
+				row["savedScope"] = scope
+			}
+		}
+		secretRequests[card.botID] = append(objects(secretRequests[card.botID]), row)
+	}
+	return secretRequests
+}
+
+func workbenchRedactSecretRequests(cards object, publicText func(string) string) object {
+	out := object{}
+	for owner, stored := range cards {
+		if list := objects(stored); len(list) > 0 {
+			rows := make([]object, 0, len(list))
+			for _, item := range list {
+				row := clone(item)
+				copyWorkbenchValue(row, item, "purpose", publicText)
+				rows = append(rows, row)
+			}
+			out[owner] = rows
+		} else if legacy := obj(stored); legacy != nil {
+			row := clone(legacy)
+			copyWorkbenchValue(row, legacy, "purpose", publicText)
+			out[owner] = row
+		}
+	}
+	return out
 }
 
 func (s *Service) workbenchControlState(ctx context.Context, body object) Reply {
@@ -310,6 +483,7 @@ func (s *Service) workbenchControlState(ctx context.Context, body object) Reply 
 		for _, field := range []string{"questions", "views", "closedCards"} {
 			state[field] = workbenchRedactCards(obj(state[field]), publicText)
 		}
+		state["secretRequests"] = workbenchRedactSecretRequests(obj(state["secretRequests"]), publicText)
 		work := clone(obj(state["work"]))
 		approvals := []object{}
 		for _, approval := range objects(work["approvals"]) {

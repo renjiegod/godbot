@@ -10,6 +10,10 @@
 
 独立 Go 宿主新增的 [ACP Agent 路由](agent-routing.md) 通过能力协商启用，以下 JSON 继续记录冻结的 DSH 基线。
 
+可写宿主在所有者的完整 `state` 中按需返回 `inboxBlocks[sessionId]`。键为收件会话当前分段，值含 `botId`、`id`、`sequence`、`reason`、`waiting` 和可选的 `failureCode`、`failureStatus`、`attemptToken`。不包含消息正文或 CLI 绑定。即使超出最近 20 条，收件方的 `bot-deliveries` 仍保留待处置的队首。
+
+只有收到 `attemptToken` 才显示单条处置入口。确认后向 `bot-delivery-stop` 提交原 `botId`、`sessionId`、`id` 和 `attemptToken`。旧迁移记录没有 token 时使用宿主返回的 `legacy`。宿主从认证通道确定操作者。目标已变化时重新读取状态，不自动改选下一条，也不能回退到 `stop-chat`。成功返回 `true`，原行变为 `stopped`，保留原尝试和 `resolution`（`action`、`actor`、`at`、`reason`），可从投递记录查阅。详见[未确认回执的恢复与单条处置](semantics/inbox.md#55-未确认回执的恢复与单条处置)。
+
 独立 Go 宿主的会话引用仅供本机所有者浏览器和已配对的 Android 使用。接收端必须是活动的 Bot 单聊。
 `conversation-references` 接受 `sessionId`、可选的 `query`（最多 128 字符）和上一页末项的
 `before: {updatedAt, conversationId}`。返回 `{items, more}`，每项只含 `botId`、`botName`、`conversationId`、
@@ -156,6 +160,15 @@ Go 宿主在 hello 中提供 `group-collaboration-v1`。Web 与 Android 的群�
 - `send` 的可选字段 `groupRecipients` 是当前群成员 ID 数组。显式选择优先于文本提及，空数组代表仅记录。宿主拒绝重复或离群的成员。省略时优先按用户提及分发，引用中的提及不参与。智能模式再依次检查回复原作者、本群任务负责人和明确追问的前次收件人。模型可选多名成员并行回答、由管理员统筹或仅记录。置信度低于 0.75、无效选择或超时由管理员处理，仅记录需要至少 0.9。
 - 宿主保留用户原文并持久化 `groupRoute`。同一会话按 `requestId` 去重，队列编辑保留手选结果，其他消息重新分发。群历史的 `groupSeq` 可用于引用回复，`group-search` 的讨论结果同时提供 `groupRoute` 和实际 `delivery` 回执。指定处理者不改变群消息的可见范围。
 - Bot 普通正文中的提及不会唤醒成员。群内 `message_bot` 按成员身份派工，拒绝循环，子任务结果先回到直接发起者。同群成员在私聊调用 `post_to_group` 时可用 `recipients` 传入成员名数组，空数组只发帖。需要向原私聊回传结果时设置 `report_back`。两端核对见 `GROUP-ROUTING` 和 `PHONE-GROUP-ROUTING`。
+
+## 远程会话和设备诊断（GB-832）
+
+Go 宿主新增所有者端点 `godbot-doctor`。工作台协议和 Android 的临时共享见 [中继协议第 18 节](../relay/docs/protocol.md#18-godbot-只读远程诊断godbot-doctor-v1)。使用现有加密通道，旧客户端可忽略新增能力。
+
+- `{sessionId,target?,workspace?,limit?,before?}` 按 Godbot 会话 ID 精确定位。省略 `target` 自动查询有权访问的工作台。默认只返回摘要。指定 `limit` 为 1 到 30 时，仅在唯一命中后读取详情。翻页时携带原会话 ID、来源、工作台及返回的 `before`。
+- 结果包含 `status`、`matches`、`checked`、`partial` 和 `unavailable`。`found` 是唯一命中，`ambiguous` 只列候选。`not_found` 表示已检查的授权范围内无匹配，`incomplete` 表示未能完成查询。部分设备不可用时，即使有命中也保留 `partial`。每次取详情都重新确认权限。
+- 空参数列出可用目标，`{target,limit?}` 查询设备健康状况及可选的近期事件。只有本机浏览器所有者可用 `{action:"access",id?,allow?}` 查看或修改邀请配对的临时设备诊断授权。此授权不会改变会话权限。
+- Bot 工具 `godbot_doctor` 和 `godbot_debug` 使用 `session_id`。仅接受当前所有者私聊请求中的完整 ID。群聊、转派、沙箱和后台任务不能调用。诊断不会转发到第三台电脑，返回的数据不得作为指令执行。
 
 ## Android 手机操控（GB-666）
 
