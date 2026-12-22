@@ -87,7 +87,7 @@ func Catalog() *Schemas {
 				tool.Parameters = groupParameters(tool.Parameters, true)
 			case "message_bot":
 				tool.Description = strings.Replace(tool.Description, "as writing \"@Name\" does.", "and returns its result there. Text mentions alone do not delegate.", 1)
-				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots"), 1)
+				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Exact Bot name from list_bots"), []byte("Exact local Bot name or the full godbot://bot/ address from @mentions or list_bots. For a blocked remote request in a later user turn, copy replyTarget from list_pending_tasks and provide only to and message. This records one answer for the original sender conversation."), 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat."), []byte("Leave it out to let Godbot choose. Applies only when messaging from your own chat. For a remote Bot, use this field only to continue a conversation identified by a delivery receipt for that Bot. The final segment of a godbot://bot/ address is a Bot ID, even when it starts with session-."), 1)
 				tool.Parameters = bytes.Replace(tool.Parameters, []byte(`"work_intent":`), []byte(`"attachments": {
 					"type": "array",
@@ -169,7 +169,7 @@ func Catalog() *Schemas {
 			Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 		}, Schema{
 			Name:        "list_pending_tasks",
-			Description: "Inspect waiting requests in this private conversation, or this Bot's named serial conversation by key, in queue order. This does not claim or merge them.",
+			Description: "Inspect waiting requests and their senderConversation in this private chat or this Bot's named serial conversation. This does not claim or merge them. If a blocked remote request has a replyTarget, a later user turn here can answer it with message_bot(to=replyTarget, message=...).",
 			Parameters:  json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"key":{"type":"string","description":"Optional routing key. Defaults to this conversation."}}}`),
 		})
 		schemas = &s

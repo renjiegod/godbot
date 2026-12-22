@@ -48,6 +48,7 @@ type remoteInbox struct {
 	Peer              string   `json:"peer,omitempty"`
 	FromBotID         string   `json:"fromBotId"`
 	Thread            string   `json:"thread,omitempty"`
+	ReplyConversation string   `json:"replyConversation,omitempty"`
 	Fingerprint       string   `json:"fingerprint"`
 	Reply             string   `json:"reply,omitempty"`
 	Late              bool     `json:"late,omitempty"`
@@ -402,11 +403,11 @@ func (e *Engine) ActiveRemoteBotReply(sessionID string, turn int64) (work, targe
 // RemoteBotReply is only called for a locally recorded outbox entry. Admission
 // of the reply and release of any parent wait are a single durable state change.
 func (e *Engine) RemoteBotReply(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, text string) error {
-	return e.RemoteBotReplyFiles(ctx, id, senderBotID, senderSessionID, remoteTarget, remoteName, text, nil)
+	return e.RemoteBotReplyFiles(ctx, id, senderBotID, senderSessionID, remoteTarget, remoteName, "", text, nil)
 }
 
 // RemoteBotReplyFiles admits the terminal result with any imported files.
-func (e *Engine) RemoteBotReplyFiles(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, text string, files []session.FileRef) error {
+func (e *Engine) RemoteBotReplyFiles(ctx context.Context, id, senderBotID, senderSessionID, remoteTarget, remoteName, remoteConversation, text string, files []session.FileRef) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err := ctx.Err(); err != nil {
@@ -468,7 +469,7 @@ func (e *Engine) RemoteBotReplyFiles(ctx context.Context, id, senderBotID, sende
 		e.touch(FieldAbandoned, id)
 	}
 	row := e.makeRow(args)
-	row.Remote = &remoteInbox{ID: id, FromBotID: remoteTarget, Thread: senderSessionID, Fingerprint: digest, Late: late}
+	row.Remote = &remoteInbox{ID: id, FromBotID: remoteTarget, Thread: senderSessionID, ReplyConversation: remoteConversation, Fingerprint: digest, Late: late}
 	e.inbox.admitting[replyID] = true
 	e.inbox.put(row)
 	e.touch(FieldInbox, replyID)

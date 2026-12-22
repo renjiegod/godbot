@@ -344,7 +344,9 @@ func (e *Engine) accept(row *InboxRow, native json.RawMessage) {
 
 func (e *Engine) replied(row *InboxRow) {
 	row.State = RowReplied
-	if row.AcceptedAt == 0 {
+	// A later explicit answer does not prove the engine accepted the failed
+	// input. Keep the original attempt filtered from future model requests.
+	if row.AcceptedAt == 0 && row.Resolution == nil {
 		row.AcceptedAt = e.now()
 	}
 	row.RepliedAt = e.now()
@@ -1515,6 +1517,25 @@ func (e *Engine) stopBotInbox(botID, sessionID string) bool {
 	return stopped
 }
 
+// Both an owner stop and a later explicit reply must operate on the same
+// unconfirmed queue head, outside any pending receipt reconciliation.
+func (e *Engine) unconfirmedHead(row *InboxRow) bool {
+	if !unknownReceipt(row) || e.inbox.checking[row.ID] || e.inbox.steering[row.ID] ||
+		e.inbox.reads[row.ID] != nil || e.inbox.startupChecks[row.ID] {
+		return false
+	}
+	held := e.serialWaits()
+	if heldRequest(row, held) {
+		return false
+	}
+	for _, other := range e.inbox.rows {
+		if other != row && other.Conversation == row.Conversation && awaiting(other) && !heldRequest(other, held) && other.Sequence <= row.Sequence {
+			return false
+		}
+	}
+	return true
+}
+
 // StopInboxHead ends the wait for exactly the unconfirmed delivery the
 // owner inspected. It never cancels a turn, resends input or asserts that
 // the agent did (or did not) receive it.
@@ -1528,20 +1549,10 @@ func (e *Engine) StopInboxHead(botID, sessionID, id, token, actor string) error 
 	row := e.inbox.rows[id]
 	owner := e.owner(sessionID)
 	if actor == "" || token == "" || sessionID == "" || owner.Kind != PrivateChat || owner.BotID != botID ||
-		!unknownReceipt(row) || row.Args.To != botID || row.Conversation != e.keyOf(botID, sessionID) ||
+		!e.unconfirmedHead(row) || row.Args.To != botID || row.Conversation != e.keyOf(botID, sessionID) ||
 		e.conversationHead(botID, sessionID) != sessionID || !(row.Attempt.Token == token ||
-		row.Attempt.Legacy && row.Attempt.Token == "" && token == "legacy") ||
-		e.inbox.checking[id] || e.inbox.steering[id] || e.inbox.reads[id] != nil || e.inbox.startupChecks[id] {
+		row.Attempt.Legacy && row.Attempt.Token == "" && token == "legacy") {
 		return stale
-	}
-	held := e.serialWaits()
-	if heldRequest(row, held) {
-		return stale
-	}
-	for _, other := range e.inbox.rows {
-		if other != row && other.Conversation == row.Conversation && awaiting(other) && !heldRequest(other, held) && other.Sequence <= row.Sequence {
-			return stale
-		}
 	}
 	for _, part := range []string{sessionID, row.Attempt.SessionID} {
 		if a := e.agents[part]; a != nil && a.running {
@@ -1665,6 +1676,19 @@ func (e *Engine) RecordInboxProgress(sessionID, text string, blocked bool) (bool
 		return false, err
 	}
 	return true, nil
+}
+
+// InboxSenderConversation fills in a pre-upgrade header only from its
+// matching delivery. Never infer the remote session from a Bot ID or body.
+func (e *Engine) InboxSenderConversation(botID, part string, s Source) string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	row := e.inbox.rows[s.ExchangeID]
+	if s.Kind != KindBot || s.Form != "relay" || row == nil || row.Args.To != botID || row.Args.SessionID != part ||
+		row.Args.From != s.SenderSessionID || row.Args.Role != s.Role {
+		return ""
+	}
+	return row.Args.senderConversation(row.Remote)
 }
 
 // InboxRows returns copies of the inbox rows, in the order they were added.

@@ -242,7 +242,7 @@ func (p *remoteBotMail) send(ctx context.Context, call agent.ToolCall, args turn
 			return botMessageError(err)
 		}
 		if scope == nil || target != botAddress(machine, bot) {
-			return botMessageError(errors.New("This turn is not authorized to contact another workbench."))
+			return botMessageError(errors.New("This turn is not authorized to contact another workbench. For an incoming request, finish with your answer and Godbot will route it automatically."))
 		}
 		if args.NewConversation || args.ReplyTo == "user" || args.Conversation != "" && args.Conversation != scope.Conversation {
 			return botMessageError(errors.New("This reply can only continue the original cross-machine conversation."))
@@ -300,6 +300,15 @@ func (p *remoteBotMail) send(ctx context.Context, call agent.ToolCall, args turn
 	cancel()
 	if err != nil {
 		return botMessageError(fmt.Errorf("Could not address this bot: %w", err))
+	}
+	// Only the signed account directory binds a reverse destination to the
+	// incoming peer. A paired host's client and server IDs are independent.
+	if !args.NewConversation && args.ReplyTo != "user" && remote.AccountDeviceID != "" && p.r.relayAccount != nil {
+		current := p.r.relayAccount.Session()
+		peer := link.Request{AccountRealm: current.Realm(), AccountDeviceID: remote.AccountDeviceID}
+		if remote.Grant == workbench.AccountBotGrant(current) && p.r.engine.HasBlockedRemoteReply(call.SessionID, peer.BotSenderID(), bot, args.Conversation) {
+			return botMessageError(errors.New("This Bot has a blocked request here. Use list_pending_tasks and send your answer to its replyTarget. For unrelated work set new_conversation=true."))
+		}
 	}
 	job := remoteJob{ID: id, Digest: digest, Machine: machine, Grant: remote.Grant, PeerAccountDeviceID: remote.AccountDeviceID, Name: remote.Name, Target: target.Name, Source: sender.ID, Part: call.SessionID,
 		Request: turns.RemoteBotRequest{ID: id, BotID: bot, FromBotID: sender.ID, FromName: sender.Name, FromMachine: machineName(), Message: args.Message,
@@ -539,7 +548,11 @@ func (p *remoteBotMail) complete(job *remoteJob, work string) (string, error) {
 			}
 		} else {
 			source := safeBotLabel(job.Target) + " · " + safeBotLabel(job.Name)
-			if err := p.r.engine.RemoteBotReplyFiles(p.ctx, work, job.Source, job.Part, botAddress(job.Machine, job.Request.BotID), source, result.Text, result.Files); err != nil {
+			conversation := ""
+			if result.Replied {
+				conversation = job.Conversation
+			}
+			if err := p.r.engine.RemoteBotReplyFiles(p.ctx, work, job.Source, job.Part, botAddress(job.Machine, job.Request.BotID), source, conversation, result.Text, result.Files); err != nil {
 				return "", err
 			}
 		}

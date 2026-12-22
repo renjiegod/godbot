@@ -86,6 +86,10 @@ type Source struct {
 	RoutedUser      bool            `json:"routedUser,omitempty"`
 	GodbotInitiator *Origin         `json:"godbotInitiator,omitempty"`
 
+	// The sender's chat is display metadata. SenderSessionID identifies the
+	// Bot or remote actor and SenderPart is used only for local routing.
+	SenderConversation string `json:"senderConversation,omitempty"`
+
 	// user
 	RPCID          string          `json:"rpcId,omitempty"`
 	OwnerInput     bool            `json:"ownerInput,omitempty"`
@@ -190,6 +194,29 @@ func textOf(content []llm.Block) string {
 var relayHeader = regexp.MustCompile(`^\[(?:[^\r\n]*\]\r?\n|[^\]\r\n]*\])`)
 
 func withoutHeader(text string) string { return relayHeader.ReplaceAllString(text, "") }
+
+// A remote thread can also be a group digest or an opaque value supplied by
+// another host. Only a private session ID belongs in a model-facing header.
+var senderSession = regexp.MustCompile(`^session-[A-Za-z0-9_-]{1,128}$`)
+
+func (d Delivery) senderConversation(remote *remoteInbox) string {
+	if d.From == "" || d.RoomID != "" || d.FromRoomID != "" || (d.Role != "request" && d.Role != "reply") {
+		return ""
+	}
+	id := d.FromPart
+	if remote != nil {
+		if d.Role == "request" {
+			id = remote.Thread
+		} else {
+			// On a reply, Thread is our own originating part.
+			id = remote.ReplyConversation
+		}
+	}
+	if !senderSession.MatchString(id) {
+		return ""
+	}
+	return id
+}
 
 // Delivery is rt.deliver's argument (turns.md §3.4), with the JavaScript argument
 // names: the inflight document keeps it whole, and imported records carry them.
@@ -312,12 +339,17 @@ func (e *Engine) relayMessage(d Delivery) (Message, error) {
 			asker = bot.Name
 		}
 	}
+	var remote *remoteInbox
+	if row := e.inbox.rows[d.ExchangeID]; row != nil {
+		remote = row.Remote
+	}
 	source := Source{
 		GroupParent: d.GroupParent, Kind: KindBot, Form: "relay", Role: d.Role, ExchangeID: d.ExchangeID, InboxAttempt: d.InboxAttempt,
 		SenderName: fromName, Work: d.Work, BoardInline: d.BoardInline, WorkIntent: d.WorkIntent,
 		SenderSessionID: d.From, SenderPart: d.FromPart, ReplyTo: d.ReplyTo, RoomID: d.RoomID,
 		Deferred: d.Deferred, Resumed: d.Resumed, ResumeOf: d.ResumeOf, RestartOfTurn: d.RestartOfTurn,
 		Joined: d.Joined, Retried: d.Retried, AskedBy: d.AskedBy, SenderRoomID: d.FromRoomID, Abandoned: d.Abandoned,
+		SenderConversation: d.senderConversation(remote),
 	}
 	if d.Audience == "user" {
 		source.Audience = "user"
@@ -343,6 +375,9 @@ func (e *Engine) relayMessage(d Delivery) (Message, error) {
 	raw, err := json.Marshal(source)
 	if err != nil {
 		return Message{}, err
+	}
+	if source.SenderConversation != "" {
+		fromName += " · sender conversation " + source.SenderConversation
 	}
 	content := []llm.Block{llm.Text(headerFor(d, fromName, roomName, asker) + "\n" + d.Text)}
 	for _, image := range d.Images {

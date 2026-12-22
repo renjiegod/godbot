@@ -192,7 +192,9 @@ func (r *Runtime) readOwnChat(ctx context.Context, call agent.ToolCall) (agent.T
 		if err != nil {
 			return agent.ToolResult{}, err
 		}
-		lines := agent.PartLines(events, false)
+		lines := agent.PrivateChatLines(events, func(s turns.Source) string {
+			return r.engine.InboxSenderConversation(owner.BotID, p.id, s)
+		})
 		if seq != 0 {
 			i := slices.IndexFunc(lines, func(l agent.HistoryLine) bool { return l.Seq == seq })
 			if i < 0 {
