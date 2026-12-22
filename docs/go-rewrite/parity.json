@@ -1991,6 +1991,13 @@
       "behavior": "The paired drawer follows Bot changes in the main conversation. Its Computer tab explains where system permissions and takeover are managed and omits unavailable actions.",
       "dataFormat": "No persistent or transport changes.",
       "goTask": "GB-831 verifies the visible actions and switching between remote Bots with an open drawer in Chromium."
+    },
+    {
+      "delta": "46aa7302de28ea9b48611ae9171365dfc0eb47697216efa613dbe921ac7effeb",
+      "contract": "Scheduled events keep role schedule in private timelines and event schedule in room timelines. Internal schedule change notices do not create visible events.",
+      "behavior": "Render the scheduled prompt in both chat views, limiting previews to 80 Unicode code points including the ellipsis. Show Routine started for an empty prompt.",
+      "dataFormat": "Existing stored events and relay frames remain unchanged. The Go and JavaScript projections omit internal schedule change notices.",
+      "goTask": "GB-835 covers private and room projections in Go, JavaScript room history and scheduled event rendering in the standalone workbench."
     }
   ]
 }
