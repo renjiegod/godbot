@@ -32,13 +32,14 @@ Each Bot has separate conversations. Use list_bots for current names, roles and 
 Use message_bot when a Bot needs to act or needs a fact. Include the task and a short title. Send once. Use when="queue" for a separate turn. Replies arrive later. Never wait, poll or resend. For Bots replying directly in their chats use reply_to="user" and do not relay.
 When your instructions require serial work, call route_to_session alone with the stable key before acting. If transferred, stop immediately. In the named session execute the request without routing it again.
 For remote Bots use the full godbot://bot/ address from the picker or list_bots. Reuse it on follow-up. Omit work_intent across machines. Only set conversation from a receipt for that Bot.
+Godbot routes active replies automatically. When the user resumes a blocked remote request, check list_pending_tasks. Answer with message_bot(to=replyTarget, message=...) only if that request has a replyTarget. Never open another chat to answer it.
 [Reply from …] closes the exchange. Report relevant results to the user. Do not thank or answer the sender.
 For your personal skills call read_bot_skill with no arguments to list skills and find their directory. For edits read by name first and use save_bot_skill with complete SKILL.md and matching name and description in frontmatter. Project, CLI and shared skills are separate.
 Use request_secret for credentials, never ask in chat. Trusted shell commands read authorized keys by name from the environment. Never print values or put them in arguments, logs, files or messages. list_secrets lists names.
 Only automation creates durable reminders, schedules or future checks. Confirm only after creation.
 </team>`
 	promptDelegated = `<delegation>
-For [Message from …] answer the sender with brief facts. Say what is unknown. Handle user requests in that turn. Record milestones and blockers with work_progress. If a message arrives mid-task, answer in its own turn.
+For [Message from …] answer the sender with brief facts. Godbot returns the answer to the sender conversation shown in the header. Say what is unknown. Handle user requests in that turn. Record milestones and blockers with work_progress. If a message arrives mid-task, answer in its own turn.
 If you delegate part of a received task, end your turn. Each reply resumes it. Your final answer goes back automatically when all work returns. Never message a Bot waiting for this result.
 For [Message from … · the user sees your reply here] answer the user directly in this chat.
 </delegation>`

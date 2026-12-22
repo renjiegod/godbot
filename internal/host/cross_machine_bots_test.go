@@ -13,6 +13,7 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/session"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
@@ -78,6 +79,40 @@ func TestCrossMachineAddressRoundTrip(t *testing.T) {
 		if m, _, remote := remoteAddress(input); m != "" || !remote {
 			t.Fatalf("invalid remote address accepted: %q", input)
 		}
+	}
+}
+
+func TestCrossMachinePreUpgradeHistoryFindsSenderConversation(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	bot, err := r.createBot(ctx, botOptions{name: "Receiver"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := turns.RemoteBotRequest{ID: "prior", BotID: str(bot["id"]), FromBotID: "session-bot", FromName: "Dispatch",
+		Thread: "session-original", Message: "Prior request"}
+	accepted, err := r.engine.ReceiveRemoteBot(ctx, "account:private:peer", req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := r.engine.InboxRows()[0]
+	// This is what the old host wrote before it included senderConversation.
+	before := "[Message from Dispatch]\nPrior request"
+	_, err = r.db.Append(ctx, accepted.Conversation, session.Draft{Type: session.TypeUserMessage, SurfaceOp: session.Append, Data: llm.Message{
+		ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(before)},
+		Source: mustJSON(turns.Source{Kind: turns.KindBot, Form: "relay", Role: "request", SenderName: "Dispatch", SenderSessionID: row.Args.From, ExchangeID: row.ID}),
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	history, err := chatTool(t, r, accepted.Conversation, "read_own_chat", object{"conversation": accepted.Conversation, "query": req.Thread})
+	if err != nil || !strings.Contains(history, before) || !strings.Contains(history, "sender conversation "+req.Thread) ||
+		strings.Contains(history, "account:private") || strings.Contains(history, req.FromBotID) {
+		t.Fatalf("legacy chat: %q %v", history, err)
+	}
+	events, err := r.db.ChatEvents(ctx, accepted.Conversation, 0)
+	if err != nil || strings.Contains(string(mustJSON(events)), req.Thread) {
+		t.Fatalf("the historical log changed: %v", err)
 	}
 }
 

@@ -185,8 +185,17 @@ type RoomFollowup struct {
 // MessageBot runs message_bot for the session that calls it. A refusal is an
 // ErrRefused (the tool failed); any other answer is the tool's result.
 func (e *Engine) MessageBot(ctx context.Context, sessionID string, args MessageBotArgs) (string, error) {
+	return e.MessageBotForTurn(ctx, sessionID, 0, args)
+}
+
+// MessageBotForTurn also supports answering a blocked exchange from a later
+// owner turn. Only the tool dispatcher supplies the actual calling turn.
+func (e *Engine) MessageBotForTurn(ctx context.Context, sessionID string, turn int64, args MessageBotArgs) (string, error) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	if strings.HasPrefix(strings.TrimSpace(args.To), pendingReplyPrefix) {
+		return e.replyToBlockedRemote(ctx, sessionID, turn, args)
+	}
 	return e.messageBot(ctx, sessionID, args)
 }
 

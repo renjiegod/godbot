@@ -323,11 +323,11 @@ func TestRemoteBotAttachmentsFollowDurableRequest(t *testing.T) {
 	}
 	output := session.FileRef{AttachmentID: "sha256:" + strings.Repeat("b", 64), Name: "output.csv", Bytes: 321}
 	for range 2 {
-		if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", receipt.Reply, []session.FileRef{output}); err != nil {
+		if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", "session-review", receipt.Reply, []session.FileRef{output}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", receipt.Reply, []session.FileRef{input}); err == nil {
+	if err := h.e.RemoteBotReplyFiles(ctx, job, "A", a, target, "Remote", "session-review", receipt.Reply, []session.FileRef{input}); err == nil {
 		t.Fatal("a replay could replace the admitted result file")
 	}
 	h.exec.script(a, streamThen(func(ctx context.Context, step *Step) {
@@ -337,7 +337,8 @@ func TestRemoteBotAttachmentsFollowDurableRequest(t *testing.T) {
 	}, "received"))
 	h.pump()
 	h.settle()
-	if delivered := relays(h.events(a), "reply"); len(delivered) != 1 {
+	if delivered := relays(h.events(a), "reply"); len(delivered) != 1 || delivered[0].source.SenderConversation != "session-review" ||
+		!strings.Contains(delivered[0].text, "sender conversation session-review") {
 		t.Fatalf("reply files were not delivered exactly once: %+v", delivered)
 	}
 }
