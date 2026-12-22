@@ -10,6 +10,10 @@
 
 独立 Go 宿主新增的 [ACP Agent 路由](agent-routing.md) 通过能力协商启用，以下 JSON 继续记录冻结的 DSH 基线。
 
+可写宿主在所有者的完整 `state` 中按需返回 `inboxBlocks[sessionId]`。键为收件会话当前分段，值含 `botId`、`id`、`sequence`、`reason`、`waiting` 和可选的 `failureCode`、`failureStatus`、`attemptToken`。不包含消息正文或 CLI 绑定。即使超出最近 20 条，收件方的 `bot-deliveries` 仍保留待处置的队首。
+
+只有收到 `attemptToken` 才显示单条处置入口。确认后向 `bot-delivery-stop` 提交原 `botId`、`sessionId`、`id` 和 `attemptToken`。旧迁移记录没有 token 时使用宿主返回的 `legacy`。宿主从认证通道确定操作者。目标已变化时重新读取状态，不自动改选下一条，也不能回退到 `stop-chat`。成功返回 `true`，原行变为 `stopped`，保留原尝试和 `resolution`（`action`、`actor`、`at`、`reason`），可从投递记录查阅。详见[未确认回执的恢复与单条处置](semantics/inbox.md#55-未确认回执的恢复与单条处置)。
+
 独立 Go 宿主的会话引用仅供本机所有者浏览器和已配对的 Android 使用。接收端必须是活动的 Bot 单聊。
 `conversation-references` 接受 `sessionId`、可选的 `query`（最多 128 字符）和上一页末项的
 `before: {updatedAt, conversationId}`。返回 `{items, more}`，每项只含 `botId`、`botName`、`conversationId`、

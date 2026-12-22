@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { LocalAgentAdapter } from '../../src/host/team-runtime/core/local-agents/adapter.js'
 import { createWorkspaceClaudeEngine } from '../../src/host/workspace-agent-controls.js'
+import { INBOX_DELIVERY } from '../../src/shared/inbox-delivery.js'
 
 const fixture = fileURLToPath(new URL('../external/fixtures/fake-claude-turns.mjs', import.meta.url))
 const route = 'local-claude-code'
@@ -12,14 +13,28 @@ const user = (id, text) => ({ role: 'user', id, content: [{ type: 'text', text }
 const assistant = (id, text) => ({ role: 'assistant', id, content: [{ type: 'text', text }] })
 const textOf = chunks => chunks.filter(chunk => chunk.type === 'text-delta').map(chunk => chunk.text).join('')
 
-function adapterFor(records) {
+function adapterFor(records, script = fixture) {
   return new LocalAgentAdapter({
     customAgents: () => [], usedModels: () => [], probeCwd: tmpdir, cwdFor: async () => tmpdir(),
     presetFor: () => 'danger-full-access', toolsFor: () => [],
     record: id => records[id], saveRecord: (id, row) => { records[id] = row }, patchRecord: () => {},
-    spawnEngine: (_kind, id, spec) => createWorkspaceClaudeEngine(id, { ...spec, args: [fixture] }, { findExecutable: () => process.execPath }),
+    spawnEngine: (_kind, id, spec) => createWorkspaceClaudeEngine(id, { ...spec, args: [script] }, { findExecutable: () => process.execPath }),
   })
 }
+
+test('Claude confirms the exact inbox prompt even if a 503 produces no output', { timeout: 15000 }, async t => {
+  for (const mode of ['started', 'replay', 'status', 'queued', 'other']) {
+    const adapter = adapterFor({}, fileURLToPath(new URL('../external/fixtures/fake-claude.mjs', import.meta.url)))
+    t.after(() => adapter.dispose())
+    let receipts = 0
+    await assert.rejects(Array.fromAsync(adapter.stream({
+      provider: route, model: 'default', sessionId: 'part', signal: AbortSignal.timeout(5000),
+      messages: [user('u1', 'fixture inbox 503 ' + mode)],
+      [INBOX_DELIVERY]: { id: 'first', token: 'attempt', accepted: () => receipts++ },
+    })), { code: 'LOCAL_AGENT_ERROR', message: /503 upstream connection timeout/u }, mode)
+    assert.equal(receipts, ['queued', 'other'].includes(mode) ? 0 : 1, mode)
+  }
+})
 
 for (const prompt of ['OUTCOME-LATE', 'OUTCOME-FAILED', 'OUTCOME-RECOVERED']) {
   test('classifies Claude tool termination for ' + prompt, { timeout: 15_000 }, async t => {

@@ -285,6 +285,7 @@ export function teamActions({ call, after, partFor, roster, ui, live, cards, hel
     stopMemberWork: (roomId, botId) => after(call('stop-member-work', { roomId, botId })),
     newPart: botId => after(call('bot-new-part', { botId })),
     stopChat: (botId, sessionId) => after(call('stop-chat', { botId, sessionId })),
+    stopInboxHead: request => after(call('bot-delivery-stop', request)),
     controlBotGoal: body => after(call('bot-goal-control', body)),
     composeBotGoal: sessionId => ui.set(state => ({ ...state, botGoalCompose: sessionId })),
     closeBotGoalCompose: () => ui.set(state => (state.botGoalCompose ? { ...state, botGoalCompose: null } : state)),

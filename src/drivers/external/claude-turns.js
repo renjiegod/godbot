@@ -22,10 +22,10 @@ export class ClaudeTurns {
 
   // A user message written to the CLI. Returns the prompt it belongs to: its own
   // uuid, or for a steer, the prompt it joins.
-  write(uuid, steer = false) {
+  write(uuid, steer = false, onStart) {
     const turn = steer && this.latest !== undefined && this.waits(this.latest) ? this.latest : uuid
     this.latest = turn
-    this.messages.set(uuid, { turn, started: false })
+    this.messages.set(uuid, { turn, started: false, onStart })
     return turn
   }
 
@@ -44,6 +44,7 @@ export class ClaudeTurns {
     const message = this.messages.get(uuid)
     if (message === undefined) return
     this.reported = true
+    if (!message.started) message.onStart?.()
     message.started = true
     this.current = message.turn
   }

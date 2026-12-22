@@ -45,6 +45,7 @@ type InboxRow struct {
 	Done         bool             `json:"done,omitempty"`
 	FullText     string           `json:"fullText,omitempty"`
 	Progress     *InboxProgress   `json:"progress,omitempty"`
+	Resolution   *InboxResolution `json:"resolution,omitempty"`
 	LegacyInput  bool             `json:"legacyInput,omitempty"`
 	Remote       *remoteInbox     `json:"remote,omitempty"`
 	Route        *SessionTransfer `json:"route,omitempty"`
@@ -52,14 +53,25 @@ type InboxRow struct {
 
 // InboxAttempt is one delivery attempt of a row.
 type InboxAttempt struct {
-	Token     string          `json:"token,omitempty"`
-	SessionID string          `json:"sessionId,omitempty"`
-	MessageID string          `json:"messageId,omitempty"`
-	Turn      *int64          `json:"turn,omitempty"`
-	Native    json.RawMessage `json:"native,omitempty"`
-	Steered   bool            `json:"steered,omitempty"`
-	Provider  string          `json:"provider,omitempty"`
-	Legacy    bool            `json:"legacy,omitempty"`
+	Token         string          `json:"token,omitempty"`
+	SessionID     string          `json:"sessionId,omitempty"`
+	MessageID     string          `json:"messageId,omitempty"`
+	Turn          *int64          `json:"turn,omitempty"`
+	Native        json.RawMessage `json:"native,omitempty"`
+	Steered       bool            `json:"steered,omitempty"`
+	Provider      string          `json:"provider,omitempty"`
+	Legacy        bool            `json:"legacy,omitempty"`
+	FailureCode   string          `json:"failureCode,omitempty"`
+	FailureStatus int             `json:"failureStatus,omitempty"`
+}
+
+// InboxResolution records a deliberate decision about one uncertain attempt.
+// The row retains the message id, conversation, sequence and original attempt.
+type InboxResolution struct {
+	Action string `json:"action"`
+	Actor  string `json:"actor"`
+	At     int64  `json:"at"`
+	Reason string `json:"reason"`
 }
 
 // InboxResume is an accepted request a restart cut, picked up again.
@@ -112,6 +124,10 @@ var refusedBeforeInput = map[string]bool{
 }
 
 var codeShape = regexp.MustCompile(`^[A-Z][A-Z0-9_]{1,70}$`)
+
+// Claude Code sometimes only includes the upstream status in its error text.
+// Extract the status for display only. Never use it to decide on a retry.
+var upstream503 = regexp.MustCompile(`(?i)(?:^|\b(?:api error|http|status(?: code)?)[: =]+)503\b`)
 
 // botInbox is the inbox's process state.
 type botInbox struct {
@@ -277,6 +293,13 @@ func (e *Engine) later2save() {
 }
 
 func (e *Engine) blocked(row *InboxRow, reason string, retry, check bool) {
+	if check && !retry && reason == "ENGINE_RECEIPT_UNKNOWN" && unknownReceipt(row) {
+		// Rechecking the same uncertainty should not rewrite the team every
+		// five seconds. Boot also checks rows without a persisted timer.
+		row.Check = e.now() + inboxCheck.Milliseconds()
+		e.inboxSchedule(row.Check)
+		return
+	}
 	row.State = RowBlocked
 	row.Reason = reason
 	row.RetryAt, row.Check = 0, 0
@@ -330,10 +353,14 @@ func (e *Engine) replied(row *InboxRow) {
 }
 
 func (e *Engine) stopRow(row *InboxRow) {
+	e.markRowStopped(row)
+	e.dropWork(row.ID)
+}
+
+func (e *Engine) markRowStopped(row *InboxRow) {
 	row.State = RowStopped
 	row.Reason, row.Check, row.RetryAt, row.FullText = "", 0, 0, ""
 	e.touch(FieldInbox, row.ID)
-	e.dropWork(row.ID)
 }
 
 func (e *Engine) makeRow(args Delivery) *InboxRow {
@@ -494,16 +521,32 @@ func publicState(row *InboxRow) string {
 	return row.State
 }
 
-func statusLine(row *InboxRow) string {
+func (e *Engine) statusLine(row *InboxRow) string {
 	switch publicState(row) {
 	case RowAccepted:
 		return "Engine accepted"
 	case RowBlocked:
+		if unknownReceipt(row) {
+			detail := row.Attempt.FailureCode
+			if status := row.Attempt.FailureStatus; status != 0 {
+				detail = strings.TrimSpace(detail + " " + strconv.Itoa(status))
+			}
+			if detail != "" {
+				detail = ", " + detail
+			}
+			return "Blocked (" + row.Reason + detail + "). Receipt unconfirmed. Later messages wait. No automatic resend."
+		}
 		return "Blocked (" + row.Reason + ")"
 	case RowReplied:
 		return "Replied"
 	case RowStopped:
 		return "Stopped"
+	}
+	for _, head := range e.inbox.rows {
+		if head.Conversation == row.Conversation && head.Sequence < row.Sequence && unknownReceipt(head) {
+			// The head may be another sender's private request.
+			return "Queued behind an earlier message with an unconfirmed receipt (ENGINE_RECEIPT_UNKNOWN)"
+		}
 	}
 	return "Queued"
 }
@@ -514,7 +557,7 @@ func (e *Engine) inboxReceipt(id, receipt string) string {
 	if row == nil {
 		return receipt
 	}
-	return strings.TrimSpace(statusLine(row) + " · message " + id + " · queue #" + strconv.FormatInt(row.Sequence, 10) +
+	return strings.TrimSpace(e.statusLine(row) + " · message " + id + " · queue #" + strconv.FormatInt(row.Sequence, 10) +
 		". Recipient conversation " + row.Args.SessionID + ". " + receipt)
 }
 
@@ -714,7 +757,7 @@ func (e *Engine) inboxBoot() {
 	}
 	for _, row := range in.list() {
 		if row.Attempt != nil && !row.Done && (slices.Contains([]string{RowStaged, RowSending, RowAccepted}, row.State) ||
-			row.State == RowBlocked && row.AcceptedAt != 0 && row.Reason == "REPLY_UNKNOWN") {
+			row.State == RowBlocked && (row.AcceptedAt != 0 && row.Reason == "REPLY_UNKNOWN" || unknownReceipt(row))) {
 			row.Check = e.now()
 			in.startupChecks[row.ID] = true
 			e.touch(FieldInbox, row.ID)
@@ -905,7 +948,7 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		return nil
 	}
 	if attempt.Legacy || row.State == RowStaged {
-		if attempt.Legacy && readErr != nil {
+		if readErr != nil {
 			e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, true)
 			return nil
 		}
@@ -918,7 +961,7 @@ func (e *Engine) reconcile(row *InboxRow) error {
 					if attempt.Legacy {
 						return s.ExchangeID == row.ID
 					}
-					return tokenOf(s) == attempt.Token
+					return attempt.Token != "" && s.ExchangeID == row.ID && tokenOf(s) == attempt.Token
 				}) {
 					found = &t
 					break
@@ -927,6 +970,10 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		}
 		refused := found != nil && found.reason != nil && found.reason.Kind == EndError && found.reason.Error != nil &&
 			refusedBeforeInput[e.failureCode(*found.reason.Error)] && len(found.texts) == 0
+		if found == nil && unknownReceipt(row) {
+			e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, true)
+			return nil
+		}
 		if found == nil || refused {
 			ag, err := e.agentLocked(background, sessionID)
 			if err == nil && ag.running {
@@ -955,7 +1002,8 @@ func (e *Engine) reconcile(row *InboxRow) error {
 			e.accept(row, nil)
 			return e.settleRecovered(row, *found)
 		}
-		e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, found.reason == nil)
+		e.noteInboxFailure(row, found.reason)
+		e.blocked(row, "ENGINE_RECEIPT_UNKNOWN", false, true)
 		return nil
 	}
 	if readErr != nil {
@@ -976,7 +1024,7 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		if attempt.Steered {
 			matched = attempt.Turn != nil && t.turn == *attempt.Turn
 		} else {
-			matched = attempt.Token != "" && slices.ContainsFunc(t.took, func(s Source) bool { return tokenOf(s) == attempt.Token })
+			matched = attempt.Token != "" && slices.ContainsFunc(t.took, func(s Source) bool { return s.ExchangeID == row.ID && tokenOf(s) == attempt.Token })
 		}
 		if !matched {
 			continue
@@ -995,6 +1043,7 @@ func (e *Engine) reconcile(row *InboxRow) error {
 	recoverable := last && (turn.reason == nil || RestartInterrupted(*turn.reason))
 	completed := turn != nil && turn.reason != nil && turn.reason.Kind == EndCompleted
 	if turn != nil && turn.reason != nil {
+		e.noteInboxFailure(row, turn.reason)
 		if outcome, ok := OutcomeOf(*turn.reason); ok && outcome.Status == "stopped" {
 			e.stopRow(row)
 			return e.save(true)
@@ -1006,10 +1055,19 @@ func (e *Engine) reconcile(row *InboxRow) error {
 		e.accept(row, nil)
 		return e.settleRecovered(row, *turn)
 	}
-	if !native && row.AcceptedAt == 0 && turn != nil && turn.reason != nil && turn.reason.Kind == EndError && turn.reason.Error != nil &&
-		refusedBeforeInput[e.failureCode(*turn.reason.Error)] && len(turn.texts) == 0 {
-		e.blocked(row, e.failureCode(*turn.reason.Error), true, false)
-		return nil
+	if !native && row.AcceptedAt == 0 && turn != nil {
+		// The first response may have reached the log before the acceptance
+		// write landed. Never send that input again, even on a later error.
+		if len(turn.texts) > 0 {
+			e.accept(row, nil)
+			if turn.reason != nil && turn.reason.Kind == EndError {
+				e.blocked(row, e.endCode(*turn.reason), false, false)
+				return nil
+			}
+		} else if turn.reason != nil && turn.reason.Kind == EndError && turn.reason.Error != nil && refusedBeforeInput[e.failureCode(*turn.reason.Error)] {
+			e.blocked(row, e.failureCode(*turn.reason.Error), true, false)
+			return nil
+		}
 	}
 	if native {
 		// The CLI keeps the input with its marker: its own history says whether it
@@ -1347,6 +1405,7 @@ func (e *Engine) inboxObserve(id string, event session.Event) {
 		if !e.rowActive(row, id, data.Turn) || terminalState(row.State) || row.Done {
 			continue
 		}
+		e.noteInboxFailure(row, &reason)
 		switch {
 		case cancelled:
 			e.stopRow(row)
@@ -1391,6 +1450,33 @@ func (e *Engine) endCode(reason EndReason) string {
 	return e.failureCode(llm.Failure{Code: "UNKNOWN"})
 }
 
+// Keep only a normalized code and numeric HTTP status. Failure messages can
+// contain credentials. A transport error alone says nothing about acceptance.
+func (e *Engine) noteInboxFailure(row *InboxRow, reason *EndReason) {
+	if reason == nil || reason.Kind != EndError || reason.Error == nil || row.Attempt == nil {
+		return
+	}
+	code, status := e.failureCode(*reason.Error), reason.Error.Status
+	if status == 0 && code == "LOCAL_AGENT_ERROR" && upstream503.MatchString(reason.Error.Message) {
+		status = 503
+	}
+	if row.Attempt.FailureCode == code && row.Attempt.FailureStatus == status {
+		return
+	}
+	row.Attempt.FailureCode, row.Attempt.FailureStatus = code, status
+	// A new transition will save the attempt along with the row. Also
+	// persist diagnostics recovered later for an already blocked attempt.
+	if unknownReceipt(row) {
+		e.touch(FieldInbox, row.ID)
+		e.later2save()
+	}
+}
+
+func unknownReceipt(row *InboxRow) bool {
+	return row != nil && row.State == RowBlocked && row.Reason == "ENGINE_RECEIPT_UNKNOWN" && row.AcceptedAt == 0 &&
+		row.RetryAt == 0 && row.Attempt != nil && !row.Done
+}
+
 func (e *Engine) wakeBotInbox(botID string) {
 	if botID == "" || !e.inboxWritable() {
 		return
@@ -1418,6 +1504,72 @@ func (e *Engine) stopBotInbox(botID, sessionID string) bool {
 		e.inboxNow()
 	}
 	return stopped
+}
+
+// StopInboxHead ends the wait for exactly the unconfirmed delivery the
+// owner inspected. It never cancels a turn, resends input or asserts that
+// the agent did (or did not) receive it.
+func (e *Engine) StopInboxHead(botID, sessionID, id, token, actor string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if !e.inboxWritable() {
+		return ErrInboxReadOnly
+	}
+	stale := remoteError("bot/stale", "The unconfirmed delivery changed. Refresh and check the queue.", nil)
+	row := e.inbox.rows[id]
+	owner := e.owner(sessionID)
+	if actor == "" || token == "" || sessionID == "" || owner.Kind != PrivateChat || owner.BotID != botID ||
+		!unknownReceipt(row) || row.Args.To != botID || row.Conversation != e.keyOf(botID, sessionID) ||
+		e.conversationHead(botID, sessionID) != sessionID || !(row.Attempt.Token == token ||
+		row.Attempt.Legacy && row.Attempt.Token == "" && token == "legacy") ||
+		e.inbox.checking[id] || e.inbox.steering[id] || e.inbox.reads[id] != nil || e.inbox.startupChecks[id] {
+		return stale
+	}
+	for _, other := range e.inbox.rows {
+		if other != row && other.Conversation == row.Conversation && awaiting(other) && other.Sequence <= row.Sequence {
+			return stale
+		}
+	}
+	for _, part := range []string{sessionID, row.Attempt.SessionID} {
+		if a := e.agents[part]; a != nil && a.running {
+			return stale
+		}
+		if n := e.nativeInbox(); n != nil && n.InboxBusy(part) {
+			return stale
+		}
+	}
+	if e.hooks.Switching(botID) {
+		return stale
+	}
+
+	before := *row
+	row.Resolution = &InboxResolution{Action: "stop", Actor: actor, At: e.now(), Reason: row.Reason}
+	e.markRowStopped(row)
+	work := e.works[id]
+	var parent *Work
+	var open []string
+	if work != nil {
+		parent = e.works[work.Parent]
+		if parent != nil {
+			open = parent.Open
+		}
+		e.unlinkWork(id, work)
+	}
+	if err := e.save(true); err != nil {
+		*row = before
+		if work != nil {
+			e.works[id] = work
+		}
+		if parent != nil {
+			parent.Open = open
+		}
+		return err
+	}
+	if work != nil {
+		e.finishDropWork(id, work, true)
+	}
+	e.inboxNow()
+	return nil
 }
 
 // inboxSteered lists the requests that steered a native turn.
@@ -1501,6 +1653,10 @@ func (e *Engine) InboxRows() []InboxRow {
 	var out []InboxRow
 	for _, row := range e.inbox.list() {
 		copied := *row
+		if row.Attempt != nil {
+			attempt := *row.Attempt
+			copied.Attempt = &attempt
+		}
 		if row.Remote != nil {
 			remote := *row.Remote
 			remote.ReplyAttachments = slices.Clone(remote.ReplyAttachments)
@@ -1566,8 +1722,11 @@ func (e *Engine) inboxStatusForBot(id, viewer string) []string {
 		}
 	}
 	var out []string
-	for _, row := range rows[max(0, len(rows)-3):] {
-		out = append(out, "  message "+row.ID+" (#"+strconv.FormatInt(row.Sequence, 10)+"): "+statusLine(row))
+	for i, row := range rows {
+		if i < len(rows)-3 && !unknownReceipt(row) {
+			continue
+		}
+		out = append(out, "  message "+row.ID+" (#"+strconv.FormatInt(row.Sequence, 10)+"): "+e.statusLine(row))
 	}
 	return out
 }

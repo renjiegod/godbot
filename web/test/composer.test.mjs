@@ -588,6 +588,19 @@ function writableProps(overrides = {}) {
   }
 }
 
+test('the unconfirmed Bot delivery appears only in the affected conversation', () => {
+  const block = { id: 'delivery-A', botId: 'bot-lead', sequence: 3, waiting: 2, failureCode: 'SERVER', failureStatus: 503, attemptToken: 'attempt-A' }
+  const render = inboxBlocks => renderToStaticMarkup(h(WritableComposer, writableProps({ roster: { inboxBlocks } })))
+  const html = render({ 'bot-lead': block })
+  assert.match(html, /delivery-A/)
+  assert.match(html, /SERVER 503/)
+  assert.match(html, /2 more messages are waiting/)
+  assert.match(html, /Stop waiting for this message/)
+  assert.doesNotMatch(html, /attempt-A/)
+  assert.doesNotMatch(render({ 'bot-helper': block }), /delivery-A/)
+  assert.doesNotMatch(render({ 'bot-lead': { ...block, attemptToken: undefined } }), /Stop waiting for this message/)
+})
+
 test('WritableComposer draws the card, the attachment input and the approval card', () => {
   const idle = renderToStaticMarkup(h(WritableComposer, writableProps()))
   assert.match(idle, /data-composer-card=""/)

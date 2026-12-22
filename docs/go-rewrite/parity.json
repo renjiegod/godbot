@@ -1991,6 +1991,13 @@
       "behavior": "The paired drawer follows Bot changes in the main conversation. Its Computer tab explains where system permissions and takeover are managed and omits unavailable actions.",
       "dataFormat": "No persistent or transport changes.",
       "goTask": "GB-831 verifies the visible actions and switching between remote Bots with an open drawer in Chromium."
+    },
+    {
+      "delta": "d1940259ee0713742c7deb89f668c6dc70b37c524531e0c545755ded4159e26d",
+      "contract": "The owner can stop waiting for one unconfirmed Bot delivery through bot-delivery-stop. The full owner snapshot identifies blocked heads and bot-deliveries keeps them visible.",
+      "behavior": "Match Claude input acknowledgements by UUID, reconcile the exact logged attempt and preserve FIFO. A transport failure alone never authorizes resending a Bot request.",
+      "dataFormat": "An inbox attempt may retain a failure code and HTTP status. A stopped row records the authenticated channel, action, time and original reason in resolution.",
+      "goTask": "The Go turn engine, CLI adapter and team channel enforce the same receipt and owner checks. PHONE-BOT-DELIVERIES covers both owner clients and ordered recovery."
     }
   ]
 }

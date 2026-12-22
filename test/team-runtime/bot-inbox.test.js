@@ -3,6 +3,137 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { test } from 'node:test'
 import { install } from '../../src/host/team-runtime/core/inbox.js'
 import { SOURCE_KIND } from '../../src/host/team-runtime/core/constants.js'
+import { install as installHandoffs } from '../../src/host/team-runtime/core/handoffs.js'
+import { tmpdir } from 'node:os'
+
+function uncertainQueue(t, { text, code = 'LOCAL_AGENT_ERROR', token = 'original', failRead = false } = {}) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 5000 })
+  const to = 'recipient'
+  const inputs = []
+  const received = []
+  const handlers = new Map()
+  const argsOf = id => ({ exchangeId: id, role: 'request', fromId: 'sender', toId: to, sessionId: to, text: id })
+  const first = { id: 'first', conversation: to, sequence: 1, args: argsOf('first'), state: 'blocked',
+    reason: 'ENGINE_RECEIPT_UNKNOWN', attempt: { token: 'original', sessionId: to, turn: 1, provider: 'local-claude-code' } }
+  const row = id => rt.state.botInbox[id]
+  const source = { kind: SOURCE_KIND, exchangeId: 'first', inboxAttempt: token }
+  const events = [
+    { type: 'turn/start', data: { turn: 1 } }, { type: 'user/message', data: { source } },
+    ...(text ? [{ type: 'assistant/message', data: { message: { content: [{ type: 'text', text }] } } }] : []),
+    { type: 'turn/end', data: { turn: 1, reason: code === 'completed' ? { kind: 'completed' }
+      : { kind: 'error', error: { code, status: 503, message: 'private failure detail' } } } },
+  ]
+  const agent = { id: to, status: 'idle', model: { current: () => ({ provider: 'test', model: 'm' }) },
+    followup(message) { inputs.push(message); agent.status = 'running' } }
+  const llm = { prepareCall: async () => {}, async *stream({ messages }) {
+    received.push(messages.map(m => m.source.exchangeId))
+    yield { type: 'text-delta', text: 'ok' }
+  } }
+  const rt = {
+    home: tmpdir(), live: new Map(), state: { botInbox: { first }, works: { parent: { open: ['first', 'second'] }, first: { parent: 'parent' } } },
+    ctx: { on: (name, fn) => handlers.set(name, fn), effect: fn => t.after(fn()),
+      get: name => name === 'llm' ? llm : new Map([[to, agent]]) },
+    own: (table, key) => table[key], load: async () => {}, readOnly: () => undefined, save: async () => {},
+    botOf: id => ({ id }), selfOf: id => id, chatOf: id => id, isBotSession: () => true, ensureCapabilities: async () => {},
+    resolveAgent: async () => agent, warn: (...args) => assert.fail(args.join(' ')),
+    relayMessage: ({ exchangeId, inboxAttempt }) => ({ id: inboxAttempt, source: { kind: SOURCE_KIND, exchangeId, inboxAttempt } }),
+    async *eventsBackwards() { if (failRead) throw new Error('unavailable'); yield* events.toReversed() },
+  }
+  installHandoffs(rt)
+  install(rt)
+  const advance = async ms => {
+    t.mock.timers.tick(ms)
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  const start = async () => {
+    await rt.bootBotInbox()
+    for (const id of ['second', 'third']) await rt.enqueueBotDelivery(argsOf(id))
+    await advance(0)
+    await advance(0)
+  }
+  const acceptNext = async () => {
+    const message = inputs.at(-1)
+    const turn = inputs.length + 1
+    rt.live.set(to, { turn })
+    handlers.get('agent/inbox/claimed')({ agent, message, turn })
+    await Array.fromAsync(handlers.get('llm/stream')({ sessionId: to, provider: 'test', messages: [{ source }, message] }))
+    rt.live.delete(to)
+    agent.status = 'idle'
+    handlers.get('agent/status')({ agent, status: 'idle' })
+    await advance(0)
+  }
+  return { rt, first, row, start, advance, inputs, received, acceptNext, to }
+}
+
+test('a 503 with no receipt waits for an audited head-only stop, including across a failed save', async t => {
+  const { rt, row, start, advance, inputs, received, acceptNext, to } = uncertainQueue(t)
+  await start()
+  for (let i = 0; i < 3; i++) await advance(5000)
+  assert.equal(inputs.length, 0)
+  assert.equal(row('first').retryAt, undefined)
+  assert.equal(row('second').attempt, undefined)
+  const head = rt.inboxBlocks()[to]
+  assert.equal(head.waiting, 2)
+  assert.equal(head.failureStatus, 503)
+  assert.doesNotMatch(JSON.stringify(head), /private failure detail/u)
+  const stop = patch => rt.stopInboxHead({ ...head, sessionId: to, ...patch }, 'browser')
+  for (const patch of [{ id: 'second' }, { attemptToken: 'stale' }, { botId: 'sender' }, { sessionId: 'other' }])
+    assert.equal(await stop(patch), false)
+  const saving = Promise.withResolvers()
+  rt.save = () => saving.promise
+  const pending = stop()
+  rt.wakeBotInbox(to)
+  await advance(0)
+  assert.equal(inputs.length, 0, 'the following row must wait for the commit')
+  saving.reject(new Error('disk full'))
+  await assert.rejects(pending, /disk full/u)
+  assert.equal(row('first').state, 'blocked')
+  assert.deepEqual(rt.state.works.parent.open, ['first', 'second'])
+  rt.save = async () => {}
+  assert.equal(await stop(), true)
+  assert.equal(await stop(), false)
+  assert.deepEqual(rt.state.works.parent.open, ['second'])
+  assert.deepEqual(row('first').resolution, { actor: 'browser', action: 'stop', reason: 'ENGINE_RECEIPT_UNKNOWN', at: Date.now() })
+  assert.equal(row('first').acceptedAt, undefined)
+  assert.equal(row('first').attempt.token, 'original')
+  await advance(0)
+  assert.equal(inputs[0].source.exchangeId, 'second')
+  await acceptNext()
+  await acceptNext()
+  await advance(30000)
+  assert.deepEqual(received, [['second'], ['third']])
+  assert.deepEqual(inputs.map(input => input.source.exchangeId), ['second', 'third'])
+})
+
+test('recovery requires evidence for the same attempt', async t => {
+  for (const [name, options, expected] of [
+    ['completed', { code: 'completed', text: 'done' }, 'replied'],
+    ['partial answer then 503', { text: 'started' }, 'accepted'],
+    ['wrong token', { code: 'completed', text: 'other', token: 'stale' }, 'unknown'],
+    ['unreadable history', { failRead: true }, 'unknown'],
+    ['pre-input refusal', { code: 'NO_ADAPTER' }, 'retry'],
+  ]) await t.test(name, async t => {
+    const { first, start, advance, inputs } = uncertainQueue(t, options)
+    first.args.audience = 'user'
+    await start()
+    if (expected === 'retry') {
+      assert.ok(first.retryAt)
+      await advance(1000)
+      assert.deepEqual(inputs.map(m => m.source.exchangeId), ['first'])
+      assert.notEqual(inputs[0].source.inboxAttempt, 'original')
+    } else if (expected === 'unknown') {
+      assert.equal(first.acceptedAt, undefined)
+      assert.equal(first.retryAt, undefined)
+      assert.equal(inputs.length, 0)
+    } else {
+      assert.ok(first.acceptedAt)
+      assert.equal(first.retryAt, undefined)
+      if (expected === 'replied') assert.equal(first.state, 'replied')
+      else assert.equal(first.reason, 'LOCAL_AGENT_ERROR')
+      assert.deepEqual(inputs.map(m => m.source.exchangeId), ['second'])
+    }
+  })
+})
 
 test('only the executing recipient records milestones on an accepted request', async () => {
   const info = { role: 'request', exchangeId: 'message' }

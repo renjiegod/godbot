@@ -357,6 +357,20 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 	case "bot-open-part":
 		opened, err := r.openPart(ctx, str(body["botId"]), str(body["sessionId"]))
 		return reply(opened, err), true
+	case "bot-delivery-stop":
+		if !caller.IsOwner() || team.WorkbenchSession(ctx) {
+			return team.Failure("bot/refused", "Only the profile owner can resolve an unconfirmed delivery."), true
+		}
+		actor := "browser"
+		if caller == team.PhoneOwner {
+			actor = "phone"
+		}
+		err := r.engine.StopInboxHead(str(body["botId"]), str(body["sessionId"]), str(body["id"]), str(body["attemptToken"]), actor)
+		var stale *turns.Error
+		if errors.As(err, &stale) {
+			return team.Failure(stale.Code, stale.Message), true
+		}
+		return reply(true, err), true
 	case "stop-chat":
 		stopped, err := r.engine.StopChat(ctx, str(body["botId"]), str(body["sessionId"]))
 		return reply(stopped, err), true

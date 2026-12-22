@@ -193,17 +193,28 @@ export function install(rt) {
     save()
   }
 
-  const dropWork = (id) => {
+  // A required inbox write can roll this back before touching result files.
+  rt.detachInboxWork = (id) => {
     const work = works()[id]
     if (work === undefined) return
     const { parent } = work
     delete works()[id]
     const above = works()[parent]
+    const open = above?.open
     if (above !== undefined) above.open = above.open.filter(other => other !== id)
-    for (const result of work.results ?? []) whole.delete(result.id)
-    void rt.save().then(() => {
-      for (const result of work.results ?? []) dropResult(result.file)
-    }).catch(() => {})
+    return {
+      rollback() {
+        works()[id] = work
+        if (above && !above.open.includes(id)) above.open.splice(open.indexOf(id), 0, id)
+      },
+      commit() {
+        for (const result of work.results ?? []) { whole.delete(result.id); dropResult(result.file) }
+      },
+    }
+  }
+  const dropWork = (id) => {
+    const detached = rt.detachInboxWork(id)
+    if (detached) void rt.save().then(detached.commit).catch(() => {})
   }
 
   function taken(workId, id) {

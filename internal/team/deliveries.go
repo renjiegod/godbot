@@ -16,7 +16,12 @@ func head(text string, limit int) string {
 }
 
 func inboxStatus(row object) object {
-	status := selectKeys(row, "state", "reason", "acceptedAt", "repliedAt", "progress")
+	status := selectKeys(row, "state", "reason", "acceptedAt", "repliedAt", "progress", "resolution")
+	if str(row["reason"]) == "ENGINE_RECEIPT_UNKNOWN" || row["resolution"] != nil {
+		for k, v := range selectKeys(obj(row["attempt"]), "failureCode", "failureStatus") {
+			status[k] = v
+		}
+	}
 	if state := str(status["state"]); state == "staged" || state == "sending" {
 		status["state"] = "queued"
 	}
@@ -37,7 +42,53 @@ func conversationID(bot object, part string) string {
 	return ""
 }
 
-func botDeliveries(w *workspace, body object) Reply {
+// Only the owner's full snapshot carries action selectors, never prompt
+// contents. Match the pump's first awaiting row, even beyond the recent list.
+func inboxBlocks(w *workspace) object {
+	first := map[string]object{}
+	count := map[string]int{}
+	for _, row := range w.all("botInbox") {
+		state, key := str(row["state"]), str(row["conversation"])
+		if key == "" || number(row["acceptedAt"]) != 0 || state == "stopped" || state == "replied" {
+			continue
+		}
+		count[key]++
+		if first[key] == nil || number(row["sequence"]) < number(first[key]["sequence"]) {
+			first[key] = row
+		}
+	}
+	var result object
+	for key, row := range first {
+		if str(row["state"]) != "blocked" || str(row["reason"]) != "ENGINE_RECEIPT_UNKNOWN" || number(row["retryAt"]) != 0 || yes(row["done"]) {
+			continue
+		}
+		botID := str(obj(row["args"])["toId"])
+		attempt := obj(row["attempt"])
+		for _, thread := range ownConversations(w.entity("bots", botID)) {
+			if str(thread["id"]) != key || !yes(thread["current"]) && !yes(thread["background"]) {
+				continue
+			}
+			block := selectKeys(row, "id", "sequence", "reason")
+			block["botId"], block["waiting"] = botID, count[key]-1
+			for k, v := range selectKeys(attempt, "failureCode", "failureStatus") {
+				block[k] = v
+			}
+			if token := str(attempt["token"]); token != "" {
+				block["attemptToken"] = token
+			} else if yes(attempt["legacy"]) {
+				block["attemptToken"] = "legacy"
+			}
+			if result == nil {
+				result = object{}
+			}
+			result[str(thread["head"])] = block
+			break
+		}
+	}
+	return result
+}
+
+func botDeliveries(w *workspace, body object, owner bool) Reply {
 	botID := str(body["botId"])
 	bot := w.entity("bots", botID)
 	part := firstString(body["sessionId"], currentPart(bot))
@@ -46,21 +97,30 @@ func botDeliveries(w *workspace, body object) Reply {
 		return Failure("bot/stale", "Unknown Bot conversation")
 	}
 	result := []object{}
+	var pinned object
 	for _, row := range w.all("botInbox") {
 		args := obj(row["args"])
-		if str(args["role"]) != "request" || yes(obj(row["route"])["direct"]) {
-			continue
-		}
+		incoming := str(args["toId"]) == botID && str(row["conversation"]) == thread
+		unknown := owner && incoming && str(row["reason"]) == "ENGINE_RECEIPT_UNKNOWN"
+		exception := unknown || owner && incoming && row["resolution"] != nil
+		request := str(args["role"]) == "request" && !yes(obj(row["route"])["direct"])
 		from, to := str(args["fromId"]), str(args["toId"])
-		if !(to == botID && str(row["conversation"]) == thread || from == botID && conversationID(bot, str(args["fromPart"])) == thread) {
+		if !exception && !(request && (incoming || from == botID && conversationID(bot, str(args["fromPart"])) == thread)) {
 			continue
 		}
 		item := inboxStatus(row)
 		item["id"], item["sequence"], item["from"], item["to"] = row["id"], row["sequence"], from, to
 		item["text"] = head(str(args["text"]), 2000)
+		if unknown && (pinned == nil || number(item["sequence"]) < number(pinned["sequence"])) {
+			pinned = item
+		}
 		result = append(result, item)
 	}
-	return Success(result[max(0, len(result)-20):])
+	result = result[max(0, len(result)-20):]
+	if pinned != nil && !slices.ContainsFunc(result, func(item object) bool { return item["id"] == pinned["id"] }) {
+		result = append([]object{pinned}, result[1:]...)
+	}
+	return Success(result)
 }
 
 func (v *readView) exchanges(a, b string) []object {
