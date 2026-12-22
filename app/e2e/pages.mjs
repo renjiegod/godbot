@@ -625,7 +625,10 @@ async function main() {
       await until(state, team => team.bots.some(entry => entry.id === bot.id && entry.workDir === initial), 'a distinct starting folder')
     }
     await openBotDetails(renamed)
-    await tapOn('the working folder', initial ? initial.split('/').at(-1) : 'Team workspace')
+    // The folder picker follows the web search and permission sections,
+    // which can push it below the viewport on a phone.
+    const currentFolder = initial ? initial.split('/').at(-1) : 'Team workspace'
+    tap(await scrollTo(nodes => find(nodes, currentFolder), 'the working folder'))
     await wait('the folder page', 'Use this folder')
     // The Web channel can use a native picker while the same Go host
     // gives the phone a browsable folder list. Verify the phone's actual UI.
@@ -644,7 +647,7 @@ async function main() {
     await openChatOf(main.name)
     shot('chat-header')
     await tapOn('the chat tools menu', 'Chat tools')
-    for (const label of ['Copy session ID', 'Browser', 'Computer', 'Phone control', 'View Bot work']) await wait(label, label)
+    for (const label of ['Copy session ID', 'Bot details', 'Browser', 'Computer', 'Phone control', 'View Bot work']) await wait(label, label)
     shot('chat-tools')
     await tapOn('dismiss tools', 'Cancel')
     await tapOn('the usage gauge', `${main.name}'s usage`)
