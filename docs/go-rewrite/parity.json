@@ -2068,6 +2068,13 @@
       "behavior": "Rebuild the embedded client with the compact update notice while preserving existing chat events and remote session controls.",
       "dataFormat": "No new protocol or storage changes from the build integration.",
       "goTask": "GB-849 and GB-854 verify the update notice, build output and the signed Go upgrade flow."
+    },
+    {
+      "delta": "8c2cf3c311ab545a069f24be54abcf9aa2f7ab48668b90c53c1bda545c7e9661",
+      "contract": "The shared client posts local files to the same-origin /api/godbot/stage-file endpoint. Remote workbenches negotiate workbench-chat-file-chunks-v1 before using stage-file-upload.",
+      "behavior": "The Go host stages streams and chunked uploads up to 256 MiB per file. Small remote files and older hosts retain stage-file with its 1,450,000-byte limit.",
+      "dataFormat": "Local uploads use an octet-stream body and a name query parameter. Remote uploads use start, chunk, finish and abort with an upload ID, byte offsets and base64 chunks up to 512 KiB decoded. Completed uploads use the existing staged attachment references.",
+      "goTask": "GB-868 covers local streaming, read-only refusal, chunk replay, abort cleanup and delivery via TestWorkbenchRelayChatsAndBoard. The Web composer tests cover transport selection."
     }
   ]
 }
