@@ -58,14 +58,6 @@ func newFakeAPI(t *testing.T) *fakeAPI {
 	return f
 }
 
-// reset forgets the script and the requests.
-func (f *fakeAPI) reset() {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.script = map[string][]answer{}
-	f.seen = nil
-}
-
 func (f *fakeAPI) set(path string, answers ...answer) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
