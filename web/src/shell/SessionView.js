@@ -223,7 +223,7 @@ function EmptyConversation({ target, roster, canWrite, commands }) {
 export function SessionView({
   roster, activeTarget, sessionTarget, client, actions, useUi, feed, onResetPart, rosterStore, hooks = {},
   readPage = loadChatPage, pollInterval = 0, refresh = 0, renderComposer, activity, liveWork, tailSync, tailWake,
-  composerCall, composerRpc, composerScope, composerCanAttachFiles, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
+  composerCall, composerRpc, composerScope, composerCanAttachFiles, composerCanChunkFiles, composerDisabled, composerConnectionError, onSending, onRemoteSent, readInputStatus,
 }) {
   const target = useMemo(() => sessionTarget ?? resolveSessionTarget(roster, activeTarget), [roster, activeTarget, sessionTarget])
   const [items, setItems] = useState([])
@@ -813,6 +813,7 @@ export function SessionView({
           onSending, onSent,
           call: composerCall,
           canAttachFiles: composerCanAttachFiles,
+          canChunkFiles: composerCanChunkFiles,
           trackDelivery: Boolean(readInputStatus),
           connectionError: composerConnectionError || Boolean(composerCall && error),
           disabled: composerDisabled || (composerCall && Boolean(loadingInitial || error)),

@@ -111,6 +111,30 @@ func TestWorkbenchRelayChatsAndBoard(t *testing.T) {
 	if !strings.Contains(string(fullTimeline), `"files":[`) || strings.Count(string(fullTimeline), "paired-notes.bin") != 1 {
 		t.Fatalf("paired timeline lost or duplicated the attachment: %s", fullTimeline)
 	}
+	// A 2 MiB chat file exceeds the single-shot 1.45 MB limit and uploads in chunks across the relay.
+	largePaired := bytes.Repeat([]byte("chunked-relay-data"), 120_000)
+	var started struct {
+		UploadID   string `json:"uploadId"`
+		ChunkBytes int    `json:"chunkBytes"`
+	}
+	if err := json.Unmarshal(remote("stage-file-upload", map[string]any{"op": "start", "name": "paired-large.bin", "size": len(largePaired)}), &started); err != nil || started.UploadID == "" || started.ChunkBytes <= 0 {
+		t.Fatalf("paired chunk start returned %+v, %v", started, err)
+	}
+	for offset := 0; offset < len(largePaired); offset += started.ChunkBytes {
+		end := min(len(largePaired), offset+started.ChunkBytes)
+		remote("stage-file-upload", map[string]any{
+			"op": "chunk", "uploadId": started.UploadID, "offset": offset,
+			"data": base64.StdEncoding.EncodeToString(largePaired[offset:end]),
+		})
+	}
+	var largeStaged struct{ ID string }
+	if err := json.Unmarshal(remote("stage-file-upload", map[string]any{"op": "finish", "uploadId": started.UploadID}), &largeStaged); err != nil || largeStaged.ID == "" {
+		t.Fatalf("paired chunk finish returned %+v, %v", largeStaged, err)
+	}
+	remote("send", map[string]any{"sessionId": b.part(lead.id), "requestId": "paired-large-file", "files": []string{largeStaged.ID}})
+	b.model.Wait(t, "the chunked paired attachment reaches the target model", func(calls []fakemessages.Call) bool {
+		return len(fakemessages.Matching(calls, inputHas("paired-large.bin"))) == 1
+	})
 	chat(room.ID, "@Second remote-only group greeting")
 	until(t, "the remote group answer", func() bool { return hasRow(b.groupRows(room.ID), "second", fakemessages.DefaultReply) })
 	if count := strings.Count(string(remote("room-chat", map[string]any{"roomId": room.ID})), "remote-only group greeting"); count != 1 {

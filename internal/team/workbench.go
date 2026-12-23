@@ -19,6 +19,7 @@ type workbenchTimelineContextKey struct{}
 const workbenchTimelineCapability = "workbench-timeline-v1"
 const workbenchChatInputCapability = "workbench-chat-input-status-v1"
 const workbenchChatFilesCapability = "workbench-chat-files-v1"
+const workbenchChatFileChunksCapability = "workbench-chat-file-chunks-v1"
 const workbenchChatFileCapability = "workbench-chat-file-v1"
 const workbenchMarkdownImagesCapability = "workbench-markdown-images-v1"
 const workbenchBotUsageCapability = "workbench-bot-usage-v1"
@@ -49,6 +50,7 @@ var workbenchCapabilities = map[string]string{
 	"workbench-execution": workbenchTimelineCapability,
 	"chat-input-status":   workbenchChatInputCapability,
 	"stage-file":          workbenchChatFilesCapability,
+	"stage-file-upload":   workbenchChatFileChunksCapability,
 	"markdown-image":      workbenchMarkdownImagesCapability,
 	"workbench-chat-file": workbenchChatFileCapability,
 	"local-agent-usage":   workbenchBotUsageCapability,
@@ -231,6 +233,7 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			reply = WithHelloCapability(reply, workbenchSessionCapability)
 			reply = WithHelloCapability(reply, workbenchChatInputCapability)
 			reply = WithHelloCapability(reply, workbenchChatFilesCapability)
+			reply = WithHelloCapability(reply, workbenchChatFileChunksCapability)
 			reply = WithHelloCapability(reply, workbenchChatFileCapability)
 			reply = WithHelloCapability(reply, workbenchBotUsageCapability)
 			reply = WithHelloCapability(reply, workbenchGroupSearchCapability)

@@ -3,6 +3,7 @@ package team
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -116,10 +117,17 @@ type BoardLive interface {
 	ActiveRuns(id string) map[string]any
 }
 
+// FileStager is optional on a Writer: streams an owner-uploaded chat attachment
+// directly onto disk without base64 or the team channel's JSON body limit.
+type FileStager interface {
+	StageFileStream(ctx context.Context, caller Caller, name string, src io.Reader, declaredSize int64) Reply
+}
+
 // writeAnswers are write endpoints whose answer the read path draws once the
 // writer changed the team. A read-only host refuses them like any other write.
 var writeAnswers = map[string]bool{
 	"stage-file":        true,
+	"stage-file-upload": true,
 	"bot-delivery-stop": true,
 	"background-stop":   true, "chat-queue-steer": true, "chat-queue-update": true,
 	"add-agent": true, "agent-session": true, "agent-adopt": true, "agent-archive": true, "agent-rename": true, "remove-agent": true,
@@ -409,6 +417,22 @@ func (s *Service) keyPresent(ref string) bool {
 		return true
 	}
 	return s.config.Writer != nil && s.config.Writer.KeyPresent(ref)
+}
+
+// StageFileStream delegates a direct binary chat-file upload to the writable
+// host. A read-only workspace refuses it without touching disk.
+func (s *Service) StageFileStream(ctx context.Context, caller Caller, name string, src io.Reader, declaredSize int64) Reply {
+	if !s.writable() {
+		return Failure("bot/read-only", readOnlyReason)
+	}
+	if !caller.IsOwner() {
+		return Failure("bot/refused", "Chat attachments require the profile owner.")
+	}
+	stager, ok := s.config.Writer.(FileStager)
+	if !ok {
+		return Failure("bot/unavailable", "This Godbot host does not run stage-file yet.")
+	}
+	return stager.StageFileStream(ctx, caller, name, src, declaredSize)
 }
 
 func (s *Service) RPC(ctx context.Context, method string, args json.RawMessage) Reply {

@@ -2,7 +2,6 @@ package host
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,6 +148,11 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return team.Failure("bot/refused", "Chat attachments require the profile owner."), true
 		}
 		return r.stageFile(body), true
+	case "stage-file-upload":
+		if !caller.IsOwner() {
+			return team.Failure("bot/refused", "Chat attachments require the profile owner."), true
+		}
+		return r.stageFileUpload(body), true
 	case "side-new", "side-ask", "side-cancel", "side-close":
 		return r.sideEndpoint(ctx, caller, endpoint, body), true
 	case "background-output", "background-stop":
@@ -678,66 +682,6 @@ func (r *Runtime) KeyPresent(ref string) bool {
 
 // --- send -------------------------------------------------------------------------
 
-var stagedTypes = map[string]bool{"image/jpeg": true, "image/png": true, "image/webp": true, "image/gif": true}
-
-const stagedFor = 30 * time.Minute
-
-type stagedAttachment struct {
-	name      string
-	mediaType string
-	data      []byte
-	at        time.Time
-}
-
-var base64Shape = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
-
-// stageImage keeps a photo for the next send, one per call (core/channel.js
-// stage-image).
-func (r *Runtime) stageImage(body map[string]any) team.Reply {
-	mediaType := str(body["mediaType"])
-	data, _ := body["data"].(string)
-	if !stagedTypes[mediaType] || data == "" || !base64Shape.MatchString(data) {
-		return team.Failure("bot/invalid", "This is not a photo Godbot can send")
-	}
-	bytes, err := base64.StdEncoding.DecodeString(data)
-	if err != nil {
-		return team.Failure("bot/invalid", "This is not a photo Godbot can send")
-	}
-	return r.stageAttachment(stagedAttachment{mediaType: mediaType, data: bytes})
-}
-
-// Keep one file under the team channel's request body limit after base64 encoding.
-const maxStageFileBytes = 1_450_000
-const maxChatAttachments = 8
-
-func (r *Runtime) stageFile(body object) team.Reply {
-	name, raw := str(body["name"]), body["data"]
-	data, ok := raw.(string)
-	if name == "" || !ok || len(data) > base64.StdEncoding.EncodedLen(maxStageFileBytes) {
-		return team.Failure("bot/invalid", "This file is too large or could not be read.")
-	}
-	bytes, err := base64.StdEncoding.DecodeString(data)
-	if err != nil || len(bytes) > maxStageFileBytes {
-		return team.Failure("bot/invalid", "This file is too large or could not be read.")
-	}
-	return r.stageAttachment(stagedAttachment{name: session.FileLeafName(name), data: bytes})
-}
-
-func (r *Runtime) stageAttachment(attachment stagedAttachment) team.Reply {
-	now := r.cfg.Now()
-	id := r.cfg.NewID()
-	attachment.at = now
-	r.mu.Lock()
-	for key, entry := range r.staged {
-		if now.Sub(entry.at) > stagedFor {
-			delete(r.staged, key)
-		}
-	}
-	r.staged[id] = attachment
-	r.mu.Unlock()
-	return team.Success(map[string]any{"id": id})
-}
-
 // target resolves what a message is sent to (ownThreadTarget): a Bot id or an
 // earlier part of its own chat means the part its thread goes on in now.
 func (r *Runtime) target(ref string) (string, error) {
@@ -867,29 +811,11 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if snapshot.Text != "" && (sessionID != ref || owner.Kind != turns.PrivateChat) {
 		return refusal{"bot/not-found", "The selected conversation is no longer active."}
 	}
-	r.mu.Lock()
-	images := make([]stagedAttachment, 0, len(imageIDs))
-	missingImage := false
-	for _, id := range imageIDs {
-		entry, ok := r.staged[id]
-		missingImage = missingImage || !ok || entry.name != ""
-		images = append(images, entry)
+	images, files, err := r.acquireStagedAttachments(imageIDs, fileIDs)
+	if err != nil {
+		return err
 	}
-	files := make([]stagedAttachment, 0, len(fileIDs))
-	missingFile := false
-	now := r.cfg.Now()
-	for _, id := range fileIDs {
-		entry, ok := r.staged[id]
-		missingFile = missingFile || !ok || entry.name == "" || now.Sub(entry.at) > stagedFor
-		files = append(files, entry)
-	}
-	r.mu.Unlock()
-	if missingImage {
-		return refusal{"bot/stale", "A photo did not arrive. Send it again."}
-	}
-	if missingFile {
-		return refusal{"bot/stale", "A file did not arrive. Send it again."}
-	}
+	defer r.releaseStagedFiles(files)
 	if err := r.ensureSession(ctx, sessionID); err != nil {
 		return err
 	}
@@ -911,7 +837,13 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		content = append(content, llm.Block{Type: llm.BlockImage, Attachment: mustJSON(saved)})
 	}
 	for _, file := range files {
-		saved, err := r.files.SaveFile(ctx, file.data, file.name)
+		var saved session.FileRef
+		var err error
+		if file.staged != nil {
+			saved, err = r.files.PublishStagedFile(ctx, *file.staged)
+		} else {
+			saved, err = r.files.SaveFile(ctx, file.data, file.name)
+		}
 		if err != nil {
 			return err
 		}
@@ -983,14 +915,7 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		Content: content, GroupRoute: route, Principal: principal, OwnerInput: caller.IsOwner()}); err != nil {
 		return err
 	}
-	r.mu.Lock()
-	for _, id := range imageIDs {
-		delete(r.staged, id)
-	}
-	for _, id := range fileIDs {
-		delete(r.staged, id)
-	}
-	r.mu.Unlock()
+	r.consumeStagedAttachments(imageIDs, fileIDs)
 	return nil
 }
 

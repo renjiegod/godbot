@@ -307,3 +307,78 @@ func TestManagedBrowserSessionFollowsSupervisorAndOrigin(t *testing.T) {
 		t.Fatal("previous supervisor's browser session survived a full restart")
 	}
 }
+
+type stagingTestBackend struct {
+	testBackend
+	gotName     string
+	gotDeclared int64
+	gotBody     []byte
+}
+
+func (b *stagingTestBackend) StageFileStream(_ context.Context, caller team.Caller, name string, src io.Reader, declaredSize int64) team.Reply {
+	if caller != team.BrowserOwner {
+		return team.Failure("bot/forbidden", "Wrong principal")
+	}
+	data, err := io.ReadAll(src)
+	if err != nil {
+		return team.Failure("bot/invalid", err.Error())
+	}
+	b.gotName, b.gotDeclared, b.gotBody = name, declaredSize, data
+	return team.Success(map[string]any{"id": "staged-123", "name": name, "bytes": len(data)})
+}
+
+func TestStageFileStreamHTTP(t *testing.T) {
+	backend := &stagingTestBackend{}
+	s, login, err := New("127.0.0.1:32751", backend, NewHub())
+	if err != nil {
+		t.Fatal(err)
+	}
+	redeem := httptest.NewRecorder()
+	s.ServeHTTP(redeem, httptest.NewRequest("GET", login, nil))
+	cookie := redeem.Result().Cookies()[0]
+
+	send := func(path, origin string, withCookie bool, payload string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, s.origin+path, strings.NewReader(payload))
+		r.Header.Set("Content-Type", "application/octet-stream")
+		if origin != "" {
+			r.Header.Set("Origin", origin)
+		}
+		if withCookie {
+			r.AddCookie(cookie)
+		}
+		w := httptest.NewRecorder()
+		s.ServeHTTP(w, r)
+		return w
+	}
+
+	if code := send(stageFilePath+"?name=a.bin", s.origin, false, "abc").Code; code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated upload status = %d", code)
+	}
+	if code := send(stageFilePath+"?name=a.bin", "http://evil.example", true, "abc").Code; code != http.StatusForbidden {
+		t.Fatalf("foreign origin upload status = %d", code)
+	}
+	if code := send(stageFilePath, s.origin, true, "abc").Code; code != http.StatusBadRequest {
+		t.Fatalf("missing name status = %d", code)
+	}
+
+	large := strings.Repeat("x", (2<<20)+1024)
+	resp := send(stageFilePath+"?name=big%20file.bin", s.origin, true, large)
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"id":"staged-123"`) {
+		t.Fatalf("streaming upload failed: %d %s", resp.Code, resp.Body.String())
+	}
+	if backend.gotName != "big file.bin" || backend.gotDeclared != int64(len(large)) || len(backend.gotBody) != len(large) {
+		t.Fatalf("backend received name=%q declared=%d len=%d", backend.gotName, backend.gotDeclared, len(backend.gotBody))
+	}
+
+	plain, plainLogin := authServer(t)
+	plainRedeem := httptest.NewRecorder()
+	plain.ServeHTTP(plainRedeem, httptest.NewRequest("GET", plainLogin, nil))
+	req := httptest.NewRequest(http.MethodPost, plain.origin+stageFilePath+"?name=a.bin", strings.NewReader("abc"))
+	req.Header.Set("Origin", plain.origin)
+	req.AddCookie(plainRedeem.Result().Cookies()[0])
+	rec := httptest.NewRecorder()
+	plain.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"bot/unavailable"`) {
+		t.Fatalf("non-stager backend answered %d %s", rec.Code, rec.Body.String())
+	}
+}

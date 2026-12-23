@@ -27,7 +27,7 @@ import { targetOnly, workbenchComposerRpc, workbenchConversationSchedules, Workb
 import { useWorkbenchRoster } from './workbench-display.js'
 import { useWorkbenchSession } from './workbench-session.js'
 import { ReadOnlyComposer, TextComposer } from './Composer.js'
-import { isRunning, WORKBENCH_CHAT_FILES } from './composer-model.js'
+import { isRunning, WORKBENCH_CHAT_FILES, WORKBENCH_CHAT_FILE_CHUNKS } from './composer-model.js'
 import { PairedSessionView } from './PairedSessionView.js'
 import { PhoneBotsButton, PhoneBotsDialog, phoneLabel, workspaceName } from './PhoneBots.js'
 import { PhoneTargetStatus, PhoneWorkbenchFooter, usePhoneWorkbench } from './phone-workbench.js'
@@ -353,6 +353,7 @@ function WorkbenchSurface({ selection, manage, local, launchSessions, colorSchem
             hooks: session.hooks, rosterStore: session.rosterStore, useUi: session.useUi,
             composerCall: call, composerRpc, composerScope: peer.id,
             composerCanAttachFiles: state.capabilities.includes(WORKBENCH_CHAT_FILES),
+            composerCanChunkFiles: state.capabilities.includes(WORKBENCH_CHAT_FILE_CHUNKS),
             composerDisabled: Boolean(connectionError || selection.opening),
             composerConnectionError: Boolean(connectionError),
             readInputStatus: receipts ? readInputStatus : undefined,

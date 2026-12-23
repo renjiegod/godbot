@@ -8,6 +8,7 @@ import { createSource, EMPTY_ROSTER, indexRoster } from '../../src/client/team-u
 import {
   approvalsFor,
   bytesToBase64,
+  chatFileLimit,
   clipboardFiles,
   composerMode,
   composerTarget,
@@ -16,6 +17,7 @@ import {
   enterQueues,
   enterSends,
   isRunning,
+  MAX_CHAT_FILE_BYTES,
   MAX_STAGE_BYTES,
   mentionGroups,
   mentionMenu,
@@ -28,6 +30,7 @@ import {
   scaledSize,
   sendPayload,
   settleSubmissions,
+  stageChatFile,
   goalInvocation,
   goalSurface,
   slashMenu,
@@ -928,4 +931,99 @@ test('remote workbench composer renders pending secret cards on current and back
 
   const withoutSecretActions = render('bg-head', { noteHeldCard: () => {}, reportError: () => {} })
   assert.doesNotMatch(withoutSecretActions, /bt-secret-dock/)
+})
+
+test('chatFileLimit raises the cap for local streaming and chunk-capable remote workbenches', () => {
+  assert.equal(chatFileLimit({ local: true, canChunkFiles: false }), MAX_CHAT_FILE_BYTES)
+  assert.equal(chatFileLimit({ local: false, canChunkFiles: true }), MAX_CHAT_FILE_BYTES)
+  assert.equal(chatFileLimit({ local: false, canChunkFiles: false }), MAX_STAGE_BYTES)
+})
+
+test('stageChatFile streams locally, uses single-shot for small remote files, and chunks large remote files', async () => {
+  const localFile = new Blob([new Uint8Array(2_000_000)])
+  const localCalls = []
+  const localStaged = await stageChatFile(
+    { name: 'local-big.bin', file: localFile },
+    {
+      local: true,
+      call: async () => { throw new Error('local upload must not use JSON stage-file') },
+      uploadLocalFile: async (file, name) => {
+        localCalls.push({ file, name })
+        return { id: 'local-id' }
+      },
+    },
+  )
+  assert.equal(localStaged.id, 'local-id')
+  assert.deepEqual(localCalls, [{ file: localFile, name: 'local-big.bin' }])
+
+  // Small remote files stay on single-shot stage-file.
+  const smallCalls = []
+  const smallBytes = new Uint8Array([1, 2, 3, 4])
+  const smallStaged = await stageChatFile(
+    { name: 'small.bin', file: new Blob([smallBytes]) },
+    {
+      local: false,
+      canChunkFiles: true,
+      call: async (endpoint, payload) => {
+        smallCalls.push([endpoint, payload])
+        return { id: 'small-id' }
+      },
+    },
+  )
+  assert.equal(smallStaged.id, 'small-id')
+  assert.equal(smallCalls.length, 1)
+  assert.equal(smallCalls[0][0], 'stage-file')
+  assert.equal(smallCalls[0][1].data, Buffer.from(smallBytes).toString('base64'))
+
+  // Large remote files stream through stage-file-upload in bounded chunks.
+  const largeBytes = new Uint8Array(MAX_STAGE_BYTES + 200_000).map((_, i) => i % 251)
+  const assembled = []
+  const progress = []
+  const chunkCalls = []
+  const largeStaged = await stageChatFile(
+    { name: 'remote-big.bin', file: new Blob([largeBytes]) },
+    {
+      local: false,
+      canChunkFiles: true,
+      onProgress: (done, total) => progress.push([done, total]),
+      call: async (endpoint, payload) => {
+        chunkCalls.push([endpoint, payload.op, payload.offset])
+        if (payload.op === 'start') return { uploadId: 'up-1', chunkBytes: 512 * 1024 }
+        if (payload.op === 'chunk') {
+          const decoded = Buffer.from(payload.data, 'base64')
+          assembled.push(decoded)
+          return { offset: payload.offset + decoded.length }
+        }
+        if (payload.op === 'finish') return { id: 'chunked-id' }
+        throw new Error('unexpected op ' + payload.op)
+      },
+    },
+  )
+  assert.equal(largeStaged.id, 'chunked-id')
+  assert.equal(chunkCalls[0][1], 'start')
+  assert.equal(chunkCalls.at(-1)[1], 'finish')
+  assert.equal(chunkCalls.filter(([, op]) => op === 'chunk').length, 4)
+  assert.deepEqual(Buffer.concat(assembled), Buffer.from(largeBytes))
+  assert.deepEqual(progress.at(-1), [largeBytes.length, largeBytes.length])
+
+  // Mid-upload failure aborts the remote upload cleanly.
+  const abortCalls = []
+  await assert.rejects(
+    stageChatFile(
+      { name: 'fail.bin', file: new Blob([largeBytes]) },
+      {
+        local: false,
+        canChunkFiles: true,
+        call: async (_endpoint, payload) => {
+          abortCalls.push(payload.op)
+          if (payload.op === 'start') return { uploadId: 'up-fail', chunkBytes: 512 * 1024 }
+          if (payload.op === 'chunk') throw new Error('relay dropped')
+          if (payload.op === 'abort') return true
+          throw new Error('unexpected')
+        },
+      },
+    ),
+    /relay dropped/,
+  )
+  assert.deepEqual(abortCalls, ['start', 'chunk', 'abort'])
 })

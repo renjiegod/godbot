@@ -2,6 +2,7 @@ package team
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"slices"
 	"sort"
@@ -11,6 +12,8 @@ import (
 )
 
 const workbenchSessionCapability = "workbench-session-v1"
+const maxWorkbenchChatFileBytes = 256 << 20
+const maxWorkbenchUploadChunkBytes = 512 << 10
 
 type workbenchSessionContextKey struct{}
 type workbenchControlsContextKey struct{}
@@ -39,6 +42,7 @@ var workbenchSessionFields = map[string][]string{
 	"chat-queue-steer":        {"sessionId", "itemId"},
 	"stage-image":             {"mediaType", "data"},
 	"stage-file":              {"name", "data"},
+	"stage-file-upload":       {"op", "uploadId", "name", "size", "offset", "data"},
 	"file-text":               {"sessionId", "attachmentId"},
 	"workbench-chat-file":     {"sessionId", "seq", "path", "attachmentId", "presentedSeq", "index", "offset", "version"},
 	"markdown-image":          {"sessionId", "path", "offset", "version"},
@@ -171,6 +175,8 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 	case "stage-image", "stage-file":
 		// Same maximum as the shared Web composer, encoded as base64.
 		valid = len(str(fields["data"])) <= 1_933_336
+	case "stage-file-upload":
+		valid = validateWorkbenchStageFileUpload(fields)
 	case "bot-directory", "workbench-session-state", "chat-queue-update", "chat-queue-steer",
 		"answer-question", "dismiss-question", "view-reply", "dismiss-view":
 		valid = workbenchChatTarget(state, part)
@@ -201,6 +207,23 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 		return Failure("bot/refused", "This operation is unavailable for the selected workbench conversation.")
 	}
 	return Reply{}
+}
+
+func validateWorkbenchStageFileUpload(fields object) bool {
+	switch str(fields["op"]) {
+	case "start":
+		size, ok := integer(fields["size"])
+		return strings.TrimSpace(str(fields["name"])) != "" && ok && size >= 0 && size <= maxWorkbenchChatFileBytes
+	case "chunk":
+		offset, ok := integer(fields["offset"])
+		data, isStr := fields["data"].(string)
+		return str(fields["uploadId"]) != "" && ok && offset >= 0 && isStr &&
+			len(data) > 0 && len(data) <= base64.StdEncoding.EncodedLen(maxWorkbenchUploadChunkBytes)
+	case "finish", "abort":
+		return str(fields["uploadId"]) != ""
+	default:
+		return false
+	}
 }
 
 func validateWorkbenchAutomation(endpoint string, fields, state object) bool {
@@ -253,7 +276,7 @@ func workbenchModels(value any) []object {
 }
 
 func addWorkbenchControls(view, state object) {
-	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability, workbenchSecretsCapability}
+	view["capabilities"] = []string{workbenchSessionCapability, workbenchChatInputCapability, workbenchChatFilesCapability, workbenchChatFileChunksCapability, workbenchChatFileCapability, workbenchBotUsageCapability, workbenchGroupSearchCapability, workbenchSecretsCapability}
 	for _, key := range []string{"defaultModel", "profileDefaultModel", "modelsKey", "liveKey"} {
 		view[key] = state[key]
 	}

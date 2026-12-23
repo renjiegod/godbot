@@ -13,11 +13,61 @@ import { slashQuery } from '../../../src/client/slash-input.js'
 // The photo types `stage-image` keeps (internal/host stagedTypes, core/channel.js).
 export const STAGED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 // A team request body is capped at 2 MiB (internal/httpapi maxBody); its base64
-// grows an attachment by a third, so a larger photo is scaled down before staging.
+// grows an attachment by a third, so a larger photo is scaled down before staging
+// and legacy single-shot `stage-file` calls stay within this bound.
 export const MAX_STAGE_BYTES = 1_450_000
+// Streaming HTTP (`POST /api/godbot/stage-file`) and chunked workbench uploads
+// (`stage-file-upload`) stream to disk without the 2 MiB JSON body limit.
+export const MAX_CHAT_FILE_BYTES = 256 * 1024 * 1024
+export const UPLOAD_CHUNK_BYTES = 512 * 1024
 export const MAX_DRAFT_ATTACHMENTS = 8
 export const MAX_CONVERSATION_REFS = 3
 export const WORKBENCH_CHAT_FILES = 'workbench-chat-files-v1'
+export const WORKBENCH_CHAT_FILE_CHUNKS = 'workbench-chat-file-chunks-v1'
+
+export function chatFileLimit({ local = true, canChunkFiles = false } = {}) {
+  return local || canChunkFiles ? MAX_CHAT_FILE_BYTES : MAX_STAGE_BYTES
+}
+
+// Stages one chat file via direct binary streaming on the local host, single-shot
+// `stage-file` for small remote files / legacy targets, or chunked `stage-file-upload`
+// for larger files over a paired workbench.
+export async function stageChatFile(attachment, { local = true, call, canChunkFiles = false, uploadLocalFile, onProgress } = {}) {
+  const file = attachment.file
+  const name = attachment.name || file?.name || 'file'
+  if (local) {
+    const staged = await uploadLocalFile(file, name)
+    onProgress?.(file?.size ?? 0, file?.size ?? 0)
+    return staged
+  }
+  const size = file?.size ?? 0
+  if (!canChunkFiles || size <= MAX_STAGE_BYTES) {
+    const data = bytesToBase64(new Uint8Array(await file.arrayBuffer()))
+    const staged = await call('stage-file', { name, data })
+    onProgress?.(size, size)
+    return staged
+  }
+  const started = await call('stage-file-upload', { op: 'start', name, size })
+  const uploadId = started?.uploadId
+  if (!uploadId) throw new Error('Could not start the file upload.')
+  const chunkBytes = Number.isSafeInteger(started?.chunkBytes) && started.chunkBytes > 0
+    ? Math.min(started.chunkBytes, UPLOAD_CHUNK_BYTES)
+    : UPLOAD_CHUNK_BYTES
+  try {
+    let offset = 0
+    while (offset < size) {
+      const end = Math.min(size, offset + chunkBytes)
+      const slice = new Uint8Array(await file.slice(offset, end).arrayBuffer())
+      const ack = await call('stage-file-upload', { op: 'chunk', uploadId, offset, data: bytesToBase64(slice) })
+      offset = Number.isSafeInteger(ack?.offset) && ack.offset >= end ? ack.offset : end
+      onProgress?.(offset, size)
+    }
+    return await call('stage-file-upload', { op: 'finish', uploadId })
+  } catch (error) {
+    void call('stage-file-upload', { op: 'abort', uploadId }).catch(() => {})
+    throw error
+  }
+}
 
 // Which composer a conversation shows: a host that names a read-only reason keeps the
 // read-only badge; an earlier part, a DSH Agent session and a missing target read only.

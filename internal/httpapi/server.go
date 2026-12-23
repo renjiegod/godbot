@@ -17,14 +17,19 @@ import (
 )
 
 const (
-	teamPath = "/api/godbot/team"
-	feedPath = teamPath + "/feed"
-	rpcPath  = "/api/godbot/rpc/"
-	maxBody  = 2 << 20
+	teamPath      = "/api/godbot/team"
+	feedPath      = teamPath + "/feed"
+	rpcPath       = "/api/godbot/rpc/"
+	stageFilePath = "/api/godbot/stage-file"
+	maxBody       = 2 << 20
 
 	// OwnerLoginLifetime covers the one-time link and its private desktop copy.
 	OwnerLoginLifetime = 2 * time.Minute
 )
+
+type fileStager interface {
+	StageFileStream(context.Context, team.Caller, string, io.Reader, int64) team.Reply
+}
 
 // Backend is the team service. The paired phone transport uses the same Call
 // and feed cursor after authenticating a device.
@@ -66,6 +71,7 @@ func NewWithOwnerSession(address string, backend Backend, events *Hub, ownerSess
 	s.mux.HandleFunc("GET "+accountLoginPath, s.accountLogin.provider)
 	s.mux.HandleFunc("POST "+accountLoginPath, s.accountLogin.signIn)
 	s.mux.HandleFunc("POST "+teamPath, s.withSession(s.call))
+	s.mux.HandleFunc("POST "+stageFilePath, s.withSession(s.stageFile))
 	s.mux.HandleFunc("GET "+feedPath, s.withSession(s.serveFeed))
 	s.mux.HandleFunc("POST "+rpcPath+"{method...}", s.withSession(s.callRPC))
 	s.mux.HandleFunc("POST /api/godbot/{method}", s.withSession(s.callPlugin))
@@ -131,6 +137,53 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeReply(w, http.StatusOK, s.backend.Call(r.Context(), team.BrowserOwner, request))
+}
+
+func (s *Server) stageFile(w http.ResponseWriter, r *http.Request) {
+	stager, ok := s.backend.(fileStager)
+	if !ok {
+		writeReply(w, http.StatusOK, team.Failure("bot/unavailable", "This Godbot host does not run stage-file yet."))
+		return
+	}
+	name := r.URL.Query().Get("name")
+	if strings.TrimSpace(name) == "" {
+		writeReply(w, http.StatusBadRequest, team.Failure("bot/invalid", "A file name is required."))
+		return
+	}
+	rc := http.NewResponseController(w)
+	body := &deadlineReader{
+		src:    r.Body,
+		rc:     rc,
+		window: 60 * time.Second,
+	}
+	body.extend()
+	writeReply(w, http.StatusOK, stager.StageFileStream(r.Context(), team.BrowserOwner, name, body, r.ContentLength))
+}
+
+// deadlineReader refreshes the HTTP server's read deadline while a large binary
+// upload makes progress, without relaxing ReadTimeout for ordinary requests.
+type deadlineReader struct {
+	src        io.Reader
+	rc         *http.ResponseController
+	window     time.Duration
+	lastExtend time.Time
+}
+
+func (d *deadlineReader) extend() {
+	now := time.Now()
+	if !d.lastExtend.IsZero() && now.Sub(d.lastExtend) < 5*time.Second {
+		return
+	}
+	d.lastExtend = now
+	_ = d.rc.SetReadDeadline(now.Add(d.window))
+}
+
+func (d *deadlineReader) Read(p []byte) (int, error) {
+	n, err := d.src.Read(p)
+	if n > 0 {
+		d.extend()
+	}
+	return n, err
 }
 
 func (s *Server) callRPC(w http.ResponseWriter, r *http.Request) {
