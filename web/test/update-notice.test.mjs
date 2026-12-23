@@ -7,10 +7,8 @@ import { SIDEBAR_CSS, UpdateNotice } from '../../src/client/team-ui/sidebar.js'
 
 const noopActions = {
   installUpdate: async () => {},
-  installDshUpdate: async () => {},
   restartDsh: async () => {},
   cancelDshRestart: async () => {},
-  openAppUpdates: async () => {},
 }
 
 const longNotes = '电脑与 Android 现在共用 Bot 详情。可在远程工作台查看和管理获授权的 Bot，同账号连接和邀请连接均可单独授权。Android 可从长按菜单或聊天工具打开详情，切换 Agent、管理权限、技能和工作目录，复制 Bot 或找回已隐藏的 Bot。连接旧版电脑时会提示升级。'

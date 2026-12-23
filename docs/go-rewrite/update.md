@@ -25,9 +25,10 @@ local tracking branch cannot stand in for the published source. Later commits on
 `godbot-<version>-<os>-<arch>.tar.gz` (darwin and linux, arm64 and amd64). Each archive holds
 `godbot`, `LICENSE` and `THIRD_PARTY_NOTICES`. The script writes `SHA256SUMS` over the archives
 and `SHA256SUMS.sig`, an ed25519 signature of that file, and copies `install.sh`. The standalone
-host and the legacy JS plugin read `renjiegod/godbot`. The Go installer and updater select
-the platform's Go archive from the release list. GitHub's repository-wide latest release
-continues to serve the legacy DSH plugin, including installs from a GitHub version tag.
+host and the Android client publish to `renjiegod/godbot`. Stable `vX.Y.Z` releases update
+GitHub Latest (`make_latest=true`) while prereleases do not (`make_latest=false`). The Go
+installer and updater select the newest signed Go archive for the current OS and CPU from the
+static manifest or release list.
 
 The [Android client](../../app/README.md) and desktop use one `vX.Y.Z` release.
 A desktop-only release leaves the previous APK and relay manifest in place.
@@ -37,8 +38,7 @@ its exact platform archive, signed sums and signature. Historical `android-v*`
 links remain valid. Paired phones read `/app/latest.json` from their relay,
 compare versionCode and verify APK size and SHA-256. The QR link uses `/download/latest`.
 If the first 30 releases are all for other platforms, the host checks subsequent
-pages for an applicable signed archive. The DSH reader can consult GitHub Latest
-when the first full page contains no matching npm archive.
+pages for an applicable signed archive.
 
 Earlier Go hosts can update through the final signed release in `renjiegod/godbot-host-releases`.
 That update moves them to the new feed. The previous channel also holds the earlier Go downloads.
@@ -177,7 +177,7 @@ current channel. The command restarts the service if it is running. Set
    `<API>/repos/renjiegod/godbot/releases?per_page=30` with `ETag` disk caching (`versions/feed-cache.json`)
    and optional `GH_TOKEN`/`GITHUB_TOKEN` (CLI/installer only). It skips drafts and releases without
    this platform's archive, `SHA256SUMS` and `SHA256SUMS.sig`. Prereleases count only when the running
-   version is one, or with `--prerelease`, as in the JS updater.
+   version is one, or with `--prerelease`.
 2. `SHA256SUMS` must carry a valid signature from a built-in key. The archive must match the
    SHA-256 that file lists, and the GitHub `digest` and asset size when the API states them.
 3. The archive's single regular file `godbot` goes to `$GODBOT_HOME/versions/<v>/godbot`. It must
@@ -206,7 +206,7 @@ installed and previous versions. The version lock serializes staging, activation
 
 On `serve --writable`, the team update endpoints expose the installed version, available archive,
 release notes, verification phase and idle reasons. Update mode lives in the `update-settings`
-home document and retains the mode imported from the JS profile. `auto` checks and stages new
+home document. `auto` checks and stages new
 versions and activates them after two idle minutes. `notify` stages and waits for a click. `off`
 waits for an explicit check and install. Reading status uses local state. A fresh check wakes the
 network worker. Only a trusted publisher's verified executable can pass the final activation
@@ -278,3 +278,17 @@ docker run --rm --platform linux/amd64 -v "$PWD/scripts/go-rewrite:/smoke:ro" \
 Use `sh scripts/go-rewrite/systemd-smoke/run.sh API BOOTSTRAP_DIR` for a real systemd
 user service in an isolated Linux container. This runner expects fixture releases
 `1.0.0-smoke.1` and `1.0.0-smoke.2`.
+
+## Move an existing macOS vault to local storage
+
+Older macOS installations stored the credential vault master key in the macOS login Keychain.
+Current builds store it in a private file (`0600`) inside a private directory beside `vault.json`
+so managed restarts and app updates do not trigger repeated Keychain prompts.
+
+To move an existing Keychain master key to local storage, stop the service and run:
+
+```sh
+godbot migrate vault-key --home "${GODBOT_HOME:-$HOME/.godbot}"
+```
+
+The command verifies the key against the existing vault before writing the local key file.

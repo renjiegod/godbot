@@ -37,7 +37,6 @@ godbot doctor [--list | --target ID] [--session-id ID] [--json]
 godbot debug [--target ID] [--session-id ID] [--limit 1..30] [--json]
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
-godbot migrate discover|snapshot|import|verify|check|preview
 godbot migrate vault-key [--home DIR]
 godbot update check|apply|rollback|status
 godbot service install|uninstall|restart|print [--managed] [--listen 127.0.0.1:3090]
@@ -95,9 +94,6 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return upgradeMain(args[1:], version, stdout, stderr)
 	}
 	if args[0] == "migrate" {
-		if len(args) > 1 && args[1] == "preview" {
-			return migrationPreview(args[2:], version, os.Stdin, stdout, stderr)
-		}
 		return migrate.Main(args[1:], stdout, stderr)
 	}
 	if args[0] == "update" {

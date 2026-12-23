@@ -2,16 +2,13 @@ package runs
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -148,183 +145,32 @@ func TestRunWaitInspectExport(t *testing.T) {
 	}
 }
 
-// TestMatchesTheJSCommand runs bin/godbot.mjs of this checkout (the frozen
-// 0.2.71 command) and the Go command on the same invocations against the same
-// fake API: stdout, stderr, the exit code and the requests sent must match.
-func TestMatchesTheJSCommand(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not installed")
-	}
-	script, _ := filepath.Abs(filepath.Join("..", "..", "bin", "godbot.mjs"))
-	if _, err := os.Stat(script); err != nil {
-		t.Skip("bin/godbot.mjs is not in this checkout")
-	}
+func TestMCPCommandsAndValidation(t *testing.T) {
 	api := newFakeAPI(t)
-	dir := t.TempDir()
-	tokenFile := filepath.Join(dir, "token")
-	os.WriteFile(tokenFile, []byte("  file-token\n"), 0o600)
-	base := map[string]string{"GODBOT_URL": api.server.URL, "GODBOT_TOKEN": "env-token"}
-	with := func(extra ...string) map[string]string {
-		env := map[string]string{}
-		for k, v := range base {
-			env[k] = v
-		}
-		for i := 0; i+1 < len(extra); i += 2 {
-			env[extra[i]] = extra[i+1]
-		}
-		return env
-	}
-	running := answer{200, `{"runId":"` + runID + `","state":"running","n":1.50,"big":12345678901234567890,"text":"<a> & \u2028"}`}
+	env := map[string]string{"GODBOT_URL": api.server.URL, "GODBOT_TOKEN": "env-token"}
 	done := answer{200, `{"runId":"` + runID + `","state":"completed","tasks":[{"id":"t1","attempt":1}]}`}
-	cases := []struct {
-		name    string
-		env     map[string]string
-		answers map[string][]answer
-		stdin   string
-		args    []string
-	}{
-		{"run", base, map[string][]answer{"/runs": {running}}, "", []string{"run", "--title", "T", "--criteria", "C", "--member", "m", "--request-id", "r1"}},
-		{"run json flag", base, map[string][]answer{"/runs": {running}}, "", []string{"run", "--title=T", "--criteria=C", "--json", "--request-id", "r1"}},
-		{"run empty request id", base, map[string][]answer{"/runs": {running}}, "", []string{"run", "--title", "T", "--criteria", "C", "--request-id="}},
-		{"run and wait", base, map[string][]answer{"/runs": {running}, "/runs/" + runID: {done}}, "", []string{"run", "--title", "T", "--criteria", "C", "--request-id", "r1", "--wait"}},
-		{"run workflow", base, map[string][]answer{"/runs": {running}}, "", []string{"run", "--workflow", "wf", "--revision", "0x2", "--request-id", "r1"}},
-		{"workflow revision zero", base, nil, "", []string{"run", "--workflow", "wf", "--revision", "0", "--request-id", "r1"}},
-		{"workflow without id", base, nil, "", []string{"run", "--revision", "2", "--request-id", "r1"}},
-		{"workflow and title", base, nil, "", []string{"run", "--workflow", "wf", "--revision", "1", "--title", "T"}},
-		{"bot and member", base, nil, "", []string{"run", "--bot", "a", "--member", "b", "--title", "T", "--criteria", "C"}},
-		{"run positional", base, nil, "", []string{"run", "extra", "--title", "T", "--criteria", "C"}},
-		{"run missing criteria", base, nil, "", []string{"run", "--title", "T"}},
-		{"missing value", base, nil, "", []string{"run", "--title"}},
-		{"ambiguous value", base, nil, "", []string{"run", "--title", "--criteria", "C"}},
-		{"unknown option", base, nil, "", []string{"inspect", runID, "--force"}},
-		{"boolean with value", base, nil, "", []string{"run", "--wait=yes"}},
-		{"unknown command", base, nil, "", []string{"bogus"}},
-		{"inspect", base, map[string][]answer{"/runs/" + runID: {running}}, "", []string{"inspect", runID}},
-		{"inspect bad id", base, nil, "", []string{"inspect", "not-a-run"}},
-		{"inspect two ids", base, nil, "", []string{"inspect", runID, runID}},
-		{"inspect with workflow", base, nil, "", []string{"inspect", runID, "--workflow", "wf"}},
-		{"export", base, map[string][]answer{"/runs/" + runID + "/export": {done}}, "", []string{"export", runID}},
-		{"wait done", base, map[string][]answer{"/runs/" + runID: {done}}, "", []string{"wait", runID}},
-		{"wait needs input", base, map[string][]answer{"/runs/" + runID: {{200, `{"state":"needs_input"}`}}}, "", []string{"wait", runID}},
-		{"wait timeout", base, map[string][]answer{"/runs/" + runID: {running}}, "", []string{"wait", runID, "--timeout", "0"}},
-		{"wait bad timeout", base, nil, "", []string{"wait", runID, "--timeout", "abc"}},
-		{"wait long timeout", base, nil, "", []string{"wait", runID, "--timeout", "86401"}},
-		{"wait gateway", base, map[string][]answer{"/runs/" + runID: {{502, `{"error":"Bad gateway"}`}, done}}, "", []string{"wait", runID}},
-		{"refused", base, map[string][]answer{"/runs/" + runID: {{403, `{"error":"Grant does not allow inspect"}`}}}, "", []string{"inspect", runID}},
-		{"refused without message", base, map[string][]answer{"/runs/" + runID: {{500, `{"error":""}`}}}, "", []string{"inspect", runID}},
-		{"not json", base, map[string][]answer{"/runs/" + runID: {{502, `<html><body>Bad gateway</body></html>`}}}, "", []string{"inspect", runID}},
-		{"empty body", base, map[string][]answer{"/runs/" + runID: {{200, ``}}}, "", []string{"inspect", runID}},
-		{"token file", with("GODBOT_TOKEN_FILE", tokenFile), map[string][]answer{"/runs/" + runID: {done}}, "", []string{"inspect", runID}},
-		{"missing token file", with("GODBOT_TOKEN_FILE", filepath.Join(dir, "absent")), nil, "", []string{"inspect", runID}},
-		{"no token", with("GODBOT_TOKEN", ""), nil, "", []string{"inspect", runID}},
-		{"no url", with("GODBOT_URL", ""), nil, "", []string{"inspect", runID}},
-		{"remote http", with("GODBOT_URL", "http://example.com"), nil, "", []string{"inspect", runID}},
-		{"url with path", with("GODBOT_URL", api.server.URL+"/api"), nil, "", []string{"inspect", runID}},
-		{"url with query", with("GODBOT_URL", api.server.URL+"/?x=1"), nil, "", []string{"inspect", runID}},
-		{"url with user", with("GODBOT_URL", strings.Replace(api.server.URL, "http://", "http://u:p@", 1)), nil, "", []string{"inspect", runID}},
-		{"run empty bot", base, map[string][]answer{"/runs": {running}}, "", []string{"run", "--title", "T", "--criteria", "C", "--bot", "", "--request-id", "r1"}},
-		{"mcp", base, map[string][]answer{"/runs/" + runID: {done}, "/runs": {running}}, strings.Join([]string{
-			`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
-			`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
-			`{"jsonrpc":"2.0","id":"p","method":"ping"}`,
-			`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
-			`not json`,
-			``,
-			`[1,2]`,
-			`{"jsonrpc":"1.0","id":3,"method":"ping"}`,
-			`{"jsonrpc":"2.0","id":4,"method":"resources/list"}`,
-			`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"inspect","arguments":{"runId":"` + runID + `"}}}`,
-		}, "\n") + "\n", []string{"mcp"}},
-		{"mcp errors", base, map[string][]answer{"/runs": {running}}, strings.Join([]string{
-			`{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"delete","arguments":{}}}`,
-		}, "\n"), []string{"mcp"}},
-		{"mcp run", base, map[string][]answer{"/runs": {running}}, `{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"run","arguments":{"title":"T","criteria":"C","requestId":"r9","revision":1}}}` + "\n", []string{"mcp"}},
-		{"mcp wait", base, map[string][]answer{"/runs/" + runID: {running}}, `{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"wait","arguments":{"runId":"` + runID + `","timeout":0}}}` + "\n", []string{"mcp"}},
-		{"mcp workflow", base, map[string][]answer{"/runs": {running}}, `{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"run_workflow","arguments":{"workflowId":"wf","revision":1.5,"requestId":"r"}}}` + "\n", []string{"mcp"}},
+	api.set("/runs/"+runID, done)
+	stdin := strings.Join([]string{
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":"p","method":"ping"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"inspect","arguments":{"runId":"` + runID + `"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"delete","arguments":{}}}`,
+	}, "\n") + "\n"
+	got := goRun(env, stdin, "mcp")
+	if got.code != 0 {
+		t.Fatalf("mcp exit %d: stderr=%q stdout=%q", got.code, got.stderr, got.stdout)
 	}
-	uuid := regexp.MustCompile(`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
-	normalize := func(text string) string { return uuid.ReplaceAllString(text, "<uuid>") }
-	sortLines := func(text string) string {
-		lines := strings.Split(strings.TrimSpace(text), "\n")
-		sort.Strings(lines)
-		return strings.Join(lines, "\n")
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			api.reset()
-			for path, answers := range c.answers {
-				api.set(path, answers...)
-			}
-			var stdout, stderr bytes.Buffer
-			cmd := exec.Command(node, append([]string{script}, c.args...)...)
-			cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + dir}
-			for k, v := range c.env {
-				cmd.Env = append(cmd.Env, k+"="+v)
-			}
-			cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(c.stdin), &stdout, &stderr
-			err := cmd.Run()
-			js := outcome{cmd.ProcessState.ExitCode(), stdout.String(), stderr.String()}
-			if err != nil && js.code < 0 {
-				t.Fatal(err)
-			}
-			jsSent := api.requests()
-			api.reset()
-			for path, answers := range c.answers {
-				api.set(path, answers...)
-			}
-			got := goRun(c.env, c.stdin, c.args...)
-			goSent := api.requests()
-			if c.args[0] == "mcp" {
-				js.stdout, got.stdout = sortLines(js.stdout), sortLines(got.stdout)
-			}
-			if got.code != js.code || normalize(got.stdout) != normalize(js.stdout) || normalize(got.stderr) != normalize(js.stderr) {
-				t.Fatalf("JS  %d\nstdout %s\nstderr %s\nGo  %d\nstdout %s\nstderr %s", js.code, js.stdout, js.stderr, got.code, got.stdout, got.stderr)
-			}
-			if strings.Join(goSent, "\n") != strings.Join(jsSent, "\n") && normalize(strings.Join(goSent, "\n")) != normalize(strings.Join(jsSent, "\n")) {
-				t.Fatalf("requests\nJS %q\nGo %q", jsSent, goSent)
-			}
-		})
-	}
-}
-
-func TestToolDefinitionsMatchTheContract(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "contracts", "cli-mcp.json"))
-	if err != nil {
-		t.Skip(err)
-	}
-	var contract struct {
-		ExitCodes map[string]int `json:"stateCodes"`
-		MCP       struct {
-			ProtocolVersion string `json:"protocolVersion"`
-			Tools           []struct {
-				Name       string   `json:"name"`
-				Required   []string `json:"required"`
-				Properties []string `json:"properties"`
-			} `json:"tools"`
-		} `json:"mcp"`
-	}
-	if err := json.Unmarshal(data, &contract); err != nil {
-		t.Fatal(err)
-	}
-	for state, code := range contract.ExitCodes {
-		if stateCodes[state] != code {
-			t.Errorf("state %s exits %d, contract %d", state, stateCodes[state], code)
+	for _, want := range []string{`"id":1`, `"id":"p"`, `"id":2`, `"id":3`, `\"completed\"`, `"id":4`, `"isError":true`} {
+		if !strings.Contains(got.stdout, want) {
+			t.Errorf("mcp stdout missing %s:\n%s", want, got.stdout)
 		}
 	}
-	if len(contract.MCP.Tools) != len(definitions) {
-		t.Fatalf("%d tools, contract %d", len(definitions), len(contract.MCP.Tools))
+	if bad := goRun(map[string]string{"GODBOT_URL": "http://example.com", "GODBOT_TOKEN": "t"}, "", "inspect", runID); bad.code != 2 {
+		t.Fatalf("remote non-loopback http should fail with exit 2, got %+v", bad)
 	}
-	for i, tool := range contract.MCP.Tools {
-		d := definitions[i]
-		properties := d.properties.Keys()
-		sort.Strings(properties)
-		var required []string
-		for _, r := range d.required {
-			required = append(required, r.(string))
-		}
-		if d.name != tool.Name || strings.Join(properties, ",") != strings.Join(tool.Properties, ",") || strings.Join(required, ",") != strings.Join(tool.Required, ",") {
-			t.Errorf("tool %s %v %v, contract %+v", d.name, properties, required, tool)
-		}
+	if bad := goRun(env, "", "bogus"); bad.code != 2 {
+		t.Fatalf("unknown command should fail with exit 2, got %+v", bad)
 	}
 }

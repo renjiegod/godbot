@@ -575,7 +575,7 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 	case "efforts":
 		return efforts(v, str(body["ref"]))
 	case "providers", "provider-models", "local-agents", "local-agent-models", "repo-stars",
-		"secret-store", "secret-unlock", "update-check", "update-install", "update-settings", "dsh-update-install",
+		"secret-store", "secret-unlock", "update-check", "update-install", "update-settings",
 		"diagnostics", "diagnostics-log", "diagnostics-clear", "approval-answer", "computer-system-status",
 		"computer-shot", "browser-frame", "browser-wait", "browser-result":
 		return s.auxiliary(v, caller, endpoint, body)

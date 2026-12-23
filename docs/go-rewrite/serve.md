@@ -54,7 +54,7 @@ the built-in agent loop (`internal/agent`) over the home's session store:
   environment first, then from `credential_refs` into the vault
   (`internal/secrets`, `GODBOT_VAULT_FILE`, default `<home>/vault.json`).
   On macOS, the master key is stored in the private directory beside the vault.
-  [Import an existing macOS Keychain key once](import.md#move-an-existing-macos-vault-to-local-storage).
+  [Import an existing macOS Keychain key once](update.md#move-an-existing-macos-vault-to-local-storage).
   Other hosts use the system keyring when available. Existing passphrase vaults
   use `GODBOT_SECRETS_PASSPHRASE[_FILE]`.
 - Interrupted work resumes three seconds after a start (`inflight` in
@@ -134,33 +134,11 @@ Agent session still read only.
   `side-model.js`). The DSH shell's command rows and a CLI Bot's native commands are
   not in this menu.
 
-## Replaying frozen JS receipts
+## Smoke test
 
 `node scripts/go-rewrite/smoke-serve.mjs ./godbot` opens a fresh home and checks
 the login, routes, independent ports, event stream and shutdown against a
 running process.
-
-`scripts/go-rewrite/replay-read-cases.mjs` reads a JS capture from a local file
-and replays its requests in the same state through a signed-in Go process.
-Pass `--binary`, `--home`, `--samples` and `--report`. Use a separate run for
-each recorded host and state of the data. The reports contain paths and kinds
-of differences, status and error codes, and SHA-256 receipts. Keep source
-captures that contain actual history or filesystem names outside the repository.
-
-The comparison preserves the complete response and HTTP status apart from
-error prose and device/inode/mtime in file versions. `--process-identities`
-also compares the scope and shape of the independent UUIDv4 identities issued
-to notices and live state. It checks that an identity stays consistent across
-endpoints, retains the live counter, and validates the read-only notice.
-Use the same labeled binary version and matching provider configuration.
-Fixtures can opt into a fixed clock and loopback services with
-`--test-env`.
-
-Match the runtime state as well as the stored data. An unmounted browser or
-computer provider, a cold workspace-change recorder and an unavailable
-installer have their respective idle or refused replies. The Go host exposes
-the durable catalog and proof of earlier tool calls. Live recording, screen
-capture, native CLI drivers and installation are provided by later runtimes.
 
 ## Phone link (P5)
 
@@ -208,7 +186,4 @@ node scripts/go-rewrite/link-vectors.mjs --check    # check the vectors against 
 # Exercise the upstream and Godbot fixtures against the relay from this checkout.
 npm --prefix relay/test/interop ci
 npm --prefix relay/test/interop test
-# A phone paired with the JS host reaches the migrated Go host (isolated copy, local relay)
-node scripts/go-rewrite/link-migrated-phone.mjs --binary ./godbot --relay relay/bin/godbot-relay \
-  --source-dsh MIGRATION/source/dsh --phone-json COPY_OF/phone.json --out EVIDENCE_DIR
 ```

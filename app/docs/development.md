@@ -19,7 +19,7 @@ npm run android
 
 `npm ci` runs [sync-godbot.mjs](../scripts/sync-godbot.mjs) to generate `app/godbot/` for Metro. Its local `SOURCE.json` records the current commit, dirty state and each file's SHA-256. Edit the originals under [src/](../../src/), then run `npm run sync:godbot` and `npm run check:godbot` after source changes or switching revisions. The checker compares the generated files and manifest against the same checkout. A source ZIP can be used for development. Release builds require a clean Git checkout.
 
-The root [contract checker](../../contracts/README.md) reads the same source list without requiring an APK or generated files. Shared changes should include both clients and their tests in one PR.
+Shared changes under `src/` should include both Web and Android clients and their tests in one PR. Run `npm --prefix app run check:godbot` to confirm the generated files match the checkout.
 
 ### Build the test relay
 
@@ -49,10 +49,10 @@ The [Android workflow](../../.github/workflows/android.yml) on pull requests and
 
 ### Releases
 
-1. Merge the app and shared changes to `renjiegod/godbot`. The release tool prepares `app/package.json` and `app/package-lock.json` together. `app.config.js` derives the increasing versionCode. The root DSH package version is independent.
+1. Merge the app and shared changes to `renjiegod/godbot`. The release tool prepares `app/package.json` and `app/package-lock.json` together. `app.config.js` derives the increasing versionCode.
 2. In a clean worktree the release tool runs `node scripts/release-apk.mjs build` from `app/`. It checks the shared source revision, runs tests and builds one signed APK. The draft includes the APK, checksum, gzip copy and `app-metadata.json`.
 3. Verify the pinned certificate, the versionCode against GitHub and the relay, and an in-place upgrade over the last public stable APK. The first migration uses the APK from the old repository. Attach `android-verification.json` to that same draft. The host uses `verification.json` for its own results.
-4. The tag `vX.Y.Z` points at the exact tested commit. Include signed host archives on the same draft when the desktop also changed. The release tool verifies all selected packages and publishes once. GitHub Latest stays on the legacy DSH plugin. Prereleases stay on GitHub.
+4. The tag `vX.Y.Z` points at the exact tested commit. Include signed host archives on the same draft when the desktop also changed. The release tool verifies all selected packages and publishes once. Stable releases update GitHub Latest (`make_latest=true`); prereleases do not (`make_latest=false`) and stay on GitHub.
 5. Switch the relay manifest to the verified public APK last. Read back `/app/latest.json` and the `/download/latest` redirect, then verify the downloaded bytes. Desktop-only releases leave this manifest untouched. The upgrade baseline is the newest stable release containing the matching APK, including historical `android-v*` releases. Existing clients use the same relay paths, package ID, signing certificate and versionCode sequence.
 
 Run `npm --prefix .. ci` to install the host test drivers. By default they use the same checkout. `GODBOT_SRC` selects an alternate host for E2E only. The [end-to-end scripts](../e2e/) require `adb` and an Android emulator. Pairing tests accept `GODBOT_E2E_APK` to override the APK path.

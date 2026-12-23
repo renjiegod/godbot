@@ -21,7 +21,6 @@ import { CHATS_SOURCE, atSources } from './at-menu.js'
 import { BtwDock, BtwTurnTail } from './btw.js'
 import { SIDE_CSS, sideSource } from './side-chat.js'
 import { VOICE_BUNDLE, closingReplyText, requestPreparation } from './speech.js'
-import { sameVersion } from './dsh-offer.js'
 import { QuestionCard, QuestionDock } from './questions.js'
 import { AnsweredReply, WidgetDock, WIDGET_CSS } from './widget-cell.js'
 import { CHANGES_CSS } from './changes-card.js'
@@ -447,10 +446,11 @@ export function apply(ctx, godbot) {
       window.location.reload()
       return
     }
+    const sameVersion = (a, b) => typeof a === 'string' && typeof b === 'string' && a.replace(/^v/u, '') === b.replace(/^v/u, '')
     update.set(current => ({
       ...value,
       phase: value.phase === 'installed' && sameVersion(value.current, value.installed) ? 'updated' : value.phase,
-      app: current.app, ownApp: current.ownApp, restartError: current.restartError, restartSubmitting: current.restartSubmitting,
+      ownApp: current.ownApp, restartError: current.restartError, restartSubmitting: current.restartSubmitting,
     }))
   }
   let wakeUpdate = () => {}
@@ -486,9 +486,7 @@ export function apply(ctx, godbot) {
             if (Date.now() > reconnectBy && !update.getSnapshot().restartError) {
               update.set(current => ({
                 ...current,
-                restartError: t(current.source === 'archive'
-                  ? 'Godbot did not reconnect. Restart its service, then reload this page.'
-                  : 'DSH did not reconnect. Restart it from the terminal, then reload this page.'),
+                restartError: t('Godbot did not reconnect. Restart its service, then reload this page.'),
               }))
             }
           }
@@ -499,8 +497,8 @@ export function apply(ctx, godbot) {
           if (again) {
             timer = setTimeout(loop, 0)
           } else {
-            const { phase, checking, dsh, restart, canRestartDsh } = update.getSnapshot()
-            const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+            const { phase, checking, restart, canRestartDsh } = update.getSnapshot()
+            const moving = checking || phase === 'installing' || phase === 'downloading'
             if (feed) {
               // Event-driven via SSE `update` and reconnect `hello`: poll only while actively
               // restarting/downloading or if the SSE connection is currently down.
@@ -545,8 +543,8 @@ export function apply(ctx, godbot) {
           timer = setTimeout(loop, document.hidden ? 60_000 : 30_000)
         }
       } else {
-        const { phase, checking, dsh, restart } = update.getSnapshot()
-        const moving = checking || dsh?.checking || phase === 'installing' || phase === 'downloading' || dsh?.phase === 'installing'
+        const { phase, checking, restart } = update.getSnapshot()
+        const moving = checking || phase === 'installing' || phase === 'downloading'
         if (!restart?.phase && !moving) {
           clearTimeout(timer)
           timer = undefined
@@ -567,19 +565,6 @@ export function apply(ctx, godbot) {
       window.removeEventListener('online', wake)
     }
   }, 'godbot: update check')
-
-  // A packaged DSH updates through its own updater; what that updater found is
-  // kept beside the host's answer so the card can match it to the verified DSH.
-  const appUpdates = window.dshDesktop?.protocolVersion === 1 ? window.dshDesktop.updates ?? null : null
-  if (appUpdates?.status && appUpdates.subscribe) {
-    ctx.effect(() => {
-      let stopped = false
-      const take = (app) => { if (!stopped && app) update.set(previous => ({ ...previous, app })) }
-      void appUpdates.status().then(take, () => {})
-      const unsubscribe = appUpdates.subscribe(take)
-      return () => { stopped = true; unsubscribe?.() }
-    }, 'godbot: app update status')
-  }
 
   // The Godbot app's own updater; its state goes beside the host's answer as ownApp,
   // which the About row turns into the app's update state and buttons.
@@ -1267,12 +1252,6 @@ export function apply(ctx, godbot) {
     update.set(previous => ({ ...previous, ...value }))
     wakeUpdate()
   }
-  // The DSH the newest released Godbot verified installs the same way.
-  actions.installDshUpdate = async () => {
-    const dsh = await call('dsh-update-install')
-    update.set(previous => ({ ...previous, dsh }))
-    wakeUpdate()
-  }
   const changeRestart = async (endpoint, payload) => {
     if (update.getSnapshot().restartSubmitting) return
     update.set(previous => ({ ...previous, restartSubmitting: true, restartError: undefined }))
@@ -1288,18 +1267,7 @@ export function apply(ctx, godbot) {
   }
   actions.restartDsh = (mode = 'when-idle', interrupt = false) => changeRestart('update-restart', interrupt ? { mode, interrupt } : { mode })
   actions.cancelDshRestart = () => changeRestart('update-restart-cancel')
-  // The app's panel installs whatever its updater found by now, so it opens only
-  // while that is still the verified version.
-  actions.openAppUpdates = async (verified) => {
-    const app = await appUpdates?.status?.()
-    if (app) update.set(previous => ({ ...previous, app }))
-    if (sameVersion(app?.version, verified)) await appUpdates.open()
-  }
   // auto, notify or off; the host keeps it in the profile's data folder.
-  actions.exportMigrationReadings = () => call('migration-readings')
-  actions.migrationPreviewStatus = signal => call('migration-preview-status', undefined, signal, { quiet: true })
-  actions.startMigrationPreview = () => call('migration-preview-start')
-  actions.stopMigrationPreview = () => call('migration-preview-stop')
   actions.setUpdateMode = async (mode) => {
     const value = await call('update-settings', { mode })
     update.set(previous => ({ ...previous, ...value }))

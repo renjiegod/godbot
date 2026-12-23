@@ -3,9 +3,22 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import { join } from 'node:path'
 import { readFileSync, readdirSync } from 'node:fs'
-import { logLines } from '../../src/host/backup-files.js'
+import { zstdDecompressSync } from 'node:zlib'
 import { openFullTeam } from './native-ui.mjs'
 import { until } from './host.mjs'
+
+function logLines(bytes, compressed) {
+  const chunks = []
+  if (compressed) {
+    for (let offset = 0; offset < bytes.length;) {
+      const res = zstdDecompressSync(bytes.subarray(offset), { info: true })
+      if (!res.engine.bytesWritten) throw new Error('Incomplete session frame')
+      chunks.push(res.buffer)
+      offset += res.engine.bytesWritten
+    }
+  } else chunks.push(bytes)
+  return Buffer.concat(chunks).toString('utf8').trimEnd().split('\n').map(line => JSON.parse(line))
+}
 
 export async function fullBudget(host,note,epoch) {
   await openFullTeam(host)

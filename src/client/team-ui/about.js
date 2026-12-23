@@ -1,5 +1,5 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
-// Settings → About Godbot: the version, updates for Godbot and DSH (with the
+// Settings → About Godbot: the version, updates for Godbot (with the
 // automatic update mode), and the links to the repository. The sidebar's cloud
 // button shows the same update state.
 import { hostVersion as version, webIconUrl } from '#godbot-client-platform'
@@ -7,8 +7,6 @@ import { createElement as h, useState } from 'react'
 import { GitHubMark } from './connector-marks.js'
 import { whenText } from './feedback.js'
 import { hostText, t } from './i18n.js'
-import { showsDshRow } from './dsh-offer.js'
-import { MigrationPreviewRow } from './migration-preview.js'
 
 // What an automatic install waits for, read from the host's busy reasons.
 function waitingText(waiting) {
@@ -19,9 +17,6 @@ function waitingText(waiting) {
 }
 
 export function blockedText(update) {
-  const blocked = update.blocked ?? {}
-  if (blocked.reason === 'dsh') return t('Godbot {version} needs DSH {dsh}.', { version: update.latest, dsh: blocked.dsh })
-  if (blocked.reason === 'peers') return t('Godbot {version} needs a fresh install: run scripts/install-local.mjs again.', { version: update.latest })
   return t('The Godbot {version} download does not match its release.', { version: update.latest })
 }
 
@@ -43,7 +38,7 @@ export function readyText(update) {
 
 function botHint(update) {
   if (update.phase === 'installing') return t('Updating Godbot…')
-  if (update.phase === 'installed') return t('Restart DSH to start using Godbot {version}.', { version: update.installed ?? update.latest })
+  if (update.phase === 'installed') return t('Restart Godbot to start using Godbot {version}.', { version: update.installed ?? update.latest })
   if (update.phase === 'updated' && (update.source !== 'archive' || !update.checkedAt)) {
     return t('Godbot {version} is running.', { version: update.current })
   }
@@ -91,19 +86,10 @@ export function ownAppRow(ownApp) {
   }
 }
 
-function dshHint(dsh, shown) {
-  if (dsh.phase === 'installing') return t('Updating DSH…')
-  if (dsh.phase === 'installed') return t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
-  if (dsh.phase === 'failed') return t('The update did not finish: {reason}', { reason: hostText(dsh.error ?? '') })
-  if (dsh.available === false && dsh.blockedBy) return t('Update Godbot {version} first.', { version: dsh.blockedBy })
-  if (shown) return t('DSH {version} is available', { version: dsh.verified })
-  return t('Version {version}', { version: dsh.current })
-}
-
 const linkProps = href => ({ className: 'bt-soft bt-soft-sm bt-about-link', href, target: '_blank', rel: 'noopener noreferrer' })
 
-function workItemText(item, standalone) {
-  const actor = item.bot ?? (standalone ? 'Godbot' : t('DSH conversation'))
+function workItemText(item) {
+  const actor = item.bot ?? 'Godbot'
   const state = item.kind === 'terminal' || item.kind === 'terminals' ? t('Native terminal open')
     : item.kind === 'background' ? t('{count} background tasks', { count: item.count })
       : item.turn !== undefined ? t('Turn {turn} in progress', { turn: item.turn }) : t('Working')
@@ -117,8 +103,8 @@ export function RestartDshButton({ update, actions, className, compact = false }
   const work = (update.restart?.work ?? []).filter(item => item.kind !== 'idle')
   const standalone = update.source === 'archive'
   const canRestartNow = standalone && update.canInterruptRestart === true
-  const restarting = t(standalone ? 'Updating Godbot…' : 'Restarting DSH…')
-  const restart = t(canRestartNow ? 'Restart now to update' : standalone ? 'Restart to update' : 'Restart DSH')
+  const restarting = t('Updating Godbot…')
+  const restart = t(canRestartNow ? 'Restart now to update' : 'Restart to update')
   const restartNow = () => {
     if (canRestartNow && work.length &&
       !window.confirm(t('Restarting will interrupt active work and close open native terminals. Restart now?'))) return
@@ -141,7 +127,7 @@ export function RestartDshButton({ update, actions, className, compact = false }
     }, work.length ? t('Interrupt work and restart now') : restart) : null)
   if (compact) {
     const details = work.map(item => {
-      const { actor, state } = workItemText(item, standalone)
+      const { actor, state } = workItemText(item)
       return `${actor} · ${state}`
     })
     const statusText = waiting ? t('Waiting for work to finish before restarting.')
@@ -162,9 +148,9 @@ export function RestartDshButton({ update, actions, className, compact = false }
   }
   return h('div', { className: 'bt-restart-options' },
     waiting ? h('span', { role: 'status' }, t('Waiting for work to finish before restarting.')) : null,
-    work.length ? h('ul', { 'aria-label': t(standalone ? 'Working' : 'Work affected by restarting DSH') },
+    work.length ? h('ul', { 'aria-label': t('Working') },
       work.map(item => {
-        const { actor, state } = workItemText(item, standalone)
+        const { actor, state } = workItemText(item)
         return h('li', { key: `${item.sessionId}:${item.kind}` }, h('strong', null, actor), ' · ', state)
       })) : null,
     buttons)
@@ -180,11 +166,6 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
     try { await run(actions.checkUpdate()) } finally { setSubmittingCheck(false) }
   }
   const phase = update.phase ?? 'idle'
-  const dsh = update.dsh
-  const dshPhase = dsh?.phase ?? 'idle'
-  // Same rule as the sidebar card.
-  const dshNew = showsDshRow(dsh, update.app)
-  const dshShown = dshNew && dsh.available
   const ownRow = update.source === 'app' ? ownAppRow(update.ownApp) : null
   const restartControl = h(RestartDshButton, { update, actions, className: 'bt-fb-primary' })
   const checkControl = h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: checking || update.enabled === false, onClick: check },
@@ -214,14 +195,6 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
         h('option', { value: 'notify' }, t('Download, then ask')),
         h('option', { value: 'off' }, t('Check manually'))))
     : null
-  const dshControl = !dshNew ? null
-    : dshPhase === 'installed' ? phase === 'installed' ? null : restartControl
-    : dsh.kind === 'app'
-      ? dsh.available ? h('button', { type: 'button', className: 'bt-soft bt-soft-sm', onClick: () => run(actions.openAppUpdates(dsh.verified)) }, t('Open updates')) : null
-      : dsh.available || dshPhase !== 'idle'
-        ? h('button', { type: 'button', className: 'bt-fb-primary', disabled: dshPhase === 'installing', onClick: () => run(actions.installDshUpdate()) },
-            dshPhase === 'installing' ? t('Updating…') : dshPhase === 'failed' ? t('Try again') : t('Update'))
-        : null
   const repo = update.repoUrl
   return [
     h('div', { key: 'hero', className: 'bt-about-hero' },
@@ -233,8 +206,6 @@ export function AboutPage({ useUpdate, actions, run, Section, Row }) {
       h(Row, { label: 'Godbot', hint: ownRow?.hint ?? botHint(update) }, botControl, showArchiveCheck ? checkControl : null,
         update.available && update.notesUrl ? h('a', linkProps(update.notesUrl), t("What's new")) : null),
       modeControl,
-      version.startsWith('0.3.') && actions.migrationPreviewStatus ? h(MigrationPreviewRow, { actions, Row, run }) : null,
-      dsh?.current ? h(Row, { label: 'DeepSeek Harness', hint: dshHint(dsh, dshShown) }, dshControl) : null,
       update.restartError || update.restart?.error ? h('div', { className: 'bt-error', role: 'alert' }, update.restartError ?? hostText(update.restart.error)) : null),
     h(Section, { key: 'links', title: t('Links') },
       repo ? h(Row, { label: t('Source code'), hint: repo.replace(/^https:\/\//, '') }, h('a', linkProps(repo), h(GitHubMark), t('Open'))) : null,

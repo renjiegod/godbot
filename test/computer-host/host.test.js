@@ -20,7 +20,7 @@ import {
   RelayTransport,
   SecureTransport,
   RpcClient,
-} from '../../src/host/team-runtime/mobile-link.js'
+} from '../../src/link/mobile-link.js'
 
 async function isolatedInput(t) {
   const root = await mkdtemp(join(tmpdir(), 'godbot-input-private-'))

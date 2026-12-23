@@ -22,7 +22,7 @@ export const call = async (endpoint, payload, signal, { quiet = false } = {}) =>
     if (error?.name === 'AbortError') throw error
     if (!quiet) noteClientError(endpoint, Object.assign(new Error(`network error: ${error?.message ?? error}`), { code: 'NETWORK' }))
     // The browser's own text ("Failed to fetch", "Load failed") does not say what failed.
-    throw markNoted(Object.assign(new Error(t('Could not reach DSH. Check that it is still running.')), { code: 'NETWORK', cause: error }))
+    throw markNoted(Object.assign(new Error(t('Could not reach Godbot. Check that it is still running.')), { code: 'NETWORK', cause: error }))
   }
   if (!response.ok) {
     const error = Object.assign(new Error(hostText(`HTTP ${response.status}`)), { code: `HTTP_${response.status}` })
@@ -56,7 +56,7 @@ export const stageFileStream = async (file, name = file?.name || 'file', signal)
   } catch (error) {
     if (error?.name === 'AbortError') throw error
     noteClientError('stage-file', Object.assign(new Error(`network error: ${error?.message ?? error}`), { code: 'NETWORK' }))
-    throw markNoted(Object.assign(new Error(t('Could not reach DSH. Check that it is still running.')), { code: 'NETWORK', cause: error }))
+    throw markNoted(Object.assign(new Error(t('Could not reach Godbot. Check that it is still running.')), { code: 'NETWORK', cause: error }))
   }
   let result = null
   try { result = await response.json() } catch {}

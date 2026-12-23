@@ -4,66 +4,39 @@
 
 ## 安装
 
-在 DSH Web 的 `web` profile 安装正式包，请按[快速开始](../README.zh-CN.md#快速开始)操作。要运行开发副本，请按[从源码安装](../README.zh-CN.md#从源码安装)执行安装脚本。
+独立 Go 宿主的一键安装方式见[快速开始](../README.zh-CN.md#快速开始)和[安装与更新说明](go-rewrite/update.md)。要从源码运行开发副本，请按[从源码运行](../README.zh-CN.md#从源码运行)使用临时 `GODBOT_HOME` 和空闲端口启动。
 
-安装脚本会：
-
-1. 构建浏览器插件，校验随包附带的主机组件，把带内容摘要的 `.tgz` 写到 `~/.local/share/dsh-godbot/packages/`；
-2. 安装到指定 profile（上例为 `web`）；
-3. 把插件的 DSH 依赖链接到当前运行的 dsh 安装。工具权限依赖同一份作用域注册表，升级或移动 dsh 后重新运行脚本即可重建链接。
-
-运行 `dsh web` 后，使用 DSH 提供的登录入口打开网页，在侧栏选择 **Godbot**，或直接打开 `/#/godbot`。
-
-新建 profile 的团队数据保存在 Godbot 数据目录的 `team-workspace/` 下。已有 profile 继续使用原团队目录，保留会话和工作文件的绝对路径。
+安装后默认通过 `http://127.0.0.1:3090/` 访问本机工作台，工作区数据默认保存在 `~/.godbot`。可使用 `godbot open` 打开并登录工作台。
 
 ## 更新
 
-开启自动安装或下载后询问时，宿主启动后约每 5 分钟检查新版本。多个已打开的 Godbot 页面共用宿主的检查结果，发现新版本后侧栏会自动显示通知。宿主将安装包下载到 `~/.local/share/dsh-godbot/packages/`，并按发布记录校验 SHA-256。 [GitHub Releases](https://github.com/renjiegod/godbot/releases)
+宿主启动后会定期检查新版本（优先读取中继签名的 `/host/latest.json`，不可用时回退到 [GitHub Releases](https://github.com/renjiegod/godbot/releases) 发布列表），校验发布者 Ed25519 签名和 SHA-256 校验和后再暂存更新。
 
-当前运行的 DSH 版本须符合安装包内 `engines.dsh` 声明的范围。插件复用宿主已有的 DSH 模块。安装包声明的必需 peer 依赖须已链接到当前 profile。
-
-不满足时，**设置 → 关于 Godbot** 只显示原因（例如需要的 DSH 版本），不会安装。在同一页面的 **自动更新** 中选择行为：
+在 **设置 → 关于 Godbot** 的 **自动更新** 中可选择行为：
 
 | 模式 | 行为 |
 | --- | --- |
-| **自动安装**（默认） | 下载并校验后，等 Godbot 连续空闲 2 分钟（没有 Bot 正在运行回合，也没有被接管的原生终端），安装到 profile，下次启动 DSH 时生效。 |
-| **下载后询问** | 下载并校验后，侧栏顶部的云朵按钮和关于页提供 **更新**，由你决定何时安装。 |
+| **自动安装**（默认） | 下载并校验后，等 Godbot 连续空闲 2 分钟（没有 Bot 正在运行回合，也没有被接管的原生终端），自动激活并重启托管服务。 |
+| **下载后询问** | 下载并校验后，侧栏顶部和关于页提供 **更新** / **重启更新**，由你决定何时切换。 |
 | **手动检查** | 只在点击 **检查更新** 时查询；点 **更新** 时再下载并安装。 |
 
-页面根据宿主实际运行的版本显示更新结果。新版本已生效时显示完成。宿主仍运行旧版本时，可以等会话空闲后重启 DSH。
-
-支持就地重载的 DSH Web 优先通过独立的 `dsh plugin --profile <名称> add` 安装，以便当前宿主在 pnpm 调整依赖时继续工作。自动安装由持有团队写锁的宿主负责。
-
-- 自动更新适用于通过发布包或源码安装脚本安装的 `.tgz` 版本。以 `link:` 或文件夹方式安装的开发副本，请在源码目录中更新。
-- 预发布版（版本号带 `-`）跟随更新的预发布版，正式版只跟随正式版。
-- 管理员可以在该 profile 的 `cordis.patch.yml` 中调整（`updateMode` 只决定尚未选择过模式的 profile）：
-
-```yaml
-- id: godbot
-  config:
-    teamWorkspace:
-      updateCheck: false        # 关闭全部检查；也可设置环境变量 GODBOT_UPDATE_CHECK=0
-      updateMode: notify        # auto | notify | off
-      updateChannel: stable     # stable | prerelease
-```
-
-**手动更新。** 让活跃任务收尾，重新运行 `node scripts/install-local.mjs web`，然后重启 dsh 并刷新浏览器。在 **插件管理** 中停用再启用 `dsh-godbot` 也能加载新版本，但那是就地重载，遇到上面说的依赖挪动会加载失败，所以优先重启。
+- 正式稳定版（`vX.Y.Z`）会更新仓库的 GitHub Latest，预发布版（带 `-`）不更新 Latest；两端仍各自按本平台安装包筛选。
+- 预发布版跟随更新的预发布版，正式版只跟随正式版。
+- 命令行可随时运行 `godbot upgrade` 校验、安装并重启服务，或用 `godbot update rollback` 回滚到上一版本。详见[安装与更新](go-rewrite/update.md)。
 
 ## 使用指南
 
 ### 团队工作台
 
-从 dsh 侧栏选择 **Godbot**，或打开 `/#/godbot`。团队工作台在当前 dsh 窗口打开，每个 profile 保存自己的成员、群聊和工作目录。在 **设置 → 任务板** 查看任务和工作流，在 Godbot 左侧栏或 **设置 → 自动化** 管理自动化。Godbot 侧栏的 ← 按钮返回进入 Godbot 前的 dsh 页面。
+运行 `godbot open` 或在浏览器打开 `http://127.0.0.1:3090/` 进入团队工作台。每个工作区（`GODBOT_HOME`）保存自己的成员、群聊和工作目录。在 **工作看板** 查看任务和工作流，在左侧栏或 **设置 → 自动化** 管理自动化。
 
 - **搭建团队。** 首次进入时选择 GodBot 使用的模型。可以让 GodBot 创建其他 Bot、组建群聊、指派管理员，也可以在侧栏手动创建。每个 Bot 的详情中可设置身份、职责、工作文件夹、权限、模型与推理档位。
 - **协作与追踪。** 成员可直接聊天、在群聊中使用 `@成员` 或由管理员调度。群组有独立历史、任务板、待办和阶段目标。运行中可补充消息、处理审批或提问，`/side` 可就当前上下文开旁聊。工作台还提供聊天检索、分段历史、文件与图片、交互卡片和用量统计。
 - **记忆与隐私。** 在 Bot 或群聊详情中管理记忆条目、主题、固定、变更历史与撤销，也可以在对话中让 Bot 记住或回忆。私密 Bot 需要独立目录，并受群成员身份和对外分享审批约束；删除后私密目录保护仍有效。CLI 的 shell 和网络访问服从各自运行环境的权限。
-- **从工作中学习。** 团队空闲时（最多每 12 小时一次），Godbot 回顾 Bot 最近较长的工作，觉得值得时在它的私聊里以卡片提议一个技能，或修改项目文件夹的 AGENTS.md，由你批准或拒绝。批准的技能存进 设置 → 能力 的共享能力并挂到该 Bot 上，不会写成文件；Bot 自己也知道卡片的内容和结果。用本地或远程 Agent 的 Bot 读不到团队技能，不会收到技能提议。两类提议都可以在 设置 → 通用 → 记忆 里关掉；管理员也可以在 `cordis.patch.yml` 的 `teamWorkspace` 里设 `learning: false`（全部关闭）或 `agentsMd: false`（只关 AGENTS.md 提议）。
-- **定时任务与集成。** 设置中可管理计划、共享 MCP、技能、连接器和通讯渠道。计划使用当前 dsh 的调度服务，真实账号连接沿用各服务的授权流程。设备能力以宿主为准：浏览器接管依赖桌面桥，电脑操控需要可用的执行器和系统授权。
+- **从工作中学习。** 团队空闲时（最多每 12 小时一次），Godbot 回顾 Bot 最近较长的工作，觉得值得时在它的私聊里以卡片提议一个技能，或修改项目文件夹的 AGENTS.md，由你批准或拒绝。批准的技能存进 设置 → 能力 的共享能力并挂到该 Bot 上，不会写成文件；Bot 自己也知道卡片的内容和结果。用本地或远程 Agent 的 Bot 读不到团队技能，不会收到技能提议。两类提议都可以在 设置 → 通用 → 记忆 里关掉。
+- **定时任务与集成。** 设置中可管理计划、共享 MCP、技能、连接器和通讯渠道。计划由宿主内置调度器负责，真实账号连接沿用各服务的授权流程。设备能力以宿主为准：浏览器接管依赖桌面桥，电脑操控需要可用的执行器和系统授权。
 - **Bot 电脑操控。** 私密 Bot 默认可申请前台操作。「Bot 详情 → 电脑」可为当前 Bot 选择关闭、仅查看、后台或前台，也可检查宿主和系统权限。签名版 Godbot.app 可以在运行 macOS 14.2 或更新版本的 Apple 芯片 Mac 上操控本机窗口。每次操作由所有者在聊天和 Mac 上分别批准。
-- **手机配对。** 在团队设置的「手机」页面填入 WebSocket 中继地址（支持[自建中继](../relay/README.zh-CN.md)，例如 `wss://relay.example.org/v1/link`），开启访问后，用 Godbot Android App 扫描一次性配对码。管理员也可以通过 `teamWorkspace.phoneRelay` 为新 profile 指定中继，已有配对继续使用之前的中继。中继支持推送时，「推送通知」开着的情况下，手机没连接时也会收到需要你处理的审批、提问和 Bot 回复；通知内容在电脑上加密，中继和 FCM 看不到。同一页面有从中继下载 App 的二维码。
-
-每个 DSH profile 使用自己的 Bot 名单和任务板。首次运行这个版本会清理该 profile 原独立团队的成员、任务、工作流和关联历史；已有的 Bot、群聊、私聊历史和账号配置继续由 Bot 工作区保存。
+- **手机配对。** 在团队设置的「手机」页面填入 WebSocket 中继地址（支持[自建中继](../relay/README.zh-CN.md)，例如 `wss://relay.example.org/v1/link`），开启访问后，用 Godbot Android App 扫描一次性配对码。中继支持推送时，「推送通知」开着的情况下，手机没连接时也会收到需要你处理的审批、提问和 Bot 回复；通知内容在电脑上加密，中继和 FCM 看不到。同一页面有从中继下载 App 的二维码。
 
 ### 长对话里的「上下文已交接」
 
@@ -168,7 +141,7 @@ stdio MCP 的 `run_workflow` 接收 `workflowId`、`revision` 和 `requestId`，
 
 点击 **新建自动化**，选择执行方式和触发规则。
 
-- **会话消息** 把消息或指令发送到一个 Bot 或群聊。启用 DSH 的「自动化任务」插件后，可选择一次、间隔、每日、每周、五字段 Cron 或 iCalendar RRULE。例如选择时区 \`Asia/Shanghai\` 和 \`0 9 * * 1-5\`，工作日上午九点就会发到目标会话。
+- **会话消息** 把消息或指令发送到一个 Bot 或群聊，可选择一次、间隔、每日、每周、五字段 Cron 或 iCalendar RRULE。例如选择时区 `Asia/Shanghai` 和 `0 9 * * 1-5`，工作日上午九点就会发到目标会话。
 - **Bot 派工** 给负责人创建任务，要求提交证据并由你验收。可选择一次、间隔、每日、每周、签名 Webhook 或 GitHub 公开仓库事件。
 - **工作流** 运行任务板中已保存的工作流，可选择同样的触发规则，并绑定指定的工作流版本。
 
@@ -179,14 +152,14 @@ stdio MCP 的 `run_workflow` 接收 `workflowId`、`revision` 和 `requestId`，
 ### 工作台收件箱和团队模板
 
 - 左栏的 **工作台收件箱** 汇总当前 Bot 私聊和群聊中可处理的审批与提问。
-- 展开 **群聊自动分派** 可让管理员优先的群使用 DSH 模型选择执行者。显式点名优先，判断不明确或模型超时由管理员接手。
+- 展开 **群聊自动分派** 可让管理员优先的群使用已配置的模型选择执行者。显式点名优先，判断不明确或模型超时由管理员接手。
 - 收件箱里的 **团队模板** 支持导出全部公开成员和群，或只导出所选群。JSON 包含角色、指令、群成员关系、技能名称与计划定义。导入页面先展示预览，确认后生成新 ID。技能清单供目标 owner 核对配置，计划要逐项点击 **启用计划** 才会执行。模板不携带原会话、记忆或连接器授权。
 
 ### 查看成员实际使用的连接器
 
 在完整团队中打开一个 Bot 私聊，点聊天标题，在详情中展开 **连接器工具**。这里显示当前模型后端、连接器状态、最近一次工具目录和调用回执。
 
-DSH、Claude Code 和 Codex 成员可从当前会话调用已授权的应用工具，实际操作沿用宿主审批和连接器只读设置。撤销成员授权会对已打开的会话生效。CLI 不能表示某个工具的参数约束时，详情会说明原因。任务使用负责 Bot 的工具和权限配置。
+内置模型、Claude Code 和 Codex 成员可从当前会话调用已授权的应用工具，实际操作沿用宿主审批和连接器只读设置。撤销成员授权会对已打开的会话生效。CLI 不能表示某个工具的参数约束时，详情会说明原因。任务使用负责 Bot 的工具和权限配置。
 
 独立 Go 宿主支持把 MCP 工具返回的图片交给当前视觉模型或发起调用的 CLI。每次调用最多 8 张，合计 8 MiB。Godbot 的聊天记录只保留文字和图片序号。原生 CLI 可能在自己的会话中保留图片。需要重新查看画面时，请让 Bot 再获取一次。
 
@@ -200,7 +173,7 @@ DSH、Claude Code 和 Codex 成员可从当前会话调用已授权的应用工�
 
 ### Bot 的浏览器和桌面
 
-在标准 DSH Web 的完整团队中打开一个 Bot 私聊，选择标题旁的 **浏览器 → 打开执行环境**。默认在 DSH 服务器上按 Bot 启动独立的 Chromium 配置目录。宿主需要有 Chrome 或 Playwright Chromium，也可以通过下方配置的 `executablePath` 指定浏览器绝对路径。
+在工作台中打开一个 Bot 私聊，选择标题旁的 **浏览器 → 打开执行环境**。默认在宿主上按 Bot 启动独立的 Chromium 配置目录。宿主需要有 Chrome 或 Playwright Chromium。
 
 - 面板显示实时画面。点 **接管网页** 后可以点击画面、输入文字、滚动或打开网址。
 - **交还给 Bot** 让成员继续操作同一页面。
@@ -209,18 +182,7 @@ DSH、Claude Code 和 Codex 成员可从当前会话调用已授权的应用工�
 **独立 Linux 桌面。** 要给每个 Bot 分配独立桌面，先在目标 Docker 引擎上构建镜像（在仓库根目录执行；使用云端 Docker context 时，在该 context 上构建或预置同一镜像）：
 
 ```sh
-docker build -t dsh-godbot-browser:1 src/host/team-runtime/browser-container
-```
-
-然后在该 web profile 的 `cordis.patch.yml` 合并 Godbot 配置并重启 Host。`cloudContext` 填写管理员已配置的远程 Docker context，仅使用本机容器时可省略；可按需补充 `containerContext`、`cloudImage` 或 `dockerCommand`。
-
-```yaml
-- id: godbot
-  config:
-    teamWorkspace:
-      serverBrowser:
-        containerImage: dsh-godbot-browser:1
-        cloudContext: my-dedicated-cloud
+docker build -t dsh-godbot-browser:1 docker/browser-container
 ```
 
 从面板选择 **独立容器** 或 **云端容器**，运行后可在 **网页 / 完整桌面** 之间切换。完整桌面包含 X11、Openbox、Chromium 和终端，每个 Bot 的工作目录 `/profile/work` 随其专属数据卷保留。
@@ -229,38 +191,18 @@ Bot 可用 `godbot_desktop_view` 读取当前画面与窗口标识，再用 `god
 
 ### 网页搜索
 
-Godbot 提供 `auto` 网页搜索，可在 DSH profile 中启用。DSH 按当前 profile 的选择运行 `web_search`：启用 `auto` 后，搜索先尝试当前会话模型线路支持的原生搜索；该线路缺少 API key 或无法搜索时，改用 Bing、DuckDuckGo 的公开结果页。每次结果的 `Search backend` 字段说明实际来源。
-
-DSH Web 0.2.2-rc.1 的网页搜索设置页提供内置 DeepSeek 选项。要选择 `auto`，在该 profile 的 `cordis.patch.yml`（默认 web profile 位于 `~/.dsh/profiles/web/cordis.patch.yml`）合并以下配置并重启 DSH。若已有 `web` 配置，保留原有字段及所选 `fetchProvider`，仅修改 `searchProvider`。该选择适用于该 profile 内使用 DSH `web_search` 的会话。
-
-```yaml
-- id: web
-  config:
-    searchProvider: auto
-    fetchProvider: http
-```
+内置 `web_search` 支持 `auto` 模式：先尝试当前会话模型线路支持的原生搜索，不可用时改用公开结果页。每次结果的 `Search backend` 字段说明实际来源。
 
 ## 浏览器示范、执行策略与业务组件
 
-- **浏览器示范。** 在 Bot 私聊打开网页浏览器并接管网页，展开「浏览器示范」，填写目标后录制。Godbot 保存网页来源、点击、表单输入动作和按键次序。输入值、网页正文、截图及完整网址不进入示范。结束后点「整理成 Skill 提案」，回 Bot 私聊检查并批准。获批后技能分配给此 Bot，可在能力设置里授权给其他 Bot。录制使用 DSH Web 的服务端浏览器。
+- **浏览器示范。** 在 Bot 私聊打开网页浏览器并接管网页，展开「浏览器示范」，填写目标后录制。Godbot 保存网页来源、点击、表单输入动作和按键次序。输入值、网页正文、截图及完整网址不进入示范。结束后点「整理成 Skill 提案」，回 Bot 私聊检查并批准。获批后技能分配给此 Bot，可在能力设置里授权给其他 Bot。
 - **执行策略。** 在「设置 → 执行策略」按 Bot、发起来源、工具和可选目标加规则，先用「预览规则结果」确认匹配。工具填写具体名称、前缀加 `*`，或用 `changes` 匹配可能修改状态的工具。匹配到禁止时直接拒绝，匹配到要求批准时沿用审批卡。审计保留触发来源和审批结果，可按 Bot、来源和决定筛选并导出。规则覆盖 Godbot 接管的工具调用。原生 CLI 的内部能力仍由其沙箱及审批机制约束。
 - **执行策略。** 新建自动化时可选择「只检查并反馈」，限制经过 Host 工具网关的修改类工具。自动派工的发起来源会保留到后续转派。
 - **业务组件。** 「设置 → 业务组件」编辑 JSON 蓝图、预览、保存草稿并发布。通过同一页单独授权 Bot 和数据函数。Bot 可用 `list_components` 查看获准版本，用 `show_component` 提交参数或显示表单。组件用 Deep View 的声明式控件。发布新版与修改草稿分开，撤销授权对后续调用立即生效。
 
 ### 组织账号登录共享工作区
 
-如果已有 OIDC 身份提供商，可在工作区 Host 的 Godbot 配置增加以下设置。可使用实体组织已有的应用注册。
-
-```yaml
-- id: godbot
-  config:
-    automation:
-      publicUrl: https://godbot.example.com
-      oidc:
-        issuer: https://id.example.com/organization
-        clientId: godbot-sharing
-        clientSecretEnv: GODBOT_SHARING_OIDC_SECRET
-```
+如果已有 OIDC 身份提供商，可在工作区共享配置中启用组织账号登录（`publicUrl` 与 OIDC `issuer`/`clientId`/`clientSecretEnv`）。可使用实体组织已有的应用注册。
 
 提供商的回调地址设为共享站点的 `/share/oidc/callback`，并在 ID Token 提供已核验的邮箱。配置 `clientSecretEnv` 时，由 Host 的环境提供密钥。将 `/share/` 反代到共享监听端口，并保留公网 Host。管理员在「多人共享与审计」为已有共享用户保存组织账号邮箱。该用户可从共享主页使用组织账号登录，权限沿用已分配的范围。已有的一次性邀请同样可用。
 
@@ -278,7 +220,7 @@ DSH Web 0.2.2-rc.1 的网页搜索设置页提供内置 DeepSeek 选项。要选
 
 打开 **设置 → 本地 Agent**。列表按提供商显示本机检测到的 CLI、自定义 ACP 以及已有隔离环境支持的 Agent。点开 Antigravity、Claude Code 或 Codex，即可管理该提供商的本机账号和隔离账号。
 
-- **单账号** 使用本机 CLI。需要隔离账号时，在 **设置 → 沙箱** 开启 **启用沙箱多账号**，开关按 DSH profile 保存。
+- **单账号** 使用本机 CLI。需要隔离账号时，在 **设置 → 沙箱** 开启 **启用沙箱多账号**，开关按工作区保存。
 - **自动创建沙箱** 在 **设置 → 沙箱 → 创建沙箱** 选择提供商和要共享的项目目录，也可使用新的空目录。macOS 14 或更新的 Mac，以及 x86-64 和 ARM64 Linux 宿主机支持自动创建。实例详情会显示准备 Lima、启动 Ubuntu、安装 CLI 和核验挂载的进度。创建后在提供商账号页完成 CLI 登录。
 - **管理沙箱实例** 支持按名称、提供商、路径或 ID 搜索，并按状态筛选。打开实例详情可启动、停止或重试失败的创建。手动停止会保留虚拟机中的登录状态，之后从详情页启动可继续使用。正在使用的沙箱需等 Agent 或登录终端结束后才能停止。
 - **删除沙箱** 会删除 Godbot 管理的虚拟机及其登录数据，保留共享项目目录。当前 profile 还有 Bot 绑定时，先更换对应 Bot 的账号。外部登记的沙箱在这里可以查看，生命周期操作由原运行时负责。
@@ -312,7 +254,7 @@ sudo apt install qemu-system-arm qemu-utils qemu-efi-aarch64 ipxe-qemu openssh-c
 
 ### 在沙箱中登录 CLI
 
-在运行 Godbot Host 的机器上查看账号，并在交互终端给需要的 CLI 登录，登录可以在创建第一个聊天前完成。下例使用已登记的账号 ID `sandbox-agy-a`。用本地安装脚本安装时，可通过 `~/.dsh/profiles/web/node_modules/.bin/godbot` 调用该命令。
+在运行 Godbot Host 的机器上查看账号，并在交互终端给需要的 CLI 登录，登录可以在创建第一个聊天前完成。下例使用已登记的账号 ID `sandbox-agy-a`。
 
 ```sh
 godbot sandbox list
@@ -382,7 +324,7 @@ slot-ssh a -- findmnt --mountpoint /mnt/godbot-shared/project-b -n -o TARGET,FST
 
 1. 在「设置 → 任务板 → CI 凭据」给当前团队签发凭据，按用途勾选派工、查看与等待、导出证据。凭据可覆盖当前 Bot 工作区，也可以限定到单个 Bot 或群聊；每个团队可单独撤销。
 2. 将只显示一次的凭据写入 CI 的 secret 文件，设置 `GODBOT_URL` 为面板显示的地址，`GODBOT_TOKEN_FILE` 指向该文件。
-3. 插件的 npm 包自带 `godbot` 命令，客户端可通过 `npm install <插件包.tgz>` 安装，再用 `npx --no-install godbot` 运行。Host 只在同机回环地址监听，远程 CI 可以通过受控隧道连接。
+3. 使用已安装的 `godbot` 命令行执行派工与查询。Host 只在同机回环地址监听，远程 CI 可以通过受控隧道连接。
 
 ```sh
 godbot run --bot "$BOT_ID" --title "复核本次变更" --criteria "提交测试结果和结论" --request-id "$CI_JOB_ID"
@@ -424,7 +366,7 @@ godbot export "$RUN_ID" --output evidence.json
 打开「设置 → 用量 → 用量上限与备用模型」，选择整个 profile 或单个 Bot，可设置 UTC 日、月 token 与估算美元门槛。美元值使用配置的每百万 token 费率，界面单列未定价调用和未报告用量。
 
 - 达到上限后，新工作延迟派发，已经启动的任务可以结束；手动任务是否也受限制由「达到上限时暂停」决定。
-- 使用 DSH 模型路由时，可给成员指定一个已配置的 API 备用模型。只有 Host 收到明确的额度拒绝、且本次请求尚无输出时，才会切到备用模型；到供应商给定的时间再试原路由，未给时间时一分钟后重试。
+- 使用内置模型路由时，可给成员指定一个已配置的 API 备用模型。只有 Host 收到明确的额度拒绝、且本次请求尚无输出时，才会切到备用模型；到供应商给定的时间再试原路由，未给时间时一分钟后重试。
 
 ## 与同事共享工作区
 
@@ -443,21 +385,20 @@ godbot export "$RUN_ID" --output evidence.json
 
 ## 加密备份和换机
 
-先结束活动任务，关闭使用源或目标 DSH 数据目录的 Host。目标 profile 需先安装并启动一次 Godbot。
+先结束活动任务，关闭使用源或目标工作区（`GODBOT_HOME`）的 Host。
 
-备份包含 Bot 任务与工作流数据库、完整团队状态和记忆、所属的 DSH v4 JSONL 会话、引用的附件，以及工作台创建的工作目录。文件使用 scrypt 派生密钥和 AES-256-GCM 加密，命令会输出归档的 SHA-256。密码文件应只允许本人读取。
+备份包含 Bot 任务与工作流数据库、完整团队状态和记忆、会话历史、引用的附件，以及工作台创建的工作目录。文件使用 scrypt 派生密钥和 AES-256-GCM 加密，命令会输出归档的 SHA-256。密码文件应只允许本人读取。
 
 ```sh
-godbot workspace backup  --home /old/dsh --profile web --file team.godbot --password-file /private/backup-key
-godbot workspace restore --home /new/dsh --profile web --file team.godbot --password-file /private/backup-key --map /old/project=/new/project
+godbot workspace backup  --home ~/.godbot --file team.godbot --password-file /private/backup-key
+godbot workspace restore --home ~/.godbot-new --file team.godbot --password-file /private/backup-key --map /old/project=/new/project
 ```
 
-- 每个外部项目可指定一次 `--map`。备份格式为 v2，覆盖 Bot 团队和任务板。项目目录在目标机器上准备好后，可以用路径映射恢复会话。
+- 每个外部项目可指定一次 `--map`。备份格式为 `dsh-godbot-workspace/v2`，覆盖 Bot 团队和任务板。项目目录在目标机器上准备好后，可以用路径映射恢复会话。
 - **需要在目标机重新配置：** 注册的自定义 CLI、CLI 登录、MCP 授权、浏览器登录态、CI 令牌和真人会话。
 - 恢复会保留共享附件和审计记录，并清空真人权限，暂停计划与 GitHub 订阅。Claude、Codex、Antigravity 和自定义 ACP 的原生会话还依赖各工具在目标机可访问的会话存储。
-- **中断恢复：** 关闭目标 Host，运行 `godbot workspace recover --home /new/dsh --profile web`。
-- **回滚：** 完成恢复后可用 `godbot workspace rollback --home /new/dsh --profile web` 回到该次恢复前的工作台，回退会撤销恢复后在目标工作台产生的修改。
-- 自定义了 Godbot `stateDir` 的 profile，需给每条命令加 `--state-dir`。
+- **中断恢复：** 关闭目标 Host，运行 `godbot workspace recover --home ~/.godbot-new`。
+- **回滚：** 完成恢复后可用 `godbot workspace rollback --home ~/.godbot-new` 回到该次恢复前的工作台，回退会撤销恢复后在目标工作台产生的修改。
 
 ## 命令行速查
 
@@ -506,81 +447,61 @@ godbot debug --target TARGET --json
 
 服务无法启动时，在故障电脑执行 `godbot debug` 可读取本机数据库版本、磁盘状态和错误分类。手机无法连接时，可以在手机工作台首页 **诊断信息** 复制离线报告。
 
-### 安装后提示 DSH 依赖有两份
-
-如果团队工作台提示 `This DSH profile uses a separate copy of @deepseek-ai/dsh-scope`，该 profile 里的包管理器装了另一份 DSH 作用域依赖。Godbot 需要与 DSH 共用这份依赖，才能让每个 Bot 只使用获准的工具。
-
-退出这个 profile 的 DSH 进程，然后在 Godbot 源码目录运行修复命令，再启动同一个 profile。
-
-```sh
-npm exec --yes --package=pnpm@11.29.0 -- node scripts/install-local.mjs web --repair
-dsh web
-```
-
-如果使用了自定义 profile，把两条命令中的 `web` 换成原来的名称。修复时会临时使用 pnpm 11.29.0，按当前安装的 Godbot 版本链接 DSH 依赖，原安装包和团队数据继续使用。
-
 | 现象 | 处理 |
 | --- | --- |
-| **CLI 启动失败** | 以运行 DSH 的系统用户检查 `codex --version`、`claude --version` 或 `agy --version` 及登录状态，然后在该 Bot 的私聊重试。没登录或登录过期时，点修复卡片上的 **登录**。登录和授权交给原生 CLI，无需把订阅凭据填入团队聊天。 |
+| **CLI 启动失败** | 以运行 Godbot 的系统用户检查 `codex --version`、`claude --version` 或 `agy --version` 及登录状态，然后在该 Bot 的私聊重试。没登录或登录过期时，点修复卡片上的 **登录**。登录和授权交给原生 CLI，无需把订阅凭据填入团队聊天。 |
 | **会话中断或投递状态待核对** | 先用原生会话 ID 检查历史与工作区，再决定是否重发。原会话无法恢复时，用交接摘要新开会话，保留新旧会话的关联。刷新浏览器会从 Host 重新读取状态。 |
 | **终端仍控制会话** | 在该 Bot 的原生面板点击「交还聊天」。终端确认退出后，等待中的 Bot 消息才会继续。 |
-| **DSH 模型报错** | 查看成员实际使用的 provider、model、HTTP 状态和错误信息，也可在普通 dsh 会话中用同一路由对照。确认另一条路由可用后，可在空闲成员面板显式切换。 |
-| **侧栏缺失或连接失败** | 核对当前 profile 的插件状态、DSH 版本与 owner 登录。默认状态目录为 `$DSH_HOME/godbot/<profile>`，使用默认 home 时位于 `~/.dsh/godbot/<profile>`。 |
-| **`GODBOT_STATE_IN_USE`** | 每个状态目录只允许一个 Host 持有。核对已有 Host；两个独立实例应使用不同的状态目录。 |
-| **自动更新失败** | 原因显示在「设置 → 关于 Godbot」，Host 诊断日志也有记录。下载失败会在 30 分钟后自动重试；安装由 DSH 插件管理器执行，`spawn pnpm ENOENT` 表示运行 dsh 的环境里找不到 pnpm，需把 pnpm 加入该环境的 `PATH`（或为插件管理器配置 `pnpmCommand`）后点「重试」。自动安装失败的版本不会再自动重试。 |
+| **模型报错** | 查看成员实际使用的 provider、model、HTTP 状态和错误信息。确认另一条路由可用后，可在空闲成员面板显式切换。 |
+| **连接失败或无法启动** | 运行 `godbot status`、`godbot debug` 并查看 `~/.godbot/logs/service.log`，核对监听端口与一次性登录链接。 |
+| **`GODBOT_STATE_IN_USE`** | 每个状态目录只允许一个 Host 持有。核对已有 Host；两个独立实例应使用不同的 `GODBOT_HOME`。 |
+| **自动更新失败** | 原因显示在「设置 → 关于 Godbot」及 `$GODBOT_HOME/logs/service.log`。下载失败会按退避重试；签名或校验和不符会被直接拒绝。必要时在终端运行 `godbot upgrade` 或 `godbot update rollback`。 |
 
 ## 开发与验证
 
 ```sh
+go vet ./...
+go test -race ./...
 npm ci
 npm run build
+npm run typecheck
 npm test
-npm pack --dry-run
+npm --prefix web ci && npm --prefix web run build && npm --prefix web test
 ```
 
-构建会生成手机链路（`src/link` → `src/host/team-runtime/mobile-link.js`）、浏览器入口和 Host 构建标识，三者都要和源码一起提交；`npm run typecheck` 检查 `src/link` 的类型。常规测试使用本地夹具，覆盖协议回执、迟到事件、工作区、审批和任务依赖。
+`npm run build` 会生成共享手机链路（`src/link` → `src/link/mobile-link.js`），`npm --prefix web run build` 构建独立 Web 工作台（`internal/httpapi/web/`），两者变更时需随源码一起提交；`npm run typecheck` 检查 `src/link` 的类型。
 
 | 命令 | 说明 |
 | --- | --- |
-| `npm test` | 单元与集成测试 |
-| `npm run test:e2e` | 浏览器端到端测试，默认 `release` 套件；可加 `--artifact <tgz>` 测试指定安装包 |
-| `npm run test:e2e -- --suite release --strict --retries 1 --artifact <tgz>` | 发布结论用的严格模式：跳过的用例算未通过，除非用 `--allow-skip <用例> --waiver-reason <原因>` 写明；失败的用例在同一安装包上重跑，每次结果都留在报告里（重跑的证据放在 `<用例>.attempt-<n>`） |
-| `npm run test:e2e -- --suite release --jobs <1-8>` | 同时跑几个用例。每个用例有自己的 Host：目录、DSH home、端口、模型 fixture 和浏览器 context 都是独立的。`release` 套件默认 4 个，可用 `--jobs` 或环境变量 `GODBOT_E2E_JOBS` 改，设成 1 就恢复逐个跑；最长的几个用例先开始跑。只有 `release` 和 `all` 套件能并行，live 套件共用真实账号，仍然逐个跑。中断后用 `--resume-from` 接着跑时，所有已通过的用例都会保留，不要求它们按顺序连在一起 |
-| `npm run test:e2e -- --case UPGRADE-PREVIOUS --previous <tgz>` | 从上一公开版升级：先装指定的旧版安装包，建 Bot、会话和看板任务，再升级到当前构建，检查 Bot、会话和任务都保留，升级后能接新任务，重启后仍在。发版工具传入最新的已发布安装包；未传 `--previous` 时记为 `skipped` |
-| `npm run test:e2e -- --case E12` | 0.1.0 迁移测试：用仓库里的 0.1.0 基线提交构建旧版并升级，两套名册切换为一套后只保留 Bot 的数据。仓库中没有该提交时记为 `skipped` |
-| `npm run test:e2e -- --case UPDATE` | 自动更新：从本机模拟的发布列表下载、校验新版本，经 DSH 插件管理器安装，重启后运行新版本 |
-| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --case PHONE` | 手机链路：经同仓的 `relay/` 中继配对、调用团队接口、交换推送密钥，离线时经（模拟的）FCM 收到加密推送，移除后无法再连。未设置 `GODBOT_RELAY_BIN` 时记为 `skipped` |
-| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --case PHONE-PAGES` | 手机 App 的每个页面经加密链路各做一次读和一次写（Bot、群、记忆、日程、工作文件夹、用量、Bot 浏览器、密钥、模型服务商、连接器、能力、更新、诊断、侧聊），写入都在电脑上核对 |
+| `go test -race ./...` | Go 宿主单元与集成测试 |
+| `npm test` | 手机链路、Computer Host 与 Web 共享客户端测试 |
+| `npm run test:e2e -- --host go` | 浏览器端到端测试，默认 `release` 套件；可加 `--artifact <candidate.json> --go-publisher-key <pub>` 测试签名候选包 |
+| `npm run test:e2e -- --host go --suite release --strict --retries 1 --artifact <candidate.json> --go-publisher-key <pub>` | 发布结论用的严格模式：跳过的用例算未通过，除非用 `--allow-skip <用例> --waiver-reason <原因>` 写明；失败的用例在同一候选包上重跑，每次结果都留在报告里 |
+| `npm run test:e2e -- --host go --suite release --jobs <1-8>` | 并行运行多个用例，每个用例拥有独立的临时 `GODBOT_HOME`、端口、模型 fixture 和浏览器 context |
+| `npm run test:e2e -- --host go --case UPDATE --strict` | 自动更新：从本机模拟的发布列表下载、校验 Ed25519 签名与 SHA-256、重启切换与自动回滚 |
+| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE` | 手机链路：经同仓的 `relay/` 中继配对、调用团队接口、交换推送密钥，离线时经（模拟的）FCM 收到加密推送，移除后无法再连 |
+| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE-PAGES` | 手机 App 的每个页面经加密链路各做一次读和一次写，写入都在电脑上核对 |
 | `GODBOT_RELAY_BIN=<godbot-relay> node test/e2e/phone-host.mjs` | 常驻的测试宿主：隔离的 Godbot、中继和一个本地控制接口，给手机 App 的 UI 测试用（打印配对链接） |
 | `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE-ANDROID` | 真机流程：模拟器上的 Godbot Android App 扫码配对、加载团队、给主 Bot 发消息并显示回复。需要已构建的 App 和一台运行中的模拟器 |
-| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE-MEMBER-WORK` | 群成员的工作过程：同一个成员同一轮，在网页的工作面板和 App 的底部弹层里核对工具数量和状态（运行中、结束后各一次），再从手机停止成员的工作。运行期间关闭模拟器的系统动画，结束后恢复 |
-| `npm run test:e2e -- --case E1` | 验证跨后端读取连接器工具 |
-| `npm run test:e2e -- --case E2` | 验证写入审批、撤权、重启和终端交还 |
-| `npm run test:e2e -- --suite live-connectors` | 通过本机已登录的 Claude Code、Codex 调用测试工单服务 |
-| `npm run test:e2e -- --suite live-routines` | 在临时 DSH 工作区中验证定时任务：群聊双成员回复、Bot 会话定时投递、重启后的运行记录 |
-| `node test/external/live-control.mjs codex` | 对新 CLI 版本做真实插话验证，参数可换成 `claude` 或 `antigravity` |
+| `GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --host go --case PHONE-MEMBER-WORK` | 群成员的工作过程：同一个成员同一轮，在网页的工作面板和 App 的底部弹层里核对工具数量和状态，再从手机停止成员的工作 |
+| `npm run test:e2e -- --host go --case E1` | 验证跨后端读取连接器工具 |
+| `npm run test:e2e -- --host go --case E2` | 验证写入审批、撤权、重启和终端交还 |
+| `npm run test:e2e -- --host go --suite live-connectors` | 通过本机已登录的 Claude Code、Codex 调用测试工单服务 |
+| `npm run test:e2e -- --host go --suite live-routines` | 在临时工作区中验证定时任务：群聊双成员回复、Bot 会话定时投递、重启后的运行记录 |
 
 > [!WARNING]
-> `live-*` 套件和 `test/external/live-control.mjs` 使用本机已登录的账号，会消耗对应订阅或模型额度。测试用的 DSH profile 和工单数据均为临时创建。`L-BOT-WORKFLOW` 可通过 `GODBOT_E2E_CLAUDE_CONFIG_DIR` 和 `GODBOT_E2E_CODEX_HOME` 指定测试账号目录。
+> `live-*` 套件使用本机已登录的账号，会消耗对应订阅或模型额度。测试用的 `GODBOT_HOME` 和工单数据均为临时创建。`L-BOT-WORKFLOW` 可通过 `GODBOT_E2E_CLAUDE_CONFIG_DIR` 和 `GODBOT_E2E_CODEX_HOME` 指定测试账号目录。
 
-PR 创建、重新打开或收到新提交时，GitHub 会运行 [Verify Godbot package](../.github/workflows/verification.yml)，并取消同一 PR 中该工作流尚未完成的旧检查。每次推送到 `main` 都独立验证，其他分支的推送和打标签不会额外触发检查。
+PR 创建、重新打开或收到新提交时，GitHub 会运行 [Verify Godbot](../.github/workflows/verification.yml)，并取消同一 PR 中该工作流尚未完成的旧检查。每次推送到 `main` 都独立验证，其他分支的推送和打标签不会额外触发检查。
 
-PR 与 `main` 推送检查全部运行在 Ubuntu 上，不再占用 GitHub 托管的 macOS 运行器：工作流运行跨端契约与迁移检查、Go 检查以及四平台交叉编译（`CGO_ENABLED=0`），并在 Ubuntu 上运行旧版 JS 单元测试、构建产物一致性校验（`client.js`、`src/host/build-id.js`、`src/host/team-runtime/mobile-link.js`）、`npm pack --dry-run` 以及两版 DSH 的打包安装和重启恢复验证。PR 仅改动 `app/`、`relay/` 或文档时会自动跳过无关的 Go 或旧版 JS 任务；遇到构建产物冲突时，先解决源码冲突，再运行 `npm run build` 重新生成。macOS 原生 CGO 捕获、签名和伴随包仍由发布机本地构建并严格验收。
-
-在 Actions 页面选择 **Verify Godbot package → Run workflow** 可独立运行 `release` 端到端测试套件（含手动 macOS 打包检查），PR 更新不会取消手动运行。该环境没有中继，手机用例会跳过，所以不能作为发布结论。
-
-正式打包时，`npm pack` 会暂存并校验来自 [v0.2.0-rc.22](https://github.com/renjiegod/godbot/releases/tag/v0.2.0-rc.22) 的签名版 Mac 主机组件。设置 `GODBOT_BUNDLED_HOST_ASSETS_DIR` 为现有下载文件所在目录可离线暂存，仍使用相同的签名和校验和。Apple 芯片 Mac 首次打包还会使用 Xcode 命令行工具构建视频编码器，后续打包复用已校验的文件。单元测试、类型检查和客户端构建无需这些资产。
+PR 与 `main` 推送检查全部运行在 Ubuntu 上：工作流运行独立 Web 构建与测试、手机链路产物一致性检查（`src/link/mobile-link.js`）、链接向量检查、Go `vet`/`staticcheck`/`race`/`govulncheck` 以及四平台交叉编译（`CGO_ENABLED=0`）。macOS 原生 CGO 捕获、签名和伴随包由发布机本地构建并严格验收。
 
 ### 发布新版本
 
-发布包只构建一次，验证过的和发布出去的是同一份字节：
+电脑端 Go 宿主与 Android 共用一套统一版本号和 `vX.Y.Z` 发布流程（仅附有改动的平台安装包），由发版机使用 `godbot-server/release/cli.mjs` 构建、签名、严格验收并一次发布：
 
-1. 修改 `package.json` 的 `version`，运行 `npm run build`，提交并合入 `main`。
-2. 在 Actions 页面运行 **Build Godbot release candidate**（`.github/workflows/candidate.yml`），填入这个提交的完整 SHA。它核对提交的构建产物与源码一致，运行类型检查和单元测试，打包并校验 Mac 主机和编码器，把安装包、校验和、Mac 视频编码器源码包和 `candidate.json`（提交、版本、SHA-256、宿主 build ID）放进该版本的草稿 Release，并记录构建来源证明（`gh attestation verify <tgz> -R renjiegod/godbot` 可核对）。已安装的 Godbot 不读草稿；同一版本重新构建会替换草稿。
-3. 下载草稿里的安装包，用严格模式跑完整 `release` 套件，升级用例从上一公开版开始：`GODBOT_RELAY_BIN=<godbot-relay> npm run test:e2e -- --suite release --strict --retries 1 --artifact <tgz> --previous <上一公开版 tgz>`。再用 `node scripts/release-candidate.mjs verification <report.json> --candidate candidate.json > verification.json` 生成验证记录，上传到同一个草稿。报告的安装包与 `candidate.json` 不一致、不是严格模式或有用例未通过时，不会生成验证记录。
-4. 先用 `node scripts/release-candidate.mjs promote --repo renjiegod/godbot --tag v<version> --dry-run --before-tag` 预检，再推送指向候选提交的同名 tag，例如 `git tag v0.2.0 <提交> && git push origin v0.2.0`。`.github/workflows/release.yml` 不构建也不上传：tag 指向候选提交且该提交在 `main` 上、安装包字节与 GitHub 记录的摘要、`candidate.json`、`.sha256` 和 `verification.json` 一致、没有更新的版本已经发布时，它才把草稿转为正式发布，然后按已安装 Godbot 的方式读取发布列表、下载并核对安装包。版本号带 `-`（如 `0.2.0-rc.4`）时标记为预发布。已发布的 Release 不会再被改动；需要修正时发更高的版本。
-
-已安装的 Godbot 会在下一次检查时发现这个版本（见 [更新](#更新)）。
+- 稳定版 `vX.Y.Z` 会更新仓库的 GitHub Latest，预发布版不会；电脑端和 Android 检查更新时均按本平台安装包筛选并跳过不含本平台资产的版本。
+- 详见 [安装、服务与自更新](go-rewrite/update.md) 和 [Android 开发与发布指南](../app/docs/development.md)。
 
 ## 相关文档与第三方声明
 

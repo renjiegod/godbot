@@ -13,38 +13,20 @@ import (
 	"github.com/renjiegod/godbot/internal/secrets"
 )
 
-func TestVaultKeyCommandRefusesBusyProfiles(t *testing.T) {
+func TestVaultKeyCommandRefusesBusyProfile(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("vault-key is a macOS migration command")
 	}
-	for _, tc := range []struct {
-		lock string
-		want string
-	}{
-		{"godbot.lock", "stop the running Godbot host"},
-		{lockFile, "lock DSH import"},
-	} {
-		t.Run(tc.lock, func(t *testing.T) {
-			home := t.TempDir()
-			t.Setenv("GODBOT_HOME", home)
-			release, err := lockHome(filepath.Join(home, tc.lock))
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer release()
-			var stdout, stderr bytes.Buffer
-			if code := Main([]string{"vault-key"}, &stdout, &stderr); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), tc.want) {
-				t.Fatalf("vault-key exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
-			}
-			if tc.lock == lockFile {
-				// A failed import lock must not hold the host lock open.
-				releaseHost, err := lockHome(filepath.Join(home, "godbot.lock"))
-				if err != nil {
-					t.Fatal(err)
-				}
-				releaseHost()
-			}
-		})
+	home := t.TempDir()
+	t.Setenv("GODBOT_HOME", home)
+	release, err := lockHome(filepath.Join(home, "godbot.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	var stdout, stderr bytes.Buffer
+	if code := Main([]string{"vault-key"}, &stdout, &stderr); code != 2 || stdout.Len() != 0 || !strings.Contains(stderr.String(), "stop the running Godbot host") {
+		t.Fatalf("vault-key exit %d, stdout %q, stderr %q", code, stdout.String(), stderr.String())
 	}
 }
 

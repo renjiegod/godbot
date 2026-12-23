@@ -193,7 +193,7 @@ try {
       cp(join(root, 'computer-host', entry), join(dir, 'computer-host', entry))
     }
     for (const entry of [
-      'src/host/team-runtime/mobile-link.js',
+      'src/link/mobile-link.js',
       'src/shared/computer-input-lock.js',
       'THIRD_PARTY_NOTICES',
     ])

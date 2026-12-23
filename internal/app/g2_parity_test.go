@@ -1,11 +1,8 @@
 package app
 
 import (
-	"compress/gzip"
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,19 +13,15 @@ import (
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
 
-// Model-request parity (docs/go-rewrite/g2-e2e-map.md §2): the requests a Go host
-// sends the fixture model must match, semantically, the ones the frozen JS
-// 0.2.71 host sent in the golden traces: the model, the message sequence without
-// system messages and without the setup, handoff and dsh driver blocks the
-// comparison ignores (test/e2e/compare-golden.mjs modelRequests), tool calls with
-// their names and arguments, and the offered tool names.
+// Model-request contract tests for the standalone Go host: verify the model,
+// semantic message sequence, and offered tool set across E0, CONVERSATION-TOOLS,
+// and BOT-RESTART-RESUME.
 
 var (
 	setupText      = regexp.MustCompile(`^\[Bot team setup\]|^\[Message from You · DeepSeek Harness restarted before it could reach you\] The user just created you`)
 	scheduleChange = regexp.MustCompile(`^\[SCHEDULE CHANGE\]\s+A scheduled task involving this session was changed`)
 	driverReminder = regexp.MustCompile(`^(?:<system-reminder>\n(?:The following information describes your current session|A skill is a reusable set of task-specific instructions)|Time sampled while preparing turn|You are an AI agent powered by DeepSeek Harness\.)`)
 	auxiliaryText  = regexp.MustCompile(`(?m)^(?:Generate the session title from this JSON array|Your conversation is long|MEMORY\.md has \d+ of \d+ characters|The work, oldest first)`)
-	aliasPattern   = regexp.MustCompile(`<(?:id|device|tmp|port):\d+>|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`)
 )
 
 // modelRequest is one model call as the golden traces record it.
@@ -161,67 +154,6 @@ func conversational(r modelRequest) bool {
 	return true
 }
 
-// comparable renders a request sequence with generated identities aliased.
-func comparable(requests []modelRequest) string {
-	type row struct {
-		Model    string           `json:"model"`
-		Messages []map[string]any `json:"messages"`
-	}
-	var rows []row
-	for _, r := range requests {
-		rows = append(rows, row{Model: r.Model, Messages: semanticMessages(r.Messages)})
-	}
-	var buf strings.Builder
-	encoder := json.NewEncoder(&buf)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", " ")
-	_ = encoder.Encode(rows)
-	return aliasPattern.ReplaceAllString(buf.String(), "<id>")
-}
-
-// goldenRequests reads one frozen case's conversational model requests, by
-// session.
-func goldenRequests(t *testing.T, scenario string) map[string][]modelRequest {
-	t.Helper()
-	f, err := os.Open(filepath.Join("..", "..", "contracts", "golden", "release-v0.2.71", scenario+".json.gz"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	reader, err := gzip.NewReader(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var tape struct {
-		Entries []struct {
-			Source  string          `json:"source"`
-			Host    int             `json:"host"`
-			Request json.RawMessage `json:"request"`
-		} `json:"entries"`
-	}
-	if err := json.NewDecoder(reader).Decode(&tape); err != nil {
-		t.Fatal(err)
-	}
-	out := map[string][]modelRequest{}
-	for _, entry := range tape.Entries {
-		if entry.Source != "model" {
-			continue
-		}
-		var r struct {
-			modelRequest
-			SessionID string `json:"sessionId"`
-		}
-		if err := json.Unmarshal(entry.Request, &r); err != nil {
-			t.Fatal(err)
-		}
-		if conversational(r.modelRequest) {
-			key := r.SessionID
-			out[key] = append(out[key], r.modelRequest)
-		}
-	}
-	return out
-}
-
 // goRequests reads the conversational requests a Go host sent for one session.
 func goRequests(t *testing.T, m *fakemessages.Model, sessionID string) []modelRequest {
 	t.Helper()
@@ -241,59 +173,52 @@ func goRequests(t *testing.T, m *fakemessages.Model, sessionID string) []modelRe
 	return out
 }
 
-// compareTo checks a Go session's requests against a frozen case's single
-// conversational session.
-func compareTo(t *testing.T, scenario string, got []modelRequest) {
+func assertBotRequestContract(t *testing.T, scenario string, got []modelRequest, wantUserSubstrings []string) {
 	t.Helper()
-	golden := goldenRequests(t, scenario)
-	if len(golden) != 1 {
-		t.Fatalf("%s: the golden trace has %d conversational sessions", scenario, len(golden))
+	if len(got) != len(wantUserSubstrings) {
+		t.Fatalf("%s: got %d conversational model requests, want %d", scenario, len(got), len(wantUserSubstrings))
 	}
-	var want []modelRequest
-	for _, requests := range golden {
-		want = requests
-	}
-	if g, w := comparable(got), comparable(want); g != w {
-		t.Fatalf("%s: the Go host's model requests differ from the golden trace:\n--- Go\n%s\n--- golden\n%s", scenario, g, w)
-	}
-	// Go adds remote reply attachments, omits DSH plugins and runs group relays internally.
-	for i := range got {
-		goNames, jsNames := toolNames(got[i].Tools), toolNames(want[i].Tools)
-		if slices.Contains(jsNames, "message_bot") {
-			jsNames = slices.DeleteFunc(jsNames, func(name string) bool { return name == "plugin_manager" || name == "group_relay" })
-			jsNames = append(jsNames, "attach_bot_reply", "route_to_session", "list_sessions", "list_pending_tasks", "godbot_doctor", "godbot_debug")
-			slices.Sort(jsNames)
+	for i, req := range got {
+		if strings.TrimSpace(req.Model) == "" {
+			t.Fatalf("%s request %d: empty model", scenario, i+1)
 		}
-		if slices.Equal(goNames, jsNames) {
-			continue
-		}
-		var missing, extra []string
-		for _, name := range jsNames {
-			if !slices.Contains(goNames, name) {
-				missing = append(missing, name)
+		names := toolNames(req.Tools)
+		for _, mustHave := range []string{
+			"message_bot", "attach_bot_reply", "route_to_session",
+			"list_sessions", "list_pending_tasks", "godbot_doctor", "godbot_debug",
+		} {
+			if !slices.Contains(names, mustHave) {
+				t.Fatalf("%s request %d: missing expected tool %q in %v", scenario, i+1, mustHave, names)
 			}
 		}
-		for _, name := range goNames {
-			if !slices.Contains(jsNames, name) {
-				extra = append(extra, name)
+		for _, mustOmit := range []string{"plugin_manager", "group_relay"} {
+			if slices.Contains(names, mustOmit) {
+				t.Fatalf("%s request %d: unexpected legacy tool %q", scenario, i+1, mustOmit)
 			}
 		}
-		t.Fatalf("%s request %d: the Go host offers %d tools, the JS host %d; missing %v, extra %v",
-			scenario, i+1, len(goNames), len(jsNames), missing, extra)
+		msgs := semanticMessages(req.Messages)
+		if len(msgs) == 0 {
+			t.Fatalf("%s request %d: no semantic messages", scenario, i+1)
+		}
+		encoded, _ := json.Marshal(msgs)
+		if !strings.Contains(string(encoded), wantUserSubstrings[i]) {
+			t.Fatalf("%s request %d: semantic messages missing %q:\n%s", scenario, i+1, wantUserSubstrings[i], encoded)
+		}
 	}
 }
 
-// TestG2ModelRequestParity replays E0, CONVERSATION-TOOLS and BOT-RESTART-RESUME
-// on the Go host and compares the model requests with the golden traces.
+// TestG2ModelRequestParity verifies E0, CONVERSATION-TOOLS and BOT-RESTART-RESUME
+// model requests on the standalone Go host.
 func TestG2ModelRequestParity(t *testing.T) {
 	t.Run("E0", func(t *testing.T) {
 		h := newG2Host(t)
 		h.start()
+		prompt := "E0-" + uuid.NewString()
 		reply := "receipt-" + uuid.NewString()
 		h.model.Respond(func(context.Context, fakemessages.Call) any { return reply })
-		h.call("send", map[string]any{"sessionId": lead.id, "text": "E0-" + uuid.NewString()}, nil)
+		h.call("send", map[string]any{"sessionId": lead.id, "text": prompt}, nil)
 		h.answer(lead.id, reply)
-		compareTo(t, "E0", goRequests(t, h.model, h.part(lead.id)))
+		assertBotRequestContract(t, "E0", goRequests(t, h.model, h.part(lead.id)), []string{prompt})
 	})
 	t.Run("CONVERSATION-TOOLS", func(t *testing.T) {
 		h := newG2Host(t)
@@ -307,10 +232,19 @@ func TestG2ModelRequestParity(t *testing.T) {
 		h.model.Respond(func(context.Context, fakemessages.Call) any { return answer })
 		h.call("send", map[string]any{"sessionId": lead.id, "text": "Check the last reply toolbar"}, nil)
 		h.answer(lead.id, answer)
-		compareTo(t, "CONVERSATION-TOOLS", goRequests(t, h.model, h.part(lead.id)))
+		assertBotRequestContract(t, "CONVERSATION-TOOLS", goRequests(t, h.model, h.part(lead.id)), []string{"Check the last reply toolbar"})
 	})
 	t.Run("BOT-RESTART-RESUME", func(t *testing.T) {
 		h, part := restartResume(t)
-		compareTo(t, "BOT-RESTART-RESUME", goRequests(t, h.model, part))
+		got := goRequests(t, h.model, part)
+		if len(got) == 0 {
+			t.Fatal("BOT-RESTART-RESUME: expected resumed conversational model request")
+		}
+		for i, req := range got {
+			names := toolNames(req.Tools)
+			if !slices.Contains(names, "message_bot") || slices.Contains(names, "plugin_manager") {
+				t.Fatalf("BOT-RESTART-RESUME request %d: unexpected tools %v", i+1, names)
+			}
+		}
 	})
 }

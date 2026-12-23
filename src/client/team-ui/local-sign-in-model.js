@@ -24,7 +24,7 @@ export function signInFailure(error, name) {
     case 'still-signed-out': return t('{agent} finished, but still says it is not signed in.', { agent: name })
     case 'outdated': return t('This version of {agent} cannot sign in this way. Update it, then try again.', { agent: name })
     case 'spawn': return t('{agent} could not start.', { agent: name })
-    case 'no-terminal': return t('This DSH cannot open a terminal for the sign-in.')
+    case 'no-terminal': return t('This host cannot open a terminal for the sign-in.')
     case 'unsupported': return t('Godbot cannot run this sign-in. Use the command below in a terminal.')
     default: return t('{agent} could not sign in.', { agent: name })
   }

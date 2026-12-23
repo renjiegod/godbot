@@ -318,7 +318,7 @@ EOF
 <details>
 <summary><strong>安装选项、SSH、服务命令和旧版迁移</strong></summary>
 
-- **macOS** 默认安装签名的 `~/Applications/Godbot.app`。从早期命令行版本升级后，运行 `godbot update install-app`，服务正在运行时再执行 `godbot restart`。[旧版凭据迁移][vault]
+- **macOS** 默认安装签名的 `~/Applications/Godbot.app`。从早期命令行版本升级后，运行 `godbot update install-app`，服务正在运行时再执行 `godbot restart`。[迁移旧版 macOS 钥匙串主密钥][vault]
 - 如果升级后系统已为 Godbot 开启屏幕录制和辅助功能，但工作台仍显示“待授权”或“需重启”，请等任务结束后在这台 Mac 的终端运行一次 `godbot restart`，再用 `godbot open` 打开工作台。
 - **Linux** 使用内置后台进程，重启电脑后可用 `godbot start` 恢复服务。
 - **SSH** 按安装器提示在浏览器所在电脑建立本地转发。在宿主执行 `~/.local/bin/godbot open --print-url`，通过隧道打开一次性登录链接。请勿分享该链接。
@@ -352,7 +352,7 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 在同一目录运行 `npm --prefix app ci` 即可准备 Android 源码和共享模块。详见[开发指南](CONTRIBUTING.md#中文)和 [Android 构建步骤](app/docs/development.md)。
 
-[发布列表](https://github.com/renjiegod/godbot/releases)中，电脑和 Android 共用 `vX.Y.Z`。每版只提供有改动的平台安装包。电脑按系统和架构查找最新签名归档，手机只接收包含 APK 的稳定版。仓库的 GitHub Latest 保留给旧版 DSH 插件。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
+[发布列表](https://github.com/renjiegod/godbot/releases)中，电脑和 Android 共用 `vX.Y.Z`。每版只提供有改动的平台安装包。正式稳定版会更新仓库的 GitHub Latest，预发布版不会；电脑按系统和架构查找最新签名归档，手机只接收包含 APK 的稳定版，两端检查更新时均跳过不含本平台安装包的版本。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
 
 ## 许可证
 
@@ -371,4 +371,4 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 [mac]: docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控
 [install]: docs/go-rewrite/update.md#install
 [update]: docs/go-rewrite/update.md#update
-[vault]: docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage
+[vault]: docs/go-rewrite/update.md#move-an-existing-macos-vault-to-local-storage

@@ -2,6 +2,7 @@ package migrate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +15,36 @@ import (
 
 	"github.com/renjiegod/godbot/internal/secrets"
 )
+
+// ErrHomeBusy reports that another process holds the Godbot home lock.
+var ErrHomeBusy = errors.New("another operation is running on this home")
+
+const migrateUsage = `Usage: godbot migrate <command> [flags]
+
+Commands:
+  vault-key  Import a macOS Keychain vault key into local storage (--home DIR)`
+
+// Main runs `godbot migrate ...` and returns the exit code.
+func Main(args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 || args[0] == "--help" || args[0] == "-h" || args[0] == "help" {
+		fmt.Fprintln(stdout, migrateUsage)
+		return 0
+	}
+	if args[0] == "vault-key" {
+		return vaultKeyMain(args[1:], stdout, stderr)
+	}
+	fmt.Fprintf(stderr, "godbot migrate: unknown command %q\n%s\n", args[0], migrateUsage)
+	return 2
+}
+
+func emit(w io.Writer, value any, code int) int {
+	data, err := json.MarshalIndent(value, "", "  ")
+	if err != nil {
+		return 2
+	}
+	fmt.Fprintln(w, string(data))
+	return code
+}
 
 func vaultKeyMain(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("godbot migrate vault-key", flag.ContinueOnError)
@@ -56,8 +87,6 @@ func vaultKeyMain(args []string, stdout, stderr io.Writer) int {
 }
 
 func importVaultKey(ctx context.Context, home string) (bool, error) {
-	// The host and workspace commands share godbot.lock. The DSH importer
-	// separately holds import.lock while it populates the same vault.
 	releaseHost, err := lockHome(filepath.Join(home, "godbot.lock"))
 	if errors.Is(err, ErrHomeBusy) {
 		return false, errors.New("stop the running Godbot host before importing its vault key")
@@ -66,10 +95,5 @@ func importVaultKey(ctx context.Context, home string) (bool, error) {
 		return false, fmt.Errorf("lock Godbot home: %w", err)
 	}
 	defer releaseHost()
-	releaseImport, err := lockHome(filepath.Join(home, lockFile))
-	if err != nil {
-		return false, fmt.Errorf("lock DSH import: %w", err)
-	}
-	defer releaseImport()
 	return secrets.ImportRuntimeKeychain(ctx, home)
 }

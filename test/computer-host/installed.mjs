@@ -26,7 +26,7 @@ const {
   SecureTransport,
   RelayTransport,
   RpcClient,
-} = await import(pathToFileURL(join(installed, 'src/host/team-runtime/mobile-link.js')))
+} = await import(pathToFileURL(join(installed, 'src/link/mobile-link.js')))
 const admin = (method, ...args) => localRequest(values.home, method, args)
 let key, offer, pairingCode
 if (values.resume) ({ key, offer } = JSON.parse(readFileSync(values.identity, 'utf8')))

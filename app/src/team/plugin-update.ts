@@ -1,7 +1,4 @@
-// Godbot: the computer's plugin update, as Godbot's update-check reports it
-// (godbot src/host/team-runtime/core/update.js `view()`). Godbot adds an update mode,
-// a download phase, a "ready" phase, progress, blockers and the reasons an automatic
-// install waits.
+// Godbot: the computer's host update, as Godbot's update-check reports it.
 import { hostText, t } from '../ui/i18n.ts'
 
 export type UpdateMode = 'auto' | 'notify' | 'off'
@@ -36,7 +33,7 @@ export interface PluginUpdate {
   installed?: string | null
   error?: string | null
   progress?: { done: number; total: number | null }
-  blocked?: { reason?: string; dsh?: string; peers?: string[]; found?: string }
+  blocked?: { reason?: string; found?: string }
   waiting?: { kind: string; count?: number }[]
   available?: boolean
   notes?: string
@@ -45,9 +42,6 @@ export interface PluginUpdate {
 export function blockedText(update: PluginUpdate): string | null {
   const blocked = update.blocked
   if (blocked === undefined) return null
-  const version = update.latest ?? ''
-  if (blocked.reason === 'dsh') return t('Godbot {version} needs DSH {dsh}.', { version, dsh: blocked.dsh ?? '' })
-  if (blocked.reason === 'peers') return t('Godbot {version} needs {peers}. Run scripts/install-local.mjs again on the computer.', { version, peers: (blocked.peers ?? []).join(', ') })
   return t('The release archive holds {found}.', { found: blocked.found ?? '' })
 }
 
@@ -72,7 +66,7 @@ export function pluginUpdateText(update: PluginUpdate | null): string {
     }
     case 'ready': return t('Godbot {version} is downloaded and ready to install.', { version: update.latest ?? '' })
     case 'installing': return t('Updating Godbot…')
-    case 'installed': return update.source === 'archive' ? t('Waiting for Godbot to restart…') : t('Restart DSH to start using Godbot {version}.', { version })
+    case 'installed': return update.source === 'archive' ? t('Waiting for Godbot to restart…') : t('Restart Godbot to start using Godbot {version}.', { version })
     case 'updated': return t('Godbot {version} is installed.', { version })
     case 'failed': return t('The update did not finish: {reason}', { reason: hostText(update.error ?? '') })
   }

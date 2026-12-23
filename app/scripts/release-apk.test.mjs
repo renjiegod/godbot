@@ -130,12 +130,13 @@ test('describe reads the last release from app-metadata.json, or from its APK wh
   assert.throws(() => describe(apk, { commit: COMMIT, root, tools, run, repo: 'r/r', gh: fakeGh(rekeyed, otherKey).gh }), /was signed with/)
 })
 
-function candidate(version = '0.1.24', { draft = true, id = 7, tag = 'v' + version, verification = {} } = {}) {
+function candidate(version = '0.1.24', { draft = true, prerelease = version.includes('-'), id = 7, tag = 'v' + version, verification = {} } = {}) {
   const apk = Buffer.from('apk ' + version)
-  const metadata = { schema: 'godbot.android-candidate.v1', versionName: version, versionCode: 102499, tag: 'v' + version, commit: COMMIT,
+  const versionCode = prerelease ? 102401 : 102499
+  const metadata = { schema: 'godbot.android-candidate.v1', versionName: version, versionCode, tag: 'v' + version, commit: COMMIT,
     package: 'io.github.renjiegod.godbot', godbot: { commit: COMMIT },
     apk: { name: `godbot-${version}.apk`, sha256: sha256(apk), size: apk.length }, certSha256: PIN }
-  const verified = { schema: VERIFICATION_SCHEMA, apk: { sha256: sha256(apk) }, versionCode: 102499, certSha256: PIN, result: 'passed',
+  const verified = { schema: VERIFICATION_SCHEMA, apk: { sha256: sha256(apk) }, versionCode, certSha256: PIN, result: 'passed',
     checks: [{ id: 'signature', status: 'passed' }, { id: 'version-code', status: 'passed' }, { id: 'upgrade-install', status: 'passed' }], ...verification }
   const files = {
     'app-metadata.json': Buffer.from(JSON.stringify(metadata)),
@@ -145,7 +146,7 @@ function candidate(version = '0.1.24', { draft = true, id = 7, tag = 'v' + versi
     [`godbot-${version}.apk.gz`]: gzipSync(apk),
   }
   const assets = Object.entries(files).map(([name, data], index) => asset(100 + index, name, data))
-  return { release: { id, tag_name: tag, draft, target_commitish: COMMIT, assets }, files }
+  return { release: { id, tag_name: tag, draft, prerelease, target_commitish: COMMIT, assets }, files }
 }
 
 const fakeGit = ({ tagged = COMMIT, onMain = true } = {}) => (args) => {
@@ -186,17 +187,24 @@ test('promote refuses the retired Android tag namespace and old repository', asy
   await assert.rejects(promote({ repo: 'renjiegod/godbot-app', tag: 'v0.1.24', cwd: appRoot('0.1.24') }), /read-only/)
 })
 
-test('promote publishes the verified draft APK and re-checks a published one', async () => {
+test('promote publishes the verified draft APK, sets make_latest by channel, and re-checks a published one', async () => {
   const root = appRoot('0.1.24')
   const { release, files } = candidate()
   const { gh, calls } = fakeGh([release], files)
   const result = await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh, git: fakeGit(), log: () => {} })
   assert.equal(result.changed, true)
-  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/r/r/releases/7', '-F', 'draft=false', '-f', 'make_latest=false'])
+  assert.deepEqual(calls.at(-1), ['api', '-X', 'PATCH', 'repos/r/r/releases/7', '-F', 'draft=false', '-f', 'make_latest=true'])
   const published = candidate('0.1.24', { draft: false })
   const again = fakeGh([published.release], published.files)
   assert.equal((await promote({ repo: 'r/r', tag: 'v0.1.24', cwd: root, gh: again.gh, git: fakeGit(), log: () => {} })).changed, false)
   assert.equal(again.calls.some(args => args[1] === '-X'), false)
+
+  const preRoot = appRoot('0.1.24-rc.1')
+  const pre = candidate('0.1.24-rc.1')
+  const preFake = fakeGh([pre.release], pre.files)
+  const preResult = await promote({ repo: 'r/r', tag: 'v0.1.24-rc.1', cwd: preRoot, gh: preFake.gh, git: fakeGit(), log: () => {} })
+  assert.equal(preResult.changed, true)
+  assert.deepEqual(preFake.calls.at(-1), ['api', '-X', 'PATCH', 'repos/r/r/releases/7', '-F', 'draft=false', '-f', 'make_latest=false'])
 })
 
 test('an APK preflight checks a shared draft but cannot independently publish it', async () => {

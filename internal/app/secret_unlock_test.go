@@ -8,13 +8,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
 )
 
-func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
+func TestWritableHostUnlocksAndEditsEncryptedSecrets(t *testing.T) {
 	const (
 		passphrase = "isolated-migration-passphrase"
 		initial    = "synthetic-secret-before-update-019"
@@ -22,12 +21,6 @@ func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
 		other      = "synthetic-secret-untouched-063"
 	)
 	h := newG2Host(t)
-	root := t.TempDir()
-	copyRoot := filepath.Join(root, "source")
-	if err := os.CopyFS(copyRoot, os.DirFS(filepath.Join("..", "..", "test", "fixtures", "go-migration", "v0.2.71"))); err != nil {
-		t.Fatal(err)
-	}
-	source := migrate.Source{DshHome: filepath.Join(copyRoot, "dsh"), ShareHome: filepath.Join(copyRoot, "home", ".local", "share", "dsh-godbot"), Profile: "web"}
 	original, err := secrets.EncryptTeamFile(secrets.TeamPayload{Version: 1, Secrets: []secrets.Entry{
 		{Name: "MIGRATED_FIXTURE_KEY", Value: initial, Purpose: "before", Scope: secrets.Scope{All: true}, CreatedAt: 1, UpdatedAt: 2},
 		{Name: "OTHER_FIXTURE_KEY", Value: other, Scope: secrets.Scope{All: true}, CreatedAt: 1, UpdatedAt: 2},
@@ -35,18 +28,15 @@ func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sourceFile := filepath.Join(source.DshHome, "godbot", "web", "team-workspace", "secrets.json")
-	if err := os.WriteFile(sourceFile, original, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	snapshot := filepath.Join(root, "snapshot")
-	if _, err := migrate.Snapshot(source, snapshot); err != nil {
-		t.Fatal(err)
-	}
-	h.home = filepath.Join(root, "go-home")
 	vaultPath := filepath.Join(h.home, "vault.json")
-	vault := &secrets.Vault{Path: vaultPath, Keyring: h.keyring}
-	if _, err := migrate.Import(t.Context(), snapshot, h.home, migrate.Options{Vault: vault}); err != nil {
+	db, err := store.OpenHome(t.Context(), h.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if err := db.Write(t.Context(), func(tx *store.WriteTx) error {
+		return tx.PutSettings("secrets", original)
+	}); err != nil {
 		t.Fatal(err)
 	}
 	rawFile := func(path string) []byte {
@@ -66,11 +56,6 @@ func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
 			}
 		}
 	}
-	db, err := store.OpenHome(t.Context(), h.home)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
 	rawSetting := func() []byte {
 		t.Helper()
 		var result []byte
@@ -109,7 +94,7 @@ func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
 		}
 	}
 	if !bytes.Equal(rawSetting(), original) {
-		t.Fatal("migration changed the encrypted source envelope")
+		t.Fatal("storing the encrypted envelope changed its bytes")
 	}
 	readonly := team.NewService(team.NewRepository(db, nil), team.Config{})
 	request := func(endpoint string, body any) team.Request {
@@ -180,7 +165,7 @@ func TestWritableHostUnlocksAndEditsMigratedEncryptedSecrets(t *testing.T) {
 	if entry.Name != "MIGRATED_FIXTURE_KEY" || entry.Value != updated || entry.Purpose != "after" || entry.Scope.All || len(entry.Scope.Bots) != 0 || entry.CreatedAt != 1 {
 		t.Fatal("the renamed scope/value metadata or surviving secret is incorrect")
 	}
-	if !bytes.Equal(original, rawFile(sourceFile)) || !bytes.Equal(originalVault, rawFile(vaultPath)) {
-		t.Fatal("editing the Go envelope changed the source or v3 vault")
+	if !bytes.Equal(originalVault, rawFile(vaultPath)) {
+		t.Fatal("editing the Go envelope changed the v3 vault")
 	}
 }

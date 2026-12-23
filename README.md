@@ -318,7 +318,7 @@ Run `godbot upgrade` to verify and install a release. It restarts the service if
 <details>
 <summary><strong>Installation options, SSH, service commands, and migration</strong></summary>
 
-- **macOS** installs the signed app in `~/Applications/Godbot.app`. After upgrading from a CLI-only release, run `godbot update install-app` and, if the service is running, `godbot restart`. [Migrating an older credential vault][vault]
+- **macOS** installs the signed app in `~/Applications/Godbot.app`. After upgrading from a CLI-only release, run `godbot update install-app` and, if the service is running, `godbot restart`. [Migrating an older macOS Keychain vault key][vault]
 - If macOS has granted Godbot Screen Recording and Accessibility but the workbench shows “Permission needed” or “Restart required” after an update, wait for tasks to finish. Run `godbot restart` once in Terminal on that Mac, then reopen the workbench with `godbot open`.
 - **Linux** uses a built-in supervisor. Run `godbot start` after rebooting.
 - **SSH** users can follow the printed tunnel command on the computer with the browser. Run `~/.local/bin/godbot open --print-url` on the host and open the one-time link through that tunnel. Keep the link private.
@@ -350,7 +350,7 @@ Open the one-time sign-in link printed in the terminal. [Workbench guide (中文
 
 In the same checkout, run `npm --prefix app ci` to set up Android and generate the shared modules. See the [contributor guide](CONTRIBUTING.md) and [Android build steps](app/docs/development.md).
 
-Each [Godbot release](https://github.com/renjiegod/godbot/releases) uses one `vX.Y.Z` tag and includes packages for the platforms that changed. Computers look for the newest signed archive for their OS and CPU. Android checks for the latest stable APK. GitHub Latest stays on the legacy DSH plugin. Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
+Each [Godbot release](https://github.com/renjiegod/godbot/releases) uses one `vX.Y.Z` tag and includes packages for the platforms that changed. Stable releases update GitHub Latest while prereleases do not. Computers look for the newest signed archive for their OS and CPU, and Android checks for the latest stable APK (each platform skips releases that do not contain its package). Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
 
 ## License
 
@@ -369,4 +369,4 @@ The desktop host, Web workbench and relay use the [MIT License](LICENSE). See th
 [mac]: docs/go-rewrite/macos-computer-bundle.md#私密-bot-的本机窗口操控
 [install]: docs/go-rewrite/update.md#install
 [update]: docs/go-rewrite/update.md#update
-[vault]: docs/go-rewrite/import.md#move-an-existing-macos-vault-to-local-storage
+[vault]: docs/go-rewrite/update.md#move-an-existing-macos-vault-to-local-storage
