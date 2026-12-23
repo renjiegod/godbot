@@ -38,6 +38,7 @@ function fixture(t, os = 'Linux') {
   const home = join(root, 'test home')
   const shims = join(root, 'shims')
   const calls = join(root, 'calls')
+  const urls = join(root, 'urls')
   const shippedBootstrap = join(root, 'bootstrap')
   const hostFixture = join(root, 'host')
   const bin = join(home, '.local', 'bin')
@@ -45,11 +46,13 @@ function fixture(t, os = 'Linux') {
   mkdirSync(home)
   mkdirSync(shims)
   writeFileSync(calls, '')
+  writeFileSync(urls, '')
   writeFileSync(shippedBootstrap, bootstrap, { mode: 0o700 })
   writeFileSync(hostFixture, host, { mode: 0o700 })
   writeFileSync(join(shims, 'curl'), `#!/bin/sh
 set -eu
 while [ "$1" != -o ]; do shift; done
+printf '%s\\n' "$3" >> "$TEST_URLS"
 cp "$TEST_BOOTSTRAP" "$2"
 `, { mode: 0o700 })
   writeFileSync(join(shims, 'uname'), `#!/bin/sh
@@ -79,6 +82,7 @@ exit 127
     TEST_BOOTSTRAP: shippedBootstrap,
     TEST_HOST: hostFixture,
     TEST_CALLS: calls,
+    TEST_URLS: urls,
     TEST_OS: os,
   }
   return {
@@ -87,6 +91,7 @@ exit 127
     pending,
     shippedBootstrap,
     invocations: () => readFileSync(calls, 'utf8'),
+    fetchedURLs: () => readFileSync(urls, 'utf8').trim().split('\n').filter(Boolean),
     run: (extra = {}) => spawnSync('/bin/sh', [], {
       input: script,
       env: { ...env, ...extra },
@@ -200,4 +205,20 @@ test('a Linux install preserves an existing systemd unit without calling systemc
   assert.equal(readFileSync(unit, 'utf8'), 'existing service\n')
   assert.equal(existsSync(join(bin, 'godbot')), false)
   assert.equal(invocations(), '')
+})
+
+test('pins the four install-bootstrap-v2 helpers and downloads from the v2 release', (t) => {
+  const pins = [...installer.matchAll(/^\s+(darwin|linux)\/(arm64|amd64)\)\s+bootstrap_sha=([0-9a-f]{64}) ;;$/gm)]
+  assert.deepEqual(
+    pins.map(([, os, arch]) => `${os}/${arch}`).sort(),
+    ['darwin/amd64', 'darwin/arm64', 'linux/amd64', 'linux/arm64'],
+  )
+  assert.equal(new Set(pins.map(([, , , sha]) => sha)).size, 4)
+
+  const { run, fetchedURLs } = fixture(t, 'Darwin')
+  const result = run({ GODBOT_NO_SERVICE: '1' })
+  assert.equal(result.status, 0, result.stderr)
+  assert.deepEqual(fetchedURLs(), [
+    'https://github.com/renjiegod/godbot/releases/download/install-bootstrap-v2/godbot-install-darwin-arm64',
+  ])
 })
