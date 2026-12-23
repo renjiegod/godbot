@@ -3,16 +3,13 @@ package host
 import (
 	"errors"
 	"net/http"
-	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/connectors"
-	"github.com/renjiegod/godbot/internal/migrate"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -20,62 +17,38 @@ import (
 
 const migratedGoogleID = "g9abc1234"
 
-func migrateLegacyGoogleFixture(t *testing.T, passphrase string) (string, string, *secrets.Vault) {
+func seedLegacyGoogleHome(t *testing.T, passphrase string) (string, *secrets.Vault) {
 	t.Helper()
-	work := t.TempDir()
-	source := filepath.Join(work, "origin")
-	fixture := filepath.Join("..", "..", "test", "fixtures", "go-migration", "v0.2.71")
-	if err := os.CopyFS(source, os.DirFS(fixture)); err != nil {
-		t.Fatal(err)
-	}
-	src := migrate.Source{DshHome: filepath.Join(source, "dsh"),
-		ShareHome: filepath.Join(source, "home", ".local", "share", "dsh-godbot"), Profile: "web"}
-	dir, _, err := src.TeamDir()
+	homeDir := filepath.Join(t.TempDir(), "target")
+	home, err := store.OpenHome(t.Context(), homeDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	statePath, secretsPath := filepath.Join(dir, "state.json"), filepath.Join(dir, "secrets.json")
-	raw, err := os.ReadFile(statePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var state object
-	if err := decode(raw, &state); err != nil {
-		t.Fatal(err)
-	}
+	defer home.Close()
 	account := object{"id": migratedGoogleID, "address": testMailAddress, "provider": "gmail", "auth": "google", "createdAt": 17}
-	state["connectors"] = object{"mail": object{"accounts": object{migratedGoogleID: account}}}
-	if err := os.WriteFile(statePath, mustJSON(state), 0600); err != nil {
-		t.Fatal(err)
-	}
+	connectorsDoc := object{"mail": object{"accounts": object{migratedGoogleID: account}}}
 	entries := []secrets.Entry{
 		{Name: legacyMailSecret(testMailAddress, "TOKEN"), Value: googleFixtureAccess},
 		{Name: legacyMailSecret(testMailAddress, "REFRESH"), Value: googleFixtureRefresh},
 	}
 	payload := secrets.TeamPayload{Version: 1, Secrets: entries}
-	raw = mustJSON(payload)
+	raw := mustJSON(payload)
 	if passphrase != "" {
 		raw, err = secrets.EncryptTeamFile(payload, passphrase)
 		if err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(secretsPath, raw, 0600); err != nil {
+	if err := home.Write(t.Context(), func(tx *store.WriteTx) error {
+		if err := tx.SetField("connectors", mustJSON(connectorsDoc)); err != nil {
+			return err
+		}
+		return tx.PutSettings("secrets", raw)
+	}); err != nil {
 		t.Fatal(err)
 	}
-	snapshot, home := filepath.Join(work, "snapshot"), filepath.Join(work, "target")
-	if _, err := migrate.Snapshot(src, snapshot); err != nil {
-		t.Fatal(err)
-	}
-	vault := &secrets.Vault{Path: filepath.Join(home, "vault.json"), Keyring: &secrets.MemoryKeyring{}}
-	if _, err := migrate.Import(t.Context(), snapshot, home, migrate.Options{Vault: vault}); err != nil {
-		t.Fatal(err)
-	}
-	result, err := migrate.Verify(t.Context(), snapshot, home, vault, 1)
-	if err != nil || len(result.Blocking) != 0 {
-		t.Fatalf("pre-use fixture import did not verify: %v %+v", err, result)
-	}
-	return snapshot, home, vault
+	vault := &secrets.Vault{Path: filepath.Join(homeDir, "vault.json"), Keyring: &secrets.MemoryKeyring{}}
+	return homeDir, vault
 }
 
 // Keep upstream fixture state inert. The Gmail and model HTTP clients both
@@ -112,12 +85,12 @@ func openLegacyMailGoogleRuntime(t *testing.T, homeDir string, vault *secrets.Va
 	}
 }
 
-func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T) {
+func TestMailboxLegacyGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T) {
 	for _, TC := range []struct{ name, passphrase string }{
 		{"plain", ""}, {"encrypted", "synthetic-files-only-5db4"},
 	} {
 		t.Run(TC.name, func(t *testing.T) {
-			snapshot, dir, vault := migrateLegacyGoogleFixture(t, TC.passphrase)
+			dir, vault := seedLegacyGoogleHome(t, TC.passphrase)
 			f := startGoogleMailFixture(t)
 			f.legacyAccess.Store(true)
 			f.legacyGrant.Store(true)
@@ -127,7 +100,7 @@ func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T
 				defer close()
 				saved := configuredMail(r.connectors.saved())
 				if len(saved) != 1 || saved[0].GoogleRevision != "" || saved[0].ID != migratedGoogleID {
-					t.Fatal("the original Google account did not migrate")
+					t.Fatal("the original Google account was not loaded")
 				}
 				if TC.passphrase != "" {
 					_, _, ok := r.connectors.legacyMailGoogleCredentials(saved[0], saved)
@@ -136,7 +109,7 @@ func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T
 					}
 					reply, handled := r.unlockSecrets(t.Context(), team.BrowserOwner, TC.passphrase)
 					if !handled || !reply.OK {
-						t.Fatal("could not unlock the imported profile with its own passphrase")
+						t.Fatal("could not unlock the profile with its own passphrase")
 					}
 				}
 				// Valid exported access can continue even if the original OAuth client
@@ -162,16 +135,12 @@ func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T
 					t.Fatal("promotion changed a live grant or skipped mailbox confirmation")
 				}
 			}()
-			repeated, err := migrate.Import(t.Context(), snapshot, dir, migrate.Options{Vault: vault})
-			if err != nil || !slices.Contains(repeated.StepsSkipped, "team") || !slices.Contains(repeated.StepsSkipped, "settings") {
-				t.Fatalf("same migration did not skip the applied account: %v %+v", err, repeated)
-			}
 			f.legacyAccess.Store(false)
 			r, close := openLegacyMailGoogleRuntime(t, dir, vault, f)
 			defer close()
 			saved := configuredMail(r.connectors.saved())
 			if len(saved) != 1 || saved[0].ID != migratedGoogleID || saved[0].GoogleRevision != revision {
-				t.Fatal("same snapshot or restart reverted the promoted account")
+				t.Fatal("restart reverted the promoted account")
 			}
 			result, err := r.connectors.readGmail(t.Context(), saved[0], "18deadbeef", "INBOX", false, "", "")
 			if err != nil || !strings.Contains(string(mustJSON(result)), "synthetic body") {
@@ -191,8 +160,8 @@ func TestMailboxMigratedGoogleKeepsAccountAndRefreshesOriginalGrant(t *testing.T
 	}
 }
 
-func TestMailboxMigratedGoogleRejectsAmbiguousSecretAndForeignProfile(t *testing.T) {
-	_, dir, vault := migrateLegacyGoogleFixture(t, "")
+func TestMailboxLegacyGoogleRejectsAmbiguousSecretAndForeignProfile(t *testing.T) {
+	dir, vault := seedLegacyGoogleHome(t, "")
 	f := startGoogleMailFixture(t)
 	f.legacyAccess.Store(true)
 	f.profileMismatch.Store(true)

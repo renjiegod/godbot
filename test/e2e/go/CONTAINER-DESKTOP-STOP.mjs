@@ -4,12 +4,11 @@ import { randomUUID } from 'node:crypto'
 import { mkdtemp, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { findExecutable } from '../../../src/drivers/external/discover.js'
 import {
   deviceIdFor, generateKeyPair, parsePairingUri, randomToken,
   RelayTransport, RpcClient, SecureTransport,
 } from '../../../src/link/index.ts'
-import { EnvironmentError, until } from '../host.mjs'
+import { EnvironmentError, findExecutable, until } from '../host.mjs'
 import { startRelay } from '../phone-relay.mjs'
 
 const exec = promisify(execFile)

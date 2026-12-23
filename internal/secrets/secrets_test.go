@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -165,40 +164,27 @@ func TestTeamFilePlainAndEncrypted(t *testing.T) {
 	}
 }
 
-// The JS host's own secrets-crypto.js must open Go's envelope and Go must open
-// the JS host's.
-func TestTeamFileMatchesTheJSHost(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node is not on PATH")
-	}
-	root, _ := filepath.Abs(filepath.Join("..", ".."))
-	module := filepath.Join(root, "src", "host", "team-runtime", "core", "secrets-crypto.js")
-	script := filepath.Join("testdata", "jscrypto.mjs")
-	runJS := func(mode string, input []byte) []byte {
-		t.Helper()
-		cmd := exec.Command(node, script, module, mode, "ünïcode passphrase")
-		cmd.Stdin = bytes.NewReader(input)
-		cmd.Env = []string{"PATH=" + os.Getenv("PATH")}
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("node %s: %v", mode, err)
-		}
-		return out
-	}
-	payload := TeamPayload{Version: 1, Secrets: []Entry{{Name: "TOKEN", Value: "v- -\"quoted\"", Purpose: "p", Scope: Scope{All: true}, CreatedAt: 1, UpdatedAt: 2}}}
+func TestTeamFileUnicodeRoundTrip(t *testing.T) {
+	payload := TeamPayload{Version: 1, Secrets: []Entry{{Name: "TOKEN", Value: "v-\u2028-\"quoted\"", Purpose: "p", Scope: Scope{All: true}, CreatedAt: 1, UpdatedAt: 2}}}
 	envelope, err := EncryptTeamFile(payload, "ünïcode passphrase")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var fromGo TeamPayload
-	if err := json.Unmarshal(runJS("decrypt", envelope), &fromGo); err != nil || !reflect.DeepEqual(fromGo, payload) {
-		t.Fatalf("JS opened Go's envelope as %+v (%v)", fromGo, err)
+	if !IsEncryptedTeamFile(envelope) || bytes.Contains(envelope, []byte("quoted")) {
+		t.Fatalf("unexpected envelope: %s", envelope)
 	}
-	plain, _ := json.Marshal(payload)
-	fromJS, err := DecryptTeamFile(runJS("encrypt", plain), "ünïcode passphrase")
-	if err != nil || !reflect.DeepEqual(fromJS, payload) {
-		t.Fatalf("Go opened the JS envelope as %+v (%v)", fromJS, err)
+	var fields map[string]any
+	if err := json.Unmarshal(envelope, &fields); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"encrypted", "kdf", "salt", "iv", "tag", "ciphertext"} {
+		if fields[key] == nil {
+			t.Fatalf("missing envelope field %q in %v", key, fields)
+		}
+	}
+	opened, err := DecryptTeamFile(envelope, "ünïcode passphrase")
+	if err != nil || !reflect.DeepEqual(opened, payload) {
+		t.Fatalf("DecryptTeamFile = %+v (%v), want %+v", opened, err, payload)
 	}
 }
 

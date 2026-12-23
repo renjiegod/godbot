@@ -16,7 +16,6 @@ export function WorkbenchMaintenance({ navigation }: { navigation: { goBack(): v
   const focused = useIsFocused()
   const boot = hello?.boot
   const [update, setUpdate] = useState<PluginUpdate | null>(null)
-  const [dsh, setDsh] = useState<{ current?: string; phase?: string; latest?: string; installed?: string; verified?: string; available?: boolean; blockedBy?: string; error?: string } | null>(null)
   const [pending, setPending] = useState<PendingRestart | null>(null)
   const [timedOut, setTimedOut] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
@@ -36,10 +35,9 @@ export function WorkbenchMaintenance({ navigation }: { navigation: { goBack(): v
     const request = ++sequence.current
     reading.current = true
     try {
-      const value = await call('update-check', fresh ? { fresh: true } : {}) as PluginUpdate & { update?: PluginUpdate; dsh?: typeof dsh }
+      const value = await call('update-check', fresh ? { fresh: true } : {}) as PluginUpdate & { update?: PluginUpdate }
       if (sequence.current !== request) return
       setUpdate(value.update ?? value)
-      setDsh(value.dsh ?? null)
       if (fresh) setError(null)
     } catch (failure) {
       if (sequence.current === request) setError(failure instanceof Error ? failure.message : String(failure))
@@ -132,15 +130,6 @@ export function WorkbenchMaintenance({ navigation }: { navigation: { goBack(): v
         ? { mode: 'now', version, boot, interrupt: !!active } : { boot, confirm: true }, { boot, version })
     }, warning)
   }
-  const dshText = (d: typeof dsh) => {
-    if (d === null) return '—'
-    if (d.phase === 'installing') return t('Updating DSH…')
-    if (d.phase === 'installed') return t('Restart DSH to start using DSH {version}.', { version: d.installed ?? d.verified ?? '' })
-    if (d.phase === 'failed') return t('The update did not finish: {reason}', { reason: d.error ?? '' })
-    if (d.available === false && d.blockedBy) return t('Update Godbot {version} first.', { version: d.blockedBy })
-    if (d.available) return t('DSH {version} is available', { version: d.verified ?? d.latest ?? '' })
-    return t('Up to date')
-  }
   const waiting = update ? waitingText(update) : null
   return (
     <Screen>
@@ -181,10 +170,6 @@ export function WorkbenchMaintenance({ navigation }: { navigation: { goBack(): v
             </View>
           ) : null}
         </Section>
-        {dsh ? <Section label={t('DSH')}>
-          <Row label={dsh?.current ? `DSH ${dsh.current}` : t('DSH')} value={dshText(dsh)} />
-          {dsh?.available === true ? <Row label={t('Install DSH update')} onPress={writable ? () => void action('dsh-update-install', {}) : undefined} /> : null}
-        </Section> : null}
       </ScrollView>
     </Screen>
   )

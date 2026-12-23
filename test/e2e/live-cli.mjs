@@ -2,8 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { findExecutable } from '../../src/drivers/external/discover.js'
-import { EnvironmentError } from './host.mjs'
+import { EnvironmentError, findExecutable } from './host.mjs'
 
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
 

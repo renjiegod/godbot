@@ -418,7 +418,7 @@ export async function promote({ repo, tag, dryRun = false, beforeTag = false, do
     log(`${tag} is ready to publish (dry run): ${apkAsset.name} ${actual}${how}`)
     return { tag, published: false, changed: false, downloaded: download, metadata }
   }
-  gh(['api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', 'make_latest=false'])
+  gh(['api', '-X', 'PATCH', `repos/${repo}/releases/${release.id}`, '-F', 'draft=false', '-f', `make_latest=${release.prerelease ? 'false' : 'true'}`])
   log(`Published ${tag}: ${apkAsset.name} ${actual}${how}`)
   return { tag, published: true, changed: true, downloaded: download, metadata }
 }

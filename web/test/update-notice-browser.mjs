@@ -71,10 +71,8 @@ const { outputFiles: [fixture] } = await build({
       const useLayout = createStoreHook(layoutSource)
       const actions = {
         installUpdate: async () => {},
-        installDshUpdate: async () => {},
         restartDsh: async (...args) => { window.restarted = args },
         cancelDshRestart: async () => { window.cancelled = true },
-        openAppUpdates: async () => {},
       }
 
       const bots = ['GodBot · Team Lead', 'godbot-Codex', 'godbot-gemini', '发布机器人', 'godbot营销推广交流群', 'godbot-内容营销大师', 'godbot-cc', 'fanshu-agy']

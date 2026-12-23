@@ -11,16 +11,17 @@ test('Godbot\'s download and ready phases read as such', () => {
   assert.equal(pluginUpdateText({ ...base, phase: 'downloading', progress: { done: 512, total: null } }), 'Downloading Godbot 0.2.0…')
   assert.equal(pluginUpdateText({ ...base, phase: 'ready' }), 'Godbot 0.2.0 is downloaded and ready to install.')
   assert.equal(pluginUpdateText({ ...base, phase: 'installing' }), 'Updating Godbot…')
-  assert.equal(pluginUpdateText({ ...base, phase: 'installed', installed: '0.2.0' }), 'Restart DSH to start using Godbot 0.2.0.')
+  assert.equal(pluginUpdateText({ ...base, phase: 'installed', installed: '0.2.0' }), 'Restart Godbot to start using Godbot 0.2.0.')
   assert.equal(pluginUpdateText({ ...base, phase: 'failed', error: 'disk full' }), 'The update did not finish: disk full')
 })
 
-test('a blocked release says what it needs, and offers no install', () => {
-  const blocked = { ...base, available: false, blocked: { reason: 'dsh', dsh: '0.2.3' } }
-  assert.equal(pluginUpdateText(blocked), 'Godbot 0.2.0 needs DSH 0.2.3.')
-  assert.equal(canInstall(blocked), false)
-  assert.equal(pluginUpdateText({ ...base, available: false, blocked: { reason: 'peers', peers: ['@deepseek-ai/dsh-llm'] } }),
-    'Godbot 0.2.0 needs @deepseek-ai/dsh-llm. Run scripts/install-local.mjs again on the computer.')
+test('a blocked release says why it was rejected, and offers no install', () => {
+  const integrity = { ...base, available: false, blocked: { reason: 'integrity' } }
+  assert.equal(pluginUpdateText(integrity), 'The update could not be verified.')
+  assert.equal(canInstall(integrity), false)
+  const mismatch = { ...base, available: false, blocked: { reason: 'archive', found: 'other-pkg' } }
+  assert.equal(pluginUpdateText(mismatch), 'The release archive holds other-pkg.')
+  assert.equal(canInstall(mismatch), false)
 })
 
 test('the other states, and when Install shows', () => {

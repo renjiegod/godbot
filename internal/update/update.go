@@ -299,8 +299,8 @@ func (c Config) Releases(ctx context.Context) ([]Candidate, error) {
 }
 
 func (c Config) releasesWithMeta(ctx context.Context, want string) ([]Candidate, lookupMeta, error) {
-	// Keep the usual check to one request. An entire page can now consist
-	// of Android or DSH releases. Continue until a usable host is visible.
+	// Keep the usual check to one request. An entire page can consist
+	// of Android-only or other non-host releases. Continue until a usable host is visible.
 	const pageSize = 30
 	const maxPages = 10
 	out := []Candidate{}

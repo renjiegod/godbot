@@ -6,7 +6,7 @@ const actionsStyle = readFileSync(new URL('../../src/client/workspace-actions.cs
 
 const controlsStyle = readFileSync(new URL('../../src/client/workspace-controls.css', import.meta.url), 'utf8')
 const runtimeStyle = readFileSync(new URL('../../src/client/workspace-runtime.css', import.meta.url), 'utf8')
-const entrySource = readFileSync(new URL('../../src/client/index.js', import.meta.url), 'utf8')
+const appShellSource = readFileSync(new URL('../../web/src/shell/AppShell.js', import.meta.url), 'utf8')
 
 function luminance(hex) {
   const channels = hex.slice(1).match(/../g).map(pair => parseInt(pair, 16) / 255)
@@ -31,8 +31,9 @@ test('both workspace palettes preserve readable control labels and conversation 
 
 test('the workspace sheets read the shared palette instead of a fixed dark scheme', () => {
   assert.match(themeStyle, /body\[data-ds-dark-theme\] :is\(\.gb-root,\.gb-theme\)\{/)
-  // Installed once for the plugin, so surfaces DSH mounts outside .gb-root share it.
-  assert.match(entrySource, /installStyles\(themeStyle \+/)
+  // Standalone Web loads the shared workspace control and runtime styles in AppShell.
+  assert.match(appShellSource, /controlsCss/)
+  assert.match(appShellSource, /runtimeCss/)
   for (const sheet of [controlsStyle, actionsStyle, runtimeStyle]) {
     assert.doesNotMatch(sheet, /--bt-ink:/)
     assert.doesNotMatch(sheet, /color-scheme:\s*dark/)

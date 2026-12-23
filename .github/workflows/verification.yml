@@ -1,4 +1,4 @@
-name: Verify Godbot package
+name: Verify Godbot
 
 on:
   push:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 # Supersede older checks only within the same PR. Keep each main push and
-# manual package run independent, even when they target the same commit.
+# manual run independent, even when they target the same commit.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -21,7 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       go: ${{ steps.filter.outputs.go }}
-      legacy: ${{ steps.filter.outputs.legacy }}
     steps:
       - uses: actions/checkout@v4
         if: github.event_name == 'pull_request'
@@ -35,12 +34,10 @@ jobs:
         run: |
           if [ "$EVENT_NAME" != "pull_request" ] || ! git rev-parse --verify -q HEAD^2 >/dev/null 2>&1; then
             echo "go=true" >> "$GITHUB_OUTPUT"
-            echo "legacy=true" >> "$GITHUB_OUTPUT"
             echo "Running full verification (event=$EVENT_NAME)"
             exit 0
           fi
           run_go=false
-          run_legacy=false
           count=0
           while IFS= read -r -d '' path; do
             count=$((count + 1))
@@ -51,50 +48,12 @@ jobs:
                 run_go=true
                 ;;
             esac
-            case "$path" in
-              app/*|relay/*|cmd/*|internal/*|web/*|go.mod|go.sum|docs/*|README.md|README.zh-CN.md|CONTRIBUTING.md|.github/workflows/android.yml|.github/workflows/relay.yml)
-                ;;
-              *)
-                run_legacy=true
-                ;;
-            esac
           done < <(git diff --no-renames -z --name-only HEAD^1 HEAD)
           if [ "$count" -eq 0 ]; then
             run_go=true
-            run_legacy=true
           fi
           echo "go=$run_go" >> "$GITHUB_OUTPUT"
-          echo "legacy=$run_legacy" >> "$GITHUB_OUTPUT"
-          echo "Changed files: $count (go=$run_go, legacy=$run_legacy)"
-
-  contracts:
-    name: Frozen JS and Android contracts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.0
-          cache: npm
-      - run: npm ci
-      - run: npm run contracts:check
-      - run: node test/fixtures/go-migration/verify.mjs
-      - name: Verify migration credentials with both historical DSH readers
-        run: |
-          readers="$RUNNER_TEMP/credential-readers"
-          for rc in 1 5; do
-            npm install --prefix "$readers/rc$rc" --no-save --ignore-scripts \
-              "@deepseek-ai/dsh-credentials-local@0.2.2-rc.$rc"
-          done
-          package=node_modules/@deepseek-ai/dsh-credentials-local
-          export GODBOT_DSH_CREDENTIALS_LIBS="$readers/rc1/$package:$readers/rc5/$package"
-          node --input-type=module -e '
-            import assert from "node:assert/strict"
-            import { originalCredentialParsers } from "./test/fixtures/go-migration/credentials.mjs"
-            const versions = (await originalCredentialParsers()).map(parser => parser.version)
-            for (const version of ["0.2.2-rc.1", "0.2.2-rc.5"]) assert.ok(versions.includes(version), version)
-          '
-          node --test test/fixtures/go-migration.test.js
+          echo "Changed files: $count (go=$run_go)"
 
   go-checks:
     needs: changes
@@ -115,10 +74,11 @@ jobs:
           npm --prefix web run build
           npm --prefix web test
           git diff --exit-code -- internal/httpapi/web
-      # The Go migration fixtures invoke the JavaScript workspace reader.
       - run: npm ci
-      - run: node --test scripts/go-rewrite/check-parity.test.mjs scripts/go-rewrite/host-artifact.test.mjs scripts/go-rewrite/install.test.mjs
-      - run: node scripts/go-rewrite/check-parity.mjs
+      - run: npm run typecheck
+      - run: node scripts/build-link.mjs --check
+      - run: npm test
+      - run: node --test scripts/go-rewrite/host-artifact.test.mjs scripts/go-rewrite/install.test.mjs scripts/go-rewrite/macos-computer-bundle.test.mjs test/e2e/bundled-computer-host.test.mjs
       # The Go phone link reproduces the shipped TypeScript link byte for byte.
       - run: node scripts/go-rewrite/link-vectors.mjs --check
       - uses: actions/setup-go@v5
@@ -169,90 +129,3 @@ jobs:
           GOOS: ${{ matrix.os }}
           GOARCH: ${{ matrix.arch }}
           CGO_ENABLED: '0'
-
-  # Unit and integration tests, the client build and a dry-run of the npm package.
-  test:
-    needs: changes
-    if: needs.changes.outputs.legacy == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.0
-          cache: npm
-      - run: npm install -g pnpm@11.1.2 "@deepseek-ai/dsh@$(node -p "require('./package.json').godbot.verifiedDsh")"
-      - run: npm ci
-      - run: npm run typecheck
-      - run: npm test
-      # The build output is committed with the sources; it must be what they build to.
-      # After a merge, regenerate it with npm run build instead of merging it by hand.
-      - name: Check the committed build output matches the sources
-        shell: bash
-        run: |
-          npm run build
-          if [ -n "$(git status --porcelain)" ]; then
-            git status --short
-            echo "::error::The committed build output is stale. Run npm run build and commit the result."
-            exit 1
-          fi
-      - run: npm pack --dry-run --ignore-scripts
-
-  linux-compatibility:
-    needs: changes
-    if: needs.changes.outputs.legacy == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        dsh: [0.2.2-rc.2, 0.2.2-rc.5]
-    env:
-      DSH_VERSION: ${{ matrix.dsh }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.0
-          cache: npm
-      - run: npm install -g pnpm@11.1.2 "@deepseek-ai/dsh@$DSH_VERSION"
-      - run: npm ci
-      - run: npx --no-install playwright-core install --with-deps --no-shell chromium
-      - run: npm run test:e2e -- --case E0
-
-  # The packaged browser end-to-end suite is long-running, so it only runs when
-  # started by hand from the Actions tab (Run workflow). Without a relay its phone
-  # cases are skipped, so this run is no release verdict: a release candidate is
-  # verified with --strict by the release tool (godbot-server release/).
-  packaged-release:
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: macos-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24.14.0
-          cache: npm
-      - run: npm install -g pnpm@11.1.2 "@deepseek-ai/dsh@$(node -p "require('./package.json').godbot.verifiedDsh")"
-      - run: npm ci
-      - name: Install Chromium matched to the locked Playwright version
-        run: npx --no-install playwright-core install --no-shell chromium
-      - run: npm run build
-      - name: Pack and test the uploaded candidate
-        shell: bash
-        run: |
-          mkdir -p verify
-          version=$(node -p "require('./package.json').version")
-          package="dsh-godbot-$version.tgz"
-          npm pack --pack-destination verify --silent
-          node scripts/check-bundled-host-package.mjs "verify/$package" --require-encoder
-          npm run test:e2e -- --artifact "$PWD/verify/$package" --suite release --report-dir "$PWD/verify/release"
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: godbot-package-and-report
-          path: verify/

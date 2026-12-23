@@ -3,7 +3,6 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { until } from '../host.mjs'
 import { openFullTeam } from '../native-ui.mjs'
-import { workspaceHome } from '../../../src/host/workspace-home.js'
 
 const recovery = 'DeepSeek Harness restarted while you were working on this'
 const interrupted = 'RESUME-FIXTURE resume the outstanding review'
@@ -38,7 +37,7 @@ export default async function botRestartResume({ makeHost, candidate, note }) {
   const idle = () => until(async () => !(await host.bot('state')).partsRunning?.[part], 'the Bot is idle')
   const answer = text => until(async () => (await host.bot('chat', { botId: bot, sessionId: part })).items
     .some(item => item.kind === 'bot' && item.text === text), 'the conversation shows ' + text)
-  const journal = join(workspaceHome(join(host.home, 'godbot', 'web')), 'inflight.json')
+  const journal = join(host.home, 'godbot', 'web', 'team-workspace', 'inflight.json')
   const readJournal = async () => JSON.parse(await readFile(journal, 'utf8'))
   async function durablePrompts() {
     const result = await host.rpc('session/events', {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { waitForRelayCapacity, MAX_RELAY_FRAME_BYTES } from '../../src/host/team-runtime/mobile-link.js'
+import { waitForRelayCapacity, MAX_RELAY_FRAME_BYTES } from '../../src/link/mobile-link.js'
 
 test('a background client can provide a native clock for backpressure and frame pacing', async t => {
   t.mock.timers.enable({ apis: ['Date'], now: 1_000 })

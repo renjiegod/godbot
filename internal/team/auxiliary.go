@@ -24,7 +24,7 @@ func (s *Service) auxiliary(v *readView, caller Caller, endpoint string, body ob
 		return Success(s.secretStatus(v))
 	case "secret-unlock":
 		return s.unlock(v, str(body["passphrase"]))
-	case "update-check", "update-settings", "update-install", "dsh-update-install":
+	case "update-check", "update-settings", "update-install":
 		return s.update(v, caller, endpoint, body)
 	case "diagnostics", "diagnostics-log", "diagnostics-clear":
 		return s.diagnostics(v, endpoint, body)
@@ -100,7 +100,7 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 	if fn := s.config.External.Update; fn != nil && !disabled {
 		return fn(v.ctx, endpoint, mode)
 	}
-	if endpoint == "dsh-update-install" || endpoint == "update-install" {
+	if endpoint == "update-install" {
 		return Failure("bot/refused", "No compatible update is available.")
 	}
 	saved := v.setting("update-settings")
@@ -114,13 +114,9 @@ func (s *Service) update(v *readView, caller Caller, endpoint string, body objec
 		"checkedAt": 0, "checking": false, "checkFailed": false, "error": nil, "installed": nil,
 		"latest": nil, "notes": "", "notesUrl": "https://github.com/renjiegod/godbot/releases",
 	}
-	if endpoint == "update-check" {
-		result["dsh"] = object{"current": nil, "verified": nil, "kind": "npm", "blockedBy": nil,
-			"checkedAt": 0, "checking": false, "phase": "idle", "installed": nil, "error": nil, "available": false}
-		if caller == BrowserOwner {
-			result["canRestartDsh"] = false
-			result["restart"] = object{"boot": s.boot, "work": []any{}}
-		}
+	if endpoint == "update-check" && caller == BrowserOwner {
+		result["canRestartDsh"] = false
+		result["restart"] = object{"boot": s.boot, "work": []any{}}
 	}
 	return Success(result)
 }

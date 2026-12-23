@@ -1035,3 +1035,125 @@ func (r *restoration) stageHistory(staged, live string, d donor) error {
 	}
 	return db.Close()
 }
+
+// The keyed state.json fields: each value is one entity per ID.
+var keyedFields = map[string]bool{
+	"bots": true, "rooms": true, "agents": true, "works": true, "abandonedWorks": true, "requests": true,
+	"botInbox": true, "questions": true, "views": true, "botGoals": true, "closedCards": true,
+	"roomBatches": true, "exchangeTurns": true, "scheduleCheckIns": true, "secretRequests": true,
+	"connectorRequests": true, "mailRequests": true, "localAgents": true, "switching": true,
+	"closedViews": true, "btwCards": true, "capabilities": true,
+}
+
+const (
+	reasonRef        = "ref"
+	reasonDescendant = "descendant"
+)
+
+func boolInt(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
+}
+
+func snapshotDSN(path string) string {
+	return "file:" + path + "?mode=ro&immutable=1"
+}
+
+// copyTables copies tables from an attached database into main by matching column
+// names. Triggers on the target are dropped for the copy and recreated afterward.
+func copyTables(ctx context.Context, db *sql.DB, attached string, tables []string, into string) (map[string]int, error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "ATTACH DATABASE ? AS src", snapshotDSN(attached)); err != nil {
+		return nil, err
+	}
+	defer conn.ExecContext(context.Background(), "DETACH DATABASE src")
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	type trigger struct{ name, text string }
+	var triggers []trigger
+	rows, err := tx.QueryContext(ctx, fmt.Sprintf("SELECT name, sql FROM %s.sqlite_master WHERE type = 'trigger' ORDER BY rowid", into))
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var name, text string
+		if err := rows.Scan(&name, &text); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		triggers = append(triggers, trigger{name, text})
+	}
+	rows.Close()
+	for _, t := range triggers {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DROP TRIGGER %s.%q", into, t.name)); err != nil {
+			return nil, err
+		}
+	}
+	counts := map[string]int{}
+	for _, table := range tables {
+		target, err := columns(ctx, tx, into, table)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("DELETE FROM %s.%q", into, table)); err != nil {
+			return nil, err
+		}
+		source, err := columns(ctx, tx, "src", table)
+		if err != nil {
+			return nil, err
+		}
+		if len(source) == 0 {
+			counts[table] = 0
+			continue
+		}
+		var shared []string
+		have := map[string]bool{}
+		for _, column := range source {
+			have[column] = true
+		}
+		for _, column := range target {
+			if have[column] {
+				shared = append(shared, fmt.Sprintf("%q", column))
+			}
+		}
+		list := strings.Join(shared, ", ")
+		result, err := tx.ExecContext(ctx, fmt.Sprintf("INSERT INTO %s.%q (%s) SELECT %s FROM src.%q", into, table, list, list, table))
+		if err != nil {
+			return nil, fmt.Errorf("copy %s: %w", table, err)
+		}
+		n, _ := result.RowsAffected()
+		counts[table] = int(n)
+	}
+	for _, t := range triggers {
+		if _, err := tx.ExecContext(ctx, t.text); err != nil {
+			return nil, err
+		}
+	}
+	return counts, tx.Commit()
+}
+
+func columns(ctx context.Context, tx *sql.Tx, schema, table string) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT name FROM pragma_table_info(?, ?)", table, schema)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return nil, err
+		}
+		out = append(out, name)
+	}
+	return out, rows.Err()
+}

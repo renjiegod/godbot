@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { LINK_BUNDLE, bundleLink } from '../../scripts/build-link.mjs'
-import { createControlFrame, createMessage, decodeControlFrame, decodeMessage, encodeControlFrame, encodeMessage } from '../../src/host/team-runtime/mobile-link.js'
+import { createControlFrame, createMessage, decodeControlFrame, decodeMessage, encodeControlFrame, encodeMessage } from '../../src/link/mobile-link.js'
 
 test('mobile-link.js is the build of src/link', async () => {
   assert.equal(await bundleLink(), readFileSync(LINK_BUNDLE, 'utf8'), 'mobile-link.js is stale: run `npm run build` and commit it')

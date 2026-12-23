@@ -290,7 +290,7 @@ export function ProviderAgentsPage({ client, call, builtins, AgentLogo, AgentFor
         h('div', { className:'gb-pr-toolbar' }, h('input', { type:'search', className:'bt-input', placeholder:'搜索提供商', 'aria-label':'搜索提供商',
           value:query, onChange:e => setQuery(e.target.value) })),
         !view && loading ? h('p', { className:'gb-pr-muted', role:'status' }, '正在读取本机 Agent…') : h(Fragment,null,
-          view?.available === false && h('p', { className:'gb-pr-muted' }, '当前 DSH 无法注册本地 Agent 路由。'),
+          view?.available === false && h('p', { className:'gb-pr-muted' }, '当前宿主无法注册本地 Agent 路由。'),
           primary.length > 0 && list(primary),
           missing.length > 0 && (filter ? list(missing) : h('details', { className:'gb-pr-missing' },
             h('summary',null,'其他内置提供商（' + missing.length + '）'),list(missing))),

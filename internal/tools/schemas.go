@@ -1,8 +1,6 @@
 package tools
 
-// The model-facing schemas of every tool, generated from the frozen references by
-// testdata/gen-schemas.mjs (TestSchemasMatchTheReferences regenerates and
-// compares them when Node, the dsh install and node_modules are present).
+// The model-facing schemas of every tool embedded in schemas.json.
 
 import (
 	"bytes"
@@ -14,8 +12,6 @@ import (
 
 	"github.com/renjiegod/godbot/internal/llm"
 )
-
-//go:generate sh -c "node testdata/gen-schemas.mjs \"$DSH_PACKAGES\" ../.. > schemas.json.tmp && mv schemas.json.tmp schemas.json"
 
 //go:embed schemas.json
 var schemasJSON []byte

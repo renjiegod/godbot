@@ -18,7 +18,6 @@ import { Shimmer, workPhrase } from './cells.js'
 import { SPRING_GLIDE, SPRING_POP, SPRING_SHAPE, SPRING_TAP, useLinger, useViewport } from './motion.js'
 import { hostText, t } from './i18n.js'
 import { clientErrors } from './diagnostics.js'
-import { showsDshRow } from './dsh-offer.js'
 import { downloadText, readyText, RestartDshButton, sentences } from './about.js'
 import { quietly } from './diagnostics.js'
 import { frameLayout, dragColumn, RAIL_WIDTH, FALLBACK_SIDEBAR_WIDTH, userSidebarToggle } from './frame-layout.js'
@@ -1059,7 +1058,6 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
   const [shown, leaving] = useLinger(open, 120)
   const [box, setBox] = useState(null)
   const [error, setError] = useState('')
-  const [dshError, setDshError] = useState('')
   const button = useRef(null)
   const focusDetails = useCallback(node => { node?.focus({ preventScroll: true }) }, [])
   useEffect(() => {
@@ -1082,9 +1080,6 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
   const installedVersion = update?.phase === 'updated' ? update.installed ?? update.current : null
   const dismissed = installedVersion != null && installedVersion === dismissedUpdate
   const phase = dismissed ? 'idle' : update?.phase ?? 'idle'
-  const dsh = update?.dsh
-  const dshPhase = dsh?.phase ?? 'idle'
-  const dshRow = showsDshRow(dsh, update?.app)
   const showGodbot = update?.available || phase !== 'idle'
   const notes = showGodbot && update?.notes ? update.notes.split('\n').filter(line => line.trim() !== '') : []
   const canRestart = update?.canRestartDsh || Boolean(update?.restart?.phase)
@@ -1136,8 +1131,8 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
     if (leftCol && leftCol !== anchor) observer.observe(leftCol)
     return () => observer.disconnect()
   }, [open, tick, wide, phase, update?.notes, inlineRestart, update?.restart, restartError])
-  if (!update?.available && !dshRow && phase === 'idle' && dshPhase === 'idle') return null
-  const cloudPhase = phase === 'installing' || dshPhase === 'installing' ? 'installing' : phase !== 'idle' ? phase : dshPhase
+  if (!showGodbot) return null
+  const cloudPhase = phase
   // A release fetched ahead: the details explain when it installs.
   const pending = phase === 'downloading' ? downloadText(update) : phase === 'ready' ? readyText(update) : null
   const toggle = () => setOpen(value => !value)
@@ -1145,39 +1140,25 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
     setError('')
     void actions.installUpdate().catch(failure => setError(hostText(failure?.message ?? String(failure))))
   }
-  const startDsh = () => {
-    setDshError('')
-    void actions.installDshUpdate().catch(failure => setDshError(hostText(failure?.message ?? String(failure))))
-  }
   const label = phase === 'installing' ? t('Updating Godbot…')
-    : dshPhase === 'installing' ? t('Updating DSH…')
-      : phase === 'installed' ? t('Godbot {version} is installed. Restart DSH to use it.', { version: update.installed ?? update.latest })
-        : phase === 'updated' ? t('Godbot {version} is running.', { version: update.current })
-        : dshPhase === 'installed' ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
-          : pending ?? (update?.available ? t('Godbot {version} is available', { version: update.latest })
-            : t('DSH {version} is available', { version: dsh?.verified }))
-  const statusSummary = update?.restart?.phase === 'restarting' ? t(update.source === 'archive' ? 'Updating Godbot…' : 'Restarting DSH…')
+    : phase === 'installed' ? t('Godbot {version} is installed. Restart Godbot to use it.', { version: update.installed ?? update.latest })
+      : phase === 'updated' ? t('Godbot {version} is running.', { version: update.current })
+        : pending ?? t('Godbot {version} is available', { version: update.latest })
+  const statusSummary = update?.restart?.phase === 'restarting' ? t('Updating Godbot…')
     : update?.restart?.phase === 'waiting' ? t('Waiting for work to finish before restarting.')
-    : phase === 'failed' || error ? t('Godbot update failed')
-      : dshPhase === 'failed' || dshError ? t('DSH update failed')
+      : phase === 'failed' || error ? t('Godbot update failed')
         : null
   const summary = (inlineRestart ? null : statusSummary) ?? (phase === 'ready' ? t('Godbot {version} is ready to install', { version: update.latest }) : label)
-  const canDismiss = phase === 'updated' && installedVersion != null && dshPhase !== 'installing' && statusSummary === null
+  const canDismiss = phase === 'updated' && installedVersion != null && statusSummary === null
   const dismiss = () => {
     button.current?.closest('.bt-leftcol')?.querySelector('.bt-side-collapse')?.focus({ preventScroll: true })
     setOpen(false)
     dismissUpdate(installedVersion)
   }
   const message = error || (phase === 'failed' ? update.error : '')
-  const dshMessage = dshError || (dshPhase === 'failed' ? dsh?.error : '')
   const restartControl = h(RestartDshButton, { update, actions, className: 'bt-update-go' })
   const compactRestartControl = h(RestartDshButton, { update, actions, className: 'bt-update-go', compact: true })
   const restartAlert = restartError ? h('div', { className: 'bt-update-error', role: 'alert' }, restartError) : null
-  const dshText = dshPhase === 'installed'
-    ? t('Restart DSH to start using DSH {version}.', { version: dsh.installed ?? dsh.verified })
-    : dsh?.available === false && dsh?.blockedBy
-      ? t('Update Godbot {version} first.', { version: dsh.blockedBy })
-      : t('You have {version}.', { version: dsh?.current })
   const trigger = h('button', {
     ref: button, type: 'button', className: wide ? 'bt-update bt-update-notice' : 'bt-round bt-update',
     'data-phase': cloudPhase, 'aria-label': summary, title: summary,
@@ -1186,7 +1167,7 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
     h(CloudDownloadIcon, { done: phase === 'installed' || phase === 'updated' }),
     wide ? h('span', { className: 'bt-update-summary' }, summary) : null,
     wide ? h('span', { className: 'bt-update-chevron', 'aria-hidden': true }, h(ChevronRightIcon)) : null,
-    !wide && (phase === 'failed' || dshPhase === 'failed' || error || dshError) ? h('span', { className: 'bt-update-dot', 'aria-hidden': true }) : null)
+    !wide && (phase === 'failed' || error) ? h('span', { className: 'bt-update-dot', 'aria-hidden': true }) : null)
   const changes = notes.length > 0 ? h('ul', { className: 'bt-update-changes', 'aria-label': t('Release notes'), tabIndex: 0 },
     notes.map((note, index) => h('li', { key: index }, note))) : null
   return h(Fragment, null,
@@ -1196,35 +1177,21 @@ export function UpdateNotice({ wide, useUpdate, actions, dismissedUpdate, dismis
     inlineRestart ? h('div', { className: 'bt-update-banner-restart' }, compactRestartControl, restartAlert) : null) : trigger,
     shown && box ? createPortal(h('div', {
       ref: focusDetails, className: 'bt-update-pop', role: 'dialog', tabIndex: -1,
-      'aria-label': showGodbot ? t('Godbot update') : t('DSH update'), style: box, 'data-leaving': leaving || undefined,
+      'aria-label': t('Godbot update'), style: box, 'data-leaving': leaving || undefined,
     },
-      showGodbot ? h(Fragment, null,
-        h('div', { className: 'bt-update-title' }, phase === 'installed' || phase === 'updated' ? t('Update installed') : t('Godbot {version}', { version: update.latest })),
-        h('div', { className: 'bt-update-text' }, phase === 'installed'
-          ? t('Restart DSH to start using Godbot {version}.', { version: update.installed ?? update.latest })
-          : phase === 'updated' ? t('Godbot {version} is running.', { version: update.current })
-            : pending ? sentences(pending, t('You have {version}.', { version: update.current }))
-              : t('You have {version}.', { version: update.current })),
-        message ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: message })) : null,
-        changes,
-        h('div', { className: 'bt-update-actions' },
-          !wide && canDismiss ? h('button', { type: 'button', className: 'bt-update-go', onClick: dismiss }, t('Dismiss')) : null,
-          phase === 'installed' || canRestart ? restartControl : phase === 'updated' ? null : h('button', {
-            type: 'button', className: 'bt-update-go', disabled: phase === 'installing', onClick: start,
-          }, phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : phase === 'downloading' ? t('Install when downloaded') : t('Update')))) : null,
-      dshRow ? h('div', { className: 'bt-update-dsh' },
-        h('div', { className: 'bt-update-title' }, t('DSH {version}', { version: dsh.verified })),
-        h('div', { className: 'bt-update-text' }, dshText),
-        dshMessage ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: dshMessage })) : null,
-        h('div', { className: 'bt-update-actions' },
-          dsh.kind === 'app' ? (dsh.available
-            ? h('button', { type: 'button', className: 'bt-update-go', onClick: () => void actions.openAppUpdates(dsh.verified).catch(() => {}) }, t('Open updates'))
-            : null)
-            : !dsh.available && dshPhase === 'idle' ? null
-              : dshPhase === 'installed' ? phase === 'installed' ? null : restartControl
-                : h('button', {
-                  type: 'button', className: 'bt-update-go', disabled: dshPhase === 'installing', onClick: startDsh,
-                }, dshPhase === 'installing' ? t('Updating…') : dshPhase === 'failed' ? t('Try again') : t('Update')))) : null,
+      h('div', { className: 'bt-update-title' }, phase === 'installed' || phase === 'updated' ? t('Update installed') : t('Godbot {version}', { version: update.latest })),
+      h('div', { className: 'bt-update-text' }, phase === 'installed'
+        ? t('Restart Godbot to start using Godbot {version}.', { version: update.installed ?? update.latest })
+        : phase === 'updated' ? t('Godbot {version} is running.', { version: update.current })
+          : pending ? sentences(pending, t('You have {version}.', { version: update.current }))
+            : t('You have {version}.', { version: update.current })),
+      message ? h('div', { className: 'bt-update-error', role: 'alert' }, t('The update did not finish: {reason}', { reason: message })) : null,
+      changes,
+      h('div', { className: 'bt-update-actions' },
+        !wide && canDismiss ? h('button', { type: 'button', className: 'bt-update-go', onClick: dismiss }, t('Dismiss')) : null,
+        phase === 'installed' || canRestart ? restartControl : phase === 'updated' ? null : h('button', {
+          type: 'button', className: 'bt-update-go', disabled: phase === 'installing', onClick: start,
+        }, phase === 'installing' ? t('Updating…') : phase === 'failed' ? t('Try again') : phase === 'downloading' ? t('Install when downloaded') : t('Update'))),
       restartAlert), document.body) : null)
 }
 
@@ -1457,7 +1424,6 @@ export const SIDEBAR_CSS = `
 .bt-update-go:hover:not(:disabled){opacity:.9}
 .bt-update-go:active:not(:disabled){transform:scale(.96)}
 .bt-update-go:disabled{opacity:.6;cursor:default}
-.bt-update-dsh:not(:first-child){margin-top:12px;padding-top:12px;border-top:.5px solid var(--bt-line-2)}
 @media (prefers-reduced-motion:reduce){.bt-update-banner,.bt-round.bt-update,.bt-update-pop,.bt-update .bt-cloud-arrow{animation:none}}
 
 /* The DSH Agent row and its expanding Session list. The avatar is the

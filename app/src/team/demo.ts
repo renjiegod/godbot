@@ -283,8 +283,8 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
           ['2026-01-01 00', 3, 1, 0, 50000, 0, 0, 6800, 1],
         ],
       }
-      case 'update-check': return { update: { phase: 'current', latest: '0.1.2', available: false, checkedAt: Date.now() - 3600e3, source: 'registry' }, dsh: { phase: 'installed', installed: '0.0.1', available: false } }
-      case 'update-install': case 'dsh-update-install': return { ok: true }
+      case 'update-check': return { update: { phase: 'current', latest: '0.1.2', available: false, checkedAt: Date.now() - 3600e3, source: 'archive' } }
+      case 'update-install': return { ok: true }
       case 'diagnostics': return { size: 48200, entries: 214, last: 'Turn 96 on Coder failed once and retried.' }
       case 'diagnostics-log': return { lines: ['12:00 GodBot ran 3 tools', '12:01 Coder failed once and retried', '12:02 Writer posted a draft', '12:03 Researcher finished a compare'] }
       case 'diagnostics-clear': return { ok: true }

@@ -5,8 +5,7 @@ import { createServer } from 'node:http'
 import { symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { findExecutable } from '../../../src/drivers/external/discover.js'
-import { EnvironmentError, until } from '../host.mjs'
+import { EnvironmentError, findExecutable, until } from '../host.mjs'
 import { openFullTeam, verifyModalTheme } from '../native-ui.mjs'
 
 const exec = promisify(execFile)
@@ -202,7 +201,7 @@ export default async function E10({ makeHost, candidate, note }) {
   if (!localEndpoint.startsWith('unix://')) throw new EnvironmentError('No local Docker engine selected for E10')
   const image = process.env.GODBOT_E2E_BROWSER_IMAGE || 'dsh-godbot-browser:1'
   try { await exec(docker, ['image', 'inspect', image]) }
-  catch { throw new EnvironmentError('Build the E10 image: docker build -t dsh-godbot-browser:1 src/host/team-runtime/browser-container') }
+  catch { throw new EnvironmentError('Build the E10 image: docker build -t dsh-godbot-browser:1 docker/browser-container') }
   const cloudContext = process.env.GODBOT_E2E_CLOUD_CONTEXT
   const fixture = await fixturePage()
   try {
