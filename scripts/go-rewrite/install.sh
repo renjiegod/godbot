@@ -2,7 +2,7 @@
 # Install the standalone Godbot host and start its managed user service.
 #
 # GODBOT_VERSION selects an exact release. GODBOT_BIN_DIR defaults to ~/.local/bin.
-# GODBOT_UPDATE_API overrides the GitHub API for the verified bootstrap.
+# GODBOT_UPDATE_MANIFEST_URL overrides the signed manifest; GODBOT_UPDATE_API overrides the GitHub API fallback.
 # GODBOT_NO_SERVICE=1 installs only the CLI. GODBOT_NO_OPEN=1 skips browser launch.
 
 # A shell reading from a pipe parses the complete group before running it.
@@ -146,16 +146,16 @@ fetch_bootstrap() {
   # The source installer pins each executable before running it. The bootstrap
   # then verifies the publisher signature and asset digest on the host release.
   case "$os/$arch" in
-    darwin/arm64) bootstrap_sha=313bec222d9250caad35d3f452111ec36696ca9546c362030530ab603d11f82a ;;
-    darwin/amd64) bootstrap_sha=fdb88699fbc85d3faefe9fbbe8e71ec0175ab18e03795621d1edace00a224bb6 ;;
-    linux/arm64) bootstrap_sha=8482980664300b133d7b88a23682b57f0a14e24c001d8f3e78f4eddafd4e01cf ;;
-    linux/amd64) bootstrap_sha=0d8a0db1774dc90e027556440207c9d7ac7848a93d82b0e9c97897ffff7163cf ;;
+    darwin/arm64) bootstrap_sha=33cd2d3959934e029015ded342342492c25eacbbbf9c3df4a390ca351df72f29 ;;
+    darwin/amd64) bootstrap_sha=6b069d66fb3131ff01e8e675aff66fa15b10d0e38bbd1c6931905504e2d829e2 ;;
+    linux/arm64) bootstrap_sha=c156b76f62e9f950d528fee1caa7bb37b488532c48c9f4f4964f69b029f4310a ;;
+    linux/amd64) bootstrap_sha=d1e423ae0c427e99f0b2bcd0a9db75f9317e945614c1c6d3e8c6c2eb8a9d72e2 ;;
   esac
   case "$bootstrap_sha" in
     ''|*[!0-9a-f]*) fail 'this installer has no published bootstrap pin for this platform.' ;;
   esac
   [ "${#bootstrap_sha}" -eq 64 ] || fail 'this installer has an invalid bootstrap pin.'
-  bootstrap_url="https://github.com/$repo/releases/download/install-bootstrap-v1/godbot-install-$os-$arch"
+  bootstrap_url="https://github.com/$repo/releases/download/install-bootstrap-v2/godbot-install-$os-$arch"
   tmp=$(mktemp -d)
   bootstrap="$tmp/godbot-install"
   printf 'Downloading the Godbot installer for %s/%s.\n' "$os" "$arch"
