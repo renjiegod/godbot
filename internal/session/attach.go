@@ -86,6 +86,18 @@ const (
 // ErrAttachment marks an attachment refused or failing verification.
 var ErrAttachment = errors.New("attachment")
 
+// ErrAttachmentTooLarge marks an attachment that exceeds the caller's byte limit.
+var ErrAttachmentTooLarge = errors.New("attachment exceeds the configured byte limit")
+
+// StagedFile is an immutable temporary file staged under files/.staging/,
+// ready to be published into the attachment store without copying its bytes again.
+type StagedFile struct {
+	Path string
+	Name string
+	Sum  string
+	Size int64
+}
+
 func attachmentError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrAttachment, fmt.Sprintf(format, args...))
 }
@@ -116,6 +128,121 @@ func (a *Attachments) SaveFileStream(ctx context.Context, src io.Reader, name st
 		return FileRef{}, err
 	}
 	return ref, nil
+}
+
+// StageFileStream streams src into an immutable temporary file under
+// files/.staging/ while computing its SHA-256 digest, enforcing maxBytes
+// without buffering the file in memory.
+func (a *Attachments) StageFileStream(ctx context.Context, src io.Reader, name string, maxBytes int64) (StagedFile, error) {
+	if src == nil || maxBytes < 0 {
+		return StagedFile{}, attachmentError("file attachment size or source is invalid")
+	}
+	if err := ctx.Err(); err != nil {
+		return StagedFile{}, err
+	}
+	file, err := a.createTemp("staged-")
+	if err != nil {
+		return StagedFile{}, err
+	}
+	ready := false
+	defer func() {
+		if !ready {
+			_ = file.Close()
+			RemoveStagedFile(file.Name())
+		}
+	}()
+	hash := sha256.New()
+	reader := attachmentReader{ctx, src}
+	n, err := io.Copy(io.MultiWriter(file, hash), io.LimitReader(reader, maxBytes+1))
+	if err != nil {
+		return StagedFile{}, err
+	}
+	if n > maxBytes {
+		return StagedFile{}, fmt.Errorf("%w: %w", ErrAttachment, ErrAttachmentTooLarge)
+	}
+	if err := ctx.Err(); err != nil {
+		return StagedFile{}, err
+	}
+	if err := file.Chmod(0o400); err != nil {
+		return StagedFile{}, err
+	}
+	if err := file.Sync(); err != nil {
+		return StagedFile{}, err
+	}
+	if err := file.Close(); err != nil {
+		return StagedFile{}, err
+	}
+	ready = true
+	return StagedFile{
+		Path: file.Name(),
+		Name: FileLeafName(name),
+		Sum:  hex.EncodeToString(hash.Sum(nil)),
+		Size: n,
+	}, nil
+}
+
+// PublishStagedFile links a previously staged temporary file into the durable
+// attachment layout without copying its bytes again. The caller remains
+// responsible for removing staged.Path once it is no longer needed.
+func (a *Attachments) PublishStagedFile(ctx context.Context, staged StagedFile) (FileRef, error) {
+	staging := filepath.Join(a.dir, ".staging")
+	if staged.Path == "" || filepath.Dir(staged.Path) != staging || staged.Size < 0 ||
+		staged.Name != FileLeafName(staged.Name) || !digestID.MatchString("sha256:"+staged.Sum) {
+		return FileRef{}, attachmentError("staged file attachment is invalid")
+	}
+	ref := FileRef{AttachmentID: "sha256:" + staged.Sum, Name: staged.Name, Bytes: staged.Size}
+	object := path.Join("file-objects", staged.Sum[:2], staged.Sum)
+	if err := a.publish(ctx, staged.Path, object, staged.Sum, staged.Size); err != nil {
+		return FileRef{}, err
+	}
+	alias := path.Join("files", staged.Sum[:2], staged.Sum, ref.Name)
+	if err := a.publish(ctx, filepath.Join(a.dir, filepath.FromSlash(object)), alias, staged.Sum, staged.Size); err != nil {
+		return FileRef{}, err
+	}
+	return ref, nil
+}
+
+// NewUploadTemp opens a writable temporary file inside files/.staging/ for an
+// in-progress chunked upload.
+func (a *Attachments) NewUploadTemp() (*os.File, error) {
+	return a.createTemp("upload-")
+}
+
+func (a *Attachments) createTemp(prefix string) (*os.File, error) {
+	staging := filepath.Join(a.dir, ".staging")
+	if err := os.MkdirAll(staging, 0o700); err != nil {
+		return nil, err
+	}
+	return os.CreateTemp(staging, prefix)
+}
+
+// RemoveStagedFile removes a staged temporary file, relaxing read-only mode
+// first so removal works across POSIX and Windows.
+func RemoveStagedFile(path string) {
+	if path == "" {
+		return
+	}
+	_ = os.Chmod(path, 0o600)
+	_ = os.Remove(path)
+}
+
+// CleanStagedFiles removes abandoned chat staging and chunk-upload temporary
+// files left behind in files/.staging/ by an earlier process.
+func (a *Attachments) CleanStagedFiles() {
+	staging := filepath.Join(a.dir, ".staging")
+	entries, err := os.ReadDir(staging)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if strings.HasPrefix(name, "staged-") || strings.HasPrefix(name, "upload-") {
+			RemoveStagedFile(filepath.Join(staging, name))
+		}
+	}
 }
 
 // ReadFile returns a stored file's bytes after checking their size and digest.

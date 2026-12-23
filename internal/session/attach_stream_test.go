@@ -56,3 +56,59 @@ func TestSaveFileStreamRejectsIncompleteInput(t *testing.T) {
 type streamReaderFunc func([]byte) (int, error)
 
 func (f streamReaderFunc) Read(p []byte) (int, error) { return f(p) }
+
+func TestStageFileStreamPublishAndCleanup(t *testing.T) {
+	home := testHome(t)
+	files := NewAttachments(home)
+	data := bytes.Repeat([]byte("chunk-0123456789"), 150_000) // ~2.4 MB
+	staged, err := files.StageFileStream(t.Context(), bytes.NewReader(data), `nested/large:report.bin`, 10<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if staged.Name != "large_report.bin" || staged.Size != int64(len(data)) {
+		t.Fatalf("unexpected staged metadata: %+v", staged)
+	}
+	ref, err := files.PublishStagedFile(t.Context(), staged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	RemoveStagedFile(staged.Path)
+	if _, err := os.Stat(staged.Path); !os.IsNotExist(err) {
+		t.Fatalf("staged temp file remained: %v", err)
+	}
+	saved, err := NewAttachments(home).ReadFile(ref)
+	if err != nil || ref.Name != "large_report.bin" || !bytes.Equal(saved, data) {
+		t.Fatalf("published staged file mismatch: %+v, %d bytes, %v", ref, len(saved), err)
+	}
+
+	// CleanStagedFiles sweeps staged-* and upload-* leftovers without touching attachment-*.
+	upload, err := files.NewUploadTemp()
+	if err != nil {
+		t.Fatal(err)
+	}
+	uploadPath := upload.Name()
+	_ = upload.Close()
+	keepPath := filepath.Join(files.dir, ".staging", "attachment-keep")
+	if err := os.WriteFile(keepPath, []byte("keep"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	files.CleanStagedFiles()
+	if _, err := os.Stat(uploadPath); !os.IsNotExist(err) {
+		t.Fatalf("upload temp survived cleanup: %v", err)
+	}
+	if _, err := os.Stat(keepPath); err != nil {
+		t.Fatalf("unrelated staging file was removed: %v", err)
+	}
+}
+
+func TestStageFileStreamEnforcesMaxBytes(t *testing.T) {
+	home := testHome(t)
+	files := NewAttachments(home)
+	if _, err := files.StageFileStream(t.Context(), bytes.NewReader([]byte("abcdef")), "big.txt", 5); !errors.Is(err, ErrAttachment) || !errors.Is(err, ErrAttachmentTooLarge) {
+		t.Fatalf("oversize stream returned %v", err)
+	}
+	entries, err := os.ReadDir(filepath.Join(files.dir, ".staging"))
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("oversize stream left temp files: %v, %v", entries, err)
+	}
+}

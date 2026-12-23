@@ -212,7 +212,7 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		"notices", "state", "avatar", "models", "efforts", "local-agents", "local-agent-models", "local-agent-refresh",
 		"create-bot", "update-bot", "delete-bot", "resume", "bot-new-part", "bot-open-part", "bot-fork-part",
 		"chat", "chat-tool", "send", "send-with-references", "conversation-references", "stop-chat", "chat-queue-steer", "chat-queue-update",
-		"image", "stage-image", "stage-file", "file-text", "file-download", "markdown-image", "turn-process",
+		"image", "stage-image", "stage-file", "stage-file-upload", "file-text", "file-download", "markdown-image", "turn-process",
 		"approval-answer", "answer-question", "dismiss-question", "view-reply", "dismiss-view",
 		"bot-directory", "bot-deliveries", "bot-delivery-stop", "bot-goal-command", "bot-goal-control", "bot-goal-get",
 		"background-output", "background-stop", "run-stats", "usage-summary", "local-agent-usage",

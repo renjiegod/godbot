@@ -97,6 +97,16 @@ func TestWorkbenchSessionGatewayScopesOperations(t *testing.T) {
 		{"file-text", `{"sessionId":"room-part","attachmentId":"attachment","path":"/arbitrary"}`, `{"sessionId":"room-part","attachmentId":"attachment"}`},
 		{"stage-file", `{"name":"readme.txt","data":"","path":"/arbitrary"}`, `{"name":"readme.txt","data":""}`},
 		{"stage-file", `{"name":"readme.txt","data":"AAAA"}`, `{"name":"readme.txt","data":"AAAA"}`},
+		{"stage-file-upload", `{"op":"start","name":"big.bin","size":4096,"path":"/arbitrary"}`, `{"op":"start","name":"big.bin","size":4096}`},
+		{"stage-file-upload", `{"op":"start","name":"","size":4096}`, ""},
+		{"stage-file-upload", `{"op":"start","name":"big.bin","size":-1}`, ""},
+		{"stage-file-upload", `{"op":"start","name":"huge.bin","size":268435457}`, ""},
+		{"stage-file-upload", `{"op":"chunk","uploadId":"u1","offset":0,"data":"AAAA","extra":"drop"}`, `{"op":"chunk","uploadId":"u1","offset":0,"data":"AAAA"}`},
+		{"stage-file-upload", `{"op":"chunk","uploadId":"u1","offset":0,"data":""}`, ""},
+		{"stage-file-upload", `{"op":"chunk","uploadId":"u1","offset":-1,"data":"AAAA"}`, ""},
+		{"stage-file-upload", `{"op":"finish","uploadId":"u1","extra":"drop"}`, `{"op":"finish","uploadId":"u1"}`},
+		{"stage-file-upload", `{"op":"abort","uploadId":"u1"}`, `{"op":"abort","uploadId":"u1"}`},
+		{"stage-file-upload", `{"op":"unknown","uploadId":"u1"}`, ""},
 		{"chat-input-status", `{"sessionId":"old","requestId":"request-1","extra":"hidden"}`, `{"sessionId":"old","requestId":"request-1"}`},
 		{"chat-input-status", `{"sessionId":"room-member","requestId":"request-1"}`, ""},
 		{"chat-input-status", `{"sessionId":"old","requestId":"invalid req"}`, ""},
@@ -327,6 +337,7 @@ func TestWorkbenchSessionControlsNegotiatedOnlyWhenWritable(t *testing.T) {
 			if slices.Contains(caps, workbenchSessionCapability) == readOnly ||
 				slices.Contains(caps, workbenchChatInputCapability) == readOnly ||
 				slices.Contains(caps, workbenchChatFilesCapability) == readOnly ||
+				slices.Contains(caps, workbenchChatFileChunksCapability) == readOnly ||
 				slices.Contains(caps, workbenchBotUsageCapability) == readOnly ||
 				slices.Contains(caps, workbenchGroupSearchCapability) == readOnly ||
 				slices.Contains(caps, workbenchSecretsCapability) == readOnly {

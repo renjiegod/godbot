@@ -1,5 +1,5 @@
 import { createElement as h, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { call as callTeam } from '../../../src/client/team-ui/api.js'
+import { call as callTeam, stageFileStream } from '../../../src/client/team-ui/api.js'
 import { GroupRecipients } from './GroupRecipients.js'
 import { useGroupRecipients } from '../../../src/team/group-routing.js'
 import { roomMembers } from '../../../src/client/team-ui/sources.js'
@@ -25,6 +25,7 @@ import {
   acceptsImage,
   approvalsFor,
   bytesToBase64,
+  chatFileLimit,
   clipboardFiles,
   draftCanSteer,
   draftEmpty,
@@ -33,6 +34,7 @@ import {
   goalInvocation,
   goalNote,
   goalSurface,
+  MAX_CHAT_FILE_BYTES,
   MAX_CONVERSATION_REFS,
   MAX_DRAFT_ATTACHMENTS,
   MAX_STAGE_BYTES,
@@ -45,6 +47,7 @@ import {
   remoteMentionRuns,
   scaledSize,
   sendPayload,
+  stageChatFile,
   STAGED_TYPES,
   slashMenu,
   submission,
@@ -410,8 +413,12 @@ async function preparePhoto(file) {
 const photoPreview = photo => ({ ...photo, previewUrl: URL.createObjectURL(photo.blob) })
 const withPreview = attachment => attachment.type === 'image' ? photoPreview(attachment) : attachment
 
-function prepareFile(file) {
-  if (file.size > MAX_STAGE_BYTES) throw new Error(t('Files can be up to 1.45 MB each.'))
+function prepareFile(file, maxBytes = MAX_CHAT_FILE_BYTES) {
+  if (file.size > maxBytes) {
+    throw new Error(maxBytes === MAX_STAGE_BYTES
+      ? t('Files can be up to 1.45 MB each.')
+      : t('Files can be up to 256 MB each.'))
+  }
   return { type: 'file', key: newRequestId(), name: file.name, bytes: file.size, file }
 }
 
@@ -457,10 +464,12 @@ function MenuRow({ id, row, active, onPick, onHover }) {
 
 // --- the composer ---------------------------------------------------------------------------
 
-export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, canAttachFiles = true, disabled = false, connectionError, trackDelivery = false }) {
+export function WritableComposer({ target, draftId = target.sessionId, roster, rosterStore, actions, useRoster, useUi, useWork, useCards, useHeldCards, drafts, live, onSending, onSent, call = callTeam, canAttachFiles = true, canChunkFiles = false, disabled = false, connectionError, trackDelivery = false }) {
   const sessionId = target.sessionId
+  const localStream = call === callTeam
+  const maxFileBytes = chatFileLimit({ local: localStream, canChunkFiles })
   const phoneWorkspace = actions.godbot?.phoneWorkspace
-  const localCommands = call === callTeam || phoneWorkspace
+  const localCommands = localStream || phoneWorkspace
   const [sideId, setSideId] = useState(null)
   const [schedulePanel, setSchedulePanel] = useState(null)
   // Both the slash command and “+” open the same mounted schedule panel.
@@ -497,6 +506,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   }
   const [stopping, setStopping] = useState(false)
   const [note, setNote] = useState('')
+  const [uploadNote, setUploadNote] = useState('')
   const [preparing, setPreparing] = useState(0)
   // A command picked from the "/" menu (the Bot's goal): what is typed is its input.
   const [command, setCommand] = useState(null)
@@ -666,7 +676,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
             setNote(t('Update Godbot on the remote computer to attach files.'))
             continue
           }
-          const attachment = photo ? await preparePhoto(file) : prepareFile(file)
+          const attachment = photo ? await preparePhoto(file) : prepareFile(file, maxFileBytes)
           if (full()) { limit(); return }
           drafts.set(draftId, previous => ({ attachments: [...previous.attachments, withPreview(attachment)] }))
         } catch (error) {
@@ -712,6 +722,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       actions.reportError(error, 'goal')
     } finally {
+      setUploadNote('')
       setBusy(false)
     }
   }
@@ -723,17 +734,33 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     try {
       const imageIds = []
       const fileIds = []
+      const fileTotal = attachments.reduce((sum, item) => sum + (item.type === 'file' ? (item.bytes ?? item.file?.size ?? 0) : 0), 0)
+      let fileDone = 0
+      if (fileTotal > MAX_STAGE_BYTES) setUploadNote(t('Uploading…'))
       for (const attachment of attachments) {
         if (attachment.type === 'image') {
           const { mediaType, data } = attachment
           const staged = await call('stage-image', { mediaType, data })
           imageIds.push(staged.id)
         } else {
-          const data = bytesToBase64(new Uint8Array(await attachment.file.arrayBuffer()))
-          const staged = await call('stage-file', { name: attachment.name, data })
+          const base = fileDone
+          const staged = await stageChatFile(attachment, {
+            local: localStream,
+            call,
+            canChunkFiles,
+            uploadLocalFile: stageFileStream,
+            onProgress: (done) => {
+              if (fileTotal > MAX_STAGE_BYTES) {
+                const pct = Math.min(100, Math.round(((base + done) / fileTotal) * 100))
+                setUploadNote(`${t('Uploading…')} ${pct}%`)
+              }
+            },
+          })
+          fileDone += attachment.bytes ?? attachment.file?.size ?? 0
           fileIds.push(staged.id)
         }
       }
+      setUploadNote('')
       sending = true
       const sendPart = request.mode === 'steer' || request.conversationRefs?.length ? request.sessionId : live.store.getSnapshot().sessionId
       await call(request.conversationRefs?.length ? 'send-with-references' : 'send',
@@ -758,6 +785,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       }
       actions.reportError(error, 'send')
     } finally {
+      setUploadNote('')
       setBusy(false)
     }
   }
@@ -1049,11 +1077,12 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onCompositionEnd: (event) => { composingRef.current = false; event.currentTarget.removeAttribute('data-composer-composing'); onInput() },
     }),
     recipients.enabled && h(GroupRecipients, { members, recipients, text: draft.text ?? '', disabled: disabled || busy }),
-    (note || preparing || sendStatus || retrySend) && h('div', { className: 'gb-cmp-feedback' },
+    (note || preparing || uploadNote || sendStatus || retrySend) && h('div', { className: 'gb-cmp-feedback' },
       note ? h('span', { className: 'gb-cmp-note', role: 'status' }, note)
         : preparing ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, t('Preparing upload'))
-          : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
-          title: sendStatus }, sendStatus) : null,
+          : uploadNote ? h('span', { className: 'gb-cmp-send-status', role: 'status' }, uploadNote)
+            : sendStatus ? h('span', { className: 'gb-cmp-send-status', role: 'status', 'data-delivery-status': deliveryStatus,
+              title: sendStatus }, sendStatus) : null,
       retrySend ? h('button', { type: 'button', className: 'gb-soft gb-soft-sm', disabled: disabled || busy,
         onClick: () => { if (!busyRef.current) void retrySend() } }, t('Retry delivery')) : null),
     h('div', { className: 'gb-cmp-row' },
