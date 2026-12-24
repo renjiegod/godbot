@@ -89,6 +89,9 @@ func TestCrossMachinePreUpgradeHistoryFindsSenderConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Query from the receiver's local chat. The incoming conversation can
+	// already be running as a remote Bot, which cannot call read_own_chat.
+	local := teamView{r}.ChatOf(str(bot["id"]))
 	req := turns.RemoteBotRequest{ID: "prior", BotID: str(bot["id"]), FromBotID: "session-bot", FromName: "Dispatch",
 		Thread: "session-original", Message: "Prior request"}
 	accepted, err := r.engine.ReceiveRemoteBot(ctx, "account:private:peer", req)
@@ -105,7 +108,7 @@ func TestCrossMachinePreUpgradeHistoryFindsSenderConversation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	history, err := chatTool(t, r, accepted.Conversation, "read_own_chat", object{"conversation": accepted.Conversation, "query": req.Thread})
+	history, err := chatTool(t, r, local, "read_own_chat", object{"conversation": accepted.Conversation, "query": req.Thread})
 	if err != nil || !strings.Contains(history, before) || !strings.Contains(history, "sender conversation "+req.Thread) ||
 		strings.Contains(history, "account:private") || strings.Contains(history, req.FromBotID) {
 		t.Fatalf("legacy chat: %q %v", history, err)

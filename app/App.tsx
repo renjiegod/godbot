@@ -332,8 +332,8 @@ function Boot() {
   if (accountOpen) content = <ThemeProvider><RelayAccount defaultServer={computer?.server ?? DEFAULT_RELAY} account={account}
     devices={devices?.map(accountDeviceRow) ?? null} busy={relay.busy} error={relay.error} onClose={closeAccount}
     onLogin={credentials => { openFirstAccountTeam.current = (mobile !== null || computer === null) && !machines; relay.login(credentials) }}
-    onLoginWithGitHub={server => { openFirstAccountTeam.current = (mobile !== null || computer === null) && !machines; relay.loginWithGitHub(server) }}
-    githubAuthorization={relay.githubAuthorization} onReopenGitHub={relay.reopenGitHub} onCancelGitHub={relay.cancelGitHub}
+    onLoginWithProvider={(server, provider) => { openFirstAccountTeam.current = (mobile !== null || computer === null) && !machines; relay.loginWithProvider(server, provider) }}
+    oauthAuthorization={relay.oauthAuthorization} onReopenOAuth={relay.reopenOAuth} onCancelOAuth={relay.cancelOAuth}
     onRefresh={() => relay.refresh()} onSignOut={relay.signOut} onRevoke={relay.revoke} onOpen={openAccountDevice} /></ThemeProvider>
   else if (machines && !adding) content = <ThemeProvider appearance={appearance}><RemoteComputers identity={identity} initial={initialMachine}
     accountDevices={accountTargets} accountName={account?.username}

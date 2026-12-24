@@ -134,9 +134,11 @@ func finishTestGitHub(t *testing.T, h *harness, flow githubTestFlow) githubCompl
 
 func TestGitHubEnrollmentAndStableAccountIdentity(t *testing.T) {
 	h, challenge := newGitHubHarness(t)
-	var providers map[string]bool
+	var providers struct {
+		GitHub bool `json:"github"`
+	}
 	h.accountRequest(http.MethodGet, "providers", "", nil, http.StatusOK, &providers)
-	if !providers["github"] {
+	if !providers.GitHub {
 		t.Fatal("configured GitHub login not advertised")
 	}
 	_, passwordKey, password := h.registerAccount("same-name")
@@ -214,9 +216,11 @@ func TestGitHubEnrollmentAndStableAccountIdentity(t *testing.T) {
 
 func TestGitHubFlowDenialExpiryAndDisabled(t *testing.T) {
 	disabled := withAccounts(t)
-	var providers map[string]bool
+	var providers struct {
+		GitHub bool `json:"github"`
+	}
 	disabled.accountRequest(http.MethodGet, "providers", "", nil, http.StatusOK, &providers)
-	if providers["github"] {
+	if providers.GitHub {
 		t.Fatal("unconfigured GitHub login advertised")
 	}
 	disabled.accountRequest(http.MethodPost, "github/start", "", nil, http.StatusNotFound, nil)

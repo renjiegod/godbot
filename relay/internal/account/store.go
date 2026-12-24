@@ -54,12 +54,29 @@ CREATE TABLE IF NOT EXISTS relay_account_github (
   account_id TEXT NOT NULL UNIQUE REFERENCES relay_accounts(account_id) ON DELETE CASCADE,
   signing_seed BLOB NOT NULL
 );
+CREATE TABLE IF NOT EXISTS relay_account_keys (
+  account_id TEXT PRIMARY KEY REFERENCES relay_accounts(account_id) ON DELETE CASCADE,
+  signing_seed BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS relay_account_identities (
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  account_id TEXT NOT NULL REFERENCES relay_accounts(account_id) ON DELETE CASCADE,
+  username TEXT NOT NULL,
+  email TEXT NOT NULL DEFAULT '',
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  display_name TEXT NOT NULL DEFAULT '',
+  PRIMARY KEY (provider, subject)
+);
+CREATE INDEX IF NOT EXISTS relay_account_identities_account ON relay_account_identities(account_id);
+CREATE INDEX IF NOT EXISTS relay_account_identities_email ON relay_account_identities(email) WHERE email != '' AND email_verified = 1;
 CREATE TABLE IF NOT EXISTS relay_account_devices (
   device_id TEXT PRIMARY KEY,
   account_id TEXT NOT NULL REFERENCES relay_accounts(account_id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   token_hash TEXT NOT NULL UNIQUE,
-  last_seen INTEGER NOT NULL
+  last_seen INTEGER NOT NULL,
+  provider TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS relay_account_devices_account ON relay_account_devices(account_id);
 CREATE TABLE IF NOT EXISTS relay_account_links (
@@ -103,6 +120,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := migrateSchema(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	blobs, temporary, err := openTransferBlobs(path)
 	if err != nil {
 		_ = db.Close()
@@ -127,12 +148,15 @@ type Login struct {
 }
 
 type Session struct {
-	AccountID  string `json:"accountId"`
-	Username   string `json:"username"`
-	DeviceID   string `json:"deviceId"`
-	Token      string `json:"token,omitempty"`
-	AccountKey string `json:"accountKey"`
-	Provider   string `json:"provider,omitempty"`
+	AccountID    string `json:"accountId"`
+	Username     string `json:"username"`
+	DisplayName  string `json:"displayName,omitempty"`
+	Email        string `json:"email,omitempty"`
+	DeviceID     string `json:"deviceId"`
+	Token        string `json:"token,omitempty"`
+	AccountKey   string `json:"accountKey"`
+	Provider     string `json:"provider,omitempty"`
+	ProviderName string `json:"providerName,omitempty"`
 }
 
 type Link struct {
@@ -256,7 +280,7 @@ func createDevice(ctx context.Context, tx *sql.Tx, out Session, name string, now
 	if count >= maxDevices {
 		return ErrLimit
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO relay_account_devices(device_id,account_id,name,token_hash,last_seen) VALUES (?,?,?,?,?)`, out.DeviceID, out.AccountID, name, identity.TokenHash(out.Token), now.UnixMilli())
+	_, err := tx.ExecContext(ctx, `INSERT INTO relay_account_devices(device_id,account_id,name,token_hash,last_seen,provider) VALUES (?,?,?,?,?,?)`, out.DeviceID, out.AccountID, name, identity.TokenHash(out.Token), now.UnixMilli(), out.Provider)
 	return err
 }
 
@@ -287,10 +311,16 @@ func session(ctx context.Context, db queryer, token string) (Session, error) {
 	}
 	var out Session
 	err := db.QueryRowContext(ctx, `SELECT a.account_id, a.username, d.device_id, a.account_key,
-	    CASE WHEN gh.github_id IS NULL THEN '' ELSE 'github' END
+	    CASE
+	      WHEN d.provider != '' THEN d.provider
+	      WHEN gh.github_id IS NOT NULL THEN 'github'
+	      WHEN k.account_id IS NOT NULL THEN COALESCE((SELECT i.provider FROM relay_account_identities i WHERE i.account_id = a.account_id LIMIT 1), 'external')
+	      ELSE ''
+	    END
 	FROM relay_account_devices d
 	JOIN relay_accounts a ON a.account_id = d.account_id
 	LEFT JOIN relay_account_github gh ON gh.account_id = a.account_id
+	LEFT JOIN relay_account_keys k ON k.account_id = a.account_id
 	WHERE d.token_hash = ?`, identity.TokenHash(token)).Scan(&out.AccountID, &out.Username, &out.DeviceID, &out.AccountKey, &out.Provider)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Session{}, ErrUnauthorized

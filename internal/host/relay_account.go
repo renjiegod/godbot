@@ -19,6 +19,7 @@ const defaultAccountRelay = "wss://123.57.160.164/v1/link"
 type relayAccountRequest struct {
 	Action    string `json:"action"`
 	Server    string `json:"server"`
+	Provider  string `json:"provider"`
 	Username  string `json:"username"`
 	Password  string `json:"password"`
 	Name      string `json:"name"`
@@ -43,14 +44,30 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 		if current.Provider == "github" {
 			username = current.Username
 		}
-		return team.Success(map[string]string{"githubUsername": username})
+		return team.Success(map[string]string{
+			"githubUsername": username,
+			"provider":       current.Provider,
+			"providerName":   current.ProviderName,
+			"username":       current.Username,
+			"displayName":    current.DisplayName,
+			"email":          current.Email,
+		})
 	}
 	if req.Action == "providers" {
 		server := req.Server
 		if server == "" {
 			server = r.accountRelay()
 		}
-		return team.Success(map[string]bool{"github": relayaccount.GitHubAvailable(ctx, server)})
+		info, err := relayaccount.Providers(ctx, server)
+		if err != nil {
+			return team.Success(relayaccount.ProvidersInfo{
+				GitHub:           false,
+				PasswordLogin:    true,
+				PasswordRegister: true,
+				Providers:        []relayaccount.ProviderInfo{},
+			})
+		}
+		return team.Success(info)
 	}
 	r.relayAccountMu.Lock()
 	defer r.relayAccountMu.Unlock()
@@ -67,17 +84,21 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 			return team.Failure("bot/refused", err.Error())
 		}
 		current, warning = session, r.applyRelayAccount(session)
-	case "github-start":
+	case "github-start", "oauth-start":
 		if req.Server == "" {
 			req.Server = r.accountRelay()
 		}
-		start, err := r.relayAccount.BeginGitHub(ctx, req.Server, accountDeviceName(req.Name))
+		provider := req.Provider
+		if req.Action == "github-start" || provider == "" {
+			provider = "github"
+		}
+		start, err := r.relayAccount.BeginOAuth(ctx, req.Server, provider, accountDeviceName(req.Name))
 		if err != nil {
 			return team.Failure("bot/refused", err.Error())
 		}
 		return team.Success(start)
-	case "github-complete":
-		session, err := r.relayAccount.CompleteGitHub(ctx, req.FlowToken)
+	case "github-complete", "oauth-complete":
+		session, err := r.relayAccount.CompleteOAuth(ctx, req.FlowToken)
 		if err != nil {
 			return team.Failure("bot/refused", err.Error())
 		}
@@ -85,8 +106,8 @@ func (r *Runtime) accountRPC(ctx context.Context, args json.RawMessage) team.Rep
 			return team.Success(map[string]bool{"pending": true})
 		}
 		current, warning = session, r.applyRelayAccount(session)
-	case "github-cancel":
-		if err := r.relayAccount.CancelGitHub(ctx, req.FlowToken); err != nil {
+	case "github-cancel", "oauth-cancel":
+		if err := r.relayAccount.CancelOAuth(ctx, req.FlowToken); err != nil {
 			return team.Failure("bot/refused", err.Error())
 		}
 		return team.Success(map[string]bool{"cancelled": true})
@@ -176,6 +197,15 @@ func (r *Runtime) accountView(ctx context.Context, session relayaccount.Session,
 	view["server"], view["username"], view["deviceId"] = session.Server, session.Username, session.DeviceID
 	if session.Provider != "" {
 		view["provider"] = session.Provider
+	}
+	if session.ProviderName != "" {
+		view["providerName"] = session.ProviderName
+	}
+	if session.DisplayName != "" {
+		view["displayName"] = session.DisplayName
+	}
+	if session.Email != "" {
+		view["email"] = session.Email
 	}
 	devices, err := session.Devices(ctx)
 	if err != nil {

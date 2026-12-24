@@ -47,8 +47,9 @@ const (
 )
 
 var (
-	usernamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)
-	wireEncoding    = base64.RawURLEncoding.Strict()
+	usernamePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{2,63}$`)
+	providerIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+	wireEncoding      = base64.RawURLEncoding.Strict()
 	client          = &http.Client{Timeout: 10 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
 		return http.ErrUseLastResponse
 	}}
@@ -76,14 +77,17 @@ type Credentials struct {
 }
 
 type Session struct {
-	AccountID  string                 `json:"accountId"`
-	Username   string                 `json:"username"`
-	DeviceID   string                 `json:"deviceId"`
-	Token      string                 `json:"token"`
-	AccountKey string                 `json:"accountKey"`
-	Provider   string                 `json:"provider,omitempty"`
-	Server     string                 `json:"server"`
-	Links      map[string]Credentials `json:"links,omitempty"`
+	AccountID    string                 `json:"accountId"`
+	Username     string                 `json:"username"`
+	DisplayName  string                 `json:"displayName,omitempty"`
+	Email        string                 `json:"email,omitempty"`
+	DeviceID     string                 `json:"deviceId"`
+	Token        string                 `json:"token"`
+	AccountKey   string                 `json:"accountKey"`
+	Provider     string                 `json:"provider,omitempty"`
+	ProviderName string                 `json:"providerName,omitempty"`
+	Server       string                 `json:"server"`
+	Links        map[string]Credentials `json:"links,omitempty"`
 }
 
 // Realm identifies the authenticated account independently of a device login.
@@ -96,7 +100,7 @@ type Manager struct {
 	mu      sync.Mutex
 	dir     string
 	session Session
-	github  *gitHubFlow
+	oauth   *oauthFlow
 }
 
 func New(dir string) (*Manager, error) {
@@ -174,11 +178,14 @@ func validID(id string) bool {
 }
 
 func (s Session) validUsername() bool {
-	switch s.Provider {
-	case "":
+	switch {
+	case s.Provider == "":
 		return usernamePattern.MatchString(s.Username)
-	case "github":
+	case s.Provider == "github":
 		return githubLoginPattern.MatchString(s.Username)
+	case providerIDPattern.MatchString(s.Provider):
+		return len(s.Username) > 0 && len(s.Username) <= 128 &&
+			utf8.ValidString(s.Username) && !strings.ContainsFunc(s.Username, unicode.IsControl)
 	default:
 		return false
 	}

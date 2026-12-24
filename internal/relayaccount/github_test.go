@@ -91,7 +91,7 @@ func TestGitHubPersistsTheOriginatingDevice(t *testing.T) {
 		t.Fatalf("approval-pending sign-in completed early: %v", err)
 	}
 	close(approved)
-	manager.github.nextPoll = time.Time{}
+	manager.oauth.nextPoll = time.Time{}
 	completed, err := manager.CompleteGitHub(t.Context(), flow.FlowToken)
 	if err != nil || completed.DeviceID != session.DeviceID {
 		t.Fatalf("approved sign-in failed: %v", err)

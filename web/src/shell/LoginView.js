@@ -91,26 +91,27 @@ function PasswordLogin({ onAuthenticated }) {
       busy ? '正在登录…' : '登录'))
 }
 
-function stopGitHub(flow, cancel) {
+function stopOAuth(flow, cancel) {
   if (!flow) return
   flow.controller.abort()
   clearTimeout(flow.timer)
   flow.popup.close()
-  if (cancel && flow.token) void accountLogin('github-cancel', { flowToken: flow.token }).catch(() => {})
+  if (cancel && flow.token) void accountLogin('oauth-cancel', { flowToken: flow.token }).catch(() => {})
 }
 
-function GitHubLogin({ onAuthenticated }) {
+function OAuthLogin({ provider, providerName, onAuthenticated }) {
   const active = useRef(null)
   const [busy, setBusy] = useState(false)
   const [url, setURL] = useState('')
   const [error, setError] = useState('')
+  const label = providerName || (provider === 'github' ? 'GitHub' : provider || 'SSO')
 
-  useEffect(() => () => stopGitHub(active.current, true), [])
+  useEffect(() => () => stopOAuth(active.current, true), [])
 
   function finish(flow, error = '', authenticated = false) {
     if (!flow || active.current !== flow || flow.controller.signal.aborted) return
     active.current = null
-    stopGitHub(flow, !authenticated)
+    stopOAuth(flow, !authenticated)
     setBusy(false)
     setURL('')
     setError(error)
@@ -119,11 +120,11 @@ function GitHubLogin({ onAuthenticated }) {
 
   async function poll(flow) {
     if (Date.now() >= flow.deadline) {
-      finish(flow, 'GitHub 登录已过期，请重试。')
+      finish(flow, `${label} 登录已过期，请重试。`)
       return
     }
     try {
-      const result = await accountLogin('github-complete', { flowToken: flow.token }, flow.controller.signal)
+      const result = await accountLogin('oauth-complete', { flowToken: flow.token }, flow.controller.signal)
       if (flow.controller.signal.aborted) return
       if (result?.pending) {
         flow.timer = setTimeout(() => void poll(flow), flow.interval)
@@ -142,7 +143,7 @@ function GitHubLogin({ onAuthenticated }) {
     setBusy(true)
     setError('')
     try {
-      const result = await accountLogin('github-start', {}, flow.controller.signal)
+      const result = await accountLogin('oauth-start', {}, flow.controller.signal)
       if (flow.controller.signal.aborted) return
       flow.token = result.flowToken
       flow.interval = result.pollAfterMs
@@ -157,10 +158,10 @@ function GitHubLogin({ onAuthenticated }) {
 
   return h('div', { className: 'gb-login-form' },
     busy ? h('div', { className: 'gb-login-actions' },
-      url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, '打开 GitHub 登录')
-        : h('span', { role: 'status' }, '正在连接 GitHub…'),
+      url ? h('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, `打开 ${label} 登录`)
+        : h('span', { role: 'status' }, `正在连接 ${label}…`),
       h('button', { type: 'button', onClick: () => finish(active.current) }, '取消'))
-      : h('button', { type: 'button', className: 'gb-login-submit', onClick: start }, '使用 GitHub 登录'),
+      : h('button', { type: 'button', className: 'gb-login-submit', onClick: start }, `使用 ${label} 登录`),
     error && h('div', { className: 'gb-login-error', role: 'alert' }, error))
 }
 
@@ -196,6 +197,8 @@ export function LoginView({ onAuthenticated, initialError = '' }) {
       account?.provider === '' && account.canLink && h('p', { className: 'gb-login-desc' },
         '在宿主电脑运行 ', h('code', null, 'godbot open'), ' 打开工作台。首次登录后，可在「远程访问」中关联 Godbot 账号。'),
       account?.provider === 'password' && h(PasswordLogin, { onAuthenticated }),
-      account?.provider === 'github' && h(GitHubLogin, { onAuthenticated }),
+      account?.provider && account.provider !== 'password' && h(OAuthLogin, {
+        provider: account.provider, providerName: account.providerName, onAuthenticated,
+      }),
       h(LinkLogin, { onAuthenticated })))
 }

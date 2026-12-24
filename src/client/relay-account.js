@@ -59,21 +59,43 @@ export function useGitHubAccountAvatar(enabled) {
 
 const button = (label, onClick, props) => h('button', { type: 'button', onClick, ...props }, label)
 
-function githubAuthorizationURL(value) {
+function oauthAuthorizationURL(value, provider) {
   try {
     const url = new URL(value)
-    if (url.origin === 'https://github.com' && url.pathname === '/login/oauth/authorize' &&
-        !url.username && !url.password && !url.hash) return url.href
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.hash) return ''
+    if (provider?.authorizeOrigin && url.origin !== provider.authorizeOrigin) return ''
+    if (provider?.authorizePath && url.pathname !== provider.authorizePath) return ''
+    return url.href
   } catch {}
   return ''
 }
 
-function closeGithubFlow(flow, cancel) {
+function normalizeProviders(server, result) {
+  const list = Array.isArray(result?.providers)
+    ? result.providers.filter(p => p && typeof p.id === 'string' && typeof p.name === 'string')
+    : []
+  if (!list.length && result?.github === true) {
+    list.push({
+      id: 'github', type: 'github', name: 'GitHub',
+      authorizeOrigin: 'https://github.com', authorizePath: '/login/oauth/authorize',
+    })
+  }
+  return {
+    server,
+    github: result?.github === true || list.some(p => p.id === 'github'),
+    passwordLogin: result?.passwordLogin !== false,
+    passwordRegister: result?.passwordLogin !== false && result?.passwordRegister !== false,
+    requireAccount: result?.requireAccount === true,
+    providers: list,
+  }
+}
+
+function closeOAuthFlow(flow, cancel) {
   if (!flow) return
   flow.controller.abort()
   clearTimeout(flow.timer)
   try { flow.window.close() } catch {}
-  if (cancel && flow.token) void request('github-cancel', { flowToken: flow.token }).catch(() => {})
+  if (cancel && flow.token) void request('oauth-cancel', { flowToken: flow.token }).catch(() => {})
 }
 
 function Devices({ account, busy, onRename, onRevoke }) {
@@ -140,20 +162,28 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
   const [loadError, setLoadError] = useState('')
   const [revision, setRevision] = useState(0)
   const [providers, setProviders] = useState(null)
+  const [activeProvider, setActiveProvider] = useState(null)
   const [authorizationURL, setAuthorizationURL] = useState('')
   const operation = useRef(null)
-  const githubFlow = useRef(null)
+  const oauthFlow = useRef(null)
   const read = useRef(null)
   const signedIn = !!account?.username
   const server = editingServer ?? (account?.server || initialServer)
   const serverAddress = server.trim()
   const accountReady = !!account
-  const githubAvailable = providers?.server === serverAddress && providers.github
+  const matchedProviders = providers?.server === serverAddress ? providers : null
+  const externalProviders = matchedProviders?.providers ?? []
+  const allowPasswordLogin = matchedProviders ? matchedProviders.passwordLogin : true
+  const allowPasswordRegister = matchedProviders ? matchedProviders.passwordRegister : true
 
   useEffect(() => () => {
     operation.current?.abort()
-    closeGithubFlow(githubFlow.current, true)
+    closeOAuthFlow(oauthFlow.current, true)
   }, [])
+
+  useEffect(() => {
+    if (!allowPasswordRegister && registering) setRegistering(false)
+  }, [allowPasswordRegister, registering])
 
   useEffect(() => {
     if (!accountReady || signedIn || !serverAddress) return
@@ -161,9 +191,9 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
     const timer = setTimeout(async () => {
       try {
         const result = await request('providers', { server: serverAddress }, controller.signal)
-        if (!controller.signal.aborted) setProviders({ server: serverAddress, github: result?.github === true })
+        if (!controller.signal.aborted) setProviders(normalizeProviders(serverAddress, result))
       } catch {
-        if (!controller.signal.aborted) setProviders({ server: serverAddress, github: false })
+        if (!controller.signal.aborted) setProviders(normalizeProviders(serverAddress, null))
       }
     }, 300)
     return () => { controller.abort(); clearTimeout(timer) }
@@ -191,7 +221,7 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
   }, [signedIn, busy, revision])
 
   async function mutate(action, fields) {
-    if (operation.current || githubFlow.current) return false
+    if (operation.current || oauthFlow.current) return false
     const controller = new AbortController()
     operation.current = controller
     read.current?.abort()
@@ -214,11 +244,12 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
     }
   }
 
-  function finishGithub(flow, result, failure) {
-    if (!flow || githubFlow.current !== flow || flow.controller.signal.aborted) return
-    githubFlow.current = null
-    closeGithubFlow(flow, !result)
+  function finishOAuth(flow, result, failure) {
+    if (!flow || oauthFlow.current !== flow || flow.controller.signal.aborted) return
+    oauthFlow.current = null
+    closeOAuthFlow(flow, !result)
     setAuthorizationURL('')
+    setActiveProvider(null)
     setBusy('')
     if (failure) setError(failure.message)
     if (result) {
@@ -229,61 +260,70 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
     }
   }
 
-  async function pollGithub(flow) {
+  async function pollOAuth(flow) {
     if (flow.controller.signal.aborted) return
     if (Date.now() >= flow.deadline) {
-      finishGithub(flow, null, new Error(t('GitHub sign-in expired. Try again.')))
+      finishOAuth(flow, null, new Error(flow.provider.id === 'github'
+        ? t('GitHub sign-in expired. Try again.')
+        : t('Sign-in expired. Try again.')))
       return
     }
     try {
-      const result = await request('github-complete', { flowToken: flow.token }, flow.controller.signal)
+      const result = await request('oauth-complete', { flowToken: flow.token }, flow.controller.signal)
       if (flow.controller.signal.aborted) return
       if (result?.pending === true) {
-        flow.timer = setTimeout(() => void pollGithub(flow), flow.interval)
+        flow.timer = setTimeout(() => void pollOAuth(flow), flow.interval)
         return
       }
-      if (result?.provider !== 'github' || !result.username) throw new Error(t('Could not finish signing in with GitHub.'))
-      finishGithub(flow, result)
+      if (!result?.provider || !result.username) {
+        throw new Error(t('Could not finish signing in.'))
+      }
+      finishOAuth(flow, result)
     } catch (failure) {
-      finishGithub(flow, null, failure)
+      finishOAuth(flow, null, failure)
     }
   }
 
-  async function startGithub() {
-    if (!githubAvailable || operation.current || githubFlow.current) return
-    const flow = { controller: new AbortController(), window: reserveWindow() }
-    githubFlow.current = flow
+  async function startOAuth(provider) {
+    if (!provider || operation.current || oauthFlow.current) return
+    const flow = { controller: new AbortController(), window: reserveWindow(), provider }
+    oauthFlow.current = flow
     read.current?.abort()
-    setBusy('github')
+    setActiveProvider(provider)
+    setBusy('oauth')
     setError('')
     try {
-      const result = await request('github-start', { server: serverAddress }, flow.controller.signal)
+      const result = await request('oauth-start', { server: serverAddress, provider: provider.id }, flow.controller.signal)
       if (flow.controller.signal.aborted) return
       flow.token = result?.flowToken
-      const url = githubAuthorizationURL(result?.authorizationURL)
+      const url = oauthAuthorizationURL(result?.authorizationURL, provider)
       if (!flow.token || !url || !Number.isFinite(result.expiresInMs) || result.expiresInMs <= 0) {
-        throw new Error(t('Could not start signing in with GitHub.'))
+        throw new Error(t('Could not start signing in.'))
       }
       flow.deadline = Date.now() + result.expiresInMs
       flow.interval = Math.max(500, result.pollAfterMs || 1000)
       setAuthorizationURL(url)
-      // If the browser blocked the popup, the panel keeps this same URL as a link.
       try { flow.window.go(url) } catch {}
-      flow.timer = setTimeout(() => void pollGithub(flow), flow.interval)
+      flow.timer = setTimeout(() => void pollOAuth(flow), flow.interval)
     } catch (failure) {
-      finishGithub(flow, null, failure)
+      finishOAuth(flow, null, failure)
     }
   }
 
   const submit = event => {
     event.preventDefault()
-    if (operation.current) return
+    if (operation.current || !allowPasswordLogin) return
     const passwordInput = event.currentTarget.elements.namedItem('password')
     const password = passwordInput.value
     if (!server.trim() || !username.trim() || !password) return
     passwordInput.value = ''
-    void mutate(registering ? 'register' : 'login', { server: server.trim(), username: username.trim(), password })
+    const action = registering && allowPasswordRegister ? 'register' : 'login'
+    void mutate(action, { server: server.trim(), username: username.trim(), password })
   }
+
+  const signedInLabel = account?.provider === 'github'
+    ? '@' + account.username
+    : [account?.displayName || account?.username, account?.providerName || account?.provider].filter(Boolean).join(' · ')
 
   return h('section', { className: 'gb-account', 'aria-label': t('Relay account'), 'aria-busy': !!busy },
     h('style', null, style),
@@ -296,7 +336,8 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
           h('span', { className: 'gb-account-badge' },
             account.provider === 'github' ? h(GitHubMark) : h(Icon, { name: 'globe', size: 16 })),
           h('div', { className: 'gb-account-identity' },
-            h('strong', null, account.provider === 'github' ? '@' + account.username : account.username),
+            h('strong', null, signedInLabel),
+            account.email && account.email !== account.username && h('span', { className: 'gb-account-hint' }, account.email),
             h('span', { className: 'gb-account-hint gb-account-server' }, account.server))),
         h(Devices, {
           key: account.deviceId, account, busy: !!busy,
@@ -310,32 +351,36 @@ export function RelayAccountPanel({ initialServer = '', onChanged }) {
               type: 'url', value: server, placeholder: 'wss://relay.example.org/v1/link', required: true, spellCheck: false,
               disabled: !!busy, onChange: event => setEditingServer(event.target.value),
             })),
-            (githubAvailable || busy === 'github') && h('div', { className: 'gb-account-github' },
-              busy === 'github' ? h(Fragment, null,
+            (externalProviders.length > 0 || busy === 'oauth') && h('div', { className: 'gb-account-github' },
+              busy === 'oauth' ? h(Fragment, null,
                 h('p', { role: 'status', className: 'gb-account-hint' }, t('Finish signing in in your browser.')),
                 h('div', { className: 'gb-account-actions' },
                   authorizationURL && h('a', {
                     href: authorizationURL, target: '_blank', rel: 'noopener noreferrer',
-                  }, t('Open GitHub sign-in')),
-                  button(t('Cancel'), () => finishGithub(githubFlow.current, null)))) :
-                button(h(Fragment, null, h(GitHubMark), t('Sign in with GitHub')), () => void startGithub(), {
-                  className: 'gb-account-github-button', disabled: !!busy,
-                })),
-            h('label', null, t('Username'), h('input', {
-              type: 'text', value: username, autoComplete: 'username', required: true, spellCheck: false, autoCapitalize: 'none',
-              disabled: !!busy, onChange: event => setUsername(event.target.value),
-            })),
-            h('label', null, t('Password'), h('input', {
-              key: registering ? 'new' : 'current', type: 'password', name: 'password', required: true,
-              autoComplete: registering ? 'new-password' : 'current-password', disabled: !!busy,
-            })),
-            h('div', { className: 'gb-account-actions' },
-              h('button', { type: 'submit', className: 'gb-account-primary', disabled: !!busy },
-                t(registering ? 'Create account' : 'Sign in')),
-              button(t(registering ? 'Use an existing account' : 'Create an account'), () => {
-                setRegistering(value => !value)
-                setError('')
-              }, { disabled: !!busy }))))
+                  }, activeProvider?.id === 'github' ? t('Open GitHub sign-in') : t('Open {name} sign-in', { name: activeProvider?.name || 'SSO' })),
+                  button(t('Cancel'), () => finishOAuth(oauthFlow.current, null)))) :
+                externalProviders.map(provider => button(
+                  h(Fragment, null,
+                    provider.type === 'github' ? h(GitHubMark) : h(Icon, { name: 'globe', size: 16 }),
+                    provider.id === 'github' ? t('Sign in with GitHub') : t('Sign in with {name}', { name: provider.name })),
+                  () => void startOAuth(provider),
+                  { key: provider.id, className: 'gb-account-github-button', disabled: !!busy }))),
+            allowPasswordLogin && h(Fragment, null,
+              h('label', null, t('Username'), h('input', {
+                type: 'text', value: username, autoComplete: 'username', required: true, spellCheck: false, autoCapitalize: 'none',
+                disabled: !!busy, onChange: event => setUsername(event.target.value),
+              })),
+              h('label', null, t('Password'), h('input', {
+                key: registering ? 'new' : 'current', type: 'password', name: 'password', required: true,
+                autoComplete: registering ? 'new-password' : 'current-password', disabled: !!busy,
+              })),
+              h('div', { className: 'gb-account-actions' },
+                h('button', { type: 'submit', className: 'gb-account-primary', disabled: !!busy },
+                  t(registering && allowPasswordRegister ? 'Create account' : 'Sign in')),
+                allowPasswordRegister && button(t(registering ? 'Use an existing account' : 'Create an account'), () => {
+                  setRegistering(value => !value)
+                  setError('')
+                }, { disabled: !!busy })))))
           : !loadError && h('p', { role: 'status', className: 'gb-account-hint' }, t('Connecting…')),
       (error || loadError || account?.error) && h('p', { role: 'alert', className: 'gb-account-error' },
         error || loadError || hostText(account.error)),

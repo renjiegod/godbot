@@ -14,6 +14,7 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/renjiegod/godbot/relay/internal/account"
+	"github.com/renjiegod/godbot/relay/internal/authlogin"
 	"github.com/renjiegod/godbot/relay/internal/clock"
 	"github.com/renjiegod/godbot/relay/internal/frame"
 	"github.com/renjiegod/godbot/relay/internal/githublogin"
@@ -41,11 +42,12 @@ const (
 
 // Defaults of the configurable limits.
 const (
-	DefaultMaxSockets           = 1024
-	DefaultMaxLinks             = 1024
-	DefaultMaxSocketsPerAddress = 256
-	DefaultMaxNewDevicesPerHour = 20
-	DefaultMaxBytesPerHour      = 512 << 20
+	DefaultMaxSockets               = 1024
+	DefaultMaxLinks                 = 1024
+	DefaultMaxSocketsPerAddress     = 256
+	DefaultMaxNewDevicesPerHour     = 20
+	DefaultMaxBytesPerHour          = 512 << 20
+	DefaultAccountRequestsPerMinute = 600
 )
 
 // Error codes the gateway sends.
@@ -69,15 +71,21 @@ const (
 
 // Options configures a Gateway. Zero limits take the defaults above.
 type Options struct {
-	Store                *store.Store
-	Accounts             *account.Store
-	GitHub               *githublogin.Provider
-	ServerVersion        string
-	MaxSockets           int
-	MaxLinks             int
-	MaxSocketsPerAddress int
-	MaxNewDevicesPerHour int
-	MaxBytesPerHour      int64
+	Store                    *store.Store
+	Accounts                 *account.Store
+	GitHub                   *githublogin.Provider
+	AuthProviders            *authlogin.Registry
+	DisablePasswordLogin     bool
+	DisablePasswordRegister  bool
+	RequireAccount           bool
+	AccountRequestsPerMinute int
+	MaxBytesPerHourPerAccount int64
+	ServerVersion            string
+	MaxSockets               int
+	MaxLinks                 int
+	MaxSocketsPerAddress     int
+	MaxNewDevicesPerHour     int
+	MaxBytesPerHour          int64
 	// TrustProxy takes the client address from the last X-Forwarded-For entry.
 	TrustProxy bool
 	// DeviceTTL forgets devices not seen for this long (0 keeps them).
@@ -147,7 +155,7 @@ type Gateway struct {
 	pushPair      *limit.Windows
 	pushHost      *limit.Windows
 	accountLimits accountLimits
-	githubFlows   githubFlows
+	authFlows     authFlows
 	lastPrune     time.Time
 	pruned        bool
 	heartbeat     clock.Timer
@@ -185,6 +193,17 @@ func New(opts Options) *Gateway {
 	}
 	if opts.MaxBytesPerHour <= 0 {
 		opts.MaxBytesPerHour = DefaultMaxBytesPerHour
+	}
+	if opts.MaxBytesPerHourPerAccount <= 0 {
+		opts.MaxBytesPerHourPerAccount = opts.MaxBytesPerHour
+	}
+	if opts.AccountRequestsPerMinute <= 0 {
+		opts.AccountRequestsPerMinute = DefaultAccountRequestsPerMinute
+	}
+	if opts.AuthProviders == nil && opts.GitHub != nil {
+		if reg, err := authlogin.NewRegistry(nil, opts.GitHub, nil); err == nil {
+			opts.AuthProviders = reg
+		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	g := &Gateway{

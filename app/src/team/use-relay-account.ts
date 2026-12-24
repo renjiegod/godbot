@@ -3,9 +3,9 @@ import { AppState, Linking, Platform } from 'react-native'
 import type { RelayAccountDevice } from '../../godbot/link/index.ts'
 import { clearAccount, loadAccount, saveAccount } from '../store.ts'
 import {
-  accountError, accountStatus, cancelRelayGitHub, completeRelayGitHub, githubLoginError, listRelayDevices,
-  revokeRelayDevice, signInToRelay, startRelayGitHub,
-  type PendingGitHubLogin, type RelayAccountSession, type RelayCredentials,
+  accountError, accountStatus, cancelRelayOAuth, completeRelayOAuth, listRelayDevices, oauthLoginError,
+  revokeRelayDevice, signInToRelay, startRelayOAuth,
+  type PendingOAuthLogin, type RelayAccountSession, type RelayAuthProvider, type RelayCredentials,
 } from './relay-account.ts'
 import { TransferClient, TransferError } from './transfers.ts'
 
@@ -43,8 +43,8 @@ export function useRelayAccount(enabled: boolean) {
   const [ready, setReady] = useState(!enabled)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [githubAuthorization, setGitHubAuthorization] = useState<{ url: string | null } | null>(null)
-  const githubLogin = useRef<AbortController | null>(null)
+  const [oauthAuthorization, setOAuthAuthorization] = useState<{ providerName: string; url: string | null } | null>(null)
+  const oauthLogin = useRef<AbortController | null>(null)
   const activeSession = useRef<RelayAccountSession | null>(null)
   const inFlight = useRef<Promise<void> | null>(null)
   const buttonInFlight = useRef(false)
@@ -64,7 +64,7 @@ export function useRelayAccount(enabled: boolean) {
     return () => { live = false }
   }, [enabled, setCurrent])
 
-  useEffect(() => () => githubLogin.current?.abort(), [])
+  useEffect(() => () => oauthLogin.current?.abort(), [])
 
   const forget = useCallback(async (current: RelayAccountSession) => {
     await clearAccount(current.deviceId)
@@ -166,28 +166,28 @@ export function useRelayAccount(enabled: boolean) {
     await readAfterLogin(signedIn)
   }, null)
 
-  const loginWithGitHub = (server: string) => {
+  const loginWithProvider = (server: string, provider: RelayAuthProvider) => {
     if (buttonInFlight.current || activeSession.current) return
     const controller = new AbortController()
-    githubLogin.current = controller
-    setGitHubAuthorization({ url: null })
+    oauthLogin.current = controller
+    setOAuthAuthorization({ providerName: provider.name, url: null })
     void operate(async () => {
       const { signal } = controller
-      let flow: PendingGitHubLogin | undefined
+      let flow: PendingOAuthLogin | undefined
       let saved = false
       try {
-        flow = await startRelayGitHub(server, phoneName(), signal)
+        flow = await startRelayOAuth(server, provider, phoneName(), signal)
         if (signal.aborted) return
-        setGitHubAuthorization({ url: flow.authorizationURL })
-        await Linking.openURL(flow.authorizationURL).catch(() => { throw new Error('Could not open GitHub in your browser.') })
+        setOAuthAuthorization({ providerName: provider.name, url: flow.authorizationURL })
+        await Linking.openURL(flow.authorizationURL).catch(() => { throw new Error(`Could not open ${provider.name} in your browser.`) })
 
         while (!signal.aborted) {
           const remaining = flow.expiresAt - Date.now()
-          if (remaining <= 0) throw new Error('GitHub sign-in expired. Try again.')
+          if (remaining <= 0) throw new Error('Sign-in expired. Try again.')
           await waitForGitHubPoll(Math.min(flow.pollAfterMs, remaining), signal)
           if (signal.aborted) return
-          if (Date.now() >= flow.expiresAt) throw new Error('GitHub sign-in expired. Try again.')
-          const signedIn = await completeRelayGitHub(flow, signal)
+          if (Date.now() >= flow.expiresAt) throw new Error('Sign-in expired. Try again.')
+          const signedIn = await completeRelayOAuth(flow, signal)
           if (signedIn) {
             saved = await persistLogin(signedIn, signal)
             if (saved) await readAfterLogin(signedIn)
@@ -195,21 +195,26 @@ export function useRelayAccount(enabled: boolean) {
           }
         }
       } catch (failure) {
-        if (!signal.aborted) throw new Error(githubLoginError(failure))
+        if (!signal.aborted) throw new Error(oauthLoginError(failure))
       } finally {
-        if (!saved && flow) void cancelRelayGitHub(flow).catch(() => {})
-        githubLogin.current = null
-        setGitHubAuthorization(null)
+        if (!saved && flow) void cancelRelayOAuth(flow).catch(() => {})
+        oauthLogin.current = null
+        setOAuthAuthorization(null)
       }
     }, null)
   }
 
-  const reopenGitHub = () => {
-    if (!githubAuthorization?.url || githubLogin.current?.signal.aborted) return
-    void Linking.openURL(githubAuthorization.url).catch(() => setError('Could not open GitHub in your browser.'))
+  const loginWithGitHub = (server: string) => loginWithProvider(server, {
+    id: 'github', type: 'github', name: 'GitHub',
+    authorizeOrigin: 'https://github.com', authorizePath: '/login/oauth/authorize',
+  })
+
+  const reopenOAuth = () => {
+    if (!oauthAuthorization?.url || oauthLogin.current?.signal.aborted) return
+    void Linking.openURL(oauthAuthorization.url).catch(() => setError(`Could not open ${oauthAuthorization.providerName} in your browser.`))
   }
 
-  const cancelGitHub = useCallback(() => { githubLogin.current?.abort() }, [])
+  const cancelOAuth = useCallback(() => { oauthLogin.current?.abort() }, [])
 
   const revoke = (id: string) => {
     if (!session) return
@@ -235,5 +240,10 @@ export function useRelayAccount(enabled: boolean) {
     }, session)
   }
 
-  return { session, devices, ready, busy, error, login, loginWithGitHub, githubAuthorization, reopenGitHub, cancelGitHub, refresh, revoke, signOut }
+  return {
+    session, devices, ready, busy, error, login, loginWithProvider, loginWithGitHub,
+    oauthAuthorization, reopenOAuth, cancelOAuth,
+    githubAuthorization: oauthAuthorization, reopenGitHub: reopenOAuth, cancelGitHub: cancelOAuth,
+    refresh, revoke, signOut,
+  }
 }

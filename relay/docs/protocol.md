@@ -251,13 +251,36 @@ WebRTC 输入通道名为 `godbot-input-v1`，使用可靠有序传输。每个 
 - 同账号连接使用 `connect.request {hostDeviceId, account:true}`。只有同属一个账号的已认证端点才可连接，且 `team-client` 或 `workbench-client` 仅连 `team-host`，`computer-client` 仅连 `computer-host`。账号端点对未带 `account:true` 的请求也返回 `HOST_OFFLINE`。原手动配对连接仍通过独立的 link v1 端点接入。
 - 在这一建链里，服务端仅向目标补充 `connect.incoming.account:{deviceId,kind,signature}`，其中 `deviceId` 是发起端的登录设备 ID，`signature` 证明同时出现在 `connect.incoming` 里的发起端链路身份。目标用本地账号公钥校验完整签名消息，并在 Noise IK 握手中验证对方实际持有签名绑定的 X25519 密钥后，只授予该链路类型允许的操作。账号链路不交换配对码，不将成员授权写入手动配对记录。未协商该能力时不发起账号建链，也不把账号建链静默回退为手动配对。
 
-### GitHub 登录
+### GitHub 登录与通用多身份提供商（OAuth2 / OIDC）
 
-- `GET /v1/account/providers` 返回 `{github:boolean}`。GitHub 登录由中继运营者为该中继注册 OAuth App 后启用。GitHub 的不可变数字用户 ID 决定账号归属。响应中的 `username` 只用于显示 GitHub 登录名。同名的密码账号独立保留。
-- `POST /v1/account/github/start` 接受 `{name,links:[{deviceId,identityKey,accessToken,kind,role}]}`，返回 `{flowToken,authorizationURL,expiresInMs,pollAfterMs}`。客户端在系统浏览器中打开授权地址，并妥善保管只用于轮询的随机 `flowToken`。预声明的身份、角色与长度限制沿用设备目录接口。客户端生成及保存 Noise 私钥。
-- GitHub 重定向到运营者固定配置的 HTTPS `GET /v1/account/github/callback`。中继核销一次性 `state`，以 PKCE S256 验证对应授权码，并从 GitHub `/user` 读取身份。浏览器回调只展示静态结果页。中继以无额外权限的 OAuth 登录读取 GitHub 身份，身份读取完成后丢弃 GitHub token。
-- 客户端以 `POST /v1/account/github/complete` 提交 `{flowToken}`，在等待时获得 HTTP 200 `{status:"pending"}`。授权完成后首次轮询原子创建登录设备并绑定开始时声明的身份，随后返回 HTTP 200 `{status:"complete",session:{accountId,username,deviceId,token,accountKey,provider:"github"}}`。同一个流程在过期前重试会读回原会话。客户端按 `pollAfterMs` 轮询，流程在 `expiresInMs` 后失效。取消时 `DELETE /v1/account/github/flow` 携带 `Authorization: Bearer <flowToken>`，返回 204 并撤销此流程可能已创建的登录设备。客户端保存会话成功后结束轮询，退出登录改用设备撤销接口。常见失败为 `GITHUB_FLOW_EXPIRED`（404）、`GITHUB_DENIED`（403）、`GITHUB_UNAVAILABLE`（502）和 `RATE_LIMITED`（429）。
-- GitHub 登录的设备成员资格由中继背书。中继为该账号保存专用签名密钥，并在每次 GitHub 授权通过后为预声明的链路身份签名。客户端保存 `accountKey` 并按现有校验核对同账号设备。GitHub 设备 token 无权追加链路绑定。业务数据继续只在端点间通过 Noise IK 加密。密码账号继续使用客户端独立生成的签名密钥。
+- `GET /v1/account/providers` 返回当前中继启用的登录方式与企业账号策略：
+  ```json
+  {
+    "github": true,
+    "passwordLogin": true,
+    "passwordRegister": true,
+    "requireAccount": false,
+    "providers": [
+      {
+        "id": "github",
+        "type": "github",
+        "name": "GitHub",
+        "authorizeOrigin": "https://github.com",
+        "authorizePath": "/login/oauth/authorize"
+      }
+    ]
+  }
+  ```
+  其中 `github` 字段为兼容旧客户端保留；`passwordLogin` 与 `passwordRegister` 控制密码登录与自助注册（关闭后 `POST /v1/account/login` 或 `/register` 分别返回 403 `PASSWORD_LOGIN_DISABLED` / `PASSWORD_REGISTER_DISABLED`）；`requireAccount` 为 `true` 时，中继拒绝未通过 `account.devices.v1` 认证的匿名/传统二维码 `hello` 连接（返回 `AUTH_REQUIRED`）。
+- 通用第三方登录使用 `/v1/account/auth/<provider>/...` 路由（`<provider>` 匹配 `[a-z0-9][a-z0-9_-]{0,31}`），支持 `oidc`（标准 OpenID Connect + PKCE/JWKS）、`github`（含 GitHub Enterprise Server）、`google`、`feishu`（飞书/Lark）、`wecom`（企业微信）与 `dingtalk`（钉钉）：
+  - `POST /v1/account/auth/<provider>/start` 接受 `{name,links:[{deviceId,identityKey,accessToken,kind,role}]}`，返回 `{flowToken,authorizationURL,expiresInMs,pollAfterMs}`。客户端在系统浏览器中打开授权地址，校验 `authorizationURL` 须为 HTTPS 且匹配中继在 `providers` 中声明的 `authorizeOrigin`（不含凭据与 fragment），并妥善保管只用于轮询的随机 `flowToken`。客户端生成及保存 Noise 私钥。
+  - 身份提供商重定向到中继配置的 HTTPS `GET /v1/account/auth/<provider>/callback`。中继核销一次性 `state`，以 PKCE S256（或对应提供商协议）换取令牌并校验身份（含可选的 `allowedDomains` / `allowedOrgs` / `allowedGroups` 企业准入策略），身份读取完成后丢弃上游令牌。浏览器回调只展示静态结果页。
+  - 客户端以 `POST /v1/account/auth/<provider>/complete` 提交 `{flowToken}`，等待时返回 HTTP 200 `{status:"pending"}`。授权完成后首次轮询原子创建登录设备并绑定预声明身份，返回 HTTP 200 `{status:"complete",session:{accountId,username,displayName?,email?,deviceId,token,accountKey,provider,providerName?}}`。同一流程在过期前重试会读回原会话。
+  - 取消时 `DELETE /v1/account/auth/<provider>/flow` 携带 `Authorization: Bearer <flowToken>`，返回 204 并撤销此流程可能已创建的登录设备。
+  - 常见错误码：`AUTH_FLOW_EXPIRED`（404）、`AUTH_DENIED` / `DOMAIN_NOT_ALLOWED` / `ORG_NOT_ALLOWED`（403）、`PROVIDER_UNAVAILABLE`（404/502）、`RATE_LIMITED`（429）。
+- 兼容别名：当启用了 `id="github"` 提供商时，`/v1/account/github/start`、`/v1/account/github/callback`、`/v1/account/github/complete` 与 `/v1/account/github/flow` 保持原语义与 `GITHUB_*` 错误码不变，兼容既有桌面与 Android 客户端。
+- 身份归属与多身份查询：外部身份按 `(provider, subject)` 不可变标识映射到 `account_id`（历史 `relay_account_github` 自动迁移为 `provider="github"`）。`GET /v1/account/identities`（带 `Authorization: Bearer <token>`）返回 `{identities:[{provider,subject,username,email?,displayName?}]}`。外部登录的设备成员资格由中继用账号专用签名密钥背书，业务数据继续只在端点间通过 Noise IK 加密。密码账号继续使用客户端独立生成的签名密钥。
+- 企业 NAT 混合限流：未认证的 HTTP/WebSocket 请求继续按客户端地址限流；已认证账号请求（带合法 Bearer token）与已通过 `account.devices.v1` 认证的 WebSocket 连接按 `accountId` 独立计数，避免企业统一出口 NAT 下员工互相触发限流。
 
 ## 14. 文件传输助手（`/v1/transfers/`）
 

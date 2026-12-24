@@ -84,3 +84,28 @@ func TestAdminTokenHash(t *testing.T) {
 		}
 	}
 }
+
+func TestEnterpriseAuthConfig(t *testing.T) {
+	c, err := FromEnv(env(map[string]string{
+		"GODBOT_RELAY_DISABLE_PASSWORD_LOGIN":         "1",
+		"GODBOT_RELAY_DISABLE_PASSWORD_REGISTER":      "true",
+		"GODBOT_RELAY_REQUIRE_ACCOUNT":                "1",
+		"GODBOT_RELAY_ACCOUNT_REQUESTS_PER_MINUTE":    "1200",
+		"GODBOT_RELAY_MAX_BYTES_PER_HOUR_PER_ACCOUNT": "1048576",
+		"GODBOT_RELAY_AUTH_PROVIDERS_JSON":            `[{"id":"corp","type":"oidc","name":"Corp","clientId":"cid","clientSecret":"sec","callbackUrl":"https://relay.example.com/v1/account/auth/corp/callback","issuer":"https://idp.example.com"}]`,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c.DisablePasswordLogin || !c.DisablePasswordRegister || !c.RequireAccount ||
+		c.AccountRequestsPerMinute != 1200 || c.MaxBytesPerHourPerAccount != 1048576 ||
+		len(c.AuthProviders) != 1 || c.AuthProviders[0].ID != "corp" {
+		t.Fatalf("unexpected enterprise config: %+v", c)
+	}
+	if _, err := FromEnv(env(map[string]string{
+		"GODBOT_RELAY_AUTH_PROVIDERS_FILE": "/tmp/a.json",
+		"GODBOT_RELAY_AUTH_PROVIDERS_JSON": `[]`,
+	})); err == nil {
+		t.Fatal("expected error when both file and json auth providers are set")
+	}
+}

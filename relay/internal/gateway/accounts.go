@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/renjiegod/godbot/relay/internal/account"
+	"github.com/renjiegod/godbot/relay/internal/authlogin"
 	"github.com/renjiegod/godbot/relay/internal/frame"
 	"github.com/renjiegod/godbot/relay/internal/githublogin"
 	"github.com/renjiegod/godbot/relay/internal/identity"
@@ -61,31 +62,44 @@ func (g *Gateway) ServeAccounts(w http.ResponseWriter, r *http.Request) {
 		accountError(w, http.StatusNotFound, "NOT_FOUND")
 		return
 	}
-	callback := r.Method == http.MethodGet && r.URL.EscapedPath() == githublogin.CallbackPath
+	escapedPath := r.URL.EscapedPath()
+	callback := r.Method == http.MethodGet && (escapedPath == githublogin.CallbackPath ||
+		(g.opts.AuthProviders != nil && g.opts.AuthProviders.ByCallbackPath(escapedPath) != nil) ||
+		isAuthCallbackPath(escapedPath))
 	if !g.accountTransport(r) || !callback && !SameOrigin(r) {
 		accountError(w, http.StatusForbidden, "FORBIDDEN")
 		return
 	}
 	addr := g.addressOf(r)
+	token := accountBearer(r)
+	limitKey := "ip:" + addr
+	limitMax := int64(DefaultAccountRequestsPerMinute)
+	if token != "" {
+		if accountID, ok := g.opts.Accounts.AccountIDForToken(r.Context(), token); ok {
+			limitKey = "acct:" + accountID
+			limitMax = int64(g.opts.AccountRequestsPerMinute)
+		}
+	}
 	g.mu.Lock()
 	now := g.clock.Now()
-	withinLimit := g.accountLimits.requests.Add(addr, now, 1) <= 600
+	withinLimit := g.accountLimits.requests.Add(limitKey, now, 1) <= limitMax
 	g.mu.Unlock()
 	if !withinLimit {
 		accountError(w, http.StatusTooManyRequests, CodeRateLimited)
 		return
 	}
-	path := strings.TrimPrefix(r.URL.EscapedPath(), accountPath)
-	token := accountBearer(r)
+	path := strings.TrimPrefix(escapedPath, accountPath)
 	switch {
 	case path == "providers" && r.Method == http.MethodGet:
-		_ = json.NewEncoder(w).Encode(struct {
-			GitHub bool `json:"github"`
-		}{g.opts.GitHub != nil})
+		g.serveProviders(w)
 	case strings.HasPrefix(path, "github/"):
 		g.serveGitHub(w, r, path, addr)
+	case strings.HasPrefix(path, "auth/"):
+		g.serveExternalAuth(w, r, strings.TrimPrefix(path, "auth/"), addr)
 	case (path == "register" || path == "login") && r.Method == http.MethodPost:
 		g.signInAccount(w, r, addr, path == "register", now)
+	case path == "identities" && r.Method == http.MethodGet:
+		g.listAccountIdentities(w, r, token)
 	case path == "devices/links" && r.Method == http.MethodPost:
 		g.bindAccountLinks(w, r, token)
 	case path == "devices" && r.Method == http.MethodGet:
@@ -97,6 +111,35 @@ func (g *Gateway) ServeAccounts(w http.ResponseWriter, r *http.Request) {
 	default:
 		accountError(w, http.StatusNotFound, "NOT_FOUND")
 	}
+}
+
+func (g *Gateway) serveProviders(w http.ResponseWriter) {
+	providers := g.opts.AuthProviders.Descriptors()
+	hasGitHub := g.opts.AuthProviders != nil && g.opts.AuthProviders.Get(authlogin.TypeGitHub) != nil
+	_ = json.NewEncoder(w).Encode(struct {
+		GitHub           bool                   `json:"github"`
+		PasswordLogin    bool                   `json:"passwordLogin"`
+		PasswordRegister bool                   `json:"passwordRegister"`
+		RequireAccount   bool                   `json:"requireAccount"`
+		Providers        []authlogin.Descriptor `json:"providers"`
+	}{
+		GitHub:           hasGitHub,
+		PasswordLogin:    !g.opts.DisablePasswordLogin,
+		PasswordRegister: !g.opts.DisablePasswordLogin && !g.opts.DisablePasswordRegister,
+		RequireAccount:   g.opts.RequireAccount,
+		Providers:        providers,
+	})
+}
+
+func (g *Gateway) listAccountIdentities(w http.ResponseWriter, r *http.Request, token string) {
+	identities, err := g.opts.Accounts.Identities(r.Context(), token)
+	if err != nil {
+		g.accountFailure(w, err)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(struct {
+		Identities []account.IdentityRecord `json:"identities"`
+	}{identities})
 }
 
 func accountBearer(r *http.Request) string {
@@ -149,6 +192,14 @@ func decodeAccount(w http.ResponseWriter, r *http.Request, out any) bool {
 }
 
 func (g *Gateway) signInAccount(w http.ResponseWriter, r *http.Request, addr string, register bool, now time.Time) {
+	if register && (g.opts.DisablePasswordLogin || g.opts.DisablePasswordRegister) {
+		accountError(w, http.StatusForbidden, "PASSWORD_REGISTER_DISABLED")
+		return
+	}
+	if !register && g.opts.DisablePasswordLogin {
+		accountError(w, http.StatusForbidden, "PASSWORD_LOGIN_DISABLED")
+		return
+	}
 	var in account.Login
 	if !decodeAccount(w, r, &in) {
 		return
@@ -268,6 +319,9 @@ func (g *Gateway) revokeAccountSession(ctx context.Context, token, deviceID stri
 
 func (g *Gateway) accountHello(c *conn, f *frame.Frame, caps []string, id, role, key, linkToken string, known bool, now time.Time) (account.Membership, error) {
 	if _, present := f.RawField("accountToken"); !present {
+		if g.opts.RequireAccount {
+			return account.Membership{}, failBecause(CodeAuthRequired, "account authentication required by relay policy")
+		}
 		// Do not let a legacy hello claim a pending account link with a different
 		// token before its genuine owner has opened the link.
 		if g.opts.Accounts != nil && !known {
