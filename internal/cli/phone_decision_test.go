@@ -45,16 +45,19 @@ func TestPhoneDecisionIsolatedDispatch(t *testing.T) {
 			if strings.HasPrefix(mode, "claude") {
 				route = claudeRoute
 			}
-			b := Binding{Route: route, Model: "selected", Preset: DangerFullAccess, Instructions: "native chat", Cwd: t.TempDir(), Record: Record{NativeID: "prior"}}
+			b := Binding{Route: route, Model: "selected", Preset: DangerFullAccess, Cwd: t.TempDir(), Record: Record{NativeID: "prior"}}
 			x := NewExecutor(ExecutorConfig{
 				Bind: func(context.Context, string) (Binding, bool) { return b, true },
-				Runner: RunnerConfig{LaunchFor: func(string, *Account) Launch {
-					launch := Launch{Command: bin, Args: []string{script, mode, marker}}
-					if mode == "account" {
-						launch.Account = &Account{ID: "other"}
-					}
-					return launch
-				}},
+				Runner: RunnerConfig{
+					Instructions: func(string) string { return "native chat" },
+					LaunchFor: func(string, *Account) Launch {
+						launch := Launch{Command: bin, Args: []string{script, mode, marker}}
+						if mode == "account" {
+							launch.Account = &Account{ID: "other"}
+						}
+						return launch
+					},
+				},
 			})
 			defer x.Close(t.Context(), false)
 			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)

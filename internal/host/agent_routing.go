@@ -272,7 +272,7 @@ func (r *Runtime) candidateBinding(owner turns.Owner, state conversationRoute, p
 	}
 	route, model := splitRef(profile.Model)
 	return cli.Binding{Route: route, Model: model, Effort: profile.Effort, Preset: preset, Cwd: cwd,
-		Instructions: r.local.instructions(state.SessionID), StrictACP: true, ACPProfileKey: key, Record: state.Record}, nil
+		StrictACP: true, ACPProfileKey: key, Record: state.Record}, nil
 }
 
 // beforeACPPrompt commits the binding and the dispatch boundary in one SQLite

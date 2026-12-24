@@ -235,6 +235,11 @@ async function runPrompt(session, prompt, requestId) {
     update(sessionId, { sessionUpdate: 'usage_update', used: session.used, size: WINDOW, _meta: { ...meta, 'cognition.ai/subagent_context': { parentAgentId: 'root' } } })
     reply(requestId, { stopReason: 'end_turn', usage: { totalTokens: session.used, inputTokens: session.used - 30, outputTokens: 30, cachedReadTokens: 9_000 } })
   }
+  if (text.includes('fixture-palette-receipt')) return finish('Choose a) teal or b) gold.')
+  if (text.includes('You: Choose a) teal or b) gold.')) {
+    if (text.endsWith('User: a')) return finish('Teal selected.')
+    if (text.endsWith('User: 第二个')) return finish('Gold selected.')
+  }
   if (text.includes('opencode background fixture')) {
     const chunk = (target, messageId, text) =>
       update(target, { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } })

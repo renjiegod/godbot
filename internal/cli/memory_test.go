@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -163,5 +164,61 @@ func TestChangingMemoryBoundaryDoesNotRepeatCommands(t *testing.T) {
 	}
 	if got := replayWindow(turn.Messages, "compacted-marker", turn.claimed); len(got) != 1 || got[0].ID != "u3" {
 		t.Fatal("missing marker broadened access")
+	}
+}
+
+func TestOwnerReplyReplayBoundary(t *testing.T) {
+	receipt := msg("r", llm.RoleUser, "raw-receipt")
+	receipt.Source = []byte(`{"kind":"bot","role":"reply","replyTo":"job"}`)
+	question := msg("q", llm.RoleAssistant, "long-prelude"+strings.Repeat("色", replayTextCap))
+	question.Source = []byte(`{"kind":"model"}`)
+	question.Content = append(question.Content,
+		llm.Block{Type: llm.BlockReasoning, Text: "internal"},
+		llm.ToolCall("c", "message_bot", "do-not-repeat"),
+		llm.Block{Type: llm.BlockFile}, llm.Block{Type: llm.BlockImage},
+		llm.Block{Type: llm.BlockText, Text: "继续吗？", ConversationContext: "model-only"})
+	answer := msg("a", llm.RoleUser, "继续")
+	answer.Source = []byte(`{"kind":"user","ownerInput":true}`)
+	snapshot := namedContext("s", "godbot-profile", "profile")
+	prev := Record{ContextKey: "shared", ContextStart: receipt.ID, Handed: receipt.ID}
+	turn := Turn{context: TurnContext{Key: "private", SharedKey: "shared"}, claimed: []llm.Message{snapshot, answer},
+		Messages: []llm.Message{msg("u", llm.RoleUser, "delegate-once"), receipt,
+			msg("p", llm.RoleAssistant, "progress"), msg("t", llm.RoleTool, "tool-output"), question, snapshot, answer}}
+	start := turn.replayStart(prev)
+	mustEqual(t, "persistent boundary", start, question.ID)
+	window := replayWindow(turn.Messages, start, turn.claimed)
+	got := renderReplay(t.Context(), window, "", func(context.Context, llm.Block) Input {
+		t.Fatal("resolved a previous attachment")
+		return Input{}
+	})
+	mustEqual(t, "text only", len(got), 1)
+	want := "profile\n\nThe conversation so far (oldest first):\n\nYou: …" + strings.Repeat("色", replayTextCap-6) + "\n继续吗？\n\nUser: 继续"
+	mustEqual(t, "only the visible answer tail and the new input", got[0].Text, want)
+
+	// Missing or unrelated inputs must not make a previous reply eligible.
+	for _, tc := range []struct {
+		name   string
+		change func(*Turn, *Record)
+	}{
+		{"changed policy", func(_ *Turn, r *Record) { r.ContextKey = "other" }},
+		{"missing marker", func(_ *Turn, r *Record) { r.ContextStart = "compacted" }},
+		{"unrelated delivery", func(_ *Turn, r *Record) { r.Handed = "earlier" }},
+		{"strict ACP", func(t *Turn, _ *Record) { t.ACPProfileKey = "strict" }},
+		{"non-owner", func(t *Turn, _ *Record) { t.claimed[1].Source = []byte(`{"kind":"user"}`) }},
+		{"hidden request", func(t *Turn, _ *Record) { t.Messages[1].Source = []byte(`{"kind":"bot","role":"request"}`) }},
+		{"nested work", func(t *Turn, _ *Record) {
+			t.Messages[1].Source = []byte(`{"kind":"bot","role":"reply","work":"parent"}`)
+		}},
+		{"schedule", func(t *Turn, _ *Record) { t.Messages[1].Source = []byte(`{"kind":"schedule"}`) }},
+		{"intervening input", func(t *Turn, _ *Record) { t.Messages[3] = msg("other", llm.RoleUser, "[Reply from Worker]") }},
+		{"non-model output", func(t *Turn, _ *Record) { t.Messages[4].Source = []byte(`{"kind":"phone-result"}`) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next, record := turn, prev
+			next.claimed = slices.Clone(turn.claimed)
+			next.Messages = slices.Clone(turn.Messages)
+			tc.change(&next, &record)
+			mustEqual(t, "new input only", next.replayStart(record), answer.ID)
+		})
 	}
 }

@@ -74,6 +74,7 @@ func newLocalAgents(r *Runtime) *localAgents {
 			LaunchFor:        func(string, *cli.Account) cli.Launch { return l.launch() },
 			Secrets:          (hostSecrets{r}).Usable,
 			CustomFor:        l.customAgents,
+			Instructions:     l.instructions,
 			Context:          r.memory.render,
 			WorkbenchContext: r.workbenchContext,
 			ResolveImage: func(_ context.Context, attachment json.RawMessage) (llm.Image, error) {
@@ -230,10 +231,8 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		picks = obj(bot["modelOptions"])
 		record = maps.Clone(obj(obj(obj(st.fields["localAgents"])["sessions"])[sessionID]))
 	})
-	// Only stable rules enter the instruction channel. Runner attaches current notes.
-	instructions := l.instructions(sessionID)
 	route, model := splitRef(ref)
-	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID), Instructions: instructions}
+	b := cli.Binding{Route: route, Model: model, Preset: presetOfName(teamView{r}.PermissionPreset(sessionID)), Cwd: r.cwdFor(sessionID)}
 	if sandboxBound(bot) || strings.HasPrefix(route, "local-sandbox-") {
 		target, err := l.sandboxTurnTarget(ctx, sessionID, route, bot, record)
 		if err != nil {
