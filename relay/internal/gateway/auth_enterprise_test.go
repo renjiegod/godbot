@@ -174,9 +174,8 @@ func TestEnterpriseProvidersPoliciesAndOIDCFlow(t *testing.T) {
 	var key [32]byte
 	_, _ = rand.Read(key[:])
 	pubKey := base64.RawURLEncoding.EncodeToString(key[:])
-	devID := "d-" + base64.RawURLEncoding.EncodeToString(sha256.New().Sum(nil)[:16])
 	sum := sha256.Sum256(key[:])
-	devID = "d-" + base64.RawURLEncoding.EncodeToString(sum[:16])
+	devID := "d-" + base64.RawURLEncoding.EncodeToString(sum[:16])
 	var tokBytes [32]byte
 	_, _ = rand.Read(tokBytes[:])
 	linkTok := base64.RawURLEncoding.EncodeToString(tokBytes[:])

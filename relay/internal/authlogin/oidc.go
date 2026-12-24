@@ -360,7 +360,13 @@ func parseJWK(k jwkKey) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ecdsa.PublicKey{Curve: curve, X: new(big.Int).SetBytes(xb), Y: new(big.Int).SetBytes(yb)}, nil
+		size := (curve.Params().BitSize + 7) / 8
+		if len(xb) != size || len(yb) != size {
+			return nil, errors.New("invalid ec jwk coordinate length")
+		}
+		// Convert the fixed-width JWK coordinates to an uncompressed SEC 1 point.
+		point := append([]byte{4}, xb...)
+		return ecdsa.ParseUncompressedPublicKey(curve, append(point, yb...))
 	case "OKP":
 		if k.Crv != "Ed25519" {
 			return nil, errors.New("unsupported okp curve")

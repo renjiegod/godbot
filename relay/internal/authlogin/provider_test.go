@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/sha256"
@@ -253,5 +255,36 @@ func TestFeishuWeComDingTalkAndGHESProviders(t *testing.T) {
 	id, err = ghes.Identity(context.Background(), "c4", FlowOptions{Verifier: "v4"})
 	if err != nil || id.Subject != "42" || id.Username != "octo-corp" {
 		t.Fatalf("ghes identity failed: id=%+v err=%v", id, err)
+	}
+}
+
+func TestParseECJWK(t *testing.T) {
+	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
+		t.Run(curve.Params().Name, func(t *testing.T) {
+			key, err := ecdsa.GenerateKey(curve, rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			point, err := key.PublicKey.Bytes()
+			if err != nil {
+				t.Fatal(err)
+			}
+			mid := 1 + len(point)/2
+			enc := base64.RawURLEncoding.EncodeToString
+			jwk := jwkKey{Kty: "EC", Crv: curve.Params().Name, X: enc(point[1:mid]), Y: enc(point[mid:])}
+			got, err := parseJWK(jwk)
+			if err != nil || !key.PublicKey.Equal(got) {
+				t.Fatalf("EC round trip failed: %v", err)
+			}
+			jwk.X = enc(point[2:mid])
+			if _, err := parseJWK(jwk); err == nil {
+				t.Fatal("accepted short X")
+			}
+			jwk.X = enc(make([]byte, mid-1))
+			jwk.Y = jwk.X
+			if _, err := parseJWK(jwk); err == nil {
+				t.Fatal("accepted invalid point")
+			}
+		})
 	}
 }
