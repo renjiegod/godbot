@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/turns"
 )
 
 // Message source kinds the replay reads.
@@ -246,6 +247,69 @@ func WithoutMemory(messages []llm.Message) []llm.Message {
 	return out
 }
 
+// A new policy normally starts at the current request. When the owner answers
+// a Bot's response to a receipt, keep just that response, never the receipt or
+// the command that caused the delegation. Strict ACP admits only claimed input.
+func (t Turn) replayStart(previous Record) string {
+	for _, m := range t.claimed {
+		if m.Role != llm.RoleUser || m.ID == "" || isRuntimeContext(m) {
+			continue
+		}
+		if t.ACPProfileKey != "" || t.context.SharedKey == "" || previous.ContextKey != t.context.SharedKey {
+			return m.ID
+		}
+		return ownerReplayStart(t.Messages, previous, m)
+	}
+	return previous.ContextStart
+}
+
+func ownerReplayStart(messages []llm.Message, previous Record, input llm.Message) string {
+	src := decode[turns.Source](input.Source)
+	if src.Kind != turns.KindUser || !src.OwnerInput || previous.ContextStart == "" || previous.Handed == "" {
+		return input.ID
+	}
+	// Match the actual delivered input, not a reply header quoted in chat.
+	// Another Bot's request and replies for its nested work can be hidden.
+	var last llm.Message
+	receipt := false
+	for _, m := range replayWindow(messages, previous.ContextStart, nil) {
+		if isRuntimeContext(m) {
+			continue
+		}
+		if m.ID == input.ID {
+			if receipt && last.ID != "" && last.Role == llm.RoleAssistant && sourceOf(last).Kind == "model" {
+				return last.ID
+			}
+			break
+		}
+		if m.Role == llm.RoleUser {
+			receipt = false
+			if m.ID == previous.Handed {
+				s := decode[turns.Source](m.Source)
+				receipt = s.Kind == turns.KindBot && s.Role == "reply" && s.Work == "" && s.RoomID == "" && s.SenderRoomID == ""
+			}
+		}
+		last = m
+	}
+	return input.ID
+}
+
+// The question is often at the end of a long response. Only visible text
+// may cross the boundary, even when rebuilding the session after a restart.
+func replyText(m llm.Message) string {
+	var parts []string
+	for _, block := range m.Content {
+		if block.Type == llm.BlockText {
+			parts = append(parts, block.Text)
+		}
+	}
+	text := []rune(strings.TrimSpace(strings.Join(parts, "\n")))
+	if len(text) > replayTextCap {
+		return "…" + string(text[len(text)-replayTextCap+1:])
+	}
+	return string(text)
+}
+
 // Keep current named snapshots plus messages inside this visibility boundary.
 // If compaction removed the boundary itself, use only the newly claimed input.
 func replayWindow(messages []llm.Message, start string, claimed []llm.Message) []llm.Message {
@@ -255,6 +319,12 @@ func replayWindow(messages []llm.Message, start string, claimed []llm.Message) [
 	var out []llm.Message
 	for i, m := range messages {
 		if m.ID == start {
+			if m.Role == llm.RoleAssistant {
+				if text := replyText(m); text != "" {
+					out = append(out, llm.Message{ID: m.ID, Role: m.Role, Content: []llm.Block{llm.Text(text)}})
+				}
+				return append(out, messages[i+1:]...)
+			}
 			return append(out, messages[i:]...)
 		}
 		if isRuntimeContext(m) {

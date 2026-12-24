@@ -56,6 +56,9 @@ type RunnerConfig struct {
 	// WorkbenchContext is regenerated at each native dispatch. It is
 	// neither memory nor part of the stable instructions or replay log.
 	WorkbenchContext func(sessionID string, claimed []llm.Message, teamTools bool) string
+	// Instructions is evaluated after AppendInput establishes the turn's origin.
+	// Binding the route earlier can still see the previous turn's delegation.
+	Instructions func(sessionID string) string
 	// Context runs before session selection, including backup and strict ACP routes.
 	Context             func(sessionID, route string, kind Kind, messages []llm.Message) (TurnContext, error)
 	Clock               Clock         // SystemClock when nil
@@ -119,6 +122,7 @@ type TurnContext struct {
 	Inventory           map[[sha256.Size]byte]struct{}
 	Restricted          bool
 	Key                 string
+	SharedKey           string // matching shared context for a private turn, if any
 	Data                string
 	DisableNativeMemory bool
 }
@@ -313,6 +317,9 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 		}
 		turn.Record.ACPProfileKey = turn.ACPProfileKey
 	}
+	if r.cfg.Instructions != nil {
+		turn.Instructions = r.cfg.Instructions(turn.SessionID)
+	}
 	if r.cfg.Context != nil {
 		data, err := r.cfg.Context(turn.SessionID, turn.Route, def.Kind, turn.Messages)
 		if err != nil {
@@ -388,15 +395,8 @@ func (r *Runner) Start(ctx context.Context, turn Turn) error {
 	}
 	lv.memoryPolicy, lv.inventory = turn.context.Policy, turn.context.Inventory
 	if changed {
-		// A policy transition starts with the current request. Replaying completed
-		// commands here could execute a previous delegation a second time.
 		if turn.context.Restricted || lv.record.ContextKey != "" {
-			for _, m := range turn.claimed {
-				if !isRuntimeContext(m) && m.Role == llm.RoleUser && m.ID != "" {
-					lv.record.ContextStart = m.ID
-					break
-				}
-			}
+			lv.record.ContextStart = turn.replayStart(lv.record)
 		}
 		lv.record.ClaudeFork = nil
 		lv.record.NativeID, lv.record.Handed, lv.record.PromptHash = "", "", ""
