@@ -985,7 +985,8 @@ func questionReply(question, answer object) (string, object, bool) {
 }
 
 // answerQuestion answers an ask_user card: claimed first, so a second answer is
-// refused, and queued as the Bot's next turn.
+// refused. A running turn that takes same-turn input (a local agent CLI keeps its
+// turn after asking) reads it in its next step; otherwise it is the Bot's next turn.
 func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, answer object, requestID any) error {
 	sessionID, err := r.target(ref)
 	if err != nil {
@@ -1054,7 +1055,7 @@ func (r *Runtime) answerQuestion(ctx context.Context, ref, questionID string, an
 		source["rpcId"] = id
 	}
 	message := llm.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(text)}, Source: mustJSON(source)}
-	if err := r.engine.Followup(ctx, sessionID, message); err != nil {
+	if err := r.engine.Answer(ctx, sessionID, message); err != nil {
 		_ = r.change(ctx, func(st *teamState) error {
 			questions := st.objectField("questions")
 			if questions[sessionID] == nil {

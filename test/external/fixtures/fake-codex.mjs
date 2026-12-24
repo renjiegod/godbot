@@ -187,6 +187,25 @@ function runTurn(thread, turnId, text, effort, images = []) {
     })
     return
   }
+  // A Godbot question card asked through the team tools from a turn the CLI keeps
+  // open, as agent CLIs do: the answer must steer this turn. "race-end" ends the
+  // turn as that steer arrives; "end-after-ask" ends it once the card is shown.
+  if (text.includes('GODBOT-ASK-USER-CARD')) {
+    const bridge = thread.params.config.mcp_servers.godbot
+    thread.askRace = text.includes('race-end')
+    void import('../../e2e/fixtures/ticket-client.mjs').then(({ rpc }) => rpc(bridge, 'tools/call', { name: 'ask_user',
+      arguments: { question: 'Which colour?', options: [{ label: 'Red' }, { label: 'Blue' }] } }))
+      .then(result => (result.isError ? 'FIXTURE_ERROR ' : 'Card shown: ') + result.content.map(block => block.text).join('\n'),
+        error => 'FIXTURE_ERROR ' + error.message)
+      .then(message => {
+        if (thread.turn !== turnId) return
+        notice('item/completed', { threadId: thread.id, turnId, item: { id: 'asked', type: 'agentMessage', text: message } })
+        if (!text.includes('end-after-ask')) return
+        thread.turn = undefined
+        notice('turn/completed', { threadId: thread.id, turn: { id: turnId, status: 'completed' } })
+      })
+    return
+  }
   if (text.includes('fixture stalled reply')) {
     const retrying = () => notice('error', { threadId: thread.id, turnId, willRetry: true, error: { message: 'fixture reconnecting' } })
     const bridge = thread.params.config.mcp_servers.godbot
@@ -731,7 +750,7 @@ process.stdin.on('data', (chunk) => {
         }
         // A steer can be refused while the turn ends at the same moment: the client
         // must recover by starting a turn of its own.
-        if (text === 'race') {
+        if (text === 'race' || (thread?.askRace && text.includes('answer_to_pending_question'))) {
           replyError(id, `no live turn ${params.expectedTurnId}`)
           thread.turn = undefined
           notice('turn/completed', { threadId: thread.id, turn: { id: params.expectedTurnId, status: 'completed' } })

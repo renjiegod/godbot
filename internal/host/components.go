@@ -466,7 +466,7 @@ func (r *Runtime) answerComponentView(ctx context.Context, body object) error {
 	}
 	source := object{"kind": turns.KindQuestionReply, "callId": reply["callId"], "outcome": "answered"}
 	message := llm.Message{ID: r.cfg.NewID(), Role: llm.RoleUser, Content: []llm.Block{llm.Text(jsStringify(reply))}, Source: mustJSON(source)}
-	if err := r.engine.Followup(ctx, part, message); err != nil {
+	if err := r.engine.Answer(ctx, part, message); err != nil {
 		_ = r.change(context.WithoutCancel(ctx), func(st *teamState) error {
 			views := st.objectField("views")
 			if views[part] == nil {

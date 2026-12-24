@@ -461,6 +461,59 @@ func (e *Engine) Steer(ctx context.Context, sessionID string, m Message) error {
 	return e.send(ctx, sessionID, m, NextStep, true)
 }
 
+// Answer delivers the user's answer to a card the Bot asked (ask_user,
+// show_view). A running turn that takes the owner's input in the same turn, as a
+// local agent CLI's turn does after it asked through Godbot's tools, reads the
+// answer in its next step, the way the chat composer's same-turn input reaches
+// it. Otherwise the answer waits for a turn of its own and wakes an idle session.
+// The choice and the queueing share the engine lock: a turn that ends in between
+// still claims what is left in next-step in the turn that follows.
+func (e *Engine) Answer(ctx context.Context, sessionID string, m Message) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	a, err := e.agentLocked(ctx, sessionID)
+	if err != nil {
+		return err
+	}
+	if m.ID == "" {
+		m.ID = e.cfg.NewID()
+	}
+	if m.Role == "" {
+		m.Role = llm.RoleUser
+	}
+	if m.Content == nil {
+		m.Content = []llm.Block{}
+	}
+	if a.running {
+		if wake, ok := e.chatSteerLocked(a, a.turn); ok {
+			if source, err := withChatSteer(m.Source); err == nil {
+				m.Source = source
+				if err := e.sendLocked(a, m, NextStep, true); err != nil {
+					return err
+				}
+				if wake != nil {
+					wake()
+				}
+				return nil
+			}
+		}
+	}
+	return e.sendLocked(a, m, NextTurn, true)
+}
+
+// withChatSteer marks a source as same-turn chat input, keeping every field the
+// host wrote (a card's questionId binds the answer to its work).
+func withChatSteer(raw json.RawMessage) (json.RawMessage, error) {
+	fields := map[string]json.RawMessage{}
+	if len(raw) > 0 {
+		if err := json.Unmarshal(raw, &fields); err != nil {
+			return nil, err
+		}
+	}
+	fields["chatSteer"] = json.RawMessage("true")
+	return json.Marshal(fields)
+}
+
 // Inject puts a message into the next step without waking anything (append,
 // SEM-TURN-017): a running turn reads it at its next step, an idle session with
 // the next input that wakes it.
