@@ -455,11 +455,11 @@ func TestWorkbenchRelaySecretCards(t *testing.T) {
 		text := call.LastUserInput()
 		switch {
 		case strings.Contains(text, "ask-fill"):
-			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Deploy from remote"})}
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Deploy from remote", "prompt": true})}
 		case strings.Contains(text, "ask-allow"):
-			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Reuse from remote"})}
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "RELAY_SECRET", "purpose": "Reuse from remote", "prompt": true})}
 		case strings.Contains(text, "ask-cancel"):
-			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "CANCEL_SECRET", "purpose": "Optional remote key"})}
+			return []map[string]any{fakemessages.ToolUse("", "request_secret", map[string]any{"name": "CANCEL_SECRET", "purpose": "Required remote key", "prompt": true})}
 		case strings.Contains(text, "The user saved RELAY_SECRET"):
 			return "Saved key received"
 		case strings.Contains(text, "The user let you use RELAY_SECRET"):

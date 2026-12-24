@@ -1085,6 +1085,8 @@ export const FR = {
   "{name} needs a key": "{name} a besoin d’une clé",
   "Saved for {scope}": "Enregistré pour {scope}",
   "Value of {name}": "Valeur de {name}",
+  "Skip and continue": "Ignorer et continuer",
+  "Allow saved key": "Autoriser la clé enregistrée",
   "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "Les programmes de {bot} peuvent lire {name}. Les CLI locales peuvent envoyer la sortie au modèle. Réservez cet accès aux outils fiables.",
   "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "Les shells et les CLI locales autorisés reçoivent les clés sous leur nom. Godbot masque les valeurs connues dans ses sorties. Les outils externes peuvent conserver leurs propres journaux.",
   "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} ne voit jamais la valeur. Elle est transmise au shell de {bot} sous la forme ",

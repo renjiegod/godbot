@@ -8,7 +8,7 @@ import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
 import { Linking, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, Pressable } from 'react-native'
 import Animated, { useReducedMotion, useAnimatedStyle, withRepeat, withTiming, withSpring, useSharedValue, withSequence } from 'react-native-reanimated'
 import { useEffect } from 'react'
-import type { Approval, ConnectorRequest, DelegatedWork, Question, ShownView } from '../../connection.ts'
+import type { Approval, ConnectorRequest, DelegatedWork, Question, SecretRequest, ShownView } from '../../connection.ts'
 import type { CardOrigin } from '../../team/bot-sessions.ts'
 import { connectorCanConnectOnMobile } from '../../team/connectors.ts'
 import { messageClock, t } from '../../ui/i18n.ts'
@@ -66,7 +66,16 @@ export function Dock({ question, sessionId, approvals, secrets = [], connectorRe
     const origin = originOf?.(askedIn)
     return origin === undefined ? body : <View>{<CardOriginLine origin={origin} onOpen={onOpenConversation} p={p} />}{body}</View>
   }
-  for (const secret of secrets) cards.push({ key: `secret-${secret.id}`, title: secret.kind === 'allow' ? t('Allow a secret') : (secret.name ? t('{name} needs a key', { name: secret.name }) : t('A secret is needed')), needs: true, order: 2, body: asked(secret.sessionId, <SecretCard secret={secret} call={call} p={p} bare />) })
+  for (const secret of secrets) {
+    const bot = botName || t('the Bot')
+    cards.push({
+      key: `secret-${secret.id}`,
+      title: secret.name ? t(secret.kind === 'allow' ? 'Let {bot} use {name}?' : '{bot} asks for the secret {name}', { bot, name: secret.name }) : t('A secret is needed'),
+      needs: true,
+      order: 2,
+      body: asked(secret.sessionId, <SecretCard key={secret.kind} secret={secret} bot={bot} call={call} p={p} />),
+    })
+  }
   for (const request of connectorRequests) {
     cards.push({
       key: `connector-${request.id}`,
@@ -189,10 +198,6 @@ export function ApprovalCard({ approval, call, p , bare = false }: { approval: A
   )
 }
 
-// "X is doing…" while a Bot works: 28px avatar + shimmering text (off under
-// reduced motion).
-export interface SecretRequest { id: string; name?: string; kind?: string; status?: string; scope?: string | string[]; sessionId?: string }
-
 // Which conversation asked for a docked card, with a way there; a closed one only says so.
 export function CardOriginLine({ origin, onOpen, p }: { origin: CardOrigin; onOpen?: (head: string) => void; p: Palette }) {
   if ('closed' in origin) return <Text testID="card-origin" style={[typeScale.small, { color: p.ink2, marginBottom: 8 }]}>{t('Asked in a closed conversation')}</Text>
@@ -208,39 +213,55 @@ export function CardOriginLine({ origin, onOpen, p }: { origin: CardOrigin; onOp
   )
 }
 
-export function SecretCard({ secret, call, p , bare = false }: { secret: SecretRequest; call: Call; p: Palette; bare?: boolean }) {
+function SecretCard({ secret, bot, call, p }: { secret: SecretRequest; bot: string; call: Call; p: Palette }) {
   const [value, setValue] = useState('')
+  const [scope, setScope] = useState<'bot' | 'all'>('bot')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const allow = secret.kind === 'allow'
+  const ready = !busy && value.trim().length >= 4
   const send = async (endpoint: string, payload: Record<string, unknown>) => {
     if (busy) return
     setBusy(true)
     setError('')
-    try { await call(endpoint, { requestId: secret.id, ...payload }) } catch (failure) {
+    try {
+      await call(endpoint, { requestId: secret.id, ...payload })
+      setValue('')
+    } catch (failure) {
       setError(secretRequestError(failure))
     } finally { setBusy(false) }
   }
   return (
-    <View style={bare ? undefined : [styles.card, { backgroundColor: p.card, borderColor: p.line }]}>
-      {bare && !allow ? null : <Text style={[type.settingsRow, { color: p.ink, fontWeight: '600' }]}>{allow ? t('Let {bot} use {name}?', { bot: t('the Bot'), name: secret.name ?? "" }) : t('{name} needs a key', { name: secret.name ?? "" })}</Text>}
-      {allow && secret.scope ? <Text style={[type.small, { color: p.ink2, marginTop: 6 }]}>{Array.isArray(secret.scope) ? secret.scope.join(", ") : secret.scope}</Text> : null}
-      {!allow ? (
-        <TextInput style={[styles.secretInput, { color: p.ink, borderColor: p.line }]} value={value} onChangeText={setValue}
-          placeholder={t('Value of {name}', { name: secret.name ?? "" })} placeholderTextColor={p.ink3}
-          autoCapitalize="none" autoCorrect={false} secureTextEntry />
-      ) : null}
+    <View>
+      {secret.purpose ? <Text style={[type.small, { color: p.ink }]}>{secret.purpose}</Text> : null}
+      {!allow ? <>
+        <TextInput style={[styles.secretInput, { color: p.ink, borderColor: p.line }]} value={value} onChangeText={setValue} editable={!busy}
+          placeholder={t('Value of {name}', { name: secret.name ?? '' })} placeholderTextColor={p.ink3}
+          autoCapitalize="none" autoCorrect={false} autoComplete="off" importantForAutofill="no" secureTextEntry />
+        <View style={styles.answerRow} accessibilityRole="radiogroup" accessibilityLabel={t('Who may use it')}>
+          {(['bot', 'all'] as const).map(option => (
+            <Pressable key={option} accessibilityRole="radio" accessibilityState={{ checked: scope === option }} disabled={busy}
+              onPress={() => setScope(option)} style={[styles.choice, { backgroundColor: p.hover, borderWidth: 1, borderColor: scope === option ? p.accent : p.line }]}>
+              <Text style={{ color: scope === option ? p.accent : p.ink, fontSize: 14 }}>{option === 'bot' ? t('Only {name}', { name: bot }) : t('All Bots')}</Text>
+            </Pressable>
+          ))}
+        </View>
+      </> : null}
+      <Text style={[type.small, { color: p.ink2, marginTop: 8 }]}>
+        {t('Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.', { bot: !allow && scope === 'all' ? t('All Bots') : bot, name: secret.name ?? '' })}
+        {!allow && value !== '' && !ready && !busy ? t(' At least {count} characters.', { count: 4 }) : ''}
+      </Text>
       <View style={styles.answerRow}>
         <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send('secret-cancel', {})} style={[styles.choice, { backgroundColor: p.hover, opacity: busy ? 0.35 : 1 }]}>
-          <Text style={{ color: p.ink, fontSize: 14 }}>{t('Cancel')}</Text>
+          <Text style={{ color: p.ink, fontSize: 14 }}>{t('Skip and continue')}</Text>
         </Pressable>
         {allow ? (
           <Pressable accessibilityRole="button" disabled={busy} onPress={() => void send('secret-allow', {})} style={[styles.choice, { backgroundColor: p.accent, opacity: busy ? 0.35 : 1 }]}>
-            <Text style={{ color: p.accentInk, fontSize: 14, fontWeight: '600' }}>{busy ? t('Allowing…') : t('Allow')}</Text>
+            <Text style={{ color: p.accentInk, fontSize: 14, fontWeight: '600' }}>{busy ? t('Allowing…') : t('Allow saved key')}</Text>
           </Pressable>
         ) : (
-          <Pressable accessibilityRole="button" disabled={busy || value.trim() === ''} onPress={() => { const next = value; setValue(''); void send('secret-set', { value: next }) }}
-            style={[styles.choice, { backgroundColor: p.accent, opacity: busy || value.trim() === '' ? 0.35 : 1 }]}>
+          <Pressable accessibilityRole="button" disabled={!ready} onPress={() => void send('secret-set', { value, scope })}
+            style={[styles.choice, { backgroundColor: p.accent, opacity: ready ? 1 : 0.35 }]}>
             <Text style={{ color: p.accentInk, fontSize: 14, fontWeight: '600' }}>{busy ? t('Saving…') : t('Save')}</Text>
           </Pressable>
         )}

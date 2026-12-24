@@ -18,6 +18,129 @@ import (
 	"github.com/renjiegod/godbot/internal/workbench"
 )
 
+func TestSecretChecksDoNotInterruptOrExtendAccess(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	bot, err := r.createBot(ctx, botOptions{name: "Requester"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := str(bot["id"])
+	const private, allowed = "synthetic-private-101", "synthetic-allowed-102"
+	if err := r.setSecret(ctx, "PRIVATE_KEY", private, "Private"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.storeSecret(ctx, "NATIVE_KEY", allowed, nil, &secrets.Scope{Bots: []string{id}}, false, false); err != nil {
+		t.Fatal(err)
+	}
+	check := func(args object, want string, ends bool) {
+		t.Helper()
+		got, err := r.secretTool(ctx, agent.ToolCall{SessionID: id, Name: "request_secret", Arguments: mustJSON(args)})
+		if err != nil || got.ConcludesTurn != ends || len(got.Content) != 1 || !strings.Contains(got.Content[0].Text, want) ||
+			strings.Contains(got.Content[0].Text, private) || strings.Contains(got.Content[0].Text, allowed) {
+			t.Fatalf("unexpected secret check for %s, wanted %q with ends=%v", args["name"], want, ends)
+		}
+	}
+	check(object{"name": "MISSING", "purpose": "Optional"}, "No card shown", false)
+	check(object{"name": "PRIVATE_KEY", "prompt": false}, "needs permission", false)
+	check(object{"name": "NATIVE_KEY"}, "NATIVE_KEY is already saved", false)
+	check(object{"name": "missing", "prompt": true}, "short purpose", false)
+	check(object{"name": "missing", "purpose": "Unexpected type", "prompt": "true"}, "boolean", false)
+	check(object{"name": "missing", "purpose": "Reserved", "prompt": true, "alternatives": []string{"PATH"}}, "reserved", false)
+	check(object{"name": "private-key", "alternatives": []string{"OTHER", "$native_key"}, "prompt": true, "purpose": "SDK"}, "NATIVE_KEY is already saved", false)
+	st, err := loadState(ctx, r.home)
+	if err != nil || len(secretCards(st.fields["secretRequests"])) != 0 {
+		t.Fatal("a lookup or invalid request created a card")
+	}
+	check(object{"name": "MISSING", "alternatives": []string{"PRIVATE_KEY"}, "prompt": true, "purpose": "Use " + allowed}, "secure card for PRIVATE_KEY", true)
+	st, err = loadState(ctx, r.home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cards := secretCards(st.fields["secretRequests"])
+	if len(cards) != 1 || cards[0].row["kind"] != "allow" || cards[0].row["purpose"] != "Use [REDACTED]" {
+		t.Fatal("expected a redacted approval for the saved alternative")
+	}
+	grants, err := (hostSecrets{r}).Usable(ctx, id)
+	if err != nil || len(grants) != 1 || grants[0].Name != "NATIVE_KEY" || grants[0].Value != allowed {
+		t.Fatal("lookup or request changed the granted environment")
+	}
+}
+
+func TestSecretSettingsAndPendingCardsCommitTogether(t *testing.T) {
+	r, _ := openConnectorRuntime(t)
+	ctx := t.Context()
+	bot, err := r.createBot(ctx, botOptions{name: "Requester"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := str(bot["id"])
+	const name = "SETTINGS_KEY"
+	request := func() {
+		t.Helper()
+		got, err := r.secretTool(ctx, agent.ToolCall{SessionID: id, Name: "request_secret",
+			Arguments: mustJSON(object{"name": name, "purpose": "Build", "prompt": true})})
+		if err != nil || !got.ConcludesTurn {
+			t.Fatal("expected a new card")
+		}
+	}
+	last := func(status, kind string) string {
+		t.Helper()
+		st, err := loadState(ctx, r.home)
+		if err != nil {
+			t.Fatal(err)
+		}
+		list := objects(obj(st.fields["secretRequests"])[id])
+		if len(list) == 0 || list[len(list)-1]["status"] != status || list[len(list)-1]["kind"] != kind {
+			t.Fatalf("expected %s %s card", status, kind)
+		}
+		return str(list[len(list)-1]["id"])
+	}
+	write := func(endpoint string, body object, ok bool) {
+		t.Helper()
+		reply, handled := r.Write(ctx, team.BrowserOwner, endpoint, body)
+		if !handled || reply.OK != ok || bytes.Contains(mustJSON(reply), []byte("fixture-key-")) {
+			t.Fatalf("unexpected response for %s", endpoint)
+		}
+	}
+	request()
+	fill := last("pending", "fill")
+	write("secret-set", object{"name": name, "value": "fixture-key-initial", "scope": []any{}}, true)
+	allow := last("pending", "allow")
+	if fill == allow {
+		t.Fatal("a stale fill could overwrite the new key")
+	}
+	write("secret-set", object{"requestId": fill, "value": "fixture-key-stale"}, false)
+	if _, err := r.home.Main.Exec("CREATE TRIGGER fail_settings BEFORE UPDATE ON settings WHEN NEW.name='secrets' BEGIN SELECT RAISE(FAIL,'fixture'); END"); err != nil {
+		t.Fatal(err)
+	}
+	write("secret-set", object{"name": name, "value": "fixture-key-replacement", "scope": []any{id}}, false)
+	if value, ok := r.secretValue(name); !ok || value != "fixture-key-initial" || last("pending", "allow") != allow {
+		t.Fatal("failed settings edit changed the saved value or approval")
+	}
+	if grants, err := (hostSecrets{r}).Usable(ctx, id); err != nil || len(grants) != 0 {
+		t.Fatal("scope changed after rollback")
+	}
+	if _, err := r.home.Main.Exec("DROP TRIGGER fail_settings"); err != nil {
+		t.Fatal(err)
+	}
+	write("secret-delete", object{"name": name}, true)
+	if last("pending", "fill") == allow {
+		t.Fatal("old approval survived deletion")
+	}
+	write("secret-allow", object{"requestId": allow}, false)
+	write("secret-set", object{"name": name, "value": "fixture-key-new", "scope": []any{id}}, true)
+	last("saved", "fill")
+	write("secret-update", object{"name": name, "scope": []any{}}, true)
+	request()
+	allow = last("pending", "allow")
+	write("secret-update", object{"name": name, "scope": []any{id}}, true)
+	if last("allowed", "allow") != allow {
+		t.Fatal("scope edit did not settle the original request")
+	}
+	write("secret-allow", object{"requestId": allow}, false)
+}
+
 func TestSecretApprovalCommitsItsCardAndScopeTogether(t *testing.T) {
 	r, _ := openConnectorRuntime(t)
 	ctx := t.Context()
@@ -153,12 +276,15 @@ func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	request := func(part string) string {
+	request := func(part string, retry bool) string {
 		t.Helper()
-		call := agent.ToolCall{SessionID: part, Name: "request_secret", CallID: "same-id", Arguments: mustJSON(object{"name": "PRIVATE_KEY", "purpose": "Fixture"})}
+		call := agent.ToolCall{SessionID: part, Name: "request_secret", CallID: "same-id", Arguments: mustJSON(object{"name": "PRIVATE_KEY", "purpose": "Fixture", "prompt": true})}
+		if retry {
+			call.CallID = "retry"
+		}
 		result, err := (teamTools{r}).RunTeamTool(ctx, call)
-		if err != nil || !result.ConcludesTurn {
-			t.Fatal("missing pending request")
+		if err != nil || result.ConcludesTurn == retry {
+			t.Fatal("only a new card should end a turn")
 		}
 		st, err := loadState(ctx, r.home)
 		if err != nil {
@@ -166,16 +292,21 @@ func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
 		}
 		for _, card := range secretCards(st.fields["secretRequests"]) {
 			if card.row["sessionId"] == part && card.row["status"] == "pending" {
+				if card.row["callId"] != "same-id" {
+					t.Fatal("retry moved the original card")
+				}
 				return card.id
 			}
 		}
 		t.Fatal("no persisted card")
 		return ""
 	}
-	first := request(background)
-	id := request(background)
-	request(owner)
-	second := request(other)
+	id := request(background, false)
+	if request(background, true) != id {
+		t.Fatal("retry discarded the pending card")
+	}
+	request(owner, false)
+	second := request(other, false)
 	const value = "unique-secret-fixture-3018"
 	save := func(caller team.Caller, id string, ok bool) {
 		t.Helper()
@@ -185,7 +316,6 @@ func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
 		}
 	}
 	save(team.RemotePeer, id, false)
-	save(team.BrowserOwner, first, false)
 	if _, err := r.home.Main.Exec("CREATE TRIGGER fail_save BEFORE INSERT ON settings WHEN NEW.name='secrets' BEGIN SELECT RAISE(FAIL,'fixture'); END"); err != nil {
 		t.Fatal(err)
 	}
@@ -215,11 +345,16 @@ func TestPrivateSecretCardsFollowTheirConversations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	card, err := pendingSecretCard(secretCards(st.fields["secretRequests"]), second)
-	if err != nil || card.row["kind"] != "allow" || card.note(st, "cancel").part != other {
+	save(team.BrowserOwner, second, false)
+	promoted := objects(obj(st.fields["secretRequests"])[other])
+	if len(promoted) != 1 {
+		t.Fatal("second Bot lost its card")
+	}
+	card, err := pendingSecretCard(secretCards(st.fields["secretRequests"]), str(promoted[0]["id"]))
+	if err != nil || card.id == second || card.row["kind"] != "allow" || card.note(st, "cancel").part != other {
 		t.Fatal("unrelated request did not become an approval")
 	}
-	entry, notes, err = r.commitSecretRequest(ctx, second, "", false)
+	entry, notes, err = r.commitSecretRequest(ctx, card.id, "", false)
 	if err != nil || !entry.CanUse(owner) || !entry.CanUse(other) || len(notes) != 1 || notes[0].part != other {
 		t.Fatal("approval lost its original recipient")
 	}
@@ -383,7 +518,7 @@ func TestWorkbenchSecretCardsEndToEnd(t *testing.T) {
 			SessionID: part,
 			Name:      "request_secret",
 			CallID:    "call-" + name,
-			Arguments: mustJSON(object{"name": name, "purpose": purpose}),
+			Arguments: mustJSON(object{"name": name, "purpose": purpose, "prompt": true}),
 		})
 		if err != nil || !res.ConcludesTurn {
 			t.Fatalf("request_secret %s failed: %v", name, err)

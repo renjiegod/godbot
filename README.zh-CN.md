@@ -74,7 +74,9 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 
 ### 把密钥授权给 Bot
 
-Bot 在私聊调用 `request_secret` 后，在卡片的掩码输入框里填写密钥。默认仅授权发起请求的 Bot。保存或取消后，原会话会收到通知。可在**设置 → 密钥**调整权限。`list_secrets` 只返回元数据和授权信息。
+Bot 会先尝试目标账号已有的登录或连接器。`list_secrets` 只返回元数据和授权信息，`request_secret` 默认只检查可用性。程序支持多个变量名时，Bot 可以列出备选名，优先复用已授权的密钥。
+
+只有必需步骤仍受阻时，Bot 才应在私聊请求安全卡片。已存密钥只需点**授权使用已存密钥**。首次填写默认仅授权当前 Bot。也可选**跳过并继续**，让 Bot 完成不依赖这把密钥的工作。保存、授权或跳过后，原会话会收到通知。在**设置 → 密钥**中保存同名密钥或调整权限也会恢复已获授权的等待会话。
 
 独立版按密钥原名设置环境变量。比如将 `GITHUB_TOKEN` 授权给 Bot 后，直接运行 `gh repo view` 即可。多把密钥可同时生效，程序直接从环境读取。旧 Shell 脚本请将 `DSH_SECRET_GITHUB_TOKEN` 改为 `GITHUB_TOKEN`。已保存的 MCP 和 capability 配置继续使用 `$DSH_SECRET_<名称>` 占位符。
 

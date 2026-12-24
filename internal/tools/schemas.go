@@ -68,7 +68,17 @@ func Catalog() *Schemas {
 			tool := &s.Team[i]
 			switch tool.Name {
 			case "request_secret":
-				tool.Description = "Request a credential by its native environment variable name in a secure card in your own chat. Trusted programs can read all authorized keys in ordinary shell commands. Local CLI processes refresh on the next turn. Never put values in arguments or output. A card ends the turn. A saved, authorized key returns its name only."
+				tool.Description = "Check for an authorized key by name in your own chat. Returns no values. Prefer an existing login, connector or authorized key. Only prompt for a required step that is still blocked. A new card ends the turn and its answer resumes this conversation. Never put values in arguments or output."
+				tool.Parameters = json.RawMessage(`{
+					"type":"object","additionalProperties":false,
+					"properties":{
+						"name":{"type":"string","description":"Native credential variable name accepted by the program."},
+						"alternatives":{"type":"array","maxItems":8,"items":{"type":"string"},"description":"Other native variable names this same program accepts for the same purpose and account, in order. No renaming or copying."},
+						"purpose":{"type":"string","description":"One line explaining what requires this key. Required for a card."},
+						"prompt":{"type":"boolean","description":"Default false checks only. Set true only after checking existing access and finishing independent work. Requests approval for a saved key or entry of a missing key."}
+					},
+					"required":["name"]
+				}`)
 			case "list_secrets":
 				tool.Description = "List saved key names, purposes, scopes and the native shell variable names available to this Bot. Never returns values."
 			case "list_bots":

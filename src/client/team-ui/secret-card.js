@@ -125,17 +125,17 @@ export function SecretCard({ sessionId, bot, request, roster, actions, inline = 
       request.kind === 'fill' ? h(ScopeSwitch, { value: scope, onChange: next => { hold(); setScope(next) }, bot }) : null) : null,
     h('div', { className: 'bt-secret-note', id: noteId },
       standaloneHost
-        ? t('Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.', { bot: bot.name, name: request.name })
+        ? t('Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.', { bot: scope === 'all' ? t('All Bots') : bot.name, name: request.name })
         : h('span', null, t("{bot} never sees the value. It reaches {bot}'s shell as ", { bot: bot.name }), h('code', null, '$DSH_SECRET_' + request.name), '.'),
       filling && value !== '' && !long ? t(' At least {count} characters.', { count: MIN_VALUE }) : ''),
     warn,
     error ? h('div', { className: 'bt-secret-error', role: 'alert' }, error) : null,
     h('div', { className: 'bt-q-foot' },
-      request.kind === 'allow' && !replacing ? h('button', { type: 'button', className: 'bt-q-btn', disabled: busy, onClick: () => { hold(); setReplacing(true) } }, t('Replace value')) : null,
-      h('button', { type: 'button', className: 'bt-q-btn', disabled: busy, onClick: cancel }, t('Cancel')),
+      request.kind === 'allow' ? h('button', { type: 'button', className: 'bt-q-btn', disabled: busy, onClick: () => { hold(); setValue(''); setError(''); setReplacing(!replacing) } }, replacing ? t('Back') : t('Replace value')) : null,
+      h('button', { type: 'button', className: 'bt-q-btn', disabled: busy, onClick: cancel }, t('Skip and continue')),
       filling
         ? h('button', { type: 'button', className: 'bt-q-submit', disabled: !long || busy, onClick: save }, busy ? t('Saving…') : t('Save'))
-        : h('button', { type: 'button', className: 'bt-q-submit', disabled: busy, onClick: allow }, busy ? t('Allowing…') : t('Allow'))))
+        : h('button', { type: 'button', className: 'bt-q-submit', disabled: busy, onClick: allow }, busy ? t('Allowing…') : t('Allow saved key'))))
 }
 
 function SettledSecret({ bot, request, roster }) {
@@ -166,7 +166,8 @@ export function SecretToolCell({ sessionId, callId, name, done, content, roster,
   if (request?.status === 'pending' && heldCards[heldCardKey('secret', request.id)] > 0) return h(CellEmpty)
   if (request) return h('div', { className: 'bt-q-inline' }, h(RequestView, { sessionId, bot, request, roster, actions }))
   if (done && /already saved/.test(contentText(content))) {
-    return h('div', { className: 'bt-event' }, h('span', { className: 'bt-secret-event' }, h(KeyIcon), t('{bot} is using {name}', { bot: bot.name, name: name ?? t('a saved key') })))
+    const nativeName = /^([A-Z][A-Z0-9_]{0,63}) is already saved\./.exec(contentText(content))?.[1]
+    return h('div', { className: 'bt-event' }, h('span', { className: 'bt-secret-event' }, h(KeyIcon), t('{bot} is using {name}', { bot: bot.name, name: nativeName ?? name ?? t('a saved key') })))
   }
   // A read-only window shows no card, so the refusal is said in one line, or the Bot
   // just trails off with nothing on screen.
@@ -420,6 +421,9 @@ export const SECRET_CSS = `
 .bt-secret-warn{display:flex;align-items:center;gap:6px;padding:6px 10px;border-radius:8px;font-size:12px;line-height:16px;color:#b25e09;background:color-mix(in srgb,#f59e0b 12%,transparent)}
 .bt-secret-error{font-size:12px;line-height:16px;color:var(--bt-danger)}
 .bt-secret .bt-q-btn:disabled{opacity:.5;cursor:default}
+.bt-secret .bt-secret-name{overflow-wrap:anywhere}
+.bt-secret .bt-q-foot{flex-wrap:wrap}
+.bt-secret .bt-q-foot button{height:auto;min-height:36px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .bt-secret-done .bt-q-head{align-items:center}
 .bt-secret-done .bt-q-title{font-size:13px;line-height:18px;color:var(--bt-ink-2);font-weight:500}
 .bt-secret-scope-tag{font-weight:400;color:var(--bt-ink-3)}

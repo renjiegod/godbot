@@ -153,20 +153,32 @@ function runTurn(thread, turnId, text, effort, images = []) {
     })
     return
   }
-  const credentials = [...text.matchAll(/GODBOT-SECRET (ask|reuse|deny|pair|rotate|revoke)|\[Secret card\]/gu)].at(-1)
+  const credentials = [...text.matchAll(/GODBOT-SECRET (check|ask|duplicate|alternate|reuse|deny|pair|rotate|revoke)|\[Secret card\]/gu)].at(-1)
   if (credentials && process.env.GODBOT_E2E_SECRET) {
     const bridge = thread.params.config.mcp_servers.godbot
     void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
       const invoke = (name, args) => rpc(bridge, 'tools/call', { name, arguments: args })
       const key = 'FIXTURE_ACCESS'
       if (process.env.DSH_SECRET_FIXTURE_ACCESS) return 'Legacy environment name'
-      if (credentials[1] === 'ask' || credentials[1] === 'reuse') {
-        const result = await invoke('request_secret', { name: key, purpose: 'Private chat fixture' })
+      if (credentials[1] === 'check') {
+        const result = await invoke('request_secret', { name: key, purpose: 'Optional check' })
+        return JSON.stringify(result).includes('No card shown') ? 'Continued without key' : 'Unexpected interruption'
+      }
+      if (credentials[1] === 'alternate') {
+        const result = await invoke('request_secret', { name: 'FIXTURE_OTHER_NAME', alternatives: [key], purpose: 'Same program', prompt: true })
+        return JSON.stringify(result).includes(key + ' is already saved') && !process.env.FIXTURE_OTHER_NAME && process.env[key] ? 'Used native name' : 'Unexpected alternative'
+      }
+      if (['ask', 'reuse', 'duplicate'].includes(credentials[1])) {
+        const result = await invoke('request_secret', { name: key, purpose: 'Private chat fixture', prompt: credentials[1] !== 'reuse' })
         if (result.isError) return 'Request failed'
+        if (JSON.stringify(result).includes('already pending')) return 'Kept original card'
         if (!JSON.stringify(result).includes('secure card') && !JSON.stringify(result).includes('already saved')) return 'Unexpected request response'
         return JSON.stringify(result).includes('already saved') ? 'Reused key' : 'Requested key'
       }
-      if (text.includes('The user canceled')) return 'Canceled key'
+      if (text.includes('The user canceled')) {
+        const repeat = await invoke('request_secret', { name: key, purpose: 'Retry during the cancellation note', prompt: true })
+        return JSON.stringify(repeat).includes('The user skipped') ? 'Canceled key' : 'Unexpected repeat card'
+      }
       const denied = ['deny', 'revoke'].includes(credentials[1])
       const list = await invoke('list_secrets', {})
       const row = JSON.parse(list.content[0].text).find(r => r.name === key)

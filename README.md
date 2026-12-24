@@ -74,7 +74,9 @@ Choose how to connect your first Bot.
 
 ### Share a key with a Bot
 
-When a Bot calls `request_secret` in its own chat, enter the key in the masked card. The default grants access only to that Bot. Saving or canceling returns a notice to the conversation that asked. Manage access in **Settings → Secrets**. The `list_secrets` tool returns metadata and permissions only.
+Bots should try an existing sign-in or connector for the requested account first. The `list_secrets` tool returns metadata and permissions only. By default, `request_secret` checks availability without showing a card. If a program accepts several variable names, the Bot can list them to reuse an authorized key.
+
+When a required step is still blocked, the Bot can request a secure card in its private chat. Choose **Allow saved key** to grant access without retyping it. New keys default to the requesting Bot. **Skip and continue** lets the Bot finish work that can proceed without the key. Saving, granting access or skipping sends a notice to the original conversation. Saving the same key or granting access in **Settings → Secrets** also resumes waiting conversations within the chosen scope.
 
 The standalone host exports each authorized credential under its saved name. For example, grant `GITHUB_TOKEN` to the Bot and run `gh repo view` normally. Programs can read several credentials at once. Change `DSH_SECRET_GITHUB_TOKEN` to `GITHUB_TOKEN` in old shell scripts. Keep `$DSH_SECRET_<NAME>` in existing MCP and capability settings.
 

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/google/uuid"
 	"github.com/renjiegod/godbot/internal/connectors"
 	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
@@ -202,6 +203,7 @@ func (r *Runtime) unlockSecrets(ctx context.Context, caller team.Caller, passphr
 	}
 	c.legacyPassphrase = passphrase
 	c.loadLegacy(raw, payload)
+	r.recoverSecretCardsLocked(ctx)
 	r.liveChanged()
 	return team.Success(object{"mode": "encrypted", "locked": false, "source": "user"}), true
 }
@@ -299,10 +301,17 @@ func (r *Runtime) setSecret(ctx context.Context, name, value, purpose string) er
 	return err
 }
 
-func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *string, scope *secrets.Scope, edit, defaultAll bool) (object, error) {
+func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *string, scope *secrets.Scope, edit, fromSettings bool) (object, error) {
 	c := &r.secretStore
 	c.mu.Lock()
-	defer c.mu.Unlock()
+	var notes []secretCardNote
+	// Delivery may start another turn that reads the updated grants.
+	defer func() {
+		c.mu.Unlock()
+		for _, note := range notes {
+			r.deliverSecretNote(note)
+		}
+	}()
 	c.loaded = false
 	if err := c.load(ctx, r); err != nil {
 		return nil, err
@@ -315,10 +324,11 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 		return nil, refused("No such key")
 	}
 	now := r.now()
-	entry := secrets.Entry{Name: name, Scope: secrets.Scope{All: defaultAll}, CreatedAt: now}
+	entry := secrets.Entry{Name: name, Scope: secrets.Scope{All: fromSettings}, CreatedAt: now}
 	if at >= 0 {
 		entry = c.entries[at]
 	}
+	var staged, obsolete string
 	if !edit {
 		if c.legacyPassphrase != "" {
 			entry.Value, entry.VaultItem = value, ""
@@ -327,6 +337,12 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 				return nil, errors.New("this Godbot home has no secret vault")
 			}
 			item := firstString(entry.VaultItem, secretVaultItem(name))
+			if fromSettings {
+				// An owner save may also change scope. Keep the previous
+				// value intact until the cards and grants commit together.
+				staged = secretVaultItem(name) + ":" + uuid.NewString()
+				item, obsolete = staged, entry.VaultItem
+			}
 			if err := r.cfg.Vault.Put(item, value); err != nil {
 				return nil, vaultSaveError(err)
 			}
@@ -348,8 +364,20 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	} else {
 		c.entries = append(c.entries, entry)
 	}
-	if err := r.saveSecretsLocked(ctx); err != nil {
+	status := "saved"
+	if edit {
+		status = "allowed"
+	}
+	var err error
+	notes, err = r.saveSecretsLocked(ctx, entry, status)
+	if err != nil {
+		if staged != "" {
+			_ = r.cfg.Vault.Delete(staged)
+		}
 		return nil, err
+	}
+	if teamVaultRef(name, obsolete) {
+		_ = r.cfg.Vault.Delete(obsolete)
 	}
 	return entry.Metadata(), nil
 }
@@ -430,10 +458,11 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 	if at < 0 {
 		return nil
 	}
-	item := c.entries[at].VaultItem
+	entry := c.entries[at]
+	item := entry.VaultItem
 	c.entries = slices.Delete(c.entries, at, at+1)
 	delete(c.values, name)
-	if err := r.saveSecretsLocked(ctx); err != nil {
+	if _, err := r.saveSecretsLocked(ctx, entry, "deleted"); err != nil {
 		return err
 	}
 	if c.legacyPassphrase == "" && item != "" && r.cfg.Vault != nil {
@@ -443,20 +472,34 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 }
 
 // saveSecretsLocked writes the document (under r.secretStore.mu).
-func (r *Runtime) saveSecretsLocked(ctx context.Context) error {
+func (r *Runtime) saveSecretsLocked(ctx context.Context, entry secrets.Entry, status string) ([]secretCardNote, error) {
 	c := &r.secretStore
 	raw, err := c.encode(c.entries)
 	if err != nil {
 		c.loaded = false
-		return err
+		return nil, err
 	}
-	if err := r.home.Write(ctx, func(tx *store.WriteTx) error { return tx.PutSettings("secrets", raw) }); err != nil {
+	write := func(tx *store.WriteTx) error { return tx.PutSettings("secrets", raw) }
+	var notes []secretCardNote
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	requests := obj(r.st.fields["secretRequests"])
+	if (status == "deleted" || c.values[entry.Name] != "") && slices.ContainsFunc(secretCards(requests), func(card secretCard) bool {
+		return card.row["status"] == "pending" && card.row["name"] == entry.Name
+	}) {
+		next := cloneObject(requests)
+		notes = r.reconcileSecretCards(r.st, secretCards(next), entry, status)
+		err = r.replaceTeamFieldLocked(ctx, "secretRequests", next, write)
+	} else {
+		err = r.home.Write(ctx, write)
+	}
+	if err != nil {
 		c.loaded = false
-		return err
+		return nil, err
 	}
 	c.publishSecrets(raw)
 	r.liveChanged()
-	return nil
+	return notes, nil
 }
 
 func (c *secretCache) encode(entries []secrets.Entry) ([]byte, error) {

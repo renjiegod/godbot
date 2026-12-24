@@ -16,6 +16,63 @@ type secretCard struct {
 	row       object
 }
 
+func (r *Runtime) setSecretCardKind(card secretCard, kind string) bool {
+	if card.row["kind"] == kind {
+		return false
+	}
+	// A stale fill must not replace a value saved by another client.
+	// Migrated requests without a typed action keep their original ID.
+	if str(card.row["kind"]) != "" {
+		card.row["id"] = r.cfg.NewID()
+	}
+	card.row["kind"] = kind
+	return true
+}
+
+// Older hosts could save a key in Settings without updating the open card.
+// On startup and unlock, repair its action without granting access or
+// starting a conversation from a historical request.
+func (r *Runtime) recoverSecretCards(ctx context.Context) {
+	c := &r.secretStore
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r.recoverSecretCardsLocked(ctx)
+}
+
+func (r *Runtime) recoverSecretCardsLocked(ctx context.Context) {
+	var pending bool
+	r.read(func(st *teamState) {
+		pending = slices.ContainsFunc(secretCards(st.fields["secretRequests"]), func(card secretCard) bool {
+			return card.row["status"] == "pending"
+		})
+	})
+	if !pending {
+		return
+	}
+	c := &r.secretStore
+	if err := c.load(ctx, r); err != nil || c.locked {
+		return
+	}
+	if err := r.change(ctx, func(st *teamState) error {
+		for _, card := range secretCards(st.fields["secretRequests"]) {
+			if card.row["status"] != "pending" {
+				continue
+			}
+			name := str(card.row["name"])
+			kind := "fill"
+			if slices.ContainsFunc(c.entries, func(entry secrets.Entry) bool { return entry.Name == name }) {
+				kind = "allow"
+			}
+			if r.setSecretCardKind(card, kind) {
+				st.touch("secretRequests")
+			}
+		}
+		return nil
+	}); err != nil {
+		r.warn("godbot: could not refresh pending secret requests")
+	}
+}
+
 func secretCards(value any) []secretCard {
 	var cards []secretCard
 	for owner, stored := range obj(value) {
@@ -91,7 +148,7 @@ func (r *Runtime) cancelSecretRequest(ctx context.Context, id string) error {
 		card.row["status"], card.row["settledAt"] = "canceled", r.now()
 		st.touch("secretRequests")
 		note = card.note(st, "The user canceled your request for "+name+
-			". Do not ask for it again unless the user brings it up; carry on without it, or tell the user what you cannot do without it.")
+			". Continue without it. Use existing authorized access if available and finish independent work. Report any remaining blocker. Do not request it again unless the user asks.")
 		return nil
 	})
 	if err != nil {
@@ -114,6 +171,33 @@ func (r *Runtime) answerSecretRequest(ctx context.Context, id, value string, all
 		r.deliverSecretNote(note)
 	}
 	return entry.Metadata(), nil
+}
+
+// Apply the same decision to every matching conversation, regardless of
+// whether the owner answered a card or changed the key in Settings.
+func (r *Runtime) reconcileSecretCards(st *teamState, cards []secretCard, entry secrets.Entry, status string) []secretCardNote {
+	var notes []secretCardNote
+	now := r.now()
+	for _, card := range cards {
+		if card.row["status"] != "pending" || card.row["name"] != entry.Name {
+			continue
+		}
+		if status == "deleted" || !entry.CanUse(card.botID) {
+			kind := "allow"
+			if status == "deleted" {
+				kind = "fill"
+			}
+			r.setSecretCardKind(card, kind)
+			continue
+		}
+		card.row["status"], card.row["settledAt"], card.row["scope"] = status, now, entry.Scope
+		lead := "The user saved " + entry.Name + ", and you may use it now."
+		if status == "allowed" {
+			lead = "The user let you use " + entry.Name + "."
+		}
+		notes = append(notes, card.note(st, lead+" Use it through the environment variable "+secrets.EnvName(entry.Name)+"."+secretUsage))
+	}
+	return notes
 }
 
 // Stage replacements under a fresh vault reference. A failed transaction
@@ -197,24 +281,11 @@ func (r *Runtime) commitSecretRequest(ctx context.Context, id, value string, all
 		if err != nil {
 			return err
 		}
-		for _, pending := range cards {
-			if str(pending.row["status"]) != "pending" || str(pending.row["name"]) != name {
-				continue
-			}
-			if !entry.CanUse(pending.botID) {
-				pending.row["kind"] = "allow"
-				continue
-			}
-			status := "saved"
-			lead := "The user saved " + name + ", and you may use it now."
-			if pending.id == id && value == "" {
-				status = "allowed"
-				lead = "The user let you use " + name + "."
-			}
-			pending.row["status"], pending.row["settledAt"], pending.row["scope"] = status, now, entry.Scope
-			notes = append(notes, pending.note(st, lead+" Use it through the environment variable "+secrets.EnvName(name)+
-				"."+secretUsage))
+		status := "saved"
+		if value == "" {
+			status = "allowed"
 		}
+		notes = r.reconcileSecretCards(st, cards, entry, status)
 		st.touch("secretRequests")
 		return nil
 	}, func(tx *store.WriteTx) error { return tx.PutSettings("secrets", raw) })

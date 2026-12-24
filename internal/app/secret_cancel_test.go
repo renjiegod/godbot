@@ -6,9 +6,65 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/testutil/fakemessages"
 )
+
+func TestRecoverSecretRequestSavedInSettingsByOlderHost(t *testing.T) {
+	for _, mode := range []string{"startup", "unlock"} {
+		t.Run(mode, func(t *testing.T) {
+			h := newG2Host(t)
+			ctx := t.Context()
+			db, err := store.OpenHome(ctx, h.home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			const phrase = "legacy-fixture-passphrase"
+			doc := secrets.TeamPayload{Version: 1, Secrets: []secrets.Entry{{Name: "EXISTING_KEY", Value: "synthetic-legacy-fixture"}}}
+			raw, err := json.Marshal(doc)
+			if mode == "unlock" {
+				raw, err = secrets.EncryptTeamFile(doc, phrase)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			err = db.Write(ctx, func(tx *store.WriteTx) error {
+				if err := tx.SetField("secretRequests", json.RawMessage(`{"bot-lead":[{"id":"old","sessionId":"bot-lead","name":"EXISTING_KEY","status":"pending","kind":"fill"}]}`)); err != nil {
+					return err
+				}
+				return tx.PutSettings("secrets", raw)
+			})
+			db.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.start()
+			if mode == "unlock" {
+				h.call("secret-unlock", map[string]string{"passphrase": phrase}, nil)
+			}
+			var state struct {
+				SecretRequests map[string][]struct{ ID, Kind, Status string }
+				Secrets        []struct{ Scope []string }
+			}
+			h.call("state", nil, &state)
+			cards := state.SecretRequests[lead.id]
+			if len(cards) != 1 || cards[0].Kind != "allow" || cards[0].Status != "pending" || cards[0].ID == "old" ||
+				len(state.Secrets) != 1 || len(state.Secrets[0].Scope) != 0 {
+				t.Fatal("a stale card should offer reuse without granting access")
+			}
+			if h.try("secret-set", map[string]string{"requestId": "old", "value": "synthetic-stale-value"}).OK {
+				t.Fatal("a stale form could still overwrite the key")
+			}
+			h.call("secret-allow", map[string]string{"requestId": cards[0].ID}, nil)
+			h.idle(lead.id)
+			h.call("state", nil, &state)
+			if scope := state.Secrets[0].Scope; len(scope) != 1 || scope[0] != lead.id {
+				t.Fatal("approval did not grant exactly the requesting Bot")
+			}
+		})
+	}
+}
 
 func TestCancelMigratedSecretRequestWhileVaultIsLocked(t *testing.T) {
 	h := newG2Host(t)
