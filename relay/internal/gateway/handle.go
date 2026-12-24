@@ -122,7 +122,13 @@ func (g *Gateway) onMessage(c *conn, typ websocket.MessageType, data []byte) {
 		if !rateOK {
 			return fail(CodeRateLimited)
 		}
-		if g.traffic.Add(c.addr, now, int64(len(data))) > g.opts.MaxBytesPerHour {
+		trafficKey := c.addr
+		trafficLimit := g.opts.MaxBytesPerHour
+		if c.peer != nil && c.peer.account.AccountID != "" {
+			trafficKey = "acct:" + c.peer.account.AccountID
+			trafficLimit = g.opts.MaxBytesPerHourPerAccount
+		}
+		if g.traffic.Add(trafficKey, now, int64(len(data))) > trafficLimit {
 			return fail(CodeRateLimited)
 		}
 		if decodeErr != nil {
@@ -280,15 +286,19 @@ func (g *Gateway) hello(c *conn, f *frame.Frame, now time.Time) error {
 		return fail(CodeUnsupportedVersion)
 	}
 	_, known := g.opts.Store.Get(deviceID)
-	if !known {
-		if g.registrations.Peek(c.addr, now) >= int64(g.opts.MaxNewDevicesPerHour) {
-			return failBecause(CodeRateLimited, "too many new devices from this address")
-		}
-		g.registrations.Add(c.addr, now, 1)
-	}
 	member, err := g.accountHello(c, f, caps, deviceID, role, key, token, known, now)
 	if err != nil {
 		return err
+	}
+	if !known {
+		regKey := c.addr
+		if member.AccountID != "" {
+			regKey = "acct:" + member.AccountID
+		}
+		if g.registrations.Peek(regKey, now) >= int64(g.opts.MaxNewDevicesPerHour) {
+			return failBecause(CodeRateLimited, "too many new devices from this address")
+		}
+		g.registrations.Add(regKey, now, 1)
 	}
 	if err := g.opts.Store.Admit(deviceID, role, key, token, now); err != nil {
 		switch {
@@ -515,7 +525,7 @@ func (g *Gateway) prune(now time.Time) {
 	g.pushPair.Prune(now)
 	g.pushHost.Prune(now)
 	g.accountLimits.prune(now)
-	g.githubFlows.prune(now)
+	g.authFlows.prune(now)
 	if g.opts.DeviceTTL <= 0 || (g.pruned && now.Sub(g.lastPrune) < time.Hour) {
 		return
 	}

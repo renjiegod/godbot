@@ -39,11 +39,16 @@ func (a *accountLogin) authenticated(r *http.Request) bool {
 }
 
 func (a *accountLogin) provider(w http.ResponseWriter, _ *http.Request) {
-	var provider string
+	var provider, providerName string
 	if a.manager != nil {
 		provider = a.manager.BrowserLoginProvider()
+		providerName = a.manager.BrowserLoginProviderName()
 	}
-	writeReply(w, http.StatusOK, team.Success(map[string]any{"provider": provider, "canLink": a.manager != nil}))
+	writeReply(w, http.StatusOK, team.Success(map[string]any{
+		"provider":     provider,
+		"providerName": providerName,
+		"canLink":      a.manager != nil,
+	}))
 }
 
 func (a *accountLogin) signIn(w http.ResponseWriter, r *http.Request) {
@@ -79,26 +84,36 @@ func (a *accountLogin) signIn(w http.ResponseWriter, r *http.Request) {
 		a.nextPassword = now.Add(time.Second)
 		device, err := a.manager.VerifyBrowserPassword(r.Context(), req.Username, req.Password)
 		a.finish(w, r, device, err)
-	case "github-start":
-		a.startGitHub(w, r, now)
-	case "github-complete", "github-cancel":
-		a.continueGitHub(w, r, now, req.Action, req.FlowToken)
+	case "github-start", "oauth-start":
+		a.startOAuth(w, r, now, req.Action == "github-start")
+	case "github-complete", "github-cancel", "oauth-complete", "oauth-cancel":
+		cancel := req.Action == "github-cancel" || req.Action == "oauth-cancel"
+		a.continueOAuth(w, r, now, cancel, req.FlowToken)
 	default:
 		writeReply(w, http.StatusBadRequest, team.Failure("bot/invalid", "Choose an account sign-in action."))
 	}
 }
 
-func (a *accountLogin) startGitHub(w http.ResponseWriter, r *http.Request, now time.Time) {
+func (a *accountLogin) startOAuth(w http.ResponseWriter, r *http.Request, now time.Time, githubOnly bool) {
 	for token, flow := range a.github {
 		if !now.Before(flow.expires) {
 			delete(a.github, token)
 		}
 	}
 	if len(a.github) >= 16 {
-		writeReply(w, http.StatusTooManyRequests, team.Failure("bot/busy", "Too many GitHub sign-ins are pending. Try again shortly."))
+		writeReply(w, http.StatusTooManyRequests, team.Failure("bot/busy", "Too many sign-ins are pending. Try again shortly."))
 		return
 	}
-	start, verification, err := a.manager.StartBrowserGitHub(r.Context())
+	var (
+		start        relayaccount.OAuthStart
+		verification relayaccount.BrowserOAuthLogin
+		err          error
+	)
+	if githubOnly {
+		start, verification, err = a.manager.StartBrowserGitHub(r.Context())
+	} else {
+		start, verification, err = a.manager.StartBrowserOAuth(r.Context())
+	}
 	if err != nil {
 		writeReply(w, http.StatusForbidden, team.Failure("bot/forbidden", err.Error()))
 		return
@@ -115,14 +130,14 @@ func (a *accountLogin) startGitHub(w http.ResponseWriter, r *http.Request, now t
 	writeReply(w, http.StatusOK, team.Success(start))
 }
 
-func (a *accountLogin) continueGitHub(w http.ResponseWriter, r *http.Request, now time.Time, action, token string) {
+func (a *accountLogin) continueOAuth(w http.ResponseWriter, r *http.Request, now time.Time, cancel bool, token string) {
 	flow := a.github[token]
 	if flow == nil || !now.Before(flow.expires) {
 		delete(a.github, token)
-		writeReply(w, http.StatusForbidden, team.Failure("bot/forbidden", "The GitHub sign-in has expired."))
+		writeReply(w, http.StatusForbidden, team.Failure("bot/forbidden", "The sign-in has expired."))
 		return
 	}
-	if action == "github-cancel" {
+	if cancel {
 		if err := flow.verification.Cancel(r.Context()); err != nil {
 			writeReply(w, http.StatusBadGateway, team.Failure("bot/unavailable", err.Error()))
 			return
@@ -136,15 +151,15 @@ func (a *accountLogin) continueGitHub(w http.ResponseWriter, r *http.Request, no
 		return
 	}
 	flow.nextPoll = now.Add(flow.pollAfter)
-	device, err := a.manager.VerifyBrowserGitHub(r.Context(), flow.verification)
+	device, err := a.manager.VerifyBrowserOAuth(r.Context(), flow.verification)
 	if device == "" && err == nil {
 		writeReply(w, http.StatusOK, team.Success(map[string]bool{"pending": true}))
 		return
 	}
-	// Redeeming GitHub OAuth creates a temporary relay device. Close that
+	// Redeeming OAuth creates a temporary relay device. Close that
 	// flow even if the browser left or the verified account was a mismatch.
 	if cleanupErr := flow.verification.Cancel(context.WithoutCancel(r.Context())); cleanupErr != nil {
-		writeReply(w, http.StatusBadGateway, team.Failure("bot/unavailable", "Could not close the GitHub sign-in. Try again."))
+		writeReply(w, http.StatusBadGateway, team.Failure("bot/unavailable", "Could not close the sign-in. Try again."))
 		return
 	}
 	delete(a.github, token)

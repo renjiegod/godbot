@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/relay/internal/authlogin"
 	"github.com/renjiegod/godbot/relay/internal/gateway"
 	"github.com/renjiegod/godbot/relay/internal/githublogin"
 )
@@ -25,18 +26,26 @@ type Config struct {
 	MaxSockets           int
 	MaxLinks             int
 	MaxSocketsPerAddress int
-	MaxNewDevicesPerHour int
-	MaxBytesPerHour      int64
-	DeviceTTL            time.Duration
-	Metrics              bool
-	FCMCredentials       string
-	FCMEndpoint          string
-	FCMTokenURL          string
-	AppDir               string
-	HostDir              string
-	AppPackage           string
-	AppCertSHA256        []string
-	GitHub               githublogin.Settings
+	MaxNewDevicesPerHour      int
+	MaxBytesPerHour           int64
+	MaxBytesPerHourPerAccount int64
+	AccountRequestsPerMinute  int
+	DeviceTTL                 time.Duration
+	Metrics                   bool
+	FCMCredentials            string
+	FCMEndpoint               string
+	FCMTokenURL               string
+	AppDir                    string
+	HostDir                   string
+	AppPackage                string
+	AppCertSHA256             []string
+	GitHub                    githublogin.Settings
+	AuthProvidersFile         string
+	AuthProvidersJSON         string
+	AuthProviders             []authlogin.ProviderConfig
+	DisablePasswordLogin      bool
+	DisablePasswordRegister   bool
+	RequireAccount            bool
 	// AdminTokenSHA256 is the hex SHA-256 of the admin page's token; empty
 	// turns the admin page off.
 	AdminTokenSHA256 string
@@ -54,14 +63,15 @@ var (
 // default; a malformed value is an error.
 func FromEnv(lookup Lookup) (Config, error) {
 	c := Config{
-		Host:                 "0.0.0.0",
-		Port:                 8787,
-		MaxSockets:           gateway.DefaultMaxSockets,
-		MaxLinks:             gateway.DefaultMaxLinks,
-		MaxSocketsPerAddress: gateway.DefaultMaxSocketsPerAddress,
-		MaxNewDevicesPerHour: gateway.DefaultMaxNewDevicesPerHour,
-		MaxBytesPerHour:      gateway.DefaultMaxBytesPerHour,
-		Metrics:              true,
+		Host:                     "0.0.0.0",
+		Port:                     8787,
+		MaxSockets:               gateway.DefaultMaxSockets,
+		MaxLinks:                 gateway.DefaultMaxLinks,
+		MaxSocketsPerAddress:     gateway.DefaultMaxSocketsPerAddress,
+		MaxNewDevicesPerHour:     gateway.DefaultMaxNewDevicesPerHour,
+		MaxBytesPerHour:          gateway.DefaultMaxBytesPerHour,
+		AccountRequestsPerMinute: gateway.DefaultAccountRequestsPerMinute,
+		Metrics:                  true,
 	}
 	get := func(name string) (string, bool) {
 		v, ok := lookup(name)
@@ -95,6 +105,29 @@ func FromEnv(lookup Lookup) (Config, error) {
 	c.GitHub.ClientID, _ = get("GODBOT_RELAY_GITHUB_CLIENT_ID")
 	c.GitHub.ClientSecret, _ = get("GODBOT_RELAY_GITHUB_CLIENT_SECRET")
 	c.GitHub.CallbackURL, _ = get("GODBOT_RELAY_GITHUB_CALLBACK_URL")
+	c.AuthProvidersFile, _ = get("GODBOT_RELAY_AUTH_PROVIDERS_FILE")
+	c.AuthProvidersJSON, _ = get("GODBOT_RELAY_AUTH_PROVIDERS_JSON")
+	boolVar("GODBOT_RELAY_DISABLE_PASSWORD_LOGIN", &c.DisablePasswordLogin)
+	boolVar("GODBOT_RELAY_DISABLE_PASSWORD_REGISTER", &c.DisablePasswordRegister)
+	boolVar("GODBOT_RELAY_REQUIRE_ACCOUNT", &c.RequireAccount)
+	intVar("GODBOT_RELAY_ACCOUNT_REQUESTS_PER_MINUTE", &c.AccountRequestsPerMinute, 1, math.MaxInt32)
+	if c.AuthProvidersFile != "" && c.AuthProvidersJSON != "" {
+		errs = append(errs, "configure only one of GODBOT_RELAY_AUTH_PROVIDERS_FILE or GODBOT_RELAY_AUTH_PROVIDERS_JSON")
+	} else if c.AuthProvidersFile != "" {
+		parsed, err := authlogin.LoadConfigsFile(c.AuthProvidersFile)
+		if err != nil {
+			errs = append(errs, err.Error())
+		} else {
+			c.AuthProviders = parsed
+		}
+	} else if c.AuthProvidersJSON != "" {
+		parsed, err := authlogin.ParseConfigsJSON([]byte(c.AuthProvidersJSON))
+		if err != nil {
+			errs = append(errs, err.Error())
+		} else {
+			c.AuthProviders = parsed
+		}
+	}
 	if v, ok := get("GODBOT_RELAY_HOST"); ok {
 		c.Host = v
 	}
@@ -113,6 +146,14 @@ func FromEnv(lookup Lookup) (Config, error) {
 			errs = append(errs, fmt.Sprintf("GODBOT_RELAY_MAX_BYTES_PER_HOUR must be a positive integer (bytes), got %q", v))
 		} else {
 			c.MaxBytesPerHour = n
+		}
+	}
+	if v, ok := get("GODBOT_RELAY_MAX_BYTES_PER_HOUR_PER_ACCOUNT"); ok {
+		n, err := strconv.ParseInt(v, 10, 64)
+		if err != nil || n < 1 {
+			errs = append(errs, fmt.Sprintf("GODBOT_RELAY_MAX_BYTES_PER_HOUR_PER_ACCOUNT must be a positive integer (bytes), got %q", v))
+		} else {
+			c.MaxBytesPerHourPerAccount = n
 		}
 	}
 	if v, ok := get("GODBOT_RELAY_DEVICE_TTL_DAYS"); ok {

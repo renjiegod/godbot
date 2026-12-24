@@ -9736,6 +9736,20 @@ function relayGitHubAuthorizationURL(value) {
   if (url.origin !== "https://github.com" || url.pathname !== "/login/oauth/authorize" || url.username || url.password || url.hash || query.has("scope") || ["state", "client_id", "code_challenge", "code_challenge_method"].some((key) => query.getAll(key).length !== 1 || !query.get(key)) || query.get("code_challenge_method") !== "S256") throw invalid();
   return url.href;
 }
+function relayAuthAuthorizationURL(value, expectedOrigin, expectedPath) {
+  const invalid = () => new Error("The relay returned an invalid authorization address.");
+  let url;
+  try {
+    url = new URL(value);
+  } catch {
+    throw invalid();
+  }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.hash) throw invalid();
+  if (expectedOrigin && url.origin !== expectedOrigin) throw invalid();
+  if (expectedPath && url.pathname !== expectedPath) throw invalid();
+  if (url.searchParams.getAll("state").length !== 1 || !url.searchParams.get("state")) throw invalid();
+  return url.href;
+}
 var utf8 = new TextEncoder();
 var usernamePattern = /^[a-z0-9][a-z0-9._-]{2,63}$/;
 var uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
@@ -9776,7 +9790,7 @@ function relayAccountServer(server) {
   return url.toString();
 }
 async function relayAccountRequest(server, path, options = {}) {
-  if (!/^\/v1\/account\/(register|login|providers|github\/(?:start|complete|flow)|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error("Invalid account endpoint.");
+  if (!/^\/v1\/account\/(register|login|providers|identities|github\/(?:start|complete|flow)|auth\/[a-z0-9][a-z0-9_-]{0,31}\/(?:start|complete|flow)|devices(?:\/links|\/[a-f0-9-]{36})?)$/.test(path)) throw new Error("Invalid account endpoint.");
   const url = new URL(relayAccountServer(server));
   url.protocol = url.protocol === "wss:" ? "https:" : "http:";
   url.pathname = path;
@@ -9862,6 +9876,7 @@ export {
   randomToken,
   relayAccountRequest,
   relayAccountServer,
+  relayAuthAuthorizationURL,
   relayGitHubAuthorizationURL,
   signRelayAccountLink,
   toBase64Url,

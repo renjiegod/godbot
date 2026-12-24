@@ -34,6 +34,7 @@ import (
 
 	"github.com/renjiegod/godbot/relay/internal/account"
 	"github.com/renjiegod/godbot/relay/internal/admin"
+	"github.com/renjiegod/godbot/relay/internal/authlogin"
 	"github.com/renjiegod/godbot/relay/internal/config"
 	"github.com/renjiegod/godbot/relay/internal/events"
 	"github.com/renjiegod/godbot/relay/internal/gateway"
@@ -89,6 +90,10 @@ func run(ctx context.Context, lookup config.Lookup, stdout, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
+	authRegistry, err := authlogin.NewRegistry(cfg.AuthProviders, gh, nil)
+	if err != nil {
+		return err
+	}
 	var turnHandler http.Handler
 	if cfg.TURNCredentialsFile != "" {
 		issuer, err := turn.Load(cfg.TURNCredentialsFile)
@@ -135,19 +140,25 @@ func run(ctx context.Context, lookup config.Lookup, stdout, stderr io.Writer) er
 		<-cleanupDone
 	}()
 	gw := gateway.New(gateway.Options{
-		Accounts:             accounts,
-		GitHub:               gh,
-		Store:                st,
-		ServerVersion:        "godbot-relay/" + version,
-		MaxSockets:           cfg.MaxSockets,
-		MaxLinks:             cfg.MaxLinks,
-		MaxSocketsPerAddress: cfg.MaxSocketsPerAddress,
-		MaxNewDevicesPerHour: cfg.MaxNewDevicesPerHour,
-		MaxBytesPerHour:      cfg.MaxBytesPerHour,
-		TrustProxy:           cfg.TrustProxy,
-		DeviceTTL:            cfg.DeviceTTL,
-		Push:                 sender,
-		Logger:               logger,
+		Accounts:                  accounts,
+		GitHub:                    gh,
+		AuthProviders:             authRegistry,
+		DisablePasswordLogin:      cfg.DisablePasswordLogin,
+		DisablePasswordRegister:   cfg.DisablePasswordRegister,
+		RequireAccount:            cfg.RequireAccount,
+		AccountRequestsPerMinute:  cfg.AccountRequestsPerMinute,
+		MaxBytesPerHourPerAccount: cfg.MaxBytesPerHourPerAccount,
+		Store:                     st,
+		ServerVersion:             "godbot-relay/" + version,
+		MaxSockets:                cfg.MaxSockets,
+		MaxLinks:                  cfg.MaxLinks,
+		MaxSocketsPerAddress:      cfg.MaxSocketsPerAddress,
+		MaxNewDevicesPerHour:      cfg.MaxNewDevicesPerHour,
+		MaxBytesPerHour:           cfg.MaxBytesPerHour,
+		TrustProxy:                cfg.TrustProxy,
+		DeviceTTL:                 cfg.DeviceTTL,
+		Push:                      sender,
+		Logger:                    logger,
 	})
 	var adminPage http.Handler
 	if cfg.AdminTokenSHA256 != "" {
@@ -214,7 +225,8 @@ func run(ctx context.Context, lookup config.Lookup, stdout, stderr io.Writer) er
 	fmt.Fprintf(stdout, "godbot-relay listening on ws://%s:%d%s\n", host, addr.Port, httpapi.LinkPath)
 	logger.Info("godbot-relay started", "version", version, "address", ln.Addr().String(),
 		"push", sender != nil, "persistent", cfg.DataPath != "", "app_downloads", cfg.AppDir != "",
-		"admin", adminPage != nil, "github_login", gh != nil)
+		"admin", adminPage != nil, "github_login", gh != nil, "auth_providers", len(authRegistry.Descriptors()),
+		"require_account", cfg.RequireAccount)
 
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
