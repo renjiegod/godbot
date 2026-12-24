@@ -77,6 +77,8 @@ candidate pair before exercising input.
 
 For a local pairing test, start a relay and run `npm run e2e:fake-host -- ws://127.0.0.1:<port>/v1/link` to generate a pairing link and receive test messages. Set `GODBOT_E2E_RELAY_PORT` if the script needs to map the emulator's relay port with `adb reverse`. The repository root also provides `node scripts/e2e.mjs --host go --case PHONE-ANDROID` for testing the Android app against the Go workbench and relay.
 
+To test secret cards, use a disposable AVD named `gb902` with the test screen lock PIN `1234` and no personal data. Set `ANDROID_SERIAL` and `GODBOT_RELAY_BIN`, then run `node e2e/secret-cards.mjs`. This clears the test app, pairs it with an isolated Go host, skips a request and verifies that a Web settings change lets Android grant the saved key after device unlock. The script checks the resumed conversation and subsequent reuse.
+
 ## Test the mobile workbench
 
 Run `npm run e2e:mobile-workbench -- --account --remote --doctor` with a disposable emulator, a test APK and the loopback relay binary. The diagnostics checks open an offline report before pairing, query and revoke an Android share, then inspect Android history from another computer. Both the Web page and a Codex fixture using the real MCP tools must find the other computer's session from the copied ID alone. Add `--zh` to exercise the Chinese labels.

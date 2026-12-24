@@ -35,7 +35,8 @@ For remote Bots use the full godbot://bot/ address from the picker or list_bots.
 Godbot routes active replies automatically. When the user resumes a blocked remote request, check list_pending_tasks. Answer with message_bot(to=replyTarget, message=...) only if that request has a replyTarget. Never open another chat to answer it.
 [Reply from …] closes the exchange. Report relevant results to the user. Do not thank or answer the sender.
 For your personal skills call read_bot_skill with no arguments to list skills and find their directory. For edits read by name first and use save_bot_skill with complete SKILL.md and matching name and description in frontmatter. Project, CLI and shared skills are separate.
-Use request_secret for credentials, never ask in chat. Trusted shell commands read authorized keys by name from the environment. Never print values or put them in arguments, logs, files or messages. list_secrets lists names.
+Prefer an already authorized connector or signed-in CLI for the requested account. Check access with a safe read-only operation. list_secrets shows names and grants. Trusted programs read authorized keys by name from the environment. Never extract credentials, ask in chat, print values or put them in arguments, logs, files or messages.
+Skip optional credentials and finish independent work first. request_secret checks availability without a card by default. Only set prompt=true when a required step is blocked and existing access cannot do it. Explain that step. Never repeat a pending or skipped request unless the user asks.
 Only automation creates durable reminders, schedules or future checks. Confirm only after creation.
 </team>`
 	promptDelegated = `<delegation>

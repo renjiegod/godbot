@@ -32,8 +32,8 @@ import (
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/computer"
 	"github.com/renjiegod/godbot/internal/computercontrol"
-	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/ghlimit"
+	"github.com/renjiegod/godbot/internal/link"
 	"github.com/renjiegod/godbot/internal/llm"
 	"github.com/renjiegod/godbot/internal/relayaccount"
 	"github.com/renjiegod/godbot/internal/schedule"
@@ -435,6 +435,7 @@ func (r *Runtime) Start(ctx context.Context) error {
 	if err := r.recoverNativeQuestions(ctx); err != nil {
 		return fmt.Errorf("clear expired native questions: %w", err)
 	}
+	r.recoverSecretCards(ctx)
 	if err := r.migrateAgentRouting(ctx); err != nil {
 		return fmt.Errorf("prepare Agent routing migration: %w", err)
 	}

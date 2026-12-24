@@ -1085,6 +1085,8 @@ export const JA = {
   "{name} needs a key": "{name} にはシークレットが必要です",
   "Saved for {scope}": "保存しました（対象: {scope}）",
   "Value of {name}": "{name} の値",
+  "Skip and continue": "スキップして続行",
+  "Allow saved key": "保存済みキーを許可",
   "Programs run by {bot} can read {name}. Local CLIs may send command output to their model. Grant access only to trusted tools.": "{bot} が実行するプログラムは環境変数 {name} を読み取れます。ローカル CLI は出力をモデルに送信する場合があります。信頼できるツールにのみ許可してください。",
   "Authorized shells and local CLIs receive keys by name. Godbot masks known values in its output. External tools may keep their own logs.": "許可されたシェルとローカル CLI はキー名と同じ環境変数を受け取ります。Godbot は出力内の既知の値を隠します。外部ツールが独自にログを保存する場合があります。",
   "{bot} never sees the value. It reaches {bot}'s shell as ": "{bot} がこの値を直接見ることはありません。{bot} のシェルには次の環境変数として渡されます: ",

@@ -176,6 +176,8 @@ export interface Approval {
 export interface SecretRequest {
   id: string
   name?: string
+  kind?: string
+  purpose?: string
   scope?: string | string[]
   status?: string
   /** The part of the Bot's chat that asked. */
