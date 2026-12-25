@@ -16,7 +16,7 @@ func TestPromptContextBudget(t *testing.T) {
 		if strings.Contains(text, "<groups>") || strings.Contains(text, "<delegation>") {
 			t.Fatal("private chat has unrelated guidance")
 		}
-		for _, critical := range []string{"request_secret", "work_open", "work_submit", "automation", "read_own_chat", "message_bot", "read_bot_skill", "publish-image"} {
+		for _, critical := range []string{"request_secret", "save_secret", "work_open", "work_submit", "automation", "read_own_chat", "message_bot", "read_bot_skill", "publish-image"} {
 			if !strings.Contains(text, critical) {
 				t.Error(critical)
 			}

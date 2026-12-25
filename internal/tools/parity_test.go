@@ -114,8 +114,18 @@ func TestBuiltinCatalog(t *testing.T) {
 	if got := names(c.Dsh); !slices.Equal(got, want) {
 		t.Fatalf("built-in tools %v", got)
 	}
-	if len(c.Team) != 47 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
+	if len(c.Team) != 48 || len(c.Browser) != 13 || len(c.LocalAgent) != 1 || len(c.MCPResources) != 3 {
 		t.Fatalf("team %d, browser %d, local %d, mcp %d", len(c.Team), len(c.Browser), len(c.LocalAgent), len(c.MCPResources))
+	}
+	var save struct {
+		Properties           map[string]json.RawMessage
+		AdditionalProperties bool
+		Required             []string
+	}
+	if err := json.Unmarshal(mustSchema("save_secret").Parameters, &save); err != nil || save.AdditionalProperties ||
+		!slices.Equal(save.Required, []string{"name", "purpose", "source"}) || len(save.Properties) != 4 ||
+		save.Properties["receipt"] == nil || save.Properties["value"] != nil || IsReadTool("save_secret", nil) {
+		t.Fatal("save_secret must be a write with metadata and an optional receipt only")
 	}
 	var builtinSubagent, required struct {
 		Properties map[string]json.RawMessage `json:"properties"`

@@ -121,7 +121,7 @@ func (x *Executor) ExternalStep(ctx context.Context, step *turns.Step, ext Exter
 	}
 	content := a.content()
 	if len(content) > 0 {
-		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: content, Source: modelSource(req, a.replay)}
+		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: loggedContent(content), Source: modelSource(req, a.replay)}
 		data := map[string]any{"turn": step.Turn, "step": step.Number, "message": message, "stream": a.stream()}
 		if a.usage != nil {
 			data["usage"] = a.usage

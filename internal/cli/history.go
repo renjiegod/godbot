@@ -420,7 +420,7 @@ type AntigravityToolResult struct {
 
 var (
 	antigravityCallID = regexp.MustCompile(`^call_\d{1,24}$`)
-	secretTool        = regexp.MustCompile(`(?:^|_)request_secret$`)
+	secretTool        = regexp.MustCompile(`(?:^|_)(?:request|save)_secret$`)
 )
 
 // ReadAntigravityToolResult reads a generic tool call's recorded result from

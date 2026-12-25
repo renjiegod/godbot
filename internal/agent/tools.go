@@ -236,7 +236,7 @@ func (b *batch) toolCall(block llm.Block) ToolCall {
 // start logs a call's tool/call and returns its seq.
 func (b *batch) start(ctx context.Context, block llm.Block) (int64, error) {
 	events, err := b.step.Append(ctx, session.Draft{Type: session.TypeToolCall, Data: map[string]any{
-		"turn": b.step.Turn, "step": b.step.Number, "callId": block.ID, "name": block.Name, "arguments": block.Arguments,
+		"turn": b.step.Turn, "step": b.step.Number, "callId": block.ID, "name": block.Name, "arguments": loggedCall(block).Arguments,
 	}})
 	if err != nil {
 		return 0, err

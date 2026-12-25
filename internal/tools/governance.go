@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/turns"
 )
 
@@ -170,6 +171,12 @@ type Governance struct {
 // target is what a call acts on (targetOf): a URL's origin, a path, a folder or
 // a connector; a value carrying a secret is no target.
 func (g *Governance) target(tool string, args json.RawMessage) string {
+	if tool == "save_secret" {
+		if req, ok := secrets.ParseWrite(string(args)); ok && (g.Redact == nil || g.Redact(req.Name) == req.Name) {
+			return req.Name
+		}
+		return ""
+	}
 	var fields map[string]any
 	_ = json.Unmarshal(args, &fields)
 	var value string

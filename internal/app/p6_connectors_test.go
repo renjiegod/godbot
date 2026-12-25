@@ -173,15 +173,15 @@ func (h *g2Host) ticketReply(botID, marker string) string {
 }
 
 // TestP6Connectors runs a model-routed Bot against an MCP connector on the
-// writable host: connector-add mounts it, its tools join the Bot's list (70
-// plus the connector's and the three resource tools), a read reaches the server
+// writable host: connector-add mounts it, its tools join the Bot's list
+// alongside the three resource tools, a read reaches the server
 // once, a write asks first (the GODBOT_TEST approval policy) and runs only when
 // allowed, the read-only switch and the per-Bot switch hold, connector.tools
 // shows the receipts, a restart mounts it again, an imported connector's header
 // is a secret in the vault that never reaches the Bot, and removing it takes its
 // tools away.
 func TestP6Connectors(t *testing.T) {
-	const baseBotToolCount = 75 // Go adds diagnostics, private session routing and attach_bot_reply and omits the DSH manager and internal group relay.
+	const baseBotToolCount = 76 // Includes save_secret and excludes the DSH manager and internal group relay.
 	t.Setenv("GODBOT_TEST", "1")
 	userHome := t.TempDir()
 	t.Setenv("HOME", userHome)
@@ -217,7 +217,7 @@ func TestP6Connectors(t *testing.T) {
 	if slices.Contains(names, "plugin_manager") || slices.Contains(names, "group_relay") || !slices.Contains(names, "web_search") {
 		t.Fatalf("wrong Go tool surface: %v", names)
 	}
-	for _, name := range []string{"attach_bot_reply", "mcp__tickets__read", "mcp__tickets__write", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
+	for _, name := range []string{"attach_bot_reply", "save_secret", "mcp__tickets__read", "mcp__tickets__write", "list_mcp_resources", "list_mcp_resource_templates", "read_mcp_resource"} {
 		if !slices.Contains(names, name) {
 			t.Fatalf("the Bot was not offered %s: %v", name, names)
 		}

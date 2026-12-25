@@ -99,6 +99,9 @@ func (r *Runtime) secretTool(ctx context.Context, call agent.ToolCall) (agent.To
 		if kind == "allow" {
 			status = name + " is saved but needs permission for this Bot."
 		}
+		if kind == "fill" {
+			status += " If authorized to create it, use save_secret for a new local secret or a trusted issuer's output."
+		}
 		return agent.TextResult(status + " No card shown. Try an authorized connector or signed-in tool without reading credentials. Continue independent work. Only if blocked, call request_secret with prompt=true and a short purpose. Never ask in chat."), nil
 	}
 	purpose := strings.TrimSpace(args.Purpose)

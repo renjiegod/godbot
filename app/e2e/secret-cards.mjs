@@ -41,6 +41,19 @@ try {
   await withAndroidBotChat({ scratch, note }, host, a, async ui => {
     const action = (...names) => ui.waitFor(nodes => ui.find(nodes, ...names), names[0])
     const skip = ['Skip and continue', '跳过并继续']
+    for (const [command, reply, name] of [
+      ['generate', 'Resumed with generated key', 'FIXTURE_BOT_KEY'],
+      ['issue', 'Resumed with issued token', 'FIXTURE_BOT_TOKEN']
+    ]) {
+      await send(host, part, 'GODBOT-SECRET ' + command)
+      await replied(host, a, reply)
+      await idle(host, part)
+      await ui.waitFor(nodes => ui.find(nodes, new RegExp(reply)) && !ui.find(nodes, ...skip), 'automatic resume on Android')
+      assert.equal((await cards()).length, 0)
+      const row = (await host.bot('state')).secrets.find(s => s.name === name)
+      assert.deepEqual(row?.scope, [a.id])
+      assert.ok(row.botCreated && !('value' in row))
+    }
     await send(host, part, 'GODBOT-SECRET check')
     await replied(host, a, 'Continued without key')
     assert.equal((await cards()).length, 0)
@@ -79,7 +92,7 @@ try {
     assert.ok(!JSON.stringify([await host.bot('state'), await host.bot('chat', { botId: a.id })]).includes(value))
   })
   await writeFile(join(scratch, 'report.json'), JSON.stringify({ version: candidate.version, buildId: candidate.buildId, apkSha256,
-    check: true, skip: true, settingsToAllow: true, gatedAccess: true, resumed: true, reuse: true }, null, 2))
+    automaticGenerate: true, automaticIssue: true, check: true, skip: true, settingsToAllow: true, gatedAccess: true, resumed: true, reuse: true }, null, 2))
   console.log('Secret card checks passed')
 } finally {
   await Promise.allSettled([host?.close(), browser.close()])

@@ -120,16 +120,22 @@ func (card secretCard) note(st *teamState, text string) secretCardNote {
 }
 
 func (r *Runtime) deliverSecretNote(note secretCardNote) {
+	r.queueSecretNote(note, nil)
+}
+
+func (r *Runtime) queueSecretNote(note secretCardNote, origin *turns.Origin) bool {
 	if note.part == "" {
-		return
+		return false
 	}
 	if err := r.ensureSession(r.ctx, note.part); err != nil {
 		r.warn("godbot: a secret request reply could not reopen its Bot session")
-		return
+		return false
 	}
-	if _, err := r.engine.Deliver(r.ctx, turns.Delivery{To: note.botID, Text: note.text, Role: "secret", SessionID: note.part}); err != nil {
+	if _, err := r.engine.Deliver(r.ctx, turns.Delivery{To: note.botID, Text: note.text, Role: "secret", SessionID: note.part, Initiator: origin}); err != nil {
 		r.warn("godbot: a secret request reply could not be delivered back to its Bot")
+		return false
 	}
+	return true
 }
 
 // cancelSecretRequest lets an owner dismiss an outstanding request after an
@@ -192,6 +198,9 @@ func (r *Runtime) reconcileSecretCards(st *teamState, cards []secretCard, entry 
 		}
 		card.row["status"], card.row["settledAt"], card.row["scope"] = status, now, entry.Scope
 		lead := "The user saved " + entry.Name + ", and you may use it now."
+		if entry.BotCreated {
+			lead = entry.Name + " is now saved for this Bot."
+		}
 		if status == "allowed" {
 			lead = "The user let you use " + entry.Name + "."
 		}

@@ -202,7 +202,7 @@ func TestAntigravityToolResultFromItsConversationDatabase(t *testing.T) {
 		t.Fatalf("result %+v %v", result, ok)
 	}
 	for _, c := range [][3]string{{"call_8", "run_command", "completed"}, {"call_7", "other", "completed"}, {"call_7", "run_command", "running"},
-		{"call_7", "request_secret", "completed"}, {"../x", "run_command", "completed"}} {
+		{"call_7", "request_secret", "completed"}, {"call_7", "mcp__godbot__save_secret", "completed"}, {"../x", "run_command", "completed"}} {
 		if _, ok := ReadAntigravityToolResult(config, native, c[0], c[1], c[2]); ok {
 			t.Fatalf("read %v", c)
 		}

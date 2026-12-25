@@ -157,7 +157,7 @@ func (x *Executor) Step(ctx context.Context, step *turns.Step) (turns.StepEnd, e
 			}
 			continue
 		}
-		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: content}
+		message := llm.Message{ID: x.cfg.NewID(), Role: llm.RoleAssistant, Content: loggedContent(content)}
 		data := map[string]any{"turn": step.Turn, "step": step.Number}
 		if privateReply {
 			message.Source = modelSource(req, nil)
@@ -292,7 +292,7 @@ func (x *Executor) attempt(ctx context.Context, step *turns.Step, req llm.Reques
 			}
 			break
 		}
-		a.push(chunk, x.now())
+		chunk = a.push(chunk, x.now())
 		live("chunk", &chunk, "")
 	}
 	if ctx.Err() != nil {

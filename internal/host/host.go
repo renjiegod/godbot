@@ -193,6 +193,7 @@ type Runtime struct {
 	windowPolicy     nativeWindowPolicy // guarded by mu
 	windowControlMu  sync.Mutex         // serializes owner takeover and settlement
 	secretStore      secretCache
+	secretIntakes    secrets.Intakes
 	remoteMu         sync.Mutex // serializes agent registration with credential rotation
 	agentSessionsMu  sync.Mutex // serializes Agent archive and removal operations
 	groupInputs      sync.Map   // room ID to in-flight admission completion
@@ -490,6 +491,7 @@ func (r *Runtime) Close() {
 	}
 	r.closed = true
 	r.mu.Unlock()
+	r.secretIntakes.Close()
 	if r.cfg.AccountPhone != nil {
 		r.cfg.AccountPhone.SetDoctor(nil, nil)
 		r.cfg.AccountPhone.SetWorkbenchBots(nil)

@@ -59,7 +59,7 @@ func (v *readView) applySteps(items, events []object, sessionID string) []object
 		switch str(event["type"]) {
 		case "tool/call":
 			name, ok := data["name"].(string)
-			if !ok || slices.Contains([]string{"ask_user", "request_secret", "group_relay"}, name) {
+			if !ok || slices.Contains([]string{"ask_user", "request_secret", "save_secret", "group_relay"}, name) {
 				continue
 			}
 			if tools[turn] == nil {

@@ -180,6 +180,8 @@ func (t teamTools) RunTeamTool(ctx context.Context, call agent.ToolCall) (agent.
 		return t.r.doctorTool(ctx, call)
 	case "request_secret", "list_secrets":
 		return t.r.secretTool(ctx, call)
+	case "save_secret":
+		return t.r.saveSecretTool(ctx, call)
 	case "ask_user":
 		return t.r.AskUserTool().Execute(ctx, call)
 	case "browser_status", "browser_open", "browser_snapshot", "browser_press", "browser_click", "browser_type",

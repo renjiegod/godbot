@@ -932,6 +932,11 @@ func (x *Executor) teamCall(ctx context.Context, sessionID, scope string, call T
 	if !known {
 		return TeamResult{Text: "unknown tool " + call.Name, IsError: true}
 	}
+	if call.Name == "save_secret" {
+		if _, ok := secrets.ParseWrite(string(call.Arguments)); !ok {
+			return TeamResult{Text: "Use only a credential name, non-sensitive purpose, source and optional staging receipt. Never send a key.", IsError: true}
+		}
+	}
 	x.mu.Lock()
 	lt := x.turns[sessionID]
 	x.mu.Unlock()
