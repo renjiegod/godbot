@@ -23,6 +23,7 @@ import (
 	"github.com/renjiegod/godbot/internal/publishedimage"
 	"github.com/renjiegod/godbot/internal/runs"
 	"github.com/renjiegod/godbot/internal/sandbox"
+	"github.com/renjiegod/godbot/internal/secrets"
 	"github.com/renjiegod/godbot/internal/service"
 	"github.com/renjiegod/godbot/internal/store"
 	"github.com/renjiegod/godbot/internal/team"
@@ -33,6 +34,7 @@ import (
 const hostCommands = `godbot start|stop|restart|status
 godbot open [--wait] [--print-url | --no-open]
 godbot publish-image <temporary-image>
+godbot secret stage <ticket>    (read a newly issued key from stdin)
 godbot doctor [--list | --target ID] [--session-id ID] [--json]
 godbot debug [--target ID] [--session-id ID] [--limit 1..30] [--json]
 godbot upgrade [--prerelease]
@@ -63,6 +65,22 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return 0
 	}
 	switch args[0] {
+	case "secret":
+		if len(args) != 3 || args[1] != "stage" {
+			fmt.Fprintln(stderr, "Usage: issuer | godbot secret stage <ticket from save_secret>")
+			return 2
+		}
+		if info, err := os.Stdin.Stat(); err != nil || info.Mode()&os.ModeNamedPipe == 0 {
+			fmt.Fprintln(stderr, "Pipe a single key directly from the trusted issuer.")
+			return 2
+		}
+		receipt, err := secrets.StageInput(args[2], os.Stdin)
+		if err != nil {
+			fmt.Fprintln(stderr, "Key staging failed. Check the issuer and start a new save_secret request.")
+			return 1
+		}
+		fmt.Fprintln(stdout, receipt)
+		return 0
 	case "doctor", "debug":
 		return doctorMain(args[0], args[1:], version, stdout, stderr)
 	case "start", "stop", "restart", "status":

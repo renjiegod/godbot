@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { openBotChat, openFullTeam } from '../native-ui.mjs'
@@ -43,6 +43,19 @@ export default async function privateSecrets({ makeHost, candidate, note }) {
     await replied(host, bot, expected)
     await idle(host, bot.sessionId ?? bot.id)
   }
+  await openBotChat(host, a)
+  await check(a, 'generate', 'Resumed with generated key')
+  await check(a, 'issue', 'Resumed with issued token')
+  await check(b, 'isolate', 'Bot grants isolated')
+  const saved = (await host.bot('state')).secrets.filter(row => row.name.startsWith('FIXTURE_BOT_'))
+  assert.equal(saved.length, 2)
+  for (const row of saved) {
+    assert.deepEqual(row.scope, [a.id])
+    assert.equal(row.requestedBy, a.id)
+    assert.equal(row.botCreated, true)
+    assert.ok(!('value' in row) && !('vaultItem' in row))
+  }
+  assert.equal(await page.locator('.bt-secret[data-kind]').count(), 0)
   await check(a, 'check', 'Continued without key')
   assert.equal((await host.bot('state')).secretRequests?.[a.id]?.length ?? 0, 0)
   await ask(a)
@@ -54,7 +67,8 @@ export default async function privateSecrets({ makeHost, candidate, note }) {
   const marker = randomUUID() + '/fixture+value'
   const second = randomUUID()
   const rotated = 'rotated-' + randomUUID()
-  const privateValues = [marker, second, rotated].flatMap(value => [value, Buffer.from(value).toString('base64'), encodeURIComponent(value)])
+  const issued = createHash('sha256').update('synthetic-issuer/' + host.workspace).digest('base64url')
+  const privateValues = [marker, second, rotated, issued].flatMap(value => [value, Buffer.from(value).toString('base64'), encodeURIComponent(value)])
   const clean = text => !privateValues.some(value => text.includes(value))
   const hint = await card.locator('.bt-secret-note').innerText()
   assert.match(hint, /FIXTURE_ACCESS/)
@@ -78,6 +92,8 @@ export default async function privateSecrets({ makeHost, candidate, note }) {
   await check(a, 'rotate', 'Rotated keys')
   await host.restart()
   await openFullTeam(host)
+  await check(a, 'recover', 'Restored both private keys')
+  note('bot-created-secrets', { nativeResume: true, generated: true, piped: true, isolated: true, persisted: true })
   await openBotChat(host, a)
   await send(host, a.sessionId ?? a.id, 'GODBOT-SECRET reuse')
   await replied(host, a, 'Reused key')

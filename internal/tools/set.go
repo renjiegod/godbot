@@ -378,6 +378,15 @@ func (g gated) Parallel(call agent.ToolCall) bool { return g.safe(call) }
 
 func (g gated) Execute(ctx context.Context, call agent.ToolCall) (agent.ToolResult, error) {
 	s := g.s
+	// Approvals and policies see arguments before normal schema validation.
+	// Reject unexpected fields before they can be copied into an approval.
+	if call.Name == "save_secret" {
+		req, ok := secrets.ParseWrite(string(call.Arguments))
+		if !ok {
+			return agent.ToolResult{}, argsError([]string{"Use only a credential name, short non-sensitive purpose, source and optional helper receipt. Never send a key."})
+		}
+		call.Arguments = mustJSON(req)
+	}
 	if call.Name != "route_to_session" && s.cfg.Transferred != nil && s.cfg.Transferred(call.SessionID, call.Turn) {
 		return agent.ToolResult{}, toolError("ToolContextUnavailableError", CodeUnavailable, "This turn transferred its work. Stop here.")
 	}
@@ -465,6 +474,11 @@ func abortedBeforeDispatch() agent.ToolResult {
 func (s *Set) ask(ctx context.Context, call agent.ToolCall, reason string) (Outcome, error) {
 	if s.cfg.Approvals == nil {
 		return Unavailable, nil
+	}
+	if call.Name == "save_secret" {
+		req, _ := secrets.ParseWrite(string(call.Arguments))
+		req.Receipt = ""
+		call.Arguments = mustJSON(req)
 	}
 	return s.cfg.Approvals.Request(ctx, ApprovalRequest{SessionID: call.SessionID, ToolName: call.Name, CallID: call.CallID,
 		Reason: reason, Args: call.Arguments, Append: call.Append})

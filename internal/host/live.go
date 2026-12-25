@@ -230,6 +230,9 @@ func eventTurn(e session.Event) int64 {
 // a session's running tool is, and the chat timeline the feed announces. It runs
 // under the engine's lock and must not call the engine.
 func (r *Runtime) onEvent(sessionID string, e session.Event) {
+	if e.Type == session.TypeTurnEnd {
+		r.secretIntakes.End(sessionID, eventTurn(e))
+	}
 	if r.board != nil {
 		r.board.observe(sessionID, e)
 	}

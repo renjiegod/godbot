@@ -77,6 +77,7 @@ type Entry struct {
 	Purpose     string  `json:"purpose"`
 	Scope       Scope   `json:"scope"`
 	RequestedBy *string `json:"requestedBy"`
+	BotCreated  bool    `json:"botCreated,omitempty"`
 	CreatedAt   int64   `json:"createdAt"`
 	UpdatedAt   int64   `json:"updatedAt"`
 	LastUsedAt  *int64  `json:"lastUsedAt,omitempty"`
@@ -104,6 +105,9 @@ func (e Entry) Metadata() map[string]any {
 		"createdAt": e.CreatedAt, "updatedAt": e.UpdatedAt}
 	if e.LastUsedAt != nil {
 		view["lastUsedAt"] = *e.LastUsedAt
+	}
+	if e.BotCreated {
+		view["botCreated"] = true
 	}
 	return view
 }

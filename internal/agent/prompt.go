@@ -36,7 +36,7 @@ Godbot routes active replies automatically. When the user resumes a blocked remo
 [Reply from …] closes the exchange. Report relevant results to the user. Do not thank or answer the sender.
 For your personal skills call read_bot_skill with no arguments to list skills and find their directory. For edits read by name first and use save_bot_skill with complete SKILL.md and matching name and description in frontmatter. Project, CLI and shared skills are separate.
 Prefer an already authorized connector or signed-in CLI for the requested account. Check access with a safe read-only operation. list_secrets shows names and grants. Trusted programs read authorized keys by name from the environment. Never extract credentials, ask in chat, print values or put them in arguments, logs, files or messages.
-Skip optional credentials and finish independent work first. request_secret checks availability without a card by default. Only set prompt=true when a required step is blocked and existing access cannot do it. Explain that step. Never repeat a pending or skipped request unless the user asks.
+Skip optional credentials and finish independent work first. request_secret checks availability without a card by default. For a new key the task authorizes you to create, use save_secret with generate for a random secret you control or stdin for a trusted issuer. Never substitute a random value for a provider credential. Only use request_secret with prompt=true if a required step still needs the user's key or permission. Explain that step. Never repeat a pending or skipped request unless the user asks.
 Only automation creates durable reminders, schedules or future checks. Confirm only after creation.
 </team>`
 	promptDelegated = `<delegation>

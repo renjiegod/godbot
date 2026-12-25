@@ -252,7 +252,12 @@ func (r *Runtime) storedSecrets() ([]secrets.Entry, map[string]string) {
 // secretValue is a stored secret's value, whichever Bots may use it (the host
 // resolving a connector's credential).
 func (r *Runtime) secretValue(name string) (string, bool) {
-	_, values := r.storedSecrets()
+	entries, values := r.storedSecrets()
+	// A private Bot write must not sign in a workspace-wide connector or
+	// satisfy an unrelated connector's placeholder.
+	if slices.ContainsFunc(entries, func(e secrets.Entry) bool { return e.Name == name && e.BotCreated }) {
+		return "", false
+	}
 	value, ok := values[name]
 	return value, ok && value != ""
 }
@@ -327,7 +332,32 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	entry := secrets.Entry{Name: name, Scope: secrets.Scope{All: fromSettings}, CreatedAt: now}
 	if at >= 0 {
 		entry = c.entries[at]
+		if !fromSettings && entry.BotCreated {
+			return nil, refused("This key belongs to a Bot. Manage it in Settings → Secrets.")
+		}
 	}
+	if scope != nil {
+		entry.Scope = *scope
+	}
+	if purpose != nil {
+		if description := strings.TrimSpace(*purpose); edit || description != "" {
+			entry.Purpose = clip(description, 300)
+		}
+	}
+	entry.UpdatedAt = now
+	var err error
+	notes, err = r.storeEntryLocked(ctx, entry, at, value, edit, fromSettings, nil)
+	if err != nil {
+		return nil, err
+	}
+	return entry.Metadata(), nil
+}
+
+// storeEntryLocked runs with the vault lock held from the original existence
+// check through commit. New Bot entries use the same staging as owner saves.
+func (r *Runtime) storeEntryLocked(ctx context.Context, entry secrets.Entry, at int, value string, edit, stage bool, writer *secrets.IntakeScope) ([]secretCardNote, error) {
+	c := &r.secretStore
+	name := entry.Name
 	var staged, obsolete string
 	if !edit {
 		if c.legacyPassphrase != "" {
@@ -337,7 +367,7 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 				return nil, errors.New("this Godbot home has no secret vault")
 			}
 			item := firstString(entry.VaultItem, secretVaultItem(name))
-			if fromSettings {
+			if stage {
 				// An owner save may also change scope. Keep the previous
 				// value intact until the cards and grants commit together.
 				staged = secretVaultItem(name) + ":" + uuid.NewString()
@@ -350,15 +380,6 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 		}
 		c.values[name] = value
 	}
-	if scope != nil {
-		entry.Scope = *scope
-	}
-	if purpose != nil {
-		if description := strings.TrimSpace(*purpose); edit || description != "" {
-			entry.Purpose = clip(description, 300)
-		}
-	}
-	entry.UpdatedAt = now
 	if at >= 0 {
 		c.entries[at] = entry
 	} else {
@@ -368,8 +389,7 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	if edit {
 		status = "allowed"
 	}
-	var err error
-	notes, err = r.saveSecretsLocked(ctx, entry, status)
+	notes, err := r.saveSecretsLocked(ctx, entry, status, writer)
 	if err != nil {
 		if staged != "" {
 			_ = r.cfg.Vault.Delete(staged)
@@ -379,7 +399,7 @@ func (r *Runtime) storeSecret(ctx context.Context, name, value string, purpose *
 	if teamVaultRef(name, obsolete) {
 		_ = r.cfg.Vault.Delete(obsolete)
 	}
-	return entry.Metadata(), nil
+	return notes, nil
 }
 
 func (r *Runtime) secretEndpoint(ctx context.Context, caller team.Caller, endpoint string, body object) team.Reply {
@@ -462,7 +482,7 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 	item := entry.VaultItem
 	c.entries = slices.Delete(c.entries, at, at+1)
 	delete(c.values, name)
-	if _, err := r.saveSecretsLocked(ctx, entry, "deleted"); err != nil {
+	if _, err := r.saveSecretsLocked(ctx, entry, "deleted", nil); err != nil {
 		return err
 	}
 	if c.legacyPassphrase == "" && item != "" && r.cfg.Vault != nil {
@@ -472,7 +492,7 @@ func (r *Runtime) deleteSecret(ctx context.Context, name string) error {
 }
 
 // saveSecretsLocked writes the document (under r.secretStore.mu).
-func (r *Runtime) saveSecretsLocked(ctx context.Context, entry secrets.Entry, status string) ([]secretCardNote, error) {
+func (r *Runtime) saveSecretsLocked(ctx context.Context, entry secrets.Entry, status string, writer *secrets.IntakeScope) ([]secretCardNote, error) {
 	c := &r.secretStore
 	raw, err := c.encode(c.entries)
 	if err != nil {
@@ -483,6 +503,10 @@ func (r *Runtime) saveSecretsLocked(ctx context.Context, entry secrets.Entry, st
 	var notes []secretCardNote
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if writer != nil && (ctx.Err() != nil || !r.secretWriterLiveLocked(*writer)) {
+		c.loaded = false
+		return nil, refused("The requesting conversation is no longer writable.")
+	}
 	requests := obj(r.st.fields["secretRequests"])
 	if (status == "deleted" || c.values[entry.Name] != "") && slices.ContainsFunc(secretCards(requests), func(card secretCard) bool {
 		return card.row["status"] == "pending" && card.row["name"] == entry.Name

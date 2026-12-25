@@ -22,7 +22,7 @@
 // still has loaded keeps the settings and MCP servers it was loaded with, and only a
 // thread/unsubscribe lets go of it, so the next resume loads it with what it asks for.
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 const exitAfterTurn = process.argv.includes('--exit-after-turn')
@@ -153,12 +153,40 @@ function runTurn(thread, turnId, text, effort, images = []) {
     })
     return
   }
-  const credentials = [...text.matchAll(/GODBOT-SECRET (check|ask|duplicate|alternate|reuse|deny|pair|rotate|revoke)|\[Secret card\]/gu)].at(-1)
+  const credentials = [...text.matchAll(/GODBOT-SECRET (generate|issue|recover|isolate|check|ask|duplicate|alternate|reuse|deny|pair|rotate|revoke)|\[Secret card\]/gu)].at(-1)
   if (credentials && process.env.GODBOT_E2E_SECRET) {
     const bridge = thread.params.config.mcp_servers.godbot
     void import('../../e2e/fixtures/ticket-client.mjs').then(async ({ rpc }) => {
       const invoke = (name, args) => rpc(bridge, 'tools/call', { name, arguments: args })
       const key = 'FIXTURE_ACCESS'
+      const issued = createHash('sha256').update('synthetic-issuer/' + process.env.GODBOT_E2E_GATE_DIR).digest('base64url')
+      if (credentials[1] === 'generate' || credentials[1] === 'issue') {
+        const generate = credentials[1] === 'generate'
+        const args = { name: generate ? 'FIXTURE_BOT_KEY' : 'FIXTURE_BOT_TOKEN', purpose: 'Automated fixture', source: generate ? 'generate' : 'stdin' }
+        let result = await invoke('save_secret', args)
+        if (!generate) {
+          const match = /'([^'\n]+)' secret stage (\d+\.[A-Za-z0-9_-]+)/.exec(result.content[0].text)
+          if (!match) return 'Missing intake'
+          const { execFileSync } = await import('node:child_process')
+          const receipt = execFileSync('/bin/bash', ['-o', 'pipefail', '-c', 'cat | "$1" secret stage "$2"', 'fixture', match[1], match[2]], { input: issued + '\n', encoding: 'utf8' }).trim()
+          if (!/^[0-9a-f]{64}$/.test(receipt)) return 'Invalid intake receipt'
+          result = await invoke('save_secret', { ...args, receipt })
+        }
+        return result.isError ? 'Write rejected' : 'Saved for next turn'
+      }
+      if (credentials[1] === 'isolate') {
+        const result = await invoke('save_secret', { name: 'FIXTURE_BOT_TOKEN', purpose: 'Collision', source: 'generate' })
+        return !process.env.FIXTURE_BOT_KEY && !process.env.FIXTURE_BOT_TOKEN && JSON.stringify(result).includes('outside your scope') ? 'Bot grants isolated' : 'Unexpected grant'
+      }
+      if (credentials[1] === 'recover') {
+        return process.env.FIXTURE_BOT_TOKEN === issued && /^[0-9a-f]{64}$/.test(process.env.FIXTURE_BOT_KEY) ? 'Restored both private keys' : 'Lost private keys'
+      }
+      if (!credentials[1] && text.includes('Saved FIXTURE_BOT_TOKEN for this Bot')) {
+        return process.env.FIXTURE_BOT_TOKEN === issued ? 'Resumed with issued token' : 'Missing issued token'
+      }
+      if (!credentials[1] && text.includes('Saved FIXTURE_BOT_KEY for this Bot')) {
+        return /^[0-9a-f]{64}$/.test(process.env.FIXTURE_BOT_KEY) ? 'Resumed with generated key' : 'Missing generated key'
+      }
       if (process.env.DSH_SECRET_FIXTURE_ACCESS) return 'Legacy environment name'
       if (credentials[1] === 'check') {
         const result = await invoke('request_secret', { name: key, purpose: 'Optional check' })

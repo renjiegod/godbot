@@ -422,6 +422,39 @@ func (r *teamRecorder) RunTeamTool(_ context.Context, call agent.ToolCall) (agen
 	return agent.TextResult("team did " + call.Name), nil
 }
 
+func TestSaveSecretPolicyUsesOnlyCredentialName(t *testing.T) {
+	team := &teamRecorder{}
+	origin := *turns.PersonOrigin()
+	var audit []AuditEntry
+	gov := &Governance{
+		Origin: func(string) turns.Origin { return origin },
+		Rules: func() []Rule {
+			return []Rule{{ID: "policy", Name: "Protected", Tool: "save_secret", Origin: "any", Target: "BUILD_TOKEN", Effect: "deny", Enabled: true}}
+		},
+		Audit: func(entry AuditEntry) error { audit = append(audit, entry); return nil },
+	}
+	s := New(Config{Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "ada"}}, Team: team, Governance: gov})
+	args := map[string]any{"name": "build-token", "source": "stdin", "purpose": "Fixture", "receipt": strings.Repeat("a", 64)}
+	if _, err := run(t, s, "bot", "save_secret", args); codeOf(err) != CodePolicyDenied || len(audit) != 1 ||
+		audit[0].Target != "BUILD_TOKEN" || audit[0].ReadOnly || strings.Contains(string(mustJSON(audit)), "Fixture") {
+		t.Fatal("credential name policy was not applied before dispatch")
+	}
+	args["name"] = "OTHER_TOKEN"
+	args["value"] = "unexpected-fixture"
+	if _, err := run(t, s, "bot", "save_secret", args); codeOf(err) != CodeInvalidArgs || len(audit) != 1 {
+		t.Fatal("unexpected arguments reached the policy pipeline")
+	}
+	delete(args, "value")
+	origin.ReadOnly = true
+	if _, err := run(t, s, "bot", "save_secret", args); codeOf(err) != CodePolicyDenied || len(team.calls) != 0 {
+		t.Fatal("read-only origin reached the write tool")
+	}
+	origin.ReadOnly = false
+	if _, err := run(t, s, "bot", "save_secret", args); err != nil || len(team.calls) != 1 {
+		t.Fatal("allowed call did not reach the host")
+	}
+}
+
 func TestTeamToolsReachTheHost(t *testing.T) {
 	team := &teamRecorder{}
 	s := New(Config{Sessions: fixedSessions{"bot": {Kind: Bot, BotID: "ada"}, "room": {Kind: Relay}}, Team: team})

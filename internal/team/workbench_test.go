@@ -145,7 +145,7 @@ func TestActiveToolStatusOmitsSensitiveDisplayText(t *testing.T) {
 			t.Fatalf("unsafe summary appeared in status: %#v", got)
 		}
 	}
-	for _, name := range []string{"request_secret", "mcp__godbot__ask_user", "mcp_godbot_show_view", "mcp__godbot__approve_agent_action"} {
+	for _, name := range []string{"request_secret", "mcp__godbot__save_secret", "mcp__godbot__ask_user", "mcp_godbot_show_view", "mcp__godbot__approve_agent_action"} {
 		if got := ActiveToolStatus(name, "Waiting for a response", 100, redact); got != nil {
 			t.Fatalf("an interactive card was shown as a running tool: %#v", got)
 		}

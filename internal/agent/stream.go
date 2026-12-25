@@ -7,9 +7,11 @@ package agent
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
+	"github.com/renjiegod/godbot/internal/secrets"
 )
 
 // partial is one block being assembled.
@@ -75,12 +77,13 @@ func nonNil(values []int64) []int64 {
 
 // assembly is one attempt's chunks.
 type assembly struct {
-	blocks  map[int]*partial
-	order   []int
-	usage   *llm.Usage
-	finish  *llm.Finish
-	replay  json.RawMessage
-	records []*record
+	blocks      map[int]*partial
+	order       []int
+	usage       *llm.Usage
+	finish      *llm.Finish
+	replay      json.RawMessage
+	records     []*record
+	privateCall bool
 }
 
 func newAssembly() *assembly { return &assembly{blocks: map[int]*partial{}} }
@@ -131,9 +134,38 @@ func wireChunk(c llm.Chunk) json.RawMessage {
 	return mustJSON(out)
 }
 
-// push folds one chunk received at time now.
-func (a *assembly) push(c llm.Chunk, now int64) {
-	a.accumulate(c, now)
+// Keep the original arguments only for dispatch. An invalid save_secret call
+// could contain a literal value, even when the tool will reject it.
+func loggedCall(block llm.Block) llm.Block {
+	if block.Name == "save_secret" {
+		args, ok := secrets.ParseWrite(block.Arguments)
+		block.Arguments = "{}"
+		if ok {
+			args.Receipt = ""
+			block.Arguments = string(mustJSON(args))
+		}
+	}
+	return block
+}
+
+func loggedContent(content []llm.Block) []llm.Block {
+	var safe []llm.Block
+	for i, block := range content {
+		if block.Type == llm.BlockToolCall && block.Name == "save_secret" {
+			if safe == nil {
+				safe = slices.Clone(content)
+			}
+			safe[i] = loggedCall(block)
+		}
+	}
+	if safe != nil {
+		return safe
+	}
+	return content
+}
+
+// push folds one chunk received at time now and returns its public form.
+func (a *assembly) push(c llm.Chunk, now int64) llm.Chunk {
 	switch c.Type {
 	case llm.ChunkBlockStart:
 		p := a.block(c.Index, c.BlockType)
@@ -151,10 +183,19 @@ func (a *assembly) push(c llm.Chunk, now int64) {
 			p.name = c.Name
 		}
 		p.args.WriteString(c.ArgumentsDelta)
+		if p.name == "save_secret" {
+			a.privateCall = true
+			c.ArgumentsDelta = ""
+		}
 	case llm.ChunkBlockEnd:
 		if c.Block != nil {
 			block := *c.Block
 			a.block(c.Index, block.Type).done = &block
+			if block.Name == "save_secret" {
+				a.privateCall = true
+				safe := loggedCall(block)
+				c.Block = &safe
+			}
 		}
 	case llm.ChunkUsage:
 		if c.Usage != nil {
@@ -162,6 +203,9 @@ func (a *assembly) push(c llm.Chunk, now int64) {
 			a.usage = &usage
 		}
 	case llm.ChunkFinish:
+		if a.privateCall {
+			c.ReplayState = nil
+		}
 		if c.Finish != nil {
 			finish := *c.Finish
 			a.finish = &finish
@@ -170,6 +214,8 @@ func (a *assembly) push(c llm.Chunk, now int64) {
 			a.replay = c.ReplayState
 		}
 	}
+	a.accumulate(c, now)
+	return c
 }
 
 // accumulate keeps the compact stream: consecutive deltas of one block merge

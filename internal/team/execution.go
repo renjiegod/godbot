@@ -12,7 +12,7 @@ import (
 
 func interactiveTool(name string) bool {
 	switch name {
-	case "ask_user", "request_secret", "show_view", "show_component", "group_relay":
+	case "ask_user", "request_secret", "save_secret", "show_view", "show_component", "group_relay":
 		return true
 	default:
 		return false
@@ -217,7 +217,7 @@ func executionProjection(v *readView, endpoint, sessionID string, turn int64, bo
 	if delegated {
 		events = slices.DeleteFunc(events, func(event object) bool {
 			name := str(event["name"])
-			for _, excluded := range []string{"ask_user", "request_secret", "show_view", "show_component", "group_relay", "message_bot"} {
+			for _, excluded := range []string{"ask_user", "request_secret", "save_secret", "show_view", "show_component", "group_relay", "message_bot"} {
 				if name == excluded || name == "mcp_godbot_"+excluded || strings.HasSuffix(name, "__"+excluded) {
 					return true
 				}
