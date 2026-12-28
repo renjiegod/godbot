@@ -1,49 +1,45 @@
 <div align="center">
 
-<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="76" alt="">
+<h1><img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="44" align="absmiddle" alt=""> Godbot</h1>
 
-<h1>Godbot</h1>
+<p><strong>Code on your Mac, run tests on Linux, and check the logs from your Android phone.</strong></p>
 
-<p><strong>An open-source distributed AIOS platform — one command for solo developers, built to scale into self-hosted cloud and multi-node agent clusters.</strong></p>
+<p>A self-hosted workbench for Codex CLI and Claude Code. Your agents run where your code lives.</p>
 
-<p>Most agent and Bot managers stop at a single laptop. Godbot unifies a standalone Go host, a self-hosted Go relay (<code>relay/</code>), worker clusters, a Web workbench, and an Android app in one repository — start on one computer in a minute, or link cloud VMs, Linux build servers, Mac workstations, and phones into an end-to-end encrypted production cluster.</p>
-
-<p><strong><a href="#why-godbot">Why Godbot</a></strong> · <a href="#compare">Compare</a> · <strong><a href="#quick-start">Quick start</a></strong> · <a href="#cloud-cluster-and-self-hosting">Cloud cluster</a> · <a href="#cross-machine-messaging">Cross-machine messaging</a> · <a href="#remote-control">Remote control</a> · <a href="#from-assignment-to-review">Try the demo</a> · <a href="#android-and-remote-workbench">Android workbench</a> · <a href="https://123.57.160.164/download/latest">Get APK</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases</a> · <a href="README.zh-CN.md">简体中文</a></p>
-
-<p><strong>Full-stack open source</strong> · <a href="relay/README.md">Deploy cloud relay with Docker</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker clusters & headless hosts</a> · <a href="examples/cross-machine/README.md">Try the cross-machine example</a> · <a href="relay/docs/protocol.md">Protocol</a></p>
-
-<a href="docs/demo/cross-machine-en.mp4?raw=1"><img src="docs/demo/cross-machine-en.gif" width="880" alt="Select a Linux Bot from a Mac, reproduce a filename mismatch, retest a Git fix and open the same conversation on Android."></a>
-
-<p><sub><a href="docs/demo/cross-machine-en.mp4?raw=1">Watch the full demo · 39-second MP4</a> · Recorded on Mac, a Linux container and an Android emulator. Scripted replies, real tests, messages and file transfers. Wait times shortened.</sub></p>
+<p><strong><a href="#quick-start">Quick start</a></strong> · <a href="#connect-codex-cli">Connect Codex CLI</a> · <a href="https://github.com/renjiegod/godbot/releases">Releases &amp; Android APK</a> · <a href="#cloud-cluster-and-self-hosting">Self-hosting</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
 </div>
 
 <a id="why-godbot"></a>
 
-## Why a Distributed AIOS, Not Another Local Bot Manager
+## Why not just ssh + tmux?
 
-Most Bot and coding-agent managers assume every agent, repo, and terminal lives on one laptop. That works for solo experiments, but breaks down when you need multi-OS test fleets, always-on cloud hosts, team delegation, or strict isolation in production. Godbot is architected from the ground up as a **distributed AIOS platform** while staying effortless for a single developer:
+tmux keeps a shell alive. Godbot also tracks who ran the job and what came back.
 
-| Dimension | Typical local-only Bot managers | Godbot (Distributed AIOS Platform) |
-| --- | --- | --- |
-| **Scale & topology** | Bound to one local machine; hard to span servers or teams | **One architecture from solo laptop to production cluster**: one-command local install, then scale smoothly across cloud VMs, internal Linux hosts, and phones |
-| **Cloud self-hosting & networking** | Local-only processes or closed SaaS control planes | Standalone open-source Go relay (`relay/`) deploys via Docker + Caddy or your existing HTTPS proxy; **outbound-only connections with zero inbound ports** on nodes, Noise IK end-to-end encrypted |
-| **Cluster dispatch & headless nodes** | Interactive local triggers only; no worker scheduling or unattended cloud runs | Built-in **worker cluster** (`godbot cluster`) with capability-based dispatch and offline receipt replay, plus headless Linux/cloud hosts (`godbot computer serve --headless`, no systemd or GUI required) |
-| **Cross-machine collaboration** | Siloed machines; switching hosts, reading logs, or moving artifacts means manual SSH | `@` remote Bots in direct chats, invite remote Bots into shared groups, transfer up to 256 MiB of workspace files each way, and manage workbenches, terminals, or desktops from Web and Android |
-| **Production governance & isolation** | Shared host environment and secrets; little auditability or concurrency control | Work board evidence and review loop, per-Bot secret scoping with `[REDACTED]` output masking, CLI sandbox/alternate-account isolation, serial queue routing (`route_to_session`), and configurable memory isolation |
+- Mention a [Linux Bot](#cross-machine-messaging) with `@` and get the test output in your original chat.
+- Dispatch a [preconfigured job](docs/go-rewrite/computer-cluster.md#run-tasks-on-workers) and check its result and report checksum on the same card.
+- Open the team on [Android](#android-and-remote-workbench) to review the result or send a follow-up.
 
-- **For individual developers**: run one command in [Quick start](#quick-start) to connect Codex, Claude Code, OpenCode, Antigravity, Cursor CLI, DeepSeek Harness, or model APIs on your machine in a minute — no Docker or relay setup required. Add another computer or Android phone later with zero rewrite.
-- **For teams and production deployments**: jump to [Cloud cluster and self-hosting](#cloud-cluster-and-self-hosting) to run your own relay and connect cloud servers, on-prem Linux build/test nodes, and developer workstations into one unified AIOS cluster.
+<div align="center">
+
+<a href="docs/demo/worker-offline-en.mp4?raw=1"><img src="docs/demo/worker-offline-en.gif" width="880" alt="Godbot dispatches GB-1 to a Linux container. Its network drops during the run. All 13 tests pass, and the same card receives the report after reconnection. The job started once."></a>
+
+<p><a href="docs/demo/worker-offline-en.mp4?raw=1">Watch the 30-second recording</a> · <a href="docs/go-rewrite/computer-cluster.md#results-and-interruption">How offline results work</a></p>
+
+</div>
+
+We ran Linux in Docker on the same Mac and disconnected the container mid-test. The worker stayed alive and all 13 tests passed. After reconnection, the returned `checks.json` matched the local file byte for byte. The independent counter on the right recorded one job start. No model was involved.
+
+[Remote control](#remote-control) · [Assignment and review](#from-assignment-to-review) · [Cross-machine example](examples/cross-machine/README.md) · [Deploy a relay](relay/README.md) · [Protocol](relay/docs/protocol.md)
 
 <a id="compare"></a>
 
-### How Godbot Compares to Other Open-Source Projects
-
-Most multi-agent and Bot tools in the ecosystem focus on a **single-host control plane, desktop IDE, per-bot VM, or central issue board**. Godbot stands apart by shipping a **fully permissive OSI open-source stack (MIT + Apache 2.0) in one repository** that spans solo local onboarding, a self-hosted Go relay, capability-based cloud worker clusters, cross-machine Bot collaboration, and Web/Android remote control:
+<details>
+<summary>Compare related projects</summary>
 
 | Project | Primary focus | License | Self-hosted relay & multi-node mesh | Worker cluster & headless nodes | Cross-machine collaboration, board & governance |
 | --- | --- | --- | --- | --- | --- |
-| **Godbot** | **Distributed AIOS platform (solo laptop ↔ production cloud cluster)** | **MIT** (host/Web/relay) + **Apache 2.0** (Android) | **In-repo standalone Go relay (`relay/`)**, 1-step Docker + Caddy; outbound-only WSS + Noise IK E2E encryption | **Built-in worker cluster** (`godbot cluster` capability dispatch + offline receipt replay) & headless Linux/cloud hosts (no systemd) | Cross-machine `@` Bots, cross-machine groups, 256 MiB file transfers, evidence work board, Web/Android terminal & desktop, per-Bot secrets/sandboxes/serial routing |
+| **Godbot** | Self-hosted workbench for coding agents across machines | **MIT** (host/Web/relay) + **Apache 2.0** (Android) | **In-repo standalone Go relay (`relay/`)**, 1-step Docker + Caddy; outbound-only WSS + Noise IK E2E encryption | **Built-in worker cluster** (`godbot cluster` capability dispatch + offline receipt replay) & headless Linux/cloud hosts (no systemd) | Cross-machine `@` Bots, cross-machine groups, 256 MiB file transfers, evidence work board, Web/Android terminal & desktop, per-Bot secrets/sandboxes/serial routing |
 | **[T3 Code](https://github.com/pingdotgg/t3code)** | Lightweight coding-agent control plane (threads + Git worktrees) | MIT (source code) | Built around a single server; remote access via LAN, Tailscale, or T3 Connect | Local or remote server runs coding threads; no capability-based worker cluster dispatch | Desktop/Web/mobile thread approvals & Git diffs; no cross-machine Bot-to-Bot chat, group chats, or work board |
 | **[Orca](https://github.com/stablyai/orca)** | Agent IDE (Git worktrees + Slack/Linear/GitHub Bots) | MIT | Remote Orca Server, SSH hosts, and cloud VMs focused on IDE workspaces rather than a private E2E relay mesh | Lead agent spawns sub-workers for coding tasks rather than an independent capability-registered cluster | IDE chat/terminal switching & mobile approvals; centered on repo PR delivery rather than cross-machine Bot teams & full workbenches |
 | **[Multica](https://github.com/multica-ai/multica)** | Shared team issue board & coding-agent workspace | Source-available (not permissive OSI) | Self-hostable central server via Docker Compose / Helm with connected CLI machines | Issue-driven background execution across connected hosts | Strong shared issue board & Git integration; lacks cross-machine Bot `@`/group chats, E2E relay mesh, and remote desktop/mobile control |
@@ -52,6 +48,8 @@ Most multi-agent and Bot tools in the ecosystem focus on a **single-host control
 | **[DS Bot](https://github.com/Fei-Craft/DS-Bot)** | Long-lived bot teams & group chats on DeepSeek Harness | Apache 2.0 | Desktop app / DSH plugin / Docker; cloud & phone connectivity rely on DS Bot Cloud rather than an in-repo self-hosted relay | Scheduled tasks & single-host teams; no multi-node capability worker cluster | Strong Main Bot orchestration & long-lived group memory; lacks cross-machine `@` Bots, cross-machine groups, and multi-node cloud clustering |
 
 > Based on each project’s public GitHub README and LICENSE as of December 2026. Follow each repository link for the latest capabilities.
+
+</details>
 
 ## Quick start
 
@@ -71,6 +69,12 @@ Choose how to connect your first Bot.
 - **Prefer a model API?** Add a provider in **Settings → Local agents → Godbot** and pick a model at the top of the **GodBot** chat. You can also set up the built-in agent while creating a Bot.
 
 > New Bots start with **Full access**. Try a sample project first and check the working folder, tools, and permissions in **Bot Details**. Godbot stores team data on the host in `~/.godbot` by default. Model requests go to your chosen provider.
+
+### Connect Codex CLI
+
+1. As the same OS user who runs Godbot, install [Codex CLI](https://github.com/openai/codex) with `npm install -g @openai/codex` if needed. Run `codex --version`. If you are signed out, run `codex login` or use `codex login --device-auth` on a headless host.
+2. In the sidebar, create a Bot, choose **Codex**, select a sample Git checkout and keep **CLI default**. Check the working folder and permissions in **Bot Details** before sending a message.
+3. Ask the Bot to run `git rev-parse --short HEAD` without changing files. Compare its reply with the same command in that checkout. Godbot launches [Codex App Server](internal/cli/definitions.go) over stdio automatically.
 
 ### Share a key with a Bot
 
@@ -152,6 +156,19 @@ The Bot uses the code and tools on the Linux machine. By default, its reply come
 - **Ask for the test report.** Bots on the same relay account can attach workspace files to messages and replies, up to eight files totaling 256 MiB each way. Both workbenches must support attachments and both Bots must run outside sandboxes.
 - **Delegate routine tests.** Invite the Linux machine or cloud host under **Remote Access → Worker cluster**. The worker owner sets the test command and working directory. Grant that capability on the board host, then choose **Dispatch to worker** on a work item. Progress and results appear on the card. [Worker setup][workers]
 - **Invite remote Bots to a group.** Bring Bots from different computers into one conversation. Remote members receive announcements and recent text since joining. Group attachments stay on the group host. Messaging does not sync source code.
+
+<details>
+<summary>Mac, Linux and Android walkthrough</summary>
+
+<div align="center">
+
+<a href="docs/demo/cross-machine-en.mp4?raw=1"><img src="docs/demo/cross-machine-en.gif" width="880" alt="Select a Linux Bot from a Mac, reproduce a filename mismatch, retest a Git fix and open the same conversation on Android."></a>
+
+<p><sub><a href="docs/demo/cross-machine-en.mp4?raw=1">Watch the full demo · 39-second MP4</a> · Recorded on Mac, a Linux container and an Android emulator. Scripted replies, real tests, messages and file transfers. Wait times shortened.</sub></p>
+
+</div>
+
+</details>
 
 ## Remote control
 
@@ -239,7 +256,9 @@ Phone Bots can join groups on their execution computer. The local Web owner can 
 
 ## Android and Remote Workbench
 
-[Download the Android APK](https://123.57.160.164/download/latest), then sign in to the same relay account as your computer. [QR pairing](app/README.md#install-and-pair) is also available.
+Open [GitHub Releases](https://github.com/renjiegod/godbot/releases) and expand **Assets** on the newest stable release that includes an `.apk` file. As of December 28, 2026, [v2.0.27](https://github.com/renjiegod/godbot/releases/tag/v2.0.27) has `godbot-2.0.27.apk` and its `.sha256` checksum. The newer v2.0.28 only ships computer packages.
+
+Install the APK and sign in to the same relay account as your computer, or use [QR pairing](app/README.md#install-and-pair).
 
 In **Mobile workbench → Create new Bot**, choose a computer and one of its local Agents. Bots using different computers appear together. Each computer stores chats and files separately for each phone, outside its existing team. To grant phone access, open **Chat tools → Phone control** in the mobile Bot’s chat, choose apps and unlock to confirm.
 
@@ -354,7 +373,7 @@ Open the one-time sign-in link printed in the terminal. [Workbench guide (中文
 
 In the same checkout, run `npm --prefix app ci` to set up Android and generate the shared modules. See the [contributor guide](CONTRIBUTING.md) and [Android build steps](app/docs/development.md).
 
-Each [Godbot release](https://github.com/renjiegod/godbot/releases) uses one `vX.Y.Z` tag and includes packages for the platforms that changed. Stable releases update GitHub Latest while prereleases do not. Computers look for the newest signed archive for their OS and CPU, and Android checks for the latest stable APK (each platform skips releases that do not contain its package). Use the [stable APK link](https://123.57.160.164/download/latest) for Android.
+The computer and Android apps share a single `vX.Y.Z` tag in [GitHub Releases](https://github.com/renjiegod/godbot/releases). Each release includes packages only for the platforms that changed. GitHub **Latest** tracks the newest stable release across platforms. The computer updater looks for a signed archive for its OS and CPU, and [Android](#android-and-remote-workbench) looks for a stable APK. Both skip releases without a matching package.
 
 ## License
 
