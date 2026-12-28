@@ -1,49 +1,45 @@
 <div align="center">
 
-<img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="76" alt="">
+<h1><img src="src/client/assets/godbot-icon-936d999aa57c.svg" width="44" align="absmiddle" alt=""> Godbot</h1>
 
-<h1>Godbot</h1>
+<p><strong>在 Mac 上写代码，让 Linux 跑测试，出门用 Android 手机查日志。</strong></p>
 
-<p><strong>开源分布式 AIOS 平台：个人开发者一行命令上手，原生支持自建中继与云端多节点集群部署。</strong></p>
+<p>把 Codex CLI 和 Claude Code 接进自托管工作台，各自在代码所在的电脑上运行。</p>
 
-<p>市面上大多数 Agent / Bot 工具停留在单机本地管理；Godbot 将独立 Go 宿主、可私有化部署的 Go 中继（<code>relay/</code>）、Worker 集群、Web 工作台与 Android 客户端统一在同一代码库。你可以在一台电脑上 1 分钟跑通，也可以把云服务器、Linux 构建机、Mac 工作站和手机编织成端到端加密的生产级 AI 协作集群。</p>
-
-<p><strong><a href="#why-godbot">为什么选 Godbot</a></strong> · <a href="#compare">项目对比</a> · <strong><a href="#快速开始">快速开始</a></strong> · <a href="#云端集群与私有化部署">云端集群部署</a> · <a href="#分布式通信">分布式通信</a> · <a href="#远程控制">远程控制</a> · <a href="#从派工到验收">派工演示</a> · <a href="#android-与远程工作台">Android 工作台</a> · <a href="https://123.57.160.164/download/latest">下载 APK</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本</a> · <a href="README.md">English</a></p>
-
-<p><strong>开源全栈一体</strong> · <a href="relay/README.zh-CN.md">Docker 自建云端中继</a> · <a href="docs/go-rewrite/computer-cluster.md">Worker 集群与无头节点</a> · <a href="examples/cross-machine/README.zh-CN.md">试跑跨机示例</a> · <a href="relay/docs/protocol.md">链路协议</a></p>
-
-<a href="docs/demo/cross-machine-zh.mp4?raw=1"><img src="docs/demo/cross-machine-zh.gif" width="880" alt="从 Mac 工作台选择 Linux 测试 Bot，确认文件名大小写错误，提交修复后复测，再用 Android 查看同一会话。"></a>
-
-<p><sub><a href="docs/demo/cross-machine-zh.mp4?raw=1">查看完整演示 · 36 秒 MP4</a> · Mac、Linux 容器和 Android 模拟器实录。模型回复由脚本驱动，测试、收发和文件传输实际运行。已剪辑等待时间。</sub></p>
+<p><strong><a href="#快速开始">快速开始</a></strong> · <a href="#接入-codex-cli">接入 Codex CLI</a> · <a href="https://github.com/renjiegod/godbot/releases">发布版本与 Android APK</a> · <a href="#云端集群与私有化部署">自建中继</a> · <a href="README.md">English</a></p>
 
 </div>
 
 <a id="why-godbot"></a>
 
-## 为什么是分布式 AIOS，而不只是本地 Bot 管理器
+## 为什么不只用 ssh + tmux？
 
-大多数本地 Bot 工具默认所有 Agent、代码和终端都挤在一台个人电脑上：个人尝鲜够用，但一旦进入多环境测试、云端常驻任务、团队分工或严格权限隔离的生产场景，单机架构很快触顶。Godbot 从底层就是一套**面向分布式集群的 AIOS 平台**，同时保留了个人单机开箱即用的轻量体验：
+tmux 能让进程继续跑。Godbot 还记下谁接了活、交回了什么。
 
-| 维度 | 常见本地 Bot 管理工具 | Godbot（分布式 AIOS 平台） |
-| --- | --- | --- |
-| **适用规模与架构** | 局限于单台本机，难扩展到多台服务器与跨团队协作 | **一套架构覆盖个人单机到生产级云端集群**：个人一行命令启动，随时平滑接入多台云主机、内网机与手机 |
-| **云端自托管与组网** | 依赖本地进程或封闭云 SaaS，网络与数据难以自主可控 | 同仓开源独立 Go 中继（`relay/`），Docker + Caddy / 自有反代一键私有化部署；节点**仅出站连网、零入站端口暴露**，工作台间 Noise IK 端到端加密 |
-| **集群派单与无头执行** | 只能在本机交互式触发，缺节点级任务调度与云端无人值守 | 内置 **Worker 集群**（`godbot cluster`）按能力注册与派单、断网回执回放，原生支持无头 Linux/云主机（`godbot computer serve --headless`，无需 systemd 或桌面） |
-| **跨机协作与移动控制** | 多台设备各自为战，切机器、看日志、传产物全靠手动 SSH | 跨电脑 `@` 远程 Bot、远程 Bot 入群、单聊双向 256 MiB 加密文件传输，浏览器与 Android 统一查看工作台、接手终端或操控桌面 |
-| **生产级安全与治理** | 共享本机环境与密钥，缺少交付审计和并发控制 | 工作看板证据验收闭环、按 Bot 独立密钥授权与 `[REDACTED]` 脱敏、CLI 沙箱/独立账号隔离、共享资源串行队列路由（`route_to_session`）与可控记忆隔离 |
+- `@` [Linux 上的 Bot](#分布式通信)，在原对话里看报错。
+- 派发[预设任务](docs/go-rewrite/computer-cluster.md#run-tasks-on-workers)，在原卡核对报告摘要。
+- 用 [Android](#android-与远程工作台) 进入同一团队，接着派活。
 
-- **如果你是个人开发者**：从下方[快速开始](#快速开始)执行一条命令，1 分钟在本机接入 Codex、Claude Code、OpenCode、Antigravity、Cursor CLI、DeepSeek Harness 或模型 API，不强制部署 Docker 或中继；日后加第二台电脑或手机时零重构接入。
-- **如果你在做团队或生产级云端集群部署**：直接看[云端集群与私有化部署](#云端集群与私有化部署)，部署自有中继并将云服务器、内网构建/测试节点和团队工作站编成统一 AIOS 集群。
+<div align="center">
+
+<a href="docs/demo/worker-offline-zh.mp4?raw=1"><img src="docs/demo/worker-offline-zh.gif" width="880" alt="从工作卡 GB-1 派单给 Linux 容器，中途断网，13 项测试全部通过。重连后原卡收到报告，任务只启动了 1 次。"></a>
+
+<p><a href="docs/demo/worker-offline-zh.mp4?raw=1">看 30 秒连续实录</a> · <a href="docs/go-rewrite/computer-cluster.md#results-and-interruption">断网后如何回传结果</a></p>
+
+</div>
+
+这次 Linux 跑在同一台 Mac 的 Docker 容器里。测试中途，我们断开了容器唯一的网络。工作进程没停，13 项测试全部通过。重连后，原卡收到的 `checks.json` 与本地文件逐字节一致。右侧独立计数只记录到 1 次启动。本次测试未调用模型。
+
+[远程控制](#远程控制) · [从派工到验收](#从派工到验收) · [跨机示例](examples/cross-machine/README.zh-CN.md) · [部署中继](relay/README.zh-CN.md) · [链路协议](relay/docs/protocol.md)
 
 <a id="compare"></a>
 
-### 与主流开源多 Agent 项目的对比
-
-目前社区里的多 Agent / Bot 工具大多聚焦在**单机控制面、桌面 IDE、独立虚拟机或中心化看板**；Godbot 的独特优势在于**以完全宽松的 OSI 开源协议（MIT + Apache 2.0）同仓提供「个人单机宿主 + 私有化 Go 中继 + 云端多节点 Worker 集群 + 跨机 Bot 协作与全端远程控制」**：
+<details>
+<summary>与同类项目对比</summary>
 
 | 项目 | 核心定位 | 开源许可 | 云端自托管与多节点组网 | 集群派单与无头执行 | 跨机协作、看板与生产治理 |
 | --- | --- | --- | --- | --- | --- |
-| **Godbot** | **分布式 AIOS 平台（个人单机 ↔ 云端生产集群）** | **MIT**（宿主/Web/中继）+ **Apache 2.0**（Android） | **同仓独立 Go 中继（`relay/`）**，Docker+Caddy 一键私有化；纯出站 WSS + Noise IK 端到端加密 | **内置 Worker 集群**（`godbot cluster` 按能力派单、断网回放回执）+ 无头 Linux/云主机（无需 systemd） | 跨机 `@` 远程 Bot、跨机群聊、256 MiB 互传、工作看板验收闭环、Web/Android 终端与桌面、按 Bot 密钥/沙箱/串行队列隔离 |
+| **Godbot** | 跨设备协作的编程助手工作台 | **MIT**（宿主/Web/中继）+ **Apache 2.0**（Android） | **同仓独立 Go 中继（`relay/`）**，Docker+Caddy 一键私有化；纯出站 WSS + Noise IK 端到端加密 | **内置 Worker 集群**（`godbot cluster` 按能力派单、断网回放回执）+ 无头 Linux/云主机（无需 systemd） | 跨机 `@` 远程 Bot、跨机群聊、256 MiB 互传、工作看板验收闭环、Web/Android 终端与桌面、按 Bot 密钥/沙箱/串行队列隔离 |
 | **[T3 Code](https://github.com/pingdotgg/t3code)** | 编码 Agent 轻量控制面（线程 + Git worktree） | MIT（源码） | 面向单服务实例；远程依赖局域网、Tailscale 或 T3 Connect | 单机/远程服务跑编码线程，无能力化 Worker 集群调度 | 桌面/Web/移动端审批线程与 Git diff，无跨机 Bot 互聊、群聊或工作看板闭环 |
 | **[Orca](https://github.com/stablyai/orca)** | Agent IDE（Git worktree + Slack/Linear/GitHub Bots） | MIT | 支持 Remote Orca Server、SSH 主机与云 VM，偏向 IDE 工作区连接而非独立私有加密中继网络 | 主 Agent 可拆分子 worker，偏向 IDE 内代码任务而非独立能力注册集群 | IDE 聊天/终端切换与移动端审批，侧重单项目 PR 交付而非跨机多 Bot 群聊与全栈工作台 |
 | **[Multica](https://github.com/multica-ai/multica)** | 团队共享 Issue 看板与编码 Agent 工作区 | Source-available（非 OSI 宽松开源） | 支持 Docker Compose / Helm 私有部署中心服务端并接入多机 CLI | 按 Issue 分配多机 Agent 后台执行，主打工单流转 | 强在共享 Issue 看板与 Git 集成；缺少跨机 Bot 直接 `@`/群聊、端到端加密中继与远程桌面/手机控制 |
@@ -52,6 +48,8 @@
 | **[DS Bot](https://github.com/Fei-Craft/DS-Bot)** | 基于 DeepSeek Harness 的长期 Bot 团队与群聊 | Apache 2.0 | 桌面端 / DSH 插件 / Docker；云端与手机连通依托 DS Bot Cloud，无同仓独立开源中继 | 支持定时任务与单宿主团队，无多节点能力化 Worker 集群派单 | 强在主 Bot 编排与长期记忆群聊；缺少跨电脑 `@` 远程 Bot、跨机入群与云端多节点集群架构 |
 
 > 以上对比基于各项目公开 GitHub README 与 LICENSE 整理（2026-12）；点击项目名可查看各自最新支持范围。
+
+</details>
 
 ## 快速开始
 
@@ -71,6 +69,12 @@ curl -fsSL https://raw.githubusercontent.com/renjiegod/godbot/main/scripts/go-re
 - **想直接用模型 API？** 在 **设置 → 本地 Agent → Godbot** 添加模型服务商，再到 **GodBot** 聊天顶部选模型。也可以在新建 Bot 时选择内置 Agent 并配置服务商。
 
 > 新建 Bot 默认拥有**完全权限**。第一次试用建议选择示例项目，先在 **Bot 详情** 确认权限、工作目录和工具。工作台和团队数据默认保存在本机 `~/.godbot`，模型请求会发给你选择的服务商。
+
+### 接入 Codex CLI
+
+1. 使用运行 Godbot 的系统账号。还没安装 [Codex CLI](https://github.com/openai/codex) 时先运行 `npm install -g @openai/codex`，再用 `codex --version` 确认可用。尚未登录时运行 `codex login`，无图形界面的主机可用 `codex login --device-auth`。
+2. 在侧栏新建 Bot，选择 **Codex** 和一个示例 Git 仓库，保留 **CLI 默认**。发消息前，先在 **Bot 详情** 检查工作目录和权限。
+3. 请 Bot 只执行 `git rev-parse --short HEAD`，把回复和你在同一目录运行该命令的结果对照。Godbot 会自动启动 [Codex App Server](internal/cli/definitions.go)，通过标准输入输出与它通信。
 
 ### 把密钥授权给 Bot
 
@@ -152,6 +156,19 @@ npm run demo:cross-machine
 - **让 Bot 传回测试报告。** 同一中继账号下，两个 Bot 可以随消息和回复互传工作区文件，每个方向最多 8 个、合计 256 MiB。两端工作台版本须兼容，且两个 Bot 均未绑定沙箱。
 - **把例行测试派给节点。** 在 **远程访问 → 工作节点** 邀请 Linux 电脑或云主机。机主配置测试命令和目录，看板端授权对应能力。打开工作卡，选 **派给节点**，进度和结果就会显示在卡片上。[工作节点配置][workers]
 - **邀请远程 Bot 入群。** 把不同电脑上的 Bot 加到同一个群里。远端会收到群公告和入群后的近期文字，群附件留在群主机。跨机消息不会自动同步项目代码。
+
+<details>
+<summary>展开 Mac、Linux 和 Android 跨机演示</summary>
+
+<div align="center">
+
+<a href="docs/demo/cross-machine-zh.mp4?raw=1"><img src="docs/demo/cross-machine-zh.gif" width="880" alt="从 Mac 工作台选择 Linux 测试 Bot，确认文件名大小写错误，提交修复后复测，再用 Android 查看同一会话。"></a>
+
+<p><sub><a href="docs/demo/cross-machine-zh.mp4?raw=1">查看完整演示 · 36 秒 MP4</a> · Mac、Linux 容器和 Android 模拟器实录。模型回复由脚本驱动，测试、收发和文件传输实际运行。已剪辑等待时间。</sub></p>
+
+</div>
+
+</details>
 
 ## 远程控制
 
@@ -239,7 +256,9 @@ EOF
 
 ## Android 与远程工作台
 
-[下载 Android APK](https://123.57.160.164/download/latest)，用电脑上的中继账号登录。也支持[扫码配对](app/README.zh-CN.md#安装与配对)。
+打开 [GitHub 发布列表](https://github.com/renjiegod/godbot/releases)，按发布时间找最新一个带 `.apk` 的稳定版，展开 **Assets**。截至 2026 年 12 月 28 日，最新的手机安装包是 [v2.0.27](https://github.com/renjiegod/godbot/releases/tag/v2.0.27) 下的 `godbot-2.0.27.apk`，同页有 `.sha256` 校验文件。较新的 v2.0.28 只发了电脑包。
+
+安装后用电脑上的中继账号登录，或[扫码配对](app/README.zh-CN.md#安装与配对)。
 
 在 **手机工作台 → 新建 Bot** 选择一台电脑和它的本地 Agent。不同电脑上的手机 Bot 可以放在同一个列表里。会话和文件按手机身份保存在选中的电脑上，与原电脑团队分开。要操控手机，从该 Bot 私聊的 **聊天工具 → 手机操控** 选择应用并解锁确认。
 
@@ -356,7 +375,7 @@ GODBOT_HOME="$(mktemp -d)" ./godbot serve --writable --listen 127.0.0.1:0 --no-o
 
 在同一目录运行 `npm --prefix app ci` 即可准备 Android 源码和共享模块。详见[开发指南](CONTRIBUTING.md#中文)和 [Android 构建步骤](app/docs/development.md)。
 
-[发布列表](https://github.com/renjiegod/godbot/releases)中，电脑和 Android 共用 `vX.Y.Z`。每版只提供有改动的平台安装包。正式稳定版会更新仓库的 GitHub Latest，预发布版不会；电脑按系统和架构查找最新签名归档，手机只接收包含 APK 的稳定版，两端检查更新时均跳过不含本平台安装包的版本。手机可直接[下载当前稳定 APK](https://123.57.160.164/download/latest)。
+电脑和 Android 在 [GitHub 发布列表](https://github.com/renjiegod/godbot/releases)中共用一个 `vX.Y.Z` 版本号，每版只附有改动的平台安装包。GitHub **Latest** 指向两端共用的最新稳定版。电脑按系统和架构查找签名归档，[Android](#android-与远程工作台) 查找稳定 APK，两端都会跳过没有本平台安装包的版本。
 
 ## 许可证
 
