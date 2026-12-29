@@ -113,7 +113,7 @@ func parseCardIDList(raw string) ([]string, error) {
 func offlineWorkGC(ctx context.Context, home string, req workGCSocketRequest) (workgc.Report, error) {
 	dbPath := filepath.Join(home, store.MainDB)
 	if info, err := os.Lstat(dbPath); err != nil || !info.Mode().IsRegular() {
-		return workgc.Report{}, fmt.Errorf("Godbot database not found at %s", dbPath)
+		return workgc.Report{}, fmt.Errorf("cannot find Godbot database at %s", dbPath)
 	}
 	db, err := store.OpenReadOnly(dbPath)
 	if err != nil {
