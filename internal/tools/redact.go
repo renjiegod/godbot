@@ -136,12 +136,19 @@ func (s *Set) shellEnv(ctx context.Context, sessionID string) ([]string, secrets
 	env := []string{}
 	for _, item := range s.cfg.Env() {
 		key, _, _ := strings.Cut(item, "=")
-		if !blocked[key] && !strings.HasPrefix(key, secrets.EnvPrefix) {
+		if !blocked[key] && !strings.HasPrefix(key, secrets.EnvPrefix) &&
+			key != "GODBOT_WORK_ITEM_ID" && key != "GODBOT_WORK_ITEM_DIR" {
 			env = append(env, item)
 		}
 	}
 	for key, value := range secrets.Environment(grants) {
 		env = append(env, key+"="+value)
+	}
+	if info, err := s.session(ctx, sessionID); err == nil && info.WorkItemID != "" {
+		env = append(env, "GODBOT_WORK_ITEM_ID="+info.WorkItemID)
+		if info.WorkItemDir != "" {
+			env = append(env, "GODBOT_WORK_ITEM_DIR="+info.WorkItemDir)
+		}
 	}
 	return env, secrets.NewMasker(grants), nil
 }

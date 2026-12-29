@@ -25,6 +25,7 @@ import { AboutPage } from './about.js'
 import { ProvidersPage } from './providers-page.js'
 import { BotModelsPage } from './bot-models-page.js'
 import { FolderMenu, folderName } from './folder-menu.js'
+import { WorkGCPanel } from './work-gc-panel.js'
 import { ModelMenu } from './model-menu.js'
 import { BUILTIN_AGENT, isLocalRoute } from './agent-routes.js'
 import { standaloneHost } from '#godbot-client-platform'
@@ -252,7 +253,12 @@ function LocationsSection({ actions, run }) {
   return h(SetSection, { title: t('Locations'), className: 'bt-set-places' },
     h(SetRow, { label: t('Team workspace'), hint: t('Where Bots without a folder of their own work.') }, workspaceControl),
     data === null ? null : h(SetRow, { label: t('Data location'), hint: data.path },
-      data.fixed ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: moving, onClick: () => { if (!busy.current) void run(app.moveData(team ?? undefined)) } }, t('Change…'))))
+      data.fixed ? null : h('button', { type: 'button', className: 'bt-soft bt-soft-sm', disabled: moving, onClick: () => { if (!busy.current) void run(app.moveData(team ?? undefined)) } }, t('Change…'))),
+    actions.workGC ? h('div', { className: 'bt-set-row', style: { flexDirection: 'column', alignItems: 'stretch', gap: '4px' } },
+      h('div', { className: 'bt-row-copy' },
+        h('div', { className: 'bt-row-title' }, t('Task work directories')),
+        h('div', { className: 'bt-row-hint' }, t('Isolated .godbot/work/GB-<n> worktrees and temporary scripts from completed tasks.'))),
+      h(WorkGCPanel, { call: (_, body) => actions.workGC(body) })) : null)
 }
 
 // The first Main Bot is the sidebar tile. Picking another Bot there hands it the role

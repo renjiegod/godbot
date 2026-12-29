@@ -138,6 +138,7 @@ var writeAnswers = map[string]bool{
 	"goal-draft": true, "goal-control": true, "task-note": true, "task-cancel": true,
 	"view-reply": true, "dismiss-view": true,
 	"set-agent-route": true,
+	"work-gc":         true,
 }
 
 type Service struct {

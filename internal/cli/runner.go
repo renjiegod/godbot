@@ -147,6 +147,7 @@ type Turn struct {
 	Effort           string
 	Preset           Preset
 	Cwd              string
+	Env              map[string]string
 	Account          *Account
 	Sandbox          *sandbox.Target
 	Instructions     string
@@ -528,7 +529,7 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 		if restoreDefault || dshPresetChanged {
 			resume = ""
 		}
-		o := OpenOptions{ClaudeFork: claudeFork, DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
+		o := OpenOptions{ClaudeFork: claudeFork, DisableNativeMemory: turn.context.DisableNativeMemory, Cwd: turn.Cwd, Env: turn.Env, ResumeID: resume, Preset: turn.Preset, Model: turn.Model, Effort: turn.Effort, MCP: turn.MCP, RequireTeamTools: turn.RequireTeamTools, StrictACP: strict, toolOutcomes: r.cfg.toolOutcomes,
 			claudeThinking: turn.Options[claudeThinkingOption],
 			OnDiagnostic: func(text string, fields map[string]any) {
 				if r.cfg.OnDiagnostic != nil {

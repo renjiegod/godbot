@@ -124,6 +124,18 @@ func Catalog() *Schemas {
 					},
 					"required": ["id"]
 				}`)
+			case "work_progress":
+				tool.Parameters = json.RawMessage(`{
+					"type": "object",
+					"properties": {
+						"id": {"type": "string", "description": "The work item ID. Omit it when this turn has one work item."},
+						"text": {"type": "string", "description": "A useful update for the people following this work item. Markdown is supported."},
+						"blocked": {"type": "boolean"},
+						"next_actor": {"type": "string", "enum": ["bot", "user"]},
+						"worktree_paths": {"type": "array", "maxItems": 16, "items": {"type": "string"}, "description": "Optional external git worktree or temporary directory paths created outside workRoot for this work item."}
+					},
+					"required": ["text"]
+				}`)
 			case "work_submit":
 				tool.Description = "Submit the result you verified against the current work item's acceptance criteria. Continue with your reply in this conversation."
 				tool.Parameters = json.RawMessage(`{
@@ -133,6 +145,7 @@ func Catalog() *Schemas {
 						"summary": {"type": "string", "description": "Result and what you verified"},
 						"requirements_revision": {"type": "number", "description": "Current requirements revision from work_context"},
 						"evidence_refs": {"type": "array", "description": "References to verification evidence", "items": {"type": "string"}},
+						"worktree_paths": {"type": "array", "maxItems": 16, "items": {"type": "string"}, "description": "Optional external git worktree or temporary directory paths created outside workRoot for this work item."},
 						"owner_review_reason": {"type": "string", "description": "Describe the decision or explicit approval required from the workspace owner. Omit for routine reviews."}
 					},
 					"required": ["summary"]

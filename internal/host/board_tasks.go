@@ -192,7 +192,7 @@ func (w *botTasks) task(t *btx, req object, strict bool) object {
 	return task
 }
 
-func (w *botTasks) assignmentText(t *btx, task object, id string, dependencies []object) string {
+func (w *botTasks) assignmentText(t *btx, env *boardEnv, task object, id string, dependencies []object) string {
 	var evidence []string
 	for _, d := range dependencies {
 		evidence = append(evidence, str(d["title"])+" ("+str(d["id"])+"): "+str(d["evidence"]))
@@ -207,6 +207,11 @@ func (w *botTasks) assignmentText(t *btx, task object, id string, dependencies [
 	}
 	if n := num(task["boardNumber"]); n != 0 {
 		b.WriteString("Work board: GB-" + strconvItoa(n) + ". Use work_progress to append comments for milestones and blockers while executing.\n")
+		if env != nil {
+			if line := dispatchWorkDirLine(env.cwdForTarget(str(task["ownerId"]), "", ""), n); line != "" {
+				b.WriteString(line + "\n")
+			}
+		}
 	}
 	if rework := str(task["rework"]); rework != "" {
 		b.WriteString("Rework: " + rework + "\n")
@@ -246,7 +251,7 @@ func matchedWorkflowInputs(task object, dependencies []object) []object {
 
 // refreshUnsentAssignment rewrites an assignment not sent yet for the task's
 // current requirements.
-func (w *botTasks) refreshUnsentAssignment(t *btx, task, original object) object {
+func (w *botTasks) refreshUnsentAssignment(t *btx, env *boardEnv, task, original object) object {
 	revision := num(task["boardRequirementsRevision"])
 	if num(original["boardRequirementsRevision"]) == revision {
 		return original
@@ -259,7 +264,7 @@ func (w *botTasks) refreshUnsentAssignment(t *btx, task, original object) object
 	if len(objects(task["workflowInputs"])) > 0 {
 		inputs = matchedWorkflowInputs(task, dependencies)
 	}
-	return t.update("messages", str(original["id"]), object{"text": w.assignmentText(t, task, str(original["id"]), inputs),
+	return t.update("messages", str(original["id"]), object{"text": w.assignmentText(t, env, task, str(original["id"]), inputs),
 		"boardRequirementsRevision": revision})
 }
 
@@ -321,7 +326,7 @@ func (w *botTasks) tryWake(t *btx, env *boardEnv, task object) bool {
 	attempt := num(task["attempt"]) + 1
 	previous := t.get("messages", str(task["assignmentId"]))
 	fields := object{"id": id, "teamId": task["teamId"], "from": task["requesterId"], "to": []any{task["ownerId"]}, "kind": "assignment",
-		"taskId": task["id"], "text": w.assignmentText(t, task, id, dependencies), "attempt": attempt,
+		"taskId": task["id"], "text": w.assignmentText(t, env, task, id, dependencies), "attempt": attempt,
 		"boardRequirementsRevision": num(task["boardRequirementsRevision"]), "exchangeId": firstNonNil(task["exchangeId"], previous["exchangeId"])}
 	if previous != nil {
 		fields["replyTo"] = previous["id"]
@@ -758,7 +763,7 @@ func (w *botTasks) send(botID, id string, task, original, run object) error {
 			if env.member(botID) == nil || str(current["assignmentId"]) != id || str(t.get("botTaskDeliveries", id)["state"]) != "sending" {
 				throwRefused("任务会话或负责人已改变。")
 			}
-			original = w.refreshUnsentAssignment(t, current, original)
+			original = w.refreshUnsentAssignment(t, env, current, original)
 			t.update("tasks", str(task["id"]), object{"boardSession": sessionID, "boardSessionOwner": botID})
 			t.update("botTaskDeliveries", id, object{"sessionId": sessionID})
 		})

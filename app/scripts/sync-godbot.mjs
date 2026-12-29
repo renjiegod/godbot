@@ -35,6 +35,7 @@ export const SHARED_FILES = [
   ['src/team/background-tasks.js', 'shared/background-tasks.js'],
   ['src/shared/im-platforms.js', 'shared/im-platforms.js'],
   ['src/shared/file-chunks.js', 'shared/file-chunks.js'],
+  ['src/shared/work-gc.js', 'shared/work-gc.js'],
 ]
 
 const sha256 = data => createHash('sha256').update(data).digest('hex')

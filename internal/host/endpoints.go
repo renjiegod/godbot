@@ -277,6 +277,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 		default:
 			return team.Success(r.knownFolders(caller == team.BrowserOwner)), true
 		}
+	case "work-gc":
+		return r.workGCEndpoint(ctx, caller, body), true
 	case "duplicate-bot", "delete-bot":
 		if !caller.IsOwner() {
 			return team.Failure("bot/refused", "Bot settings require the profile owner."), true
