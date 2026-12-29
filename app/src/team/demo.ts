@@ -223,6 +223,50 @@ const call = useMemo(() => async (endpoint: string, payload: unknown = {}): Prom
         return { ok: true }
       }
       case 'team-workspace': return { ok: true }
+      case 'work-gc': {
+        const legacy = Boolean(body.matchLegacy)
+        const apply = body.op === 'apply' || Boolean(body.apply)
+        const dirtyItem = {
+          cardId: 'GB-105',
+          title: 'Scheduler retry guard',
+          cardState: 'cancelled',
+          path: '/work/.godbot/work/GB-105',
+          source: 'managed',
+          status: 'quarantined',
+          reason: 'tgic-ai-scheduler: uncommitted or untracked changes',
+          bytes: 14680064,
+          worktrees: [{ path: '/work/.godbot/work/GB-105/tgic-ai-scheduler', branch: 'gb105-retry', linked: true, dirty: true, dirtyFiles: [' M internal/scheduler/retry.go'], unmerged: false }],
+        }
+        if (apply) {
+          const cleaned = legacy ? 2 : 1
+          const freed = legacy ? 52428800 : 33554432
+          return {
+            mode: 'apply',
+            matchLegacy: legacy,
+            retentionHours: body.immediate ? 0 : 24,
+            workspaces: ['/work'],
+            summary: { totalCount: cleaned + 1, totalBytes: 14680064, reclaimableCount: 0, reclaimableBytes: 0, coolingCount: 0, coolingBytes: 0, quarantinedCount: 1, quarantinedBytes: 14680064, activeCount: 0, activeBytes: 0, occupiedCount: 0, occupiedBytes: 0, unknownCount: 0, unknownBytes: 0, cleanedCount: cleaned, reclaimedBytes: freed },
+            items: [dirtyItem],
+          }
+        }
+        const items: Record<string, unknown>[] = [
+          { cardId: 'GB-101', title: 'Controller timeout tuning', cardState: 'done', path: '/work/.godbot/work/GB-101', source: 'managed', status: 'reclaimable', bytes: 33554432, worktrees: [] },
+          dirtyItem,
+        ]
+        if (legacy) {
+          items.push({ cardId: 'GB-88', title: 'Legacy cleanup script', cardState: 'done', path: '/work/gb88-controller', source: 'legacy', status: 'reclaimable', bytes: 18874368, worktrees: [] })
+        }
+        const reclaimableBytes = legacy ? 52428800 : 33554432
+        const reclaimableCount = legacy ? 2 : 1
+        return {
+          mode: 'dry-run',
+          matchLegacy: legacy,
+          retentionHours: body.immediate ? 0 : 24,
+          workspaces: ['/work'],
+          summary: { totalCount: reclaimableCount + 1, totalBytes: reclaimableBytes + 14680064, reclaimableCount, reclaimableBytes, coolingCount: 0, coolingBytes: 0, quarantinedCount: 1, quarantinedBytes: 14680064, activeCount: 0, activeBytes: 0, occupiedCount: 0, occupiedBytes: 0, unknownCount: 0, unknownBytes: 0, cleanedCount: 0, reclaimedBytes: 0 },
+          items,
+        }
+      }
       case 'side-new': {
         const chatId = `sc-${Math.random().toString(36).slice(2, 8)}`
         const botId = String(body.sessionId ?? '').split(':')[0] || 'b-chief'

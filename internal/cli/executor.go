@@ -40,6 +40,7 @@ type Binding struct {
 	Effort  string
 	Preset  Preset
 	Cwd     string
+	Env     map[string]string
 	Account *Account
 	Sandbox *sandbox.Target
 	// Options are the model's per-turn options in the CLI's values (NativeOptions).
@@ -457,7 +458,7 @@ func (x *Executor) start(ctx context.Context, sessionID string, turn int64, b Bi
 	x.turns[sessionID] = lt
 	x.mu.Unlock()
 	t := Turn{claimed: WithoutMemory(conversationOf(claimed)), SessionID: sessionID, TurnID: lt.id, Route: b.Route, Model: b.Model, Effort: b.Effort, Preset: b.Preset, Cwd: b.Cwd,
-		Account: b.Account, Sandbox: b.Sandbox, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
+		Env: b.Env, Account: b.Account, Sandbox: b.Sandbox, MCP: x.mcpOf(server), Messages: conversationOf(messages), Record: b.Record, Options: b.Options}
 	t.RequireTeamTools = x.cfg.RequiresTeamTools != nil && x.cfg.RequiresTeamTools(sessionID)
 	for _, m := range claimed {
 		if decode[string](decode[map[string]json.RawMessage](m.Source)["workItemId"]) != "" {
@@ -1253,7 +1254,7 @@ func (s *turnStream) read(it item) {
 			// A steer the CLI refused as its turn ended starts the next one, in the
 			// same Godbot step.
 			next := Turn{claimed: claimed, SessionID: lt.sessionID, TurnID: x.cfg.NewID(), Route: binding.Route, Model: binding.Model, Effort: binding.Effort,
-				Preset: binding.Preset, Cwd: binding.Cwd, Account: binding.Account,
+				Preset: binding.Preset, Cwd: binding.Cwd, Env: binding.Env, Account: binding.Account,
 				Messages: conversationOf(messages), Record: binding.Record, Options: binding.Options}
 			if server, err := x.serverForBinding(lt.sessionID, binding); err == nil {
 				next.MCP = x.mcpOf(server)

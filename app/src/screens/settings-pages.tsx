@@ -14,6 +14,7 @@ import { useAppUpdate, type AppUpdateCheck } from '../team/app-update-context.ts
 import { currentVersionName, useAppUpdateDownload, type AppUpdateDownload } from '../team/app-update-run.ts'
 import { debugPush } from '../team/push-receive.ts'
 import { t } from '../ui/i18n.ts'
+import { WorkGCSection } from './work-gc-section.tsx'
 import { ChevronLeftIcon, ChevronRightIcon } from '../ui/icons.tsx'
 import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
 
@@ -727,6 +728,9 @@ export function Location({ navigation }: any) {
         <Section label={t('Location')}>
           <Row label={t('Team workspace')} value={workspace} onPress={() => navigation.navigate('Folder', { current: workspace, onPick: 'team' })} />
           {dataPath !== undefined ? <Row label={t('Data location')} value={dataPath} /> : null}
+        </Section>
+        <Section label={t('Task work directories')}>
+          <WorkGCSection />
         </Section>
       </ScrollView>
     </Screen>

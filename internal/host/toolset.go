@@ -142,6 +142,9 @@ func (s toolSessions) Session(ctx context.Context, sessionID string) (tools.Sess
 		if bot, ok := teamView(s).Bot(owner.BotID); ok {
 			info.Local = strings.HasPrefix(bot.Model, "local-")
 		}
+		if s.r.board != nil {
+			info.WorkItemID, info.WorkItemDir = s.r.board.activeWorkItemForEnv(sessionID, info.Cwd)
+		}
 	}
 	return info, nil
 }

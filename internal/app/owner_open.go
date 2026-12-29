@@ -27,6 +27,7 @@ const (
 	ownerLogin   = 'L'
 	ownerDesktop = 'D'
 	ownerDoctor  = 'H'
+	ownerWorkGC  = 'W'
 )
 
 type ownerReply struct {
@@ -156,6 +157,18 @@ func serveOwnerControl(ctx context.Context, listener *net.UnixListener, origin, 
 							defer conn.Close()
 							defer func() { <-slots }()
 							serveDoctor(ctx, conn, backend)
+						})
+						continue
+					default:
+						_ = json.NewEncoder(conn).Encode(map[string]string{"error": "BUSY"})
+					}
+				case ownerWorkGC:
+					select {
+					case slots <- struct{}{}:
+						jobs.Go(func() {
+							defer conn.Close()
+							defer func() { <-slots }()
+							serveWorkGC(ctx, conn, backend)
 						})
 						continue
 					default:

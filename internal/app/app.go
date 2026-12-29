@@ -37,6 +37,8 @@ godbot publish-image <temporary-image>
 godbot secret stage <ticket>    (read a newly issued key from stdin)
 godbot doctor [--list | --target ID] [--session-id ID] [--json]
 godbot debug [--target ID] [--session-id ID] [--limit 1..30] [--json]
+godbot work-gc [--dry-run | --apply] [--match-legacy] [--immediate | --retention 24h] [--workspace DIR] [--id GB-123] [--json]
+godbot worktree register <GB-n> <path...> | list [<GB-n>] [--match-legacy] [--json]
 godbot upgrade [--prerelease]
 godbot serve [--listen 127.0.0.1:0] [--no-open] [--read-only | --writable]
 godbot migrate vault-key [--home DIR]
@@ -83,6 +85,10 @@ func Run(args []string, version string, stdout, stderr io.Writer) int {
 		return 0
 	case "doctor", "debug":
 		return doctorMain(args[0], args[1:], version, stdout, stderr)
+	case "work-gc":
+		return workGCMain(args[1:], stdout, stderr)
+	case "worktree":
+		return worktreeMain(args[1:], stdout, stderr)
 	case "start", "stop", "restart", "status":
 		return service.Control(args, stdout, stderr)
 	case "open":

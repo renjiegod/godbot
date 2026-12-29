@@ -242,6 +242,14 @@ func (l *localAgents) bind(ctx context.Context, sessionID string) (cli.Binding, 
 		b.Sandbox = target
 		b.Cwd = target.Binding.HostCwd
 	}
+	if r.board != nil {
+		if workID, workDir := r.board.activeWorkItemForEnv(sessionID, b.Cwd); workID != "" {
+			b.Env = map[string]string{"GODBOT_WORK_ITEM_ID": workID}
+			if workDir != "" {
+				b.Env["GODBOT_WORK_ITEM_DIR"] = workDir
+			}
+		}
+	}
 	if !isLocalRef(ref) {
 		b.Route, b.Model = "", ""
 		return b, false

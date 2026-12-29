@@ -1,6 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { call } from './team-ui/api.js'
 import { hostText, t } from './team-ui/i18n.js'
+import { WorkGCPanel } from './team-ui/work-gc-panel.js'
 import { ChevronDownIcon, GearIcon, SlidersIcon } from './team-ui/icons.js'
 import { writeClipboard } from '#godbot-client-primitives'
 import { useBoardLookup } from '../shared/work-board.js'
@@ -319,6 +320,9 @@ export function useBoardControls({ catalog, filters, display, setDisplay, setFil
                 try { await writeClipboard(new URL(filterLink(item.id), location.href).href) }
                 catch (cause) { setError(cause.message) }
               }, { className: 'wb-btn' }) : null))) : h('p', { className: 'wb-subtext' }, t('None')))),
+      h('div', { className: 'wb-config-group' },
+        h('h4', null, t('Task work directories')),
+        h(WorkGCPanel, { call, readOnly, compact: true })),
     ) : null,
     entry ? h(CatalogEditor, { key: entry.id ?? entry.kind, entry, filters, display, onSave: configure, onClose: () => setEntry(null), busy }) : null,
     bulk ? h('form', { className: 'wb-config', onSubmit: applyBulk },

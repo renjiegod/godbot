@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -53,6 +54,10 @@ type board struct {
 	roomKeys     map[string]string
 	roomsIndexed bool
 	liveKeys     map[string]bool
+
+	lastAutoGCMs atomic.Int64
+	gcRunning    atomic.Bool
+	gcWg         sync.WaitGroup
 
 	tasks *botTasks
 	life  *lifecycle
@@ -111,6 +116,7 @@ func (b *board) close() {
 	b.queueMu.Lock()
 	b.queueCond.Broadcast()
 	b.queueMu.Unlock()
+	b.gcWg.Wait()
 }
 
 func (b *board) isClosed() bool { return b.closed.Load() }
@@ -200,8 +206,10 @@ type boardEnv struct {
 	live         map[string]liveTurn
 	mainBotIDs   []string
 	chats        map[string]string
-	places       map[string]agent.Place
-	past         map[string]agent.Place
+	places         map[string]agent.Place
+	past           map[string]agent.Place
+	teamWorkDir    string
+	protectedRoots []string
 	// botOrder and roomOrder are the team's own order (state.json's object order).
 	botOrder  []string
 	roomOrder []string
@@ -210,7 +218,7 @@ type boardEnv struct {
 var botEnvKeys = []string{"id", "name", "private", "sessionId", "role", "model", "appliedModel", "workDir", "sectionId",
 	"openParts", "parts", "segments", "archivedConversations", "conversations", "threads", "accountProfileId"}
 var roomEnvKeys = []string{"id", "name", "private", "members", "remoteMembers", "admin", "sessionId", "parts", "sessions", "tasks", "goal",
-	"mode", "sectionId", "workBoardTasksRevision"}
+	"mode", "sectionId", "workDir", "memberDirs", "workBoardTasksRevision"}
 
 func pick(value object, keys []string) object {
 	out := object{}
@@ -239,7 +247,27 @@ func (b *board) env() *boardEnv {
 		env.mainBotIDs = st.mainBotIDs()
 		env.places = maps.Clone(st.idx.places)
 		env.past = maps.Clone(st.idx.past)
+		env.teamWorkDir = b.r.workspaceFolder(st)
+		env.protectedRoots = append(slices.Clone(b.r.folderDataRoots()), env.teamWorkDir)
+		if filepath.IsAbs(b.r.cfg.UserHome) {
+			env.protectedRoots = append(env.protectedRoots, resolvedFolder(b.r.cfg.UserHome))
+		}
+		for _, ws := range objects(obj(st.fields["team"])["workspaces"]) {
+			if p := str(ws["path"]); p != "" {
+				env.protectedRoots = append(env.protectedRoots, p)
+			}
+		}
 	})
+	for _, bot := range env.bots {
+		if p := str(bot["workDir"]); p != "" {
+			env.protectedRoots = append(env.protectedRoots, p)
+		}
+	}
+	for _, room := range env.rooms {
+		if p := str(room["workDir"]); p != "" {
+			env.protectedRoots = append(env.protectedRoots, p)
+		}
+	}
 	for _, id := range env.botOrder {
 		if bot := env.bots[id]; !yes(bot["private"]) {
 			env.visibleBots = append(env.visibleBots, bot)

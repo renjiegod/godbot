@@ -11,6 +11,7 @@ import { CheckIcon, CloseIcon } from '../ui/icons.tsx'
 import { BotMark, RoomAvatar } from '../ui/marks.tsx'
 import { radius, shadow, type as typeScale, useTheme } from '../ui/tokens.ts'
 import { layoutShortLabels, phaseTone, statusText, tint } from '../team/work-board-theme.ts'
+import { WorkGCSection } from './work-gc-section.tsx'
 import { sourceNames, useBoardLookup } from '../../godbot/shared/work-board.js'
 import { boardLayouts, boardPropertyTypes, boardSorts, manualStatuses, priorities } from '../../godbot/shared/work-board-planning.js'
 
@@ -508,6 +509,9 @@ export function BoardManagementSheet({ visible, onClose, catalog, filters, chang
                       {'visibility' in row && row.visibility === 'shared' && computer
                         ? <BoardButton title={t('Copy view link')} onPress={() => void Clipboard.setStringAsync(makeBoardViewLink(row.id, computer.hostDeviceId))} /> : null}
                     </View>)}
+                    <SectionCard title={t('Task work directories')}>
+                      <WorkGCSection readOnly={readOnly} />
+                    </SectionCard>
                     {entry ? <SectionCard>
                       <BoardField title={t('Name')} value={entry.name} limit={70} change={name => patch({ name })} />
                       {entry.kind === 'status' && !entry.id ? <BoardButton title={t('Lifecycle group') + ' · ' + t((phases as Record<string, string>)[entry.phase ?? 'todo'])}

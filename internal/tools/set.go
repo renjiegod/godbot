@@ -44,6 +44,10 @@ type SessionInfo struct {
 	Local bool
 	// Cwd is the session's working directory and workspace root.
 	Cwd string
+	// WorkItemID and WorkItemDir identify the single active Work Board item bound
+	// to this session's current turn, when present.
+	WorkItemID  string
+	WorkItemDir string
 }
 
 // Private reports a Bot's private chat part, where a steer moves a foreground
@@ -523,6 +527,19 @@ func (s *Set) cwdOf(id string, info SessionInfo) string {
 		return dir
 	}
 	return info.Cwd
+}
+
+// ActiveCwds returns all explicit working_directory overrides recorded for sessions.
+func (s *Set) ActiveCwds() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]string, 0, len(s.cwd))
+	for _, dir := range s.cwd {
+		if dir != "" {
+			out = append(out, dir)
+		}
+	}
+	return out
 }
 
 // policyOf is a call's sandbox policy: the session's mode over its workspace.

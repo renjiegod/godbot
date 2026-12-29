@@ -54,6 +54,7 @@ type OpenOptions struct {
 	DisableNativeMemory bool
 	Review              bool
 	Cwd                 string
+	Env                 map[string]string
 	ResumeID            string // the native session to resume; empty starts a new one
 	Preset              Preset
 	Model               string

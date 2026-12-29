@@ -479,6 +479,7 @@ func (l *lifecycle) start(t *btx, env *boardEnv, bound *binding, sessionID strin
 	}
 	work["execution"] = exec
 	work["sessionId"] = sessionID
+	recordMetaWorkspace(meta, env.cwdOfSession(sessionID))
 	delete(work, "pendingFailover")
 	waits := obj(work["waits"])
 	for _, key := range []string{"report", "paused", "resume"} {
@@ -749,7 +750,9 @@ func waitOrder(waits object) []string {
 	return keys
 }
 
-func (l *lifecycle) sweep(env *boardEnv) {}
+func (l *lifecycle) sweep(env *boardEnv) {
+	l.b.maybeAutoSweep()
+}
 
 // recover settles what a stopped host left running (work-board-lifecycle.js recover).
 func (l *lifecycle) recover() {
@@ -1402,6 +1405,11 @@ func (l *lifecycle) queue(t *btx, env *boardEnv, row *cardRow, meta object, reas
 	attempt := num(work["attempt"])
 	l.bind(t, sourceKey("exchange", id), row.number, attempt)
 	parts := []string{cardID(row.number) + " · " + str(meta["title"]), "Acceptance criteria: " + str(meta["criteria"])}
+	targetCwd := env.cwdForTarget(str(meta["owner"]), str(meta["room"]), firstString(work["sessionId"], env.chatOf(str(meta["owner"]))))
+	if line := dispatchWorkDirLine(targetCwd, row.number); line != "" {
+		recordMetaWorkspace(meta, targetCwd)
+		parts = append(parts, line)
+	}
 	if d := str(meta["description"]); d != "" {
 		parts = append(parts, "Request: "+d)
 	}
@@ -1675,9 +1683,12 @@ func (l *lifecycle) openForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	}
 	run := l.agentTurn(sessionID)
 	key := sourceKey("tool", string(jsonText([]any{sessionID, run.turn, callID})))
+	sessionCwd := env.cwdOfSession(sessionID)
 	if previous := l.fromAlias(t, key); previous != nil {
+		prevMeta := l.state(t.card(previous.number))
 		out := reference(previous)
-		out["requirementsRevision"] = workOfMeta(l.state(t.card(previous.number)))["requirements"]
+		out["requirementsRevision"] = workOfMeta(prevMeta)["requirements"]
+		attachWorkPaths(out, sessionCwd, previous.number, prevMeta)
 		return out
 	}
 	room := env.roomOf(sessionID)
@@ -1697,8 +1708,12 @@ func (l *lifecycle) openForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	row := t.card(bound.number)
 	meta := l.state(row)
 	if parent != nil {
+		changed := recordMetaWorkspace(meta, sessionCwd)
 		if args["required"] != true {
 			workOfMeta(meta)["required"] = false
+			changed = true
+		}
+		if changed {
 			l.write(t, env, row.number, meta, "", nil)
 		}
 		l.refreshParent(t, env, meta)
@@ -1717,6 +1732,7 @@ func (l *lifecycle) openForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	}
 	out := reference(bound)
 	out["requirementsRevision"] = requirements
+	attachWorkPaths(out, sessionCwd, bound.number, l.state(t.card(bound.number)))
 	return out
 }
 
@@ -1744,8 +1760,10 @@ func (l *lifecycle) linkForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	row := t.card(bound.number)
 	meta := l.state(row)
 	work := workOfMeta(meta)
+	sessionCwd := env.cwdOfSession(sessionID)
 	receipt := reference(bound)
 	receipt["requirementsRevision"] = work["requirements"]
+	attachWorkPaths(receipt, sessionCwd, bound.number, meta)
 	if current != nil && current.attempt == bound.attempt && !current.auxiliary {
 		return receipt
 	}
@@ -1787,6 +1805,7 @@ func (l *lifecycle) linkForAgent(t *btx, env *boardEnv, sessionID, botID string,
 	l.bindAgentInput(t, run, bound)
 	bound.requirements = num(work["requirements"])
 	t.then(func() { run.bindings[bound.number] = bound })
+	attachWorkPaths(receipt, sessionCwd, bound.number, l.state(t.card(bound.number)))
 	return receipt
 }
 
@@ -1842,6 +1861,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		return nil, refusal{"bot/not-found", "This work item is unavailable in this conversation."}
 	}
 	var result any
+	sessionCwd := env.cwdOfSession(sessionID)
 	err := l.b.transact(func(t *btx) {
 		id := str(args["id"])
 		item := l.current(t, sessionID, id)
@@ -1851,7 +1871,13 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		if op == "context" && id == "" && item == nil {
 			refs := []any{}
 			for _, bound := range l.workOf(t, sessionID) {
-				refs = append(refs, reference(bound))
+				ref := reference(bound)
+				var boundMeta object
+				if r := t.card(bound.number); r != nil {
+					boundMeta = r.meta()
+				}
+				attachWorkPaths(ref, sessionCwd, bound.number, boundMeta)
+				refs = append(refs, ref)
 			}
 			result = object{"workItems": refs}
 			return
@@ -1900,6 +1926,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 			return
 		}
 		if meta == nil {
+			rowMeta := row.meta()
 			if op == "context" {
 				out := reference(item)
 				for key, value := range row.summary() {
@@ -1912,6 +1939,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 					out["criteria"], out["description"] = task["criteria"], task["boardDescription"]
 					out["requirementsRevision"], out["evidenceRevision"] = num(task["boardRequirementsRevision"]), num(task["evidenceRevision"])
 				}
+				attachWorkPaths(out, sessionCwd, row.number, rowMeta)
 				result = out
 				return
 			}
@@ -1944,6 +1972,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 				}
 			}
 			out["children"] = children
+			attachWorkPaths(out, sessionCwd, row.number, meta)
 			result = out
 			return
 		}
@@ -1956,6 +1985,8 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		if op == "submit" {
 			text := l.safe(args["summary"], 8000)
 			refs := l.submissionRefs(args)
+			recordMetaWorkspace(meta, sessionCwd)
+			recordToolWorktreePaths(env, row.kind, meta, sessionCwd, args)
 			proof := cloneValue(obj(work["execution"]))
 			if proof == nil {
 				proof = object{}
@@ -1970,6 +2001,7 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 			l.write(t, env, row.number, meta, "", nil)
 			out := reference(item)
 			out["evidenceRevision"], out["submitted"] = work["evidenceRevision"], true
+			attachWorkPaths(out, sessionCwd, row.number, meta)
 			result = out
 			return
 		}
@@ -1978,14 +2010,20 @@ func (l *lifecycle) tool(env *boardEnv, sessionID, op string, args object, callI
 		if str(execution["sessionId"]) != sessionID || run == nil || num(execution["turnId"]) != run.turn {
 			throw(refusal{"bot/stale", "This work item or its evidence has changed. Refresh and try again."})
 		}
+		recordMetaWorkspace(meta, sessionCwd)
+		_, pathsChanged := recordToolWorktreePaths(env, row.kind, meta, sessionCwd, args)
 		comment := l.progressComment(t, env, row, execution, args, callID, nil)
 		if comment == nil {
 			throw(refusal{"bot/not-found", "This work item is unavailable in this conversation."})
 		}
 		out := reference(item)
 		out["commentId"], out["recorded"] = comment["id"], true
+		attachWorkPaths(out, sessionCwd, row.number, meta)
 		result = out
 		if yes(comment["replayed"]) {
+			if pathsChanged {
+				l.write(t, env, row.number, meta, "", nil)
+			}
 			return
 		}
 		progress := l.safe(args["text"], 500)
@@ -2051,8 +2089,19 @@ func (l *lifecycle) submitTask(t *btx, env *boardEnv, sessionID, botID string, r
 	t.update("botTaskDeliveries", str(delivery["id"]), object{"boardSubmission": object{"evidence": evidence,
 		"requirements": num(task["boardRequirementsRevision"]), "turn": live.turn,
 		"evidenceRefs": anyStrings(l.submissionRefs(args)), "ownerReviewReason": nilIfEmpty(l.safe(args["owner_review_reason"], 500))}})
+	rowMeta := row.meta()
+	if rowMeta == nil {
+		rowMeta = object{}
+	}
+	taskCwd := env.cwdOfSession(sessionID)
+	wsChanged := recordMetaWorkspace(rowMeta, taskCwd)
+	_, wtChanged := recordToolWorktreePaths(env, row.kind, rowMeta, taskCwd, args)
+	if wsChanged || wtChanged {
+		t.exec("UPDATE board_cards SET meta=? WHERE number=?", string(jsonText(rowMeta)), row.number)
+	}
 	out := reference(item)
 	out["submitted"] = true
+	attachWorkPaths(out, taskCwd, row.number, rowMeta)
 	return out
 }
 
