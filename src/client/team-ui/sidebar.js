@@ -522,14 +522,16 @@ export function SidebarFooter({ wide, leading, settings, plugins, railNew }) {
 // Windows title bar it takes the shell's own place in the title band; elsewhere
 // it shows only while the column is hidden, since the column's own top row
 // carries it otherwise.
-function TitleToggle({ hidden, onToggle }) {
+function TitleToggle({ hidden, onToggle, headerLeading }) {
   if (typeof document === 'undefined') return null
   const titlebar = document.documentElement.hasAttribute('data-windows-titlebar')
   if (!titlebar && !hidden) return null
+  const leading = !titlebar && headerLeading
   const label = t(hidden ? 'Expand sidebar' : 'Collapse sidebar')
   return createPortal(h('button', {
-    type: 'button', className: titlebar ? 'bt-title-toggle' : 'bt-round bt-title-toggle', 'aria-label': label, title: label, onClick: onToggle,
-  }, h(SidebarIcon)), document.body)
+    type: 'button', className: titlebar ? 'bt-title-toggle' : 'bt-round bt-title-toggle',
+    'aria-label': label, 'aria-expanded': !hidden, title: label, onClick: onToggle,
+  }, h(SidebarIcon), leading && h('span', null, label)), leading || document.body)
 }
 
 // The Bot-API-down hint cannot send the user to Settings → Feedback: its
@@ -936,7 +938,7 @@ export function TeamSidebar(props) {
     dock ? h('div', { className: 'bt-side-dock' }, dock) : null,
     foot)
   return h(Fragment, null,
-    h(TitleToggle, { hidden: mode === 'hidden', onToggle }),
+    h(TitleToggle, { hidden: mode === 'hidden', onToggle, headerLeading: props.headerLeading }),
     shown === 'hidden' ? null : h(LeftColumn, { mode: shown, width: ourWidth, onGrip: startDrag, leaving, animateOnMount: mounted.current }, content),
     showingAccount && h(GodbotModal, { title: accountLabel, close: () => setAccountOpen(false), closeLabel: t('Close') },
       h(RelayAccountPanel, { initialServer: roster.phone?.server })))
