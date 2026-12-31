@@ -304,7 +304,19 @@ async function main() {
     }, collapsedWidth)
     assert.ok(expandedAttemptFits, 'interrupted work should grow from its label to a bounded desktop card')
 
-    await page.getByRole('button', { name: '收起侧边栏', exact: true }).click()
+    const collapseSidebar = page.getByRole('button', { name: '收起侧边栏', exact: true })
+    const expandSidebar = page.getByRole('button', { name: '展开侧边栏', exact: true })
+    const checkExpandButton = async () => {
+      await page.locator('.bt-leftcol').waitFor({ state: 'detached' })
+      await expandSidebar.waitFor()
+      const button = await expandSidebar.boundingBox()
+      const heading = await page.locator('.gb-chat-heading').boundingBox()
+      assert.ok(button.x >= 0 && button.y >= 0 && button.x + button.width <= heading.x,
+        'the expand button should have its own space before the Bot avatar')
+    }
+    await collapseSidebar.click()
+    await checkExpandButton()
+    assert.equal(await expandSidebar.innerText(), '展开侧边栏')
     await page.setViewportSize({ width: 390, height: 844 })
     await page.waitForFunction(() => document.querySelector('.gb-sv-column')?.clientWidth > 200)
     const cardsFit = await page.locator('.gb-sv-column :is(.gb-execution-list, .gb-turn-attempt):visible')
@@ -314,8 +326,15 @@ async function main() {
         return bounds.left >= column.left && bounds.right <= column.right
       }))
     assert.ok(cardsFit, 'tool and work cards should fit the narrow transcript')
+    await checkExpandButton()
+    await expandSidebar.click()
+    await collapseSidebar.waitFor()
     await page.setViewportSize({ width: 1440, height: 900 })
-    await page.getByRole('button', { name: '展开侧边栏', exact: true }).click()
+    await page.locator('.bt-leftcol[data-left="open"]').waitFor()
+    await collapseSidebar.click()
+    await checkExpandButton()
+    await expandSidebar.click()
+    await page.locator('.bt-leftcol[data-left="open"]').waitFor()
 
     // 4. Pagination: current part (chat beforeSeq) -> earlier part (earlier endpoint)
     const loadEarlierBtn = page.getByRole('button', { name: /Load earlier|加载更早/ })

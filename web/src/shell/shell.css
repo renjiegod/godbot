@@ -139,6 +139,26 @@ html, body, #root {
   min-width: 0;
 }
 
+/* Keep the sidebar switch in the header flow, including floating chat bars. */
+.gb_header[data-window-drag] > .gb_headerLeading:has(> .bt-title-toggle) {
+  position: static;
+  flex: none;
+  padding-inline-start: 12px;
+  pointer-events: auto;
+}
+.gb_headerLeading > .bt-title-toggle {
+  color: var(--bt-ink);
+  font: 500 13px var(--bt-font);
+  white-space: nowrap;
+  -webkit-app-region: no-drag;
+}
+.gb_headerLeading > .bt-title-toggle svg { width: 20px; height: 20px; }
+.gb_headerLeading > .bt-title-toggle span { display: none; }
+@media (min-width: 960px) {
+  .gb_headerLeading > .bt-title-toggle { width: auto; padding-inline: 10px; gap: 6px; }
+  .gb_headerLeading > .bt-title-toggle span { display: inline; }
+}
+
 .gb-workspace-actions[data-computer-controls]:not([data-rail]) {
   flex-wrap: wrap;
 }

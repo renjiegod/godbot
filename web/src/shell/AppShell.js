@@ -35,8 +35,6 @@ const LazyRemoteWorkspace = lazy(() => import('./RemoteWorkspace.js').then(mod =
 const LazyPhoneWorkspace = lazy(() => import('./RemoteWorkspace.js').then(mod => ({ default: mod.PhoneWorkspace })))
 const LazyWorkspaceReview = lazy(() => import('./WorkspaceReview.js').then(mod => ({ default: mod.WorkspaceReview })))
 
-const WIDE_SLOT_PROPS = Object.freeze({ wide: true })
-
 const SCHEME_LABELS = {
   en: { label: 'Color scheme', system: 'Follow system', light: 'Light', dark: 'Dark' },
   zh: { label: '显示模式', system: '跟随系统', light: '浅色', dark: '深色' },
@@ -325,6 +323,8 @@ function RemoteWorkbenchStatus({ route, selection, openPicker, goLocal }) {
 
 function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, openPhone, openPicker, openInbox, openTransfer, hash, navigateHash }) {
   const [mounted, setMounted] = useState(false)
+  const [headerLeading, setHeaderLeading] = useState(null)
+  const sidebarSlotProps = useMemo(() => ({ wide: true, headerLeading }), [headerLeading])
   const [phoneBotsOpen, setPhoneBotsOpen] = useState(false)
   const renderSlot = useMemo(() => createSlotRenderer(ctx.slots, baseHooks), [ctx.slots, baseHooks])
   const locationRoute = useMemo(() => createLocalNavigation(ctx, navigateHash), [ctx, navigateHash])
@@ -416,7 +416,7 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
   return h(Fragment, null,
   h(WorkspaceFrame, {
     sidebar: h(Fragment, null,
-      h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: WIDE_SLOT_PROPS }),
+      h(SlotOutlet, { slots: ctx.slots, name: 'sidebar.workspaces', baseHooks, props: sidebarSlotProps }),
       h('div', { className: 'gb_footArea' },
         h('div', { className: 'gb_footerActions' }),
         h('div', { className: 'gb_settingsArea' },
@@ -427,7 +427,7 @@ function LocalWorkspace({ ctx, feed, snapshot, hostIdentity, baseHooks, client, 
             props: settingsSlotProps,
           })))),
     header: h(Fragment, null,
-      h('div', { className: 'gb_headerLeading' }),
+      h('div', { className: 'gb_headerLeading', ref: setHeaderLeading }),
       headerSlotProps ? h(SlotOutlet, {
         slots: ctx.slots,
         name: 'conversation.session.header',
