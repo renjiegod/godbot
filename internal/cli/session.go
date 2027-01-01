@@ -583,7 +583,8 @@ func (s *Session) startNamed(ctx context.Context, turnID string, input []Input, 
 	}
 	turn := &activeTurn{id: turnID}
 	// Maintenance commands can legitimately finish without any visible output.
-	if len(input) == 1 && slices.Contains([]string{"/compact", "/clear"}, strings.TrimSpace(input[0].Text)) {
+	if len(input) == 1 && (slices.Contains([]string{"/compact", "/clear"}, strings.TrimSpace(input[0].Text)) ||
+		(input[0].Type == "codex-command" && input[0].Command == "compact")) {
 		turn.productive = true
 	}
 	s.active = turn

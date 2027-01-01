@@ -22,6 +22,8 @@ export const MAX_CHAT_FILE_BYTES = 256 * 1024 * 1024
 export const UPLOAD_CHUNK_BYTES = 512 * 1024
 export const MAX_DRAFT_ATTACHMENTS = 8
 export const MAX_CONVERSATION_REFS = 3
+export const MAX_DRAFT_SKILLS = 6
+export const SLASH_SKILLS_CAPABILITY = 'slash-skills-v1'
 export const WORKBENCH_CHAT_FILES = 'workbench-chat-files-v1'
 export const WORKBENCH_CHAT_FILE_CHUNKS = 'workbench-chat-file-chunks-v1'
 
@@ -128,7 +130,7 @@ export function createDraftStore() {
       const prev = drafts.get(id) ?? EMPTY_DRAFT
       const next = { ...prev, ...(typeof patch === 'function' ? patch(prev) : patch) }
       if (next.attachments !== prev.attachments) revokeRemovedPreviews(prev.attachments, next.attachments)
-      if (next.text === '' && !next.attachments.length && !next.conversationRefs?.length) drafts.delete(id)
+      if (next.text === '' && !next.attachments.length && !next.conversationRefs?.length && !next.skills?.length && !next.slashCommand) drafts.delete(id)
       else drafts.set(id, next)
       notify()
     },
@@ -146,7 +148,14 @@ export function createDraftStore() {
   }
 }
 
-export const draftEmpty = draft => !(draft?.text ?? '').trim() && !draft?.attachments?.length && !draft?.conversationRefs?.length
+export const draftEmpty = draft =>
+  !(draft?.text ?? '').trim() &&
+  !draft?.attachments?.length &&
+  !draft?.conversationRefs?.length &&
+  !draft?.skills?.length &&
+  !draft?.slashCommand
+
+export const skillKey = skill => `${skill?.source ?? ''}:${String(skill?.name ?? '').toLowerCase()}`
 
 export const referenceKey = ref => JSON.stringify([ref.botId, ref.conversationId])
 
@@ -168,11 +177,17 @@ export function referenceOptions(items, selected = []) {
 
 // --- the "@" and "/" menus -------------------------------------------------------------
 
-// The menu the caret is in: "@query" after a space or at the start, or a draft that is
-// only a leading "/command".
-export function triggerAt(beforeCaret, draft) {
+// The menu the caret is in: "@query" after a space or at the start, a draft that is
+// only a leading "/command", or (when inlineSkills is enabled) "$skill" / " /skill".
+export function triggerAt(beforeCaret, draft, options = {}) {
   const slash = slashQuery(draft)
   if (slash !== null) return { trigger: '/', query: slash }
+  if (options?.inlineSkills) {
+    const dollar = /(^|\s)\$([^\s$/]*)$/u.exec(beforeCaret ?? '')
+    if (dollar) return { trigger: '$', query: dollar[2], length: dollar[2].length + 1, skillsOnly: true }
+    const inlineSlash = /\s\/([^\s/]*)$/u.exec(beforeCaret ?? '')
+    if (inlineSlash) return { trigger: '/', query: inlineSlash[1], length: inlineSlash[1].length + 1, skillsOnly: true }
+  }
   const mention = /(^|\s)@([^\s@]*)$/u.exec(beforeCaret ?? '')
   if (mention) return { trigger: '@', query: mention[2], length: mention[2].length + 1 }
   return null
@@ -254,32 +269,234 @@ export function mentionMenu(roster, sessionId, query, directory) {
   return mentionGroups(roster, sessionId, query, directory).flatMap(group => group.rows)
 }
 
-// "/" rows: Godbot's own actions in a Bot's chat or a group chat, as the DSH shell's
-// menu adds them (command-actions.js, side-chat.js). Each row either fills the
-// composer (`insert`) or acts at once (`run`).
-export function slashMenu({ roster, actions, sessionId, query }) {
+export function slashCatalogKey(roster, target, sessionId) {
+  if (!roster || roster.readOnly || !target || target.kind !== 'bot') return null
+  const bot = roster.byId?.[target.botId] ?? roster.byId?.[sessionId]
+  if (!bot) return null
+  return JSON.stringify([
+    bot.id,
+    sessionId,
+    bot.model ?? '',
+    bot.appliedModel ?? '',
+    bot.workDir ?? '',
+    bot.accountProfileId ?? '',
+    bot.disabledSkills ?? [],
+    bot.capabilities ?? [],
+    roster.defaultModel ?? '',
+  ])
+}
+
+export function normalizeSlashCatalog(value) {
+  if (!value || typeof value !== 'object') return { route: '', agentName: '', probePending: false, items: [] }
+  const rawItems = Array.isArray(value.items) ? value.items : []
+  const items = []
+  const seen = new Set()
+  for (const item of rawItems) {
+    const name = typeof item?.name === 'string' ? item.name.trim() : ''
+    const source = typeof item?.source === 'string' ? item.source.trim() : ''
+    const kind = item?.kind === 'skill' ? 'skill' : item?.kind === 'command' ? 'command' : ''
+    if (!name || !kind || !['cli-skill', 'bot-skill', 'team-skill', 'cli-command'].includes(source)) continue
+    const id = `${source}:${name.toLowerCase()}`
+    if (seen.has(id)) continue
+    seen.add(id)
+    items.push({
+      id: typeof item.id === 'string' && item.id ? item.id : `${source}:${name}`,
+      name,
+      kind,
+      source,
+      sourceLabel: typeof item.sourceLabel === 'string' ? item.sourceLabel : '',
+      description: typeof item.description === 'string' ? item.description : '',
+      inputHint: typeof item.inputHint === 'string' ? item.inputHint : '',
+      acceptsAttachments: Boolean(item.acceptsAttachments),
+    })
+  }
+  return {
+    route: typeof value.route === 'string' ? value.route : '',
+    agentName: typeof value.agentName === 'string' ? value.agentName : '',
+    probePending: value.probePending === true,
+    items,
+  }
+}
+
+export function missingSlashCatalog(error) {
+  const code = error?.code
+  return code === 'bot/unavailable' || code === 'bot/not-found' || code === 'bot/forbidden' || code === 'bot/read-only'
+}
+
+function slashMatchRank(row, needle) {
+  if (!needle) return 0
+  const name = String(row.matchName ?? row.label ?? '').replace(/^[/$]/u, '').toLowerCase()
+  if (name === needle) return 0
+  if (name.startsWith(needle)) return 1
+  if (name.includes(needle)) return 2
+  const desc = `${row.description ?? ''} ${row.badge ?? ''}`.toLowerCase()
+  if (desc.includes(needle)) return 3
+  return -1
+}
+
+function rankSlashRows(rows, needle) {
+  if (!needle) return rows
+  const matched = []
+  for (const row of rows) {
+    const rank = slashMatchRank(row, needle)
+    if (rank >= 0) matched.push({ row, rank })
+  }
+  matched.sort((a, b) => a.rank - b.rank)
+  return matched.map(entry => entry.row)
+}
+
+function builtinSlashRows({ roster, actions, sessionId, needle = '', matchDescription = false }) {
   const snapshot = roster.getSnapshot()
-  const needle = String(query ?? '').toLowerCase()
   const session = { sessionId }
   const rows = []
-  // A Bot conversation's own goal leads the menu: picking it puts the goal command
-  // in the composer, and what is typed after it is the objective (agent-commands.js).
-  if (goalSurface(snapshot, sessionId) && 'goal'.startsWith(needle)) {
-    rows.push({ key: 'goal', label: t('Goal'), description: t('Set or view this Bot conversation’s goal'), command: 'goal' })
+  const matches = (name, label, description) => {
+    if (!needle) return true
+    if (name.toLowerCase().startsWith(needle)) return true
+    if (!matchDescription) return false
+    return slashMatchRank({ matchName: name, label, description }, needle) >= 0
   }
-  if (sideSurface(snapshot, sessionId) === 'bot' && sideQueryMatches(needle)) {
-    rows.push({ key: 'side', label: '/side', description: t('Ask without interrupting'), insert: SIDE_TOKEN })
+  if (goalSurface(snapshot, sessionId) && matches('goal', t('Goal'), t('Set or view this Bot conversation’s goal'))) {
+    rows.push({ key: 'goal', matchName: 'goal', label: t('Goal'), description: t('Set or view this Bot conversation’s goal'), command: 'goal' })
+  }
+  if (sideSurface(snapshot, sessionId) === 'bot' && (sideQueryMatches(needle) || (matchDescription && matches('side', '/side', t('Ask without interrupting'))))) {
+    rows.push({ key: 'side', matchName: 'side', label: '/side', description: t('Ask without interrupting'), insert: SIDE_TOKEN, acceptsAttachments: true })
   }
   const entries = commandEntries({ roster, actions })
   for (const entry of entries.contributions) {
-    if (!entry.available(session) || !entry.name.startsWith(needle)) continue
-    rows.push({ key: entry.name, label: '/' + entry.name, description: entry.description(), run: () => entry.ui.run(session) })
+    const desc = entry.description()
+    if (!entry.available(session) || !matches(entry.name, '/' + entry.name, desc)) continue
+    rows.push({ key: entry.name, matchName: entry.name, label: '/' + entry.name, description: desc, run: () => entry.ui.run(session) })
   }
   for (const entry of entries.decorations) {
-    if (!entry.available(session) || !entry.name.startsWith(needle)) continue
-    rows.push({ key: entry.name, label: '/' + entry.name, description: t('Set a goal'), run: () => entry.ui.run(session) })
+    const desc = t('Set a goal')
+    if (!entry.available(session) || !matches(entry.name, '/' + entry.name, desc)) continue
+    rows.push({ key: entry.name, matchName: entry.name, label: '/' + entry.name, description: desc, run: () => entry.ui.run(session) })
   }
   return rows
+}
+
+export function slashGroups({
+  roster,
+  actions,
+  sessionId,
+  botId,
+  query,
+  catalog,
+  skillsOnly = false,
+  selectedSkills = [],
+  hasAttachments = false,
+  hasReferences = false,
+}) {
+  const needle = String(query ?? '').trim().toLowerCase()
+  const picked = new Set((selectedSkills ?? []).map(skillKey))
+  const items = Array.isArray(catalog?.items) ? catalog.items : []
+  const groups = []
+
+  const agentSkills = rankSlashRows(
+    items
+      .filter(item => item.source === 'cli-skill' && !picked.has(skillKey(item)))
+      .map(item => ({
+        key: item.id,
+        matchName: item.name,
+        label: '/' + item.name,
+        description: item.description,
+        badge: item.sourceLabel || catalog?.agentName || '',
+        skill: item,
+      })),
+    needle,
+  )
+  if (agentSkills.length > 0) {
+    groups.push({
+      key: 'cli-skills',
+      title: catalog?.agentName ? `${catalog.agentName} · ${t('Skills')}` : t('Agent skills'),
+      rows: agentSkills,
+    })
+  }
+
+  const godbotSkills = rankSlashRows(
+    items
+      .filter(item => (item.source === 'bot-skill' || item.source === 'team-skill') && !picked.has(skillKey(item)))
+      .map(item => ({
+        key: item.id,
+        matchName: item.name,
+        label: '/' + item.name,
+        description: item.description,
+        badge: item.source === 'bot-skill' ? t('Bot skill') : t('Team skill'),
+        skill: item,
+      })),
+    needle,
+  )
+  if (godbotSkills.length > 0) {
+    groups.push({
+      key: 'godbot-skills',
+      title: t('Bot & team skills'),
+      rows: godbotSkills,
+    })
+  }
+
+  if (!skillsOnly && !selectedSkills?.length && !hasReferences) {
+    const commandRows = []
+    for (const row of builtinSlashRows({ roster, actions, sessionId, needle, matchDescription: true })) {
+      if (hasAttachments && !row.acceptsAttachments) continue
+      commandRows.push(row)
+    }
+    const seenCommands = new Set(commandRows.map(row => String(row.matchName ?? row.key).toLowerCase()))
+    if (!hasAttachments) {
+      for (const item of items) {
+        if (item.source !== 'cli-command') continue
+        const lower = item.name.toLowerCase()
+        if (seenCommands.has(lower)) continue
+        seenCommands.add(lower)
+        commandRows.push({
+          key: item.id,
+          matchName: item.name,
+          label: '/' + item.name,
+          description: item.description || item.inputHint,
+          badge: item.sourceLabel || catalog?.agentName || '',
+          slashCommand: item,
+        })
+      }
+      const openDetails = actions?.openBotDetails
+        ? () => actions.openBotDetails(botId ?? sessionId)
+        : actions?.showDetails
+          ? () => actions.showDetails(sessionId, 'details')
+          : null
+      if (openDetails && typeof catalog?.route === 'string' && catalog.route.startsWith('local-')) {
+        for (const shortcut of ['model', 'effort', 'permissions']) {
+          if (seenCommands.has(shortcut)) continue
+          seenCommands.add(shortcut)
+          commandRows.push({
+            key: `setting:${shortcut}`,
+            matchName: shortcut,
+            label: '/' + shortcut,
+            description: t('Open Bot settings'),
+            run: openDetails,
+          })
+        }
+      }
+    }
+    const rankedCommands = rankSlashRows(commandRows, needle)
+    if (rankedCommands.length > 0) {
+      groups.push({
+        key: 'commands',
+        title: t('Session commands'),
+        rows: rankedCommands,
+      })
+    }
+  }
+
+  return groups
+}
+
+// "/" rows: Godbot's own actions in a Bot's chat or a group chat, plus optional
+// catalog skills & CLI commands when `catalog` is supplied.
+export function slashMenu({ roster, actions, sessionId, botId, query, catalog, skillsOnly, selectedSkills, hasAttachments, hasReferences }) {
+  if (catalog === undefined && !skillsOnly && !selectedSkills?.length) {
+    return builtinSlashRows({ roster, actions, sessionId, needle: String(query ?? '').toLowerCase(), matchDescription: false })
+  }
+  return slashGroups({
+    roster, actions, sessionId, botId, query, catalog, skillsOnly, selectedSkills, hasAttachments, hasReferences,
+  }).flatMap(group => group.rows)
 }
 
 // Whether a composer writes to a Bot's own conversation, where /goal is the Bot's.
@@ -329,7 +546,10 @@ export function enterQueues(event) {
 
 export function draftCanSteer(draft, { running, steerTurn }) {
   return running && Number.isSafeInteger(steerTurn) && steerTurn > 0 && !draftEmpty(draft) &&
-    (draft.attachments?.length ?? 0) === 0 && !/^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(draft.text.trimStart())
+    (draft.attachments?.length ?? 0) === 0 &&
+    (draft.skills?.length ?? 0) === 0 &&
+    !draft.slashCommand &&
+    !/^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(draft.text.trimStart())
 }
 
 // A steer follows the turn that was visible when the user sent the draft.
@@ -338,24 +558,41 @@ export function submission(draft, { sessionId, running, steerTurn, mode, allowSi
   const text = String(draft?.text ?? '').replace(/\s+$/u, '')
   const attachments = draft?.attachments ?? []
   const refs = draft?.conversationRefs
-  if (refs?.length && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())) return { kind: 'reference-command' }
-  const side = allowSide && parseSideLine(text)
+  const skills = draft?.skills
+  const slashCommand = draft?.slashCommand
+  if (refs?.length && (slashCommand || (!skills?.length && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())))) {
+    return { kind: 'reference-command' }
+  }
+  if (slashCommand && (skills?.length || attachments.length)) {
+    return { kind: 'command-attachments' }
+  }
+  const side = allowSide && !skills?.length && !slashCommand && parseSideLine(text)
   if (side) return { kind: 'side', sessionId, args: side.args, attachments }
   const steer = mode !== 'queue' && draftCanSteer(draft, { running, steerTurn })
-  return { kind: 'send', sessionId, text, attachments, placement: running && !steer ? 'queued' : 'transcript',
+  return {
+    kind: 'send',
+    sessionId,
+    text,
+    attachments,
+    placement: running && !steer ? 'queued' : 'transcript',
+    ...(skills?.length ? { skills: skills.map(({ source, name }) => ({ source, name })) } : {}),
+    ...(slashCommand ? { slashCommand: { source: slashCommand.source, name: slashCommand.name } } : {}),
     ...(refs?.length ? { conversationRefs: refs.map(({ botId, conversationId }) => ({ botId, conversationId })) } : {}),
-    ...(steer ? { mode: 'steer', expectedTurn: steerTurn } : mode === 'queue' ? { mode } : {}) }
+    ...(steer ? { mode: 'steer', expectedTurn: steerTurn } : mode === 'queue' ? { mode } : {}),
+  }
 }
 
 // The `send` payload once attachments are staged. The request id makes a retried send
 // count once (SEM-REQ-006).
-export function sendPayload({ sessionId, text, requestId, mode, expectedTurn, conversationRefs, groupRecipients }, imageIds = [], fileIds = []) {
+export function sendPayload({ sessionId, text, requestId, mode, expectedTurn, conversationRefs, groupRecipients, skills, slashCommand }, imageIds = [], fileIds = []) {
   return {
     sessionId,
     text,
     requestId,
     ...(groupRecipients !== undefined ? { groupRecipients } : {}),
     ...(conversationRefs?.length ? { conversationRefs } : {}),
+    ...(skills?.length ? { skills } : {}),
+    ...(slashCommand ? { slashCommand } : {}),
     ...(mode ? { mode } : {}),
     ...(mode === 'steer' ? { expectedTurn } : {}),
     ...(imageIds.length > 0 ? { images: imageIds } : {}),

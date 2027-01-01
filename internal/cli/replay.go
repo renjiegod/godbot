@@ -6,6 +6,7 @@ package cli
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 
 	"github.com/renjiegod/godbot/internal/llm"
@@ -19,9 +20,80 @@ const (
 )
 
 type messageSource struct {
-	Kind    string `json:"kind"`
-	Name    string `json:"name"`
-	Handoff bool   `json:"handoff"`
+	Kind      string          `json:"kind"`
+	Name      string          `json:"name"`
+	Handoff   bool            `json:"handoff"`
+	Principal json.RawMessage `json:"principal"`
+}
+
+type principalSlashRef struct {
+	Source string `json:"source"`
+	Name   string `json:"name"`
+}
+
+type messagePrincipal struct {
+	SlashSkills  []principalSlashRef `json:"slashSkills"`
+	SlashCommand *principalSlashRef  `json:"slashCommand"`
+}
+
+func principalOf(m llm.Message) messagePrincipal {
+	raw := sourceOf(m).Principal
+	if len(raw) == 0 {
+		return messagePrincipal{}
+	}
+	return decode[messagePrincipal](raw)
+}
+
+// extractNativeSlash reports whether claimed messages represent an explicit CLI slash command turn.
+func extractNativeSlash(claimed []llm.Message) (name, args string, ok bool) {
+	for i := len(claimed) - 1; i >= 0; i-- {
+		m := claimed[i]
+		if m.Role != llm.RoleUser || isRuntimeContext(m) {
+			continue
+		}
+		p := principalOf(m)
+		if p.SlashCommand != nil && p.SlashCommand.Source == "cli-command" && ValidSlashName(p.SlashCommand.Name) {
+			cmd := p.SlashCommand.Name
+			raw := strings.TrimSpace(messageText(m))
+			prefix := "/" + cmd
+			if strings.HasPrefix(raw, prefix) {
+				raw = strings.TrimSpace(strings.TrimPrefix(raw, prefix))
+			}
+			return cmd, raw, true
+		}
+		break
+	}
+	return "", "", false
+}
+
+// codexSkillBlocks resolves server-validated cli-skill references on the current turn's input into Codex skill items.
+func codexSkillBlocks(claimed []llm.Message, sessionID, route, cwd string, resolve func(string, string, string, string) string) []Input {
+	if resolve == nil {
+		return nil
+	}
+	var out []Input
+	seen := map[string]bool{}
+	for _, m := range claimed {
+		if m.Role != llm.RoleUser || isRuntimeContext(m) {
+			continue
+		}
+		for _, ref := range principalOf(m).SlashSkills {
+			if ref.Source != "cli-skill" || !ValidSlashName(ref.Name) {
+				continue
+			}
+			key := strings.ToLower(ref.Name)
+			if seen[key] {
+				continue
+			}
+			path := strings.TrimSpace(resolve(sessionID, route, cwd, ref.Name))
+			if path == "" {
+				continue
+			}
+			seen[key] = true
+			out = append(out, Input{Type: "skill", SkillName: ref.Name, SkillPath: path})
+		}
+	}
+	return out
 }
 
 func sourceOf(m llm.Message) messageSource { return decode[messageSource](m.Source) }

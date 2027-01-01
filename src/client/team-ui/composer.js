@@ -1,7 +1,7 @@
 // Modified for Godbot. See THIRD_PARTY_NOTICES.
 import { createElement as h, Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ChatsIcon, ClockIcon, GoalIcon, MicIcon, PaperclipIcon, PeopleIcon, PlusIcon, WaveIcon } from './icons.js'
+import { ChatsIcon, ClockIcon, GoalIcon, MicIcon, PaperclipIcon, PeopleIcon, PlusIcon, SkillIcon, WaveIcon } from './icons.js'
 import { canSetGoal } from './goal.js'
 import { canStartBotGoal } from './bot-goal.js'
 import { BotMark } from './mark.js'
@@ -225,6 +225,11 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
     else actions.composeBotGoal(sessionId)
   }
   const canGoal = room ? canSetGoal(room, roster) : canStartBotGoal(roster, sessionId)
+  const canSkills = !room && liveChat && !roster.readOnly && typeof actions.openSkills === 'function'
+  const openSkills = () => {
+    setOpen(null)
+    actions.openSkills(sessionId)
+  }
   return h(Fragment, null,
     h('button', {
       ref: button, type: 'button', className: 'bt-plus', 'aria-label': t('Add'), title: t('Add'),
@@ -240,6 +245,7 @@ export function ComposerPlus({ sessionId, inputActions, useInput, useRoster, act
       style: place ?? {}, 'data-leaving': leaving || undefined,
     },
     shown.files ? h('button', { type: 'button', role: 'menuitem', onClick: attach }, h(PaperclipIcon), h('span', { className: 'bt-menu-label' }, t('Add files'))) : null,
+    canSkills ? h('button', { type: 'button', role: 'menuitem', onMouseDown: keepComposerFocus, onClick: openSkills }, h(SkillIcon), h('span', { className: 'bt-menu-label' }, t('Use skill'))) : null,
     canReference ? h('button', { type: 'button', role: 'menuitem', onMouseDown: keepComposerFocus, onClick: reference }, h(ChatsIcon), h('span', { className: 'bt-menu-label' }, t('Reference a chat'))) : null,
     canGoal ? h('button', { type: 'button', role: 'menuitem', onClick: goal }, h(GoalIcon), h('span', { className: 'bt-menu-label' }, t('Set a goal'))) : null,
     liveChat && !roster.readOnly ? h('button', { type: 'button', role: 'menuitem', onClick: schedule },

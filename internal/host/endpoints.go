@@ -64,6 +64,8 @@ func (r *Runtime) Write(ctx context.Context, caller team.Caller, endpoint string
 			return r.groupDirectory(ctx, caller), true
 		}
 		return r.botDirectoryForChat(ctx, caller, str(body["sessionId"])), true
+	case "slash-catalog":
+		return r.slashCatalogEndpoint(ctx, caller, body), true
 	case "chat-input-status":
 		if caller != team.PhoneOwner || !team.WorkbenchSession(ctx) {
 			return team.Failure("bot/forbidden", "This receipt is available to the paired workbench."), true
@@ -766,7 +768,8 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	}
 	ref, ok := body["sessionId"].(string)
 	snapshot := team.ConversationContext(ctx)
-	if (text == "" && snapshot.Text == "" && len(imageIDs) == 0 && len(fileIDs) == 0) || !ok {
+	hasSlashPayload := body["skills"] != nil || body["slashCommand"] != nil
+	if (text == "" && snapshot.Text == "" && len(imageIDs) == 0 && len(fileIDs) == 0 && !hasSlashPayload) || !ok {
 		return invalid("Nothing to send")
 	}
 	requestID := str(body["requestId"])
@@ -821,8 +824,17 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 	if err := r.ensureSession(ctx, sessionID); err != nil {
 		return err
 	}
+	slashSend, err := r.resolveSlashSend(ctx, sessionID, text, body, len(imageIDs)+len(fileIDs) > 0, snapshot.Text != "")
+	if err != nil {
+		return err
+	}
+	if !slashSend.active() && text == "" && snapshot.Text == "" && len(imageIDs) == 0 && len(fileIDs) == 0 {
+		return invalid("Nothing to send")
+	}
 	var content []llm.Block
-	if text != "" {
+	if slashSend.active() {
+		content = append(content, slashSend.blocks...)
+	} else if text != "" {
 		content = append(content, llm.Text(text))
 	}
 	if snapshot.Text != "" {
@@ -898,7 +910,7 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 				return err
 			}
 			if restricted {
-				if len(content) != 1 || snapshot.Text != "" || len(imageIDs)+len(fileIDs) > 0 {
+				if len(content) != 1 || snapshot.Text != "" || len(imageIDs)+len(fileIDs) > 0 || slashSend.active() {
 					return invalid("Send phone commands separately from photos and references.")
 				}
 				mode = turns.ModeQueue
@@ -906,11 +918,24 @@ func (r *Runtime) send(ctx context.Context, body map[string]any) error {
 		}
 		principal = mustJSON(fields)
 	}
+	if slashSend.active() {
+		fields := object{}
+		if len(principal) > 0 {
+			_ = json.Unmarshal(principal, &fields)
+		}
+		if len(slashSend.skills) > 0 {
+			fields["slashSkills"] = slashSend.skills
+		}
+		if slashSend.command != nil {
+			fields["slashCommand"] = slashSend.command
+		}
+		principal = mustJSON(fields)
+	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	// The composer targets a top-level turn of the part it displayed. If that
 	// part rolled over, a turn with the same number in the new part is unrelated.
-	if !caller.IsOwner() || expectedTurn == 0 || ref != sessionID || len(imageIDs)+len(fileIDs) != 0 || slashChatCommand.MatchString(text) {
+	if !caller.IsOwner() || expectedTurn == 0 || ref != sessionID || len(imageIDs)+len(fileIDs) != 0 || slashSend.active() || slashChatCommand.MatchString(text) {
 		mode = turns.ModeQueue
 	}
 	if err := r.engine.Prompt(ctx, turns.PromptRequest{RequestID: requestID, SessionID: sessionID, Mode: mode, ExpectedTurn: expectedTurn,

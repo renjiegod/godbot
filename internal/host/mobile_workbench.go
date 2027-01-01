@@ -208,7 +208,7 @@ func (entry *mobileTeam) Call(ctx context.Context, caller team.Caller, req team.
 		return team.WithHelloCapability(entry.Service.Call(ctx, caller, req), "mobile-bot-details-v1")
 	case "mobile-bot-folder", "set-flags":
 		return entry.mobileBotSetting(ctx, req)
-	case "godbot-doctor", "bot-skills", "bot-skill-set", "duplicate-bot",
+	case "godbot-doctor", "bot-skills", "bot-skill-set", "slash-catalog", "duplicate-bot",
 		"notices", "state", "avatar", "models", "efforts", "local-agents", "local-agent-models", "local-agent-refresh",
 		"create-bot", "update-bot", "delete-bot", "resume", "bot-new-part", "bot-open-part", "bot-fork-part",
 		"chat", "chat-tool", "send", "send-with-references", "conversation-references", "stop-chat", "chat-queue-steer", "chat-queue-update",

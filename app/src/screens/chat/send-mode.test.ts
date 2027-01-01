@@ -16,6 +16,7 @@ test('commands and attachments keep their own turn', () => {
   assert.deepEqual(composerSendMode(ready, '  /compact', false), { mode: 'queue' })
   assert.deepEqual(composerSendMode(ready, '/project:review changed files', false), { mode: 'queue' })
   assert.deepEqual(composerSendMode(ready, 'See the photo', true), { mode: 'queue' })
+  assert.deepEqual(composerSendMode(ready, 'Use selected skill chip', false, true), { mode: 'queue' })
   assert.deepEqual(composerSendMode(ready, '/Users/shared/work', false), { mode: 'steer', expectedTurn: 6 })
   assert.equal(composerSendMode(ready, '/goal show', false), undefined)
 })

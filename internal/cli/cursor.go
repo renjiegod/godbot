@@ -85,17 +85,18 @@ func (e *Engine) startCursorACP(cwd string, catalog bool) (_ *process, _ func(),
 		if err := os.Symlink(sessions, filepath.Join(config, "acp-sessions")); err != nil {
 			return nil, nil, err
 		}
-		// User-authored ACP agents and skills still resolve in the same profile.
-		for _, name := range []string{"agents", "plugins", "skills", "skills-cursor"} {
-			path := filepath.Join(source, name)
-			if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
-				continue
-			} else if err != nil {
-				return nil, nil, err
-			}
-			if err := os.Symlink(path, filepath.Join(config, name)); err != nil {
-				return nil, nil, err
-			}
+	}
+	// User-authored ACP agents and skills still resolve in the same profile,
+	// including read-only catalog/command discovery probes.
+	for _, name := range []string{"agents", "plugins", "skills", "skills-cursor"} {
+		path := filepath.Join(source, name)
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return nil, nil, err
+		}
+		if err := os.Symlink(path, filepath.Join(config, name)); err != nil {
+			return nil, nil, err
 		}
 	}
 	probe := &Engine{Def: e.Def, Launch: launch}

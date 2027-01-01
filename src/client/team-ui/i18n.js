@@ -3003,6 +3003,21 @@ const ZH = {
   "Uncommitted changes": "存在未提交或未跟踪改动",
   "Unmerged commits": "存在未合入远端基线的本地提交",
   "Work directory cleanup requires the profile owner.": "只有工作区所有者可以清理任务工作目录。",
+  "Skills": "技能",
+  "Use skill": "使用技能",
+  "Agent skills": "Agent 技能",
+  "Bot & team skills": "Bot 与团队技能",
+  "Bot skill": "专属技能",
+  "Team skill": "团队技能",
+  "Session commands": "会话命令",
+  "Open Bot settings": "打开此 Bot 的运行设置",
+  "Loading Agent skills…": "正在加载更多 Agent 技能与命令…",
+  "No matching skills or commands": "没有匹配的技能或命令",
+  "Add instructions, or press Enter to run selected skills": "输入补充说明，或直接按回车运行所选技能",
+  "A message can activate up to {count} skills.": "单条消息最多同时选择 {count} 个技能。",
+  "Slash commands and skills require the profile owner.": "只有工作区所有者可以使用斜杠命令和技能。",
+  "Send native slash commands separately from skills, attachments and references.": "请将原生斜杠命令与技能、附件、会话引用分开发送。",
+  "A message can activate up to six skills.": "单条消息最多同时选择 6 个技能。",
 }
 
 // Host errors stay English, since Bots read them too; they are translated where the

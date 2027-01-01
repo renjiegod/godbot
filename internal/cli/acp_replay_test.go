@@ -57,7 +57,7 @@ func TestACPLoadIsolatesHistoryFromLiveEvents(t *testing.T) {
 	mustEqual(t, "unrelated session event count", len(otherEvents), 1)
 	mustEqual(t, "unrelated session event", otherEvents[0].Text, "another live session")
 	mustEqual(t, "commands", len(a.commands["restored"]), 1)
-	mustEqual(t, "command", a.commands["restored"][0], "status")
+	mustEqual(t, "command", a.commands["restored"][0].Name, "status")
 	mustEqual(t, "current mode", s.mode, "plan")
 	mustEqual(t, "advertised modes", len(s.modes), 1)
 	mustEqual(t, "advertised mode", s.modes[0], "plan")

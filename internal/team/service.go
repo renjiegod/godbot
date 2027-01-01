@@ -68,6 +68,10 @@ type chatQueueReader interface {
 	ChatQueue(ctx context.Context, sessionID string) (map[string]any, error)
 }
 
+type slashCatalogReader interface {
+	HasSlashCatalog()
+}
+
 // NativeHistory is optional on a Writer: the turns a conversation's local agent
 // CLI recorded itself (Claude Code's transcript, Codex's thread/read), which the
 // work process of a turn missing from the execution history is read from, as the
@@ -292,7 +296,7 @@ func (s *Service) Call(ctx context.Context, caller Caller, request Request) Repl
 			return Failure("bot/refused", "A profile owner must read the Bot goal.")
 		case "changes-check", "changes-summary", "changes-diff":
 			return Failure("bot/refused", "Workspace change review requires the profile owner.")
-		case "bot-skills":
+		case "bot-skills", "slash-catalog":
 			return Failure("bot/refused", "Bot skill settings require the profile owner.")
 		case "board-view", "board-item", "board-runs", "board-artifacts", "board-discussion", "board-comment-file":
 			return Failure("bot/refused", "Work board access requires the profile owner.")
@@ -542,6 +546,8 @@ func (s *Service) endpoint(v *readView, caller Caller, endpoint string, body obj
 		return botGoal(v, body)
 	case "bot-skills":
 		return botSkills(v, str(body["botId"]))
+	case "slash-catalog":
+		return Success(object{"items": []any{}, "route": "", "agentName": "", "probePending": false})
 	case "memory-view":
 		return s.memory(v, body)
 	case "schedules":
@@ -700,6 +706,9 @@ func (s *Service) hello(v *readView, body object, caller Caller) object {
 		}
 		if _, supported := s.config.Writer.(chatQueueReader); supported && caller.IsOwner() {
 			advertised = append(advertised, "chat-queue", "chat-queue-update", "chat-send-mode")
+		}
+		if _, supported := s.config.Writer.(slashCatalogReader); supported && caller.IsOwner() {
+			advertised = append(advertised, "slash-skills-v1")
 		}
 		for index, capability := range advertised {
 			if capability == "bot-failover" {

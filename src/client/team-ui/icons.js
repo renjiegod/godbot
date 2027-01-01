@@ -118,6 +118,8 @@ export const PhoneControlIcon = lineIcon(['M6.8 2.2h6.4a1.8 1.8 0 0 1 1.8 1.8v12
 export const ImIcon = lineIcon(['M6.5 3.5h7A1.5 1.5 0 0 1 15 5v10a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 5 15V5a1.5 1.5 0 0 1 1.5-1.5z', 'M8 15.8h4', 'M8 6.5h4A1 1 0 0 1 13 7.5v2a1 1 0 0 1-1 1h-2.5L8 12v-5.5A1 1 0 0 1 8 6.5z'])
 // Stacked lines with a running start: queued messages.
 export const QueueIcon = lineIcon(['M4 6h12', 'M4 10h12', 'M4 14h8', 'M14 12.5l2 1.5-2 1.5'])
+// A four-point spark for Agent & Bot skills.
+export const SkillIcon = lineIcon(['M9.5 2.8l1.5 4.2 4.2 1.5-4.2 1.5-1.5 4.2-1.5-4.2-4.2-1.5 4.2-1.5z', 'M15.5 13.2l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z'])
 // A filled bolt for a model's speed: one for a faster tier, two for the fastest.
 export function BoltIcon({ count = 1, size = 12 }) {
   const bolt = 'M8.6 1.5 3 9.1h4.1L6.3 14.5 12 6.6H7.9z'

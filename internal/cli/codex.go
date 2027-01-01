@@ -230,6 +230,13 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 	case "turn/started":
 		if params.Turn != nil && params.Turn.ID != "" {
 			thread.turnID = params.Turn.ID
+			if thread.compactTurn != nil {
+				select {
+				case thread.compactTurn <- params.Turn.ID:
+				default:
+				}
+				thread.compactTurn = nil
+			}
 			push(rawEvent{Event: Event{Type: EventStarted}, turn: params.Turn.ID})
 		}
 	case "item/started", "item/completed":
@@ -246,9 +253,23 @@ func (c *codexProto) onNotice(method string, raw json.RawMessage) {
 				status = "started"
 				if turn != "" {
 					thread.turnID = turn
+					if thread.compactTurn != nil {
+						select {
+						case thread.compactTurn <- turn:
+						default:
+						}
+						thread.compactTurn = nil
+					}
 				}
 			} else {
 				thread.compactions++
+				if thread.compactTurn != nil {
+					select {
+					case thread.compactTurn <- turn:
+					default:
+					}
+					thread.compactTurn = nil
+				}
 			}
 			push(rawEvent{Event: Event{Type: EventCompaction, Compaction: status}})
 		case "agentMessage", "agent_message":
@@ -696,6 +717,7 @@ type codexThread struct {
 	compactions     int
 	resetEffort     bool
 	settingsChanged chan struct{}
+	compactTurn     chan string
 	// options are the next turn's per-turn settings in the app-server's terms
 	// (serviceTier), set by the Runner before it writes the turn.
 	options map[string]any
@@ -998,6 +1020,8 @@ func codexInput(input []Input) []map[string]any {
 	var out []map[string]any
 	for _, block := range input {
 		switch {
+		case block.Type == "skill" && block.SkillName != "" && block.SkillPath != "":
+			out = append(out, map[string]any{"type": "skill", "name": block.SkillName, "path": block.SkillPath})
 		case block.Type == "image":
 			url := block.Data
 			if !strings.HasPrefix(url, "data:") {
@@ -1033,6 +1057,9 @@ func (t *codexThread) canSteer() bool {
 }
 
 func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, bind func(string)) error {
+	if len(input) == 1 && input[0].Type == "codex-command" {
+		return t.promptCommand(ctx, input[0].Command, input[0].Text, effort, bind)
+	}
 	if err := t.configureTurn(ctx, effort, nil); err != nil {
 		return err
 	}
@@ -1060,6 +1087,10 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 	if err != nil {
 		return err
 	}
+	return t.bindTurnReply(reply, bind)
+}
+
+func (t *codexThread) bindTurnReply(reply json.RawMessage, bind func(string)) error {
 	turn := decode[struct {
 		Turn struct {
 			ID string `json:"id"`
@@ -1080,6 +1111,99 @@ func (t *codexThread) prompt(ctx context.Context, input []Input, effort string, 
 	t.proto.mu.Unlock()
 	bind(id)
 	return nil
+}
+
+func (t *codexThread) promptCommand(ctx context.Context, command, args, effort string, bind func(string)) error {
+	p := t.proto.currentPeer()
+	if p == nil {
+		return coded(CodeExit, t.proto.engine.Def.Name+" connection closed")
+	}
+	trimmed := strings.TrimSpace(args)
+	switch command {
+	case "review":
+		if err := t.configureTurn(ctx, effort, nil); err != nil {
+			return err
+		}
+		target := map[string]any{"type": "uncommittedChanges"}
+		if trimmed != "" {
+			target = map[string]any{"type": "custom", "instructions": trimmed}
+		}
+		reply, err := p.request(ctx, "review/start", map[string]any{
+			"threadId": t.nativeID(),
+			"delivery": "inline",
+			"target":   target,
+		}, 60*time.Second)
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {
+			fallback := "/review"
+			if trimmed != "" {
+				fallback += " " + trimmed
+			}
+			return t.prompt(ctx, []Input{TextInput(fallback)}, effort, bind)
+		}
+		if err != nil {
+			return err
+		}
+		return t.bindTurnReply(reply, bind)
+	case "compact":
+		wait := make(chan string, 1)
+		t.proto.mu.Lock()
+		t.compactTurn = wait
+		t.proto.mu.Unlock()
+		defer func() {
+			t.proto.mu.Lock()
+			if t.compactTurn == wait {
+				t.compactTurn = nil
+			}
+			t.proto.mu.Unlock()
+		}()
+		reply, err := p.request(ctx, "thread/compact/start", map[string]any{"threadId": t.nativeID()}, 60*time.Second)
+		var rpcErr *RPCError
+		if errors.As(err, &rpcErr) && rpcErr.Code == -32601 {
+			return t.prompt(ctx, []Input{TextInput("/compact")}, effort, bind)
+		}
+		if err != nil {
+			return err
+		}
+		parsed := decode[struct {
+			Turn struct {
+				ID string `json:"id"`
+			} `json:"turn"`
+			ID string `json:"id"`
+		}](reply)
+		if id := firstNonEmpty(parsed.Turn.ID, parsed.ID); id != "" {
+			return t.bindTurnReply(reply, bind)
+		}
+		timer := time.NewTimer(2 * time.Second)
+		defer timer.Stop()
+		select {
+		case turnID := <-wait:
+			if turnID != "" {
+				t.proto.mu.Lock()
+				if t.completedTurnID == turnID {
+					t.turnID = ""
+				} else {
+					t.turnID = turnID
+				}
+				t.proto.mu.Unlock()
+				bind(turnID)
+				return nil
+			}
+		case <-timer.C:
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+		synthetic := "compact-" + newID()[:8]
+		bind(synthetic)
+		t.push(rawEvent{Event: Event{Type: EventDone}, turn: synthetic, reason: "completed"})
+		return nil
+	default:
+		fallback := "/" + command
+		if trimmed != "" {
+			fallback += " " + trimmed
+		}
+		return t.prompt(ctx, []Input{TextInput(fallback)}, effort, bind)
+	}
 }
 
 // steer: the app-server refuses a steer that does not name the live turn it

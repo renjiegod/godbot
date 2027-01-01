@@ -88,7 +88,7 @@ type acpProto struct {
 	startErr error
 	caps     acpCaps
 	sessionM map[*acpSession]bool
-	commands map[string][]string // by the agent's session id
+	commands map[string][]ACPCommand // by the agent's session id
 	workers  map[string]*acpProto
 }
 
@@ -107,7 +107,7 @@ type acpCaps struct {
 }
 
 func newACPProto(e *Engine, cwd string) *acpProto {
-	return &acpProto{engine: e, cwd: cwd, modePrefix: "godbot-" + newID()[:8] + "-", sessionM: map[*acpSession]bool{}, commands: map[string][]string{}, workers: map[string]*acpProto{}}
+	return &acpProto{engine: e, cwd: cwd, modePrefix: "godbot-" + newID()[:8] + "-", sessionM: map[*acpSession]bool{}, commands: map[string][]ACPCommand{}, workers: map[string]*acpProto{}}
 }
 
 func (a *acpProto) mcpMode() string {
@@ -346,16 +346,24 @@ func (a *acpProto) onNotice(method string, raw json.RawMessage) {
 	// An agent may list a session's commands before it answers session/new.
 	if kind == "available_commands_update" {
 		var commands []struct {
-			Name string `json:"name"`
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Input       *struct {
+				Hint string `json:"hint"`
+			} `json:"input"`
 		}
 		_ = json.Unmarshal(params.Update["availableCommands"], &commands)
-		var names []string
+		var parsed []ACPCommand
 		for _, c := range commands {
 			if c.Name != "" {
-				names = append(names, c.Name)
+				hint := ""
+				if c.Input != nil {
+					hint = c.Input.Hint
+				}
+				parsed = append(parsed, ACPCommand{Name: c.Name, Description: c.Description, InputHint: hint})
 			}
 		}
-		a.commands[params.SessionID] = names
+		a.commands[params.SessionID] = parsed
 		a.mu.Unlock()
 		return
 	}
