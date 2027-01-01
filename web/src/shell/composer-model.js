@@ -477,11 +477,14 @@ export function slashGroups({
     }
     const rankedCommands = rankSlashRows(commandRows, needle)
     if (rankedCommands.length > 0) {
-      groups.push({
+      const commandGroup = {
         key: 'commands',
         title: t('Session commands'),
         rows: rankedCommands,
-      })
+      }
+      // A bare slash opens on the conversation's Goal, including when skills are available.
+      if (!needle && rankedCommands[0].command === 'goal') groups.unshift(commandGroup)
+      else groups.push(commandGroup)
     }
   }
 
