@@ -1,11 +1,13 @@
 package host
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/renjiegod/godbot/internal/agent"
 	"github.com/renjiegod/godbot/internal/llm"
@@ -158,6 +160,14 @@ func TestResolveSlashSendKeepsVisibleTranscriptCleanAndDefersContextForNativeCom
 	botID := str(bot["id"])
 	sessionID := (teamView{r}).ChatOf(botID)
 
+	// Let the Bot's greeting finish before adding the skill. Otherwise its
+	// background turn can consume the context intended for the test below.
+	idleCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := r.engine.WaitIdle(idleCtx, sessionID); err != nil {
+		t.Fatal(err)
+	}
+
 	_, err = r.saveBotSkill(ctx, agent.ToolCall{
 		SessionID: sessionID,
 		Arguments: mustJSON(object{
@@ -214,7 +224,10 @@ func TestResolveSlashSendKeepsVisibleTranscriptCleanAndDefersContextForNativeCom
 		Content: []llm.Block{llm.Text("Now implement step 1")},
 		Source:  mustJSON(object{"kind": "user"}),
 	}
-	if ctxMsgs := r.contexts(ctx, sessionID, []turns.Message{normalMsg}); len(ctxMsgs) == 0 {
-		t.Fatalf("deferred runtime contexts must still be emitted on the next normal turn")
+	ctxMsgs := r.contexts(ctx, sessionID, []turns.Message{normalMsg})
+	if !slices.ContainsFunc(ctxMsgs, func(msg turns.Message) bool {
+		return strings.Contains(messageText(msg), "brand-tone")
+	}) {
+		t.Fatal("deferred Bot skill context must still be emitted on the next normal turn")
 	}
 }
