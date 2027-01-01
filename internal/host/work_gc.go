@@ -169,7 +169,7 @@ func (b *board) activeWorkItemForEnv(sessionID, cwd string) (string, string) {
 // maybeAutoSweep schedules an asynchronous, non-blocking Work-GC pass for managed .godbot/work/GB-<n> folders
 // at most once per autoWorkGCInterval outside test runs.
 func (b *board) maybeAutoSweep() {
-	if b == nil || b.isClosed() {
+	if b == nil {
 		return
 	}
 	if b.r.cfg.LookupEnv != nil {
@@ -177,20 +177,22 @@ func (b *board) maybeAutoSweep() {
 			return
 		}
 	}
+	// Register the worker before close can mark the board closed and wait for it.
+	b.timerMu.Lock()
+	defer b.timerMu.Unlock()
+	if b.isClosed() {
+		return
+	}
 	nowMs := b.r.now()
-	last := b.lastAutoGCMs.Load()
+	last := b.lastAutoGCMs
 	if last != 0 && nowMs-last < autoWorkGCInterval.Milliseconds() {
 		return
 	}
-	if !b.lastAutoGCMs.CompareAndSwap(last, nowMs) {
-		return
-	}
+	b.lastAutoGCMs = nowMs
 	if !b.gcRunning.CompareAndSwap(false, true) {
 		return
 	}
-	b.gcWg.Add(1)
-	go func() {
-		defer b.gcWg.Done()
+	b.gcWg.Go(func() {
 		defer b.gcRunning.Store(false)
 		if b.isClosed() {
 			return
@@ -198,12 +200,12 @@ func (b *board) maybeAutoSweep() {
 		ctx, cancel := context.WithTimeout(b.r.ctx, 45*time.Second)
 		defer cancel()
 		_, _ = b.r.runWorkGC(ctx, workGCParams{
-			Apply:          true,
-			MatchLegacy:    false,
-			Retention:      workgc.DefaultRetention,
-			RetentionSet:   true,
+			Apply:        true,
+			MatchLegacy:  false,
+			Retention:    workgc.DefaultRetention,
+			RetentionSet: true,
 		})
-	}()
+	})
 }
 
 type workGCParams struct {

@@ -1058,11 +1058,13 @@ test('slashGroups and inline skill triggers discover Agent skills, Godbot skills
   }
 
   const groups = slashGroups({ roster, actions, sessionId: 'bot-lead', botId: 'bot-lead', query: '', catalog })
-  assert.deepEqual(groups.map(group => group.key), ['cli-skills', 'godbot-skills', 'commands'])
-  assert.deepEqual(groups[0].rows.map(row => row.label), ['/dyt-ashare'])
-  assert.deepEqual(groups[1].rows.map(row => row.label), ['/release-check', '/office'])
-  assert.equal(groups[2].rows.some(row => row.label === '/review' && row.slashCommand?.name === 'review'), true)
-  const modelShortcut = groups[2].rows.find(row => row.label === '/model')
+  assert.deepEqual(groups.map(group => group.key), ['commands', 'cli-skills', 'godbot-skills'])
+  const [commands, agentSkills, godbotSkills] = groups
+  assert.equal(commands.rows[0].command, 'goal')
+  assert.deepEqual(agentSkills.rows.map(row => row.label), ['/dyt-ashare'])
+  assert.deepEqual(godbotSkills.rows.map(row => row.label), ['/release-check', '/office'])
+  assert.equal(commands.rows.some(row => row.label === '/review' && row.slashCommand?.name === 'review'), true)
+  const modelShortcut = commands.rows.find(row => row.label === '/model')
   assert.ok(modelShortcut)
   modelShortcut.run()
   assert.deepEqual(opened.at(-1), ['bot-details', 'bot-lead'])
@@ -1070,6 +1072,9 @@ test('slashGroups and inline skill triggers discover Agent skills, Godbot skills
   // Description keyword search (including Chinese keywords) matches skills.
   const byKeyword = slashGroups({ roster, actions, sessionId: 'bot-lead', query: '股票', catalog })
   assert.deepEqual(byKeyword.flatMap(g => g.rows.map(r => r.label)), ['/dyt-ashare'])
+
+  const skillsOnly = slashGroups({ roster, actions, sessionId: 'bot-lead', query: '', catalog, skillsOnly: true })
+  assert.deepEqual(skillsOnly.map(group => group.key), ['cli-skills', 'godbot-skills'])
 
   // Already-picked skills are excluded, and commands hide once a skill chip is active.
   const afterPick = slashGroups({

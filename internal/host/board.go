@@ -55,7 +55,7 @@ type board struct {
 	roomsIndexed bool
 	liveKeys     map[string]bool
 
-	lastAutoGCMs atomic.Int64
+	lastAutoGCMs int64 // under timerMu
 	gcRunning    atomic.Bool
 	gcWg         sync.WaitGroup
 
@@ -107,8 +107,8 @@ func (b *board) start() {
 }
 
 func (b *board) close() {
-	b.closed.Store(true)
 	b.timerMu.Lock()
+	b.closed.Store(true)
 	if b.timer != nil {
 		b.timer.Stop()
 	}
