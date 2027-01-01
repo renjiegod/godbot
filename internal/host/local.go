@@ -49,6 +49,7 @@ type localAgents struct {
 
 	quotaMu     sync.Mutex
 	quotaChecks map[string]*quotaCheck
+	slash       slashCatalogCache
 }
 
 // foundAgent is a CLI found on this machine.
@@ -88,8 +89,9 @@ func newLocalAgents(r *Runtime) *localAgents {
 				}
 				return llm.Image{MediaType: ref.MediaType, Data: data}, nil
 			},
-			ResolveFile: r.files.FilePath,
-			ReadFile:    r.files.ReadFile,
+			ResolveFile:      r.files.FilePath,
+			ResolveSkillPath: r.resolveCLISkillPath,
+			ReadFile:         r.files.ReadFile,
 			OnDiagnostic: func(sessionID, text string, fields map[string]any) {
 				if r.cfg.Diag != nil {
 					r.cfg.Diag.Note(turns.Diagnostic{Level: "info", Source: "local-agent", Text: text, SessionID: sessionID, Fields: fields})
@@ -788,6 +790,7 @@ func (l *localAgents) endpoint(ctx context.Context, endpoint string, body map[st
 		l.probe(ctx)
 		return l.view(), nil
 	case "local-agent-refresh":
+		l.clearSlashCache()
 		l.mu.Lock()
 		l.models = map[string][]cli.Model{}
 		clear(l.probes)

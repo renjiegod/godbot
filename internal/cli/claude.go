@@ -111,10 +111,12 @@ type claudeLine struct {
 	TaskID       string          `json:"task_id"`
 	ToolUseID    string          `json:"tool_use_id"`
 	Description  string          `json:"description"`
-	SubagentType string          `json:"subagent_type"`
-	WorkflowName string          `json:"workflow_name"`
-	Patch        json.RawMessage `json:"patch"`
-	Summary      string          `json:"summary"`
+	SubagentType  string          `json:"subagent_type"`
+	WorkflowName  string          `json:"workflow_name"`
+	Patch         json.RawMessage `json:"patch"`
+	Summary       string          `json:"summary"`
+	SlashCommands []string        `json:"slash_commands"`
+	Skills        []string        `json:"skills"`
 }
 
 type claudeMessageBody struct {
@@ -164,6 +166,9 @@ type claudeSession struct {
 	mu               sync.Mutex
 	cliSessionID     string
 	model            string
+	initSeen         bool
+	slashCommands    []string
+	skills           []string
 	isDead           bool
 	resumeMissing    bool
 	turns            *claudeTurns
@@ -400,6 +405,13 @@ func (s *claudeSession) onLine(raw []byte) {
 			}
 			if line.Model != "" {
 				s.model = line.Model
+			}
+			s.initSeen = true
+			if len(line.SlashCommands) > 0 {
+				s.slashCommands = slices.Clone(line.SlashCommands)
+			}
+			if len(line.Skills) > 0 {
+				s.skills = slices.Clone(line.Skills)
 			}
 		case line.Subtype == "compact_boundary":
 			s.compactions++
@@ -732,6 +744,50 @@ func (s *claudeSession) nativeID() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.cliSessionID
+}
+
+func (s *claudeSession) liveSlashItems() ([]SlashItem, bool) {
+	s.mu.Lock()
+	seenInit := s.initSeen
+	cmds := slices.Clone(s.slashCommands)
+	skills := slices.Clone(s.skills)
+	s.mu.Unlock()
+	if !seenInit || (len(cmds) == 0 && len(skills) == 0) {
+		return nil, false
+	}
+	route := s.proto.engine.Def.Route()
+	skillSet := map[string]bool{}
+	for _, sk := range skills {
+		clean := strings.TrimPrefix(strings.TrimSpace(sk), "/")
+		if clean != "" {
+			skillSet[strings.ToLower(clean)] = true
+		}
+	}
+	seen := map[string]bool{}
+	var out []SlashItem
+	add := func(raw string, isSkill bool) {
+		clean := strings.TrimPrefix(strings.TrimSpace(raw), "/")
+		if IsTUICommand(KindClaude, route, clean) {
+			return
+		}
+		key := strings.ToLower(clean)
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		kind := "command"
+		if isSkill || skillSet[key] {
+			kind = "skill"
+		}
+		out = append(out, SlashItem{Name: clean, Kind: kind, AcceptsAttachments: kind == "skill"})
+	}
+	for _, sk := range skills {
+		add(sk, true)
+	}
+	for _, cmd := range cmds {
+		add(cmd, false)
+	}
+	return out, true
 }
 
 func (s *claudeSession) dead() bool {

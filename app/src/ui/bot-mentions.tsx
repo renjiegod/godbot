@@ -44,7 +44,7 @@ export function useBotMentions(text: string, setText: (value: string, inserted?:
 
   const query = !disabled && menu === 'typing' && selection.start === selection.end ? mentionQuery(text, selection.start) : null
   return {
-    options, choose, placeCaret, query,
+    options, choose, placeCaret, query, selection,
     searching: query !== null,
     toggle: () => setMenu(menu === 'button' ? null : 'button'),
     close: () => setMenu(null),

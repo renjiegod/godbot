@@ -88,6 +88,8 @@ type RunnerConfig struct {
 	ResolveImage func(ctx context.Context, attachment json.RawMessage) (llm.Image, error)
 	// ResolveFile gives the local CLI a handle to a read-only file attachment.
 	ResolveFile func(session.FileRef) (string, error)
+	// ResolveSkillPath resolves a server-validated cli-skill name to its SKILL.md path.
+	ResolveSkillPath func(sessionID, route, cwd, name string) string
 	// ReadFile verifies an attachment before it is handed to a sandbox guest.
 	ReadFile func(session.FileRef) ([]byte, error)
 	// OnDiagnostic receives the protocols' notable moments.
@@ -650,51 +652,71 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	acp, _ := session.native.(*acpSession)
 	nativeHead := newSession && acp != nil && acp.nativeInstructions
 	resolve := r.attachmentResolver(session, strict)
+	cmdName, cmdArgs, isNativeCmd := extractNativeSlash(turn.claimed)
 	var blocks []Input
-	if strict {
-		blocks = renderDelta(ctx, turn.ACPInput, resolve)
-	} else if fresh {
-		head := ""
-		if lv.def.Kind == KindACP && newSession && !nativeHead {
-			head = turn.Instructions
-		}
-		blocks = renderReplay(ctx, replayWindow(turn.Messages, record.ContextStart, turn.claimed), head, resolve)
-	} else {
-		blocks = renderDelta(ctx, turn.Messages[at+1:], resolve)
-	}
 	var dataHash [sha256.Size]byte
-	if turn.context.Data != "" {
-		dataHash = sha256.Sum256([]byte(turn.context.Data))
-	}
-	if len(blocks) > 0 && (fresh || dataHash != previousData) {
-		data := turn.context.Data
-		if data == "" && !fresh && previousData != ([sha256.Size]byte{}) {
-			data = "The previous Godbot memory context has been cleared."
+	if isNativeCmd {
+		// Explicit native CLI slash commands must arrive at character 0 without
+		// runtime/memory/instruction prefixes. Deferred context hashes stay
+		// unadvanced so the next normal turn still delivers them.
+		dataHash = previousData
+		if !newSession {
+			hash = record.PromptHash
 		}
-		if data != "" {
-			blocks = mergeTextBlocks(append([]Input{TextInput(data)}, blocks...))
-		}
-	}
-	switch {
-	case turn.Instructions == "" || nativeHead:
-	case strict && (newSession || record.PromptHash != hash):
-		header := TextInput("Follow these instructions from the user's team for this conversation.\n\n" + turn.Instructions)
-		blocks = mergeTextBlocks(append([]Input{header}, blocks...))
-	case strict:
-	case newSession && lv.def.Kind != KindACP:
-		// The new session took them when it opened.
-	case newSession && lv.def.Kind == KindACP:
-		if len(blocks) == 0 {
-			blocks = []Input{TextInput("Follow these instructions from the user's team for everything you do here. Respect higher-priority rules and permission limits.\n\n" + turn.Instructions)}
-		}
-	case record.PromptHash != hash:
-		updated := "Updated team instructions (replace earlier ones):\n\n" + turn.Instructions
-		if thread, ok := session.native.(*codexThread); ok {
-			if err := thread.instruct(ctx, updated); err != nil {
-				return err
-			}
+		if lv.def.Kind == KindCodex && (cmdName == "review" || cmdName == "compact") {
+			blocks = []Input{{Type: "codex-command", Command: cmdName, Text: cmdArgs}}
 		} else {
-			blocks = mergeTextBlocks(append([]Input{TextInput(updated)}, blocks...))
+			rawCmd := "/" + cmdName
+			if cmdArgs != "" {
+				rawCmd += " " + cmdArgs
+			}
+			blocks = []Input{TextInput(rawCmd)}
+		}
+	} else {
+		if strict {
+			blocks = renderDelta(ctx, turn.ACPInput, resolve)
+		} else if fresh {
+			head := ""
+			if lv.def.Kind == KindACP && newSession && !nativeHead {
+				head = turn.Instructions
+			}
+			blocks = renderReplay(ctx, replayWindow(turn.Messages, record.ContextStart, turn.claimed), head, resolve)
+		} else {
+			blocks = renderDelta(ctx, turn.Messages[at+1:], resolve)
+		}
+		if turn.context.Data != "" {
+			dataHash = sha256.Sum256([]byte(turn.context.Data))
+		}
+		if len(blocks) > 0 && (fresh || dataHash != previousData) {
+			data := turn.context.Data
+			if data == "" && !fresh && previousData != ([sha256.Size]byte{}) {
+				data = "The previous Godbot memory context has been cleared."
+			}
+			if data != "" {
+				blocks = mergeTextBlocks(append([]Input{TextInput(data)}, blocks...))
+			}
+		}
+		switch {
+		case turn.Instructions == "" || nativeHead:
+		case strict && (newSession || record.PromptHash != hash):
+			header := TextInput("Follow these instructions from the user's team for this conversation.\n\n" + turn.Instructions)
+			blocks = mergeTextBlocks(append([]Input{header}, blocks...))
+		case strict:
+		case newSession && lv.def.Kind != KindACP:
+			// The new session took them when it opened.
+		case newSession && lv.def.Kind == KindACP:
+			if len(blocks) == 0 {
+				blocks = []Input{TextInput("Follow these instructions from the user's team for everything you do here. Respect higher-priority rules and permission limits.\n\n" + turn.Instructions)}
+			}
+		case record.PromptHash != hash:
+			updated := "Updated team instructions (replace earlier ones):\n\n" + turn.Instructions
+			if thread, ok := session.native.(*codexThread); ok {
+				if err := thread.instruct(ctx, updated); err != nil {
+					return err
+				}
+			} else {
+				blocks = mergeTextBlocks(append([]Input{TextInput(updated)}, blocks...))
+			}
 		}
 	}
 	lv.mu.Lock()
@@ -752,7 +774,14 @@ func (r *Runner) run(ctx context.Context, lv *live, turn Turn) error {
 	if strict {
 		barrier = func(ctx context.Context) error { return turn.BeforeACPPrompt(ctx, record) }
 	}
-	blocks = r.withWorkbenchContext(turn.SessionID, turn.claimed, session, blocks)
+	if !isNativeCmd {
+		blocks = r.withWorkbenchContext(turn.SessionID, turn.claimed, session, blocks)
+		if lv.def.Kind == KindCodex {
+			if skills := codexSkillBlocks(turn.claimed, turn.SessionID, turn.Route, turn.Cwd, r.cfg.ResolveSkillPath); len(skills) > 0 {
+				blocks = append(blocks, skills...)
+			}
+		}
+	}
 	named, err := session.startNamed(ctx, turn.TurnID, blocks, turn.Effort, barrier)
 	if err != nil {
 		r.rollback(lv)

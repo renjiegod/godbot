@@ -40,6 +40,7 @@ test('canStartBotGoal allows starting only when writable and no unfinished goal 
 
 test('composerPlusActions keeps photo, goal and schedule entries in desktop order', () => {
   assert.deepEqual(composerPlusActions({ canAttach: true, canSetGoal: true, canSchedule: true }), ['photos', 'goal', 'schedules'])
+  assert.deepEqual(composerPlusActions({ canAttach: true, canUseSkills: true, canSetGoal: true, canSchedule: true }), ['photos', 'skills', 'goal', 'schedules'])
   assert.deepEqual(composerPlusActions({ canAttach: true, canSetGoal: false, canSchedule: false }), ['photos'])
   assert.deepEqual(composerPlusActions({ canAttach: false, canSetGoal: true, canSchedule: true }), ['goal', 'schedules'])
   assert.deepEqual(composerPlusActions({ canAttach: false, canSetGoal: false, canSchedule: false }), [])

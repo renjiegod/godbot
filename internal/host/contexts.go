@@ -140,6 +140,9 @@ func (r *Runtime) contexts(ctx context.Context, sessionID string, input []turns.
 	if owner.Kind != turns.PrivateChat && owner.Kind != turns.GroupMember {
 		return nil
 	}
+	if hasNativeSlashCommand(input) {
+		return nil
+	}
 	local := r.localSession(sessionID)
 	type named struct{ name, text string }
 	var wanted []named

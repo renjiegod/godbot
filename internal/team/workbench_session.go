@@ -36,6 +36,7 @@ var workbenchSessionFields = map[string][]string{
 	"efforts":                 {"ref"},
 	"local-agent-models":      {"route"},
 	"bot-directory":           {"sessionId"},
+	"slash-catalog":           {"sessionId", "botId", "probe"},
 	"workbench-session-state": {"sessionId"},
 	"chat-input-status":       {"sessionId", "requestId"},
 	"chat-queue-update":       {"sessionId", "itemId", "action"},
@@ -177,6 +178,8 @@ func validateWorkbenchSession(endpoint string, fields, state object) Reply {
 		valid = len(str(fields["data"])) <= 1_933_336
 	case "stage-file-upload":
 		valid = validateWorkbenchStageFileUpload(fields)
+	case "slash-catalog":
+		valid = workbenchChatTarget(state, part) && (str(fields["botId"]) == "" || workbenchPart(bot, part))
 	case "bot-directory", "workbench-session-state", "chat-queue-update", "chat-queue-steer",
 		"answer-question", "dismiss-question", "view-reply", "dismiss-view":
 		valid = workbenchChatTarget(state, part)

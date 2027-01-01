@@ -11,7 +11,7 @@ export type GoalPhase =
   | 'stopped'
   | 'completed'
 
-export type ComposerPlusActionId = 'photos' | 'goal' | 'schedules'
+export type ComposerPlusActionId = 'photos' | 'skills' | 'goal' | 'schedules'
 
 export function goalPhase(goal: BotGoal): GoalPhase {
   switch (goal.status) {
@@ -33,11 +33,13 @@ export function canStartBotGoal(goal: BotGoal | undefined, canWrite: boolean): b
 
 export function composerPlusActions(options: {
   canAttach: boolean
+  canUseSkills?: boolean
   canSetGoal: boolean
   canSchedule: boolean
 }): ComposerPlusActionId[] {
   const items: ComposerPlusActionId[] = []
   if (options.canAttach) items.push('photos')
+  if (options.canUseSkills) items.push('skills')
   if (options.canSetGoal) items.push('goal')
   if (options.canSchedule) items.push('schedules')
   return items

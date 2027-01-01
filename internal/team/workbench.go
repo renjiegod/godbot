@@ -25,6 +25,7 @@ const workbenchMarkdownImagesCapability = "workbench-markdown-images-v1"
 const workbenchBotUsageCapability = "workbench-bot-usage-v1"
 const workbenchGroupSearchCapability = "workbench-group-search-v1"
 const workbenchSecretsCapability = "workbench-secrets-v1"
+const slashSkillsCapability = "slash-skills-v1"
 
 // WorkbenchRequestCapability includes permissions negotiated by a request's
 // selected features, as well as the endpoint's minimum capability.
@@ -170,7 +171,7 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 		ctx = context.WithValue(ctx, workbenchTimelineContextKey{}, true)
 		fields = selectKeys(fields, "botId", "sessionId", "turn", "turns", "toolId", "before", "full")
 	case "send":
-		fields = selectKeys(fields, "sessionId", "text", "requestId", "images", "files", "mode", "expectedTurn")
+		fields = selectKeys(fields, "sessionId", "text", "requestId", "images", "files", "mode", "expectedTurn", "skills", "slashCommand")
 		if !sendRequestID.MatchString(str(fields["requestId"])) {
 			return Failure("bot/invalid", "Sending requires a request ID.")
 		}
@@ -238,6 +239,7 @@ func serveWorkbench(ctx context.Context, call func(context.Context, Caller, Requ
 			reply = WithHelloCapability(reply, workbenchBotUsageCapability)
 			reply = WithHelloCapability(reply, workbenchGroupSearchCapability)
 			reply = WithHelloCapability(reply, workbenchSecretsCapability)
+			reply = WithHelloCapability(reply, slashSkillsCapability)
 		}
 		return reply
 	case "state":

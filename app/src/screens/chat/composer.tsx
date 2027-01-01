@@ -10,11 +10,28 @@ import { editMentionDraft, mentionBots, mentionWireText, missingBotDirectory, re
 import { BotMentionOptions, HighlightedBotInput, useBotMentions } from '../../ui/bot-mentions.tsx'
 import { t } from '../../ui/i18n.ts'
 import { useGroupRecipients, routeLabels } from '../../../godbot/shared/group-routing.js'
-import { ArrowUpIcon, ClockIcon, CloseIcon, GoalIcon, ImageIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
+import { ArrowUpIcon, ClockIcon, CloseIcon, GoalIcon, ImageIcon, PlusIcon, SkillIcon, StopIcon } from '../../ui/icons.tsx'
 import { radius, shadow, type as typeScale, type Palette } from '../../ui/tokens.ts'
 import { composerPlusActions, usesComposerToolbarRow } from './composer-toolbar.ts'
 import { addReference, chatDraft, keepChatDraft, type ConversationChoice, type MentionRange } from './conversation-references.ts'
 import { ReferenceChips, ReferenceEntry, ReferencePicker, type LoadReferences } from './reference-picker.tsx'
+import {
+  buildSlashSections,
+  consumeSlashRange,
+  keepSlashDraft,
+  MAX_SLASH_SKILLS,
+  missingSlashCatalog,
+  parseSlashCatalog,
+  slashDraft,
+  slashQueryAt,
+  slashSkillKey,
+  type SlashCatalog,
+  type SlashCatalogItem,
+  type SlashOptionRow,
+  type SlashOptionSection,
+  type SlashWireCommand,
+  type SlashWireSkill,
+} from './slash-skills.ts'
 import { CONVERSATION_INSET, CONVERSATION_WIDTH } from './layout.ts'
 import type { ChatRoute, PhoneChat } from '../../team/phone-plan.ts'
 import { usePhoneChat } from './phone-chat.tsx'
@@ -34,8 +51,100 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
   return { uri: out.uri, mediaType: 'image/jpeg', data: out.base64 ?? '' }
 }
 
-export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat, loadReferences, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, toolbar, hasToolbarChips = false, onSetGoal, onOpenSchedules, onSend, onStop, p }: {
+const SLASH_CACHE_TTL_MS = 30_000
+const mobileSlashCache = new Map<string, { value: SlashCatalog; expires: number }>()
+
+export type LoadSlashCatalog = (probe: boolean) => Promise<unknown>
+
+function SlashChips({ skills, command, removeSkill, removeCommand, p }: {
+  skills: SlashCatalogItem[]
+  command: SlashCatalogItem | null
+  removeSkill: (item: SlashCatalogItem) => void
+  removeCommand: () => void
+  p: Palette
+}) {
+  if (skills.length === 0 && !command) return null
+  return (
+    <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false}
+      style={{ flexGrow: 0 }} contentContainerStyle={styles.slashChips} accessibilityLabel={t('Skills')}>
+      {command ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={t('Remove')} onPress={removeCommand}
+          style={[styles.slashChip, { backgroundColor: p.conversationUser }]}>
+          <Text numberOfLines={1} style={[typeScale.small, { color: p.accent, fontWeight: '600' }]}>/{command.name}</Text>
+          <CloseIcon size={14} color={p.ink2} />
+        </Pressable>
+      ) : null}
+      {skills.map(item => (
+        <Pressable key={slashSkillKey(item)} accessibilityRole="button"
+          accessibilityLabel={t('Remove {name}', { name: item.name })}
+          onPress={() => removeSkill(item)} style={[styles.slashChip, { backgroundColor: p.conversationUser }]}>
+          <SkillIcon size={14} color={p.accent} />
+          <Text numberOfLines={1} style={[typeScale.small, { color: p.accent, fontWeight: '500' }]}>/{item.name}</Text>
+          <CloseIcon size={14} color={p.ink2} />
+        </Pressable>
+      ))}
+    </ScrollView>
+  )
+}
+
+function SlashOptions({ sections, probing, emptyManual, choose, p }: {
+  sections: SlashOptionSection[]
+  probing: boolean
+  emptyManual: boolean
+  choose: (row: SlashOptionRow) => void
+  p: Palette
+}) {
+  if (sections.length === 0 && !probing && !emptyManual) return null
+  return (
+    <ScrollView accessibilityLabel={t('Skills')} nestedScrollEnabled keyboardShouldPersistTaps="handled"
+      style={[styles.slashList, { backgroundColor: p.card, borderColor: p.line2 }]}
+      contentContainerStyle={styles.slashListContent}>
+      {sections.map(section => (
+        <View key={section.key}>
+          <Text accessibilityRole="header" style={[typeScale.caption, styles.slashHeading, { color: p.ink2 }]}>
+            {section.title}
+          </Text>
+          {section.rows.map(row => (
+            <Pressable key={row.key} accessibilityRole="button"
+              accessibilityLabel={[row.label, row.description].filter(Boolean).join(', ')}
+              onPress={() => choose(row)}
+              style={({ pressed }) => [styles.slashOption, pressed && { backgroundColor: p.conversationUser }]}>
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  {row.skill ? <SkillIcon size={15} color={p.accent} /> : null}
+                  <Text numberOfLines={1} style={[typeScale.settingsRow, { color: p.ink, fontWeight: '500', flexShrink: 1 }]}>
+                    {row.label}
+                  </Text>
+                  {row.badge ? (
+                    <View style={[styles.slashBadge, { backgroundColor: p.hover }]}>
+                      <Text numberOfLines={1} style={[typeScale.caption, { color: p.ink2 }]}>{row.badge}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                {row.description ? (
+                  <Text numberOfLines={1} style={[typeScale.small, { color: p.ink2 }]}>{row.description}</Text>
+                ) : null}
+              </View>
+            </Pressable>
+          ))}
+        </View>
+      ))}
+      {probing ? (
+        <Text accessibilityLiveRegion="polite" style={[typeScale.caption, styles.slashStatus, { color: p.ink2 }]}>
+          {t('Loading Agent skills…')}
+        </Text>
+      ) : emptyManual && sections.length === 0 ? (
+        <Text accessibilityLiveRegion="polite" style={[typeScale.caption, styles.slashStatus, { color: p.ink2 }]}>
+          {t('No matching skills or commands')}
+        </Text>
+      ) : null}
+    </ScrollView>
+  )
+}
+
+export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat, loadReferences, loadSlashCatalog, slashCacheKey, name, conversation, running, canStop, canAttach, bots, room, localName, sections, loadDirectory, sendTarget, toolbar, hasToolbarChips = false, onSetGoal, onOpenSchedules, onSend, onStop, p }: {
   draftKey: string; loadReferences?: LoadReferences
+  loadSlashCatalog?: LoadSlashCatalog; slashCacheKey?: string
   name: string; conversation: boolean; running: boolean; canStop: boolean; canAttach: boolean
   bots: Bot[]; room?: Room; localName: string; sections: TeamState['sections']; loadDirectory?: () => Promise<unknown>
   groupQuote?: { text: string }; onQuoted?: (value: undefined) => void
@@ -46,13 +155,71 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
   hasToolbarChips?: boolean
   onSetGoal?: () => void
   onOpenSchedules?: () => void
-  onSend: (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => Promise<void>; onStop: () => void; p: Palette
+  onSend: (
+    text: string,
+    photos: Photo[],
+    references: ConversationChoice[],
+    delivery?: ChatSendMode,
+    route?: ChatRoute,
+    groupRecipients?: string[],
+    skills?: SlashWireSkill[],
+    slashCommand?: SlashWireCommand,
+  ) => Promise<void>
+  onStop: () => void; p: Palette
 }) {
   const phone = usePhoneChat(phoneChat, p)
   const [draft, setDraft] = useState(() => chatDraft(draftKey))
   useEffect(() => { keepChatDraft(draftKey, draft) }, [draftKey, draft])
+  const [slashState, setSlashState] = useState(() => slashDraft(draftKey))
+  useEffect(() => { keepSlashDraft(draftKey, slashState) }, [draftKey, slashState])
+  const [slashCatalog, setSlashCatalog] = useState<SlashCatalog | null>(() => {
+    const cached = slashCacheKey ? mobileSlashCache.get(slashCacheKey) : undefined
+    return cached && cached.expires > Date.now() ? cached.value : null
+  })
+  const [slashProbing, setSlashProbing] = useState(false)
+  const [manualSkillsOpen, setManualSkillsOpen] = useState(false)
   const [picker, setPicker] = useState<MentionRange | null>(null)
   useEffect(() => { if (!loadReferences) setPicker(null) }, [loadReferences])
+  useEffect(() => {
+    if (!loadSlashCatalog || !slashCacheKey || room) {
+      setSlashCatalog(null)
+      setSlashProbing(false)
+      return
+    }
+    const cached = mobileSlashCache.get(slashCacheKey)
+    if (cached && cached.expires > Date.now()) {
+      setSlashCatalog(cached.value)
+      if (!cached.value.probePending) {
+        setSlashProbing(false)
+        return
+      }
+    }
+    let active = true
+    const run = async () => {
+      try {
+        const fast = parseSlashCatalog(await loadSlashCatalog(false))
+        if (!active) return
+        mobileSlashCache.set(slashCacheKey, { value: fast, expires: Date.now() + SLASH_CACHE_TTL_MS })
+        setSlashCatalog(fast)
+        if (!fast.probePending) {
+          setSlashProbing(false)
+          return
+        }
+        setSlashProbing(true)
+        const probed = parseSlashCatalog(await loadSlashCatalog(true))
+        if (!active) return
+        mobileSlashCache.set(slashCacheKey, { value: probed, expires: Date.now() + SLASH_CACHE_TTL_MS })
+        setSlashCatalog(probed)
+      } catch (failure) {
+        if (!active) return
+        if (missingSlashCatalog(failure)) setSlashCatalog(null)
+      } finally {
+        if (active) setSlashProbing(false)
+      }
+    }
+    void run()
+    return () => { active = false }
+  }, [loadSlashCatalog, slashCacheKey, room])
   const text = draft.text
   const setText = (next: string, inserted?: SelectedMention) => setDraft(current => ({ ...editMentionDraft(current, next, inserted), references: current.references }))
   const inserted = useRef<typeof groupQuote>(undefined)
@@ -97,28 +264,90 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
   // hugging the keyboard.
   const insets = useSafeAreaInsets()
   const bottom = Math.max(insets.bottom, 10)
-  const commandWithRefs = draft.references.length > 0 && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart())
+  const selectedSkills = slashState.skills
+  const selectedCommand = slashState.slashCommand
+  const hasSlashPayload = selectedSkills.length > 0 || selectedCommand !== null
+  const allowSlash = !room && !phone.busy
+  const typedSlash = allowSlash && focused && !selectedCommand && mentions.selection.start === mentions.selection.end
+    ? slashQueryAt(text, mentions.selection.start, Boolean(loadSlashCatalog))
+    : null
+  const slashSections = useMemo(() => {
+    if (!allowSlash || selectedCommand || (!typedSlash && !manualSkillsOpen)) return []
+    return buildSlashSections({
+      query: typedSlash ? typedSlash.query : '',
+      catalog: slashCatalog,
+      selectedSkills,
+      skillsOnly: manualSkillsOpen || Boolean(typedSlash?.skillsOnly),
+      hasPhotos: photos.length > 0,
+      hasReferences: draft.references.length > 0,
+      canSetGoal: Boolean(onSetGoal),
+      canSchedule: Boolean(onOpenSchedules),
+      translate: t,
+    })
+  }, [allowSlash, selectedCommand, typedSlash, manualSkillsOpen, slashCatalog, selectedSkills, photos.length, draft.references.length, onSetGoal, onOpenSchedules])
+  const chooseSlashRow = (row: SlashOptionRow) => {
+    setPickError(null)
+    setManualSkillsOpen(false)
+    if (typedSlash) {
+      setDraft(current => consumeSlashRange(current, typedSlash))
+      mentions.placeCaret(typedSlash.start)
+    }
+    if (row.localAction === 'goal') {
+      onSetGoal?.()
+      return
+    }
+    if (row.localAction === 'schedules') {
+      onOpenSchedules?.()
+      return
+    }
+    if (row.slashCommand) {
+      setSlashState({ skills: [], slashCommand: row.slashCommand })
+      return
+    }
+    if (row.skill) {
+      const pickedSkill = row.skill
+      if (selectedSkills.length >= MAX_SLASH_SKILLS) {
+        setPickError(t('A message can activate up to {count} skills.', { count: MAX_SLASH_SKILLS }))
+        return
+      }
+      if (!selectedSkills.some(existing => slashSkillKey(existing) === slashSkillKey(pickedSkill))) {
+        setSlashState(current => ({ ...current, skills: [...current.skills, pickedSkill] }))
+      }
+    }
+  }
+  const commandWithRefs = draft.references.length > 0 && (
+    selectedCommand !== null || (selectedSkills.length === 0 && /^\/[\p{L}\p{N}_:-]+(?:\s|$)/u.test(text.trimStart()))
+  )
+  const commandWithPhotos = selectedCommand !== null && photos.length > 0
   const r = useGroupRecipients(room, bots, mentionWireText(draft).trim(), routeCall, t)
-  const ready = !r.busy && !r.invalid && (text.trim() !== '' || photos.length > 0 || draft.references.length > 0) && !preparing && !commandWithRefs && !phone.busy
-  const delivery = composerSendMode(sendTarget, text, photos.length > 0)
+  const ready = !r.busy && !r.invalid && (text.trim() !== '' || photos.length > 0 || draft.references.length > 0 || hasSlashPayload) && !preparing && !commandWithRefs && !commandWithPhotos && !phone.busy
+  const delivery = composerSendMode(sendTarget, text, photos.length > 0, hasSlashPayload)
   const showSendMode = ready && delivery !== undefined
   // The message shows in the chat at once; the composer is free for the next one.
   const send = (mode: ChatSendMode | undefined) => {
     if (!ready) return
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     const message = mentionWireText(draft).trim()
+    const wireSkills: SlashWireSkill[] | undefined = selectedSkills.length > 0
+      ? selectedSkills.map(item => ({ source: item.source as SlashWireSkill['source'], name: item.name }))
+      : undefined
+    const wireCommand: SlashWireCommand | undefined = selectedCommand
+      ? { source: 'cli-command', name: selectedCommand.name }
+      : undefined
     mentions.close()
+    setManualSkillsOpen(false)
     const submit = async (route?: ChatRoute) => {
-      const result = onSend(message, photos, draft.references, mode, route, r.selected)
+      const result = onSend(message, photos, draft.references, mode, route, r.selected, wireSkills, wireCommand)
       r.clear()
       // Keep the draft visible through confirmation. A cancelled plan must
       // leave both the message and any references in this chat.
       setDraft(current => current === draft ? { text: '', selections: [], references: [] } : current)
+      setSlashState(current => current === slashState ? { skills: [], slashCommand: null } : current)
       setPhotos(current => current === photos ? [] : current)
       await result
     }
     if (phoneChat) {
-      void phone.send(message, !!(photos.length || draft.references.length), submit)
+      void phone.send(message, !!(photos.length || draft.references.length || hasSlashPayload), submit)
     } else void submit()
   }
   const pick = async () => {
@@ -133,19 +362,25 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
       setPickError(failure instanceof Error ? failure.message : String(failure))
     } finally { setPreparing(false) }
   }
-  const multi = text.includes('\n') || text.length > 80 || photos.length > 0
+  const multi = text.includes('\n') || text.length > 80 || photos.length > 0 || hasSlashPayload
   const twoRow = usesComposerToolbarRow(conversation, hasToolbarChips)
+  const canUseSkills = Boolean(!room && loadSlashCatalog && !selectedCommand)
   const plusItems = composerPlusActions({
     canAttach,
+    canUseSkills,
     canSetGoal: Boolean(onSetGoal),
     canSchedule: Boolean(onOpenSchedules),
   })
   const directAttach = plusItems.length === 1 && plusItems[0] === 'photos'
-  const label = t('Message {name}', { name })
+  const label = selectedCommand
+    ? (selectedCommand.inputHint || selectedCommand.description || t('Message {name}', { name }))
+    : selectedSkills.length > 0
+      ? t('Add instructions, or press Enter to run selected skills')
+      : t('Message {name}', { name })
   const input = (
     <HighlightedBotInput {...mentions.inputProps} value={text} editable={!phone.busy} bots={bots} everyone={everyone} selected={draft.selections} p={p}
       placeholder={label} placeholderTextColor={conversation ? p.ink2 : p.ink3}
-      accessibilityLabel={label} multiline onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); mentions.close() }}
+      accessibilityLabel={label} multiline onFocus={() => setFocused(true)} onBlur={() => { setFocused(false); setManualSkillsOpen(false); mentions.close() }}
       style={[styles.input, twoRow ? styles.conversationInput : { paddingLeft: plusItems.length > 0 ? 2 : 6 }, { color: p.ink }]} />
   )
   const attach = plusItems.length > 0 ? (
@@ -238,8 +473,26 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
         {commandWithRefs && <Text accessibilityRole="alert" style={[typeScale.small, { color: p.ink2 }]}>
           {t('Remove references before sending a command.')}
         </Text>}
+        {commandWithPhotos && <Text accessibilityRole="alert" style={[typeScale.small, { color: p.ink2 }]}>
+          {t('Send native slash commands separately from skills, attachments and references.')}
+        </Text>}
         {draft.references.length > 0 && <ReferenceChips references={draft.references} p={p}
           remove={choice => setDraft(current => ({ ...current, references: current.references.filter(item => item !== choice) }))} />}
+        <SlashChips skills={selectedSkills} command={selectedCommand} p={p}
+          removeCommand={() => setSlashState(current => ({ ...current, slashCommand: null }))}
+          removeSkill={skill => setSlashState(current => ({
+            ...current,
+            skills: current.skills.filter(item => slashSkillKey(item) !== slashSkillKey(skill)),
+          }))} />
+        {(typedSlash || manualSkillsOpen) && (
+          <SlashOptions
+            sections={slashSections}
+            probing={Boolean(typedSlash || manualSkillsOpen) && slashProbing}
+            emptyManual={manualSkillsOpen}
+            choose={chooseSlashRow}
+            p={p}
+          />
+        )}
         {mentions.query && loadReferences && <ReferenceEntry count={draft.references.length} p={p}
           open={() => setPicker(mentions.query)} />}
         {picker && loadReferences && <ReferencePicker initialQuery={text.slice(picker.start + 1, picker.end)}
@@ -300,6 +553,14 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
               <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Add photos')}</Text>
             </Pressable>
           ) : null}
+          {canUseSkills ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t('Use skill')}
+              onPress={() => { setPlusOpen(false); setManualSkillsOpen(true) }}
+              style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: p.hover }]}>
+              <SkillIcon size={20} color={p.ink2} />
+              <Text style={[typeScale.settingsRow, { color: p.ink }]}>{t('Use skill')}</Text>
+            </Pressable>
+          ) : null}
           {onSetGoal ? (
             <Pressable accessibilityRole="button" accessibilityLabel={t('Set a goal')}
               onPress={() => { setPlusOpen(false); onSetGoal() }}
@@ -342,6 +603,14 @@ const styles = StyleSheet.create({
   input: { flex: 1, fontSize: 16, lineHeight: 22, paddingTop: 7, paddingBottom: 7, paddingRight: 6, maxHeight: 130 },
   conversationInput: { flex: 0, minHeight: 30, paddingHorizontal: 6, paddingTop: 4, paddingBottom: 4 },
   choice: { paddingHorizontal: 10, minHeight: 40, borderRadius: 14, justifyContent: "center" },
+  slashChips: { gap: 6, paddingHorizontal: 4, paddingVertical: 2 },
+  slashChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 28, borderRadius: 14 },
+  slashList: { flexGrow: 0, maxHeight: 196, borderWidth: StyleSheet.hairlineWidth, borderRadius: 9 },
+  slashListContent: { padding: 4 },
+  slashHeading: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2, fontWeight: '600' },
+  slashOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 },
+  slashBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8 },
+  slashStatus: { paddingHorizontal: 8, paddingVertical: 6 },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   sendChoice: { minHeight: 44, borderRadius: 22, paddingHorizontal: 10, flexDirection: 'row', alignItems: 'center', gap: 4 },
 })

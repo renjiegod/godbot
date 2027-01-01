@@ -12,7 +12,7 @@ import { QuestionDock } from '../../../src/client/team-ui/questions.js'
 import { QueueDock } from '../../../src/client/team-ui/queue-dock.js'
 import { InboxBlockDock } from '../../../src/client/team-ui/inbox-block.js'
 import { enterSteers, steerQueued } from '../../../src/client/team-ui/enter-steer.js'
-import { ArrowUpIcon, CloseIcon, PaperclipIcon, PlusIcon } from '../../../src/client/team-ui/icons.js'
+import { ArrowUpIcon, CloseIcon, PaperclipIcon, PlusIcon, SkillIcon } from '../../../src/client/team-ui/icons.js'
 import { ComposerPlus, quoteLine } from '../../../src/client/team-ui/composer.js'
 import { BotMark } from '../../../src/client/team-ui/mark.js'
 import { BotGoalChip } from '../../../src/client/team-ui/bot-goal.js'
@@ -37,16 +37,22 @@ import {
   MAX_CHAT_FILE_BYTES,
   MAX_CONVERSATION_REFS,
   MAX_DRAFT_ATTACHMENTS,
+  MAX_DRAFT_SKILLS,
   MAX_STAGE_BYTES,
   mentionGroups,
   mentionPattern,
   mentionRuns,
   menuKey,
+  missingSlashCatalog,
   newRequestId,
+  normalizeSlashCatalog,
   referenceKey,
   remoteMentionRuns,
   scaledSize,
   sendPayload,
+  skillKey,
+  slashCatalogKey,
+  slashGroups,
   stageChatFile,
   STAGED_TYPES,
   slashMenu,
@@ -447,6 +453,9 @@ function ApprovalDock({ approvals, roster, actions }) {
     })))
 }
 
+const SLASH_CACHE_TTL_MS = 30_000
+const slashCatalogCache = new Map()
+
 function MenuRow({ id, row, active, onPick, onHover }) {
   return h('div', {
     id, role: 'option',
@@ -457,8 +466,10 @@ function MenuRow({ id, row, active, onPick, onHover }) {
     onMouseEnter: onHover,
     onClick: onPick,
   },
-  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: row.bot, size: 18 })) : null,
+  row.bot ? h('span', { className: 'gb-cmp-option-mark', 'aria-hidden': true }, h(BotMark, { bot: row.bot, size: 18 }))
+    : row.skill ? h('span', { className: 'gb-cmp-option-mark gb-cmp-option-skill', 'aria-hidden': true }, h(SkillIcon)) : null,
   h('span', { className: 'gb-cmp-option-label' }, row.label),
+  row.badge ? h('span', { className: 'gb-cmp-option-badge' }, row.badge) : null,
   row.description ? h('span', { className: 'gb-cmp-option-desc' }, row.description) : null)
 }
 
@@ -472,18 +483,31 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const localCommands = localStream || phoneWorkspace
   const [sideId, setSideId] = useState(null)
   const [schedulePanel, setSchedulePanel] = useState(null)
-  // Both the slash command and “+” open the same mounted schedule panel.
-  const plusActions = useMemo(() => !schedulePanel ? actions : ({
-    ...actions,
-    godbot: { ...actions.godbot, conversationSchedules: props => actions.godbot.conversationSchedules({
-      ...props, panel: schedulePanel, close: () => { setSchedulePanel(null); props.close() },
-    }) },
-  }), [actions, schedulePanel])
   const boxRef = useRef(null)
   const fileRef = useRef(null)
   const composingRef = useRef(false)
   const [menu, setMenu] = useState(null)
   const [directory, setDirectory] = useState(null)
+  const [slashCatalog, setSlashCatalog] = useState(null)
+  const [slashProbing, setSlashProbing] = useState(false)
+  const openSkillsPicker = useCallback(() => {
+    const box = boxRef.current
+    if (!box || disabled) return
+    box.focus({ preventScroll: true })
+    placeCaretAtEnd(box)
+    setMenu({ trigger: '/', query: '', length: 0, skillsOnly: true, manual: true, index: 0 })
+  }, [disabled])
+  // Both the slash command and “+” open the same mounted schedule panel and skills menu.
+  const plusActions = useMemo(() => {
+    const next = { ...actions }
+    if (target.kind === 'bot') next.openSkills = openSkillsPicker
+    if (schedulePanel) {
+      next.godbot = { ...actions.godbot, conversationSchedules: props => actions.godbot.conversationSchedules({
+        ...props, panel: schedulePanel, close: () => { setSchedulePanel(null); props.close() },
+      }) }
+    }
+    return next
+  }, [actions, openSkillsPicker, schedulePanel, target.kind])
   const menuId = useId()
   const panelRef = useRef(null)
   const menuRef = useRef(null)
@@ -512,11 +536,60 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
   const [command, setCommand] = useState(null)
   const draft = useSyncExternalStore(drafts.subscribe, () => drafts.get(draftId), () => drafts.get(draftId))
   const selected = draft.conversationRefs ?? []
+  const draftSkills = draft.skills ?? []
+  const draftSlashCommand = draft.slashCommand ?? null
   const quote = useUi?.(state => state.quote?.sessionId === sessionId ? state.quote : null)
   const { running, steerTurn, inbox: queue, pendingSubmissions } = useSyncExternalStore(live.store.subscribe, live.store.getSnapshot, live.store.getSnapshot)
   const work = useWork(value => value)
   const approvals = useMemo(() => approvalsFor(work, target), [work, target])
   const owner = target.kind === 'room' ? roster.roomsById?.[target.roomId] : roster.byId?.[target.botId]
+  const catalogKey = useMemo(() => slashCatalogKey(roster, target, sessionId), [roster, target, sessionId])
+
+  useEffect(() => {
+    if (!catalogKey || target.kind !== 'bot' || disabled) {
+      setSlashCatalog(null)
+      setSlashProbing(false)
+      return undefined
+    }
+    const cached = slashCatalogCache.get(catalogKey)
+    if (cached && cached.expires > Date.now()) {
+      setSlashCatalog(cached.value)
+      if (!cached.value.probePending) {
+        setSlashProbing(false)
+        return undefined
+      }
+    }
+    const controller = new AbortController()
+    let active = true
+    const load = async () => {
+      try {
+        const fast = normalizeSlashCatalog(
+          await call('slash-catalog', { botId: target.botId, sessionId, probe: false }, controller.signal, { quiet: true }),
+        )
+        if (!active || controller.signal.aborted) return
+        slashCatalogCache.set(catalogKey, { value: fast, expires: Date.now() + SLASH_CACHE_TTL_MS })
+        setSlashCatalog(fast)
+        if (!fast.probePending) {
+          setSlashProbing(false)
+          return
+        }
+        setSlashProbing(true)
+        const probed = normalizeSlashCatalog(
+          await call('slash-catalog', { botId: target.botId, sessionId, probe: true }, controller.signal, { quiet: true }),
+        )
+        if (!active || controller.signal.aborted) return
+        slashCatalogCache.set(catalogKey, { value: probed, expires: Date.now() + SLASH_CACHE_TTL_MS })
+        setSlashCatalog(probed)
+      } catch (error) {
+        if (!active || controller.signal.aborted) return
+        if (missingSlashCatalog(error)) setSlashCatalog(null)
+      } finally {
+        if (active && !controller.signal.aborted) setSlashProbing(false)
+      }
+    }
+    void load()
+    return () => { active = false; controller.abort() }
+  }, [call, catalogKey, disabled, sessionId, target.botId, target.kind])
 
   const group = target.kind === 'room' ? owner : undefined
   const members = group?.members ? roomMembers(roster, group) : []
@@ -558,15 +631,19 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
 
   const closeMenu = () => setMenu(null)
 
+  const allowInlineSkills = target.kind === 'bot' && !command && !draftSlashCommand
   const refreshMenu = useCallback(() => {
     const box = boxRef.current
     if (!box || composingRef.current) return
     const text = readBox(box)
     const before = textBeforeCaret(box)
-    const hit = before === null ? null : triggerAt(before, text)
+    const hit = before === null ? null : triggerAt(before, text, { inlineSkills: allowInlineSkills })
     if (!hit) { setMenu(null); return }
-    setMenu(prev => ({ ...hit, index: prev?.trigger === hit.trigger && prev.query === hit.query ? prev.index : 0 }))
-  }, [])
+    setMenu(prev => ({
+      ...hit,
+      index: prev?.trigger === hit.trigger && prev.query === hit.query && Boolean(prev.skillsOnly) === Boolean(hit.skillsOnly) ? prev.index : 0,
+    }))
+  }, [allowInlineSkills])
 
   const botMention = menu?.trigger === '@' && target.kind === 'bot'
   const canReference = botMention && localCommands && !command && !disabled
@@ -584,10 +661,28 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     return () => controller.abort()
   }, [call, discover, sessionId])
 
+  const isSlashTrigger = menu?.trigger === '/' || menu?.trigger === '$'
   const groups = useMemo(() => menu?.trigger === '@' && !browsing ? mentionGroups(roster, sessionId, menu.query, directory) : [],
     [menu?.trigger, menu?.query, browsing, roster, sessionId, directory])
-  const rows = useMemo(() => menu?.trigger === '/' && localCommands && !selected.length ? slashMenu({ roster: rosterStore, actions, sessionId, query: menu.query })
-    : groups.flatMap(group => group.rows), [menu?.trigger, menu?.query, localCommands, selected.length, rosterStore, actions, sessionId, groups])
+  const slashSections = useMemo(() => {
+    if (!isSlashTrigger || command || draftSlashCommand) return []
+    const canCommands = localCommands && !menu?.skillsOnly
+    if (!canCommands && !slashCatalog) return []
+    return slashGroups({
+      roster: rosterStore,
+      actions,
+      sessionId,
+      botId: target.botId,
+      query: menu.query,
+      catalog: slashCatalog ?? { items: [] },
+      skillsOnly: Boolean(menu.skillsOnly || !localCommands),
+      selectedSkills: draftSkills,
+      hasAttachments: draft.attachments.length > 0,
+      hasReferences: selected.length > 0,
+    })
+  }, [isSlashTrigger, command, draftSlashCommand, localCommands, menu?.skillsOnly, menu?.query, slashCatalog, rosterStore, actions, sessionId, target.botId, draftSkills, draft.attachments.length, selected.length])
+  const rows = useMemo(() => isSlashTrigger ? slashSections.flatMap(section => section.rows)
+    : groups.flatMap(group => group.rows), [isSlashTrigger, slashSections, groups])
   const activeIndex = Math.min(menu?.index ?? 0, rows.length - 1)
   useLayoutEffect(() => {
     const list = menuRef.current
@@ -641,9 +736,27 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
 
   const pick = (row) => {
     const box = boxRef.current
-    if (!box || !menu) return
+    if (!box || !menu || !row) return
     if (menu.trigger === '@') {
       if (!row.bot || !insertChip(box, menu.length, row.chipLabel || row.bot.name, row.token)) replaceBeforeCaret(box, menu.length, row.insert)
+    } else if (row.skill) {
+      if (!menu.manual) {
+        if (menu.length) replaceBeforeCaret(box, menu.length, '')
+        else replaceAll(box, '')
+      }
+      const nextText = readBox(box)
+      if (draftSkills.length >= MAX_DRAFT_SKILLS) {
+        setNote(t('A message can activate up to {count} skills.', { count: MAX_DRAFT_SKILLS }))
+      } else if (!draftSkills.some(item => skillKey(item) === skillKey(row.skill))) {
+        drafts.set(draftId, { text: nextText, skills: [...draftSkills, row.skill] })
+      } else {
+        drafts.set(draftId, { text: nextText })
+      }
+      box.focus()
+    } else if (row.slashCommand) {
+      replaceAll(box, '')
+      drafts.set(draftId, { text: '', slashCommand: row.slashCommand })
+      box.focus()
     } else if (row.command) {
       replaceAll(box, '')
       drafts.set(draftId, { text: '' })
@@ -797,7 +910,7 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       return
     }
     const current = drafts.get(draftId)
-    if (!current.conversationRefs?.length && localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
+    if (!current.conversationRefs?.length && !current.skills?.length && !current.slashCommand && localCommands && target.kind === 'bot' && goalSurface(rosterStore.getSnapshot(), sessionId)) {
       const typed = command === 'goal' ? String(current.text ?? '').trim() : goalInvocation(current.text)
       if (typed !== null && current.attachments.length === 0) {
         await runGoal(typed, current)
@@ -810,6 +923,10 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     if (plan.kind === 'empty') return
     if (plan.kind === 'reference-command') {
       setNote(referenceCommandNote())
+      return
+    }
+    if (plan.kind === 'command-attachments') {
+      setNote(t('Send native slash commands separately from skills, attachments and references.'))
       return
     }
     if (plan.kind === 'side') {
@@ -834,14 +951,19 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       return
     }
     const groupRecipients = recipients.selected
-    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key), plan.conversationRefs, groupRecipients])
+    const signature = JSON.stringify([draftId, plan.text, plan.attachments.map(attachment => attachment.key), plan.conversationRefs, plan.skills, plan.slashCommand, groupRecipients])
     if (sendAttempt.current?.signature !== signature) sendAttempt.current = { signature, requestId: newRequestId() }
     const { requestId } = sendAttempt.current
+    const slashHeader = plan.slashCommand
+      ? ['/' + plan.slashCommand.name, plan.text].filter(Boolean).join(' ')
+      : plan.skills?.length
+        ? [plan.skills.map(s => '/' + s.name).join(' '), plan.text].filter(Boolean).join('\n')
+        : plan.text
     const entry = {
       requestId,
       sessionId: plan.sessionId,
       ...(trackDelivery ? { trackDelivery: true } : {}),
-      text: [plan.text, ...(current.conversationRefs ?? []).map(row => '↳ ' + row.botName + ' · ' + row.title)].filter(Boolean).join('\n'),
+      text: [slashHeader, ...(current.conversationRefs ?? []).map(row => '↳ ' + row.botName + ' · ' + row.title)].filter(Boolean).join('\n'),
       placement: plan.placement,
       mode: plan.mode,
       at: Date.now(),
@@ -900,10 +1022,22 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         return
       }
     }
-    if (event.key === 'Backspace' && command && readBox(boxRef.current) === '') {
-      event.preventDefault()
-      setCommand(null)
-      return
+    if (event.key === 'Backspace' && readBox(boxRef.current) === '') {
+      if (command) {
+        event.preventDefault()
+        setCommand(null)
+        return
+      }
+      if (draftSlashCommand) {
+        event.preventDefault()
+        drafts.set(draftId, { slashCommand: null })
+        return
+      }
+      if (draftSkills.length > 0) {
+        event.preventDefault()
+        drafts.set(draftId, { skills: draftSkills.slice(0, -1) })
+        return
+      }
     }
     if (event.key !== 'Enter') return
     if (canSteerDraft && enterQueues(event)) {
@@ -954,9 +1088,9 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     void addAttachments(files)
   }
 
-  const empty = draftEmpty(draft)
-  const canSteerDraft = !command && draftCanSteer(draft, { running, steerTurn })
-  const primaryMode = !running || command || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
+  const empty = draftEmpty(draft) && !command
+  const canSteerDraft = !command && !draftSlashCommand && draftCanSteer(draft, { running, steerTurn })
+  const primaryMode = !running || command || draftSlashCommand || empty ? undefined : canSteerDraft ? 'steer' : 'queue'
   const sendDisabled = disabled || empty || busy || preparing > 0 || browsing || recipients.busy || recipients.invalid
   const name = owner?.name ?? ''
   const placeholder = name ? t('Message {name}', { name }) : t('Send message')
@@ -979,7 +1113,13 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
         : inChat.length > 0 ? t('Sending…') : null
   const retrySend = deliveryStatus === 'unknown' && delivery.retry
 
-  const menuNote = discover && (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
+  const menuNote = discover
+    ? (directory?.loading ? t('Searching…') : directory?.error ? t('Remote Bots unavailable') : '')
+    : isSlashTrigger && slashProbing
+      ? t('Loading Agent skills…')
+      : isSlashTrigger && menu?.manual && rows.length === 0
+        ? t('No matching skills or commands')
+        : ''
   const showMenu = Boolean(menu && (canReference || groups.length || rows.length || menuNote))
   let optionIndex = 0
   function renderOption(row) {
@@ -1025,12 +1165,18 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       onPick: leaveConversations, onDismiss: () => leaveConversations(null),
     }) : h('div', {
       ref: menuRef, id: menuId, className: 'gb-cmp-options', role: 'listbox',
-      'aria-label': menu.trigger === '@' ? t('Bots') : '命令',
+      'aria-label': menu.trigger === '@' ? t('Bots') : t('Skills'),
     }, menu.trigger === '@' ? groups.map(group => h('div', {
       key: group.key, role: 'group', 'aria-label': [group.machine, group.section].filter(Boolean).join(' · '),
     }, h('div', { className: 'gb-cmp-option-group', 'aria-hidden': true },
       h('strong', null, group.machine), group.section ? ' · ' + group.section : null),
-    group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption))) : rows.map(renderOption),
+    group.status ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: group.error && hostText(group.error) }, group.status) : group.rows.map(renderOption)))
+      : slashSections.length > 1 || (slashSections.length === 1 && slashCatalog)
+        ? slashSections.map(section => h('div', {
+          key: section.key, role: 'group', 'aria-label': section.title,
+        }, h('div', { className: 'gb-cmp-option-group', 'aria-hidden': true }, h('strong', null, section.title)),
+        section.rows.map(renderOption)))
+        : rows.map(renderOption),
     menuNote ? h('div', { className: 'gb-cmp-menu-note', role: 'status', title: directory?.error }, menuNote)
       : canReference && !groups.length ? h('div', { className: 'gb-cmp-menu-note', role: 'status' }, t('No Bots match')) : null)) : null,
     selected.length > 0 && h(DraftReferences, {
@@ -1043,13 +1189,38 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
     draft.attachments.length > 0 ? h('div', { className: 'gb-cmp-attachments', 'data-slot': 'conversation.input.attachments' },
       h('div', { role: 'group', 'aria-label': t('Add files'), className: 'gb-cmp-tiles' },
         draft.attachments.map(attachment => h(DraftAttachment, { key: attachment.key, attachment, remove: removeAttachment })))) : null,
-    command ? h('div', { className: 'gb-cmp-commandline' },
-      h('span', { className: 'gb-cmp-command', 'data-composer-command': command },
+    (command || draftSlashCommand || draftSkills.length > 0) ? h('div', { className: 'gb-cmp-commandline' },
+      command ? h('span', { className: 'gb-cmp-command', 'data-composer-command': command },
         '/' + command,
         h('button', {
           type: 'button', className: 'gb-cmp-command-x', 'aria-label': t('Remove'), title: t('Remove'),
           onMouseDown: keepFocus, onClick: () => { setCommand(null); boxRef.current?.focus() },
-        }, h(CloseIcon)))) : null,
+        }, h(CloseIcon))) : null,
+      draftSlashCommand ? h('span', { className: 'gb-cmp-command', 'data-composer-command': draftSlashCommand.name, title: draftSlashCommand.description || undefined },
+        '/' + draftSlashCommand.name,
+        h('button', {
+          type: 'button', className: 'gb-cmp-command-x', 'aria-label': t('Remove'), title: t('Remove'),
+          onMouseDown: keepFocus, onClick: () => { drafts.set(draftId, { slashCommand: null }); boxRef.current?.focus() },
+        }, h(CloseIcon))) : null,
+      draftSkills.map(skill => h('span', {
+        key: skillKey(skill),
+        className: 'gb-cmp-command gb-cmp-skill',
+        'data-composer-skill': skill.id,
+        title: skill.description || skill.name,
+      },
+      h(SkillIcon),
+      '/' + skill.name,
+      h('button', {
+        type: 'button',
+        className: 'gb-cmp-command-x',
+        'aria-label': t('Remove {name}', { name: skill.name }),
+        title: t('Remove {name}', { name: skill.name }),
+        onMouseDown: keepFocus,
+        onClick: () => {
+          drafts.set(draftId, { skills: draftSkills.filter(item => skillKey(item) !== skillKey(skill)) })
+          boxRef.current?.focus()
+        },
+      }, h(CloseIcon))))) : null,
     h('div', {
       ref: boxRef,
       className: 'gb-cmp-box',
@@ -1063,7 +1234,15 @@ export function WritableComposer({ target, draftId = target.sessionId, roster, r
       'aria-controls': showMenu && !browsing ? menuId : undefined,
       'aria-activedescendant': showMenu && !browsing && activeIndex >= 0 ? `${menuId}-${activeIndex}` : undefined,
       spellCheck: true,
-      'data-placeholder': command === 'goal' ? t('Describe the goal. The Bot keeps working until it is done') : steerReady ? t('Press Enter to steer queued messages') : placeholder,
+      'data-placeholder': command === 'goal'
+        ? t('Describe the goal. The Bot keeps working until it is done')
+        : draftSlashCommand
+          ? (draftSlashCommand.inputHint || draftSlashCommand.description || placeholder)
+          : draftSkills.length > 0
+            ? t('Add instructions, or press Enter to run selected skills')
+            : steerReady
+              ? t('Press Enter to steer queued messages')
+              : placeholder,
       'data-empty': draft.text === '' ? '' : undefined,
       onInput,
       onKeyDown,

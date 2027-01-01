@@ -1630,6 +1630,22 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
   display: inline-flex;
   flex: none;
 }
+.gb-cmp-option-skill {
+  color: var(--bt-accent, #4d6bfe);
+}
+.gb-cmp-option-skill svg {
+  width: 14px;
+  height: 14px;
+}
+.gb-cmp-option-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--bt-ink-2, var(--dsw-alias-label-secondary));
+  background: var(--bt-hover, rgba(127, 127, 127, 0.1));
+}
 
 .gb-cmp-option-label {
   min-width: 0;
@@ -1708,7 +1724,15 @@ body[data-gb-conversation] [data-composer-seat] .gb-sv-composer-card[data-readon
 /* A command picked from the "/" menu (the Bot's /goal): what is typed is its input. */
 .gb-cmp-commandline {
   display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
   padding: 2px 4px 0;
+}
+
+.gb-cmp-skill > svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
 }
 
 .gb-cmp-command {

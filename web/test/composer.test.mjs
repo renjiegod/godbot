@@ -33,6 +33,8 @@ import {
   stageChatFile,
   goalInvocation,
   goalSurface,
+  normalizeSlashCatalog,
+  slashGroups,
   slashMenu,
   submission,
   triggerAt,
@@ -1026,4 +1028,114 @@ test('stageChatFile streams locally, uses single-shot for small remote files, an
     /relay dropped/,
   )
   assert.deepEqual(abortCalls, ['start', 'chunk', 'abort'])
+})
+
+test('slashGroups and inline skill triggers discover Agent skills, Godbot skills and native CLI commands', () => {
+  assert.deepEqual(triggerAt('Use $dyt', 'Use $dyt', { inlineSkills: true }),
+    { trigger: '$', query: 'dyt', length: 4, skillsOnly: true })
+  assert.deepEqual(triggerAt('Check /off', 'Check /off', { inlineSkills: true }),
+    { trigger: '/', query: 'off', length: 4, skillsOnly: true })
+  assert.equal(triggerAt('https://example.com/path', 'https://example.com/path', { inlineSkills: true }), null)
+  assert.equal(triggerAt('src/shell/Composer.js', 'src/shell/Composer.js', { inlineSkills: true }), null)
+
+  const catalog = normalizeSlashCatalog({
+    route: 'local-codex-cli',
+    agentName: 'Codex CLI',
+    probePending: false,
+    items: [
+      { id: 'cli-skill:dyt-ashare', name: 'dyt-ashare', kind: 'skill', source: 'cli-skill', sourceLabel: 'Codex CLI', description: '中国 A股 股票行情与技术分析', acceptsAttachments: true },
+      { id: 'bot-skill:release-check', name: 'release-check', kind: 'skill', source: 'bot-skill', sourceLabel: 'Bot', description: 'Release readiness gate', acceptsAttachments: true },
+      { id: 'team-skill:office', name: 'office', kind: 'skill', source: 'team-skill', sourceLabel: 'Team', description: 'Read DOCX and XLSX documents', acceptsAttachments: true },
+      { id: 'cli-command:review', name: 'review', kind: 'command', source: 'cli-command', sourceLabel: 'Codex CLI', description: 'Review uncommitted changes', inputHint: 'Optional review focus' },
+    ],
+  })
+
+  const opened = []
+  const roster = createSource(team())
+  const actions = {
+    openSettings: (page, focus) => opened.push(['settings', page, focus]),
+    openBotDetails: botId => opened.push(['bot-details', botId]),
+  }
+
+  const groups = slashGroups({ roster, actions, sessionId: 'bot-lead', botId: 'bot-lead', query: '', catalog })
+  assert.deepEqual(groups.map(group => group.key), ['cli-skills', 'godbot-skills', 'commands'])
+  assert.deepEqual(groups[0].rows.map(row => row.label), ['/dyt-ashare'])
+  assert.deepEqual(groups[1].rows.map(row => row.label), ['/release-check', '/office'])
+  assert.equal(groups[2].rows.some(row => row.label === '/review' && row.slashCommand?.name === 'review'), true)
+  const modelShortcut = groups[2].rows.find(row => row.label === '/model')
+  assert.ok(modelShortcut)
+  modelShortcut.run()
+  assert.deepEqual(opened.at(-1), ['bot-details', 'bot-lead'])
+
+  // Description keyword search (including Chinese keywords) matches skills.
+  const byKeyword = slashGroups({ roster, actions, sessionId: 'bot-lead', query: '股票', catalog })
+  assert.deepEqual(byKeyword.flatMap(g => g.rows.map(r => r.label)), ['/dyt-ashare'])
+
+  // Already-picked skills are excluded, and commands hide once a skill chip is active.
+  const afterPick = slashGroups({
+    roster,
+    actions,
+    sessionId: 'bot-lead',
+    query: '',
+    catalog,
+    selectedSkills: [catalog.items[0]],
+  })
+  assert.deepEqual(afterPick.map(group => group.key), ['godbot-skills'])
+})
+
+test('selected skill chips coexist with attachments and references, force queue mode, and render in WritableComposer', () => {
+  const props = writableProps()
+  const id = props.target.sessionId
+  const skills = [
+    { id: 'cli-skill:dyt-ashare', name: 'dyt-ashare', source: 'cli-skill', description: 'A-share data' },
+    { id: 'team-skill:office', name: 'office', source: 'team-skill', description: 'Office tools' },
+  ]
+  props.drafts.set(id, { skills })
+  const selfContained = props.drafts.get(id)
+  assert.equal(draftEmpty(selfContained), false)
+
+  const html = renderToStaticMarkup(h(WritableComposer, props))
+  assert.match(html, /data-composer-skill="cli-skill:dyt-ashare"/)
+  assert.match(html, /data-composer-skill="team-skill:office"/)
+  assert.doesNotMatch(html, /class="gb-cmp-send"[^>]*disabled/)
+
+  // Running turn: skills never steer mid-turn; they queue as their own turn and carry attachments + references.
+  const refs = [conversation('ref-1')]
+  const file = { type: 'file', key: 'f1', name: 'report.xlsx' }
+  const plan = submission(
+    { text: 'Compare Q4 sheets', skills, attachments: [file], conversationRefs: refs },
+    { sessionId: id, running: true, steerTurn: 3 },
+  )
+  assert.equal(plan.kind, 'send')
+  assert.equal(plan.placement, 'queued')
+  assert.equal(plan.mode, undefined)
+  assert.deepEqual(sendPayload({ ...plan, requestId: 'req-skill-1' }, [], ['file-id-1']), {
+    sessionId: id,
+    requestId: 'req-skill-1',
+    text: 'Compare Q4 sheets',
+    skills: [
+      { source: 'cli-skill', name: 'dyt-ashare' },
+      { source: 'team-skill', name: 'office' },
+    ],
+    conversationRefs: [{ botId: 'bot-helper', conversationId: 'ref-1' }],
+    files: ['file-id-1'],
+  })
+
+  // Standalone native slash commands cannot combine with attachments or references.
+  const slashCommand = { id: 'cli-command:review', name: 'review', source: 'cli-command', inputHint: 'Focus area' }
+  assert.equal(
+    submission({ text: 'auth', slashCommand, attachments: [file] }, { sessionId: id, running: false }).kind,
+    'command-attachments',
+  )
+  assert.equal(
+    submission({ text: 'auth', slashCommand, conversationRefs: refs }, { sessionId: id, running: false }).kind,
+    'reference-command',
+  )
+  const cmdPlan = submission({ text: 'check edge cases', slashCommand }, { sessionId: id, running: true, steerTurn: 2 })
+  assert.deepEqual(sendPayload({ ...cmdPlan, requestId: 'req-cmd-1' }), {
+    sessionId: id,
+    requestId: 'req-cmd-1',
+    text: 'check edge cases',
+    slashCommand: { source: 'cli-command', name: 'review' },
+  })
 })

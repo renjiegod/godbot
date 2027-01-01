@@ -26,7 +26,8 @@ import { ArrowDownIcon } from '../ui/icons.tsx'
 import { workPhrase } from '../ui/phrases.ts'
 import { ActionRow, DelegatedProgressRow, Dock } from './chat/dock.tsx'
 import { chatSubmission, type ConversationChoice, type ReferenceCursor } from './chat/conversation-references.ts'
-import { Composer, type Photo } from './chat/composer.tsx'
+import { Composer, type LoadSlashCatalog, type Photo } from './chat/composer.tsx'
+import { SLASH_SKILLS_CAPABILITY, slashPreviewText, type SlashWireCommand, type SlashWireSkill } from './chat/slash-skills.ts'
 import { MessageQueue, type ChatQueue } from './chat/message-queue.tsx'
 import type { ChatSendMode } from './chat/send-mode.ts'
 import { BotDeliveries } from './chat/bot-deliveries.tsx'
@@ -111,7 +112,19 @@ export function prefetchChat(call: (endpoint: string, payload?: unknown) => Prom
 
 // Messages the phone sent that the chat has not shown back yet, per chat. They live
 // outside the screen so a send keeps going, and stays visible, across chat switches.
-interface Outgoing { groupRecipients?: string[]; item: ChatItem; text: string; references: ConversationChoice[]; photos: Photo[]; sessionId: string; phoneTarget?: 'computer'; delivery?: ChatSendMode; known?: Set<string> }
+interface Outgoing {
+  groupRecipients?: string[]
+  skills?: SlashWireSkill[]
+  slashCommand?: SlashWireCommand
+  item: ChatItem
+  text: string
+  references: ConversationChoice[]
+  photos: Photo[]
+  sessionId: string
+  phoneTarget?: 'computer'
+  delivery?: ChatSendMode
+  known?: Set<string>
+}
 const outbox = new Map<string, Outgoing[]>()
 const outboxListeners = new Set<() => void>()
 const EMPTY: Outgoing[] = []
@@ -304,6 +317,13 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const loadMentionDirectory = useCallback(() => call('bot-directory', { sessionId }), [call, sessionId])
   const loadReferences = useCallback((query: string, before?: ReferenceCursor) =>
     call('conversation-references', { sessionId, query, ...(before ? { before } : {}) }), [call, sessionId])
+  const supportsSlashSkills = hello?.capabilities?.includes(SLASH_SKILLS_CAPABILITY) === true
+  const loadSlashCatalog = useCallback<LoadSlashCatalog>((probe: boolean) =>
+    call('slash-catalog', { botId: bot?.id ?? id, sessionId, probe }), [call, bot?.id, id, sessionId])
+  const slashCacheKey = useMemo(() => {
+    if (!bot || room !== undefined) return undefined
+    return JSON.stringify([computer?.hostDeviceId ?? '', bot.id, sessionId, bot.model, bot.appliedModel, bot.workDir, bot.disabledSkills, bot.capabilities])
+  }, [computer?.hostDeviceId, bot, room, sessionId])
   const mentionBots = useMemo(() => {
     const bots = team?.bots ?? []
     if (room === undefined) return bots.filter(item => item.id !== bot?.id)
@@ -496,6 +516,8 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       const { endpoint, payload } = chatSubmission({ sessionId: entry.sessionId, requestId: localId, text: entry.text,
         ...(entry.phoneTarget ? { phoneTarget: entry.phoneTarget } : {}),
         ...(entry.groupRecipients !== undefined ? { groupRecipients: entry.groupRecipients } : {}),
+        ...(entry.skills?.length ? { skills: entry.skills } : {}),
+        ...(entry.slashCommand ? { slashCommand: entry.slashCommand } : {}),
         ...(supportsSendMode ? entry.delivery : undefined), ...(images.length > 0 ? { images } : {}) }, entry.references)
       await call(endpoint, payload)
       mark('sending', priorKeys)
@@ -530,9 +552,18 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
   const readOnlyComposer = Boolean((boardPart && sessionReadOnly) || sessionReadOnly || team?.readOnly)
   const latestKey = useRef(chatKey)
   latestKey.current = chatKey
-  const send = async (text: string, photos: Photo[], references: ConversationChoice[], delivery?: ChatSendMode, route?: ChatRoute, groupRecipients?: string[]) => {
+  const send = async (
+    text: string,
+    photos: Photo[],
+    references: ConversationChoice[],
+    delivery?: ChatSendMode,
+    route?: ChatRoute,
+    groupRecipients?: string[],
+    skills?: SlashWireSkill[],
+    slashCommand?: SlashWireCommand,
+  ) => {
     if (sessionReadOnly || team?.readOnly) return
-    const goal = bot && /^\/goal(?:\s+([\s\S]*))?$/iu.exec(text)
+    const goal = bot && !skills?.length && !slashCommand && /^\/goal(?:\s+([\s\S]*))?$/iu.exec(text)
     if (goal && bot) {
       if (!canUseGoals || photos.length) {
         setLoadError(t(canUseGoals ? 'Send goal attachments in a separate message.' : 'Update the Godbot host to use Bot goals.'))
@@ -562,9 +593,27 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
       }
       return
     }
-    const preview = [text, ...references.map(ref => `↳ ${ref.botName} · ${ref.title}`)].filter(Boolean).join('\n')
-    const entry: Outgoing = { text, references, photos, sessionId, delivery, groupRecipients, phoneTarget: route?.phoneTarget, item: { kind: 'user', text: preview,
-      local: 'sending', localId, time: Date.now(), ...(photos.length > 0 ? { localImages: photos.map(photo => photo.uri) } : {}) } }
+    const bodyPreview = slashPreviewText(text, skills, slashCommand)
+    const preview = [bodyPreview, ...references.map(ref => `↳ ${ref.botName} · ${ref.title}`)].filter(Boolean).join('\n')
+    const entry: Outgoing = {
+      text,
+      references,
+      photos,
+      sessionId,
+      delivery,
+      groupRecipients,
+      skills,
+      slashCommand,
+      phoneTarget: route?.phoneTarget,
+      item: {
+        kind: 'user',
+        text: preview,
+        local: 'sending',
+        localId,
+        time: Date.now(),
+        ...(photos.length > 0 ? { localImages: photos.map(photo => photo.uri) } : {}),
+      },
+    }
     setOutbox(chatKey, list => [...list, entry])
     // Once the new row is laid out, bring the latest messages into view.
     setTimeout(() => list.current?.scrollToOffset({ offset: 0, animated: true }), 60)
@@ -808,6 +857,7 @@ export function ChatView({ bot, room, header, onMissing, sessionReadOnly = false
         phoneChat={bot && !room && !boardPart && computer?.mobileHostDeviceId && (!online || canPlan(hello?.capabilities))
           ? { host: computer.hostDeviceId, hostName: computer.name, botId: bot.id, bot: bot.name, sessionId } : undefined}
         draftKey={chatKey} groupQuote={groupQuote?.key === chatKey ? groupQuote : undefined} onQuoted={setGroupQuote} loadReferences={bot && !room && online && hello ? loadReferences : undefined}
+        loadSlashCatalog={bot && !room && online && supportsSlashSkills ? loadSlashCatalog : undefined} slashCacheKey={slashCacheKey}
         sendTarget={supportsSendMode && bot !== undefined ? queue : undefined}
         canAttach={hello?.capabilities?.includes('send-images') === true} bots={mentionBots} room={room} routeCall={call}
         localName={computer?.name || t('This workbench')} sections={team?.sections} loadDirectory={room === undefined && online ? loadMentionDirectory : undefined}
