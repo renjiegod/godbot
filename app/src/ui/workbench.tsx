@@ -65,7 +65,15 @@ export function WorkbenchFooter({ children, end }: { children: ReactNode; end: R
 }
 
 export function selectedTile(p: Palette, dark: boolean) {
-  return { backgroundColor: rgba(p.accent, dark ? 0.16 : 0.1), borderColor: rgba(p.accent, dark ? 0.34 : 0.28) }
+  return { backgroundColor: rgba(p.accent, dark ? 0.16 : 0.1), borderColor: rgba(p.accent, dark ? 0.36 : 0.28) }
+}
+
+export function selectedRow(p: Palette, dark: boolean, pressed = false) {
+  return {
+    backgroundColor: rgba(p.accent, dark ? (pressed ? 0.22 : 0.15) : pressed ? 0.14 : 0.09),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: rgba(p.accent, dark ? 0.32 : 0.22),
+  }
 }
 
 export const roster = StyleSheet.create({

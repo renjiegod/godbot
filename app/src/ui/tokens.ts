@@ -46,25 +46,35 @@ export interface Palette {
 
 export function palette(dark: boolean, themeId?: string, accent?: string): Palette {
   const themes = allThemes() as Record<string, { label: string; light: ThemeMode; dark: ThemeMode }>
-  const theme = themes[themeId ?? ''] ?? themes.deepseek
+  const resolvedId = themes[themeId ?? ''] ? (themeId ?? '') : 'deepseek'
+  const theme = themes[resolvedId]
+  const isWorkspace = resolvedId === 'deepseek'
   const mode = dark ? theme.dark : theme.light
   const use = accent === undefined ? mode.accent : dark ? darkAccent(accent) : accent
+  const danger = dark ? '#ff8e97' : '#c6283d'
+  const green = dark ? '#58c9ad' : '#12856d'
+  const star = dark ? '#f0bd6d' : '#c77d0a'
   return {
-    ink: mode.text, ink2: rgba(mode.text, 0.6), ink3: rgba(mode.text, 0.36),
+    ink: mode.text,
+    ink2: isWorkspace ? (dark ? '#b0c2d1' : '#506377') : rgba(mode.text, dark ? 0.72 : 0.66),
+    ink3: isWorkspace ? (dark ? '#90a5b7' : '#64768a') : rgba(mode.text, dark ? 0.52 : 0.46),
     bubble: mode.bubble, sidebar: mode.sidebar, main: mode.bg, card: mode.card,
-    line: rgba(mode.text, 0.08), line2: rgba(mode.text, 0.15), lineWeak: rgba(mode.text, 0.1),
-    hover: dark ? 'rgba(160,160,160,.12)' : 'rgba(119,119,119,.09)',
-    active: dark ? 'rgba(160,160,160,.2)' : 'rgba(119,119,119,.17)',
+    line: isWorkspace ? (dark ? 'rgba(182,209,228,0.14)' : 'rgba(35,62,84,0.12)') : rgba(mode.text, dark ? 0.11 : 0.09),
+    line2: isWorkspace ? (dark ? 'rgba(182,209,228,0.25)' : 'rgba(35,62,84,0.22)') : rgba(mode.text, dark ? 0.2 : 0.16),
+    lineWeak: isWorkspace ? (dark ? 'rgba(182,209,228,0.09)' : 'rgba(35,62,84,0.08)') : rgba(mode.text, 0.08),
+    hover: isWorkspace ? (dark ? 'rgba(160,208,222,0.09)' : 'rgba(26,78,101,0.065)') : (dark ? 'rgba(160,160,160,.12)' : 'rgba(119,119,119,.08)'),
+    active: isWorkspace ? (dark ? '#253e4d' : '#dbe8ed') : (dark ? 'rgba(160,160,160,.2)' : 'rgba(119,119,119,.16)'),
     accent: use, accentInk: accentInk(use),
-    user: mode.user, userInk: mode.userText, conversationUser: mix(mode.bg, use, 0.11),
-    tagBg: rgba(mode.text, dark ? 0.09 : 0.06), tagInk: rgba(mode.text, 0.58),
+    user: mode.user, userInk: mode.userText, conversationUser: mix(mode.card, use, dark ? 0.15 : 0.115),
+    tagBg: isWorkspace ? (dark ? '#253949' : '#e3ebef') : rgba(mode.text, dark ? 0.1 : 0.06),
+    tagInk: isWorkspace ? (dark ? '#c2d5df' : '#4c6374') : rgba(mode.text, 0.62),
     knob: '#ffffff',
-    btnTonal: rgba(mode.text, dark ? 0.08 : 0.045),
-    btnTonalActive: rgba(mode.text, dark ? 0.14 : 0.09),
-    btnBorder: rgba(mode.text, dark ? 0.12 : 0.09),
-    dockBg: rgba(mode.text, dark ? 0.055 : 0.035),
-    dangerSoft: rgba('#e02135', dark ? 0.18 : 0.09),
-    danger: '#e02135', green: '#00c972', star: '#ff9800',
+    btnTonal: rgba(mode.text, dark ? 0.08 : 0.05),
+    btnTonalActive: rgba(mode.text, dark ? 0.14 : 0.1),
+    btnBorder: isWorkspace ? (dark ? 'rgba(182,209,228,0.16)' : 'rgba(35,62,84,0.13)') : rgba(mode.text, dark ? 0.13 : 0.1),
+    dockBg: rgba(mode.text, dark ? 0.055 : 0.038),
+    dangerSoft: rgba(danger, dark ? 0.18 : 0.1),
+    danger, green, star,
   }
 }
 

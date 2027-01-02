@@ -25,6 +25,16 @@
 .gb-modal[open] {
   display: flex;
   flex-direction: column;
+  animation: gb-modal-in 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes gb-modal-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.985); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gb-modal[open] { animation: none; }
+}
+body[data-bt-effects='off'] .gb-modal[open] {
+  animation: none !important;
 }
 .gb-modal[data-wide] { --gb-modal-width: 65rem; }
 .gb-modal *, .gb-modal *::before, .gb-modal *::after { box-sizing: border-box; }
@@ -39,7 +49,7 @@ body[data-ds-dark-theme] .gb-modal::backdrop { background: rgb(0 0 0 / 50%); }
   flex: none;
   align-items: center;
   gap: 10px;
-  padding: 12px var(--gb-modal-gutter);
+  padding: 14px var(--gb-modal-gutter);
   border-bottom: 1px solid var(--bt-line);
 }
 .gb-modal .gb-modal-head h2 {

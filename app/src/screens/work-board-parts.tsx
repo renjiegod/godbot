@@ -198,7 +198,8 @@ function Sheet({ title, onClose, children }: { title: string; onClose: () => voi
   const insets = useSafeAreaInsets()
   return <Modal transparent animationType="slide" onRequestClose={onClose}>
     <Pressable style={parts.backdrop} onPress={onClose} accessibilityLabel={t('Close')} />
-    <View style={[parts.sheet, shadow(3), { backgroundColor: p.card, paddingBottom: insets.bottom + 14 }]}>
+    <View style={[parts.sheet, shadow(3), { backgroundColor: p.card, borderTopWidth: StyleSheet.hairlineWidth, borderColor: p.line, paddingBottom: insets.bottom + 14 }]}>
+      <View style={[parts.grab, { backgroundColor: p.line2 }]} />
       <View style={parts.sheetHead}>
         <Text accessibilityRole="header" style={[typeScale.headerTitle, { color: p.ink, flex: 1 }]}>{title}</Text>
         <BoardButton compact title={t('Close')} onPress={onClose} />
@@ -276,8 +277,9 @@ const parts = StyleSheet.create({
   noteBody: { flex: 1, gap: 5, minWidth: 0 },
   related: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   relatedRow: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 10, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.32)' },
-  sheet: { borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 14, gap: 10 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.38)' },
+  grab: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: 2 },
+  sheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingHorizontal: 16, paddingTop: 10, gap: 11 },
   sheetHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   input: { minHeight: 46, borderWidth: 1, borderRadius: radius.input, paddingHorizontal: 12, paddingVertical: 9 },
 })

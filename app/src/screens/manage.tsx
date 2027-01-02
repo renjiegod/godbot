@@ -86,7 +86,7 @@ export function Section({ label, inset = 14, children }: { label?: string; inset
   const items = Children.toArray(children).filter(Boolean)
   return (
     <View style={{ marginTop: 18 }}>
-      {label ? <Text style={[typeScale.caption, { color: p.ink3, paddingHorizontal: inset + 4, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11 }]}>{label}</Text> : null}
+      {label ? <Text style={[typeScale.caption, { color: p.ink2, paddingHorizontal: inset + 4, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11.5, fontWeight: '600' }]}>{label}</Text> : null}
       <View style={[styles.card, { marginHorizontal: inset, backgroundColor: p.card, borderColor: p.line }]}>
         {items.map((child, i) => (
           <Fragment key={i}>
@@ -167,12 +167,12 @@ function SwitchRow({ label, hint, on, disabled, onChange }: { label: string; hin
 function Segmented({ options, value, onPick }: { options: { id: string; label: string }[]; value: string; onPick: (id: string) => void }) {
   const { p } = useTheme()
   return (
-    <View style={[styles.segRow, { backgroundColor: p.hover }]} accessibilityRole="radiogroup">
+    <View style={[styles.segRow, { backgroundColor: p.btnTonal, borderWidth: StyleSheet.hairlineWidth, borderColor: p.line }]} accessibilityRole="radiogroup">
       {options.map(option => {
         const on = option.id === value
         return (
           <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onPick(option.id)}
-            style={[styles.seg, on && [{ backgroundColor: p.card }, shadow(1)]]}>
+            style={({ pressed }) => [styles.seg, on && [{ backgroundColor: p.card, borderWidth: StyleSheet.hairlineWidth, borderColor: p.line }, shadow(1)], pressed && !on && { backgroundColor: p.hover }]}>
             <Text style={[typeScale.small, { color: on ? p.ink : p.ink2, fontWeight: on ? '600' : '400' }]} numberOfLines={1}>{option.label}</Text>
           </Pressable>
         )

@@ -71,6 +71,8 @@ export const darkTokens = {
   active: '#253e4d',
   'tag-bg': '#253949',
   'tag-ink': '#c2d5df',
+  'accent-soft': 'color-mix(in srgb,var(--bt-accent) 16%,var(--bt-card))',
+  'danger-soft': 'color-mix(in srgb,var(--bt-danger) 16%,var(--bt-card))',
   'glass-shadow': '0 8px 20px -8px rgba(0,7,18,.50)',
   'card-shadow': '0 2px 5px -3px rgba(0,7,18,.40)',
   'btn-fill': 'color-mix(in srgb,var(--bt-ink) 7%,transparent)',

@@ -8,7 +8,7 @@ import { CheckIcon } from '../../ui/icons.tsx'
 import { Avatar } from '../../ui/marks.tsx'
 import type { Bot, DelegatedToolsRef, ToolAgent } from '../../connection.ts'
 import { imPlatform } from '../../../godbot/shared/im-platforms.js'
-import { inkColor, radius, type as typeScale, useTheme, type Palette } from '../../ui/tokens.ts'
+import { inkColor, radius, rgba, type as typeScale, useTheme, type Palette } from '../../ui/tokens.ts'
 import { Markdown, hasBlockContent, type AutomationReceipt } from './markdown.tsx'
 import { useTeam } from '../../team/context.tsx'
 import { ViewCard } from './view.tsx'
@@ -157,10 +157,13 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
       : item.cause === 'output-limit' ? t('Reached the output limit')
         : item.status === 'failed' && item.code === 'TIMEOUT' ? t('The agent took too long to respond.')
         : item.exitCode === undefined ? '' : t('Exit code {code}', { code: item.exitCode }))
+    const isDanger = item.status !== 'stopped'
+    const pillBg = isDanger ? p.dangerSoft : p.tagBg
     return (
       <View accessibilityRole="text" accessibilityLiveRegion="polite" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginVertical: 5 }}>
-        <Text style={[type.caption, { color, borderWidth: StyleSheet.hairlineWidth, borderColor: color, borderRadius: 6,
-          paddingHorizontal: 6, paddingVertical: 2, fontWeight: '600' }]}>{label}</Text>
+        <View style={{ backgroundColor: pillBg, borderWidth: StyleSheet.hairlineWidth, borderColor: isDanger ? rgba(p.danger, dark ? 0.36 : 0.28) : p.line2, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 }}>
+          <Text style={[type.caption, { color, fontWeight: '600' }]}>{label}</Text>
+        </View>
         {detail ? <Text style={[type.caption, { color: p.ink2 }]}>{detail}</Text> : null}
       </View>
     )
@@ -307,7 +310,7 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
       </Pressable>
     )
     return (
-      <Pressable onLongPress={longPress} style={[styles.bubble, styles.userBubble, conversation && styles.conversationUser, { backgroundColor: userFill, maxWidth }]}>
+      <Pressable onLongPress={longPress} style={[styles.bubble, styles.userBubble, conversation && [styles.conversationUser, { borderColor: rgba(p.accent, dark ? 0.3 : 0.2) }], { backgroundColor: userFill, maxWidth }]}>
         <Text style={[type.bubble, { color: userInk }]}>{source}</Text>
       </Pressable>
     )
@@ -320,7 +323,7 @@ export const Item = memo(function Item({ item, p, layout, maxWidth, inRoom, sess
     const photosOnly = (item.text ?? '') === '' && chips.length === 0 && ((item.imageRefs?.length ?? 0) > 0 || (item.localImages?.length ?? 0) > 0)
     const bubble = (
       <Pressable onLongPress={longPress} onPress={item.local === 'failed' && item.localId !== undefined ? () => onRetry?.(item.localId!) : undefined}
-        style={[styles.bubble, styles.userBubble, conversation && styles.conversationUser, { backgroundColor: userFill, maxWidth, width: wide ? maxWidth : undefined, opacity: item.local === 'sending' ? 0.7 : 1 },
+        style={[styles.bubble, styles.userBubble, conversation && !photosOnly && [styles.conversationUser, { borderColor: rgba(p.accent, dark ? 0.3 : 0.2) }], { backgroundColor: userFill, maxWidth, width: wide ? maxWidth : undefined, opacity: item.local === 'sending' ? 0.7 : 1 },
           photosOnly ? { backgroundColor: 'transparent', paddingHorizontal: 0, paddingVertical: 0 } : null]}>
         {item.text ? <Markdown text={item.text} p={p} textColor={userInk} bg={userFill} sessionId={rowSessionId} botId={authorBotId} /> : null}
         {chips}
@@ -622,9 +625,9 @@ function Steps({ item, p, conversation, open, onToggle }: { item: ChatItem; p: P
 }
 
 const styles = StyleSheet.create({
-  bubble: { borderRadius: radius.bubble, paddingHorizontal: 14, paddingVertical: 9, marginVertical: 2 },
+  bubble: { borderRadius: radius.bubble, paddingHorizontal: 14, paddingVertical: 10, marginVertical: 2 },
   userBubble: { alignSelf: 'flex-end' },
-  conversationUser: { borderRadius: radius.dialog, marginVertical: 4 },
+  conversationUser: { borderRadius: 18, borderBottomRightRadius: 6, borderWidth: StyleSheet.hairlineWidth, marginVertical: 4 },
   unboxed: { alignSelf: 'stretch', marginVertical: 4 },
   conversationReply: { marginVertical: 6 },
   conversationStamp: { fontVariant: ['tabular-nums'] },

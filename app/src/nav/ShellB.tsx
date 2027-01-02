@@ -292,8 +292,8 @@ function Header({ title, bot, room, bots = [], onMenu, onPill, onSide, sessions 
     </View>
     {conversation ? <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: p.line }} /> : null}
     {reconnecting ? (
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingBottom: 6 }} accessibilityRole="alert">
-        <ActivityIndicator size="small" color={p.ink3} />
+      <View style={[styles.reconnectBar, { backgroundColor: p.btnTonal, borderColor: p.line }]} accessibilityRole="alert">
+        <ActivityIndicator size="small" color={p.accent} />
         <Text style={[typeScale.caption, { color: p.ink2, flexShrink: 1 }]}>{error ?? t('Reconnecting…')}</Text>
       </View>
     ) : null}
@@ -485,7 +485,7 @@ function NoticeBanner() {
       else openChat(navigation, notice.target)
       setNotice(null)
     }}
-      style={[{ position: 'absolute', top: insets.top + 58, left: 12, right: 12, zIndex: 10, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: p.card, borderColor: p.accent, borderWidth: 1 }, shadow(2)]}>
+      style={({ pressed }) => [{ position: 'absolute', top: insets.top + 58, left: 12, right: 12, zIndex: 10, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 11, backgroundColor: p.card, borderColor: p.accent, borderWidth: 1, opacity: pressed ? 0.92 : 1, transform: [{ scale: pressed ? 0.985 : 1 }] }, shadow(2)]}>
       <Text style={[typeScale.small, { color: p.ink }]} numberOfLines={2}>{notice.text}</Text>
     </Pressable>
   )
@@ -615,5 +615,6 @@ const styles = StyleSheet.create({
   needsRow: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 10, marginBottom: 4, borderRadius: 10, paddingHorizontal: 12, height: 44 },
   badge: { minWidth: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
   upgradeNotice: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, marginHorizontal: 10, marginVertical: 6, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth },
+  reconnectBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', alignSelf: 'center', gap: 7, marginVertical: 6, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, borderWidth: StyleSheet.hairlineWidth },
   pill: { flexDirection: 'row', alignItems: 'center', height: 40, borderRadius: 20, paddingHorizontal: 14, borderWidth: 0.5, maxWidth: '100%', ...shadow(1) },
 })
