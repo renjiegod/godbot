@@ -4,7 +4,7 @@ import type { ToolAgent } from '../../connection.ts'
 import { useTeam } from '../../team/context.tsx'
 import { ChevronRightIcon } from '../../ui/icons.tsx'
 import { t } from '../../ui/i18n.ts'
-import { type Palette, type as typeScale } from '../../ui/tokens.ts'
+import { rgba, type Palette, type as typeScale } from '../../ui/tokens.ts'
 import type { ChatItem } from './items.tsx'
 import { agentAction, agentStatus } from './tool-agent.ts'
 import type { ItemRow } from './tool-groups.ts'
@@ -20,12 +20,20 @@ export function ToolGroupCard({ tools, p, conversation, open, onToggle }: { tool
   const runningLabel = running ? t('{count} running', { count: running }) : ''
   return <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
     accessibilityLabel={runningLabel ? `${name}, ${runningLabel}` : name} onPress={onToggle}
-    style={({ pressed }) => [styles.heading, conversation && styles.inlineHeading, { backgroundColor: pressed ? p.hover : undefined }]}>
+    style={({ pressed }) => [
+      styles.heading,
+      conversation ? [styles.groupPill, { backgroundColor: pressed ? p.hover : p.card, borderColor: open ? p.line2 : p.line }] : { backgroundColor: pressed ? p.hover : undefined },
+      pressed && styles.pressed,
+    ]}>
     <View style={open ? styles.chevronOpen : undefined}>
       <ChevronRightIcon size={15} color={p.ink2} />
     </View>
-    <Text style={[typeScale.small, { color: p.ink2 }]}>{name}</Text>
-    {runningLabel ? <Text style={[typeScale.caption, { color: p.ink2 }]}>{runningLabel}</Text> : null}
+    <Text style={[typeScale.small, { color: conversation ? p.ink : p.ink2, fontWeight: '500' }]}>{name}</Text>
+    {runningLabel ? (
+      <View style={[styles.runningBadge, { backgroundColor: rgba(p.accent, 0.14) }]}>
+        <Text style={[typeScale.caption, { color: p.accent, fontWeight: '600' }]}>{runningLabel}</Text>
+      </View>
+    ) : null}
   </Pressable>
 }
 
@@ -88,23 +96,27 @@ export function ToolCard({ item, p, conversation, open, onToggle, scope, onOpenB
     {conversation && canOpen ? <View style={open ? styles.chevronOpen : undefined}><ChevronRightIcon size={14} color={p.ink2} /></View> : null}
   </>
   const linked = workItemId && onOpenBoardItem
-  const headingStyle = [styles.heading, conversation && styles.inlineHeading, linked ? styles.workHeading : undefined]
+  const headingStyle = [
+    styles.heading,
+    conversation && [styles.inlineHeading, { backgroundColor: p.card, borderColor: open ? p.line2 : p.line }],
+    linked ? styles.workHeading : undefined,
+  ]
   const callHeading = canOpen
     ? <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
         accessibilityLabel={[title, subtitle, describeStatus ? label : ''].filter(Boolean).join(', ')}
         style={({ pressed }) => [...headingStyle, pressed && { backgroundColor: p.hover }]} onPress={onToggle}>{heading}</Pressable>
     : <View style={headingStyle}>{heading}</View>
-  return <View style={conversation ? undefined : [styles.card, { borderColor: p.line2 }]}>
+  return <View style={conversation ? styles.inlineWrap : [styles.card, { borderColor: p.line2, backgroundColor: p.card }]}>
     {workItemId && onOpenBoardItem ? (
       <View style={styles.toolHeader}>
         {callHeading}
         <Pressable accessibilityRole="button" accessibilityLabel={t('Open work item {id}', { id: workItemId })}
-          onPress={() => onOpenBoardItem(workItemId)} style={({ pressed }) => [styles.workLink, pressed && { backgroundColor: p.hover }]}>
-          <Text style={[typeScale.caption, { color: p.accent }]}>{workItemId}</Text>
+          onPress={() => onOpenBoardItem(workItemId)} style={({ pressed }) => [styles.workLink, { backgroundColor: pressed ? p.hover : rgba(p.accent, 0.12) }]}>
+          <Text style={[typeScale.caption, { color: p.accent, fontWeight: '600' }]}>{workItemId}</Text>
         </Pressable>
       </View>
     ) : callHeading}
-    {open && canOpen ? <View style={[styles.body, { borderColor: p.line }, conversation && [styles.inlineBody, { backgroundColor: p.card }]]}>
+    {open && canOpen ? <View style={[styles.body, { borderColor: p.line2 }, conversation && [styles.inlineBody, { backgroundColor: p.card }]]}>
       {failed ? <Text accessibilityRole="button" onPress={() => setRetry(n => n + 1)} style={{ color: p.accent }}>{t('Retry')}</Text>
         : detail === null ? <Text style={{ color: p.ink2 }}>{t('Loading…')}</Text>
         : <ToolDetails detail={detail} p={p} />}
@@ -144,19 +156,23 @@ function ToolDetails({ detail, p }: { detail: Details; p: Palette }) {
 }
 
 const styles = StyleSheet.create({
-  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 9, marginVertical: 3 },
+  card: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, marginVertical: 3, overflow: 'hidden' },
+  inlineWrap: { marginVertical: 2 },
   heading: { minHeight: 44, flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', paddingHorizontal: 10, paddingVertical: 7, gap: 7 },
-  toolHeader: { flexDirection: 'row', alignItems: 'center' },
+  groupPill: { alignSelf: 'flex-start', minHeight: 36, paddingHorizontal: 11, paddingVertical: 6, borderRadius: 11, borderWidth: StyleSheet.hairlineWidth, marginVertical: 2 },
+  runningBadge: { paddingHorizontal: 7, paddingVertical: 1, borderRadius: 999 },
+  toolHeader: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   workHeading: { flexShrink: 1, minWidth: 0 },
-  workLink: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 8, borderRadius: 6 },
-  inlineHeading: { paddingHorizontal: 6, paddingVertical: 4, borderRadius: 6, gap: 6 },
+  workLink: { minHeight: 30, justifyContent: 'center', paddingHorizontal: 9, borderRadius: 999 },
+  inlineHeading: { minHeight: 38, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, gap: 6 },
+  pressed: { transform: [{ scale: 0.98 }] },
   chevronOpen: { transform: [{ rotate: '90deg' }] },
   target: { flexShrink: 1 },
   status: { marginLeft: 'auto' },
-  body: { borderTopWidth: StyleSheet.hairlineWidth, padding: 10, gap: 8 },
-  inlineBody: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, marginBottom: 8 },
+  body: { borderTopWidth: StyleSheet.hairlineWidth, padding: 11, gap: 8 },
+  inlineBody: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, marginTop: 4, marginBottom: 8 },
   agents: { gap: 6 },
-  agent: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 6, padding: 8, gap: 4 },
+  agent: { borderWidth: StyleSheet.hairlineWidth, borderRadius: 8, padding: 8, gap: 4 },
   agentHeading: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   agentName: { flex: 1, minWidth: 0 },
 })

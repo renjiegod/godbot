@@ -33,12 +33,12 @@ function Choice<T extends string>({ label, options, value, onPick }: { label: st
   return (
     <View style={styles.choice}>
       <Text style={[typeScale.settingsRow, { color: p.ink }]}>{label}</Text>
-      <View style={[styles.segments, { backgroundColor: p.hover }]} accessibilityRole="radiogroup">
+      <View style={[styles.segments, { backgroundColor: p.btnTonal, borderWidth: StyleSheet.hairlineWidth, borderColor: p.line }]} accessibilityRole="radiogroup">
         {options.map(option => {
           const on = option.id === value
           return (
             <Pressable key={option.id} accessibilityRole="radio" accessibilityState={{ checked: on }} onPress={() => onPick(option.id)}
-              style={[styles.segment, on && [{ backgroundColor: p.card }, shadow(1)]]}>
+              style={({ pressed }) => [styles.segment, on && [{ backgroundColor: p.card, borderWidth: StyleSheet.hairlineWidth, borderColor: p.line }, shadow(1)], pressed && !on && { backgroundColor: p.hover }]}>
               <Text style={[typeScale.small, { color: on ? p.ink : p.ink2, fontWeight: on ? '600' : '400', textAlign: 'center' }]} numberOfLines={1}>{option.label}</Text>
             </Pressable>
           )
@@ -53,7 +53,7 @@ function Section({ label, children }: { label: string; children: React.ReactNode
   const items = Children.toArray(children).filter(Boolean)
   return (
     <View style={{ marginTop: 16 }}>
-      <Text style={[typeScale.caption, { color: p.ink3, paddingHorizontal: 18, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11 }]}>{label}</Text>
+      <Text style={[typeScale.caption, { color: p.ink2, paddingHorizontal: 18, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.6, fontSize: 11.5, fontWeight: '600' }]}>{label}</Text>
       <View style={[styles.card, { backgroundColor: p.card, borderColor: p.line }]}>
         {items.map((child, i) => (
           <Fragment key={i}>

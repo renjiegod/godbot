@@ -1455,12 +1455,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 5px;
-  flex: 1 1 300px;
-  min-width: min(240px, 100%);
+  flex: 1 1 180px;
+  min-width: min(170px, 100%);
   min-height: 34px;
   padding: 3px 6px 3px 30px;
   border: 1px solid var(--bt-line-2);
-  border-radius: 8px;
+  border-radius: 9px;
   background: var(--bt-card);
   transition: border-color 0.14s ease, box-shadow 0.14s ease;
 }
@@ -1721,10 +1721,14 @@ body[data-ds-dark-theme] .wb-label {
   min-height: 0;
   border: 1px solid var(--bt-line);
   border-top: 3px solid var(--wb-tone, var(--bt-ink-3));
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--bt-bubble) 62%, var(--bt-main));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--bt-sidebar) 76%, var(--bt-main));
   scroll-snap-align: start;
   transition: border-color 0.14s ease, background-color 0.14s ease, opacity 0.14s ease, box-shadow 0.14s ease;
+}
+
+body[data-ds-dark-theme] .wb-lane {
+  background: color-mix(in srgb, var(--bt-card) 58%, var(--bt-main));
 }
 
 .wb-lane[data-collapsed] {
@@ -1751,9 +1755,9 @@ body[data-ds-dark-theme] .wb-label {
 .wb-lane-head {
   display: flex;
   align-items: center;
-  gap: 4px;
-  min-height: 42px;
-  padding: 6px 8px 4px 4px;
+  gap: 5px;
+  min-height: 44px;
+  padding: 7px 10px 5px 6px;
 }
 
 .wb-lane[data-collapsed] .wb-lane-head {
@@ -1909,11 +1913,11 @@ body[data-ds-dark-theme] .wb-label {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 7px;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px 9px;
+  padding: 11px 13px 10px;
   border: 1px solid var(--bt-line);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--bt-card);
   box-shadow: var(--bt-card-shadow);
   text-align: left;
@@ -1924,9 +1928,13 @@ body[data-ds-dark-theme] .wb-label {
 }
 
 .wb-shell .wb-card:hover {
-  border-color: color-mix(in srgb, var(--bt-accent) 40%, var(--bt-line-2));
-  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.07);
+  border-color: color-mix(in srgb, var(--bt-accent) 42%, var(--bt-line-2));
+  box-shadow: 0 4px 14px -4px rgba(16, 25, 35, 0.1);
   transform: none;
+}
+
+body[data-ds-dark-theme] .wb-shell .wb-card:hover {
+  box-shadow: 0 6px 18px -6px rgba(0, 7, 18, 0.45);
 }
 
 .wb-shell .wb-card[data-selected] {

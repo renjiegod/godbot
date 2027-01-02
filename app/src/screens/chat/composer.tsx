@@ -412,21 +412,22 @@ export function Composer({ draftKey, groupQuote, onQuoted, routeCall, phoneChat,
   ) : null
   const queue = showSendMode && delivery.mode === 'steer' ? (
     <Pressable accessibilityRole="button" accessibilityLabel={t('Queue message')} testID="chat-compose-queue"
-      onPress={() => send({ mode: 'queue' })} style={[styles.sendChoice, { backgroundColor: p.hover }]}>
-      <ClockIcon size={16} color={p.ink2} /><Text style={[typeScale.caption, { color: p.ink2 }]}>{t('Queue')}</Text>
+      onPress={() => send({ mode: 'queue' })}
+      style={({ pressed }) => [styles.sendChoice, { backgroundColor: pressed ? p.active : p.hover }, pressed && styles.pressed]}>
+      <ClockIcon size={16} color={p.ink2} /><Text style={[typeScale.caption, { color: p.ink2, fontWeight: '500' }]}>{t('Queue')}</Text>
     </Pressable>
   ) : null
   const primary = running && canStop && !ready && !commandWithRefs && !phone.busy
     ? <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} onPress={onStop} hitSlop={6}
-        style={[styles.send, { backgroundColor: p.accent }]}>
+        style={({ pressed }) => [styles.send, { backgroundColor: p.accent, opacity: pressed ? 0.86 : 1 }, pressed && styles.pressed]}>
         <StopIcon size={14} />
       </Pressable>
     : <Pressable accessibilityRole="button" testID="chat-compose-send"
         accessibilityLabel={t(showSendMode ? delivery.mode === 'steer' ? 'Send to current turn' : 'Queue message' : 'Send')}
         disabled={!ready} onPress={() => send(delivery)} hitSlop={showSendMode ? 0 : 6}
-        style={[showSendMode ? styles.sendChoice : styles.send, { backgroundColor: p.accent, opacity: ready ? 1 : 0.35 }]}>
+        style={({ pressed }) => [showSendMode ? styles.sendChoice : styles.send, { backgroundColor: p.accent, opacity: ready ? (pressed ? 0.86 : 1) : 0.35 }, pressed && ready && styles.pressed]}>
         {showSendMode && delivery.mode === 'queue' ? <ClockIcon size={16} color={p.accentInk} /> : <ArrowUpIcon size={18} />}
-        {showSendMode && <Text style={[typeScale.caption, { color: p.accentInk }]}>{t(delivery.mode === 'steer' ? 'Steer' : 'Queue')}</Text>}
+        {showSendMode && <Text style={[typeScale.caption, { color: p.accentInk, fontWeight: '600' }]}>{t(delivery.mode === 'steer' ? 'Steer' : 'Queue')}</Text>}
       </Pressable>
   return (
     <View style={[conversation && styles.conversationSeat, { marginBottom: bottom }]}>
@@ -587,7 +588,7 @@ const styles = StyleSheet.create({
   card: { marginHorizontal: 12, paddingHorizontal: 7.5, paddingVertical: 7.5, borderWidth: 0.5, ...shadow(1) },
   cardToolbar: { padding: 10, gap: 8 },
   conversationSeat: { alignSelf: 'center', width: '100%', maxWidth: CONVERSATION_WIDTH + 2 * CONVERSATION_INSET, paddingHorizontal: CONVERSATION_INSET },
-  conversationCard: { minHeight: 96, justifyContent: 'space-between', padding: 10, gap: 8, borderWidth: 1, borderRadius: 20 },
+  conversationCard: { minHeight: 96, justifyContent: 'space-between', padding: 11, gap: 8, borderWidth: 1, borderRadius: 20, ...shadow(1) },
   line: { flexDirection: 'row', alignItems: 'flex-end' },
   toolbarRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   toolbarLeft: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -605,10 +606,10 @@ const styles = StyleSheet.create({
   choice: { paddingHorizontal: 10, minHeight: 40, borderRadius: 14, justifyContent: "center" },
   slashChips: { gap: 6, paddingHorizontal: 4, paddingVertical: 2 },
   slashChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 10, minHeight: 28, borderRadius: 14 },
-  slashList: { flexGrow: 0, maxHeight: 196, borderWidth: StyleSheet.hairlineWidth, borderRadius: 9 },
-  slashListContent: { padding: 4 },
-  slashHeading: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 2, fontWeight: '600' },
-  slashOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 6, borderRadius: 6 },
+  slashList: { flexGrow: 0, maxHeight: 204, borderWidth: StyleSheet.hairlineWidth, borderRadius: 12, ...shadow(1) },
+  slashListContent: { padding: 5 },
+  slashHeading: { paddingHorizontal: 8, paddingTop: 6, paddingBottom: 3, fontWeight: '600' },
+  slashOption: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 9, paddingVertical: 6, borderRadius: 8 },
   slashBadge: { paddingHorizontal: 6, paddingVertical: 1, borderRadius: 8 },
   slashStatus: { paddingHorizontal: 8, paddingVertical: 6 },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

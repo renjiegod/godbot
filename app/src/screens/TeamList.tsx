@@ -7,7 +7,7 @@ import { rosterOf, type ChatTarget, type RosterEntry, type RosterSection } from 
 import { isUnread, seenVersion, subscribeSeen } from '../team/seen.ts'
 import { hostText, t } from '../ui/i18n.ts'
 import { inkColor, radius, rgba, type as typeScale, useTheme } from '../ui/tokens.ts'
-import { roster, selectedTile } from '../ui/workbench.tsx'
+import { roster, selectedRow, selectedTile } from '../ui/workbench.tsx'
 import { IconButton } from '../ui/buttons.tsx'
 import { Avatar, RoomAvatar } from '../ui/marks.tsx'
 import { ChevronRightIcon, DotsIcon, PinMarkIcon } from '../ui/icons.tsx'
@@ -180,13 +180,18 @@ export function TeamList({ onOpen, onOptions, onSection, onToggleSection, query,
             accessibilityState={{ selected: on }}
             onPress={() => open(entry)} onLongPress={access}
             accessibilityActions={[{ name: 'longpress', label: t('More options') }]} onAccessibilityAction={access}
-            style={({ pressed }) => [roster.row, section.group ? styles.groupRow : null, (pressed || on) && { backgroundColor: p.hover }]}>
+            style={({ pressed }) => [
+              roster.row,
+              section.group ? styles.groupRow : null,
+              on ? selectedRow(p, dark, pressed) : pressed ? { backgroundColor: p.hover } : null,
+            ]}>
+            {on ? <View style={[styles.activeBar, { backgroundColor: p.accent }]} /> : null}
             {entry.kind === 'bot'
               ? <Avatar bot={entry.item} dark={dark} size={36} ring={p.sidebar} main={mains.has(item.id)} />
               : <RoomAvatar room={entry.item} bots={bots} dark={dark} size={36} ring={p.sidebar} />}
             <View style={roster.body}>
               <View style={roster.name}>
-                <Text style={[typeScale.rowName, { color: p.ink, flexShrink: 1 }]} numberOfLines={1}>{item.name}</Text>
+                <Text style={[typeScale.rowName, { color: p.ink, fontWeight: on ? '600' : '400', flexShrink: 1 }]} numberOfLines={1}>{item.name}</Text>
                 {engine ? <Text style={[roster.engine, { color: p.tagInk, backgroundColor: p.tagBg }]} numberOfLines={1}>{engine}</Text> : null}
                 {item.pinned ? <PinMarkIcon size={12} /> : null}
               </View>
@@ -215,5 +220,6 @@ const styles = StyleSheet.create({
   tilePressed: { transform: [{ scale: 0.99 }] },
   tileTag: { flexShrink: 0, borderRadius: 5, paddingHorizontal: 6, fontSize: 11, lineHeight: 16 },
   groupRow: { marginLeft: 18 },
+  activeBar: { width: 3, height: 22, borderRadius: 2, marginLeft: -2, marginRight: -2 },
   statusDot: { width: 7, height: 7, borderRadius: 5 },
 })

@@ -161,11 +161,11 @@ function Block({ token, p, ink, textColor, fs, lh, sessionId, botId, listDepth =
       const source = (
         <HScroll fade={ink.bg}>
           {/* selectable on Android TextView intercepts horizontal drag gestures */}
-          <Text selectable={Platform.OS !== 'android'} style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: 13, lineHeight: 19, color: textColor, paddingHorizontal: 12, paddingVertical: 9 }}>{code.text}</Text>
+          <Text selectable={Platform.OS !== 'android'} style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: 13, lineHeight: 20, color: textColor, paddingHorizontal: 13, paddingVertical: 10 }}>{code.text}</Text>
         </HScroll>
       )
       return (
-        <View style={{ backgroundColor: ink.fill, borderRadius: radius.input, marginTop: top(6), marginBottom: bottom(6), borderWidth: 1, borderColor: ink.line, overflow: 'hidden' }}>
+        <View style={{ backgroundColor: ink.fill, borderRadius: 10, marginTop: top(7), marginBottom: bottom(7), borderWidth: StyleSheet.hairlineWidth, borderColor: ink.line, overflow: 'hidden' }}>
           {isMermaidBlock(code) ? <MermaidBlock key={code.text} text={code.text} p={p} color={textColor}>{source}</MermaidBlock> : source}
         </View>
       )
@@ -196,7 +196,7 @@ function Block({ token, p, ink, textColor, fs, lh, sessionId, botId, listDepth =
     case 'blockquote': {
       const innerTokens = ((token as Tokens.Blockquote).tokens ?? []).filter(inner => inner.type !== 'space')
       return (
-        <View style={{ borderLeftWidth: 3, borderLeftColor: ink.line, paddingLeft: 10, marginTop: top(6), marginBottom: bottom(6) }}>
+        <View style={{ borderLeftWidth: 3, borderLeftColor: tint(p.accent, 0.55), backgroundColor: tint(textColor, 0.04), borderTopRightRadius: 7, borderBottomRightRadius: 7, paddingLeft: 11, paddingRight: 8, paddingVertical: 4, marginTop: top(7), marginBottom: bottom(7) }}>
           {innerTokens.map((inner, index) => (
             <Block key={index} token={inner} p={p} ink={ink} textColor={textColor} fs={fs} lh={lh}
               sessionId={sessionId} botId={botId} listDepth={listDepth} first={index === 0} last={index === innerTokens.length - 1} />
@@ -533,7 +533,7 @@ function Inline({ token, p, color, fs }: { token: Token; p: Palette; color: stri
       return <Text style={{ fontStyle: 'italic' }}><Inlines tokens={(token as Tokens.Em).tokens ?? []} p={p} color={color} fs={fs} /></Text>
     case 'codespan':
       return (
-        <Text style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: Math.max(12.5, fs - 2.5), backgroundColor: tint(color, 0.05) }}>
+        <Text style={{ fontFamily: Platform.OS === 'ios' ? 'Menlo' : MONO, fontSize: Math.max(12.5, fs - 2.5), backgroundColor: tint(color, 0.08), borderRadius: 4 }}>
           {(token as Tokens.Codespan).text}
         </Text>
       )

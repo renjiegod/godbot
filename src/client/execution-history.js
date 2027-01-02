@@ -62,8 +62,8 @@ export const executionStyle = `
   gap: 7px;
   min-height: 32px;
   padding: 5px 12px 5px 10px;
-  border: 0.5px solid var(--bt-line);
-  border-radius: 10px;
+  border: 0.5px solid var(--bt-glass-rim, var(--bt-line));
+  border-radius: 11px;
   background: var(--bt-card);
   color: var(--bt-ink-2);
   font-size: 13px;
@@ -71,7 +71,7 @@ export const executionStyle = `
   font-weight: 500;
   box-shadow: var(--bt-card-shadow);
   text-align: start;
-  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, box-shadow 0.14s ease;
 }
 .gb-tool-group.gb-execution-button:hover,
 .gb-tool-group.gb-execution-button[aria-expanded=true] {
@@ -99,7 +99,7 @@ export const executionStyle = `
 .gb-execution-list:has(> :is(.gb-execution-tool, .gb-execution-work-tool)) {
   gap: 0;
   border: 0.5px solid var(--bt-glass-rim, var(--bt-line));
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--bt-card);
   box-shadow: var(--bt-card-shadow);
   overflow: hidden;

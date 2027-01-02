@@ -10,15 +10,28 @@ export function readColorSchemePref() {
 
 export function applyColorScheme(pref) {
   if (typeof document === 'undefined' || !document.body) return
-  document.documentElement.removeAttribute('data-gb-boot-theme')
+  const root = document.documentElement
+  root.removeAttribute('data-gb-boot-theme')
   const resolved = pref === 'system'
     ? (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
     : pref
-  if (resolved === 'dark') {
+  const wantDark = resolved === 'dark'
+  const wasDark = document.body.hasAttribute('data-ds-dark-theme')
+  const switching = wasDark !== wantDark
+  if (switching) root.setAttribute('data-gb-theme-switching', '')
+  if (wantDark) {
     document.body.setAttribute('data-ds-dark-theme', '')
-    document.documentElement.style.colorScheme = 'dark'
+    root.style.colorScheme = 'dark'
   } else {
     document.body.removeAttribute('data-ds-dark-theme')
-    document.documentElement.style.colorScheme = 'light'
+    root.style.colorScheme = 'light'
+  }
+  if (switching) {
+    const clear = () => root.removeAttribute('data-gb-theme-switching')
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(clear))
+    } else {
+      setTimeout(clear, 0)
+    }
   }
 }

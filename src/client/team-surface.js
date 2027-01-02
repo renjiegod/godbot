@@ -78,10 +78,17 @@ export const TEAM_CONTROLS_CSS = `
 }
 .bt-side .bt-tile[aria-current=page] {
   border-color: color-mix(in srgb, var(--bt-accent) 55%, transparent);
-  background: color-mix(in srgb, var(--bt-accent) 7%, var(--bt-card));
+  background: color-mix(in srgb, var(--bt-accent) 8%, var(--bt-card));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--bt-accent) 20%, transparent), var(--bt-card-shadow);
 }
-.bt-side .bt-row[aria-current=page] { box-shadow: inset 3px 0 var(--bt-accent); }
+.bt-side:not(.bt-rail) .bt-row[aria-current=page] {
+  background: color-mix(in srgb, var(--bt-accent) 8.5%, var(--bt-card));
+  box-shadow: inset 3px 0 var(--bt-accent), inset 0 0 0 0.5px color-mix(in srgb, var(--bt-accent) 18%, transparent);
+}
+.bt-rail .bt-row[aria-current=page] {
+  background: color-mix(in srgb, var(--bt-accent) 12%, var(--bt-card));
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--bt-accent) 52%, transparent);
+}
 .bt-side:not(.bt-rail) .bt-row { border-radius: var(--bt-btn-r, 10px); min-height: 48px; padding: 7px 9px; }
 
 .bt-msg[data-gb-command-report]{width:min(42rem,100%)}
