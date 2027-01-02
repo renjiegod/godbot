@@ -262,9 +262,8 @@ body[data-gb-conversation] .gb-chat-tools > .bt-new-session-bar {
     padding-inline: 5px 8px;
   }
   body .bt-head .bt-pill-name {
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
     line-height: 1.25;
   }
   body .bt-head .gb-chat-heading > .gb-bot-model {
